@@ -209,7 +209,7 @@ describe("RealtimeConversationClient", () => {
 
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0]?.[0]).toMatchObject({
-      message: "The live conversation service reported an error.",
+      message: "realtime_conversation_error",
       code: "provider_timeout",
     });
     expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");

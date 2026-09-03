@@ -11,6 +11,11 @@ import {
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   pickRandomPreviewSources,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
@@ -89,95 +94,32 @@ const continueItemSlotClass = (item: ContinueItem) => {
     : "min-w-[180px] max-w-[180px] sm:min-w-[224px] sm:max-w-[224px]";
 };
 
-const COLLECTION_META: Record<
+const COLLECTION_IDS: CollectionId[] = [
+  "reading",
+  "podcast",
+  "audiobook",
+  "visual-reading",
+];
+
+const COLLECTION_ICONS: Record<
   CollectionId,
-  {
-    title: string;
-    subtitle: string;
-    description?: string;
-    icon: ComponentType<{ className?: string }>;
-  }
+  ComponentType<{ className?: string }>
 > = {
-  reading: {
-    title: "Reading Sources",
-    subtitle: "EPUB and PDF books",
-    icon: BookOpen,
-  },
-  podcast: {
-    title: "Podcast Sources",
-    subtitle: "Subscribed channels",
-    description: "原生音频优先，缺时间轴字幕时可转录生成。",
-    icon: Radio,
-  },
-  audiobook: {
-    title: "Audiobook Sources",
-    subtitle: "Narrated books",
-    description: "原生音频或时间轴字幕统一在来源内切换。",
-    icon: Headphones,
-  },
-  "visual-reading": {
-    title: "Visual Reading",
-    subtitle: "Image-based stories and comics",
-    description: "Image-based stories and comics with saved page progress.",
-    icon: Images,
-  },
+  reading: BookOpen,
+  podcast: Radio,
+  audiobook: Headphones,
+  "visual-reading": Images,
 };
 
-const COLLECTION_EMPTY_META: Record<
-  CollectionId,
-  {
-    setupDescription: string;
-    setupActionLabel: string;
-    setupPath: string;
-    browseActionLabel: string;
-    browseDescription: (count: number) => string;
-    heroLabel: string;
-  }
-> = {
-  reading: {
-    setupDescription:
-      "Add an EPUB for reading and sentence study, or a PDF for fixed-layout reading.",
-    setupActionLabel: "Open Sources",
-    setupPath: "/sources",
-    browseActionLabel: "Browse all Reading Sources",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Choose Reading Source",
-  },
-  podcast: {
-    setupDescription:
-      "Find a podcast channel for normal or intensive listening.",
-    setupActionLabel: "Find Podcasts",
-    setupPath: "/podcast/search",
-    browseActionLabel: "Open Podcast Hub",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Open Podcast Hub",
-  },
-  audiobook: {
-    setupDescription:
-      "Add an audiobook to listen casually or study with subtitles.",
-    setupActionLabel: "Open Sources",
-    setupPath: "/sources",
-    browseActionLabel: "Browse all Audiobooks",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Choose Audiobook",
-  },
-  "visual-reading": {
-    setupDescription: "Add comics or image-page EPUBs for visual reading.",
-    setupActionLabel: "Open Visual Reading",
-    setupPath: "/comic",
-    browseActionLabel: "Open Visual Reading",
-    browseDescription: (count) =>
-      `${count} ${count === 1 ? "source" : "sources"} available.`,
-    heroLabel: "Open Visual Reading",
-  },
+const COLLECTION_SETUP_PATHS: Record<CollectionId, string> = {
+  reading: "/sources",
+  podcast: "/podcast/search",
+  audiobook: "/sources",
+  "visual-reading": "/comic",
 };
 
 const getValidCollectionId = (value: string | null): CollectionId | null =>
-  (Object.keys(COLLECTION_META) as CollectionId[]).find((id) => id === value) ||
-  null;
+  COLLECTION_IDS.find((id) => id === value) || null;
 
 function PodcastHubHints({ testId }: { testId: string }) {
   const iconClass = "h-3.5 w-3.5 text-text-muted";
@@ -202,7 +144,109 @@ function PodcastHubHints({ testId }: { testId: string }) {
 }
 
 export default function NavDashboard() {
+  const { t, formatMessage, formatter, locale } = useI18n();
   const navigate = useNavigate();
+  const collectionMeta = useMemo<
+    Record<
+      CollectionId,
+      {
+        title: string;
+        subtitle: string;
+        description: string;
+        icon: ComponentType<{ className?: string }>;
+      }
+    >
+  >(
+    () => ({
+      reading: {
+        title: t("navigation:dashboard.collections.reading.title"),
+        subtitle: t("navigation:dashboard.collections.reading.subtitle"),
+        description: t("navigation:dashboard.collections.reading.description"),
+        icon: COLLECTION_ICONS.reading,
+      },
+      podcast: {
+        title: t("navigation:dashboard.collections.podcast.title"),
+        subtitle: t("navigation:dashboard.collections.podcast.subtitle"),
+        description: t("navigation:dashboard.collections.podcast.description"),
+        icon: COLLECTION_ICONS.podcast,
+      },
+      audiobook: {
+        title: t("navigation:dashboard.collections.audiobook.title"),
+        subtitle: t("navigation:dashboard.collections.audiobook.subtitle"),
+        description: t(
+          "navigation:dashboard.collections.audiobook.description",
+        ),
+        icon: COLLECTION_ICONS.audiobook,
+      },
+      "visual-reading": {
+        title: t("navigation:dashboard.collections.visualReading.title"),
+        subtitle: t("navigation:dashboard.collections.visualReading.subtitle"),
+        description: t(
+          "navigation:dashboard.collections.visualReading.description",
+        ),
+        icon: COLLECTION_ICONS["visual-reading"],
+      },
+    }),
+    [locale, t],
+  );
+  const collectionEmptyMeta = useMemo<
+    Record<
+      CollectionId,
+      {
+        setupDescription: string;
+        setupActionLabel: string;
+        setupPath: string;
+        browseActionLabel: string;
+        browseDescription: (count: number) => string;
+        heroLabel: string;
+      }
+    >
+  >(
+    () => ({
+      reading: {
+        setupDescription: t("navigation:dashboard.empty.reading.description"),
+        setupActionLabel: t("navigation:dashboard.empty.reading.setup"),
+        setupPath: COLLECTION_SETUP_PATHS.reading,
+        browseActionLabel: t("navigation:dashboard.empty.reading.browse"),
+        browseDescription: describeSourceAvailability,
+        heroLabel: t("navigation:dashboard.empty.reading.hero"),
+      },
+      podcast: {
+        setupDescription: t("navigation:dashboard.empty.podcast.description"),
+        setupActionLabel: t("navigation:dashboard.empty.podcast.setup"),
+        setupPath: COLLECTION_SETUP_PATHS.podcast,
+        browseActionLabel: t("navigation:dashboard.empty.podcast.browse"),
+        browseDescription: describeSourceAvailability,
+        heroLabel: t("navigation:dashboard.empty.podcast.hero"),
+      },
+      audiobook: {
+        setupDescription: t("navigation:dashboard.empty.audiobook.description"),
+        setupActionLabel: t("navigation:dashboard.empty.audiobook.setup"),
+        setupPath: COLLECTION_SETUP_PATHS.audiobook,
+        browseActionLabel: t("navigation:dashboard.empty.audiobook.browse"),
+        browseDescription: describeSourceAvailability,
+        heroLabel: t("navigation:dashboard.empty.audiobook.hero"),
+      },
+      "visual-reading": {
+        setupDescription: t(
+          "navigation:dashboard.empty.visualReading.description",
+        ),
+        setupActionLabel: t("navigation:dashboard.empty.visualReading.setup"),
+        setupPath: COLLECTION_SETUP_PATHS["visual-reading"],
+        browseActionLabel: t("navigation:dashboard.empty.visualReading.browse"),
+        browseDescription: describeSourceAvailability,
+        heroLabel: t("navigation:dashboard.empty.visualReading.hero"),
+      },
+    }),
+    [locale, t],
+  );
+
+  function describeSourceAvailability(count: number) {
+    return t("navigation:dashboard.sourceAvailable", {
+      count,
+      formattedCount: formatter.formatNumber(count),
+    });
+  }
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCollectionId = getValidCollectionId(
     searchParams.get("collection"),
@@ -221,8 +265,12 @@ export default function NavDashboard() {
   const [loading, setLoading] = useState(true);
   const [sourceSummaryLoading, setSourceSummaryLoading] = useState(true);
   const [sourceSummaryLoaded, setSourceSummaryLoaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sourcesError, setSourcesError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [sourcesError, setSourcesError] = useState<MessageDescriptor | null>(
+    null,
+  );
+  const errorMessage = error ? formatMessage(error) : null;
+  const sourcesErrorMessage = sourcesError ? formatMessage(sourcesError) : null;
 
   const [sourceSummary, setSourceSummary] =
     useState<SourceSummaryResponse | null>(null);
@@ -310,12 +358,16 @@ export default function NavDashboard() {
           const feedback = resolveWebActionFailure(
             e,
             {
-              title: "Sources unavailable",
-              message: "We couldn't load your sources. Try again.",
+              titleDescriptor: describeMessage(
+                "navigation:dashboard.errors.sourcesTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "navigation:dashboard.errors.sourcesMessage",
+              ),
             },
             { operation: "home.sources.load" },
           );
-          setSourcesError(feedback.message);
+          setSourcesError(feedback.messageDescriptor);
         })
         .finally(() => {
           if (
@@ -392,11 +444,18 @@ export default function NavDashboard() {
 
   const sourceSummaryPreviewSources = useMemo<
     Record<CollectionId, SourceCard[]>
-  >(() => buildSourceSummaryPreviewSources(sourceSummary), [sourceSummary]);
+  >(
+    () =>
+      buildSourceSummaryPreviewSources(sourceSummary, {
+        formatNumber: formatter.formatNumber,
+        t,
+      }),
+    [formatter, sourceSummary, t],
+  );
 
   const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
     const counts = {} as Record<CollectionId, number>;
-    for (const id of Object.keys(COLLECTION_META) as CollectionId[]) {
+    for (const id of COLLECTION_IDS) {
       counts[id] = sourceSummary?.collections?.[id]?.count || 0;
     }
     return counts;
@@ -404,12 +463,12 @@ export default function NavDashboard() {
 
   const collections = useMemo(
     () =>
-      (Object.keys(COLLECTION_META) as CollectionId[]).map((id) => ({
+      COLLECTION_IDS.map((id) => ({
         id,
-        ...COLLECTION_META[id],
+        ...collectionMeta[id],
         count: collectionCounts[id] || 0,
       })),
-    [collectionCounts],
+    [collectionCounts, collectionMeta],
   );
   const visibleCollections = collections;
   const visibleCollectionIds = useMemo<CollectionId[]>(
@@ -448,8 +507,11 @@ export default function NavDashboard() {
         ) || null;
 
   const continueItems = useMemo<ContinueItem[]>(() => {
-    return groupContinueItems(continueRecords);
-  }, [continueRecords]);
+    return groupContinueItems(continueRecords, {
+      formatNumber: formatter.formatNumber,
+      t,
+    });
+  }, [continueRecords, formatter, t]);
   const priorityContinueCoverIndex = continueItems
     .slice(0, 5)
     .findIndex((item) => Boolean(item.coverImage));
@@ -485,17 +547,17 @@ export default function NavDashboard() {
         continueItems,
         sourcePreviews: activitySourcePreviews,
         loading: loading || sourceSummaryLoading,
-        error: error || sourcesError,
+        error: errorMessage || sourcesErrorMessage,
       }),
     [
       activeCollection,
       activeSourceCard,
       continueItems,
-      error,
+      errorMessage,
       activitySourcePreviews,
       loading,
       sourceSummaryLoading,
-      sourcesError,
+      sourcesErrorMessage,
       visibleCollections,
       view,
     ],
@@ -517,17 +579,17 @@ export default function NavDashboard() {
       previewSignature,
       loading ? "loading" : "ready",
       sourceSummaryLoading ? "sources-loading" : "sources-ready",
-      error || sourcesError || "",
+      errorMessage || sourcesErrorMessage || "",
     ].join(";");
   }, [
     activeCollectionId,
     activeSourceId,
     continueItems,
-    error,
+    errorMessage,
     activitySourcePreviews,
     loading,
     sourceSummaryLoading,
-    sourcesError,
+    sourcesErrorMessage,
     view,
   ]);
 
@@ -703,7 +765,7 @@ export default function NavDashboard() {
   };
 
   const openSetupDestination = (collectionId: CollectionId) => {
-    navigate(COLLECTION_EMPTY_META[collectionId].setupPath);
+    navigate(collectionEmptyMeta[collectionId].setupPath);
   };
 
   const noHistoryHeroProps: {
@@ -713,24 +775,23 @@ export default function NavDashboard() {
   } = (() => {
     if (isNoHistoryAndAllSourcesEmpty) {
       return {
-        title: "Add a source to start learning",
-        description:
-          "Choose a reading source, podcast, audiobook, or comic. Your sessions will appear here after you start.",
+        title: t("navigation:dashboard.home.allEmptyTitle"),
+        description: t("navigation:dashboard.home.allEmptyDescription"),
         actions: [
           {
             id: "podcast-search",
-            label: "Find Podcasts",
+            label: t("navigation:dashboard.actions.findPodcasts"),
             onClick: () => openSetupDestination("podcast"),
             variant: "primary",
           },
           {
             id: "sources",
-            label: "Open Sources",
+            label: t("navigation:dashboard.actions.openSources"),
             onClick: () => navigate("/sources"),
           },
           {
             id: "visual-reading",
-            label: "Open Visual Reading",
+            label: t("navigation:dashboard.actions.openVisualReading"),
             onClick: () => openSetupDestination("visual-reading"),
           },
         ],
@@ -742,7 +803,7 @@ export default function NavDashboard() {
       if ((collectionCounts[collectionId] || 0) <= 0) continue;
       actions.push({
         id: collectionId,
-        label: COLLECTION_EMPTY_META[collectionId].heroLabel,
+        label: collectionEmptyMeta[collectionId].heroLabel,
         onClick: () => openCollection(collectionId),
         variant: actions.length === 0 ? "primary" : "secondary",
       });
@@ -750,16 +811,15 @@ export default function NavDashboard() {
     }
 
     return {
-      title: "Start your first 5-minute session",
-      description:
-        "Choose a source and LumoraLingo will remember your progress here.",
+      title: t("navigation:dashboard.home.firstSessionTitle"),
+      description: t("navigation:dashboard.home.firstSessionDescription"),
       actions:
         actions.length > 0
           ? actions
           : [
               {
                 id: "podcast-search",
-                label: "Find Podcasts",
+                label: t("navigation:dashboard.actions.findPodcasts"),
                 onClick: () => openSetupDestination("podcast"),
                 variant: "primary",
               },
@@ -884,10 +944,10 @@ export default function NavDashboard() {
             <Loader2 className="h-5 w-5 animate-spin text-action-primary-bg" />
             <div>
               <p className="text-sm font-bold text-text-primary">
-                Opening Podcast Sources
+                {t("navigation:dashboard.openingPodcast.title")}
               </p>
               <p className="text-xs text-text-muted">
-                Preparing the podcast workspace...
+                {t("navigation:dashboard.openingPodcast.message")}
               </p>
             </div>
           </div>
@@ -921,15 +981,15 @@ export default function NavDashboard() {
               className={`${elevatedCardClass} rounded-[2rem] p-6 text-center`}
             >
               <h1 className="text-lg font-semibold text-text-primary">
-                Home unavailable
+                {t("navigation:dashboard.errors.homeTitle")}
               </h1>
-              <p className="mt-2 text-sm text-text-muted">{error}</p>
+              <p className="mt-2 text-sm text-text-muted">{errorMessage}</p>
               <button
                 type="button"
                 onClick={() => void loadDashboard()}
                 className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
-                Try again
+                {t("common:actions.retry")}
               </button>
             </div>
           </main>
@@ -948,7 +1008,7 @@ export default function NavDashboard() {
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
-                      Pick up where you left off.
+                      {t("navigation:dashboard.home.continueTitle")}
                     </h1>
                   </div>
                 </div>
@@ -1017,24 +1077,24 @@ export default function NavDashboard() {
                 ) : sourcesError && !hasSourceData ? (
                   <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
                     <p className="text-sm font-semibold text-text-primary">
-                      Sources unavailable
+                      {t("navigation:dashboard.errors.sourcesTitle")}
                     </p>
                     <p className="mt-1 text-sm text-text-muted">
-                      {sourcesError}
+                      {sourcesErrorMessage}
                     </p>
                     <button
                       type="button"
                       onClick={() => void loadDashboard({ silent: true })}
                       className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
                     >
-                      Try again
+                      {t("common:actions.retry")}
                     </button>
                   </div>
                 ) : (
                   <div className="space-y-6 sm:space-y-7">
                     {visibleCollections.map((collection) => {
                       const previews = homePreviewSources[collection.id];
-                      const emptyMeta = COLLECTION_EMPTY_META[collection.id];
+                      const emptyMeta = collectionEmptyMeta[collection.id];
                       const pullOffset =
                         collectionPullState?.collectionId === collection.id
                           ? collectionPullState.offset
@@ -1082,7 +1142,10 @@ export default function NavDashboard() {
                                   ? warmPodcastRoute
                                   : undefined
                               }
-                              aria-label={`Open ${collection.title}`}
+                              aria-label={t(
+                                "navigation:dashboard.a11y.openCollection",
+                                { title: collection.title },
+                              )}
                               className="flex w-full min-w-0 items-center justify-between gap-3 text-left"
                             >
                               <span className="min-w-0">
@@ -1091,7 +1154,12 @@ export default function NavDashboard() {
                                 </span>
                                 <span className="mt-1 flex items-center gap-2">
                                   <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                                    {collection.count} sources
+                                    {t("navigation:dashboard.sourceCount", {
+                                      count: collection.count,
+                                      formattedCount: formatter.formatNumber(
+                                        collection.count,
+                                      ),
+                                    })}
                                   </span>
                                   {collection.id === "podcast" ? (
                                     <PodcastHubHints testId="collection-hub-hints-podcast" />
@@ -1109,7 +1177,10 @@ export default function NavDashboard() {
                                 onClick={() =>
                                   pageCollectionRail(collection.id, -1)
                                 }
-                                aria-label={`Scroll ${collection.title} left`}
+                                aria-label={t(
+                                  "navigation:dashboard.a11y.scrollCollectionLeft",
+                                  { title: collection.title },
+                                )}
                                 className="absolute left-2 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-card backdrop-blur-xl transition hover:bg-surface-raised sm:flex"
                               >
                                 <ChevronLeft className="h-4 w-4" />
@@ -1121,7 +1192,10 @@ export default function NavDashboard() {
                                 onClick={() =>
                                   pageCollectionRail(collection.id, 1)
                                 }
-                                aria-label={`Scroll ${collection.title} right`}
+                                aria-label={t(
+                                  "navigation:dashboard.a11y.scrollCollectionRight",
+                                  { title: collection.title },
+                                )}
                                 className="absolute right-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end pr-2 text-text-primary transition-opacity hover:opacity-90 sm:flex sm:h-[192px] sm:w-20"
                               >
                                 <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-card backdrop-blur-xl transition hover:bg-surface-raised">
@@ -1137,7 +1211,10 @@ export default function NavDashboard() {
                                     openCollection(collection.id);
                                   }
                                 }}
-                                aria-label={`Enter ${collection.title}`}
+                                aria-label={t(
+                                  "navigation:dashboard.a11y.enterCollection",
+                                  { title: collection.title },
+                                )}
                                 aria-hidden={isAtRailEnd ? undefined : true}
                                 tabIndex={isAtRailEnd ? 0 : -1}
                                 className={`absolute right-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end bg-[linear-gradient(90deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] pr-2 text-text-inverse backdrop-blur-[1px] transition-[opacity,transform] duration-200 ease-out will-change-transform sm:flex sm:h-[192px] sm:w-20 ${
@@ -1230,8 +1307,10 @@ export default function NavDashboard() {
                                   </span>
                                   <span className="text-[11px] font-semibold uppercase tracking-wider text-action-primary-bg">
                                     {collection.count > 0
-                                      ? "Browse"
-                                      : "Start setup"}
+                                      ? t("navigation:dashboard.actions.browse")
+                                      : t(
+                                          "navigation:dashboard.actions.startSetup",
+                                        )}
                                   </span>
                                 </button>
                               )}

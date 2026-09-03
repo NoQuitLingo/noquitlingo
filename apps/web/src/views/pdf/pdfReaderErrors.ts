@@ -1,3 +1,8 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+
 import type {
   PdfReaderErrorCode,
   PdfReaderErrorOperation,
@@ -5,14 +10,14 @@ import type {
 
 export type PdfReaderErrorOptions = {
   operation: PdfReaderErrorOperation;
-  fallbackMessage: string;
+  fallbackMessageDescriptor: MessageDescriptor;
   fatal: boolean;
 };
 
 export type PdfReaderErrorDetails = {
   code: PdfReaderErrorCode;
   operation: PdfReaderErrorOperation;
-  message: string;
+  messageDescriptor: MessageDescriptor;
   status?: number;
   retryable: boolean;
   fatal: boolean;
@@ -33,9 +38,6 @@ const readDetailCode = (value: unknown): string | null => {
   if (typeof value.code === "string") return value.code;
   return readDetailCode(value.detail);
 };
-
-const safeMessage = (_error: unknown, fallback: string) =>
-  fallback.trim().slice(0, 240);
 
 export const classifyPdfReaderError = (
   error: unknown,
@@ -60,7 +62,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "auth_required",
-      message: "Authentication required.",
+      messageDescriptor: describeMessage("content:pdf.authRequired"),
       retryable: true,
     };
   }
@@ -68,7 +70,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "access_denied",
-      message: "This PDF is not available to the active account.",
+      messageDescriptor: describeMessage("content:pdf.wrongAccount"),
       retryable: false,
     };
   }
@@ -80,7 +82,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "document_revision_changed",
-      message: "The PDF changed and must be reloaded.",
+      messageDescriptor: describeMessage("content:pdf.revisionChanged"),
       retryable: true,
     };
   }
@@ -88,7 +90,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "document_too_large",
-      message: "This PDF exceeds the configured reading limit.",
+      messageDescriptor: describeMessage("content:pdf.tooLarge"),
       retryable: false,
     };
   }
@@ -96,7 +98,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "invalid_request",
-      message: safeMessage(error, options.fallbackMessage),
+      messageDescriptor: options.fallbackMessageDescriptor,
       retryable: false,
     };
   }
@@ -107,7 +109,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "ocr_unavailable",
-      message: safeMessage(error, "OCR is unavailable on this server."),
+      messageDescriptor: describeMessage("content:pdf.ocrUnavailableServer"),
       retryable: false,
     };
   }
@@ -115,7 +117,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "service_unavailable",
-      message: safeMessage(error, options.fallbackMessage),
+      messageDescriptor: options.fallbackMessageDescriptor,
       retryable: true,
     };
   }
@@ -123,7 +125,7 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "request_cancelled",
-      message: options.fallbackMessage,
+      messageDescriptor: options.fallbackMessageDescriptor,
       retryable: true,
     };
   }
@@ -131,14 +133,14 @@ export const classifyPdfReaderError = (
     return {
       ...base,
       code: "network_error",
-      message: "The PDF server could not be reached.",
+      messageDescriptor: describeMessage("content:pdf.serverUnavailable"),
       retryable: true,
     };
   }
   return {
     ...base,
     code: "unknown_error",
-    message: safeMessage(error, options.fallbackMessage),
+    messageDescriptor: options.fallbackMessageDescriptor,
     retryable: false,
   };
 };

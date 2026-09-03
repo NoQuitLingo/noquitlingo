@@ -139,7 +139,7 @@ describe("PodcastDownloadsView", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't load your downloads. Try again.",
+      "We couldn't load your downloads. Check your connection and try again.",
     );
     expect(screen.queryByText(/private|token=secret/i)).toBeNull();
 
@@ -158,7 +158,7 @@ describe("PodcastDownloadsView", () => {
 
     expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
     expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
-    expect(screen.getByText("Downloading")).toBeInTheDocument();
+    expect(screen.getByText("Downloading…")).toBeInTheDocument();
     expect(screen.getByText("64%")).toBeInTheDocument();
     expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
   });
@@ -273,9 +273,9 @@ describe("PodcastDownloadsView", () => {
       name: "Offline downloads status",
     });
 
-    expect(status).toHaveTextContent("1 Episode");
-    expect(status).toHaveTextContent("1.0 MB used");
-    expect(status).not.toHaveTextContent("1.0 used");
+    expect(status).toHaveTextContent("1 episode");
+    expect(status).toHaveTextContent("1 MB used");
+    expect(status).not.toHaveTextContent("1 used");
     expect(status).not.toHaveTextContent("Offline downloads");
     expect(status.className).toContain("justify-center");
     expect(status.className).not.toContain("rounded-2xl");
@@ -340,9 +340,11 @@ describe("PodcastDownloadsView", () => {
 
     expect(await screen.findAllByText("Broken Download")).toHaveLength(1);
     expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
-    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText("Download failed")).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: "Retry download" }).length,
+      screen.getAllByRole("button", {
+        name: "Retry download for Broken Download",
+      }).length,
     ).toBeGreaterThan(0);
   });
 

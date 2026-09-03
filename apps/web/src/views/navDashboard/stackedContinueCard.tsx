@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useState } from "react";
 
 import { CoverCard } from "./coverCard";
@@ -17,6 +18,7 @@ export function StackedContinueCard({
   imagePriority,
   item,
 }: StackedContinueCardProps) {
+  const { formatter, t } = useI18n();
   const items = visibleStackItems(item);
   const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
   const isNextChapterHandoff =
@@ -84,11 +86,17 @@ export function StackedContinueCard({
         </div>
 
         <span className="absolute bottom-3 left-3 z-30 rounded-full border border-surface-card/40 bg-surface-inverse/80 px-2 py-1 text-[10px] font-extrabold text-text-inverse shadow-soft backdrop-blur-sm">
-          Next
+          {t("navigation:dashboard.continue.nextBadge")}
         </span>
         <span className="sr-only">
-          {completed.chapterBadge || "Chapter completed"}.{" "}
-          {next.chapterBadge || "Next chapter"} ready.
+          {t("navigation:dashboard.continue.handoff", {
+            completed:
+              completed.chapterBadge ||
+              t("navigation:dashboard.continue.chapterFallback"),
+            next:
+              next.chapterBadge ||
+              t("navigation:dashboard.continue.nextChapterFallback"),
+          })}
         </span>
       </div>
     );
@@ -138,7 +146,11 @@ export function StackedContinueCard({
         +{(item.stackCount ?? 1) - 1}
       </span>
       <span className="sr-only">
-        {item.title}, {item.stackCount} unfinished chapters
+        {t("navigation:dashboard.continue.stackA11y", {
+          count: item.stackCount ?? 1,
+          formattedCount: formatter.formatNumber(item.stackCount ?? 1),
+          title: item.title,
+        })}
       </span>
     </div>
   );

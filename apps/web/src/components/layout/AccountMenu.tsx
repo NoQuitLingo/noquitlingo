@@ -1,4 +1,9 @@
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -37,6 +42,7 @@ type AccountMenuMode = "menu" | "settings";
 
 export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const navigate = useNavigate();
+  const { t, formatMessage } = useI18n();
   const { user, logout, setUser } = useAuth() as {
     user?: {
       username?: string;
@@ -57,16 +63,21 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [passwordMessage, setPasswordMessage] = useState("");
+  const [passwordMessage, setPasswordMessage] =
+    useState<MessageDescriptor | null>(null);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [avatarMessage, setAvatarMessage] = useState("");
-  const [accountMessage, setAccountMessage] = useState("");
+  const [avatarMessage, setAvatarMessage] = useState<MessageDescriptor | null>(
+    null,
+  );
+  const [accountMessage, setAccountMessage] =
+    useState<MessageDescriptor | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
-  const userName = user?.username || user?.email?.split("@")[0] || "Learner";
+  const userName =
+    user?.username || user?.email?.split("@")[0] || t("auth:account.learner");
   const userEmail = user?.email || "";
 
   const refreshAccounts = () => {
@@ -75,8 +86,10 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     setActiveAccountId(registry.activeAccountId);
   };
 
-  const getServerTag = (serverAddress: string): "Local" | "Remote" =>
-    isLocalServerAddress(serverAddress) ? "Local" : "Remote";
+  const getServerTag = (serverAddress: string) =>
+    isLocalServerAddress(serverAddress)
+      ? t("auth:account.serverTag.local")
+      : t("auth:account.serverTag.remote");
 
   useEffect(() => {
     refreshAccounts();
@@ -88,7 +101,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     (item) => item.id !== activeAccountId,
   );
   const menuUserName =
-    userName === "Learner" && activeAccount?.email
+    userName === t("auth:account.learner") && activeAccount?.email
       ? activeAccount.email.split("@")[0]
       : userName;
   const menuUserEmail = userEmail || activeAccount?.email || "";
@@ -99,8 +112,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     userEmail ||
     "L")[0].toUpperCase();
   const activeServerLabel = activeAccount
-    ? getServerHostLabel(activeAccount.backendBaseUrl, "Unknown server")
-    : "No server selected";
+    ? getServerHostLabel(
+        activeAccount.backendBaseUrl,
+        t("auth:account.unknownServer"),
+      )
+    : t("auth:account.noServerSelected");
   const avatarUrl = user?.avatar_url
     ? resolveBackendResourceUrl(user.avatar_url, {
         accessTokenFallback: "never",
@@ -118,19 +134,23 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     }
 
     setIsLoggingOut(true);
-    setAccountMessage("");
+    setAccountMessage(null);
     try {
       await logout();
     } catch (error) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Couldn't log out",
-          message: "We couldn't log you out. Your session is still active.",
+          title: t("auth:account.errors.logoutTitle"),
+          message: t("auth:account.errors.logoutMessage"),
+          titleDescriptor: describeMessage("auth:account.errors.logoutTitle"),
+          messageDescriptor: describeMessage(
+            "auth:account.errors.logoutMessage",
+          ),
         },
         { operation: "account.logout" },
       );
-      setAccountMessage(feedback.message);
+      setAccountMessage(feedback.messageDescriptor);
     } finally {
       setIsLoggingOut(false);
     }
@@ -143,7 +163,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
     const previousActiveAccountId = activeAccountId;
     setIsSwitchingAccount(true);
-    setAccountMessage("");
+    setAccountMessage(null);
     try {
       activateAccountById(account.id);
       const nextUser = await getCurrentUser();
@@ -160,13 +180,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Account not switched",
-          message:
-            "We couldn't switch accounts. Your previous account is still active.",
+          title: t("auth:account.errors.switchTitle"),
+          message: t("auth:account.errors.switchMessage"),
+          titleDescriptor: describeMessage("auth:account.errors.switchTitle"),
+          messageDescriptor: describeMessage(
+            "auth:account.errors.switchMessage",
+          ),
         },
         { operation: "account.switch" },
       );
-      setAccountMessage(feedback.message);
+      setAccountMessage(feedback.messageDescriptor);
       if (previousActiveAccountId) {
         activateAccountById(previousActiveAccountId);
       }
@@ -183,7 +206,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
     const deletingActive = account.id === activeAccountId;
     setRemovingAccountId(account.id);
-    setAccountMessage("");
+    setAccountMessage(null);
     if (deletingActive) {
       setIsLoggingOut(true);
     }
@@ -227,12 +250,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Account not removed",
-          message: "We couldn't remove this saved account. Try again.",
+          title: t("auth:account.errors.removeTitle"),
+          message: t("auth:account.errors.removeMessage"),
+          titleDescriptor: describeMessage("auth:account.errors.removeTitle"),
+          messageDescriptor: describeMessage(
+            "auth:account.errors.removeMessage",
+          ),
         },
         { operation: "account.remove" },
       );
-      setAccountMessage(feedback.message);
+      setAccountMessage(feedback.messageDescriptor);
       refreshAccounts();
     } finally {
       setRemovingAccountId(null);
@@ -245,19 +272,19 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const handleChangePassword = async () => {
     if (isChangingPassword) return;
     if (!currentPassword || !newPassword) {
-      setPasswordMessage("Enter both current and new password.");
+      setPasswordMessage(describeMessage("auth:account.password.bothRequired"));
       return;
     }
     if (newPassword.length < 8) {
-      setPasswordMessage("New password must be at least 8 characters.");
+      setPasswordMessage(describeMessage("auth:account.password.tooShort"));
       return;
     }
 
     setIsChangingPassword(true);
-    setPasswordMessage("");
+    setPasswordMessage(null);
     try {
       await changePassword(currentPassword, newPassword);
-      setAccountMessage("Password updated.");
+      setAccountMessage(describeMessage("auth:account.password.updated"));
       setCurrentPassword("");
       setNewPassword("");
       setPasswordDialogOpen(false);
@@ -265,12 +292,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Password not updated",
-          message: "We couldn't update your password. Check it and try again.",
+          title: t("auth:account.errors.passwordTitle"),
+          message: t("auth:account.errors.passwordMessage"),
+          titleDescriptor: describeMessage("auth:account.errors.passwordTitle"),
+          messageDescriptor: describeMessage(
+            "auth:account.errors.passwordMessage",
+          ),
         },
         { operation: "account.password.change" },
       );
-      setPasswordMessage(feedback.message);
+      setPasswordMessage(feedback.messageDescriptor);
     } finally {
       setIsChangingPassword(false);
     }
@@ -283,12 +314,12 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     event.target.value = "";
     if (!file || isUploadingAvatar || !canEditAvatar) return;
     if (file.size > MAX_AVATAR_FILE_BYTES) {
-      setAvatarMessage("Choose an image that is 5 MB or smaller.");
+      setAvatarMessage(describeMessage("auth:account.avatar.tooLarge"));
       return;
     }
 
     setIsUploadingAvatar(true);
-    setAvatarMessage("");
+    setAvatarMessage(null);
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -298,13 +329,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Profile picture not updated",
-          message:
-            "We couldn't update your profile picture. Try another image.",
+          title: t("auth:account.errors.avatarTitle"),
+          message: t("auth:account.errors.avatarMessage"),
+          titleDescriptor: describeMessage("auth:account.errors.avatarTitle"),
+          messageDescriptor: describeMessage(
+            "auth:account.errors.avatarMessage",
+          ),
         },
         { operation: "account.avatar.update" },
       );
-      setAvatarMessage(feedback.message);
+      setAvatarMessage(feedback.messageDescriptor);
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -321,7 +355,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         <div className="flex flex-col items-center text-center md:flex-row md:items-center md:gap-4 md:text-left">
           <button
             type="button"
-            aria-label="Account avatar"
+            aria-label={t("auth:account.avatar.label")}
             disabled={!canEditAvatar || isUploadingAvatar}
             onClick={() => avatarInputRef.current?.click()}
             className="group relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-text-primary text-2xl font-bold text-text-inverse disabled:cursor-default md:h-16 md:w-16 md:text-xl"
@@ -356,14 +390,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
           ) : null}
           <div className="min-w-0 max-w-full md:flex-1">
             <p className="mt-4 max-w-full truncate text-lg font-semibold text-text-primary md:mt-0">
-              {userName || activeAccount?.email || "No active session"}
+              {userName ||
+                activeAccount?.email ||
+                t("auth:account.noActiveSession")}
             </p>
             <p className="mt-1 max-w-full truncate text-sm text-text-muted">
               {activeServerLabel}
             </p>
             {canEditAvatar && isUploadingAvatar ? (
               <p className="mt-2 text-xs text-text-muted md:mt-1">
-                Uploading profile picture...
+                {t("auth:account.avatar.uploading")}
               </p>
             ) : null}
             {avatarMessage ? (
@@ -371,7 +407,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                 role="alert"
                 className="mt-2 text-xs text-status-error-fg md:mt-1"
               >
-                {avatarMessage}
+                {formatMessage(avatarMessage)}
               </p>
             ) : null}
           </div>
@@ -382,14 +418,14 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             role="status"
             className="rounded-xl border border-border-default bg-surface-raised px-3 py-2 text-sm text-text-secondary"
           >
-            {accountMessage}
+            {formatMessage(accountMessage)}
           </p>
         ) : null}
 
         {switchableAccounts.length > 0 ? (
           <section>
             <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
-              Saved Accounts
+              {t("auth:account.sections.savedAccounts")}
             </h3>
             <div className="overflow-hidden rounded-xl border border-border-default bg-surface-raised/70">
               <div className="divide-y divide-border-default">
@@ -408,21 +444,23 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                           isSwitchingAccount || Boolean(removingAccountId)
                         }
                         className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-not-allowed disabled:opacity-60"
-                        aria-label={`Switch to ${account.email}`}
+                        aria-label={t("auth:account.actions.switchTo", {
+                          email: account.email,
+                        })}
                       >
                         <p className="truncate text-sm font-semibold text-text-primary">
                           {account.email}
                         </p>
                         <p className="mt-1 truncate text-xs text-text-muted">
                           {switching
-                            ? "Switching..."
+                            ? t("auth:account.actions.switching")
                             : getServerHostLabel(
                                 account.backendBaseUrl,
-                                "Unknown server",
+                                t("auth:account.unknownServer"),
                               )}
                         </p>
                         <p className="mt-1 truncate text-xs text-text-muted">
-                          Tap to switch account
+                          {t("auth:account.actions.tapToSwitch")}
                         </p>
                       </button>
                       <ArrowLeftRight className="h-4 w-4 shrink-0 text-text-muted" />
@@ -431,8 +469,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                         onClick={() => setAccountPendingRemoval(account)}
                         disabled={Boolean(removingAccountId)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-                        aria-label={`Remove ${account.email} from this device`}
-                        title="Remove account from this device"
+                        aria-label={t(
+                          "auth:account.actions.removeNamedFromDevice",
+                          { email: account.email },
+                        )}
+                        title={t("auth:account.actions.removeFromDevice")}
                       >
                         {isRemovingThis ? (
                           <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -450,7 +491,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
         <section>
           <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
-            Account Actions
+            {t("auth:account.sections.accountActions")}
           </h3>
           <div className="divide-y divide-border-default">
             <button
@@ -461,7 +502,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               <span className="flex min-w-0 items-center gap-3">
                 <Key className="h-4 w-4 shrink-0 text-text-muted" />
                 <span className="truncate text-sm font-medium">
-                  Change Password
+                  {t("auth:account.actions.changePassword")}
                 </span>
               </span>
             </button>
@@ -476,7 +517,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               <span className="flex min-w-0 items-center gap-3">
                 <UserPlus className="h-4 w-4 shrink-0 text-text-muted" />
                 <span className="truncate text-sm font-medium">
-                  Add Account
+                  {t("auth:account.actions.addAccount")}
                 </span>
               </span>
             </button>
@@ -489,7 +530,9 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               <span className="flex min-w-0 items-center gap-3">
                 <LogOut className="h-4 w-4 shrink-0 text-text-muted" />
                 <span className="truncate text-sm font-medium">
-                  {isLoggingOut ? "Logging out..." : "Log out"}
+                  {isLoggingOut
+                    ? t("auth:account.actions.loggingOut")
+                    : t("auth:account.actions.logOut")}
                 </span>
               </span>
             </button>
@@ -499,29 +542,35 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         <ConfirmDialog
           isOpen={passwordDialogOpen}
           onClose={() => setPasswordDialogOpen(false)}
-          title="Change Password"
+          title={t("auth:account.actions.changePassword")}
           message={
             <div className="space-y-3">
               <input
                 type="password"
                 value={currentPassword}
                 onChange={(event) => setCurrentPassword(event.target.value)}
-                placeholder="Current password"
+                placeholder={t("auth:account.password.currentPlaceholder")}
                 className="h-10 w-full rounded-lg border border-border-default bg-surface-card px-3 text-sm text-text-primary outline-none"
               />
               <input
                 type="password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
-                placeholder="New password"
+                placeholder={t("auth:account.password.newPlaceholder")}
                 className="h-10 w-full rounded-lg border border-border-default bg-surface-card px-3 text-sm text-text-primary outline-none"
               />
               {passwordMessage ? (
-                <p className="text-xs text-text-muted">{passwordMessage}</p>
+                <p className="text-xs text-text-muted">
+                  {formatMessage(passwordMessage)}
+                </p>
               ) : null}
             </div>
           }
-          confirmText={isChangingPassword ? "Updating..." : "Update"}
+          confirmText={
+            isChangingPassword
+              ? t("auth:account.password.updating")
+              : t("auth:account.password.update")
+          }
           confirmDisabled={isChangingPassword}
           onConfirm={() => {
             void handleChangePassword();
@@ -531,18 +580,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         <ConfirmDialog
           isOpen={accountPendingRemoval !== null}
           onClose={() => setAccountPendingRemoval(null)}
-          title="Remove account from this device?"
-          message={
-            <p>
-              The saved session for{" "}
-              <span className="font-semibold text-text-primary">
-                {accountPendingRemoval?.email}
-              </span>{" "}
-              will be removed. Your LumoraLingo account and synced learning data
-              will not be deleted.
-            </p>
-          }
-          confirmText="Remove"
+          title={t("auth:account.remove.title")}
+          message={t("auth:account.remove.message", {
+            email: accountPendingRemoval?.email ?? "",
+          })}
+          confirmText={t("auth:account.actions.remove")}
           confirmVariant="danger"
           confirmDisabled={Boolean(removingAccountId)}
           onConfirm={() => {
@@ -588,7 +630,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                 {getServerTag(activeAccount.backendBaseUrl)} -{" "}
                 {getServerHostLabel(
                   activeAccount.backendBaseUrl,
-                  "Unknown server",
+                  t("auth:account.unknownServer"),
                 )}
               </p>
             ) : null}
@@ -600,8 +642,8 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               onClick={() => setAccountPendingRemoval(activeAccount)}
               disabled={isLoggingOut || Boolean(removingAccountId)}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label="Remove active account from this device"
-              title="Remove account from this device"
+              aria-label={t("auth:account.actions.removeActiveFromDevice")}
+              title={t("auth:account.actions.removeFromDevice")}
             >
               {isLoggingOut || removingAccountId === activeAccount.id ? (
                 <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -615,14 +657,14 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
       {accountMessage ? (
         <p role="alert" className="px-3 py-2 text-xs text-status-error-fg">
-          {accountMessage}
+          {formatMessage(accountMessage)}
         </p>
       ) : null}
 
       {switchableAccounts.length > 0 ? (
         <div className="mt-2 border-t border-border-default pt-2">
           <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-            Switch Account
+            {t("auth:account.sections.switchAccount")}
           </p>
 
           <div className="max-h-40 overflow-y-auto">
@@ -649,7 +691,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                         {getServerTag(account.backendBaseUrl)} -{" "}
                         {getServerHostLabel(
                           account.backendBaseUrl,
-                          "Unknown server",
+                          t("auth:account.unknownServer"),
                         )}
                       </span>
                     </span>
@@ -660,8 +702,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                     onClick={() => setAccountPendingRemoval(account)}
                     disabled={Boolean(removingAccountId)}
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-                    aria-label={`Remove ${account.email} from this device`}
-                    title="Remove account from this device"
+                    aria-label={t(
+                      "auth:account.actions.removeNamedFromDevice",
+                      { email: account.email },
+                    )}
+                    title={t("auth:account.actions.removeFromDevice")}
                   >
                     {isRemovingThis ? (
                       <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
@@ -686,23 +731,16 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
       >
         <UserPlus className="h-4 w-4" />
-        <span>Add account</span>
+        <span>{t("auth:account.actions.addAccountCompact")}</span>
       </button>
       <ConfirmDialog
         isOpen={accountPendingRemoval !== null}
         onClose={() => setAccountPendingRemoval(null)}
-        title="Remove account from this device?"
-        message={
-          <p>
-            The saved session for{" "}
-            <span className="font-semibold text-text-primary">
-              {accountPendingRemoval?.email}
-            </span>{" "}
-            will be removed. Your LumoraLingo account and synced learning data
-            will not be deleted.
-          </p>
-        }
-        confirmText="Remove"
+        title={t("auth:account.remove.title")}
+        message={t("auth:account.remove.message", {
+          email: accountPendingRemoval?.email ?? "",
+        })}
+        confirmText={t("auth:account.actions.remove")}
         confirmVariant="danger"
         confirmDisabled={Boolean(removingAccountId)}
         onConfirm={() => {

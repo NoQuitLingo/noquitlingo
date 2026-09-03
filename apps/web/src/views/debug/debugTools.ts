@@ -1,37 +1,35 @@
+import type { MessageKey } from "@lumoralingo/i18n";
+
 export interface DebugTool {
   path: string;
-  title: string;
-  description: string;
+  titleKey: MessageKey;
+  descriptionKey: MessageKey;
   devOnly?: boolean;
 }
 
 export const DEBUG_TOOLS: DebugTool[] = [
   {
     path: "/debug/analytics-tracker",
-    title: "Analytics Tracker",
-    description:
-      "Inspect frontend tracker queue state, recent payloads, and flush attempts.",
+    titleKey: "diagnostics:index.tools.analytics.title",
+    descriptionKey: "diagnostics:index.tools.analytics.description",
     devOnly: true,
   },
   {
     path: "/debug/voxtral-realtime",
-    title: "Voxtral Realtime",
-    description:
-      "Stream microphone audio to vLLM's realtime WebSocket transcription endpoint.",
+    titleKey: "diagnostics:index.tools.voxtral.title",
+    descriptionKey: "diagnostics:index.tools.voxtral.description",
     devOnly: true,
   },
   {
     path: "/debug/voice-lab",
-    title: "Voice Lab",
-    description:
-      "Exercise voice provider integrations for TTS, STT, live audio, and agent loops.",
+    titleKey: "diagnostics:index.tools.voiceLab.title",
+    descriptionKey: "diagnostics:index.tools.voiceLab.description",
     devOnly: true,
   },
   {
     path: "/debug/practice",
-    title: "Practice",
-    description:
-      "Exercise the one-sentence practice flow, history, settings, and feedback APIs.",
+    titleKey: "diagnostics:index.tools.practice.title",
+    descriptionKey: "diagnostics:index.tools.practice.description",
     devOnly: true,
   },
 ];

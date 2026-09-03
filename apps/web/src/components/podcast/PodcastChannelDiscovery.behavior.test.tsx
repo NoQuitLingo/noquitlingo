@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PodcastChannelDiscovery from "./PodcastChannelDiscovery";
 
-const SEARCH_PLACEHOLDER = "Search podcasts or paste a podcast feed link…";
+const SEARCH_PLACEHOLDER = "Search podcasts or paste a feed link…";
 
 const setOnline = (online: boolean) => {
   Object.defineProperty(window.navigator, "onLine", {

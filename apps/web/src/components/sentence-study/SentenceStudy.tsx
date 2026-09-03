@@ -4,6 +4,11 @@
  * Refactored: Orchestrates view components and manages shared state.
  * Views are in ./views/, API calls in ./api.ts, constants in ./constants.js
  */
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   useState,
   useEffect,
@@ -146,6 +151,7 @@ const createSentenceStudySessionId = () => {
 
 const SentenceStudy = () => {
   const navigate = useNavigate();
+  const { t, formatMessage } = useI18n();
 
   // View state
   const [view, setView] = useState(VIEW_STATES.BOOK_SHELF);
@@ -153,7 +159,7 @@ const SentenceStudy = () => {
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<MessageDescriptor | null>(null);
   const [initialReloadVersion, setInitialReloadVersion] = useState(0);
 
   // Article & sentence state
@@ -174,6 +180,8 @@ const SentenceStudy = () => {
   const [startTime, setStartTime] = useState<number | null>(null);
   // showDiagnose is removed in favor of 4-stage flow
   const [simplifiedText, setSimplifiedText] = useState<string | null>(null);
+  const [simplificationError, setSimplificationError] =
+    useState<MessageDescriptor | null>(null);
   const [simplifyingType, setSimplifyingType] = useState<string | null>(null);
   const [simplifyStage, setSimplifyStage] = useState(1);
   const [isSimplifying, setIsSimplifying] = useState(false);
@@ -616,12 +624,20 @@ const SentenceStudy = () => {
       const feedback = resolveWebActionFailure(
         e,
         {
-          title: "Articles unavailable",
-          message: "We couldn't load this book's articles. Try again.",
+          title: t("learning:sentenceStudy.errors.articlesUnavailableTitle"),
+          message: t(
+            "learning:sentenceStudy.errors.articlesUnavailableMessage",
+          ),
+          titleDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articlesUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articlesUnavailableMessage",
+          ),
         },
         { operation: "sentence_study.articles.load" },
       );
-      setLoadError(feedback.message);
+      setLoadError(feedback.messageDescriptor);
     } finally {
       setLoading(false);
     }
@@ -759,18 +775,24 @@ const SentenceStudy = () => {
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Sentence Study unavailable",
-            message: "We couldn't load Sentence Study. Try again.",
+            title: t("learning:sentenceStudy.errors.unavailableTitle"),
+            message: t("learning:sentenceStudy.errors.unavailableMessage"),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.unavailableMessage",
+            ),
           },
           { operation: "sentence_study.bootstrap.load" },
         );
-        setLoadError(feedback.message);
+        setLoadError(feedback.messageDescriptor);
       } finally {
         setLoading(false);
       }
     };
     void load();
-  }, [initialReloadVersion, sortArticlesByActivity]);
+  }, [initialReloadVersion, sortArticlesByActivity, t]);
 
   // Update extra context for explain-word API when sentence changes
   useEffect(() => {
@@ -947,15 +969,21 @@ const SentenceStudy = () => {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Audio unavailable",
-            message: "We couldn't play this pronunciation. Try again.",
+            title: t("learning:sentenceStudy.errors.audioUnavailableTitle"),
+            message: t("learning:sentenceStudy.errors.audioUnavailableMessage"),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.audioUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.audioUnavailableMessage",
+            ),
           },
           { operation: "sentence_study.pronunciation.play" },
         );
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       });
     },
-    [addToast],
+    [addToast, formatMessage, t],
   );
 
   useEffect(() => {
@@ -969,6 +997,7 @@ const SentenceStudy = () => {
     const sessionEpoch = nextSessionEpoch();
     setLoading(true);
     setLoadError(null);
+    setSimplificationError(null);
 
     try {
       const [article, progressData, contentProgress] = (await Promise.all([
@@ -992,7 +1021,7 @@ const SentenceStudy = () => {
         setWordClicks([]);
         setView(VIEW_STATES.ARTICLE_LIST);
         addToast(
-          "This content is not available for Sentence Study. Open it in Reading instead.",
+          t("learning:sentenceStudy.errors.notSupportedMessage"),
           "warning",
         );
         return;
@@ -1013,7 +1042,9 @@ const SentenceStudy = () => {
         current_index: progressData.current_index ?? 0,
       });
       setWordClicks([]);
-      // setSimplifiedText(null);
+      setPhraseClicks([]);
+      setSimplifiedText(null);
+      setSimplificationError(null);
 
       const initialIndex = resolveSentenceStudyInitialIndex({
         totalSentences,
@@ -1056,14 +1087,20 @@ const SentenceStudy = () => {
       const feedback = resolveWebActionFailure(
         e,
         {
-          title: "Article unavailable",
-          message: "We couldn't open this Sentence Study article. Try again.",
+          title: t("learning:sentenceStudy.errors.articleUnavailableTitle"),
+          message: t("learning:sentenceStudy.errors.articleUnavailableMessage"),
+          titleDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articleUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articleUnavailableMessage",
+          ),
         },
         { operation: "sentence_study.article.open" },
       );
       setCurrentArticle(null);
       setView(VIEW_STATES.ARTICLE_LIST);
-      addToast(feedback.message, "error");
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       if (sessionEpoch === sessionEpochRef.current && !isUnmountedRef.current) {
         setLoading(false);
@@ -1122,12 +1159,20 @@ const SentenceStudy = () => {
           const feedback = resolveWebActionFailure(
             error,
             {
-              title: "Review item not saved",
-              message: "We couldn't save this review item. Try again.",
+              title: t("learning:sentenceStudy.errors.reviewItemNotSavedTitle"),
+              message: t(
+                "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+              ),
+              titleDescriptor: describeMessage(
+                "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+              ),
             },
             { operation: "sentence_study.lookup_evidence.save" },
           );
-          addToast(feedback.message, "error");
+          addToast(formatMessage(feedback.messageDescriptor), "error");
           return;
         }
 
@@ -1180,6 +1225,8 @@ const SentenceStudy = () => {
       playAudio,
       settings.autoPronounce,
       addToast,
+      formatMessage,
+      t,
     ],
   );
 
@@ -1218,6 +1265,8 @@ const SentenceStudy = () => {
     startTime,
     flatSentences,
     publishSentenceStudyObservation,
+    settings.learningLanguage,
+    settings.explanationLocale,
   ]);
 
   const handleDifficultyChoice = useCallback(
@@ -1231,6 +1280,7 @@ const SentenceStudy = () => {
       setSimplifyingType(type);
       setSimplifyStage(stage);
       setSimplifiedText("");
+      setSimplificationError(null);
 
       const currentSentence = flatSentences[currentIndex]?.text || "";
       const prevSentence =
@@ -1245,7 +1295,10 @@ const SentenceStudy = () => {
           {
             sentence: currentSentence,
             simplify_type: type,
+            workflow: "sentence_study",
             stage,
+            learning_language: settings.learningLanguage,
+            explanation_locale: settings.explanationLocale,
             prev_sentence: prevSentence,
             next_sentence: nextSentence,
           },
@@ -1290,12 +1343,22 @@ const SentenceStudy = () => {
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Explanation unavailable",
-            message: "We couldn't generate this explanation. Try again.",
+            title: t(
+              "learning:sentenceStudy.errors.explanationUnavailableTitle",
+            ),
+            message: t(
+              "learning:sentenceStudy.errors.explanationUnavailableMessage",
+            ),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.explanationUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.explanationUnavailableMessage",
+            ),
           },
           { operation: "sentence_study.explanation.generate" },
         );
-        setSimplifiedText(feedback.message);
+        setSimplificationError(feedback.messageDescriptor);
       } finally {
         if (
           simplifyEpoch === simplifyEpochRef.current &&
@@ -1305,7 +1368,14 @@ const SentenceStudy = () => {
         }
       }
     },
-    [currentIndex, flatSentences, nextSimplifyEpoch],
+    [
+      currentIndex,
+      flatSentences,
+      nextSimplifyEpoch,
+      settings.explanationLocale,
+      settings.learningLanguage,
+      t,
+    ],
   );
 
   const handleUnclear = useCallback(async () => {
@@ -1324,12 +1394,20 @@ const SentenceStudy = () => {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Review item not saved",
-            message: "We couldn't save this review item. Try again.",
+            title: t("learning:sentenceStudy.errors.reviewItemNotSavedTitle"),
+            message: t(
+              "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+            ),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+            ),
           },
           { operation: "sentence_study.unclear_evidence.save" },
         );
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
         return;
       }
     }
@@ -1350,6 +1428,8 @@ const SentenceStudy = () => {
     phraseClicks,
     publishSentenceStudyObservation,
     wordClicks,
+    formatMessage,
+    t,
   ]);
 
   const handleSimplifiedResponse = useCallback(
@@ -1394,6 +1474,7 @@ const SentenceStudy = () => {
           reason: "go_deeper",
         });
         setSimplifiedText(null);
+        setSimplificationError(null);
         handleDifficultyChoice(simplifyingType || "meaning", nextStage);
       } else {
         // Max stage reached
@@ -1438,6 +1519,7 @@ const SentenceStudy = () => {
       setPhraseClicks([]);
       setStartTime(Date.now());
       setSimplifiedText(null);
+      setSimplificationError(null);
       setSimplifyingType(null);
       setSimplifyStage(1);
       setIsStudyContextVisible(false);
@@ -1540,6 +1622,7 @@ const SentenceStudy = () => {
       setPhraseClicks([]);
       setStartTime(Date.now());
       setSimplifiedText(null);
+      setSimplificationError(null);
       setSimplifyingType(null);
       setSimplifyStage(1);
       setIsStudyContextVisible(false);
@@ -1589,7 +1672,10 @@ const SentenceStudy = () => {
           type: "vocabulary_mastery_changed",
           mastered: true,
         });
-        addToast(`Marked "${word}" as known`, "success");
+        addToast(
+          t("learning:sentenceStudy.success.markedKnown", { word }),
+          "success",
+        );
       } catch (e) {
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
@@ -1601,15 +1687,21 @@ const SentenceStudy = () => {
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Status not saved",
-            message: "We couldn't save this word as known. Try again.",
+            title: t("learning:sentenceStudy.errors.statusNotSavedTitle"),
+            message: t("learning:sentenceStudy.errors.statusNotSavedMessage"),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.statusNotSavedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.statusNotSavedMessage",
+            ),
           },
           { operation: "sentence_study.word.mark_known" },
         );
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
-    [addToast, closeInspector, recordLookupInteraction],
+    [addToast, closeInspector, formatMessage, recordLookupInteraction, t],
   );
 
   // === Render ===
@@ -1675,6 +1767,11 @@ const SentenceStudy = () => {
             collocations={collocations}
             wordClicks={wordClicks}
             simplifiedText={simplifiedText || undefined}
+            simplificationError={
+              simplificationError
+                ? formatMessage(simplificationError)
+                : undefined
+            }
             simplifyStage={simplifyStage}
             isSimplifying={isSimplifying}
             sentenceContainerRef={sentenceContainerRef}
@@ -1701,7 +1798,7 @@ const SentenceStudy = () => {
           className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
         >
           <span className="min-w-0 flex-1 text-text-secondary">
-            {loadError}
+            {formatMessage(loadError)}
           </span>
           <button
             type="button"
@@ -1711,14 +1808,14 @@ const SentenceStudy = () => {
             }}
             className="shrink-0 font-semibold text-action-primary-bg hover:underline"
           >
-            Try again
+            {t("learning:sentenceStudy.actions.tryAgain")}
           </button>
           <button
             type="button"
             onClick={() => setLoadError(null)}
             className="shrink-0 text-text-muted hover:text-text-primary"
           >
-            Dismiss
+            {t("learning:sentenceStudy.actions.dismiss")}
           </button>
         </div>
       ) : null}

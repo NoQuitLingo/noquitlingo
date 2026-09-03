@@ -1,6 +1,12 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card } from "../components/ui";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { apiGet } from "../api/auth";
 import { navigateBackOr } from "../utils/navigation";
@@ -38,11 +44,11 @@ type VoiceServiceId = Exclude<VoiceLabTab, "loop">;
 
 type VoiceLabConfig = Record<string, unknown>;
 
-const VOICE_SERVICE_LABELS: Record<VoiceServiceId, string> = {
-  google: "Google Gemini",
-  deepgram: "Deepgram",
-  elevenlabs: "ElevenLabs",
-  dashscope: "Dashscope",
+const VOICE_SERVICE_LABELS: Record<VoiceServiceId, MessageKey> = {
+  google: "voice:lab.providers.google",
+  deepgram: "voice:lab.providers.deepgram",
+  elevenlabs: "voice:lab.providers.elevenlabs",
+  dashscope: "voice:lab.providers.dashscope",
 };
 const VOICE_SERVICE_IDS = Object.keys(VOICE_SERVICE_LABELS) as VoiceServiceId[];
 
@@ -104,12 +110,15 @@ const SectionHeader = ({ title, icon: Icon }: SectionHeaderProps) => (
 
 // Main Component
 const VoiceLab = () => {
+  const { formatMessage, t } = useI18n();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<VoiceLabTab>("loop");
   const [deepgramSubTab, setDeepgramSubTab] = useState<DeepgramSubTab>("live");
   const [config, setConfig] = useState<VoiceLabConfig | null>(null);
   const [loading, setLoading] = useState(true);
-  const [configError, setConfigError] = useState<string | null>(null);
+  const [configError, setConfigError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const [configReloadVersion, setConfigReloadVersion] = useState(0);
 
   useEffect(() => {
@@ -127,12 +136,15 @@ const VoiceLab = () => {
           resolveWebActionFailure(
             error,
             {
-              title: "Voice tools unavailable",
-              message:
-                "Some voice tools couldn't be loaded. Check your connection and try again.",
+              titleDescriptor: describeMessage(
+                "voice:lab.errors.toolsUnavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:lab.errors.toolsUnavailableMessage",
+              ),
             },
             { operation: "voice_lab.config.load" },
-          ).message,
+          ).messageDescriptor,
         );
       })
       .finally(() => {
@@ -165,13 +177,13 @@ const VoiceLab = () => {
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
           >
-            <span>{configError}</span>
+            <span>{formatMessage(configError)}</span>
             <button
               type="button"
               className="font-semibold underline underline-offset-2"
               onClick={() => setConfigReloadVersion((version) => version + 1)}
             >
-              Try again
+              {t("voice:lab.retry")}
             </button>
           </div>
         ) : null}
@@ -181,7 +193,7 @@ const VoiceLab = () => {
             <div className="flex items-center gap-3 mb-2">
               <button
                 type="button"
-                aria-label="Back"
+                aria-label={t("voice:lab.back")}
                 onClick={() => navigateBackOr(navigate)}
                 className="text-text-muted hover:text-text-primary transition-colors p-2 rounded-full hover:bg-surface-card"
               >
@@ -191,12 +203,11 @@ const VoiceLab = () => {
                 <Beaker className="text-text-inverse w-6 h-6" />
               </div>
               <h1 className="text-3xl font-serif font-bold tracking-tight text-text-primary">
-                Voice Service Lab
+                {t("voice:lab.title")}
               </h1>
             </div>
             <p className="max-w-2xl pl-14 text-sm font-mono text-text-muted">
-              Test speech playback, transcription, and live conversations across
-              your configured services.
+              {t("voice:lab.descriptionWeb")}
             </p>
           </div>
         </div>
@@ -204,41 +215,41 @@ const VoiceLab = () => {
         {/* Tabs */}
         <div
           role="tablist"
-          aria-label="Voice services"
+          aria-label={t("voice:lab.servicesA11y")}
           className="flex border-b border-border mb-6 overflow-x-auto no-scrollbar gap-1"
         >
           <TabButton
             id="loop"
             icon={RefreshCw}
-            label="Conversation Flow"
+            label={t("voice:lab.tabs.conversationFlow")}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           />
           <TabButton
             id="google"
             icon={Globe}
-            label="Google Gemini"
+            label={t("voice:lab.tabs.google")}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           />
           <TabButton
             id="deepgram"
             icon={Zap}
-            label="Deepgram"
+            label={t("voice:lab.tabs.deepgram")}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           />
           <TabButton
             id="elevenlabs"
             icon={Volume2}
-            label="ElevenLabs"
+            label={t("voice:lab.tabs.elevenlabs")}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           />
           <TabButton
             id="dashscope"
             icon={Cloud}
-            label="Dashscope"
+            label={t("voice:lab.tabs.dashscope")}
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           />
@@ -252,7 +263,7 @@ const VoiceLab = () => {
               aria-live="polite"
               className="text-center py-20 text-text-muted font-mono animate-pulse"
             >
-              Loading voice services…
+              {t("voice:lab.loadingServices")}
             </div>
           ) : (
             <div className="space-y-12">
@@ -261,11 +272,17 @@ const VoiceLab = () => {
                 <div className="space-y-12">
                   <ConversationLoopPanel config={config} />
                   <section>
-                    <SectionHeader title="Interactive Speech" icon={Radio} />
+                    <SectionHeader
+                      title={t("voice:lab.sections.interactiveSpeech")}
+                      icon={Radio}
+                    />
                     <InteractiveTTSPanel />
                   </section>
                   <section>
-                    <SectionHeader title="Generate Speech" icon={Volume2} />
+                    <SectionHeader
+                      title={t("voice:lab.sections.generateSpeech")}
+                      icon={Volume2}
+                    />
                     <TTSToolPanel />
                   </section>
                 </div>
@@ -276,14 +293,17 @@ const VoiceLab = () => {
                 <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
                   <section>
                     <SectionHeader
-                      title="Transcribe Recorded Speech"
+                      title={t("voice:lab.sections.transcribeRecordedSpeech")}
                       icon={Mic}
                     />
                     <STTToolPanel config={config} fixedProvider="google" />
                   </section>
 
                   <section>
-                    <SectionHeader title="Live Conversation" icon={Radio} />
+                    <SectionHeader
+                      title={t("voice:lab.sections.liveConversation")}
+                      icon={Radio}
+                    />
                     <LiveToolPanel config={config} fixedProvider="google" />
                   </section>
                 </div>
@@ -304,9 +324,13 @@ const VoiceLab = () => {
                             : "text-text-secondary hover:text-text-primary hover:bg-surface-card"
                         }`}
                       >
-                        {sub === "live" && "🎙️ LIVE TRANSCRIPTION"}
-                        {sub === "agent" && "🤖 LIVE CONVERSATION"}
-                        {sub === "tools" && "🛠️ MORE TOOLS"}
+                        {t(
+                          sub === "live"
+                            ? "voice:lab.deepgramTabs.live"
+                            : sub === "agent"
+                              ? "voice:lab.deepgramTabs.agent"
+                              : "voice:lab.deepgramTabs.tools",
+                        )}
                       </button>
                     ))}
                   </div>
@@ -314,7 +338,7 @@ const VoiceLab = () => {
                   {deepgramSubTab === "live" && (
                     <>
                       <SectionHeader
-                        title="Real-time Transcription"
+                        title={t("voice:lab.sections.realtimeTranscription")}
                         icon={Mic}
                       />
                       <DeepgramUnified />
@@ -324,7 +348,7 @@ const VoiceLab = () => {
                   {deepgramSubTab === "agent" && (
                     <>
                       <SectionHeader
-                        title="Live Voice Conversation"
+                        title={t("voice:lab.sections.liveVoiceConversation")}
                         icon={Bot}
                       />
                       <div className="p-6 border border-border rounded-xl bg-surface-raised">
@@ -336,14 +360,14 @@ const VoiceLab = () => {
                   {deepgramSubTab === "tools" && (
                     <>
                       <SectionHeader
-                        title="Additional Speech Tools"
+                        title={t("voice:lab.sections.additionalTools")}
                         icon={TestTube2}
                       />
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-6">
                           <div className="p-6 border border-border rounded-xl bg-surface-raised">
                             <h3 className="text-xs font-bold uppercase tracking-widest text-action-primary-bg mb-4 border-b border-border/60 pb-2">
-                              Transcribe Recording
+                              {t("voice:lab.sections.transcribeRecording")}
                             </h3>
                             <STTToolPanel fixedProvider="deepgram" />
                           </div>
@@ -352,7 +376,7 @@ const VoiceLab = () => {
                         <div className="space-y-6">
                           <div className="p-6 border border-border rounded-xl bg-surface-raised">
                             <h3 className="text-xs font-bold uppercase tracking-widest text-action-primary-bg mb-4 border-b border-border/60 pb-2">
-                              Streaming Speech
+                              {t("voice:lab.sections.streamingSpeech")}
                             </h3>
                             <DeepgramStreamingTTS />
                           </div>
@@ -367,20 +391,26 @@ const VoiceLab = () => {
               {activeTab === "elevenlabs" && (
                 <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
                   <section>
-                    <SectionHeader title="Live Voice Conversation" icon={Bot} />
+                    <SectionHeader
+                      title={t("voice:lab.sections.liveVoiceConversation")}
+                      icon={Bot}
+                    />
                     <div className="p-6 border border-border rounded-xl bg-surface-raised">
                       <ElevenLabsVoiceAgent />
                     </div>
                   </section>
 
                   <section>
-                    <SectionHeader title="Live Transcription" icon={Mic} />
+                    <SectionHeader
+                      title={t("voice:lab.sections.liveTranscription")}
+                      icon={Mic}
+                    />
                     <ElevenLabsLive />
                   </section>
 
                   <section>
                     <SectionHeader
-                      title="Transcribe Recording (Scribe v1)"
+                      title={t("voice:lab.sections.transcribeScribe")}
                       icon={TestTube2}
                     />
                     <STTToolPanel config={config} fixedProvider="elevenlabs" />
@@ -393,14 +423,14 @@ const VoiceLab = () => {
                 <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
                   <section>
                     <SectionHeader
-                      title="Transcribe Recording (Qwen3)"
+                      title={t("voice:lab.sections.transcribeQwen")}
                       icon={Mic}
                     />
                     <STTToolPanel config={config} fixedProvider="dashscope" />
                   </section>
                   <div className="p-4 border border-border rounded-xl bg-status-warning-fg/5 text-sm text-status-warning-fg flex items-center gap-2">
                     <Info size={16} />
-                    <p>Showing the configured Qwen3 voice models.</p>
+                    <p>{t("voice:lab.qwenInfoWeb")}</p>
                   </div>
                 </div>
               )}
@@ -416,7 +446,7 @@ const VoiceLab = () => {
           <div className="flex items-center gap-2 text-xs font-mono text-text-muted">
             <Server size={14} />
             <span className="uppercase tracking-wider">
-              Available services:
+              {t("voice:lab.availableServices")}
             </span>
             {config &&
               VOICE_SERVICE_IDS.filter((serviceId) => serviceId in config).map(
@@ -425,7 +455,7 @@ const VoiceLab = () => {
                     key={serviceId}
                     className="px-2 py-0.5 rounded bg-surface-raised text-text-secondary border border-border"
                   >
-                    {VOICE_SERVICE_LABELS[serviceId]}
+                    {t(VOICE_SERVICE_LABELS[serviceId])}
                   </span>
                 ),
               )}

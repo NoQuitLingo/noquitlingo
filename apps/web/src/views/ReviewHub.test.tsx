@@ -312,7 +312,7 @@ describe("ReviewHub", () => {
     );
 
     expect(html).toContain("No review items right now");
-    expect(html).toContain("ALL CAUGHT UP");
+    expect(html).toContain("All caught up");
     expect(html).toContain("data-review-cover");
     expect(html).toContain("Mock review cover");
     expect(html).not.toContain("Keep learning");

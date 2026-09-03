@@ -185,7 +185,7 @@ describe("Podcast Review V1 surfaces", () => {
     expect(screen.getByText("34 clips")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save 34 clips" }));
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ clipCount: 34, coverageLabel: "All" }),
+      expect.objectContaining({ clipCount: 34, coverageKey: "all" }),
     );
   });
 
@@ -272,12 +272,12 @@ describe("Podcast Review V1 surfaces", () => {
           pending: 1,
           currentClipId: null,
           pauseReason: "network",
-          message: "connection reset",
+          message: null,
         }}
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
-      "2 ready · 1 failed · 1 waiting. Reconnect to continue.",
+      "2 ready, 1 failed, 1 waiting. Reconnect to continue.",
     );
   });
 

@@ -62,7 +62,7 @@ const renderFallbackTextLayer = ({
     if (!text.trim()) return;
 
     const span = document.createElement("span");
-    span.textContent = `${text} `;
+    span.textContent = text + " ";
     span.style.position = "absolute";
     span.style.whiteSpace = "pre";
     span.style.userSelect = "text";
@@ -90,7 +90,9 @@ const renderFallbackTextLayer = ({
 
 const shouldUseFallbackOnlyTextLayer = () => {
   if (typeof navigator === "undefined") return false;
-  return /Android/i.test(navigator.userAgent) && /; wv\)/i.test(navigator.userAgent);
+  return (
+    /Android/i.test(navigator.userAgent) && /; wv\)/i.test(navigator.userAgent)
+  );
 };
 
 const withFallback = (
@@ -145,7 +147,11 @@ export async function renderPdfTextLayer({
   }
 
   if (typeof pdfjs.TextLayer === "function") {
-    const textLayer = new pdfjs.TextLayer({ container, textContentSource, viewport });
+    const textLayer = new pdfjs.TextLayer({
+      container,
+      textContentSource,
+      viewport,
+    });
     const promise = textLayer.render();
     return withFallback(
       { promise, cancel: textLayer.cancel?.bind(textLayer) },

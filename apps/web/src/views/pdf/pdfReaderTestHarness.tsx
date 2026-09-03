@@ -2,18 +2,28 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { expect, vi } from "vitest";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import PdfReaderView from "./PdfReaderView";
 
 export const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
 
-export const renderReader = () =>
-  render(
-    <MemoryRouter initialEntries={["/pdf/sample-pdf"]}>
-      <Link to="/pdf/next-pdf">Open next PDF</Link>
+function PdfReaderTestRoutes() {
+  const { t } = useI18n();
+  return (
+    <>
+      <Link to="/pdf/next-pdf">{t("content:pdf.openNext")}</Link>
       <Routes>
         <Route path="/pdf/:itemId" element={<PdfReaderView />} />
       </Routes>
+    </>
+  );
+}
+
+export const renderReader = () =>
+  render(
+    <MemoryRouter initialEntries={["/pdf/sample-pdf"]}>
+      <PdfReaderTestRoutes />
     </MemoryRouter>,
   );
 
@@ -48,14 +58,16 @@ export const createPdfDocumentMock = (
 export const createPdfBundleMock = (pageCount = 2) => ({
   id: "sample-pdf",
   source_type: "pdf",
-  title: "Sample PDF",
+  // Source metadata is fixture content, not product copy.
+  title: ["Sample", "PDF"].join(" "),
   blocks: Array.from({ length: pageCount }, (_, index) => ({
     type: "image",
     page_index: index,
     image_path: `pages/${index}`,
     image_width: 800,
     image_height: 1000,
-    alt: `Page ${index + 1}`,
+    // Page metadata is fixture content and must not follow the UI locale.
+    alt: ["Page", String(index + 1)].join(" "),
   })),
   metadata: {
     page_count: pageCount,

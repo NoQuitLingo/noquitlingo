@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -359,11 +360,12 @@ function PodcastReviewAction({
   isEnqueueingPodcastReview,
   onEnqueuePodcastReview,
 }: PodcastReviewActionProps) {
+  const { t } = useI18n();
   return (
     <div className="space-y-1.5">
       <div className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.18em] text-text-muted">
         <CheckCircle2 className="h-3 w-3 text-action-primary-bg/80" />
-        Review Queue
+        {t("player:basket.reviewQueue")}
       </div>
       <button
         type="button"
@@ -376,11 +378,11 @@ function PodcastReviewAction({
         ) : (
           <CheckCircle2 className="h-3.5 w-3.5" />
         )}
-        Add to Podcast Review Queue
+        {t("player:basket.addPodcastReview")}
       </button>
       {!canEnqueuePodcastReview && !isEnqueueingPodcastReview && (
         <p className="text-[11px] leading-relaxed text-text-muted">
-          Mark unclear sentences first.
+          {t("player:basket.markFirst")}
         </p>
       )}
     </div>
@@ -442,6 +444,7 @@ const LookupStudyBasketCard = memo(function LookupStudyBasketCard({
   jumpToSentence,
   removeLookupItem,
 }: LookupStudyBasketCardProps) {
+  const { t } = useI18n();
   const selectionKey = `lookup:${item.key}`;
   return (
     <div
@@ -466,13 +469,13 @@ const LookupStudyBasketCard = memo(function LookupStudyBasketCard({
             removeLookupItem(item.key);
           }}
           className="text-text-muted hover:text-status-error-fg"
-          title="Remove lookup"
+          title={t("player:basket.removeLookup")}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
       <div className="text-[10px] text-text-muted mt-1 line-clamp-2">
-        {item.sentence || "(No context sentence)"}
+        {item.sentence || t("player:basket.noContextSentence")}
       </div>
     </div>
   );
@@ -495,6 +498,7 @@ const SentenceStudyBasketCard = memo(function SentenceStudyBasketCard({
   jumpToSentence,
   removeBookmarkedSentence,
 }: SentenceStudyBasketCardProps) {
+  const { t } = useI18n();
   const selectionKey = `sentence:${item.key}`;
   return (
     <div
@@ -519,7 +523,7 @@ const SentenceStudyBasketCard = memo(function SentenceStudyBasketCard({
             removeBookmarkedSentence(item.key);
           }}
           className="text-text-muted hover:text-status-error-fg mt-0.5"
-          title="Remove sentence"
+          title={t("player:basket.removeSentence")}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -553,6 +557,7 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
   removeUnclearMark,
   toggleRevealUnclearSentence,
 }: UnclearStudyBasketCardProps) {
+  const { formatter, t } = useI18n();
   const selectionKey = `unclear:${item.key}`;
   const play = (playbackRate?: number) => {
     incrementUnclearMarkJump(item.key);
@@ -586,9 +591,17 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
             {formatStudyBasketTime(item.markedAtTime ?? item.startTime)}
           </span>
           <span>·</span>
-          <span>mark x{item.markCount}</span>
+          <span>
+            {t("player:basket.markCount", {
+              count: formatter.formatNumber(item.markCount),
+            })}
+          </span>
           <span>·</span>
-          <span className="whitespace-nowrap">jump x{item.jumpCount}</span>
+          <span className="whitespace-nowrap">
+            {t("player:basket.jumpCount", {
+              count: formatter.formatNumber(item.jumpCount),
+            })}
+          </span>
         </span>
         <button
           onClick={(event) => {
@@ -596,7 +609,7 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
             removeUnclearMark(item.key);
           }}
           className="shrink-0 text-text-muted hover:text-status-error-fg"
-          title="Mark resolved"
+          title={t("player:basket.markResolved")}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -604,11 +617,11 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
 
       {showSentence ? (
         <p className="mt-1 text-sm text-text-secondary leading-snug">
-          {item.sentence || "(No transcript text)"}
+          {item.sentence || t("player:basket.noTranscriptText")}
         </p>
       ) : (
         <p className="mt-1 text-xs text-text-muted">
-          Click Show Transcript when needed
+          {t("player:transcript.showWhenNeeded")}
         </p>
       )}
 
@@ -620,7 +633,7 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
           }}
           className={getStudyBasketActionButtonClass(isScrolling)}
         >
-          Play
+          {t("player:actions.play")}
         </button>
         <button
           onClick={(event) => {
@@ -648,7 +661,11 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
             }}
             className={getStudyBasketActionButtonClass(isScrolling)}
           >
-            {showSentence ? "Hide" : "Show"} Transcript
+            {t(
+              showSentence
+                ? "player:transcript.hideUnclear"
+                : "player:transcript.showUnclear",
+            )}
           </button>
         )}
       </div>
@@ -676,6 +693,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
   selectStudyBasketItem,
   isScrolling = false,
 }: StudyBasketContentProps) {
+  const { formatter, t } = useI18n();
   const [lookupsExpanded, setLookupsExpanded] = useState(true);
   const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
   const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
@@ -694,7 +712,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
   return (
     <>
       <div className="text-[11px] text-text-muted leading-relaxed lg:pt-3">
-        Collect lookup history, saved lines, and unclear marks while you study.
+        {t("player:basket.description")}
       </div>
       {lastJumpPosition && (
         <button
@@ -703,7 +721,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
             isScrolling ? "" : "hover:bg-surface-raised"
           }`}
         >
-          Back to Previous Position
+          {t("player:basket.backToPrevious")}
         </button>
       )}
 
@@ -714,7 +732,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
           aria-expanded={lookupsExpanded}
           className={getStudyBasketSectionHeadingClass(lookupsExpanded)}
         >
-          <span>Lookups ({lookupItems.length})</span>
+          <span>
+            {t("player:basket.lookupsCount", {
+              count: formatter.formatNumber(lookupItems.length),
+            })}
+          </span>
           {lookupsExpanded ? (
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
@@ -736,7 +758,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
             ))}
             {lookupItems.length === 0 && (
               <div className="text-xs text-text-muted">
-                Click words/collocations in active subtitle lines.
+                {t("player:transcript.clickWordsHint")}
               </div>
             )}
           </div>
@@ -753,7 +775,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
           aria-expanded={savedSentencesExpanded}
           className={getStudyBasketSectionHeadingClass(savedSentencesExpanded)}
         >
-          <span>Saved Sentences ({bookmarkedSentences.length})</span>
+          <span>
+            {t("player:basket.savedSentencesCount", {
+              count: formatter.formatNumber(bookmarkedSentences.length),
+            })}
+          </span>
           {savedSentencesExpanded ? (
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
@@ -777,7 +803,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
             ))}
             {bookmarkedSentences.length === 0 && (
               <div className="text-xs text-text-muted">
-                Bookmark useful subtitle sentences first.
+                {t("player:basket.bookmarkHint")}
               </div>
             )}
           </div>
@@ -794,7 +820,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
           aria-expanded={unclearMarksExpanded}
           className={getStudyBasketSectionHeadingClass(unclearMarksExpanded)}
         >
-          <span>Unclear Marks ({sortedUnclearMarks.length})</span>
+          <span>
+            {t("player:basket.unclearMarksCount", {
+              count: formatter.formatNumber(sortedUnclearMarks.length),
+            })}
+          </span>
           {unclearMarksExpanded ? (
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
@@ -827,8 +857,11 @@ const StudyBasketContent = memo(function StudyBasketContent({
             })}
             {sortedUnclearMarks.length === 0 && (
               <div className="text-xs text-text-muted">
-                Press M (desktop) or tap Mark to flag unclear moments (rewinds{" "}
-                {defaultUnclearMarkRewindSeconds}s).
+                {t("player:basket.desktopMarkHint", {
+                  seconds: formatter.formatNumber(
+                    defaultUnclearMarkRewindSeconds,
+                  ),
+                })}
               </div>
             )}
           </div>
@@ -870,6 +903,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   activeSegmentIndex,
   currentTime,
 }: StudyBasketPanelProps) {
+  const { formatter, t } = useI18n();
   const [localSelectedStudyBasketItemKey, setLocalSelectedStudyBasketItemKey] =
     useState<string | null>(null);
   const selectedStudyBasketItemKey =
@@ -1018,7 +1052,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         <button
           onClick={() => setShowStudySidebarDesktop(true)}
           className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raised transition-colors"
-          title="Expand study basket"
+          title={t("player:basket.expand")}
         >
           <ListChecks className="w-4 h-4" />
           <ArrowLeft className="w-4 h-4" />
@@ -1038,14 +1072,14 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         <div className="p-3 border-b border-border space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs uppercase tracking-widest text-text-muted font-mono">
-              Study Basket
+              {t("player:basket.title")}
             </h2>
             <div className="flex items-center gap-1">
               {podcastClipTrigger}
               <button
                 onClick={() => setShowStudySidebarDesktop(false)}
                 className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
-                title="Collapse study basket"
+                title={t("player:basket.collapse")}
               >
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -1096,7 +1130,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         <button
           onClick={closeStudySidebarMobile}
           className="lg:hidden fixed inset-0 z-40 bg-text-primary/20"
-          aria-label="Close study basket"
+          aria-label={t("player:basket.close")}
         />
       )}
 
@@ -1107,7 +1141,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             ? "opacity-0 pointer-events-none"
             : "opacity-100"
         }`}
-        title="Open study basket"
+        title={t("player:basket.open")}
       >
         <ListChecks className="w-4 h-4" />
         <ArrowLeft className="w-4 h-4" />
@@ -1126,13 +1160,13 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         <div className="p-3 border-b border-border space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-xs uppercase tracking-widest text-text-muted font-mono">
-              Study Basket
+              {t("player:basket.title")}
             </h2>
             <div className="flex items-center gap-2">
               {podcastClipTrigger}
               <button
                 onClick={closeStudySidebarMobile}
-                aria-label="Close study basket"
+                aria-label={t("player:basket.close")}
                 className="text-text-muted hover:text-text-primary"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -1154,9 +1188,11 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
           >
             <div className="text-xs text-text-muted">
-              Lookups: {lookupItems.length} | Sentences:{" "}
-              {bookmarkedSentences.length} | Unclear:{" "}
-              {sortedUnclearMarks.length}
+              {t("player:basket.summary", {
+                lookups: formatter.formatNumber(lookupItems.length),
+                sentences: formatter.formatNumber(bookmarkedSentences.length),
+                unclear: formatter.formatNumber(sortedUnclearMarks.length),
+              })}
             </div>
             <StudyBasketContent
               lastJumpPosition={lastJumpPosition}
@@ -1200,6 +1236,7 @@ export function QuickJumpOverlay({
   quickJumpInput,
   selectedWord,
 }: QuickJumpOverlayProps) {
+  const { t } = useI18n();
   if (!quickJumpActive || quickJumpBadges.length === 0 || selectedWord) {
     return null;
   }
@@ -1235,8 +1272,11 @@ export function QuickJumpOverlay({
         );
       })}
       <div className="absolute right-3 bottom-3 rounded-md border border-border bg-surface-card px-3 py-1 text-[11px] text-text-secondary font-mono shadow-soft">
-        Quick Jump {quickJumpInput ? `(${quickJumpInput})` : ""} | ; next , prev
-        | Enter/Shift+K query | Esc close
+        {t("player:quickJump.title")}{" "}
+        {quickJumpInput
+          ? t("player:quickJump.input", { input: quickJumpInput })
+          : ""}{" "}
+        · {t("player:quickJump.hint")}
       </div>
     </div>
   );
@@ -1253,6 +1293,7 @@ export function HotkeyHelpModal({
   setShowHotkeyHelp,
   keymapMode,
 }: HotkeyHelpModalProps) {
+  const { t } = useI18n();
   const handleClose = useCallback(
     () => setShowHotkeyHelp(false),
     [setShowHotkeyHelp],
@@ -1285,59 +1326,88 @@ export function HotkeyHelpModal({
             id="player-keyboard-help-title"
             className="text-sm font-semibold text-text-primary"
           >
-            Keyboard help
+            {t("player:hotkeys.title")}
           </h2>
           <button
             type="button"
-            aria-label="Close keyboard help"
+            aria-label={t("player:hotkeys.close")}
             onClick={handleClose}
             className="text-xs px-2 py-0.5 rounded border border-border text-text-secondary hover:text-text-primary"
           >
-            Esc
+            {t("player:hotkeys.escapeKey")}
           </button>
         </div>
         <div className="p-4 space-y-3 text-xs text-text-secondary">
           <div className="text-text-muted">
-            Mode: {keymapMode === "vim" ? "Vim" : "Standard"}
+            {t("player:hotkeys.mode")}{" "}
+            {t(
+              keymapMode === "vim"
+                ? "player:hotkeys.vim"
+                : "player:hotkeys.standard",
+            )}
           </div>
           <div className="grid grid-cols-[90px_1fr] gap-y-2 gap-x-3">
-            <div className="text-text-muted">Play/Pause</div>
-            <div className="font-mono">Space</div>
-            <div className="text-text-muted">Prev/Next sentence</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.playPause")}
+            </div>
+            <div className="font-mono">{t("player:hotkeys.space")}</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.prevNextSentence")}
+            </div>
             <div className="font-mono">
               {keymapMode === "vim" ? "k / j" : "ArrowUp / ArrowDown"}
             </div>
-            <div className="text-text-muted">Prev/Next basket (player)</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.prevNextBasket")}
+            </div>
             <div className="font-mono">
               {keymapMode === "vim"
                 ? "Shift+K / Shift+J"
                 : "Shift+ArrowUp / Shift+ArrowDown"}
             </div>
-            <div className="text-text-muted">Seek -/+ 2s</div>
-            <div className="font-mono">ArrowLeft / ArrowRight</div>
-            <div className="text-text-muted">Loop current sentence</div>
+            <div className="text-text-muted">{t("player:hotkeys.seek")}</div>
+            <div className="font-mono">{t("player:hotkeys.arrows")}</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.loopSentence")}
+            </div>
             <div className="font-mono">L</div>
-            <div className="text-text-muted">Playback speed</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.playbackSpeed")}
+            </div>
             <div className="font-mono">- / +</div>
-            <div className="text-text-muted">Quick Jump</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.quickJump")}
+            </div>
             <div className="font-mono">
               {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
             </div>
-            <div className="text-text-muted">Bookmark current sentence</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.bookmark")}
+            </div>
             <div className="font-mono">B</div>
-            <div className="text-text-muted">Clip current moment</div>
+            <div className="text-text-muted">{t("player:hotkeys.clip")}</div>
             <div className="font-mono">C</div>
-            <div className="text-text-muted">Lookup selected (Quick Jump)</div>
-            <div className="font-mono">Enter / Shift+K</div>
-            <div className="text-text-muted">Jump cycle</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.lookupSelected")}
+            </div>
+            <div className="font-mono">{t("player:hotkeys.enterShiftK")}</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.jumpCycle")}
+            </div>
             <div className="font-mono">; / ,</div>
-            <div className="text-text-muted">Mark unclear</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.markUnclear")}
+            </div>
             <div className="font-mono">M</div>
-            <div className="text-text-muted">Close panel</div>
-            <div className="font-mono">Escape</div>
-            <div className="text-text-muted">Subtitle offset</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.closePanel")}
+            </div>
+            <div className="font-mono">{t("player:hotkeys.escape")}</div>
+            <div className="text-text-muted">
+              {t("player:hotkeys.subtitleOffset")}
+            </div>
             <div className="font-mono">[ / ] / \\</div>
-            <div className="text-text-muted">Help</div>
+            <div className="text-text-muted">{t("player:hotkeys.help")}</div>
             <div className="font-mono">?</div>
           </div>
         </div>

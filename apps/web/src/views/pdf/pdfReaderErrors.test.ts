@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import { classifyPdfReaderError } from "./pdfReaderErrors";
 
@@ -9,14 +10,14 @@ describe("classifyPdfReaderError", () => {
         { status: 401, message: "Bearer token details must not cross bridge" },
         {
           operation: "bundle",
-          fallbackMessage: "Failed to load PDF.",
+          fallbackMessageDescriptor: describeMessage("content:pdf.openFailed"),
           fatal: true,
         },
       ),
     ).toEqual({
       code: "auth_required",
       operation: "bundle",
-      message: "Authentication required.",
+      messageDescriptor: describeMessage("content:pdf.authRequired"),
       status: 401,
       retryable: true,
       fatal: true,
@@ -32,7 +33,9 @@ describe("classifyPdfReaderError", () => {
         },
         {
           operation: "document",
-          fallbackMessage: "Failed to load PDF.",
+          fallbackMessageDescriptor: describeMessage(
+            "content:pdf.displayFailed",
+          ),
           fatal: true,
         },
       ),
@@ -46,14 +49,16 @@ describe("classifyPdfReaderError", () => {
         { status: 503, message: "OCR provider is disabled" },
         {
           operation: "ocr_scan",
-          fallbackMessage: "OCR failed.",
+          fallbackMessageDescriptor: describeMessage(
+            "content:pdf.ocrPageFailed",
+          ),
           fatal: false,
         },
       ),
     ).toEqual({
       code: "ocr_unavailable",
       operation: "ocr_scan",
-      message: "OCR is unavailable on this server.",
+      messageDescriptor: describeMessage("content:pdf.ocrUnavailableServer"),
       status: 503,
       retryable: false,
       fatal: false,

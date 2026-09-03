@@ -78,7 +78,7 @@ describe("PodcastEpisodeReviewView recovery", () => {
     );
     expect(screen.queryByText(/private|token=secret|GET C:/i)).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(screen.getByRole("button", { name: "Try Again" }));
 
     await waitFor(() => expect(apiMocks.apiGet).toHaveBeenCalledTimes(4));
   });
@@ -124,7 +124,7 @@ describe("PodcastEpisodeReviewView recovery", () => {
     expect(screen.getByText("A difficult sentence.")).toBeVisible();
     expect(screen.queryByText(/authorization=secret/i)).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(screen.getByRole("button", { name: "Try Again" }));
     await waitFor(() => expect(apiMocks.apiPost).toHaveBeenCalledTimes(2));
   });
 });

@@ -7,6 +7,7 @@ import React, {
   useRef,
 } from "react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type {
   Collocation,
@@ -171,13 +172,15 @@ const ArticleHeader = ({
   sentenceCount?: number;
   filename?: string;
 }) => {
+  const { t, formatter } = useI18n();
   const sourceLabel = getReaderSourceLabel(filename);
+  const count = sentenceCount || 0;
 
   return (
     <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
       <div className="flex items-center gap-3 mb-6">
         <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
-          Reading Mode
+          {t("reading:modeTitle")}
         </span>
         <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1" />
       </div>
@@ -185,7 +188,12 @@ const ArticleHeader = ({
         {title}
       </h1>
       <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
-        <span>{sentenceCount || 0} SENTENCES</span>
+        <span>
+          {t("reading:reader.sentenceCount", {
+            count,
+            formattedCount: formatter.formatNumber(count),
+          })}
+        </span>
         {sourceLabel && (
           <>
             <span className="text-text-muted/40">/</span>

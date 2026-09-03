@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 
 import { authFetch } from "../../api/auth";
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
@@ -9,7 +13,7 @@ import {
   type ConversationLoopStatus,
 } from "./ConversationLoopSurface";
 import {
-  getVoiceLabFailureMessage,
+  getVoiceLabFailureDescriptor,
   reportVoiceLabFailure,
 } from "./voiceLabFailure";
 
@@ -75,11 +79,11 @@ const ConversationLoop = () => {
     };
   }, []);
 
-  const addLog = (message: string, type: ConversationLoopLogType = "info") => {
-    setLogs((current) => [
-      ...current,
-      { time: new Date().toLocaleTimeString(), message, type },
-    ]);
+  const addLog = (
+    message: MessageDescriptor,
+    type: ConversationLoopLogType = "info",
+  ) => {
+    setLogs((current) => [...current, { time: Date.now(), message, type }]);
   };
 
   const startRecording = async () => {
@@ -128,14 +132,14 @@ const ConversationLoop = () => {
       setStatus("recording");
       setTranscript("");
       setResponse("");
-      addLog("Recording started.", "info");
+      addLog(describeMessage("voice:lab.loopWeb.logs.recordingStarted"));
     } catch (error) {
       if (!isCurrentPipeline(controller, generation)) return;
       addLog(
-        getVoiceLabFailureMessage(
+        getVoiceLabFailureDescriptor(
           error,
           "voice_lab.conversation.microphone_start",
-          "Microphone access is unavailable. Check browser permissions and try recording again.",
+          describeMessage("voice:lab.failure.microphoneRecording"),
         ),
         "error",
       );
@@ -164,7 +168,7 @@ const ConversationLoop = () => {
 
     try {
       setStatus("transcribing");
-      addLog("Transcribing recording…", "process");
+      addLog(describeMessage("voice:lab.loopWeb.logs.transcribing"), "process");
 
       const formData = new FormData();
       formData.append("file", audioBlob);
@@ -183,10 +187,13 @@ const ConversationLoop = () => {
       const text = sttData.text || "";
 
       setTranscript(text);
-      addLog("Transcription ready.", "success");
+      addLog(
+        describeMessage("voice:lab.loopWeb.logs.transcriptionReady"),
+        "success",
+      );
 
       if (!text || text.trim().length === 0) {
-        addLog("No speech detected.", "warning");
+        addLog(describeMessage("voice:lab.loopWeb.logs.noSpeech"), "warning");
         setStatus("idle");
         setIsProcessing(false);
         if (pipelineControllerRef.current === controller) {
@@ -196,7 +203,10 @@ const ConversationLoop = () => {
       }
 
       setStatus("thinking");
-      addLog("Preparing a response…", "process");
+      addLog(
+        describeMessage("voice:lab.loopWeb.logs.preparingResponse"),
+        "process",
+      );
 
       const llmFormData = new FormData();
       llmFormData.append("text", text);
@@ -215,10 +225,16 @@ const ConversationLoop = () => {
       const reply = llmData.text || "";
 
       setResponse(reply);
-      addLog("Assistant response ready.", "success");
+      addLog(
+        describeMessage("voice:lab.loopWeb.logs.responseReady"),
+        "success",
+      );
 
       setStatus("synthesizing");
-      addLog("Generating response audio…", "process");
+      addLog(
+        describeMessage("voice:lab.loopWeb.logs.generatingAudio"),
+        "process",
+      );
 
       const audioBlobRes = await requestAuthenticatedTtsAudio(
         reply,
@@ -231,7 +247,7 @@ const ConversationLoop = () => {
       audioUrlRef.current = url;
 
       setStatus("playing");
-      addLog("Playing the response…", "info");
+      addLog(describeMessage("voice:lab.loopWeb.logs.playingResponse"));
       const player = audioPlayerRef.current;
       if (player) {
         player.src = url;
@@ -240,7 +256,7 @@ const ConversationLoop = () => {
           releaseAudio();
           setStatus("idle");
           setIsProcessing(false);
-          addLog("Conversation complete.", "success");
+          addLog(describeMessage("voice:lab.loopWeb.logs.complete"), "success");
           if (pipelineControllerRef.current === controller) {
             pipelineControllerRef.current = null;
           }
@@ -254,10 +270,7 @@ const ConversationLoop = () => {
           releaseAudio();
           setStatus("error");
           setIsProcessing(false);
-          addLog(
-            "Response audio couldn't play. Check browser audio permissions and record again.",
-            "error",
-          );
+          addLog(describeMessage("voice:lab.failure.responseAudio"), "error");
           if (pipelineControllerRef.current === controller) {
             pipelineControllerRef.current = null;
           }
@@ -272,10 +285,10 @@ const ConversationLoop = () => {
       if (!isCurrentPipeline(controller, generation)) return;
       releaseAudio();
       addLog(
-        getVoiceLabFailureMessage(
+        getVoiceLabFailureDescriptor(
           error,
           "voice_lab.conversation.run",
-          "The conversation couldn't continue. Your transcript is still available; try recording again.",
+          describeMessage("voice:lab.failure.conversationRun"),
         ),
         "error",
       );

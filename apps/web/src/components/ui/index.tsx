@@ -8,6 +8,7 @@ import type {
   SelectHTMLAttributes,
 } from "react";
 import { Loader2 } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 export { ToastProvider, useOptionalToast, useToast } from "./Toast";
 export { ConfirmDialog, Dialog, DialogButton } from "./Dialog";
 export { BackIconButton, type BackIconButtonProps } from "./BackIconButton";
@@ -76,6 +77,7 @@ export const Button = ({
   className = "",
   ...props
 }: ButtonProps) => {
+  const { t } = useI18n();
   const base =
     "inline-flex items-center justify-center gap-2 font-semibold tracking-wide transition-all duration-200 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas";
 
@@ -112,7 +114,7 @@ export const Button = ({
       {isLoading && (
         <>
           <Loader2 className="w-4 h-4 animate-spin" />
-          <span className="sr-only">Loading...</span>
+          <span className="sr-only">{t("common:status.loading")}</span>
         </>
       )}
       {!isLoading && Icon && <Icon className="w-4 h-4" />}

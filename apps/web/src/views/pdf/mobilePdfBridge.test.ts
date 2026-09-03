@@ -42,12 +42,25 @@ describe("mobile PDF bridge", () => {
     });
     expect(
       parseNativeToPdfReaderMessage(
+        JSON.stringify({ type: "SET_LOCALE", locale: "zh-CN" }),
+      ),
+    ).toEqual({
+      type: "SET_LOCALE",
+      locale: "zh-CN",
+    });
+    expect(
+      parseNativeToPdfReaderMessage(
         JSON.stringify({ type: "GO_TO_PAGE", pageIndex: "4" }),
       ),
     ).toBeNull();
     expect(
       parseNativeToPdfReaderMessage(
         JSON.stringify({ type: "SET_THEME", colorScheme: "sepia" }),
+      ),
+    ).toBeNull();
+    expect(
+      parseNativeToPdfReaderMessage(
+        JSON.stringify({ type: "SET_LOCALE", locale: "fr-FR" }),
       ),
     ).toBeNull();
     expect(parseNativeToPdfReaderMessage("not json")).toBeNull();

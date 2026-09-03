@@ -1,3 +1,5 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 const skeletonBaseClass =
   "animate-pulse rounded-full bg-gradient-to-r from-surface-raised via-surface-card to-surface-raised shadow-[inset_0_1px_0_rgb(var(--color-surface-raised-rgb)/0.75)]";
 
@@ -8,12 +10,10 @@ const coverToneClasses = [
   "from-status-warning-fg/10 via-surface-card to-action-secondary-bg/10",
 ] as const;
 
-function SkeletonBlock({
-  className,
-}: {
-  className: string;
-}) {
-  return <div aria-hidden="true" className={`${skeletonBaseClass} ${className}`} />;
+function SkeletonBlock({ className }: { className: string }) {
+  return (
+    <div aria-hidden="true" className={`${skeletonBaseClass} ${className}`} />
+  );
 }
 
 function SkeletonSheen() {
@@ -83,14 +83,17 @@ function SourceCardSkeleton({ index }: { index: number }) {
 }
 
 export function NavDashboardLoadingSkeleton() {
+  const { t } = useI18n();
   return (
     <main
       role="status"
       aria-live="polite"
-      aria-label="Loading home dashboard"
+      aria-label={t("navigation:dashboard.source.loadingHome")}
       className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10"
     >
-      <span className="sr-only">Loading home dashboard</span>
+      <span className="sr-only">
+        {t("navigation:dashboard.source.loadingHome")}
+      </span>
       <section data-skeleton-section="continue" className="mb-7 sm:mb-10">
         <div className="mb-4 sm:mb-5">
           <SkeletonBlock className="h-8 w-72 max-w-full sm:h-10 sm:w-96" />
@@ -110,14 +113,17 @@ export function NavDashboardLoadingSkeleton() {
 }
 
 export function NavCollectionsLoadingSkeleton() {
+  const { t } = useI18n();
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label="Loading source collections"
+      aria-label={t("navigation:dashboard.source.loadingCollections")}
       className="space-y-6 sm:space-y-7"
     >
-      <span className="sr-only">Loading source collections</span>
+      <span className="sr-only">
+        {t("navigation:dashboard.source.loadingCollections")}
+      </span>
       {[0, 1, 2, 3].map((item) => (
         <div key={item} className="overflow-hidden">
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -140,19 +146,17 @@ export function NavCollectionsLoadingSkeleton() {
   );
 }
 
-export function NavSourceCardsLoadingSkeleton({
-  label = "Loading sources",
-}: {
-  label?: string;
-}) {
+export function NavSourceCardsLoadingSkeleton({ label }: { label?: string }) {
+  const { t } = useI18n();
+  const resolvedLabel = label || t("navigation:dashboard.source.loading");
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label={label}
+      aria-label={resolvedLabel}
       className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
     >
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{resolvedLabel}</span>
       {[0, 1, 2, 3, 4].map((item) => (
         <SourceCardSkeleton key={item} index={item} />
       ))}

@@ -333,6 +333,15 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (/^\/api\/podcast\/episode\/[^/]+\/artwork$/.test(url.pathname)) {
+    await route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+    });
+    return true;
+  }
+
   return false;
 }
 
@@ -1003,7 +1012,10 @@ test("unified podcast follow-up sends the clicked segment window", async ({
   await expect(
     page.getByRole("heading", { name: "Context Podcast Episode" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Intensive" }).click();
+  await expect(
+    page.getByRole("group", { name: "Transcript visibility" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Show" }).click();
   await page
     .locator('[data-audio-segment-index="0"] [data-word="context"]')
     .click();

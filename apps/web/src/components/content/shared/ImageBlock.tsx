@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, memo } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ImageOff, Loader2, RotateCcw, ZoomIn } from "lucide-react";
 import type { ImageBlockProps } from "../types";
 
@@ -17,6 +18,7 @@ export const ImageBlock = memo(function ImageBlock({
   caption,
   onImageClick,
 }: ImageBlockProps) {
+  const { t } = useI18n();
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -68,7 +70,7 @@ export const ImageBlock = memo(function ImageBlock({
         >
           <ImageOff aria-hidden="true" className="h-6 w-6 text-text-muted" />
           <p className="mt-2 text-sm font-medium text-text-primary">
-            This image couldn't be loaded.
+            {t("content:generic.imageLoadFailed")}
           </p>
           <button
             type="button"
@@ -76,7 +78,7 @@ export const ImageBlock = memo(function ImageBlock({
             className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
           >
             <RotateCcw aria-hidden="true" className="h-4 w-4" />
-            Try image again
+            {t("content:generic.retryImage")}
           </button>
         </div>
       ) : (
@@ -87,7 +89,7 @@ export const ImageBlock = memo(function ImageBlock({
           {!loaded && (
             <div
               role="status"
-              aria-label="Loading image"
+              aria-label={t("content:generic.loadingImage")}
               className="absolute inset-0 flex items-center justify-center bg-surface-card"
             >
               <Loader2

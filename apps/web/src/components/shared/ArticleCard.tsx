@@ -1,9 +1,5 @@
-import {
-  BookOpen,
-  GraduationCap,
-  CheckCircle,
-  Clock,
-} from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BookOpen, GraduationCap, CheckCircle, Clock } from "lucide-react";
 
 type ArticleStatus = "not_started" | "in_progress" | "completed";
 
@@ -46,6 +42,7 @@ const ArticleCard = ({
   onStudy,
   compact = false,
 }: ArticleCardProps) => {
+  const { formatter, t } = useI18n();
   const {
     title,
     source_id,
@@ -56,16 +53,21 @@ const ArticleCard = ({
     status = "not_started",
   } = article;
 
-  const {
-    studied_count = 0,
-    clear_count = 0,
-  } = study_progress;
+  const { studied_count = 0, clear_count = 0 } = study_progress;
   const progressCurrent = content_progress.current_index || 0;
   const progressTotal = content_progress.total || sentence_count;
   const progressPercent =
     progressTotal > 0 ? Math.round((progressCurrent / progressTotal) * 100) : 0;
   const clearRate =
     studied_count > 0 ? Math.round((clear_count / studied_count) * 100) : 0;
+  const progressPercentLabel = formatter.formatNumber(progressPercent / 100, {
+    style: "percent",
+    maximumFractionDigits: 0,
+  });
+  const clearRateLabel = formatter.formatNumber(clearRate / 100, {
+    style: "percent",
+    maximumFractionDigits: 0,
+  });
 
   // Status badge config
   const statusConfig: Record<
@@ -77,17 +79,17 @@ const ArticleCard = ({
     }
   > = {
     not_started: {
-      label: "NEW",
+      label: t("reading:library.statuses.new"),
       color: "bg-surface-raised text-text-secondary border border-border",
       icon: null,
     },
     in_progress: {
-      label: `${progressPercent}%`,
+      label: progressPercentLabel,
       color: "bg-status-warning-fg/20 text-status-warning-fg",
       icon: Clock,
     },
     completed: {
-      label: "DONE",
+      label: t("reading:library.statuses.done"),
       color: "bg-action-primary-bg/20 text-action-primary-bg",
       icon: CheckCircle,
     },
@@ -107,7 +109,12 @@ const ArticleCard = ({
               {title}
             </h3>
             <div className="flex items-center gap-2 mt-1 text-[10px] text-text-muted">
-              <span>{sentence_count} sentences</span>
+              <span>
+                {t("reading:library.counts.sentence", {
+                  count: sentence_count,
+                  formattedCount: formatter.formatNumber(sentence_count),
+                })}
+              </span>
             </div>
           </div>
           <span
@@ -123,14 +130,18 @@ const ArticleCard = ({
             className="flex-1 flex items-center justify-center gap-1 py-1.5 text-xs border border-border text-text-secondary hover:text-text-primary hover:border-text-primary transition-colors"
           >
             <BookOpen className="w-3 h-3" />
-            Read
+            {t("reading:library.actions.read")}
           </button>
           <button
             onClick={() => onStudy(source_id)}
             className="flex-1 flex items-center justify-center gap-1 py-1.5 text-xs bg-action-primary-bg text-action-primary-fg font-bold hover:bg-action-primary-bg/80 transition-colors"
           >
             <GraduationCap className="w-3 h-3" />
-            {status === "in_progress" ? `Study (${progressPercent}%)` : "Study"}
+            {status === "in_progress"
+              ? t("reading:library.actions.continueProgress", {
+                  progress: progressPercentLabel,
+                })
+              : t("reading:library.actions.study")}
           </button>
         </div>
       </div>
@@ -154,17 +165,28 @@ const ArticleCard = ({
           </span>
         </div>
         <div className="flex items-center gap-3 mt-2 text-xs text-text-muted">
-          <span>{sentence_count} sentences</span>
+          <span>
+            {t("reading:library.counts.sentence", {
+              count: sentence_count,
+              formattedCount: formatter.formatNumber(sentence_count),
+            })}
+          </span>
           {studied_count > 0 && (
             <>
               <span className="text-border">·</span>
-              <span>{clearRate}% clear rate</span>
+              <span>
+                {t("reading:library.counts.clearRate", {
+                  percent: clearRateLabel,
+                })}
+              </span>
             </>
           )}
           {has_review_items && (
             <>
               <span className="text-border">·</span>
-              <span className="text-status-warning-fg">📚 Review items</span>
+              <span className="text-status-warning-fg">
+                {t("reading:library.counts.reviewItems")}
+              </span>
             </>
           )}
         </div>
@@ -180,7 +202,10 @@ const ArticleCard = ({
             />
           </div>
           <div className="mt-1 text-[10px] text-text-muted">
-            {progressCurrent} / {progressTotal} progress
+            {t("reading:library.counts.progress", {
+              current: formatter.formatNumber(progressCurrent),
+              total: formatter.formatNumber(progressTotal),
+            })}
           </div>
         </div>
       )}
@@ -192,7 +217,7 @@ const ArticleCard = ({
           className="flex-1 flex items-center justify-center gap-2 py-3 text-sm border-r border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors"
         >
           <BookOpen className="w-4 h-4" />
-          <span>Read</span>
+          <span>{t("reading:library.actions.read")}</span>
         </button>
         <button
           onClick={() => onStudy(source_id)}
@@ -201,10 +226,12 @@ const ArticleCard = ({
           <GraduationCap className="w-4 h-4" />
           <span>
             {status === "in_progress"
-              ? `Continue (${progressPercent}%)`
+              ? t("reading:library.actions.continueProgress", {
+                  progress: progressPercentLabel,
+                })
               : status === "completed"
-                ? "Review"
-                : "Study"}
+                ? t("reading:library.actions.review")
+                : t("reading:library.actions.study")}
           </span>
         </button>
       </div>

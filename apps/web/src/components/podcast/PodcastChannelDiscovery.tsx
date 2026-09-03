@@ -8,10 +8,9 @@ import {
 } from "react";
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
 import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
-import {
-  classifyPodcastSearchInput,
-  PODCAST_FEED_URL_INVALID_MESSAGE,
-} from "@lumoralingo/shared";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { classifyPodcastSearchInput } from "@lumoralingo/shared";
 
 import * as podcastApi from "../../api/podcast";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
@@ -42,9 +41,6 @@ const defaultPodcastDiscoveryApi: PodcastChannelDiscoveryApi = {
   subscribeToPodcast: podcastApi.subscribeToPodcast,
 };
 
-const NETWORK_REQUIRED_MESSAGE =
-  "Podcast discovery needs a network connection. Local playlists, favorites, imported subscriptions, and downloaded episodes are still available.";
-
 const isNetworkUnavailable = () =>
   typeof navigator !== "undefined" &&
   typeof navigator.onLine === "boolean" &&
@@ -54,8 +50,12 @@ const getDiscoveryErrorMessage = (error: unknown, operation: string): string =>
   resolveWebActionFailure(
     error,
     {
-      title: "Podcast discovery unavailable",
-      message: "We couldn't search for podcasts. Try again.",
+      titleDescriptor: describeMessage(
+        "podcast:discovery.discoveryUnavailableTitle",
+      ),
+      messageDescriptor: describeMessage(
+        "podcast:discovery.unavailableMessage",
+      ),
     },
     { operation },
   ).message;
@@ -79,6 +79,7 @@ export default function PodcastChannelDiscovery({
   onPreview,
   onFeedUrlSubmit,
 }: PodcastChannelDiscoveryProps) {
+  const { formatter, t } = useI18n();
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PodcastSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -100,8 +101,8 @@ export default function PodcastChannelDiscovery({
     setNetworkUnavailable(true);
     if (networkNoticeShownRef.current) return;
     networkNoticeShownRef.current = true;
-    onNotify?.(NETWORK_REQUIRED_MESSAGE, "info");
-  }, [onNotify]);
+    onNotify?.(t("podcast:discovery.networkRequired"), "info");
+  }, [onNotify, t]);
 
   const ensureNetworkAvailable = useCallback(() => {
     if (isNetworkUnavailable()) {
@@ -151,8 +152,12 @@ export default function PodcastChannelDiscovery({
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Categories unavailable",
-            message: "We couldn't load podcast categories. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:discovery.categoriesUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:discovery.categoriesUnavailableMessage",
+            ),
           },
           { operation: "podcast.discovery.categories.load" },
         );
@@ -241,15 +246,16 @@ export default function PodcastChannelDiscovery({
 
     if (input.kind === "invalid-feed-url") {
       setResults([]);
-      setDiscoveryError(PODCAST_FEED_URL_INVALID_MESSAGE);
-      onNotify?.(PODCAST_FEED_URL_INVALID_MESSAGE, "error");
+      const message = t("podcast:discovery.invalidFeedMessage");
+      setDiscoveryError(message);
+      onNotify?.(message, "error");
       return;
     }
 
     if (input.kind === "feed-url") {
       if (!ensureNetworkAvailable()) return;
       if (!onFeedUrlSubmit) {
-        const message = "This view can't open podcast feed links.";
+        const message = t("podcast:discovery.feedUnsupported");
         setDiscoveryError(message);
         onNotify?.(message, "error");
         return;
@@ -264,9 +270,12 @@ export default function PodcastChannelDiscovery({
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Podcast feed unavailable",
-            message:
-              "We couldn't open this podcast feed. Check the address and try again.",
+            titleDescriptor: describeMessage(
+              "podcast:discovery.feedUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:discovery.feedUnavailableMessage",
+            ),
           },
           { operation: "podcast.discovery.feed.resolve" },
         );
@@ -296,13 +305,20 @@ export default function PodcastChannelDiscovery({
       setSubscribing((prev) => ({ ...prev, [rssUrl]: true }));
       await api.subscribeToPodcast(rssUrl);
       setSubscribed((prev) => ({ ...prev, [rssUrl]: true }));
-      onNotify?.(`Subscribed to ${podcast.title}`, "success");
+      onNotify?.(
+        t("podcast:actions.subscribedTo", { title: podcast.title }),
+        "success",
+      );
     } catch (error) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Subscription not added",
-          message: "We couldn't subscribe to this podcast. Try again.",
+          titleDescriptor: describeMessage(
+            "podcast:subscription.notAddedTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "podcast:subscription.subscribeFailed",
+          ),
         },
         { operation: "podcast.discovery.subscribe" },
       );
@@ -316,7 +332,7 @@ export default function PodcastChannelDiscovery({
     setSelectedPodcast(podcast);
     if (!onPreview) return;
     if (!podcast.rss_url) {
-      onNotify?.("This podcast doesn't provide a feed to preview.", "error");
+      onNotify?.(t("podcast:discovery.previewMissingFeed"), "error");
       return;
     }
     if (!ensureNetworkAvailable()) return;
@@ -327,8 +343,12 @@ export default function PodcastChannelDiscovery({
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Preview unavailable",
-          message: "We couldn't preview this podcast. Try again.",
+          titleDescriptor: describeMessage(
+            "podcast:discovery.previewUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "podcast:discovery.previewUnavailableMessage",
+          ),
         },
         { operation: "podcast.discovery.preview" },
       );
@@ -355,9 +375,9 @@ export default function PodcastChannelDiscovery({
     ownerId: "web:podcast-search",
     domain: "podcast",
     activity: "searching",
-    title: "Podcast search",
+    title: t("podcast:discovery.activityTitle"),
     data: {
-      view: "Search",
+      view: "search",
       query: activeInput.kind === "query" ? activeInput.query : undefined,
       mode: resolvingFeed ? "rss" : isTrending ? "trending" : "search",
       category: selectedCategory
@@ -404,8 +424,8 @@ export default function PodcastChannelDiscovery({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search podcasts or enter a podcast feed link"
-            placeholder="Search podcasts or paste a podcast feed link…"
+            aria-label={t("podcast:discovery.searchA11y")}
+            placeholder={t("podcast:discovery.searchPlaceholder")}
             className={
               compact
                 ? "w-full pl-12 pr-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
@@ -415,7 +435,7 @@ export default function PodcastChannelDiscovery({
         </div>
         <button
           type="submit"
-          aria-label="Search or open podcast"
+          aria-label={t("podcast:discovery.submitA11y")}
           aria-busy={submitBusy || undefined}
           disabled={submitBusy || networkUnavailable}
           className={
@@ -442,7 +462,7 @@ export default function PodcastChannelDiscovery({
                 : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
             }`}
           >
-            All
+            {t("podcast:discovery.allCategories")}
           </button>
           {categories.map((cat) => (
             <button
@@ -472,14 +492,17 @@ export default function PodcastChannelDiscovery({
               className="w-8 h-8 animate-spin text-action-primary-bg"
             />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              {resolvingFeed ? "Opening podcast…" : "Searching podcasts…"}
+              {t(
+                resolvingFeed
+                  ? "podcast:discovery.opening"
+                  : "podcast:discovery.searching",
+              )}
             </span>
           </div>
         ) : networkUnavailable ? (
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">
             <p className="text-text-muted text-sm">
-              Podcast discovery needs a network connection. Your local podcast
-              library is still available.
+              {t("podcast:discovery.networkLibraryAvailable")}
             </p>
           </div>
         ) : discoveryError ? (
@@ -503,11 +526,15 @@ export default function PodcastChannelDiscovery({
               ) : null}
               {isTrending
                 ? selectedCategory
-                  ? `Trending in ${selectedCategory.name}`
-                  : "Trending Podcasts"
+                  ? t("podcast:discovery.trendingIn", {
+                      category: selectedCategory.name,
+                    })
+                  : t("podcast:discovery.trending")
                 : selectedCategory
-                  ? `Search Results in ${selectedCategory.name}`
-                  : "Search Results"}
+                  ? t("podcast:discovery.searchResultsIn", {
+                      category: selectedCategory.name,
+                    })
+                  : t("podcast:discovery.searchResults")}
             </h2>
             <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {displayList.map((podcast) => {
@@ -539,11 +566,12 @@ export default function PodcastChannelDiscovery({
                       {podcast.rss_url ? (
                         <button
                           type="button"
-                          aria-label={`${
+                          aria-label={t(
                             subscribed[podcast.rss_url] || podcast.is_subscribed
-                              ? "Subscribed to"
-                              : "Subscribe to"
-                          } ${podcast.title}`}
+                              ? "podcast:actions.subscribedTo"
+                              : "podcast:actions.subscribeTo",
+                            { title: podcast.title },
+                          )}
                           aria-busy={subscribing[podcast.rss_url] || undefined}
                           onClick={(event) =>
                             void handleSubscribe(event, podcast)
@@ -575,17 +603,21 @@ export default function PodcastChannelDiscovery({
                         {podcast.title}
                       </h3>
                       <p className="mb-3 truncate font-mono text-xs text-text-muted">
-                        {podcast.author || "Unknown Author"}
+                        {podcast.author || t("podcast:labels.unknownAuthor")}
                       </p>
                       <div className="flex flex-wrap gap-2">
                         <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
                           {(podcast.episode_count ?? 0) > 0
-                            ? `${podcast.episode_count} EPS`
-                            : "NEW"}
+                            ? t("podcast:counts.episodeShort", {
+                                formattedCount: formatter.formatNumber(
+                                  podcast.episode_count ?? 0,
+                                ),
+                              })
+                            : t("podcast:labels.new")}
                         </span>
                         {podcast.explicit === true ? (
                           <span className="rounded border border-border bg-surface-raised px-2 py-1 font-mono text-[10px] text-text-secondary">
-                            EXPLICIT
+                            {t("podcast:labels.explicit")}
                           </span>
                         ) : null}
                       </div>
@@ -599,12 +631,14 @@ export default function PodcastChannelDiscovery({
           <div className="text-center py-12 border border-dashed border-border rounded-2xl">
             <p className="text-text-muted text-sm">
               {activeInput.kind === "feed-url"
-                ? "Press search to open this podcast feed."
+                ? t("podcast:discovery.openFeedPrompt")
                 : activeInput.kind === "invalid-feed-url"
-                  ? PODCAST_FEED_URL_INVALID_MESSAGE
+                  ? t("podcast:discovery.invalidFeedMessage")
                   : activeInput.kind === "query"
-                    ? `No results found for "${activeInput.query}"`
-                    : "No channels found"}
+                    ? t("podcast:discovery.noResultsForPlain", {
+                        query: activeInput.query,
+                      })
+                    : t("podcast:discovery.noChannels")}
             </p>
           </div>
         )}

@@ -4,12 +4,14 @@
 
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 import * as podcastApi from "../../api/podcast";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
 import { useToast } from "../../components/ui";
 
 export default function PodcastSearchView() {
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const { addToast } = useToast();
   const navigate = useNavigate();
@@ -29,7 +31,7 @@ export default function PodcastSearchView() {
   }
 
   return (
-    <PodcastLayout title="Search">
+    <PodcastLayout title={t("podcast:tabs.search")}>
       <PodcastChannelDiscovery
         initialQuery={searchParams.get("q") || ""}
         onQuerySubmit={(query) => {

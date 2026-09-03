@@ -5,6 +5,11 @@ import {
   getActionFailureFeedback,
   usePodcastReview,
 } from "@lumoralingo/shared";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
@@ -16,6 +21,7 @@ import {
 
 export default function PodcastClipReviewView() {
   const navigate = useNavigate();
+  const { formatMessage, formatter, t } = useI18n();
   const [searchParams] = useSearchParams();
   const queueKind = searchParams.get("queue") === "new" ? "new" : "due";
   const { data, actions } = usePodcastReview({
@@ -29,7 +35,9 @@ export default function PodcastClipReviewView() {
   const [transcriptVisible, setTranscriptVisible] = useState(false);
   const [contextVisible, setContextVisible] = useState(false);
   const [replayed, setReplayed] = useState(false);
-  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [playbackError, setPlaybackError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const reportedErrorRef = useRef<unknown>(null);
   const current = data.currentItem;
   const clip = current?.clip;
@@ -68,9 +76,11 @@ export default function PodcastClipReviewView() {
 
   const reviewErrorMessage = data.error
     ? getActionFailureFeedback(data.error, {
-        title: "Podcast review unavailable",
-        message: "We couldn't load or update this review. Try again.",
-      }).message
+        titleDescriptor: describeMessage("podcast:review.unavailableTitle"),
+        messageDescriptor: describeMessage(
+          "podcast:review.loadOrUpdateMessage",
+        ),
+      }).messageDescriptor
     : null;
 
   const togglePlay = () => {
@@ -83,12 +93,16 @@ export default function PodcastClipReviewView() {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Audio unavailable",
-            message: "We couldn't play this review clip. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:review.audio.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:review.audio.clipPlayMessage",
+            ),
           },
           { operation: "podcast.review.audio.play" },
         );
-        setPlaybackError(feedback.message);
+        setPlaybackError(feedback.messageDescriptor);
       });
     } else {
       audio.pause();
@@ -110,7 +124,7 @@ export default function PodcastClipReviewView() {
         <div className="mx-auto flex max-w-5xl items-center gap-3">
           <button
             type="button"
-            aria-label="Back to Review"
+            aria-label={t("podcast:review.back")}
             onClick={() => navigate("/review?tab=podcast")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
           >
@@ -118,14 +132,29 @@ export default function PodcastClipReviewView() {
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="text-sm font-semibold text-text-primary">
-              Podcast Review
+              {t("podcast:review.title")}
             </h1>
             <p className="text-[11px] text-text-secondary">
               {data.session
-                ? `${Math.min(data.session.current_position + 1, data.session.total_count)} / ${data.session.total_count} · ${queueKind === "new" ? "New Clips" : "Due"}`
-                : queueKind === "new"
-                  ? "New Clips"
-                  : "Due"}
+                ? t("podcast:review.queueProgress", {
+                    current: formatter.formatNumber(
+                      Math.min(
+                        data.session.current_position + 1,
+                        data.session.total_count,
+                      ),
+                    ),
+                    total: formatter.formatNumber(data.session.total_count),
+                    queue: t(
+                      queueKind === "new"
+                        ? "podcast:review.queues.new"
+                        : "podcast:review.queues.due",
+                    ),
+                  })
+                : t(
+                    queueKind === "new"
+                      ? "podcast:review.queues.new"
+                      : "podcast:review.queues.due",
+                  )}
             </p>
           </div>
         </div>
@@ -139,7 +168,7 @@ export default function PodcastClipReviewView() {
         {data.loading ? (
           <div className="flex min-h-72 items-center justify-center gap-2 text-sm text-text-muted">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Loading Clips…
+            {t("podcast:review.loadingClips")}
           </div>
         ) : data.error ? (
           <div
@@ -147,33 +176,33 @@ export default function PodcastClipReviewView() {
             className="mx-auto max-w-lg rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-5 text-center"
           >
             <h2 className="font-semibold text-text-primary">
-              Podcast review unavailable
+              {t("podcast:review.unavailableTitle")}
             </h2>
             <p className="mt-2 text-sm text-text-secondary">
-              {reviewErrorMessage}
+              {reviewErrorMessage ? formatMessage(reviewErrorMessage) : null}
             </p>
             <button
               type="button"
               onClick={() => void actions.load()}
               className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
             >
-              Try again
+              {t("podcast:actions.tryAgain")}
             </button>
           </div>
         ) : data.completed || !current || !clip ? (
           <div className="mx-auto mt-12 max-w-lg rounded-[2rem] border border-border bg-surface-card p-8 text-center shadow-card">
             <CheckCircle2 className="mx-auto h-8 w-8 text-status-success-fg" />
             <h2 className="mt-4 text-xl font-semibold text-text-primary">
-              Review complete
+              {t("podcast:review.completeTitle")}
             </h2>
             <p className="mt-2 text-sm leading-6 text-text-secondary">
-              Your answers have been scheduled for the next review.
+              {t("podcast:review.completeMessage")}
             </p>
             <Link
               to="/review?tab=podcast"
               className="mt-5 inline-flex rounded-full bg-text-primary px-5 py-2.5 text-sm font-semibold text-text-inverse"
             >
-              Back to Review
+              {t("podcast:review.back")}
             </Link>
           </div>
         ) : (
@@ -191,13 +220,18 @@ export default function PodcastClipReviewView() {
                 role="alert"
                 className="mx-auto mb-3 max-w-2xl rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-4 py-3 text-sm text-text-secondary"
               >
-                {playbackError}
+                {formatMessage(playbackError)}
               </div>
             ) : null}
             <PodcastClipReviewCard
               title={clip.title}
-              sourceTitle={clip.source_title || "Podcast"}
-              durationLabel={`${Math.round(clip.duration_seconds)} sec`}
+              sourceTitle={
+                clip.source_title || t("podcast:clip.sourceFallback")
+              }
+              durationLabel={formatter.formatDuration(clip.duration_seconds, {
+                maxUnits: 1,
+                unitDisplay: "short",
+              })}
               playing={playing}
               playbackRate={playbackRate}
               transcriptVisible={transcriptVisible}
@@ -217,13 +251,16 @@ export default function PodcastClipReviewView() {
                   const feedback = resolveWebActionFailure(
                     error,
                     {
-                      title: "Audio unavailable",
-                      message:
-                        "We couldn't replay this review clip. Try again.",
+                      titleDescriptor: describeMessage(
+                        "podcast:review.audio.unavailableTitle",
+                      ),
+                      messageDescriptor: describeMessage(
+                        "podcast:review.audio.clipReplayMessage",
+                      ),
                     },
                     { operation: "podcast.review.audio.replay" },
                   );
-                  setPlaybackError(feedback.message);
+                  setPlaybackError(feedback.messageDescriptor);
                 });
               }}
               onToggleSpeed={() => {
@@ -239,7 +276,7 @@ export default function PodcastClipReviewView() {
             {data.submitting ? (
               <div className="mx-auto mt-3 flex max-w-2xl items-center justify-center gap-2 text-xs text-text-muted">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Saving answer…
+                {t("podcast:review.savingAnswer")}
               </div>
             ) : null}
           </>

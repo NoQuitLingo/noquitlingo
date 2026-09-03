@@ -406,10 +406,10 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await expect(
     page.getByText("1 manual clips + 0 strongest signals").first(),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Save 1 clips" }).first().click();
+  await page.getByRole("button", { name: "Save 1 clip" }).first().click();
 
   await expect(
-    page.getByText("1 Clips ready to review", { exact: true }),
+    page.getByText("1 Clip ready to review.", { exact: true }).first(),
   ).toBeVisible({ timeout: 45_000 });
   expect(planRequests.length).toBeGreaterThan(0);
   expect(

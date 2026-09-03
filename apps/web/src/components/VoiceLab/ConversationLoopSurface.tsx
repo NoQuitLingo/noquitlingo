@@ -1,4 +1,6 @@
 import type { ComponentType, RefObject } from "react";
+import type { MessageDescriptor, MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ArrowRight,
   Bot,
@@ -25,8 +27,8 @@ export type ConversationLoopStatus =
   | "error";
 
 export interface ConversationLoopLog {
-  time: string;
-  message: string;
+  time: number;
+  message: MessageDescriptor;
   type: ConversationLoopLogType;
 }
 
@@ -61,14 +63,14 @@ interface ArrowProps {
   active: boolean;
 }
 
-const STATUS_LABELS: Record<ConversationLoopStatus, string> = {
-  idle: "Ready",
-  recording: "Recording",
-  transcribing: "Transcribing",
-  thinking: "Preparing reply",
-  synthesizing: "Preparing speech",
-  playing: "Playing reply",
-  error: "Needs attention",
+const STATUS_LABELS: Record<ConversationLoopStatus, MessageKey> = {
+  idle: "voice:lab.loopWeb.ready",
+  recording: "voice:lab.loop.statuses.recording",
+  transcribing: "voice:lab.loop.statuses.transcribing",
+  thinking: "voice:lab.loopWeb.preparingReply",
+  synthesizing: "voice:lab.loopWeb.preparingSpeech",
+  playing: "voice:lab.loopWeb.playingReply",
+  error: "voice:lab.loopWeb.needsAttention",
 };
 
 export function ConversationLoopSurface({
@@ -76,35 +78,41 @@ export function ConversationLoopSurface({
   audioPlayerRef,
   state,
 }: ConversationLoopSurfaceProps) {
+  const { formatMessage, formatter, t } = useI18n();
+
   return (
     <div className="animate-in grid grid-cols-1 gap-6 fade-in duration-500 zoom-in-95 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-1">
         <Card className="border-l-4 border-l-action-primary-bg bg-surface-raised p-6">
           <h2 className="mb-6 flex items-center gap-2 font-serif text-xl font-bold text-text-primary">
             <RefreshCw className="animate-spin-slow text-action-primary-bg" />
-            Conversation Practice
+            {t("voice:lab.loopWeb.title")}
           </h2>
 
           <div className="mb-8 space-y-4">
             <div>
               <label className="mb-1 block font-mono text-xs text-text-muted">
-                Transcription service
+                {t("voice:lab.common.transcriptionService")}
               </label>
               <select
-                aria-label="Transcription service"
+                aria-label={t("voice:lab.common.transcriptionService")}
                 value={state.sttProvider}
                 onChange={(event) =>
                   actions.changeSttProvider(event.target.value)
                 }
                 className="w-full rounded border border-border bg-surface-canvas p-2 font-mono text-sm text-text-primary outline-none focus:border-action-primary-bg"
               >
-                <option value="deepgram">Deepgram (Nova-2)</option>
-                <option value="google">Google (Gemini)</option>
+                <option value="deepgram">
+                  {t("voice:lab.loopWeb.deepgramProvider")}
+                </option>
+                <option value="google">
+                  {t("voice:lab.loopWeb.googleProvider")}
+                </option>
               </select>
             </div>
 
             <p className="font-mono text-xs text-text-muted">
-              Speech playback uses the voice selected in service settings.
+              {t("voice:lab.loopWeb.playbackDescription")}
             </p>
           </div>
 
@@ -120,7 +128,11 @@ export function ConversationLoopSurface({
             >
               <div className="z-10 flex items-center gap-3">
                 {state.isRecording ? <Square fill="currentColor" /> : <Mic />}
-                {state.isRecording ? "STOP RECORDING" : "START CONVERSATION"}
+                {t(
+                  state.isRecording
+                    ? "voice:lab.loopWeb.stopRecording"
+                    : "voice:lab.loopWeb.startConversation",
+                )}
               </div>
 
               {state.isRecording ? (
@@ -143,7 +155,7 @@ export function ConversationLoopSurface({
               }`}
             />
             <span className="uppercase text-text-muted">
-              {STATUS_LABELS[state.status]}
+              {t(STATUS_LABELS[state.status])}
             </span>
           </div>
         </Card>
@@ -157,19 +169,19 @@ export function ConversationLoopSurface({
 
           <FlowStep
             icon={Mic}
-            label="Listen"
+            label={t("voice:lab.loopWeb.listen")}
             active={state.status === "recording"}
           />
           <Arrow active={state.status === "transcribing"} />
           <FlowStep
             icon={Bot}
-            label="Prepare Reply"
+            label={t("voice:lab.loopWeb.prepareReply")}
             active={state.status === "thinking"}
           />
           <Arrow active={state.status === "synthesizing"} />
           <FlowStep
             icon={Volume2}
-            label="Speak"
+            label={t("voice:lab.loopWeb.speak")}
             active={state.status === "playing"}
           />
         </div>
@@ -179,7 +191,7 @@ export function ConversationLoopSurface({
             {state.logs.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-text-muted opacity-30">
                 <MessageSquare size={48} className="mb-4" />
-                <p>Ready to start a conversation…</p>
+                <p>{t("voice:lab.loopWeb.readyToStart")}</p>
               </div>
             ) : null}
 
@@ -199,13 +211,13 @@ export function ConversationLoopSurface({
                 }`}
               >
                 <span className="mt-0.5 select-none text-xs opacity-50">
-                  {log.time}
+                  {formatter.formatInstant(log.time, { timeStyle: "medium" })}
                 </span>
                 <span>
                   {log.type === "process" ? (
                     <Loader2 size={12} className="mr-2 inline animate-spin" />
                   ) : null}
-                  {log.message}
+                  {formatMessage(log.message)}
                 </span>
               </div>
             ))}
@@ -216,7 +228,7 @@ export function ConversationLoopSurface({
               {state.transcript ? (
                 <div className="rounded border-l-2 border-status-info-fg bg-surface-raised p-3">
                   <div className="mb-1 text-xs font-bold text-status-info-fg">
-                    YOU
+                    {t("voice:lab.agent.roles.you")}
                   </div>
                   <p className="text-text-primary">{state.transcript}</p>
                 </div>
@@ -224,7 +236,7 @@ export function ConversationLoopSurface({
               {state.response ? (
                 <div className="rounded border-l-2 border-action-primary-bg bg-surface-raised p-3">
                   <div className="mb-1 text-xs font-bold text-action-primary-bg">
-                    COACH
+                    {t("voice:lab.agent.roles.coach")}
                   </div>
                   <p className="text-text-primary">{state.response}</p>
                 </div>

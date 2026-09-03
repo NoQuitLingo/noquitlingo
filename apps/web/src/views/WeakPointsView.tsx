@@ -2,6 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  isMessageDescriptor,
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   ChevronLeft,
   ChevronDown,
   Search,
@@ -26,15 +33,15 @@ import { resolveWebActionFailure } from "../utils/actionFailureReporting";
 
 export type WeakPointsOpenMenu = "type" | "sort" | null;
 
-const typeOptions: { value: UnfamiliarItemType; label: string }[] = [
-  { value: "all", label: "All Types" },
-  { value: "word", label: "Words" },
-  { value: "phrase", label: "Phrases" },
+const typeOptions: { value: UnfamiliarItemType; labelKey: MessageKey }[] = [
+  { value: "all", labelKey: "learning:weakPoints.types.all" },
+  { value: "word", labelKey: "learning:weakPoints.types.word" },
+  { value: "phrase", labelKey: "learning:weakPoints.types.phrase" },
 ];
 
-const sortOptions: { value: UnfamiliarSortType; label: string }[] = [
-  { value: "recent", label: "Most Recent" },
-  { value: "count", label: "Most Seen" },
+const sortOptions: { value: UnfamiliarSortType; labelKey: MessageKey }[] = [
+  { value: "recent", labelKey: "learning:weakPoints.sort.recent" },
+  { value: "count", labelKey: "learning:weakPoints.sort.count" },
 ];
 
 const getItemKey = (item: UnfamiliarItem) => `${item.item_type}:${item.text}`;
@@ -42,8 +49,8 @@ const getItemKey = (item: UnfamiliarItem) => `${item.item_type}:${item.text}`;
 export interface WeakPointsSurfaceProps {
   loading: boolean;
   loadingMore: boolean;
-  error: string | null;
-  loadMoreError: string | null;
+  error: MessageDescriptor | string | null;
+  loadMoreError: MessageDescriptor | string | null;
   items: UnfamiliarItem[];
   total: number;
   hasMore: boolean;
@@ -69,12 +76,15 @@ export interface WeakPointsSurfaceProps {
 const WeakPointsView = () => {
   const PAGE_SIZE = 40;
   const navigate = useNavigate();
+  const { t } = useI18n();
   const requestIdRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const [items, setItems] = useState<UnfamiliarItem[]>([]);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -143,12 +153,16 @@ const WeakPointsView = () => {
       const feedback = resolveWebActionFailure(
         e,
         {
-          title: append
-            ? "More weak points unavailable"
-            : "Weak points unavailable",
-          message: append
-            ? "We couldn't load more weak points. Try again."
-            : "We couldn't load your weak points. Try again.",
+          titleDescriptor: describeMessage(
+            append
+              ? "learning:weakPoints.errors.moreTitle"
+              : "learning:weakPoints.errors.title",
+          ),
+          messageDescriptor: describeMessage(
+            append
+              ? "learning:weakPoints.errors.moreMessage"
+              : "learning:weakPoints.errors.message",
+          ),
         },
         {
           operation: append ? "weak_points.load_more" : "weak_points.load",
@@ -156,9 +170,9 @@ const WeakPointsView = () => {
       );
       if (requestIdRef.current === requestId) {
         if (append) {
-          setLoadMoreError(feedback.message);
+          setLoadMoreError(feedback.messageDescriptor);
         } else {
-          setError(feedback.message);
+          setError(feedback.messageDescriptor);
           setItems([]);
           setTotal(0);
           setHasMore(false);
@@ -206,7 +220,7 @@ const WeakPointsView = () => {
     ownerId: "web:weak-points",
     domain: "insights",
     activity: "inspecting",
-    title: "Weak points",
+    title: t("learning:weakPoints.activityTitle"),
     data: {
       loading,
       query: debouncedQuery || undefined,
@@ -284,7 +298,18 @@ export const WeakPointsSurface = ({
   onRetry,
   onLoadMore,
 }: WeakPointsSurfaceProps) => {
+  const { formatMessage, formatter, t } = useI18n();
   const filteredItems = items;
+  const displayError = error
+    ? isMessageDescriptor(error)
+      ? formatMessage(error)
+      : error
+    : null;
+  const displayLoadMoreError = loadMoreError
+    ? isMessageDescriptor(loadMoreError)
+      ? formatMessage(loadMoreError)
+      : loadMoreError
+    : null;
 
   const allExpanded = useMemo(() => {
     if (filteredItems.length === 0) return false;
@@ -298,15 +323,15 @@ export const WeakPointsSurface = ({
     isOpen,
     onToggle,
     onSelect,
-    prefix,
+    prefixKey,
   }: {
     icon: ReactNode;
     value: T;
-    options: { value: T; label: string }[];
+    options: { value: T; labelKey: MessageKey }[];
     isOpen: boolean;
     onToggle: () => void;
     onSelect: (next: T) => void;
-    prefix: string;
+    prefixKey: MessageKey;
   }) => {
     const active = options.find((option) => option.value === value);
     return (
@@ -318,7 +343,7 @@ export const WeakPointsSurface = ({
         >
           <span className="text-text-muted">{icon}</span>
           <span className="text-sm text-text-primary truncate">
-            {prefix}: {active?.label}
+            {t(prefixKey)}: {active ? t(active.labelKey) : ""}
           </span>
           <ChevronDown
             className={`w-4 h-4 ml-auto text-text-muted transition-transform ${isOpen ? "rotate-180" : ""}`}
@@ -341,7 +366,7 @@ export const WeakPointsSurface = ({
                     : "text-text-primary hover:bg-surface-canvas"
                 }`}
               >
-                {option.label}
+                {t(option.labelKey)}
               </button>
             ))}
           </div>
@@ -378,10 +403,10 @@ export const WeakPointsSurface = ({
             </button>
             <div>
               <p className="text-[10px] uppercase tracking-[0.2em] text-action-primary-bg font-bold">
-                Personal Data Hub
+                {t("learning:weakPoints.eyebrow")}
               </p>
               <h1 className="text-2xl md:text-3xl font-serif font-bold tracking-tight">
-                Weak Points
+                {t("learning:weakPoints.title")}
               </h1>
             </div>
           </div>
@@ -389,26 +414,26 @@ export const WeakPointsSurface = ({
           <div className="grid grid-cols-3 gap-1.5 md:gap-2 w-full md:w-auto">
             <div className="px-2 py-1.5 rounded-lg bg-surface-card border border-border text-center min-w-[78px]">
               <p className="text-[10px] text-text-muted uppercase tracking-widest">
-                Words
+                {t("learning:weakPoints.stats.words")}
               </p>
               <p className="text-sm md:text-base font-mono font-bold text-action-primary-bg">
-                {stats.wordCount}
+                {formatter.formatNumber(stats.wordCount)}
               </p>
             </div>
             <div className="px-2 py-1.5 rounded-lg bg-surface-card border border-border text-center min-w-[78px]">
               <p className="text-[10px] text-text-muted uppercase tracking-widest">
-                Phrases
+                {t("learning:weakPoints.stats.phrases")}
               </p>
               <p className="text-sm md:text-base font-mono font-bold text-status-info-fg">
-                {stats.phraseCount}
+                {formatter.formatNumber(stats.phraseCount)}
               </p>
             </div>
             <div className="px-2 py-1.5 rounded-lg bg-surface-card border border-border text-center min-w-[78px]">
               <p className="text-[10px] text-text-muted uppercase tracking-widest">
-                In Queue
+                {t("learning:weakPoints.stats.inQueue")}
               </p>
               <p className="text-sm md:text-base font-mono font-bold text-status-warning-fg">
-                {stats.inQueueCount}
+                {formatter.formatNumber(stats.inQueueCount)}
               </p>
             </div>
           </div>
@@ -424,7 +449,7 @@ export const WeakPointsSurface = ({
               <input
                 value={query}
                 onChange={(e) => onQueryChange(e.target.value)}
-                placeholder="Search weak points"
+                placeholder={t("learning:weakPoints.search")}
                 className="w-full bg-transparent text-sm outline-none placeholder:text-text-muted"
               />
             </label>
@@ -437,7 +462,7 @@ export const WeakPointsSurface = ({
               onToggle: () =>
                 onOpenMenuChange(openMenu === "type" ? null : "type"),
               onSelect: onTypeFilterChange,
-              prefix: "Type",
+              prefixKey: "learning:weakPoints.filterType",
             })}
 
             {renderDropdown<UnfamiliarSortType>({
@@ -448,7 +473,7 @@ export const WeakPointsSurface = ({
               onToggle: () =>
                 onOpenMenuChange(openMenu === "sort" ? null : "sort"),
               onSelect: onSortChange,
-              prefix: "Sort",
+              prefixKey: "learning:weakPoints.filterSort",
             })}
           </div>
         </div>
@@ -456,8 +481,11 @@ export const WeakPointsSurface = ({
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="text-[11px] text-text-muted font-mono tracking-wider uppercase">
             {loading
-              ? "Loading..."
-              : `${filteredItems.length} loaded / ${total} total unfamiliar items`}
+              ? t("learning:weakPoints.loading")
+              : t("learning:weakPoints.loadedSummary", {
+                  loaded: formatter.formatNumber(filteredItems.length),
+                  total: formatter.formatNumber(total),
+                })}
           </div>
           {!loading && filteredItems.length > 0 && (
             <button
@@ -465,7 +493,11 @@ export const WeakPointsSurface = ({
               onClick={onToggleExpandAll}
               className="text-[11px] px-2.5 py-1 rounded-md bg-surface-card border border-border text-text-secondary hover:bg-surface-raised hover:text-text-primary transition-colors"
             >
-              {allExpanded ? "Collapse All" : "Expand All"}
+              {t(
+                allExpanded
+                  ? "learning:weakPoints.collapseAll"
+                  : "learning:weakPoints.expandAll",
+              )}
             </button>
           )}
         </div>
@@ -473,25 +505,25 @@ export const WeakPointsSurface = ({
         {loading ? (
           <div className="flex items-center justify-center py-20 text-text-secondary gap-3">
             <Loader2 className="w-5 h-5 animate-spin" />
-            <span>Building your weak-point map...</span>
+            <span>{t("learning:weakPoints.building")}</span>
           </div>
-        ) : error ? (
+        ) : displayError ? (
           <div
             role="alert"
             className="rounded-xl border border-status-error-fg/30 bg-status-error-fg/10 p-6 text-status-error-fg"
           >
-            <p>{error}</p>
+            <p>{displayError}</p>
             <button
               type="button"
               onClick={onRetry}
               className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold hover:bg-status-error-fg/10"
             >
-              Try again
+              {t("learning:weakPoints.tryAgain")}
             </button>
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="p-10 rounded-2xl border border-border bg-surface-card text-center text-text-secondary">
-            No items found for current filters.
+            {t("learning:weakPoints.emptyFiltered")}
           </div>
         ) : (
           <div className="relative z-0 space-y-2.5">
@@ -519,11 +551,15 @@ export const WeakPointsSurface = ({
                             : "bg-action-primary-bg/15 text-action-primary-bg border border-action-primary-bg/30"
                         }`}
                       >
-                        {item.item_type}
+                        {t(
+                          item.item_type === "phrase"
+                            ? "learning:weakPoints.types.phraseShort"
+                            : "learning:weakPoints.types.wordShort",
+                        )}
                       </span>
                       {item.in_review_queue && (
                         <span className="px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold bg-status-warning-fg/15 text-status-warning-fg border border-status-warning-fg/30">
-                          in review queue
+                          {t("learning:weakPoints.item.inReviewQueue")}
                         </span>
                       )}
                     </div>
@@ -533,27 +569,45 @@ export const WeakPointsSurface = ({
                     <div className="mt-1.5 flex items-center gap-2.5 text-[11px] md:text-xs text-text-secondary flex-wrap">
                       <span className="inline-flex items-center gap-1">
                         <Brain className="w-3.5 h-3.5" />
-                        Seen {item.encounter_count} times
+                        {t("learning:weakPoints.item.seen", {
+                          count: item.encounter_count,
+                          formattedCount: formatter.formatNumber(
+                            item.encounter_count,
+                          ),
+                        })}
                       </span>
                       {item.last_seen_at && (
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
-                          Last:{" "}
-                          {new Date(item.last_seen_at).toLocaleDateString()}
+                          {t("learning:weakPoints.item.last", {
+                            date:
+                              formatter.formatInstant(item.last_seen_at, {
+                                dateStyle: "medium",
+                              }) || t("learning:weakPoints.item.noDate"),
+                          })}
                         </span>
                       )}
                     </div>
                   </div>
 
                   <div className="text-xs text-text-secondary text-right shrink-0 flex flex-col items-end gap-1">
-                    <p className="font-mono">Reviews: {item.review_count}</p>
+                    <p className="font-mono">
+                      {t("learning:weakPoints.item.reviews", {
+                        count: formatter.formatNumber(item.review_count),
+                      })}
+                    </p>
                     {item.next_due_at && (
                       <p className="font-mono">
-                        Next: {new Date(item.next_due_at).toLocaleDateString()}
+                        {t("learning:weakPoints.item.next", {
+                          date:
+                            formatter.formatInstant(item.next_due_at, {
+                              dateStyle: "medium",
+                            }) || t("learning:weakPoints.item.noDate"),
+                        })}
                       </p>
                     )}
                     <span className="inline-flex items-center gap-1 text-[10px] text-text-secondary">
-                      Details
+                      {t("learning:weakPoints.item.details")}
                       <ChevronDown
                         className={`w-3.5 h-3.5 transition-transform ${expandedItems.has(getItemKey(item)) ? "rotate-180" : ""}`}
                       />
@@ -605,7 +659,11 @@ export const WeakPointsSurface = ({
                                     }}
                                     className="ml-1 text-action-primary-bg hover:underline text-xs"
                                   >
-                                    {isExpanded ? "收起" : "展开"}
+                                    {t(
+                                      isExpanded
+                                        ? "learning:weakPoints.item.showLess"
+                                        : "learning:weakPoints.item.showMore",
+                                    )}
                                   </button>
                                 )}
                               </p>
@@ -619,18 +677,18 @@ export const WeakPointsSurface = ({
               </article>
             ))}
 
-            {loadMoreError ? (
+            {displayLoadMoreError ? (
               <div
                 role="alert"
                 className="rounded-xl border border-status-error-fg/30 bg-status-error-fg/10 p-4 text-center text-sm text-status-error-fg"
               >
-                <p>{loadMoreError}</p>
+                <p>{displayLoadMoreError}</p>
                 <button
                   type="button"
                   onClick={onLoadMore}
                   className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
                 >
-                  Try again
+                  {t("learning:weakPoints.tryAgain")}
                 </button>
               </div>
             ) : null}
@@ -647,7 +705,9 @@ export const WeakPointsSurface = ({
                   ) : (
                     <ArrowDown className="w-4 h-4" />
                   )}
-                  <span className="text-sm font-medium">Load More</span>
+                  <span className="text-sm font-medium">
+                    {t("learning:weakPoints.loadMore")}
+                  </span>
                 </button>
               </div>
             )}

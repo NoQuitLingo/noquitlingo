@@ -1,6 +1,14 @@
 import type { ChangeEvent, ComponentType } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
+  isUiLocalePreference,
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+  type UiLocalePreference,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
@@ -43,14 +51,14 @@ import type {
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import {
-  DICTIONARY_UNAVAILABLE_DESCRIPTION,
-  DICTIONARY_UNAVAILABLE_TITLE,
   getServerHostLabel,
+  isExplanationLocale,
   isThemePreference,
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
   THEME_PREFERENCES,
   type CollocationDisplayLevel,
+  type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
@@ -104,17 +112,6 @@ import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../utils/actionFailureReporting";
-
-const resolveSettingsActionFailure = (
-  failure: unknown,
-  operation: string,
-  message: string,
-) =>
-  resolveWebActionFailure(
-    failure,
-    { title: "Settings action not completed", message },
-    { operation },
-  ).message;
 
 // --- Reusable Components for Scalability ---
 
@@ -184,6 +181,7 @@ const MobileCategoryRow = ({
 );
 
 const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
+  const { t } = useI18n();
   const { user } = useAuth() as {
     user?: {
       username?: string;
@@ -208,10 +206,13 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
     user?.username ||
     user?.email ||
     activeAccount?.email ||
-    "No active session";
+    t("auth:account.noActiveSession");
   const serverLabel = activeAccount
-    ? getServerHostLabel(activeAccount.backendBaseUrl, "Unknown server")
-    : "No server selected";
+    ? getServerHostLabel(
+        activeAccount.backendBaseUrl,
+        t("auth:account.unknownServer"),
+      )
+    : t("auth:account.noServerSelected");
   const profileInitial = displayName[0]?.toUpperCase() || "U";
   const avatarUrl = user?.avatar_url
     ? resolveBackendResourceUrl(user.avatar_url, {
@@ -234,7 +235,7 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
       </span>
       <span className="min-w-0 flex-1 pr-3">
         <span className="mb-1 block text-xs font-semibold uppercase text-text-muted">
-          Account
+          {t("settings:account.title")}
         </span>
         <span className="block truncate text-base font-semibold text-text-primary">
           {displayName}
@@ -249,11 +250,8 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
 };
 
 const THEME_OPTIONS: ThemePreference[] = [...THEME_PREFERENCES];
-
-const getThemeLabel = (value: number | string) => {
-  if (value === "system") return "System";
-  return value === "dark" ? "Dark" : "Light";
-};
+const UI_LOCALE_OPTIONS: UiLocalePreference[] = ["system", "en-US", "zh-CN"];
+const EXPLANATION_LOCALE_OPTIONS: ExplanationLocale[] = ["en-US", "zh-CN"];
 
 const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
   "basic",
@@ -261,14 +259,10 @@ const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
   "full",
 ];
 
-const getCollocationDisplayLevelLabel = (value: number | string) => {
-  if (value === "basic") return "Basic";
-  if (value === "full") return "Full";
-  return "Core";
-};
-
 interface WebSettings {
   theme: ThemePreference;
+  uiLocalePreference: UiLocalePreference;
+  explanationLocale: ExplanationLocale;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   collocationDisplayLevel: CollocationDisplayLevel;
@@ -314,38 +308,40 @@ const ACTIVE_DICTIONARY_IMPORT_STATUSES = new Set([
 
 const DESKTOP_PROVIDER_ROWS: Array<{
   domain: DesktopProviderDomain;
-  label: string;
-  description: string;
+  labelKey: MessageKey;
+  descriptionKey: MessageKey;
   endpointPlaceholder: string;
 }> = [
   {
     domain: "ai",
-    label: "AI",
-    description: "AI explanations, coaching, and generated learning content.",
+    labelKey: "settings:web.desktop.providers.domains.ai.label",
+    descriptionKey: "settings:web.desktop.providers.domains.ai.description",
     endpointPlaceholder: "http://127.0.0.1:11434",
   },
   {
     domain: "voice",
-    label: "Voice",
-    description: "Transcription, speech playback, and voice practice.",
+    labelKey: "settings:web.desktop.providers.domains.voice.label",
+    descriptionKey: "settings:web.desktop.providers.domains.voice.description",
     endpointPlaceholder: "ws://127.0.0.1:8765",
   },
   {
     domain: "ocr",
-    label: "Image Text",
-    description: "Recognize text in visual reading and image-based content.",
+    labelKey: "settings:web.desktop.providers.domains.ocr.label",
+    descriptionKey: "settings:web.desktop.providers.domains.ocr.description",
     endpointPlaceholder: "http://127.0.0.1:9001",
   },
   {
     domain: "transcription",
-    label: "Transcription",
-    description: "Podcast and audiobook transcript generation.",
+    labelKey: "settings:web.desktop.providers.domains.transcription.label",
+    descriptionKey:
+      "settings:web.desktop.providers.domains.transcription.description",
     endpointPlaceholder: "http://127.0.0.1:9000/api/transcribe",
   },
   {
     domain: "realtime_caption",
-    label: "Live Captions",
-    description: "Realtime captioning for supported playback surfaces.",
+    labelKey: "settings:web.desktop.providers.domains.realtimeCaption.label",
+    descriptionKey:
+      "settings:web.desktop.providers.domains.realtimeCaption.description",
     endpointPlaceholder: "ws://127.0.0.1:8001/v1/realtime",
   },
 ];
@@ -358,20 +354,6 @@ const DESKTOP_PROVIDER_MODE_OPTIONS: DesktopProviderMode[] = [
 
 const isQueryableDictionarySource = (source: DictionarySourceSummary) =>
   source.status === "ready" && source.capabilities.includes("entry");
-
-const formatBackupBytes = (bytes: number) => {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "0 B";
-  }
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  return `${value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
-};
 
 const createDefaultDesktopSettingsSnapshot = (
   desktopInfo: DesktopRuntimeInfo | null,
@@ -490,20 +472,6 @@ const areDesktopProviderConfigsEqual = (
 
 type DesktopProviderTextField = "provider" | "endpointUrl";
 
-const getProviderModeLabel = (mode: DesktopProviderMode) => {
-  if (mode === "local") return "On-device service";
-  if (mode === "remote") return "Connected service";
-  return "Disabled";
-};
-
-const getDesktopServiceModeLabel = (mode: string) => {
-  if (mode === "sidecar") return "Built-in local service";
-  if (mode === "managed") return "Managed local service";
-  if (mode === "external") return "Connected server";
-  if (mode === "off") return "Not running";
-  return "Unknown";
-};
-
 const createUnavailableDictionaryImportCapabilities = (
   message: string,
 ): LocalDictionaryImportCapabilitiesResponse => ({
@@ -549,6 +517,7 @@ const SortableDictionarySourceRow = ({
   draggingSourceId,
   onToggle,
 }: SortableDictionarySourceRowProps) => {
+  const { formatter, t } = useI18n();
   const canReorder = enabled && activeDictionarySourceCount > 1;
   const rowInteractionDisabled = !queryable || lockedOn;
   const rowVisuallyDisabled = !queryable;
@@ -586,10 +555,12 @@ const SortableDictionarySourceRow = ({
         <button
           type="button"
           ref={setActivatorNodeRef}
-          aria-label={`Reorder ${source.display_name} dictionary source`}
+          aria-label={t("settings:web.dictionary.source.reorder", {
+            name: source.display_name,
+          })}
           disabled={!canReorder}
           className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
-          title="Drag to reorder"
+          title={t("settings:web.dictionary.source.dragToReorder")}
           {...handleProps}
         >
           <GripVertical className="h-4 w-4" />
@@ -599,7 +570,9 @@ const SortableDictionarySourceRow = ({
           role="checkbox"
           aria-checked={enabled}
           aria-disabled={rowInteractionDisabled}
-          aria-label={`${source.display_name} dictionary source`}
+          aria-label={t("settings:web.dictionary.source.label", {
+            name: source.display_name,
+          })}
           onClick={() => onToggle(source.source_id, !enabled)}
           disabled={!queryable}
           className={`flex min-w-0 flex-1 items-start justify-between gap-3 text-left ${
@@ -616,7 +589,10 @@ const SortableDictionarySourceRow = ({
             <span className="mt-1 block text-xs text-text-muted">
               {source.kind}
               {typeof source.entry_count === "number"
-                ? ` - ${source.entry_count.toLocaleString()} entries`
+                ? ` - ${t("settings:web.dictionary.source.entries", {
+                    count: source.entry_count,
+                    formattedCount: formatter.formatNumber(source.entry_count),
+                  })}`
                 : ""}
             </span>
           </span>
@@ -646,10 +622,12 @@ const SortableDictionarySourceRow = ({
       <button
         type="button"
         ref={setActivatorNodeRef}
-        aria-label={`Reorder ${source.display_name} dictionary source`}
+        aria-label={t("settings:web.dictionary.source.reorder", {
+          name: source.display_name,
+        })}
         disabled={!canReorder}
         className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
-        title="Drag to reorder"
+        title={t("settings:web.dictionary.source.dragToReorder")}
         {...handleProps}
       >
         <GripVertical className="h-4 w-4" />
@@ -659,17 +637,19 @@ const SortableDictionarySourceRow = ({
         role="checkbox"
         aria-checked={enabled}
         aria-disabled={rowInteractionDisabled}
-        aria-label={`${source.display_name} dictionary source`}
+        aria-label={t("settings:web.dictionary.source.label", {
+          name: source.display_name,
+        })}
         onClick={() => onToggle(source.source_id, !enabled)}
         disabled={!queryable}
         title={
           lockedOn
-            ? "At least one dictionary source must stay active."
+            ? t("settings:web.dictionary.source.mustStayActive")
             : queryable
               ? enabled
-                ? "Turn off dictionary source"
-                : "Turn on dictionary source"
-              : "Dictionary source is not ready for lookup."
+                ? t("settings:web.dictionary.source.turnOff")
+                : t("settings:web.dictionary.source.turnOn")
+              : t("settings:web.dictionary.source.notReady")
         }
         className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
           queryable && !lockedOn ? "cursor-pointer" : "cursor-not-allowed"
@@ -684,7 +664,12 @@ const SortableDictionarySourceRow = ({
             <span>{source.kind}</span>
             <span>{source.status}</span>
             {typeof source.entry_count === "number" ? (
-              <span>{source.entry_count.toLocaleString()} entries</span>
+              <span>
+                {t("settings:web.dictionary.source.entries", {
+                  count: source.entry_count,
+                  formattedCount: formatter.formatNumber(source.entry_count),
+                })}
+              </span>
             ) : null}
           </div>
         </div>
@@ -706,6 +691,7 @@ const SortableDictionarySourceRow = ({
 // --- Main Page ---
 
 const SettingsPage = () => {
+  const { formatMessage, formatter, t } = useI18n();
   const { revalidateUserProfile } = useAuth();
   const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
@@ -714,7 +700,8 @@ const SettingsPage = () => {
   );
   const [desktopSettingsSnapshot, setDesktopSettingsSnapshot] =
     useState<DesktopSettingsSnapshot | null>(null);
-  const [desktopActionMessage, setDesktopActionMessage] = useState("");
+  const [desktopActionMessage, setDesktopActionMessage] =
+    useState<MessageDescriptor | null>(null);
   const [desktopLogsOpening, setDesktopLogsOpening] = useState(false);
   const [environmentCopyStatus, setEnvironmentCopyStatus] = useState<
     "idle" | "copied" | "failed"
@@ -725,7 +712,8 @@ const SettingsPage = () => {
   const [localBackupLoading, setLocalBackupLoading] = useState(false);
   const [localBackupExportBusy, setLocalBackupExportBusy] = useState(false);
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
-  const [wordbookMessage, setWordbookMessage] = useState("");
+  const [wordbookMessage, setWordbookMessage] =
+    useState<MessageDescriptor | null>(null);
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookImportBusy, setWordbookImportBusy] = useState(false);
   const [wordbookRefreshBusy, setWordbookRefreshBusy] = useState(false);
@@ -737,7 +725,8 @@ const SettingsPage = () => {
   >([]);
   const [dictionaryRuntimeState, setDictionaryRuntimeState] =
     useState<DictionaryRuntimeState>();
-  const [dictionaryMessage, setDictionaryMessage] = useState("");
+  const [dictionaryMessage, setDictionaryMessage] =
+    useState<MessageDescriptor | null>(null);
   const [dictionaryImportCapabilities, setDictionaryImportCapabilities] =
     useState<LocalDictionaryImportCapabilitiesResponse | null>(null);
   const [
@@ -754,7 +743,8 @@ const SettingsPage = () => {
     LocalDictionaryImportJobResponse[]
   >([]);
   const [dictionaryImportBusy, setDictionaryImportBusy] = useState(false);
-  const [dictionaryImportMessage, setDictionaryImportMessage] = useState("");
+  const [dictionaryImportMessage, setDictionaryImportMessage] =
+    useState<MessageDescriptor | null>(null);
   const environmentCopyResetTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -774,6 +764,73 @@ const SettingsPage = () => {
   const CONTEXTUAL_LOOKUP_TURN_OPTIONS: number[] = [
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
   ];
+  const getLanguageOptionLabel = (value: number | string) => {
+    if (value === "system") return t("settings:language.options.system");
+    if (value === "zh-CN") return t("settings:language.options.zhCN");
+    return t("settings:language.options.enUS");
+  };
+  const getThemeLabel = (value: number | string) => {
+    if (value === "system") return t("settings:theme.system");
+    return value === "dark"
+      ? t("settings:theme.dark")
+      : t("settings:theme.light");
+  };
+  const getCollocationDisplayLevelLabel = (value: number | string) => {
+    if (value === "basic") return t("settings:learning.collocation.basic");
+    if (value === "full") return t("settings:learning.collocation.full");
+    return t("settings:learning.collocation.core");
+  };
+  const getKeymapLabel = (value: number | string) =>
+    value === "vim"
+      ? t("settings:learning.shortcut.vim")
+      : t("settings:learning.shortcut.standard");
+  const getSpeedLabel = (value: number | string) =>
+    t("settings:preferences.speedValue", {
+      speed:
+        typeof value === "number"
+          ? formatter.formatNumber(value, { maximumFractionDigits: 2 })
+          : value,
+    });
+  const getProviderModeLabel = (mode: DesktopProviderMode) => {
+    if (mode === "local") {
+      return t("settings:web.desktop.providers.modes.local");
+    }
+    if (mode === "remote") {
+      return t("settings:web.desktop.providers.modes.remote");
+    }
+    return t("settings:web.desktop.providers.modes.disabled");
+  };
+  const getDesktopServiceModeLabel = (mode: string) => {
+    if (mode === "sidecar") {
+      return t("settings:web.desktop.serviceModes.sidecar");
+    }
+    if (mode === "managed") {
+      return t("settings:web.desktop.serviceModes.managed");
+    }
+    if (mode === "external") {
+      return t("settings:web.desktop.serviceModes.external");
+    }
+    if (mode === "off") {
+      return t("settings:web.desktop.serviceModes.off");
+    }
+    return t("settings:web.desktop.serviceModes.unknown");
+  };
+  const resolveSettingsActionFailure = (
+    failure: unknown,
+    operation: string,
+    messageId: MessageKey,
+  ) =>
+    resolveWebActionFailure(
+      failure,
+      {
+        title: t("settings:web.actionFailure.title"),
+        message: t(messageId),
+        titleDescriptor: describeMessage("settings:web.actionFailure.title"),
+        messageDescriptor: describeMessage(messageId),
+      },
+      { operation },
+    ).messageDescriptor;
+
   useEffect(() => {
     if (profileRevalidationStartedRef.current) {
       return;
@@ -794,9 +851,9 @@ const SettingsPage = () => {
     const count =
       typeof value === "number" ? value : Number.parseInt(String(value), 10);
     if (!Number.isFinite(count) || count <= 0) {
-      return "Off";
+      return t("settings:learning.replayOff");
     }
-    return `${count} total ${count === 1 ? "play" : "plays"}`;
+    return t("settings:learning.totalPlays", { count });
   };
   const {
     data: {
@@ -853,21 +910,24 @@ const SettingsPage = () => {
   const canShowDictionaryImportBuilder =
     canUseDesktopLocalDictionaryImport || canUseServerDictionaryImport;
   const dictionaryImportRootPlaceholder = canUseDesktopLocalDictionaryImport
-    ? "Optional local dictionary folder"
-    : "Optional server dictionary folder";
+    ? t("settings:web.dictionary.import.localRootPlaceholder")
+    : t("settings:web.dictionary.import.serverRootPlaceholder");
   const dictionaryImportRowTitle = canUseDesktopLocalDictionaryImport
-    ? "Import And Build"
+    ? t("settings:web.dictionary.import.localTitle")
     : canUseServerDictionaryImport
-      ? "Server Import And Build"
-      : "Custom Dictionaries";
+      ? t("settings:web.dictionary.import.serverTitle")
+      : t("settings:web.dictionary.import.customTitle");
   const dictionaryImportRowDescription = canUseDesktopLocalDictionaryImport
-    ? "Scan local dictionary folders, prepare them for lookup, and review each build before enabling a source."
+    ? t("settings:web.dictionary.import.localDescription")
     : canUseServerDictionaryImport
-      ? "Build dictionaries from source files already available on the configured server-side dictionary roots."
-      : "Custom dictionary builds require Desktop local mode or a self-hosted server-side dictionary import setup.";
-  const dictionaryImportUnavailableMessage = dictionaryImportCapabilities
-    ? "Dictionary import isn't available in this setup."
-    : "Dictionary import availability has not been checked yet.";
+      ? t("settings:web.dictionary.import.serverDescription")
+      : t("settings:web.dictionary.import.customDescription");
+  const dictionaryImportUnavailableDescriptor = dictionaryImportCapabilities
+    ? describeMessage("settings:web.dictionary.import.unavailable")
+    : describeMessage("settings:web.dictionary.import.notChecked");
+  const dictionaryImportUnavailableMessage = formatMessage(
+    dictionaryImportUnavailableDescriptor,
+  );
   const desktopDictionaryArtifactDir =
     typeof desktopSettingsSnapshot?.dictionaryArtifactDir === "string"
       ? desktopSettingsSnapshot.dictionaryArtifactDir.trim()
@@ -875,26 +935,39 @@ const SettingsPage = () => {
   const localBackupSummaryItems = localBackupPreview
     ? [
         {
-          label: "Pending changes",
-          value: localBackupPreview.mergePreview.pendingMutationCount,
+          label: t("settings:web.desktop.backup.pendingChanges"),
+          value: formatter.formatNumber(
+            localBackupPreview.mergePreview.pendingMutationCount,
+          ),
         },
         {
-          label: "Mergeable metadata",
-          value: localBackupPreview.mergePreview.metadataOnly.count,
+          label: t("settings:web.desktop.backup.mergeableMetadata"),
+          value: formatter.formatNumber(
+            localBackupPreview.mergePreview.metadataOnly.count,
+          ),
         },
         {
-          label: "Local-only media",
-          value: localBackupPreview.mergePreview.localOnly.count,
+          label: t("settings:web.desktop.backup.localOnlyMedia"),
+          value: formatter.formatNumber(
+            localBackupPreview.mergePreview.localOnly.count,
+          ),
         },
         {
-          label: "Conflicts",
-          value: localBackupPreview.mergePreview.conflictCount,
+          label: t("settings:web.desktop.backup.conflicts"),
+          value: formatter.formatNumber(
+            localBackupPreview.mergePreview.conflictCount,
+          ),
         },
         {
-          label: "Media excluded",
-          value: `${localBackupPreview.excludedMedia.resourceCount.toLocaleString()} files / ${formatBackupBytes(
-            localBackupPreview.excludedMedia.bytes,
-          )}`,
+          label: t("settings:web.desktop.backup.mediaExcluded"),
+          value: t("settings:web.desktop.backup.mediaValue", {
+            count: formatter.formatNumber(
+              localBackupPreview.excludedMedia.resourceCount,
+            ),
+            size: formatter.formatFileSize(
+              localBackupPreview.excludedMedia.bytes,
+            ),
+          }),
         },
       ]
     : [];
@@ -930,7 +1003,7 @@ const SettingsPage = () => {
         resolveSettingsActionFailure(
           error,
           "settings.wordbooks.refresh",
-          "We couldn't refresh your wordbooks. Try again.",
+          "settings:wordbooks.refreshError",
         ),
       );
     } finally {
@@ -939,7 +1012,7 @@ const SettingsPage = () => {
   };
 
   const refreshDictionarySources = async () => {
-    setDictionaryMessage("");
+    setDictionaryMessage(null);
     try {
       const response = await dictionaryApi.listSources();
       const items = Array.isArray(response?.items) ? response.items : [];
@@ -953,7 +1026,7 @@ const SettingsPage = () => {
         severity: "warning",
       });
       setDictionaryRuntimeState("unavailable");
-      setDictionaryMessage("");
+      setDictionaryMessage(null);
     }
   };
 
@@ -973,10 +1046,11 @@ const SettingsPage = () => {
       const message = resolveSettingsActionFailure(
         error,
         "settings.dictionary_import.capability",
-        "Dictionary import availability couldn't be checked. Try again.",
+        "settings:web.dictionary.import.capabilityError",
       );
-      const unavailable =
-        createUnavailableDictionaryImportCapabilities(message);
+      const unavailable = createUnavailableDictionaryImportCapabilities(
+        formatMessage(message),
+      );
       setDictionaryImportCapabilities(unavailable);
       return unavailable;
     } finally {
@@ -996,8 +1070,10 @@ const SettingsPage = () => {
       if (!options.silent) {
         setDictionaryImportMessage(
           jobs.length > 0
-            ? `Loaded ${jobs.length} dictionary build job${jobs.length === 1 ? "" : "s"}.`
-            : "No dictionary build jobs yet.",
+            ? describeMessage("settings:web.dictionary.import.jobsLoaded", {
+                count: jobs.length,
+              })
+            : describeMessage("settings:web.dictionary.import.noJobs"),
         );
       }
     } catch (error) {
@@ -1006,7 +1082,7 @@ const SettingsPage = () => {
           resolveSettingsActionFailure(
             error,
             "settings.dictionary_import.jobs.load",
-            "We couldn't load dictionary build jobs. Try again.",
+            "settings:web.dictionary.import.jobsLoadError",
           ),
         );
       } else {
@@ -1025,27 +1101,31 @@ const SettingsPage = () => {
   const handleChooseDictionaryImportRoot = async () => {
     if (!canUseDesktopLocalDictionaryImport) {
       setDictionaryImportMessage(
-        "Local folder selection is only available in Desktop local dictionary mode.",
+        describeMessage("settings:web.dictionary.import.localFolderOnly"),
       );
       return;
     }
-    const selected = await pickDesktopDirectory("Choose dictionary folder");
+    const selected = await pickDesktopDirectory(
+      t("settings:web.dictionary.import.chooseFolder"),
+    );
     if (!selected) {
       return;
     }
     setDictionaryImportRoot(selected);
     setDictionaryImportPlan(null);
     setSelectedImportSourceIds([]);
-    setDictionaryImportMessage("Dictionary folder selected.");
+    setDictionaryImportMessage(
+      describeMessage("settings:web.dictionary.import.folderSelected"),
+    );
   };
 
   const handlePlanDictionaryImport = async () => {
     if (!canShowDictionaryImportBuilder) {
-      setDictionaryImportMessage(dictionaryImportUnavailableMessage);
+      setDictionaryImportMessage(dictionaryImportUnavailableDescriptor);
       return;
     }
     setDictionaryImportBusy(true);
-    setDictionaryImportMessage("");
+    setDictionaryImportMessage(null);
     try {
       const trimmedRoot = dictionaryImportRoot.trim();
       const plan = await dictionaryApi.planLocalImport({
@@ -1058,8 +1138,12 @@ const SettingsPage = () => {
       const sourceCount = Number(plan.summary?.source_count || sources.length);
       setDictionaryImportMessage(
         issueCount > 0
-          ? `Scan found ${issueCount} blocking issue${issueCount === 1 ? "" : "s"}.`
-          : `Scan found ${sourceCount} dictionary source${sourceCount === 1 ? "" : "s"}.`,
+          ? describeMessage("settings:web.dictionary.import.blockingIssues", {
+              count: issueCount,
+            })
+          : describeMessage("settings:web.dictionary.import.sourcesFound", {
+              count: sourceCount,
+            }),
       );
     } catch (error) {
       setDictionaryImportPlan(null);
@@ -1068,7 +1152,7 @@ const SettingsPage = () => {
         resolveSettingsActionFailure(
           error,
           "settings.dictionary_import.scan",
-          "We couldn't scan that dictionary folder. Check the folder and try again.",
+          "settings:web.dictionary.import.scanError",
         ),
       );
     } finally {
@@ -1086,11 +1170,13 @@ const SettingsPage = () => {
 
   const handleStartDictionaryImportJob = async () => {
     if (!canShowDictionaryImportBuilder) {
-      setDictionaryImportMessage(dictionaryImportUnavailableMessage);
+      setDictionaryImportMessage(dictionaryImportUnavailableDescriptor);
       return;
     }
     if (selectedImportSourceIds.length === 0) {
-      setDictionaryImportMessage("Select at least one dictionary source.");
+      setDictionaryImportMessage(
+        describeMessage("settings:web.dictionary.import.selectSource"),
+      );
       return;
     }
     setDictionaryImportBusy(true);
@@ -1105,13 +1191,15 @@ const SettingsPage = () => {
         progress_every: 1000,
       });
       setDictionaryImportJobs((current) => [job, ...current]);
-      setDictionaryImportMessage("Dictionary build job started.");
+      setDictionaryImportMessage(
+        describeMessage("settings:web.dictionary.import.buildStarted"),
+      );
     } catch (error) {
       setDictionaryImportMessage(
         resolveSettingsActionFailure(
           error,
           "settings.dictionary_import.start",
-          "We couldn't start the dictionary build. Try again.",
+          "settings:web.dictionary.import.startError",
         ),
       );
     } finally {
@@ -1126,13 +1214,15 @@ const SettingsPage = () => {
       setDictionaryImportJobs((current) =>
         current.map((item) => (item.job_id === job.job_id ? job : item)),
       );
-      setDictionaryImportMessage("Dictionary build cancellation requested.");
+      setDictionaryImportMessage(
+        describeMessage("settings:web.dictionary.import.cancelRequested"),
+      );
     } catch (error) {
       setDictionaryImportMessage(
         resolveSettingsActionFailure(
           error,
           "settings.dictionary_import.cancel",
-          "We couldn't cancel this build. Check its status and try again.",
+          "settings:web.dictionary.import.cancelError",
         ),
       );
     } finally {
@@ -1145,13 +1235,15 @@ const SettingsPage = () => {
     try {
       const job = await dictionaryApi.retryLocalImportJob(jobId);
       setDictionaryImportJobs((current) => [job, ...current]);
-      setDictionaryImportMessage("Dictionary rebuild job started.");
+      setDictionaryImportMessage(
+        describeMessage("settings:web.dictionary.import.rebuildStarted"),
+      );
     } catch (error) {
       setDictionaryImportMessage(
         resolveSettingsActionFailure(
           error,
           "settings.dictionary_import.retry",
-          "We couldn't restart this dictionary build. Try again.",
+          "settings:web.dictionary.import.retryError",
         ),
       );
     } finally {
@@ -1178,7 +1270,7 @@ const SettingsPage = () => {
           resolveSettingsActionFailure(
             error,
             "settings.local_backup.preview",
-            "We couldn't refresh the backup summary. Try again.",
+            "settings:web.desktop.backup.previewError",
           ),
         );
       } else {
@@ -1195,7 +1287,7 @@ const SettingsPage = () => {
   const handleExportDesktopLocalBackup = async () => {
     if (!canUseDesktopLocalBackup) {
       setDesktopActionMessage(
-        "Local backup export is only available in Desktop Local-Only mode.",
+        describeMessage("settings:web.desktop.backup.onlyLocalMode"),
       );
       return;
     }
@@ -1206,9 +1298,14 @@ const SettingsPage = () => {
       const settingsSnapshot = await loadDesktopSettingsSnapshot();
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
       const exported = await saveBlobWithDesktopDialog({
-        title: "Export Local Backup",
+        title: t("settings:web.desktop.backup.dialogTitle"),
         defaultFileName: `lumoralingo-local-backup-${timestamp}.json`,
-        filters: [{ name: "JSON Files", extensions: ["json"] }],
+        filters: [
+          {
+            name: t("settings:web.desktop.backup.jsonFiles"),
+            extensions: ["json"],
+          },
+        ],
         blob: new Blob(
           [
             JSON.stringify(
@@ -1225,18 +1322,20 @@ const SettingsPage = () => {
       });
       if (exported) {
         setDesktopActionMessage(
-          "Local backup exported. Media files were not included.",
+          describeMessage("settings:web.desktop.backup.exported"),
         );
         void refreshDesktopLocalBackupPreview({ silent: true });
       } else {
-        setDesktopActionMessage("Backup export canceled.");
+        setDesktopActionMessage(
+          describeMessage("settings:web.desktop.backup.canceled"),
+        );
       }
     } catch (error) {
       setDesktopActionMessage(
         resolveSettingsActionFailure(
           error,
           "settings.local_backup.export",
-          "We couldn't export the backup. Try again.",
+          "settings:web.desktop.backup.exportError",
         ),
       );
     } finally {
@@ -1259,14 +1358,16 @@ const SettingsPage = () => {
         await navigator.clipboard.writeText(text);
       }
       setEnvironmentCopyStatus("copied");
-      setDesktopActionMessage("Environment info copied.");
+      setDesktopActionMessage(
+        describeMessage("settings:web.desktop.diagnostics.infoCopied"),
+      );
     } catch (error) {
       setEnvironmentCopyStatus("failed");
       setDesktopActionMessage(
         resolveSettingsActionFailure(
           error,
           "settings.environment_info.copy",
-          "Environment info wasn't copied. Try again.",
+          "settings:web.desktop.diagnostics.copyError",
         ),
       );
     }
@@ -1280,16 +1381,18 @@ const SettingsPage = () => {
     try {
       const opened = await openDesktopLogDirectory();
       setDesktopActionMessage(
-        opened
-          ? "Local logs opened. Nothing was uploaded."
-          : "The log folder couldn't be opened. Export diagnostics instead.",
+        describeMessage(
+          opened
+            ? "settings:web.desktop.logs.opened"
+            : "settings:web.desktop.logs.openError",
+        ),
       );
     } catch (error) {
       setDesktopActionMessage(
         resolveSettingsActionFailure(
           error,
           "settings.desktop_logs.open",
-          "The log folder couldn't be opened. Export diagnostics instead.",
+          "settings:web.desktop.logs.openError",
         ),
       );
     } finally {
@@ -1301,16 +1404,18 @@ const SettingsPage = () => {
     try {
       const exportedPath = await exportDesktopDiagnosticsBundle();
       setDesktopActionMessage(
-        exportedPath
-          ? "Diagnostics exported."
-          : "No diagnostics bundle was exported. Try again if needed.",
+        describeMessage(
+          exportedPath
+            ? "settings:web.desktop.diagnostics.exported"
+            : "settings:web.desktop.diagnostics.notExported",
+        ),
       );
     } catch (error) {
       setDesktopActionMessage(
         resolveSettingsActionFailure(
           error,
           "settings.diagnostics.export",
-          "We couldn't export diagnostics. Try again.",
+          "settings:web.desktop.diagnostics.exportError",
         ),
       );
     }
@@ -1364,7 +1469,7 @@ const SettingsPage = () => {
   ) => {
     if (!canConfigureDesktopLocalProviders) {
       setDesktopActionMessage(
-        "Local service settings are available only when LumoraLingo Desktop uses device-only mode.",
+        describeMessage("settings:web.desktop.providers.unavailable"),
       );
       return;
     }
@@ -1393,16 +1498,18 @@ const SettingsPage = () => {
         setDesktopSettingsSnapshot(committed);
       }
       setDesktopActionMessage(
-        committed
-          ? "Local service settings saved. Restart LumoraLingo Desktop to apply them."
-          : "Local service settings could not be saved.",
+        describeMessage(
+          committed
+            ? "settings:web.desktop.providers.saved"
+            : "settings:web.desktop.providers.notSaved",
+        ),
       );
     } catch (error) {
       setDesktopActionMessage(
         resolveSettingsActionFailure(
           error,
           "settings.local_provider.save",
-          "We couldn't save the local service settings. Try again.",
+          "settings:web.desktop.providers.saveError",
         ),
       );
     } finally {
@@ -1413,7 +1520,7 @@ const SettingsPage = () => {
   const saveDesktopDictionaryArtifactDir = async (directory: string) => {
     if (!canConfigureDesktopDictionaryArtifacts) {
       setDesktopActionMessage(
-        "A processed dictionary folder is available only when LumoraLingo Desktop uses its local dictionary service.",
+        describeMessage("settings:web.dictionary.folderLocalOnly"),
       );
       return;
     }
@@ -1428,9 +1535,11 @@ const SettingsPage = () => {
         dictionaryArtifactDir,
       });
       setDesktopActionMessage(
-        committed
-          ? "Dictionary folder saved. New lookups will use processed dictionaries from this folder."
-          : "Dictionary folder could not be saved.",
+        describeMessage(
+          committed
+            ? "settings:web.dictionary.folderSaved"
+            : "settings:web.dictionary.folderNotSaved",
+        ),
       );
       if (committed) {
         persistedDesktopSettingsSnapshotRef.current = committed;
@@ -1443,7 +1552,7 @@ const SettingsPage = () => {
         resolveSettingsActionFailure(
           error,
           "settings.dictionary_artifacts.save",
-          "We couldn't save the dictionary folder. Try again.",
+          "settings:web.dictionary.folderSaveError",
         ),
       );
     }
@@ -1452,12 +1561,12 @@ const SettingsPage = () => {
   const handleChooseDictionaryArtifactDir = async () => {
     if (!canConfigureDesktopDictionaryArtifacts) {
       setDesktopActionMessage(
-        "A processed dictionary folder is available only when LumoraLingo Desktop uses its local dictionary service.",
+        describeMessage("settings:web.dictionary.folderLocalOnly"),
       );
       return;
     }
     const selected = await pickDesktopDirectory(
-      "Choose processed dictionary folder",
+      t("settings:web.dictionary.chooseProcessedFolder"),
     );
     if (!selected) {
       return;
@@ -1538,7 +1647,7 @@ const SettingsPage = () => {
             resolveSettingsActionFailure(
               error,
               "settings.wordbooks.load",
-              "We couldn't load your wordbooks. Try refreshing.",
+              "settings:wordbooks.loadError",
             ),
           );
         }
@@ -1627,14 +1736,19 @@ const SettingsPage = () => {
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookMessage(
-        `Added ${result.imported_count} entries to "${result.item.name}". ${result.duplicate_count} duplicates and ${result.skipped_count} invalid rows skipped.`,
+        describeMessage("settings:wordbooks.importSummary", {
+          duplicateCount: result.duplicate_count,
+          importedCount: result.imported_count,
+          name: result.item.name,
+          skippedCount: result.skipped_count,
+        }),
       );
     } catch (error) {
       setWordbookMessage(
         resolveSettingsActionFailure(
           error,
           "settings.wordbooks.import",
-          "We couldn't import this wordbook. Check the file and try again.",
+          "settings:web.wordbooks.importErrorMessage",
         ),
       );
     } finally {
@@ -1652,13 +1766,13 @@ const SettingsPage = () => {
       await setWordbookActive(bookId, !current.is_active);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
-      setWordbookMessage("");
+      setWordbookMessage(null);
     } catch (error) {
       setWordbookMessage(
         resolveSettingsActionFailure(
           error,
           "settings.wordbooks.update_active",
-          "We couldn't update your active wordbooks. Try again.",
+          "settings:web.wordbooks.updateErrorMessage",
         ),
       );
     } finally {
@@ -1672,7 +1786,7 @@ const SettingsPage = () => {
     }
 
     const target = wordbookDeleteTarget;
-    setWordbookMessage("");
+    setWordbookMessage(null);
     setWordbookBusy(true);
     setWordbookDeleteBusy(true);
     try {
@@ -1685,7 +1799,7 @@ const SettingsPage = () => {
         resolveSettingsActionFailure(
           error,
           "settings.wordbooks.delete",
-          "We couldn't delete this wordbook. It is still available.",
+          "settings:wordbooks.deleteErrorMessage",
         ),
       );
     } finally {
@@ -1730,12 +1844,12 @@ const SettingsPage = () => {
   const showDictionaryRows =
     isDesktopSettingsLayout || mobileSettingsGroup === "dictionaries";
   const learningSectionTitle = isDesktopSettingsLayout
-    ? "Learning"
+    ? t("settings:screen.groups.learning")
     : mobileSettingsGroup === "wordbooks"
-      ? "Shared Wordbooks"
+      ? t("settings:wordbooks.title")
       : mobileSettingsGroup === "dictionaries"
-        ? "Dictionaries"
-        : "Learning & Intensive Player";
+        ? t("settings:dictionaries.title")
+        : t("settings:learning.sectionTitle");
   const learningSectionIcon =
     mobileSettingsGroup === "wordbooks"
       ? BookOpen
@@ -1747,7 +1861,7 @@ const SettingsPage = () => {
     ownerId: "web:settings",
     domain: "settings",
     activity: "configuring",
-    title: "Settings",
+    title: t("settings:screen.title"),
     data: {
       layout: isDesktopSettingsLayout ? "desktop" : "mobile",
       activeCategory: isDesktopSettingsLayout
@@ -1842,63 +1956,75 @@ const SettingsPage = () => {
       <div className="space-y-6">
         <div>
           <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
-            App & UI
+            {t("settings:screen.groups.appUi")}
           </div>
           <MobileCategoryRow
             icon={Palette}
-            title="Preferences"
-            summary="Theme, pronunciation, speech, and reminders"
+            title={t("settings:screen.categories.preferences")}
+            summary={t("settings:screen.categories.preferencesSummary")}
             onClick={() => setMobileSettingsGroup("preferences")}
           />
         </div>
         <div>
           <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
-            Learning
+            {t("settings:screen.groups.learning")}
           </div>
           <MobileCategoryRow
             icon={ListChecks}
-            title="Learning & Intensive Player"
-            summary="Collocations, review capture, focus listening"
+            title={t("settings:screen.categories.learning")}
+            summary={t("settings:screen.categories.learningSummary")}
             onClick={() => setMobileSettingsGroup("learning")}
           />
           <MobileCategoryRow
             icon={BookOpen}
-            title="Shared Wordbooks"
-            summary={`${wordbooks.length} wordbook${wordbooks.length === 1 ? "" : "s"}`}
+            title={t("settings:screen.categories.wordbooks")}
+            summary={t("settings:wordbooks.count", {
+              count: wordbooks.length,
+              formattedCount: formatter.formatNumber(wordbooks.length),
+            })}
             onClick={() => setMobileSettingsGroup("wordbooks")}
           />
           <MobileCategoryRow
             icon={Database}
-            title="Dictionaries"
-            summary={`${activeDictionarySourceIds.length} enabled`}
+            title={t("settings:screen.categories.dictionaries")}
+            summary={t("settings:dictionaries.enabled", {
+              count: activeDictionarySourceIds.length,
+              formattedCount: formatter.formatNumber(
+                activeDictionarySourceIds.length,
+              ),
+            })}
             onClick={() => setMobileSettingsGroup("dictionaries")}
           />
         </div>
         <div>
           <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
-            Content & Playback
+            {t("settings:screen.groups.contentPlayback")}
           </div>
           <MobileCategoryRow
             icon={Gauge}
-            title="Podcast"
-            summary={`${settings.podcastSpeed}x playback`}
+            title={t("settings:screen.categories.podcast")}
+            summary={t("settings:podcast.speedSummary", {
+              speed: formatter.formatNumber(settings.podcastSpeed, {
+                maximumFractionDigits: 2,
+              }),
+            })}
             onClick={() => setMobileSettingsGroup("podcast")}
           />
         </div>
         <div>
           <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
-            System
+            {t("settings:screen.groups.system")}
           </div>
           <MobileCategoryRow
             icon={Cloud}
-            title="Server Connection"
+            title={t("settings:screen.categories.server")}
             summary={
               settings.backendOverrideEnabled
                 ? getServerHostLabel(
                     settings.backendBaseUrl,
-                    "Custom server enabled",
+                    t("settings:server.customEnabled"),
                   )
-                : "Default server"
+                : t("settings:server.default")
             }
             onClick={() => setMobileSettingsGroup("backend")}
           />
@@ -1914,7 +2040,7 @@ const SettingsPage = () => {
       className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-text-primary md:hidden"
     >
       <ChevronLeft className="h-5 w-5" />
-      Back
+      {t("common:actions.back")}
     </button>
   );
 
@@ -1947,7 +2073,11 @@ const SettingsPage = () => {
 
             {showSettingsGroup("account") ? (
               <SettingsSection
-                title={isDesktopSettingsLayout ? "Account Settings" : "Account"}
+                title={
+                  isDesktopSettingsLayout
+                    ? t("settings:web.accountSettings")
+                    : t("settings:account.title")
+                }
                 icon={User}
               >
                 <AccountMenu mode="settings" />
@@ -1956,12 +2086,31 @@ const SettingsPage = () => {
 
             {showSettingsGroup("preferences") ? (
               <SettingsSection
-                title={isDesktopSettingsLayout ? "App & UI" : "Preferences"}
+                title={
+                  isDesktopSettingsLayout
+                    ? t("settings:screen.groups.appUi")
+                    : t("settings:screen.categories.preferences")
+                }
                 icon={Palette}
               >
                 <SettingsRow
-                  title="Appearance"
-                  description="Follow this device's appearance or choose a fixed light or dark theme across Web, Desktop, and Mobile."
+                  title={t("settings:language.uiTitle")}
+                  description={t("settings:language.uiDescription")}
+                >
+                  <Select
+                    options={UI_LOCALE_OPTIONS}
+                    value={settings.uiLocalePreference}
+                    getOptionLabel={getLanguageOptionLabel}
+                    onChange={(value) => {
+                      if (isUiLocalePreference(value)) {
+                        updateSetting("uiLocalePreference", value);
+                      }
+                    }}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  title={t("settings:theme.title")}
+                  description={t("settings:web.preferences.themeDescription")}
                 >
                   <Select
                     options={THEME_OPTIONS}
@@ -1975,8 +2124,10 @@ const SettingsPage = () => {
                   />
                 </SettingsRow>
                 <SettingsRow
-                  title="Auto-Pronunciation"
-                  description="Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
+                  title={t("settings:preferences.autoPronounce")}
+                  description={t(
+                    "settings:web.preferences.autoPronounceDescription",
+                  )}
                   layout="inline"
                 >
                   <Toggle
@@ -1995,8 +2146,27 @@ const SettingsPage = () => {
                 {showLearningRows ? (
                   <>
                     <SettingsRow
-                      title="Marker Mode Prefetch Explanation"
-                      description="In Reading Marker Mode, prefetch stage-1 context explanation for marked words/collocations so later click-to-learn opens faster."
+                      title={t("settings:language.explanationTitle")}
+                      description={t(
+                        "settings:language.explanationDescription",
+                      )}
+                    >
+                      <Select
+                        options={EXPLANATION_LOCALE_OPTIONS}
+                        value={settings.explanationLocale}
+                        getOptionLabel={getLanguageOptionLabel}
+                        onChange={(value) => {
+                          if (isExplanationLocale(value)) {
+                            updateSetting("explanationLocale", value);
+                          }
+                        }}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title={t("settings:learning.markerPrefetch")}
+                      description={t(
+                        "settings:web.learning.markerPrefetchDescription",
+                      )}
                       layout="inline"
                     >
                       <Toggle
@@ -2007,8 +2177,10 @@ const SettingsPage = () => {
                       />
                     </SettingsRow>
                     <SettingsRow
-                      title="Collocation Display Level"
-                      description="Choose how many detected collocations appear across Reading, Sentence Study, Podcast Intensive Listening, Audiobook, and Review. Basic shows difficult phrases only, Core adds medium phrases, and Full shows all phrases. Synced across Web and Mobile."
+                      title={t("settings:learning.collocationLevel")}
+                      description={t(
+                        "settings:web.learning.collocationDescription",
+                      )}
                     >
                       <Select
                         options={COLLOCATION_DISPLAY_LEVEL_OPTIONS}
@@ -2025,15 +2197,15 @@ const SettingsPage = () => {
                       />
                     </SettingsRow>
                     <SettingsRow
-                      title="Lookup Follow-up Limit"
-                      description="Maximum follow-up questions available in each contextual dictionary lookup. Synced across Web and Mobile."
+                      title={t("settings:learning.lookupLimit")}
+                      description={t("settings:web.learning.lookupDescription")}
                     >
                       <Select
                         options={CONTEXTUAL_LOOKUP_TURN_OPTIONS}
                         value={settings.contextualLookupMaxTurns ?? 10}
                         mode="dropdown"
                         getOptionLabel={(value) =>
-                          `${value} question${value === 1 ? "" : "s"}`
+                          t("settings:learning.questions", { count: value })
                         }
                         onChange={(value) =>
                           updateSetting(
@@ -2049,7 +2221,9 @@ const SettingsPage = () => {
                   <WordbookManagerPanel
                     mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
                     wordbooks={wordbooks}
-                    message={wordbookMessage}
+                    message={
+                      wordbookMessage ? formatMessage(wordbookMessage) : ""
+                    }
                     importBusy={wordbookImportBusy}
                     refreshBusy={wordbookRefreshBusy}
                     toggleBusy={wordbookBusy}
@@ -2066,10 +2240,12 @@ const SettingsPage = () => {
                       {dictionaryUnavailable ? (
                         <div className="px-3 py-4">
                           <div className="font-medium text-text-primary">
-                            {DICTIONARY_UNAVAILABLE_TITLE}
+                            {t("settings:web.dictionary.unavailableTitle")}
                           </div>
                           <div className="mt-1 text-sm leading-5 text-text-muted">
-                            {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                            {t(
+                              "settings:web.dictionary.unavailableDescription",
+                            )}
                           </div>
                         </div>
                       ) : (
@@ -2079,7 +2255,7 @@ const SettingsPage = () => {
 
                     {dictionaryMessage && !dictionaryUnavailable ? (
                       <div className="text-xs text-action-primary-bg">
-                        {dictionaryMessage}
+                        {formatMessage(dictionaryMessage)}
                       </div>
                     ) : null}
                   </div>
@@ -2087,8 +2263,10 @@ const SettingsPage = () => {
                 {showDictionaryRows && isDesktopSettingsLayout ? (
                   <>
                     <SettingsRow
-                      title="Active Dictionaries"
-                      description="Switch ready dictionary sources on or off for lookup. Changes save automatically; at least one ready source stays active."
+                      title={t("settings:web.dictionary.activeTitle")}
+                      description={t(
+                        "settings:web.dictionary.activeDescription",
+                      )}
                       contentMode="full"
                     >
                       <div className="w-full space-y-3">
@@ -2096,10 +2274,12 @@ const SettingsPage = () => {
                           {dictionaryUnavailable ? (
                             <div className="px-3 py-4">
                               <div className="font-medium text-text-primary">
-                                {DICTIONARY_UNAVAILABLE_TITLE}
+                                {t("settings:web.dictionary.unavailableTitle")}
                               </div>
                               <div className="mt-1 text-sm leading-5 text-text-muted">
-                                {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                                {t(
+                                  "settings:web.dictionary.unavailableDescription",
+                                )}
                               </div>
                             </div>
                           ) : (
@@ -2109,7 +2289,7 @@ const SettingsPage = () => {
 
                         {dictionaryMessage && !dictionaryUnavailable ? (
                           <div className="text-xs text-action-primary-bg">
-                            {dictionaryMessage}
+                            {formatMessage(dictionaryMessage)}
                           </div>
                         ) : null}
                       </div>
@@ -2117,14 +2297,16 @@ const SettingsPage = () => {
 
                     {canConfigureDesktopDictionaryArtifacts ? (
                       <SettingsRow
-                        title="Dictionary Files Folder"
-                        description="Load prepared LumoraLingo dictionary files from this folder. Dictionary source files must be prepared before they can be used."
+                        title={t("settings:web.dictionary.filesTitle")}
+                        description={t(
+                          "settings:web.dictionary.filesDescription",
+                        )}
                         contentMode="full"
                       >
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                           <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary">
                             {desktopDictionaryArtifactDir ||
-                              "Default dictionary files folder"}
+                              t("settings:web.dictionary.defaultFilesFolder")}
                           </div>
                           <button
                             type="button"
@@ -2134,7 +2316,7 @@ const SettingsPage = () => {
                             className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-3 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
                           >
                             <FolderOpen className="h-4 w-4" />
-                            Choose
+                            {t("settings:web.dictionary.choose")}
                           </button>
                         </div>
                       </SettingsRow>
@@ -2158,7 +2340,11 @@ const SettingsPage = () => {
                       selectedSourceIds={selectedImportSourceIds}
                       jobs={dictionaryImportJobs}
                       busy={dictionaryImportBusy}
-                      message={dictionaryImportMessage}
+                      message={
+                        dictionaryImportMessage
+                          ? formatMessage(dictionaryImportMessage)
+                          : ""
+                      }
                       unavailableMessage={dictionaryImportUnavailableMessage}
                       onRootChange={(value) => {
                         setDictionaryImportRoot(value);
@@ -2180,12 +2366,15 @@ const SettingsPage = () => {
                 {showLearningRows ? (
                   <>
                     <SettingsRow
-                      title="Intensive Shortcut Mode"
-                      description="Choose keyboard behavior for podcast intensive listening. Standard uses common keys, Vim enables j/k movement and quick jump flow."
+                      title={t("settings:web.learning.shortcutTitle")}
+                      description={t(
+                        "settings:web.learning.shortcutDescription",
+                      )}
                     >
                       <Select
                         options={KEYMAP_OPTIONS}
                         value={settings.podcastKeymapMode || "vim"}
+                        getOptionLabel={getKeymapLabel}
                         onChange={(val) =>
                           updateSetting(
                             "podcastKeymapMode",
@@ -2196,8 +2385,8 @@ const SettingsPage = () => {
                     </SettingsRow>
 
                     <SettingsRow
-                      title="Replay After Mark"
-                      description="Choose the total number of plays after pressing M or Mark. Off records the unclear moment without replaying it."
+                      title={t("settings:learning.replayAfterMark")}
+                      description={t("settings:web.learning.replayDescription")}
                     >
                       <Select
                         options={REPLAY_COUNT_OPTIONS}
@@ -2214,8 +2403,8 @@ const SettingsPage = () => {
                     </SettingsRow>
 
                     <SettingsRow
-                      title="Reveal Context On Final Replay"
-                      description="During Mask, reveal only subtitles overlapping the replay window on the final play. Revealed context resets when a new masked session begins."
+                      title={t("settings:learning.revealContext")}
+                      description={t("settings:web.learning.revealDescription")}
                       layout="inline"
                     >
                       <Toggle
@@ -2232,8 +2421,10 @@ const SettingsPage = () => {
                     </SettingsRow>
 
                     <SettingsRow
-                      title="Transcript On-Demand In Review"
-                      description="Keep transcript hidden by default in unclear-mark review and reveal only when needed."
+                      title={t("settings:web.learning.transcriptOnDemandTitle")}
+                      description={t(
+                        "settings:web.learning.transcriptOnDemandDescription",
+                      )}
                       layout="inline"
                     >
                       <Toggle
@@ -2257,18 +2448,23 @@ const SettingsPage = () => {
             {showSettingsGroup("podcast") ? (
               <SettingsSection
                 title={
-                  isDesktopSettingsLayout ? "Content & Playback" : "Podcast"
+                  isDesktopSettingsLayout
+                    ? t("settings:web.podcast.sectionTitle")
+                    : t("settings:podcast.title")
                 }
                 icon={Gauge}
               >
                 <SettingsRow
-                  title="Default Playback Speed"
-                  description="Set the preferred playback speed for all podcast episodes. This will be applied when starting a new episode."
+                  title={t("settings:web.podcast.defaultSpeedTitle")}
+                  description={t(
+                    "settings:web.podcast.defaultSpeedDescription",
+                  )}
                 >
                   <Select
                     options={SPEED_OPTIONS}
                     value={settings.podcastSpeed}
                     mode="dropdown"
+                    getOptionLabel={getSpeedLabel}
                     onChange={(val) =>
                       updateSetting(
                         "podcastSpeed",
@@ -2279,8 +2475,8 @@ const SettingsPage = () => {
                 </SettingsRow>
 
                 <SettingsRow
-                  title="Use Server for Podcast Audio"
-                  description="Play and download podcast audio through your current server. Turn this off if direct podcast downloads work better for you."
+                  title={t("settings:podcast.proxyAudio")}
+                  description={t("settings:web.podcast.proxyDescription")}
                   layout="inline"
                 >
                   <Toggle
@@ -2292,8 +2488,10 @@ const SettingsPage = () => {
                 </SettingsRow>
 
                 <SettingsRow
-                  title="Transcription Server Address"
-                  description="Optional address for a separate transcription service. Leave it empty to use your current server."
+                  title={t("settings:web.podcast.transcriptionTitle")}
+                  description={t(
+                    "settings:web.podcast.transcriptionDescription",
+                  )}
                 >
                   <input
                     type="url"
@@ -2301,7 +2499,9 @@ const SettingsPage = () => {
                     onChange={(e) =>
                       updateSetting("transcriptionRemoteUrl", e.target.value)
                     }
-                    placeholder="http://127.0.0.1:8000/api/transcribe"
+                    placeholder={t(
+                      "settings:web.podcast.transcriptionPlaceholder",
+                    )}
                     className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                   />
                 </SettingsRow>
@@ -2310,12 +2510,16 @@ const SettingsPage = () => {
 
             {showSettingsGroup("backend") ? (
               <SettingsSection
-                title={isDesktopSettingsLayout ? "System" : "Server Connection"}
+                title={
+                  isDesktopSettingsLayout
+                    ? t("settings:web.server.sectionTitle")
+                    : t("settings:server.title")
+                }
                 icon={Cloud}
               >
                 <SettingsRow
-                  title="Use a Custom Server"
-                  description="Connect LumoraLingo to a different server instead of this installation's default."
+                  title={t("settings:server.customToggle")}
+                  description={t("settings:web.server.customDescription")}
                   layout="inline"
                 >
                   <Toggle
@@ -2328,8 +2532,8 @@ const SettingsPage = () => {
 
                 {settings.backendOverrideEnabled ? (
                   <SettingsRow
-                    title="Server Address"
-                    description="Enter the server origin, such as https://your-domain.com. Do not add /api at the end."
+                    title={t("settings:server.address")}
+                    description={t("settings:server.addressHelp")}
                   >
                     <input
                       type="url"
@@ -2337,7 +2541,7 @@ const SettingsPage = () => {
                       onChange={(e) =>
                         updateSetting("backendBaseUrl", e.target.value)
                       }
-                      placeholder="https://your-domain.com"
+                      placeholder={t("settings:server.addressPlaceholder")}
                       className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                     />
                   </SettingsRow>
@@ -2345,15 +2549,17 @@ const SettingsPage = () => {
 
                 {shouldShowStorybookOpener(import.meta.env) ? (
                   <SettingsRow
-                    title="Design System"
-                    description="Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first."
+                    title={t("settings:web.server.designSystemTitle")}
+                    description={t(
+                      "settings:web.server.designSystemDescription",
+                    )}
                   >
                     <button
                       type="button"
                       onClick={openDesignSystemStorybook}
                       className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
                     >
-                      Open Design System
+                      {t("settings:web.server.openDesignSystem")}
                     </button>
                   </SettingsRow>
                 ) : null}
@@ -2361,15 +2567,17 @@ const SettingsPage = () => {
                   <>
                     {desktopInfoLoading && (
                       <div className="pt-2 text-sm text-text-secondary">
-                        Loading desktop details…
+                        {t("settings:web.desktop.loading")}
                       </div>
                     )}
 
                     {desktopInfo && (
                       <>
                         <SettingsRow
-                          title="App Version"
-                          description="The installed LumoraLingo desktop version."
+                          title={t("settings:web.desktop.appVersionTitle")}
+                          description={t(
+                            "settings:web.desktop.appVersionDescription",
+                          )}
                         >
                           <span className="text-sm font-mono text-text-primary">
                             {desktopInfo.appVersion}
@@ -2377,8 +2585,10 @@ const SettingsPage = () => {
                         </SettingsRow>
 
                         <SettingsRow
-                          title="Operating System"
-                          description="The operating system running LumoraLingo."
+                          title={t("settings:web.desktop.operatingSystemTitle")}
+                          description={t(
+                            "settings:web.desktop.operatingSystemDescription",
+                          )}
                         >
                           <span className="text-sm font-mono text-text-primary">
                             {desktopInfo.platform}
@@ -2386,8 +2596,10 @@ const SettingsPage = () => {
                         </SettingsRow>
 
                         <SettingsRow
-                          title="Service Mode"
-                          description="How this desktop installation connects to app services."
+                          title={t("settings:web.desktop.serviceModeTitle")}
+                          description={t(
+                            "settings:web.desktop.serviceModeDescription",
+                          )}
                         >
                           <span className="text-sm font-mono text-text-primary">
                             {getDesktopServiceModeLabel(
@@ -2397,8 +2609,10 @@ const SettingsPage = () => {
                         </SettingsRow>
 
                         <SettingsRow
-                          title="Open Log Folder"
-                          description="Open local desktop logs for troubleshooting and support."
+                          title={t("settings:web.desktop.logs.title")}
+                          description={t(
+                            "settings:web.desktop.logs.description",
+                          )}
                         >
                           <button
                             type="button"
@@ -2407,13 +2621,17 @@ const SettingsPage = () => {
                             className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
                           >
                             <FolderOpen className="w-4 h-4" />
-                            {desktopLogsOpening ? "Opening..." : "Open Logs"}
+                            {desktopLogsOpening
+                              ? t("settings:web.desktop.logs.opening")
+                              : t("settings:web.desktop.logs.open")}
                           </button>
                         </SettingsRow>
 
                         <SettingsRow
-                          title="Export Diagnostics"
-                          description="Create a local support bundle with desktop details and logs. Nothing is uploaded automatically."
+                          title={t("settings:web.desktop.diagnostics.title")}
+                          description={t(
+                            "settings:web.desktop.diagnostics.description",
+                          )}
                         >
                           <div className="flex flex-wrap gap-2">
                             <button
@@ -2427,10 +2645,14 @@ const SettingsPage = () => {
                                 <Copy className="h-4 w-4" />
                               )}
                               {environmentCopyStatus === "copied"
-                                ? "Copied"
+                                ? t("settings:web.desktop.diagnostics.copied")
                                 : environmentCopyStatus === "failed"
-                                  ? "Copy Failed"
-                                  : "Copy Desktop Details"}
+                                  ? t(
+                                      "settings:web.desktop.diagnostics.copyFailed",
+                                    )
+                                  : t(
+                                      "settings:web.desktop.diagnostics.copyDetails",
+                                    )}
                             </button>
                             <button
                               type="button"
@@ -2440,29 +2662,32 @@ const SettingsPage = () => {
                               className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
                             >
                               <FolderOpen className="h-4 w-4" />
-                              Export Bundle
+                              {t(
+                                "settings:web.desktop.diagnostics.exportBundle",
+                              )}
                             </button>
                           </div>
                         </SettingsRow>
 
                         {canUseDesktopLocalBackup ? (
                           <SettingsRow
-                            title="Local Backup"
-                            description="Export Local-Only learning data, settings, metadata, offline changes, and conflict state as JSON."
+                            title={t("settings:web.desktop.backup.title")}
+                            description={t(
+                              "settings:web.desktop.backup.description",
+                            )}
                             contentMode="full"
                           >
                             <div className="space-y-3">
                               <p className="text-sm text-text-muted">
-                                Media files are not included in this JSON
-                                backup. Imported and downloaded files stay on
-                                this device unless a separate media archive
-                                action is added.
+                                {t("settings:web.desktop.backup.mediaNotice")}
                               </p>
 
                               <div className="flex flex-wrap gap-2 text-xs text-text-secondary">
                                 {localBackupLoading ? (
                                   <span className="font-mono text-text-muted">
-                                    Loading preview...
+                                    {t(
+                                      "settings:web.desktop.backup.loadingPreview",
+                                    )}
                                   </span>
                                 ) : localBackupSummaryItems.length > 0 ? (
                                   localBackupSummaryItems.map((item) => (
@@ -2474,15 +2699,13 @@ const SettingsPage = () => {
                                         {item.label}
                                       </span>
                                       <span className="font-mono text-text-primary">
-                                        {typeof item.value === "number"
-                                          ? item.value.toLocaleString()
-                                          : item.value}
+                                        {item.value}
                                       </span>
                                     </span>
                                   ))
                                 ) : (
                                   <span className="font-mono text-text-muted">
-                                    No local backup preview available.
+                                    {t("settings:web.desktop.backup.noPreview")}
                                   </span>
                                 )}
                               </div>
@@ -2498,8 +2721,8 @@ const SettingsPage = () => {
                                 >
                                   <FileUp className="h-4 w-4" />
                                   {localBackupExportBusy
-                                    ? "Exporting..."
-                                    : "Export Local Backup"}
+                                    ? t("settings:web.desktop.backup.exporting")
+                                    : t("settings:web.desktop.backup.export")}
                                 </button>
                                 <button
                                   type="button"
@@ -2510,7 +2733,9 @@ const SettingsPage = () => {
                                   className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <RefreshCw className="h-4 w-4" />
-                                  Refresh Preview
+                                  {t(
+                                    "settings:web.desktop.backup.refreshPreview",
+                                  )}
                                 </button>
                               </div>
                             </div>
@@ -2519,8 +2744,10 @@ const SettingsPage = () => {
 
                         {canConfigureDesktopLocalProviders ? (
                           <SettingsRow
-                            title="AI and Voice Services"
-                            description="These settings apply only to device-only Desktop mode and take priority over system settings. Passwords and access keys aren't stored here. Restart Desktop after saving. Connected services may receive selected content when you use them."
+                            title={t("settings:web.desktop.providers.title")}
+                            description={t(
+                              "settings:web.desktop.providers.description",
+                            )}
                             contentMode="full"
                           >
                             <div className="space-y-3">
@@ -2529,6 +2756,7 @@ const SettingsPage = () => {
                                   desktopSettingsSnapshot,
                                   row.domain,
                                 );
+                                const serviceLabel = t(row.labelKey);
                                 return (
                                   <div
                                     key={row.domain}
@@ -2536,18 +2764,23 @@ const SettingsPage = () => {
                                   >
                                     <div className="min-w-0 md:col-span-2">
                                       <div className="text-sm font-medium text-text-primary">
-                                        {row.label}
+                                        {serviceLabel}
                                       </div>
                                       <div className="mt-1 text-xs leading-relaxed text-text-muted">
-                                        {row.description}
+                                        {t(row.descriptionKey)}
                                       </div>
                                     </div>
                                     <label className="min-w-0">
                                       <span className="mb-1 block text-xs font-medium text-text-muted">
-                                        Mode
+                                        {t(
+                                          "settings:web.desktop.providers.mode",
+                                        )}
                                       </span>
                                       <select
-                                        aria-label={`${row.label} service mode`}
+                                        aria-label={t(
+                                          "settings:web.desktop.providers.modeA11y",
+                                          { service: serviceLabel },
+                                        )}
                                         value={providerConfig.mode}
                                         onChange={(event) => {
                                           void saveDesktopProviderConfig(
@@ -2571,10 +2804,15 @@ const SettingsPage = () => {
                                     </label>
                                     <label className="min-w-0">
                                       <span className="mb-1 block text-xs font-medium text-text-muted">
-                                        Service name
+                                        {t(
+                                          "settings:web.desktop.providers.serviceName",
+                                        )}
                                       </span>
                                       <input
-                                        aria-label={`${row.label} service name`}
+                                        aria-label={t(
+                                          "settings:web.desktop.providers.nameA11y",
+                                          { service: serviceLabel },
+                                        )}
                                         type="text"
                                         value={providerConfig.provider || ""}
                                         onChange={(event) =>
@@ -2595,16 +2833,23 @@ const SettingsPage = () => {
                                             "provider",
                                           )
                                         }
-                                        placeholder="optional"
+                                        placeholder={t(
+                                          "settings:web.desktop.providers.optional",
+                                        )}
                                         className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
                                       />
                                     </label>
                                     <label className="min-w-0 md:col-span-2">
                                       <span className="mb-1 block text-xs font-medium text-text-muted">
-                                        Service address
+                                        {t(
+                                          "settings:web.desktop.providers.serviceAddress",
+                                        )}
                                       </span>
                                       <input
-                                        aria-label={`${row.label} service address`}
+                                        aria-label={t(
+                                          "settings:web.desktop.providers.addressA11y",
+                                          { service: serviceLabel },
+                                        )}
                                         type={
                                           row.endpointPlaceholder.startsWith(
                                             "ws",
@@ -2641,7 +2886,7 @@ const SettingsPage = () => {
 
                               {providerSettingsSaving ? (
                                 <p className="text-xs font-mono text-text-muted">
-                                  Saving service settings…
+                                  {t("settings:web.desktop.providers.saving")}
                                 </p>
                               ) : null}
                             </div>
@@ -2649,14 +2894,18 @@ const SettingsPage = () => {
                         ) : null}
 
                         <SettingsRow
-                          title="Learning Content Folder"
-                          description="Choose where LumoraLingo keeps downloaded learning content on this device. Library, cache, and temporary files are organized automatically."
+                          title={t("settings:web.desktop.contentFolder.title")}
+                          description={t(
+                            "settings:web.desktop.contentFolder.description",
+                          )}
                         >
                           <div className="flex items-center gap-2">
                             <button
                               onClick={async () => {
                                 const selected = await pickDesktopDirectory(
-                                  "Choose learning content folder",
+                                  t(
+                                    "settings:web.desktop.contentFolder.chooseDialog",
+                                  ),
                                 );
                                 if (selected) {
                                   updateSetting(
@@ -2664,14 +2913,16 @@ const SettingsPage = () => {
                                     selected,
                                   );
                                   setDesktopActionMessage(
-                                    "Learning content folder updated.",
+                                    describeMessage(
+                                      "settings:web.desktop.contentFolder.updated",
+                                    ),
                                   );
                                 }
                               }}
                               className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
                             >
                               <FolderOpen className="w-4 h-4" />
-                              Choose Folder
+                              {t("settings:web.desktop.contentFolder.choose")}
                             </button>
                           </div>
                         </SettingsRow>
@@ -2682,7 +2933,7 @@ const SettingsPage = () => {
                             aria-live="polite"
                             className="text-sm text-text-secondary"
                           >
-                            {desktopActionMessage}
+                            {formatMessage(desktopActionMessage)}
                           </div>
                         ) : null}
                       </>
@@ -2701,18 +2952,19 @@ const SettingsPage = () => {
           if (!wordbookBusy) setWordbookDeleteTarget(null);
         }}
         onConfirm={handleDeleteWordbook}
-        title="Delete wordbook?"
+        title={t("settings:web.wordbooks.deleteConfirmTitle")}
         message={
-          wordbookDeleteTarget ? (
-            <>
-              <span className="font-medium text-text-primary">
-                {wordbookDeleteTarget.name}
-              </span>{" "}
-              will be permanently deleted. This cannot be undone.
-            </>
-          ) : null
+          wordbookDeleteTarget
+            ? t("settings:web.wordbooks.deleteConfirmMessage", {
+                name: wordbookDeleteTarget.name,
+              })
+            : null
         }
-        confirmText={wordbookBusy ? "Deleting…" : "Delete wordbook"}
+        confirmText={
+          wordbookBusy
+            ? t("settings:web.wordbooks.deleting")
+            : t("settings:web.wordbooks.deleteAction")
+        }
         confirmVariant="danger"
         confirmDisabled={wordbookBusy}
       />

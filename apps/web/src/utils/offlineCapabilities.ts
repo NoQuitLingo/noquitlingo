@@ -1,3 +1,7 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import type {
   DesktopProviderDomain,
   DesktopSettingsSnapshot,
@@ -40,8 +44,8 @@ export interface FeatureCapability {
   providerDomains?: DesktopProviderDomain[];
   providerStatus?: DesktopProviderRuntimeCapability[];
   reason?: CapabilityReason;
-  title?: string;
-  description?: string;
+  titleDescriptor?: MessageDescriptor;
+  descriptionDescriptor?: MessageDescriptor;
 }
 
 type RouteCapabilityRule = {
@@ -68,7 +72,9 @@ const localAvailable = (
 });
 
 const requiresCloudOrSelfHosted = (
-  description = "This feature isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+  descriptionDescriptor: MessageDescriptor = describeMessage(
+    "desktop:offline.defaultDescription",
+  ),
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_cloud_or_self_hosted",
   dataSource: "unavailable",
@@ -80,22 +86,24 @@ const requiresCloudOrSelfHosted = (
   requiresConfiguredProvider: false,
   supportsMobileContract: true,
   reason: "cloud-account-required",
-  title: "Connect to a server to use this feature",
-  description,
+  titleDescriptor: describeMessage("desktop:offline.defaultTitle"),
+  descriptionDescriptor,
 });
 
 const networkBackedLocalAvailable = (
-  description: string,
+  descriptionDescriptor: MessageDescriptor,
 ): Omit<FeatureCapability, "featureId"> =>
   localAvailable({
     canQueueMutation: false,
     requiresNetwork: true,
     reason: "network-required",
-    description,
+    descriptionDescriptor,
   });
 
 const requiresProviderSetup = (
-  description = "Set up the required AI, speech, image-reading, or transcription service in Desktop Settings to use this feature.",
+  descriptionDescriptor: MessageDescriptor = describeMessage(
+    "desktop:offline.setupDescription",
+  ),
   providerDomains: DesktopProviderDomain[] = [],
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_provider_setup",
@@ -109,12 +117,14 @@ const requiresProviderSetup = (
   supportsMobileContract: true,
   providerDomains,
   reason: "provider-required",
-  title: "Service setup required",
-  description,
+  titleDescriptor: describeMessage("desktop:offline.setupTitle"),
+  descriptionDescriptor,
 });
 
 const providerConfiguredAdapterPending = (
-  description = "This feature isn't available with device-only storage yet, even though its service is configured.",
+  descriptionDescriptor: MessageDescriptor = describeMessage(
+    "desktop:offline.pendingDescription",
+  ),
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "not_supported_yet",
   dataSource: "unavailable",
@@ -126,8 +136,8 @@ const providerConfiguredAdapterPending = (
   requiresConfiguredProvider: false,
   supportsMobileContract: true,
   reason: "not-implemented",
-  title: "Not available in device-only mode",
-  description,
+  titleDescriptor: describeMessage("desktop:offline.pendingTitle"),
+  descriptionDescriptor,
 });
 
 const isExact = (target: string) => (pathname: string) => pathname === target;
@@ -164,16 +174,18 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     featureId: "podcast_library",
     match: isExact("/podcast"),
     capability: localAvailable({
-      description:
-        "Saved subscriptions and subscription list imports and exports work on this device. Searching for new podcasts and refreshing subscriptions needs an internet connection.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastLibrary",
+      ),
     }),
   },
   {
     featureId: "podcast_feed_detail",
     match: isPrefix("/podcast/feed"),
     capability: localAvailable({
-      description:
-        "Saved podcast and episode details work on this device. Refreshing a subscription needs an internet connection.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastFeed",
+      ),
     }),
   },
   {
@@ -197,15 +209,14 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     featureId: "podcast_discovery",
     match: isExact("/podcast/search"),
     capability: networkBackedLocalAvailable(
-      "Searching for and previewing new podcasts needs an internet connection. Imported subscriptions, playlists, favorites, and downloads remain available offline.",
+      describeMessage("desktop:offline.routes.podcastDiscovery"),
     ),
   },
   {
     featureId: "content_review",
     match: isExact("/review"),
     capability: localAvailable({
-      description:
-        "Sentence and Reading reviews are stored on this device. Podcast review isn't available with device-only storage yet.",
+      descriptionDescriptor: describeMessage("desktop:offline.routes.reviews"),
     }),
   },
   {
@@ -218,19 +229,20 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
       pathname === "/aui-stream-demo",
     providerDomains: ["ai", "voice", "realtime_caption"],
     capability: requiresProviderSetup(
-      "Voice practice needs AI, speech, or live-caption services to be set up in Desktop Settings.",
+      describeMessage("desktop:offline.routes.voiceSetup"),
       ["ai", "voice", "realtime_caption"],
     ),
     providerConfiguredCapability: providerConfiguredAdapterPending(
-      "Voice practice isn't available with device-only storage yet, even after voice services are set up.",
+      describeMessage("desktop:offline.routes.voicePending"),
     ),
   },
   {
     featureId: "source_library",
     match: isExact("/sources"),
     capability: localAvailable({
-      description:
-        "Imported reading content and podcast subscriptions are available on this device. Online catalogs and discovery need a server connection.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.sourceLibrary",
+      ),
     }),
   },
   {
@@ -238,21 +250,21 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     match: (pathname) =>
       isPrefix("/pdf")(pathname) || isPrefix("/mobile-pdf")(pathname),
     capability: requiresCloudOrSelfHosted(
-      "PDF and visual reading aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      describeMessage("desktop:offline.routes.pdf"),
     ),
   },
   {
     featureId: "audiobook",
     match: isPrefix("/audiobook"),
     capability: requiresCloudOrSelfHosted(
-      "Audiobooks aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      describeMessage("desktop:offline.routes.audiobook"),
     ),
   },
   {
     featureId: "comic",
     match: isPrefix("/comic"),
     capability: requiresCloudOrSelfHosted(
-      "Comics aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      describeMessage("desktop:offline.routes.comic"),
     ),
   },
   {
@@ -264,20 +276,22 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     providerDomains: ["transcription"],
     capability: localAvailable({
       providerDomains: ["transcription"],
-      description:
-        "Saved episodes, listening progress, and existing transcripts remain on this device. Creating a new transcript needs a transcription service.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastTranscript",
+      ),
     }),
     providerConfiguredCapability: localAvailable({
       providerDomains: ["transcription"],
-      description:
-        "Podcast listening, progress, and transcript creation are available with your configured transcription service.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastTranscriptConfigured",
+      ),
     }),
   },
   {
     featureId: "unified_player",
     match: isPrefix("/player"),
     capability: requiresCloudOrSelfHosted(
-      "This content source isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      describeMessage("desktop:offline.routes.contentSource"),
     ),
   },
   {
@@ -286,23 +300,25 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     capability: localAvailable({
       canWrite: false,
       canQueueMutation: false,
-      description:
-        "Stats are calculated from learning activity, reviews, podcasts, and content progress stored on this device.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.analytics",
+      ),
     }),
   },
   {
     featureId: "debug",
     match: isPrefix("/debug"),
     capability: requiresCloudOrSelfHosted(
-      "This debug tool isn't available with device-only storage.",
+      describeMessage("desktop:offline.routes.debug"),
     ),
   },
   {
     featureId: "sentence_study",
     match: isExact("/sentence-study"),
     capability: localAvailable({
-      description:
-        "Sentence Study content, progress, and reviews are stored on this device. AI explanations and collocation help require an AI service configured in Settings.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.sentenceStudy",
+      ),
     }),
   },
 ];

@@ -52,7 +52,7 @@ describe("ReviewQueueSurface lookup interactions", () => {
       <ReviewQueueSurface {...props} currentItem={currentItem} />,
     );
 
-    await user.click(screen.getByTitle("Play Audio"));
+    await user.click(screen.getByTitle("Play sentence audio"));
     expect(props.onPlayAudio).toHaveBeenCalledWith("A difficult sentence.");
     await user.click(screen.getByRole("button", { name: "Context" }));
     expect(props.onToggleContext).toHaveBeenCalledTimes(1);
@@ -83,7 +83,7 @@ describe("ReviewQueueSurface lookup interactions", () => {
     );
     await user.click(screen.getByRole("button", { name: "Got it" }));
     expect(props.onHelpResponse).toHaveBeenCalledWith(true);
-    await user.click(screen.getByRole("button", { name: "Still Unclear" }));
+    await user.click(screen.getByRole("button", { name: /still unclear/i }));
     expect(props.onHelpResponse).toHaveBeenCalledWith(false);
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(props.onSkipHelp).toHaveBeenCalledTimes(1);

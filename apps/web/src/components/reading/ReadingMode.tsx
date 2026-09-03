@@ -6,6 +6,11 @@ import React, {
   useMemo,
 } from "react";
 import type { RefObject } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker, {
   getPendingReadingProgress,
@@ -82,7 +87,7 @@ import {
   buildReadingTocProgressBySourceId,
   flattenEpubToc,
   getArticleReaderErrorCode,
-  getArticleReaderErrorMessage,
+  getArticleReaderErrorDescriptor,
   getReadingReviewHighlightNavigationTarget,
   getReadingReviewHighlightSentenceIndexes,
   getReadingReviewResumeSentenceIndex,
@@ -127,6 +132,9 @@ const normalizeLookupText = (value: string) =>
 
 const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
+const CUSTOM_WORDBOOK_BANNER_MESSAGE = describeMessage(
+  "reading:reader.wordbookBanner",
+);
 const READING_UNITS_PAGE_SIZE = 80;
 const READING_TOC_UNITS_PAGE_SIZE = 200;
 const LOOKUP_LOG_PAGE_SIZE = 200;
@@ -209,7 +217,7 @@ interface ArticleListPageState {
 
 interface ReadingLoadFailure {
   targetId: string;
-  message: string;
+  message: MessageDescriptor;
   code: string;
 }
 
@@ -306,6 +314,7 @@ interface LightboxImage {
  * - Source Awareness (where did I learn this?)
  */
 const ReadingMode = () => {
+  const { t, formatMessage, formatter } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const desktopRuntime = useOptionalDesktopRuntime();
@@ -780,7 +789,7 @@ const ReadingMode = () => {
     customWordbookBannerDismissed ||
     (settings.activeWordbookWords || []).length > 0
       ? null
-      : "No custom wordbook imported yet. Go to Settings to import your own list.";
+      : CUSTOM_WORDBOOK_BANNER_MESSAGE;
 
   const handleDismissCustomWordbookBanner = useCallback(() => {
     setCustomWordbookBannerDismissed(true);
@@ -883,16 +892,20 @@ const ReadingMode = () => {
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Reading library unavailable",
-            message: "We couldn't load your reading library. Try again.",
+            titleDescriptor: describeMessage(
+              "reading:feedback.libraryUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.libraryUnavailableMessage",
+            ),
           },
           { operation: "reading.catalog.load" },
         );
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
       setIsLoading(false);
     },
-    [addToast, runtimeSettings],
+    [addToast, formatMessage, runtimeSettings],
   );
 
   // --- Actions ---
@@ -965,7 +978,7 @@ const ReadingMode = () => {
         if (!append) {
           setArticleListFailure({
             targetId: filename,
-            message: getArticleReaderErrorMessage(e),
+            message: getArticleReaderErrorDescriptor(e),
             code: getArticleReaderErrorCode(e),
           });
         }
@@ -993,7 +1006,7 @@ const ReadingMode = () => {
         Number(article.sentence_count) || 0,
       );
       if (total <= 0) {
-        addToast("Cannot mark this chapter as read yet", "warning");
+        addToast(t("reading:feedback.cannotMarkRead"), "warning");
         return;
       }
 
@@ -1025,17 +1038,21 @@ const ReadingMode = () => {
               : item,
           ),
         );
-        addToast("Chapter marked as read", "success");
+        addToast(t("reading:feedback.markedRead"), "success");
       } catch (error) {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Chapter not updated",
-            message: "We couldn't mark this chapter as read. Try again.",
+            titleDescriptor: describeMessage(
+              "reading:feedback.chapterNotUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.chapterNotUpdatedMessage",
+            ),
           },
           { operation: "reading.chapter.mark_read" },
         );
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       } finally {
         setMarkingReadSourceIds((prev) => {
           const next = new Set(prev);
@@ -1044,7 +1061,7 @@ const ReadingMode = () => {
         });
       }
     },
-    [addToast, isContentReviewMode, runtimeSettings],
+    [addToast, formatMessage, isContentReviewMode, runtimeSettings, t],
   );
 
   // Fetch articles when book changes
@@ -1405,7 +1422,7 @@ const ReadingMode = () => {
         ) {
           setArticleLoadFailure({
             targetId: sourceId,
-            message: getArticleReaderErrorMessage(e),
+            message: getArticleReaderErrorDescriptor(e),
             code: getArticleReaderErrorCode(e),
           });
         }
@@ -1700,8 +1717,12 @@ const ReadingMode = () => {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Review unavailable",
-            message: "We couldn't start this reading review. Try again.",
+            titleDescriptor: describeMessage(
+              "reading:feedback.reviewUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.reviewUnavailableMessage",
+            ),
           },
           { operation: "reading_review.session.start" },
         );
@@ -1714,7 +1735,7 @@ const ReadingMode = () => {
           setReviewEvidenceSentenceIndexes([]);
           setReviewHighlightCursor(null);
           setReviewResumeSentenceIndex(null);
-          addToast(feedback.message, "error");
+          addToast(formatMessage(feedback.messageDescriptor), "error");
         }
       })
       .finally(() => {
@@ -1732,6 +1753,7 @@ const ReadingMode = () => {
   }, [
     addToast,
     activeReviewItemId,
+    formatMessage,
     isContentReviewMode,
     reviewSessionId,
     runtimeSettings,
@@ -1816,10 +1838,7 @@ const ReadingMode = () => {
         if (e instanceof Error && e.name === "AbortError") return;
         if (e instanceof Error && e.name === "NotAllowedError") {
           if (trigger === "explicit") {
-            addToast(
-              "Your browser blocked audio. Check audio permissions and try again.",
-              "warning",
-            );
+            addToast(t("reading:feedback.browserBlockedAudio"), "warning");
           }
           return;
         }
@@ -1833,21 +1852,27 @@ const ReadingMode = () => {
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Audio unavailable",
-            message: "We couldn't play this audio. Try again.",
+            titleDescriptor: describeMessage(
+              "reading:feedback.audioUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.audioUnavailableMessage",
+            ),
           },
           { operation: "reading.audio.play" },
         );
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
     [
       activeReviewItemId,
       addToast,
+      formatMessage,
       isContentReviewMode,
       recordReviewInteraction,
       reviewSessionId,
       selectedArticle,
+      t,
     ],
   );
 
@@ -2017,8 +2042,12 @@ const ReadingMode = () => {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Lookup not removed",
-            message: "We couldn't remove this lookup. Try again.",
+            titleDescriptor: describeMessage(
+              "reading:feedback.lookupNotRemovedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.lookupNotRemovedMessage",
+            ),
           },
           { operation: "reading.lookup.delete" },
         );
@@ -2038,12 +2067,13 @@ const ReadingMode = () => {
             studyPhraseSet: nextPhraseSet,
           };
         });
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
     [
       addToast,
       findUniqueSentenceIndex,
+      formatMessage,
       isContentReviewMode,
       lookupItems,
       selectedArticle,
@@ -2136,10 +2166,7 @@ const ReadingMode = () => {
               operation: "reading.lookup.save_local",
               severity: "warning",
             });
-            addToast(
-              "The lookup stayed visible, but it wasn't saved. Try it again.",
-              "warning",
-            );
+            addToast(t("reading:feedback.lookupNotSaved"), "warning");
           });
         } else {
           void apiPost("/api/vocabulary/log", {
@@ -2168,10 +2195,7 @@ const ReadingMode = () => {
                 operation: "reading.lookup.sync",
                 severity: "warning",
               });
-              addToast(
-                "The lookup stayed visible, but it hasn't synced yet.",
-                "warning",
-              );
+              addToast(t("reading:feedback.lookupNotSynced"), "warning");
             });
         }
 
@@ -2218,7 +2242,7 @@ const ReadingMode = () => {
         const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
         const sourceId = selectedArticle.id;
         if (reviewSessionId === null) {
-          addToast("Reading review is still starting", "warning");
+          addToast(t("reading:feedback.reviewStarting"), "warning");
           return;
         }
         const nextSignals = addReadingReviewSignal(
@@ -2279,15 +2303,19 @@ const ReadingMode = () => {
             const feedback = resolveWebActionFailure(
               error,
               {
-                title: "Review note not saved",
-                message: "We couldn't save this review note. Try again.",
+                titleDescriptor: describeMessage(
+                  "reading:feedback.reviewNoteNotSavedTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "reading:feedback.reviewNoteNotSavedMessage",
+                ),
               },
               { operation: "reading_review.signal.save" },
             );
             setReviewSignals((prev) =>
               removeReadingReviewSignal(prev, signal.signal_key),
             );
-            addToast(feedback.message, "error");
+            addToast(formatMessage(feedback.messageDescriptor), "error");
           })
           .finally(() => {
             setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
@@ -2297,6 +2325,7 @@ const ReadingMode = () => {
     [
       collectArticleSentences,
       effectiveMarkerModeEnabled,
+      formatMessage,
       hookOpenLookup,
       isDesktopLocalOnly,
       isContentReviewMode,
@@ -2310,6 +2339,7 @@ const ReadingMode = () => {
       prefetchContextExplanation,
       reviewSessionId,
       runtimeSettings,
+      t,
     ],
   );
 
@@ -2375,33 +2405,41 @@ const ReadingMode = () => {
           mastered: !isCurrentlyKnown,
         });
         addToast(
-          isCurrentlyKnown
-            ? `Marked "${word}" as learning`
-            : `Marked "${word}" as known`,
+          t(
+            isCurrentlyKnown
+              ? "reading:feedback.markedLearning"
+              : "reading:feedback.markedKnown",
+            { word },
+          ),
           "success",
         );
       } catch (e) {
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Word status not updated",
-            message:
-              "We couldn't update this word. Your previous status was restored; try again.",
+            titleDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedMessage",
+            ),
           },
           { operation: "reading.vocabulary_mastery.update" },
         );
         setSelectedArticle(previousArticle);
         setLookupItems(previousLookupItems);
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
     [
       addToast,
       closeInspector,
+      formatMessage,
       isContentReviewMode,
       lookupItems,
       recordLookupInteraction,
       selectedArticle,
+      t,
     ],
   );
 
@@ -2493,10 +2531,7 @@ const ReadingMode = () => {
       return;
     }
     if (pendingReviewSignalWrites > 0) {
-      addToast(
-        "Wait for the current review signal to finish saving",
-        "warning",
-      );
+      addToast(t("reading:feedback.waitForSignal"), "warning");
       return;
     }
 
@@ -2514,7 +2549,7 @@ const ReadingMode = () => {
       });
       await stopReviewActivity("route_exit");
       setReviewActivityItem(null);
-      addToast("Reading review scheduled", "success");
+      addToast(t("reading:feedback.reviewScheduled"), "success");
       requestReviewWorkspaceRefresh();
       try {
         const queue = await getReadingReviewQueue(2, runtimeSettings);
@@ -2533,29 +2568,30 @@ const ReadingMode = () => {
           operation: "reading_review.next.load",
           severity: "warning",
         });
-        addToast(
-          "Review saved. We couldn't open the next item, so you're back at Reading Review.",
-          "warning",
-        );
+        addToast(t("reading:feedback.nextReviewUnavailable"), "warning");
         navigate("/review?tab=reading");
       }
     } catch (error) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Review not completed",
-          message:
-            "We couldn't complete this review. Your work is still open; try again.",
+          titleDescriptor: describeMessage(
+            "reading:feedback.reviewNotCompletedTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "reading:feedback.reviewNotCompletedMessage",
+          ),
         },
         { operation: "reading_review.session.complete" },
       );
-      addToast(feedback.message, "error");
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       setIsReviewSubmitting(false);
     }
   }, [
     addToast,
     activeReviewItemId,
+    formatMessage,
     isContentReviewMode,
     loadArticle,
     navigate,
@@ -2563,6 +2599,7 @@ const ReadingMode = () => {
     reviewSessionId,
     runtimeSettings,
     stopReviewActivity,
+    t,
   ]);
 
   const handleImageClick = useCallback(
@@ -2605,7 +2642,10 @@ const ReadingMode = () => {
     const rawToc = Array.isArray(metadata.toc) ? metadata.toc : [];
     const tocUnits = readerTocUnits.length > 0 ? readerTocUnits : articles;
     if (rawToc.length > 0 || tocUnits.length > 0) {
-      metadata.toc = buildEnrichedEpubToc(rawToc, tocUnits);
+      metadata.toc = buildEnrichedEpubToc(rawToc, tocUnits, {
+        formatter,
+        t,
+      });
     }
     const studyWordSet = new Set([
       ...(selectedArticle.studyWordSet || []),
@@ -2633,6 +2673,7 @@ const ReadingMode = () => {
     };
   }, [
     articles,
+    formatter,
     highlightState.masteredPhraseSet,
     highlightState.masteredWordSet,
     highlightState.studyPhraseSet,
@@ -2641,6 +2682,7 @@ const ReadingMode = () => {
     isContentReviewMode,
     readerTocUnits,
     selectedArticle,
+    t,
   ]);
 
   const handleReaderInitialPositionReady = useCallback(

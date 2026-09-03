@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -17,6 +18,7 @@ function PaginatedGridFooter({
   loading: boolean;
   onLoadMore: () => void;
 }) {
+  const { t } = useI18n();
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ function PaginatedGridFooter({
           role="status"
         >
           <Loader2 className="h-4 w-4 animate-spin" />
-          Loading more sources...
+          {t("navigation:dashboard.source.loadingMore")}
         </div>
       ) : error ? (
         <div className="text-center">
@@ -61,7 +63,7 @@ function PaginatedGridFooter({
             onClick={onLoadMore}
             className="mt-3 rounded-full border border-border-strong bg-surface-card px-4 py-2 text-xs font-semibold text-text-primary shadow-soft transition-colors hover:bg-surface-elevated"
           >
-            Retry loading sources
+            {t("navigation:dashboard.actions.retryLoadingSources")}
           </button>
         </div>
       ) : (
@@ -70,7 +72,7 @@ function PaginatedGridFooter({
           onClick={onLoadMore}
           className="rounded-full border border-border-strong bg-surface-card px-4 py-2 text-xs font-semibold text-text-primary shadow-soft transition-colors hover:bg-surface-elevated"
         >
-          Load more sources
+          {t("navigation:dashboard.actions.loadMoreSources")}
         </button>
       )}
     </div>
@@ -116,6 +118,7 @@ export function CollectionSourceGrid({
   sources: SourceCard[];
   sourcesLoaded: boolean;
 }) {
+  const { t } = useI18n();
   const priorityCoverIndex = sources.findIndex((source) =>
     Boolean(source.coverImage),
   );
@@ -124,7 +127,10 @@ export function CollectionSourceGrid({
     <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-12 pt-8 lg:px-10">
       <header className="mb-8">
         <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 sm:gap-4">
-          <BackIconButton label="Back to Collections" onClick={onBack} />
+          <BackIconButton
+            label={t("navigation:dashboard.source.backToCollections")}
+            onClick={onBack}
+          />
           <h1 className="min-w-0 text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
             {collectionTitle}
           </h1>
@@ -141,7 +147,7 @@ export function CollectionSourceGrid({
       ) : error && !sourcesLoaded ? (
         <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl sm:max-w-md">
           <p className="text-sm font-semibold text-text-primary">
-            Sources unavailable
+            {t("navigation:dashboard.errors.sourcesTitle")}
           </p>
           <p className="mt-1 text-sm text-text-muted">{error}</p>
           <button
@@ -149,7 +155,7 @@ export function CollectionSourceGrid({
             onClick={onRetry}
             className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
           >
-            Retry Sources
+            {t("navigation:dashboard.actions.retrySources")}
           </button>
         </div>
       ) : sources.length === 0 && emptyContent ? (
@@ -198,7 +204,7 @@ export function CollectionSourceGrid({
                   {source.isProblem ? (
                     <p className="mt-1 line-clamp-2 text-[11px] text-status-warning-fg">
                       {source.problemDetail ||
-                        "LumoraLingo found this archive but cannot read it."}
+                        t("navigation:dashboard.errors.archiveUnreadable")}
                     </p>
                   ) : null}
                 </div>
@@ -251,10 +257,10 @@ export function CollectionSourceGrid({
       {!loading && sourcesLoaded && sources.length === 0 && !emptyContent ? (
         <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
           <p className="text-base font-bold text-text-primary">
-            No sources found
+            {t("navigation:dashboard.source.noneTitle")}
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-muted">
-            Add or subscribe to a source to start learning from this collection.
+            {t("navigation:dashboard.source.noneMessage")}
           </p>
           {emptyAction ? (
             <button

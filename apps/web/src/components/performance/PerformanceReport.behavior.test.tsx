@@ -111,7 +111,7 @@ describe("PerformanceReport loading", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
     expect(screen.getByText("1h 30m")).toBeVisible();
-    expect(screen.getByText("1.3k")).toBeVisible();
+    expect(screen.getByText("1.3K")).toBeVisible();
     expect(screen.getByText("80%")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Export Learning Trends" }),

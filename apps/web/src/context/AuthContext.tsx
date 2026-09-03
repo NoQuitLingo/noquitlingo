@@ -9,6 +9,10 @@ import {
   useCallback,
   useRef,
 } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import type { ReactNode } from "react";
 import {
   getCurrentUser,
@@ -35,7 +39,7 @@ interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  error: string | null;
+  error: MessageDescriptor | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -54,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const desktopRuntime = useDesktopRuntime();
   const [user, setUserState] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const userStateVersionRef = useRef(0);
   const setUser = useCallback((nextUser: AuthUser | null) => {
     userStateVersionRef.current += 1;
@@ -111,12 +115,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const feedback = resolveWebActionFailure(
           err,
           {
-            title: "Session check unavailable",
-            message: "We couldn't verify your session. Try signing in again.",
+            titleDescriptor: describeMessage(
+              "auth:session.checkUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "auth:session.checkUnavailableMessage",
+            ),
           },
           { operation: "auth.session.check" },
         );
-        setError(feedback.message);
+        setError(feedback.messageDescriptor);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -183,7 +191,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleSessionExpired = () => {
       setUser(null);
-      setError("Your session has expired. Please log in again.");
+      setError(describeMessage("auth:session.expired"));
     };
 
     window.addEventListener("auth:session-expired", handleSessionExpired);
@@ -201,9 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(userData as AuthUser | null);
       } catch (err: unknown) {
         reportWebActionFailure(err, { operation: "auth.login" });
-        setError(
-          "Sign-in couldn't be completed. Check your details and try again.",
-        );
+        setError(describeMessage("auth:session.signInFailed"));
         throw err;
       }
     },

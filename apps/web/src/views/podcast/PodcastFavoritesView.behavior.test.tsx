@@ -161,7 +161,7 @@ describe("PodcastFavoritesView", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn't load your favorites. Try again.",
+      "We couldn't load your favorite episodes. Check your connection and try again.",
     );
     expect(screen.queryByText(/token=secret/i)).toBeNull();
 
@@ -197,7 +197,7 @@ describe("PodcastFavoritesView", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: "Transcription failed, tap to retry",
+        name: "Transcription failed. Tap to retry.",
       }),
     ).toBeInTheDocument();
 
@@ -213,7 +213,7 @@ describe("PodcastFavoritesView", () => {
     expect(screen.getByTestId("favorite-surface-42")).not.toHaveClass(
       "backdrop-blur-sm",
     );
-    expect(screen.getAllByTitle("Remove favorite")[0]).toHaveClass(
+    expect(screen.getAllByTitle("Remove from favorites")[0]).toHaveClass(
       "h-10",
       "w-10",
       "rounded-lg",

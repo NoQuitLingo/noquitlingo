@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   ArrowLeft,
   Bookmark,
@@ -138,10 +139,11 @@ function ReplayCountControl({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="group"
-      aria-label="Replay count"
+      aria-label={t("podcast:intensive.replayCount")}
       aria-disabled={disabled}
       className={`inline-flex items-center overflow-hidden rounded-lg border border-border ${
         disabled ? "opacity-45" : ""
@@ -197,25 +199,26 @@ function PodcastSessionToolsPanel({
   onResetSubtitleOffset,
   onSetKeymapMode,
 }: PodcastSessionToolsPanelProps) {
+  const { t } = useI18n();
   return (
     <div
       role="menu"
-      aria-label="Session tools"
+      aria-label={t("podcast:intensive.sessionTools")}
       data-session-tools-panel="true"
       className="absolute right-0 top-full z-40 mt-2 max-h-[calc(100dvh-5.5rem)] w-[22rem] overflow-y-auto rounded-xl border border-border bg-surface-card shadow-soft"
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div>
           <p className="text-sm font-semibold text-text-primary">
-            Session tools
+            {t("podcast:intensive.sessionTools")}
           </p>
           <p className="mt-0.5 text-[11px] text-text-muted">
-            Mark behavior is saved to Settings.
+            {t("podcast:intensive.settingsSavedHint")}
           </p>
         </div>
         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-text-muted">
           <Check className="h-3.5 w-3.5" />
-          Saved
+          {t("podcast:intensive.saved")}
         </span>
       </div>
 
@@ -226,20 +229,22 @@ function PodcastSessionToolsPanel({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold text-text-primary">
-              Replay after Mark
+              {t("podcast:intensive.replayAfterMark")}
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-              Rewind the current window and play the selected total.
+              {t("podcast:intensive.replayDescription")}
             </p>
           </div>
           <PreferenceSwitch
             checked={replayEnabled}
-            label="Replay after Mark"
+            label={t("podcast:intensive.replayAfterMark")}
             onChange={onSetReplayEnabled}
           />
         </div>
         <div className="mt-3 flex items-center justify-between gap-3">
-          <span className={monoLabelClass}>Total plays</span>
+          <span className={monoLabelClass}>
+            {t("podcast:intensive.totalPlays")}
+          </span>
           <ReplayCountControl
             disabled={!replayEnabled}
             value={replayCount}
@@ -255,16 +260,15 @@ function PodcastSessionToolsPanel({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold text-text-primary">
-              Reveal on final replay
+              {t("podcast:intensive.revealFinal")}
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-text-muted">
-              Unmask only subtitles overlapping the replay window. Revealed
-              ranges stay open until Show → Mask resets them.
+              {t("podcast:intensive.revealDescription")}
             </p>
           </div>
           <PreferenceSwitch
             checked={revealContextOnFinalReplay}
-            label="Reveal context on final replay"
+            label={t("podcast:intensive.revealFinalA11y")}
             onChange={onSetRevealContextOnFinalReplay}
           />
         </div>
@@ -277,14 +281,16 @@ function PodcastSessionToolsPanel({
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-text-primary">
-              Subtitle timing
+              {t("podcast:intensive.subtitleTiming")}
             </p>
-            <p className="mt-1 text-[11px] text-text-muted">Adjust by 0.25s.</p>
+            <p className="mt-1 text-[11px] text-text-muted">
+              {t("podcast:intensive.subtitleTimingStep")}
+            </p>
           </div>
           <div className="inline-flex items-center overflow-hidden rounded-lg border border-border">
             <button
               type="button"
-              aria-label="Decrease subtitle offset"
+              aria-label={t("podcast:intensive.decreaseSubtitleOffset")}
               onClick={() => onAdjustSubtitleOffset(-0.25)}
               className={`inline-flex h-8 w-8 items-center justify-center border-r border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
             >
@@ -292,7 +298,7 @@ function PodcastSessionToolsPanel({
             </button>
             <button
               type="button"
-              aria-label="Reset subtitle offset"
+              aria-label={t("podcast:intensive.resetSubtitleOffset")}
               onClick={onResetSubtitleOffset}
               className={`h-8 w-16 font-mono text-[10px] tabular-nums text-text-primary ${focusRingClass}`}
             >
@@ -300,7 +306,7 @@ function PodcastSessionToolsPanel({
             </button>
             <button
               type="button"
-              aria-label="Increase subtitle offset"
+              aria-label={t("podcast:intensive.increaseSubtitleOffset")}
               onClick={() => onAdjustSubtitleOffset(0.25)}
               className={`inline-flex h-8 w-8 items-center justify-center border-l border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
             >
@@ -317,11 +323,11 @@ function PodcastSessionToolsPanel({
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
             <Keyboard className="h-3.5 w-3.5 text-text-muted" />
-            Shortcut map
+            {t("podcast:intensive.shortcutMap")}
           </span>
           <div
             role="group"
-            aria-label="Shortcut map"
+            aria-label={t("podcast:intensive.shortcutMap")}
             className="inline-flex overflow-hidden rounded-lg border border-border"
           >
             {(["standard", "vim"] as const).map((mode) => (
@@ -336,7 +342,7 @@ function PodcastSessionToolsPanel({
                     : "bg-surface-card text-text-secondary hover:text-text-primary"
                 }`}
               >
-                {mode}
+                {t(`podcast:intensive.keymap.${mode}`)}
               </button>
             ))}
           </div>
@@ -370,13 +376,14 @@ export function PodcastIntensiveHeader({
   onTranscriptVisibilityChange,
   ...sessionToolsProps
 }: PodcastIntensiveHeaderProps) {
+  const { t } = useI18n();
   return (
     <header className="relative z-30 shrink-0 border-b border-border bg-surface-canvas/95 backdrop-blur-xl">
       <div className="mx-auto flex min-h-[3.75rem] max-w-6xl items-center gap-3 px-5 py-2">
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back to episode"
+          aria-label={t("podcast:intensive.backToEpisode")}
           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
         >
           <ArrowLeft className="h-4 w-4" />
@@ -402,7 +409,7 @@ export function PodcastIntensiveHeader({
             onClick={onToggleMenu}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            aria-label="Session tools"
+            aria-label={t("podcast:intensive.sessionTools")}
             className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
           >
             <MoreHorizontal className="h-4 w-4" />
@@ -423,10 +430,11 @@ export function PodcastTranscriptVisibilityControl({
   value: PodcastTranscriptVisibility;
   onChange: (value: PodcastTranscriptVisibility) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="group"
-      aria-label="Transcript visibility"
+      aria-label={t("podcast:intensive.transcriptVisibility")}
       className="inline-flex items-center overflow-hidden rounded-lg border border-border bg-surface-card"
     >
       {(["show", "mask"] as const).map((option) => {
@@ -448,7 +456,7 @@ export function PodcastTranscriptVisibilityControl({
             ) : (
               <EyeOff className="h-3 w-3" />
             )}
-            {option}
+            {t(`podcast:intensive.visibility.${option}`)}
           </button>
         );
       })}
@@ -463,6 +471,7 @@ export function PodcastReplayNotice({
   notice: string | null;
   replayStatus: PodcastReplayStatus | null;
 }) {
+  const { formatter, t } = useI18n();
   if (!notice && !replayStatus) return null;
 
   return (
@@ -473,9 +482,17 @@ export function PodcastReplayNotice({
       >
         <RotateCcw className="h-3 w-3 text-action-primary-bg" />
         {replayStatus
-          ? `Replay ${replayStatus.round} of ${replayStatus.total}${
-              replayStatus.contextRevealed ? " · context revealed" : ""
-            }`
+          ? replayStatus.contextRevealed
+            ? t("podcast:intensive.replayContextStatus", {
+                replay: t("podcast:intensive.replayStatus", {
+                  round: formatter.formatNumber(replayStatus.round),
+                  total: formatter.formatNumber(replayStatus.total),
+                }),
+              })
+            : t("podcast:intensive.replayStatus", {
+                round: formatter.formatNumber(replayStatus.round),
+                total: formatter.formatNumber(replayStatus.total),
+              })
           : notice}
       </p>
     </div>
@@ -499,6 +516,7 @@ export function PodcastTranscriptActionDock({
   onToggleBookmark,
   onToggleClip,
 }: PodcastTranscriptActionDockProps) {
+  const { formatter, t } = useI18n();
   const secondaryClass = `inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${focusRingClass}`;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4">
@@ -509,20 +527,22 @@ export function PodcastTranscriptActionDock({
         <button
           type="button"
           onClick={onMark}
-          aria-label="Mark unclear (M)"
-          title="Mark unclear (M)"
+          aria-label={t("podcast:intensive.markUnclear")}
+          title={t("podcast:intensive.markUnclear")}
           className={`inline-flex h-9 items-center gap-1.5 rounded-lg bg-action-primary-bg px-3 text-[11px] font-semibold text-text-inverse transition-colors hover:bg-action-primary-bg/90 ${focusRingClass}`}
         >
           <Flag className="h-3.5 w-3.5" />
-          Mark
+          {t("podcast:intensive.mark")}
           <span className="font-mono text-[9px] opacity-70">M</span>
         </button>
         <button
           type="button"
           onClick={onToggleBookmark}
-          aria-label={
-            bookmarked ? "Remove saved sentence (B)" : "Save sentence (B)"
-          }
+          aria-label={t(
+            bookmarked
+              ? "podcast:intensive.removeSavedSentence"
+              : "podcast:intensive.saveSentence",
+          )}
           aria-pressed={bookmarked}
           className={`${secondaryClass} ${
             bookmarked
@@ -533,13 +553,17 @@ export function PodcastTranscriptActionDock({
           <Bookmark
             className={`h-3.5 w-3.5 ${bookmarked ? "fill-current" : ""}`}
           />
-          Save
+          {t("podcast:intensive.save")}
         </button>
         {onToggleClip ? (
           <button
             type="button"
             onClick={onToggleClip}
-            aria-label={clipped ? "Remove Clip (C)" : "Clip this moment (C)"}
+            aria-label={t(
+              clipped
+                ? "podcast:intensive.removeClip"
+                : "podcast:intensive.clipMoment",
+            )}
             aria-pressed={clipped}
             className={`${secondaryClass} ${
               clipped
@@ -548,12 +572,15 @@ export function PodcastTranscriptActionDock({
             }`}
           >
             <Scissors className="h-3.5 w-3.5" />
-            Clip
+            {t("podcast:intensive.clip")}
           </button>
         ) : null}
         <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
         <span className="whitespace-nowrap px-2 font-mono text-[9px] uppercase tracking-[0.16em] text-text-muted">
-          {unclearCount} flagged
+          {t("podcast:intensive.flagged", {
+            count: unclearCount,
+            formattedCount: formatter.formatNumber(unclearCount),
+          })}
         </span>
       </div>
     </div>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   buildReviewObservationAnalyticsEvent,
@@ -36,6 +38,7 @@ import {
 
 const ReviewQueue = () => {
   const navigate = useNavigate();
+  const { formatMessage, locale, t } = useI18n();
   const { addToast } = useToast();
   const {
     state: { settings },
@@ -44,6 +47,8 @@ const ReviewQueue = () => {
       settings: {
         autoPronounce?: boolean;
         collocationDisplayLevel?: "basic" | "core" | "full";
+        learningLanguage: string;
+        explanationLocale: "en-US" | "zh-CN";
       };
     };
   };
@@ -91,7 +96,11 @@ const ReviewQueue = () => {
     retryHelp,
     recordAudioPlayed,
     recordSessionExit,
-  } = useReviewQueue({ onObservation: onReviewObservation });
+  } = useReviewQueue({
+    onObservation: onReviewObservation,
+    learningLanguage: settings.learningLanguage,
+    explanationLocale: settings.explanationLocale,
+  });
   const reviewActivityItem = useMemo(
     () =>
       currentItem
@@ -160,13 +169,17 @@ const ReviewQueue = () => {
     const feedback = resolveWebActionFailure(
       submissionError,
       {
-        title: "Answer not saved",
-        message: "We couldn't save your answer. Try again.",
+        titleDescriptor: describeMessage(
+          "learning:sentenceReview.errors.answerNotSavedTitle",
+        ),
+        messageDescriptor: describeMessage(
+          "learning:sentenceReview.errors.answerNotSavedMessage",
+        ),
       },
       { operation: "sentence_review.answer.save" },
     );
-    addToast(feedback.message, "error");
-  }, [addToast, submissionError]);
+    addToast(formatMessage(feedback.messageDescriptor), "error");
+  }, [addToast, formatMessage, submissionError]);
 
   const handleBack = useCallback(() => {
     recordSessionExit();
@@ -188,7 +201,7 @@ const ReviewQueue = () => {
           if (error instanceof Error && error.name === "NotAllowedError") {
             if (trigger === "explicit") {
               addToast(
-                "Your browser blocked audio. Check audio permissions and try again.",
+                t("learning:sentenceReview.errors.audioBlocked"),
                 "warning",
               );
             }
@@ -204,15 +217,19 @@ const ReviewQueue = () => {
           const feedback = resolveWebActionFailure(
             error,
             {
-              title: "Audio unavailable",
-              message: "We couldn't play this sentence. Try again.",
+              titleDescriptor: describeMessage(
+                "learning:sentenceReview.errors.audioUnavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "learning:sentenceReview.errors.audioUnavailableMessage",
+              ),
             },
             { operation: "sentence_review.audio.play" },
           );
-          addToast(feedback.message, "error");
+          addToast(formatMessage(feedback.messageDescriptor), "error");
         });
     },
-    [addToast, recordAudioPlayed],
+    [addToast, formatMessage, locale, recordAudioPlayed, t],
   );
 
   useEffect(() => {
@@ -305,7 +322,7 @@ const ReviewQueue = () => {
             id: "web:sentence-review",
             platform: getActivityPlatform(),
             kind: "review",
-            title: "Sentence Review",
+            title: t("learning:sentenceReview.title"),
             priority: 50,
             resource: {
               type: "review_set",
@@ -351,11 +368,13 @@ const ReviewQueue = () => {
       inspectedWord,
       isLoadingHelp,
       isRandomMode,
+      locale,
       queue.length,
       reviewSessionId,
       selectedAction,
       showContext,
       showHelpPanel,
+      t,
     ],
   );
 

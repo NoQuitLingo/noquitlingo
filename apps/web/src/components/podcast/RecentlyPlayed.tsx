@@ -4,6 +4,11 @@
 
 import { useState, useEffect } from "react";
 import { Play, Clock, Loader2 } from "lucide-react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { PodcastEpisode, PodcastFeed } from "../../context/PodcastContext";
 import {
   usePodcast,
@@ -58,10 +63,11 @@ export default function RecentlyPlayed({
 }: RecentlyPlayedProps = {}) {
   const { playEpisode, currentEpisode } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
+  const { formatMessage, t } = useI18n();
   const desktopRuntime = useOptionalDesktopRuntime();
   const [items, setItems] = useState<RecentlyPlayedItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
 
   useEffect(() => {
     onContextChange?.({
@@ -108,12 +114,16 @@ export default function RecentlyPlayed({
       const feedback = resolveWebActionFailure(
         loadError,
         {
-          title: "Continue Listening unavailable",
-          message: "We couldn't load Continue Listening. Try again.",
+          titleDescriptor: describeMessage(
+            "podcast:continueListening.unavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "podcast:continueListening.unavailableMessage",
+          ),
         },
         { operation: "podcast.recently_played.load" },
       );
-      setError(feedback.message);
+      setError(feedback.messageDescriptor);
     } finally {
       setLoading(false);
     }
@@ -146,7 +156,7 @@ export default function RecentlyPlayed({
     };
     void playEpisode(episode, feed, positionSec, null, {
       mode: "single",
-      sourceName: "Continue Listening",
+      sourceName: t("podcast:continueListening.title"),
       entryPoint: "continue_listening",
       orderMode: "ordered",
     });
@@ -156,7 +166,7 @@ export default function RecentlyPlayed({
     return (
       <div
         role="status"
-        aria-label="Loading Continue Listening"
+        aria-label={t("podcast:continueListening.loading")}
         className="flex items-center justify-center py-8"
       >
         <Loader2
@@ -173,13 +183,13 @@ export default function RecentlyPlayed({
         role="status"
         className="rounded-xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
       >
-        <p>{error}</p>
+        <p>{formatMessage(error)}</p>
         <button
           type="button"
           onClick={() => void loadRecentlyPlayed()}
           className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
         >
-          Try again
+          {t("common:actions.retry")}
         </button>
       </section>
     );
@@ -194,7 +204,7 @@ export default function RecentlyPlayed({
       <div className="flex items-center gap-2">
         <Clock className="w-4 h-4 text-action-primary-bg" />
         <h2 className="text-sm font-medium text-text-muted uppercase tracking-wider">
-          Continue Listening
+          {t("podcast:continueListening.title")}
         </h2>
       </div>
 
@@ -259,8 +269,10 @@ export default function RecentlyPlayed({
                 </p>
                 <p className="text-[10px] sm:text-xs text-action-primary-bg/70 font-mono mt-0.5 sm:mt-1">
                   {remainingTime > 0
-                    ? `${formatTime(remainingTime)} left`
-                    : "✓ Completed"}
+                    ? t("podcast:status.remaining", {
+                        time: formatTime(remainingTime),
+                      })
+                    : t("podcast:status.completedWithMark")}
                 </p>
               </div>
             </button>

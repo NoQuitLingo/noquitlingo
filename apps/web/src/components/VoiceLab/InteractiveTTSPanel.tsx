@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Radio, Square, Volume2, XCircle } from "lucide-react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   fetchInteractiveTTSProfiles,
@@ -13,7 +19,7 @@ import {
 } from "../../api/interactive-tts-audio";
 import { Button, Card, Select, Tag } from "../ui";
 import {
-  getVoiceLabFailureMessage,
+  getVoiceLabFailureDescriptor,
   reportVoiceLabFailure,
 } from "./voiceLabFailure";
 
@@ -40,6 +46,18 @@ interface InteractiveTTSPanelProps {
 const DEFAULT_TEXT =
   "The first part of the answer arrives now, followed by the rest while speech is already playing.";
 
+const PHASE_LABELS: Record<PanelPhase, MessageKey> = {
+  loading: "voice:lab.interactiveWeb.phases.loading",
+  disabled: "voice:lab.interactiveWeb.phases.disabled",
+  disconnected: "voice:lab.interactiveWeb.phases.disconnected",
+  connecting: "voice:lab.interactiveWeb.phases.connecting",
+  ready: "voice:lab.interactiveWeb.phases.ready",
+  streaming: "voice:lab.interactiveWeb.phases.streaming",
+  finalizing: "voice:lab.interactiveWeb.phases.finalizing",
+  interrupting: "voice:lab.interactiveWeb.phases.interrupting",
+  error: "voice:lab.interactiveWeb.phases.error",
+};
+
 function splitInteractiveText(text: string, maxChunkBytes = 48): string[] {
   const encoder = new TextEncoder();
   const chunks: string[] = [];
@@ -63,14 +81,17 @@ export default function InteractiveTTSPanel({
   createPlayer = () => new Pcm16StreamPlayer(),
   chunkDelayMs = 140,
 }: InteractiveTTSPanelProps) {
+  const { formatMessage, formatter, t } = useI18n();
   const [catalog, setCatalog] = useState<InteractiveTTSProfileCatalog | null>(
     null,
   );
   const [profileId, setProfileId] = useState("");
   const [text, setText] = useState(DEFAULT_TEXT);
   const [phase, setPhase] = useState<PanelPhase>("loading");
-  const [statusMessage, setStatusMessage] = useState("Loading profiles...");
-  const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<MessageDescriptor>(() =>
+    describeMessage("voice:lab.interactiveWeb.status.loadingProfiles"),
+  );
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [chunksSent, setChunksSent] = useState(0);
   const [audioBytes, setAudioBytes] = useState(0);
   const [profileReloadVersion, setProfileReloadVersion] = useState(0);
@@ -93,24 +114,28 @@ export default function InteractiveTTSPanel({
         if (!defaultProfile) {
           setPhase("disabled");
           setStatusMessage(
-            "Interactive speech isn't available with the current server.",
+            describeMessage("voice:lab.interactiveWeb.status.unavailable"),
           );
         } else {
           setPhase("disconnected");
-          setStatusMessage("Ready to connect.");
+          setStatusMessage(
+            describeMessage("voice:lab.interactiveWeb.status.ready"),
+          );
         }
       })
       .catch((profileError) => {
         if (cancelled) return;
         setPhase("error");
         setError(
-          getVoiceLabFailureMessage(
+          getVoiceLabFailureDescriptor(
             profileError,
             "voice_lab.interactive_tts.profiles_load",
-            "Available voices couldn't be loaded. Check your connection and try again.",
+            describeMessage("voice:lab.failure.profilesLoad"),
           ),
         );
-        setStatusMessage("Available voices couldn't be loaded.");
+        setStatusMessage(
+          describeMessage("voice:lab.interactiveWeb.status.voicesUnavailable"),
+        );
       });
 
     return () => {
@@ -138,7 +163,9 @@ export default function InteractiveTTSPanel({
     if (!profileId || clientRef.current) return;
     setError(null);
     setPhase("connecting");
-    setStatusMessage("Opening a secure voice session…");
+    setStatusMessage(
+      describeMessage("voice:lab.interactiveWeb.status.opening"),
+    );
     const player = getPlayer();
     try {
       await player.resume();
@@ -152,28 +179,36 @@ export default function InteractiveTTSPanel({
         onPlaybackReset: () => player.stop(),
         onError: (event) => {
           if (!mountedRef.current) return;
-          const message = getVoiceLabFailureMessage(
+          const message = getVoiceLabFailureDescriptor(
             event,
             "voice_lab.interactive_tts.stream",
-            "Speech was interrupted. Disconnect and try again.",
+            describeMessage("voice:lab.failure.interactiveInterrupted"),
           );
           setError(message);
           setStatusMessage(message);
         },
         onUtteranceStarted: () => {
-          if (mountedRef.current) setStatusMessage("Speech is starting…");
+          if (mountedRef.current) {
+            setStatusMessage(
+              describeMessage("voice:lab.interactiveWeb.status.speechStarting"),
+            );
+          }
         },
         onUtteranceDone: () => {
           streamGenerationRef.current += 1;
           if (!mountedRef.current) return;
           setPhase("ready");
-          setStatusMessage("Speech complete.");
+          setStatusMessage(
+            describeMessage("voice:lab.interactiveWeb.status.speechComplete"),
+          );
         },
         onDisconnect: () => {
           if (!mountedRef.current) return;
           clientRef.current = null;
           setPhase("disconnected");
-          setStatusMessage("Disconnected.");
+          setStatusMessage(
+            describeMessage("voice:lab.interactiveWeb.status.disconnected"),
+          );
         },
       };
       const client = createClient(callbacks);
@@ -181,20 +216,24 @@ export default function InteractiveTTSPanel({
       await client.connect(profileId);
       if (!mountedRef.current || clientRef.current !== client) return;
       setPhase("ready");
-      setStatusMessage("Connected. Ready to speak.");
+      setStatusMessage(
+        describeMessage("voice:lab.interactiveWeb.status.connected"),
+      );
     } catch (cause) {
       clientRef.current?.disconnect();
       clientRef.current = null;
       if (!mountedRef.current) return;
       setPhase("error");
       setError(
-        getVoiceLabFailureMessage(
+        getVoiceLabFailureDescriptor(
           cause,
           "voice_lab.interactive_tts.connect",
-          "The voice session couldn't connect. Check your connection and try again.",
+          describeMessage("voice:lab.failure.interactiveConnect"),
         ),
       );
-      setStatusMessage("The voice session couldn't connect.");
+      setStatusMessage(
+        describeMessage("voice:lab.interactiveWeb.status.connectionFailed"),
+      );
     }
   };
 
@@ -214,7 +253,9 @@ export default function InteractiveTTSPanel({
     }
     if (!mountedRef.current) return;
     setPhase("disconnected");
-    setStatusMessage("Disconnected.");
+    setStatusMessage(
+      describeMessage("voice:lab.interactiveWeb.status.disconnected"),
+    );
   };
 
   const streamText = async () => {
@@ -228,7 +269,9 @@ export default function InteractiveTTSPanel({
     setChunksSent(0);
     setAudioBytes(0);
     setPhase("streaming");
-    setStatusMessage("Starting speech…");
+    setStatusMessage(
+      describeMessage("voice:lab.interactiveWeb.status.startingSpeech"),
+    );
     try {
       await getPlayer().resume();
       const utteranceId = client.startUtterance("en-US");
@@ -242,7 +285,9 @@ export default function InteractiveTTSPanel({
       if (streamGenerationRef.current !== generation) return;
       client.endText(utteranceId);
       setPhase("finalizing");
-      setStatusMessage("Finishing the audio…");
+      setStatusMessage(
+        describeMessage("voice:lab.interactiveWeb.status.finishingAudio"),
+      );
     } catch (cause) {
       streamGenerationRef.current += 1;
       client.disconnect();
@@ -250,13 +295,15 @@ export default function InteractiveTTSPanel({
       if (!mountedRef.current) return;
       setPhase("error");
       setError(
-        getVoiceLabFailureMessage(
+        getVoiceLabFailureDescriptor(
           cause,
           "voice_lab.interactive_tts.speak",
-          "Speech couldn't be generated. Reconnect and try again.",
+          describeMessage("voice:lab.failure.interactiveGenerate"),
         ),
       );
-      setStatusMessage("Speech stopped and the session disconnected.");
+      setStatusMessage(
+        describeMessage("voice:lab.interactiveWeb.status.speechStopped"),
+      );
     }
   };
 
@@ -264,7 +311,9 @@ export default function InteractiveTTSPanel({
     streamGenerationRef.current += 1;
     clientRef.current?.interrupt("voice_lab_interrupt");
     setPhase("interrupting");
-    setStatusMessage("Stopping playback…");
+    setStatusMessage(
+      describeMessage("voice:lab.interactiveWeb.status.stoppingPlayback"),
+    );
   };
 
   const isConnected = [
@@ -275,17 +324,6 @@ export default function InteractiveTTSPanel({
   ].includes(phase);
   const canStream = phase === "ready" && Boolean(text.trim());
   const canInterrupt = ["streaming", "finalizing"].includes(phase);
-  const phaseLabel: Record<PanelPhase, string> = {
-    loading: "Loading voices",
-    disabled: "Unavailable",
-    disconnected: "Not connected",
-    connecting: "Connecting",
-    ready: "Ready",
-    streaming: "Speaking",
-    finalizing: "Finishing",
-    interrupting: "Stopping",
-    error: "Needs attention",
-  };
   const statusColor =
     phase === "ready"
       ? "green"
@@ -297,30 +335,32 @@ export default function InteractiveTTSPanel({
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-      <Card title="Interactive speech session">
+      <Card title={t("voice:lab.interactiveWeb.sessionTitle")}>
         <div className="space-y-5">
           <p className="text-xs text-text-muted">
-            Speech can begin while a longer response is still arriving, so you
-            hear the first words sooner.
+            {t("voice:lab.interactiveWeb.description")}
           </p>
 
           <Select
-            label="Voice profile"
-            aria-label="Voice profile"
+            label={t("voice:lab.common.voiceProfile")}
+            aria-label={t("voice:lab.common.voiceProfile")}
             value={profileId}
             onChange={(event) => setProfileId(event.target.value)}
             disabled={phase !== "disconnected" || !catalog?.profiles.length}
             options={(catalog?.profiles ?? []).map((profile) => ({
               value: profile.id,
-              label: `${profile.display_name} — ${profile.voice_display_name}`,
+              label: t("voice:interactive.profileA11y", {
+                profile: profile.display_name,
+                voice: profile.voice_display_name,
+              }),
             }))}
           />
 
           <div className="flex items-center justify-between rounded-xl border border-border bg-surface-raised p-3">
             <span className="font-mono text-xs uppercase text-text-muted">
-              Status
+              {t("voice:lab.common.status")}
             </span>
-            <Tag color={statusColor}>{phaseLabel[phase]}</Tag>
+            <Tag color={statusColor}>{t(PHASE_LABELS[phase])}</Tag>
           </div>
 
           {isConnected ? (
@@ -329,7 +369,8 @@ export default function InteractiveTTSPanel({
               variant="danger"
               onClick={() => void disconnect()}
             >
-              <XCircle size={16} className="mr-2" /> Disconnect
+              <XCircle size={16} className="mr-2" />
+              {t("voice:lab.common.disconnect")}
             </Button>
           ) : (
             <Button
@@ -341,20 +382,24 @@ export default function InteractiveTTSPanel({
                 !profileId || phase === "loading" || phase === "disabled"
               }
             >
-              <Radio size={16} className="mr-2" /> Connect voice
+              <Radio size={16} className="mr-2" />
+              {t("voice:lab.common.connectVoice")}
             </Button>
           )}
         </div>
       </Card>
 
-      <Card title="Streaming speech" className="min-h-[320px]">
+      <Card
+        title={t("voice:lab.interactiveWeb.streamingTitle")}
+        className="min-h-[320px]"
+      >
         <div className="flex h-full flex-col gap-4">
           <div className="space-y-1">
             <label
               htmlFor={textId}
               className="font-mono text-xs font-bold uppercase text-text-muted"
             >
-              Speakable text
+              {t("voice:lab.interactiveWeb.speakableText")}
             </label>
             <textarea
               id={textId}
@@ -367,8 +412,20 @@ export default function InteractiveTTSPanel({
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs text-text-muted">
-            <span>Text parts sent: {chunksSent}</span>
-            <span>Audio received: {audioBytes > 0 ? "Yes" : "Waiting"}</span>
+            <span>
+              {t("voice:lab.interactiveWeb.textPartsSent", {
+                count: formatter.formatNumber(chunksSent),
+              })}
+            </span>
+            <span>
+              {t("voice:lab.interactiveWeb.audioReceived", {
+                status: t(
+                  audioBytes > 0
+                    ? "voice:lab.common.yes"
+                    : "voice:lab.common.waiting",
+                ),
+              })}
+            </span>
           </div>
 
           <div className="flex gap-2">
@@ -378,23 +435,25 @@ export default function InteractiveTTSPanel({
               onClick={() => void streamText()}
               disabled={!canStream}
             >
-              <Volume2 size={16} className="mr-2" /> Stream & Speak
+              <Volume2 size={16} className="mr-2" />
+              {t("voice:lab.interactiveWeb.streamAndSpeak")}
             </Button>
             <Button
               variant="danger"
               onClick={interrupt}
               disabled={!canInterrupt}
             >
-              <Square size={15} className="mr-2" /> Interrupt
+              <Square size={15} className="mr-2" />
+              {t("voice:lab.interactiveWeb.interrupt")}
             </Button>
           </div>
 
           <p aria-live="polite" className="font-mono text-xs text-text-muted">
-            {statusMessage}
+            {formatMessage(statusMessage)}
           </p>
           {error && (
             <div role="alert" className="text-xs text-status-error-fg">
-              <p>{error}</p>
+              <p>{formatMessage(error)}</p>
               {!catalog ? (
                 <button
                   type="button"
@@ -403,7 +462,7 @@ export default function InteractiveTTSPanel({
                     setProfileReloadVersion((version) => version + 1)
                   }
                 >
-                  Reload voices
+                  {t("voice:lab.common.reloadVoices")}
                 </button>
               ) : null}
             </div>

@@ -1,57 +1,86 @@
-import type { EpisodeProgressFilter } from "./podcastFeedProgressFilter";
+import {
+  message as describeMessage,
+  type LocaleFormatter,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import type { ActionFailureFallback } from "@lumoralingo/shared";
+
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import type { EpisodeProgressFilter } from "./podcastFeedProgressFilter";
+
+const DEFAULT_PODCAST_FAILURE: ActionFailureFallback = {
+  titleDescriptor: describeMessage("podcast:errors.actionTitle"),
+  messageDescriptor: describeMessage("podcast:errors.actionMessage"),
+};
+
+type PodcastFailureFallback =
+  string | MessageDescriptor | ActionFailureFallback;
+
+function normalizePodcastFailureFallback(
+  fallback: PodcastFailureFallback,
+): ActionFailureFallback {
+  if (typeof fallback === "string") {
+    return {
+      titleDescriptor: DEFAULT_PODCAST_FAILURE.titleDescriptor,
+      message: fallback,
+    };
+  }
+  if ("id" in fallback) {
+    return {
+      titleDescriptor: DEFAULT_PODCAST_FAILURE.titleDescriptor,
+      messageDescriptor: fallback,
+    };
+  }
+  return fallback;
+}
 
 export const getErrorMessage = (
   error: unknown,
-  fallback = "We couldn't complete this podcast action. Try again.",
+  fallback: PodcastFailureFallback = DEFAULT_PODCAST_FAILURE,
   operation = "podcast.action",
 ): string =>
-  resolveWebActionFailure(
-    error,
-    { title: "Podcast action not completed", message: fallback },
-    { operation },
-  ).message;
+  resolveWebActionFailure(error, normalizePodcastFailureFallback(fallback), {
+    operation,
+  }).message;
 
-export function formatDuration(seconds: number | null | undefined) {
-  if (!seconds) return "";
-  const hours = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) {
-    return `${hours}h ${mins}m`;
-  }
-  return `${mins} min`;
+export function formatDuration(
+  seconds: number | null | undefined,
+  formatter: LocaleFormatter,
+): string {
+  return seconds
+    ? formatter.formatDuration(seconds, { maxUnits: 2, unitDisplay: "short" })
+    : "";
 }
 
-export function formatDate(dateStr: string | null | undefined) {
-  if (!dateStr) return "";
-  const date = new Date(dateStr);
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+export function formatDate(
+  dateValue: string | null | undefined,
+  formatter: LocaleFormatter,
+): string {
+  return dateValue
+    ? formatter.formatInstant(dateValue, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+    : "";
 }
 
-export function formatFileSize(bytes: number | null | undefined) {
-  if (!bytes) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (bytes >= 1024 && i < units.length - 1) {
-    bytes /= 1024;
-    i++;
-  }
-  return `${bytes.toFixed(1)} ${units[i]}`;
+export function formatFileSize(
+  bytes: number | null | undefined,
+  formatter: LocaleFormatter,
+): string {
+  return bytes ? formatter.formatFileSize(bytes) : "";
 }
 
 export function getEmptyEpisodeMessage(
   episodeQuery: string,
   progressFilter: EpisodeProgressFilter,
-) {
+): MessageDescriptor {
   return episodeQuery
-    ? "No episodes match this keyword."
+    ? describeMessage("podcast:feed.empty.search")
     : progressFilter === "unfinished"
-      ? "No unfinished episodes in this feed."
+      ? describeMessage("podcast:feed.empty.unfinished")
       : progressFilter === "finished"
-        ? "No finished episodes in this feed."
-        : "No episodes available in this feed.";
+        ? describeMessage("podcast:feed.empty.finished")
+        : describeMessage("podcast:feed.empty.all");
 }

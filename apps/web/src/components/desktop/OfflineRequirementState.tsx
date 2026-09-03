@@ -1,5 +1,8 @@
-import { Link } from "react-router-dom";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { CloudOff } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { DesktopProviderDomain } from "../../utils/desktopBridge";
 import type { FeatureCapability } from "../../utils/offlineCapabilities";
 import type { DesktopProviderRuntimeCapability } from "../../utils/providerCapabilities";
 
@@ -9,46 +12,53 @@ type OfflineRequirementStateProps = {
   description?: string;
 };
 
-const PROVIDER_LABELS: Record<string, string> = {
-  ai: "AI",
-  voice: "Voice",
-  ocr: "Image reading",
-  transcription: "Transcription",
-  realtime_caption: "Live captions",
+const PROVIDER_LABEL_KEYS: Record<DesktopProviderDomain, MessageKey> = {
+  ai: "desktop:offline.providers.ai",
+  voice: "desktop:offline.providers.voice",
+  ocr: "desktop:offline.providers.ocr",
+  transcription: "desktop:offline.providers.transcription",
+  realtime_caption: "desktop:offline.providers.realtimeCaption",
 };
 
-function getProviderStatusLabel(status: DesktopProviderRuntimeCapability) {
+function getProviderStatusLabelKey(
+  status: DesktopProviderRuntimeCapability,
+): MessageKey {
   if (!status.configured) {
-    return "Not set up";
+    return "desktop:offline.providerStatus.notConfigured";
   }
   if (status.mode === "local") {
-    return "Available on this device";
+    return "desktop:offline.providerStatus.local";
   }
   if (status.mode === "remote") {
-    return "Connected service";
+    return "desktop:offline.providerStatus.remote";
   }
-  return "Configured";
+  return "desktop:offline.providerStatus.configured";
 }
 
-function getProviderStatusDescription(
+function getProviderStatusDescriptionKey(
   status: DesktopProviderRuntimeCapability,
-) {
+): MessageKey {
   if (!status.configured) {
-    return "Set up this service in Desktop Settings to use supported features.";
+    return "desktop:offline.providerStatus.setup";
   }
   if (status.sendsContentOffDevice) {
-    return "Uses an internet connection and may send only the content you choose to the configured service.";
+    return "desktop:offline.providerStatus.offDevice";
   }
-  return "Configured to process supported content on this device.";
+  return "desktop:offline.providerStatus.onDevice";
 }
 
 export default function OfflineRequirementState({
   capability,
-  title = "Connect to a server to use this feature",
-  description = "This feature isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+  title,
+  description,
 }: OfflineRequirementStateProps) {
-  const resolvedTitle = capability?.title || title;
-  const resolvedDescription = capability?.description || description;
+  const { formatMessage, t } = useI18n();
+  const resolvedTitle = capability?.titleDescriptor
+    ? formatMessage(capability.titleDescriptor)
+    : (title ?? t("desktop:offline.defaultTitle"));
+  const resolvedDescription = capability?.descriptionDescriptor
+    ? formatMessage(capability.descriptionDescriptor)
+    : (description ?? t("desktop:offline.defaultDescription"));
   const providerStatus = capability?.providerStatus?.filter(
     (status) => capability.providerDomains?.includes(status.domain) ?? true,
   );
@@ -69,11 +79,11 @@ export default function OfflineRequirementState({
         </div>
         {providerStatus?.length ? (
           <section
-            aria-label="Service status"
+            aria-label={t("desktop:offline.serviceStatus")}
             className="rounded-md border border-border-subtle bg-surface-raised p-4"
           >
             <h2 className="text-sm font-semibold text-text-primary">
-              Service status
+              {t("desktop:offline.serviceStatus")}
             </h2>
             <div className="mt-3 space-y-3">
               {providerStatus.map((status) => (
@@ -82,14 +92,14 @@ export default function OfflineRequirementState({
                   className="grid gap-1 sm:grid-cols-[140px_1fr]"
                 >
                   <div className="text-sm font-medium text-text-primary">
-                    {PROVIDER_LABELS[status.domain] || status.domain}
+                    {t(PROVIDER_LABEL_KEYS[status.domain])}
                   </div>
                   <div className="text-sm text-text-secondary">
                     <div className="font-medium text-text-primary">
-                      {getProviderStatusLabel(status)}
+                      {t(getProviderStatusLabelKey(status))}
                     </div>
                     <p className="mt-1 leading-5">
-                      {getProviderStatusDescription(status)}
+                      {t(getProviderStatusDescriptionKey(status))}
                     </p>
                   </div>
                 </div>
@@ -102,13 +112,13 @@ export default function OfflineRequirementState({
             to="/nav"
             className="rounded-md bg-action-primary-bg px-4 py-2 text-sm font-medium text-action-primary-fg transition hover:bg-action-primary-bg-hover"
           >
-            Home
+            {t("desktop:offline.actions.home")}
           </Link>
           <Link
             to="/settings"
             className="rounded-md border border-border-subtle px-4 py-2 text-sm font-medium text-text-primary transition hover:border-action-primary-bg"
           >
-            Settings
+            {t("desktop:offline.actions.settings")}
           </Link>
         </div>
       </div>

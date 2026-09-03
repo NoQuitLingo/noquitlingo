@@ -200,6 +200,15 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (/^\/api\/podcast\/episode\/[^/]+\/artwork$/.test(url.pathname)) {
+    await route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+    });
+    return true;
+  }
+
   return false;
 }
 export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
@@ -238,6 +247,15 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
 }
 
 export async function fulfillDictionaryRoute(route: Route, url: URL) {
+  if (url.pathname === "/api/voice/captions/capability") {
+    await fulfillJson(route, {
+      enabled: false,
+      mode: "streaming",
+      max_seconds: 120,
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/sentence-study/explain-word") {
     await fulfillSse(route);
     return true;

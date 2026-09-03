@@ -285,7 +285,7 @@ describe("PdfReaderView document lifecycle and progress", () => {
     expect(
       document.querySelector('[data-pdf-page-frame] img[src*="pages%2F0"]'),
     ).toBeNull();
-    expect(screen.getByText("Loading PDF document...")).toBeVisible();
+    expect(screen.getByText("Loading PDF document…")).toBeVisible();
   });
 
   it("moves between pages and persists PDF page progress", async () => {

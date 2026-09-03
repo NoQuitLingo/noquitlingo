@@ -19,6 +19,8 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
     theme: "system" as "system" | "light" | "dark",
+    uiLocalePreference: "system" as "system" | "en-US" | "zh-CN",
+    explanationLocale: "en-US" as "en-US" | "zh-CN",
     autoPronounce: true,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
@@ -261,6 +263,8 @@ describe("SettingsPage Storybook opener", () => {
     vi.useRealTimers();
     settingsMocks.globalSettings = {
       theme: "system",
+      uiLocalePreference: "system",
+      explanationLocale: "en-US",
       autoPronounce: true,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
@@ -431,6 +435,29 @@ describe("SettingsPage Storybook opener", () => {
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith("theme", "dark");
   });
 
+  it("updates app and explanation languages independently", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+
+    const appAndUi = sectionNamed("App & UI");
+    await user.click(
+      await appAndUi.findByRole("button", { name: "Simplified Chinese" }),
+    );
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "uiLocalePreference",
+      "zh-CN",
+    );
+
+    const learning = sectionNamed("Learning");
+    await user.click(
+      learning.getByRole("button", { name: "Simplified Chinese" }),
+    );
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "explanationLocale",
+      "zh-CN",
+    );
+  });
+
   it("updates the global collocation display level", async () => {
     const user = userEvent.setup();
     renderSettingsPage();
@@ -468,9 +495,13 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("暂无可用词典")).toBeInTheDocument();
     expect(
-      screen.getByText("完成词典配置后，即可查询单词释义、例句和发音。"),
+      await screen.findByText("No dictionary is available"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Configure a dictionary to look up definitions, examples, and pronunciation.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -481,7 +512,9 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("暂无可用词典")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No dictionary is available"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("Network request failed"),
     ).not.toBeInTheDocument();
@@ -627,7 +660,7 @@ describe("SettingsPage Storybook opener", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Pending changes")).toBeInTheDocument();
     expect(screen.getByText("Conflicts")).toBeInTheDocument();
-    expect(screen.getByText(/2 files \/ 2\.0 KB/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 files \/ 2 KB/i)).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: /Export Local Backup/i }),

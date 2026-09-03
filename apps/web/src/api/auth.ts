@@ -28,6 +28,7 @@ import {
   loadDesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
 import { resolveWsUrl } from "../utils/backendEndpoint";
+import { getWebI18nRuntime } from "../i18n/webI18n";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY =
@@ -359,7 +360,17 @@ async function getDesktopLocalProfileHeaders(): Promise<
   }
 }
 
-authService.setRequestHeadersProvider(getDesktopLocalProfileHeaders);
+async function getWebRequestHeaders(): Promise<Record<string, string>> {
+  const headers = await getDesktopLocalProfileHeaders();
+  try {
+    headers["Accept-Language"] = getWebI18nRuntime().locale;
+  } catch {
+    // Bootstrap requests can run before the locale runtime is ready.
+  }
+  return headers;
+}
+
+authService.setRequestHeadersProvider(getWebRequestHeaders);
 
 export function uploadAvatar(formData: FormData): Promise<UserProfile> {
   return authService.uploadAvatar(formData);

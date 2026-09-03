@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { getAccessToken } from "../api/auth";
 import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
@@ -41,6 +42,7 @@ export function useAUITransport({
   onComplete,
   params = {},
 }: UseAUITransportConfig) {
+  const { t } = useI18n();
   const [isConnected, setIsConnected] = useState(false);
 
   const connectionRef = useRef<WebSocket | null>(null);
@@ -178,7 +180,10 @@ export function useAUITransport({
       ws.onerror = () => {
         if (connectionRef.current !== thisConnection) return;
         reportWebActionFailure(
-          { code: "aui_websocket_error", message: "failed to connect" },
+          {
+            code: "aui_websocket_error",
+            message: "aui_websocket_connection_failed",
+          },
           { operation: "aui.transport.socket" },
         );
       };
@@ -200,7 +205,7 @@ export function useAUITransport({
           reportWebActionFailure(
             {
               code: `aui_websocket_disconnected_${event.code}`,
-              message: "failed to connect",
+              message: "aui_websocket_connection_failed",
             },
             {
               operation: "aui.transport.reconnect",
@@ -216,11 +221,11 @@ export function useAUITransport({
           reportWebActionFailure(
             {
               code: "aui_websocket_retry_exhausted",
-              message: "failed to connect",
+              message: "aui_websocket_connection_failed",
             },
             { operation: "aui.transport.reconnect" },
           );
-          callbacksRef.current.onError?.("Connection unavailable");
+          callbacksRef.current.onError?.(t("aui:stream.connectionError"));
           callbacksRef.current.onComplete?.();
         }
       };
@@ -228,9 +233,9 @@ export function useAUITransport({
       reportWebActionFailure(error, {
         operation: "aui.transport.create_socket",
       });
-      callbacksRef.current.onError?.("Connection unavailable");
+      callbacksRef.current.onError?.(t("aui:stream.connectionError"));
     }
-  }, [connectWebSocket, getWebSocketUrl]);
+  }, [connectWebSocket, getWebSocketUrl, t]);
 
   useLayoutEffect(() => {
     connectWebSocketRef.current = connectImpl;

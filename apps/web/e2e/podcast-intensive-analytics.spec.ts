@@ -265,7 +265,10 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   ).toBeVisible();
   await expect.poll(() => sessionStartCount).toBeGreaterThan(0);
 
-  await page.getByRole("button", { name: "Intensive" }).click();
+  await expect(
+    page.getByRole("group", { name: "Transcript visibility" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Show" }).click();
   const firstTranscriptWord = page
     .locator('[data-audio-segment-index="0"] span[data-word]')
     .first();
@@ -305,7 +308,13 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await expect(wordInspector.locator("..").locator("..")).not.toHaveClass(
     /(?:^|\s)md:w-96(?:\s|$)/,
   );
-  await expect(wordInspector).toBeFocused();
+  await expect
+    .poll(() =>
+      wordInspector.evaluate((element) =>
+        element.contains(document.activeElement),
+      ),
+    )
+    .toBe(true);
   await wordInspector.blur();
   await wordInspector.focus();
   await page.waitForTimeout(50);
@@ -318,15 +327,15 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   const activeTranscriptSegment = page.locator(
     '[data-audio-segment-active="true"]',
   );
-  const bookmarkButton = activeTranscriptSegment.getByRole("button", {
-    name: "Bookmark sentence (B)",
+  const bookmarkButton = page.getByRole("button", {
+    name: "Save sentence (B)",
   });
-  await expect(bookmarkButton).toHaveAttribute("title", "Save (B)");
+  await expect(bookmarkButton).toHaveAttribute("aria-pressed", "false");
   await bookmarkButton.hover();
   await page.keyboard.press("b");
   await expect(
-    activeTranscriptSegment.getByRole("button", {
-      name: "Remove bookmark (B)",
+    page.getByRole("button", {
+      name: "Remove saved sentence (B)",
     }),
   ).toHaveAttribute("aria-pressed", "true");
 
@@ -585,7 +594,6 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await page.keyboard.press("Escape");
   await expect(wordInspector).toBeHidden();
   await expect.poll(isEpisodeAudioPaused).toBe(false);
-  await page.getByRole("button", { name: "Focus" }).click();
   await page.keyboard.press("m");
 
   await expect

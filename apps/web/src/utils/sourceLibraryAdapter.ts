@@ -167,7 +167,6 @@ export const sourceLibraryAdapter = {
       resource: {
         type: "library_collection",
         id: scope,
-        title: `${scope} library index`,
       },
     };
     indexActivityRefs.set(scope, activityRef);

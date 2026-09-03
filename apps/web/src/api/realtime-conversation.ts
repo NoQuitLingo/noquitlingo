@@ -323,10 +323,7 @@ export class RealtimeConversationClient {
     if (message.type === "error") {
       const code = getSafeVoiceErrorCode(message.code);
       this.onError(
-        Object.assign(
-          new Error("The live conversation service reported an error."),
-          { code },
-        ),
+        Object.assign(new Error("realtime_conversation_error"), { code }),
       );
       return { type: "error" };
     }

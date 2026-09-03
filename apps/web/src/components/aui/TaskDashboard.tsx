@@ -1,7 +1,16 @@
 import { Activity, Cpu, Server } from "lucide-react";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 type DashboardStatus = "running" | "completed" | "pending" | "idle";
 type TaskStatus = "running" | "completed" | "pending" | "idle";
+
+const STATUS_LABELS: Record<TaskStatus, MessageKey> = {
+  running: "aui:components.task.statuses.running",
+  completed: "aui:components.task.statuses.completed",
+  pending: "aui:components.task.statuses.pending",
+  idle: "aui:components.task.statuses.idle",
+};
 
 interface DashboardMetrics {
   cpu?: number;
@@ -31,6 +40,8 @@ const TaskDashboard = ({
   metrics = {},
   tasks = [],
 }: TaskDashboardProps) => {
+  const { formatter, t } = useI18n();
+
   return (
     <div className="bg-surface-raised border border-border rounded-xl overflow-hidden font-mono text-xs md:text-sm">
       {/* Header */}
@@ -58,7 +69,7 @@ const TaskDashboard = ({
                 : "bg-surface-card border-border text-text-secondary"
           }`}
         >
-          {status}
+          {t(STATUS_LABELS[status])}
         </div>
       </div>
 
@@ -68,8 +79,13 @@ const TaskDashboard = ({
           {/* Progress Bar */}
           <div>
             <div className="flex justify-between mb-2 text-text-secondary">
-              <span>System Progress</span>
-              <span>{progress}%</span>
+              <span>{t("aui:components.task.systemProgress")}</span>
+              <span>
+                {formatter.formatNumber(progress / 100, {
+                  style: "percent",
+                  maximumFractionDigits: 0,
+                })}
+              </span>
             </div>
             <div className="h-2 bg-surface-card rounded-full overflow-hidden">
               <div
@@ -84,19 +100,26 @@ const TaskDashboard = ({
             <div className="bg-surface-card p-3 rounded border border-border">
               <div className="flex items-center gap-2 text-text-secondary mb-2">
                 <Cpu className="w-4 h-4" />
-                <span>CPU Load</span>
+                <span>{t("aui:components.task.cpuLoad")}</span>
               </div>
               <div className="text-xl text-text-primary font-bold">
-                {metrics.cpu || 0}%
+                {formatter.formatNumber((metrics.cpu ?? 0) / 100, {
+                  style: "percent",
+                  maximumFractionDigits: 0,
+                })}
               </div>
             </div>
             <div className="bg-surface-card p-3 rounded border border-border">
               <div className="flex items-center gap-2 text-text-secondary mb-2">
                 <Activity className="w-4 h-4" />
-                <span className="text-text-secondary">Memory</span>
+                <span className="text-text-secondary">
+                  {t("aui:components.task.memory")}
+                </span>
               </div>
               <div className="text-xl text-text-primary font-bold">
-                {metrics.memory || 0}MB
+                {t("aui:components.task.memoryMegabytes", {
+                  amount: formatter.formatNumber(metrics.memory ?? 0),
+                })}
               </div>
             </div>
           </div>
@@ -104,7 +127,7 @@ const TaskDashboard = ({
           {/* Task List */}
           <div className="bg-surface-card rounded border border-border overflow-hidden">
             <div className="px-3 py-2 border-b border-border text-text-muted text-[10px] uppercase">
-              Sub-Tasks
+              {t("aui:components.task.subTasks")}
             </div>
             {tasks.map((task) => (
               <div
@@ -136,7 +159,7 @@ const TaskDashboard = ({
                         : "text-border"
                   }`}
                 >
-                  {task.status}
+                  {t(STATUS_LABELS[task.status])}
                 </span>
               </div>
             ))}
@@ -148,7 +171,7 @@ const TaskDashboard = ({
           <div className="flex items-center gap-2 text-text-muted text-[10px] mb-2 font-mono border-b border-border pb-2">
             <div className="w-2 h-2 rounded-full bg-border" />
             <div className="w-2 h-2 rounded-full bg-border" />
-            <span>TERMINAL OUTPUT</span>
+            <span>{t("aui:components.task.terminalOutput")}</span>
           </div>
           <div className="flex-1 overflow-y-auto font-mono text-[10px] space-y-1 scrollbar-thin scrollbar-thumb-border">
             {logs.map((log, i) => (

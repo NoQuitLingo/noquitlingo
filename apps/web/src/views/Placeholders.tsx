@@ -1,23 +1,28 @@
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+
+const Placeholder = ({ messageId }: { messageId: MessageKey }) => {
+  const { t } = useI18n();
+
+  return (
+    <div className="p-8 text-2xl font-bold text-text-primary">
+      {t(messageId)}
+    </div>
+  );
+};
+
 export const Learn = () => (
-  <div className="p-8 text-2xl font-bold text-text-primary">
-    Learn View (Coming Soon)
-  </div>
+  <Placeholder messageId="common:placeholders.learn" />
 );
 
 export const Drill = () => (
-  <div className="p-8 text-2xl font-bold text-text-primary">
-    Drill View (Coming Soon)
-  </div>
+  <Placeholder messageId="common:placeholders.drill" />
 );
 
 export const Apply = () => (
-  <div className="p-8 text-2xl font-bold text-text-primary">
-    Apply View (Coming Soon)
-  </div>
+  <Placeholder messageId="common:placeholders.apply" />
 );
 
 export const Stats = () => (
-  <div className="p-8 text-2xl font-bold text-text-primary">
-    Stats View (Coming Soon)
-  </div>
+  <Placeholder messageId="common:placeholders.stats" />
 );

@@ -57,7 +57,7 @@ describe("voxtralRealtime helpers", () => {
   it("returns an error event for invalid JSON", () => {
     expect(parseVoxtralRealtimeEvent("not json")).toEqual({
       type: "error",
-      message: "The live transcription response couldn't be read.",
+      message: "realtime_transcription_response_invalid",
     });
   });
 
@@ -74,7 +74,7 @@ describe("voxtralRealtime helpers", () => {
       ),
     ).toEqual({
       type: "error",
-      message: "The live transcription service reported an error.",
+      message: "realtime_transcription_error",
       code: "provider_timeout",
     });
     expect(

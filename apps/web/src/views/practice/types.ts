@@ -1,9 +1,9 @@
-export type PracticeFeedbackLanguage = "zh" | "en" | "mixed";
+export type PracticeFeedbackMode = "target" | "explanation" | "bilingual";
 export type PracticeDifficultyPreference = "auto" | "easy" | "core" | "stretch";
 
 export interface PracticeSettings {
   user_id: string;
-  feedback_language: PracticeFeedbackLanguage;
+  feedback_mode: PracticeFeedbackMode;
   difficulty_preference: PracticeDifficultyPreference;
   reflection_prompt_enabled: boolean;
   skeleton_hints_enabled: boolean;
@@ -145,7 +145,7 @@ export interface PracticeUserFeedbackPayload {
 export type PracticeSettingsUpdate = Partial<
   Pick<
     PracticeSettings,
-    | "feedback_language"
+    | "feedback_mode"
     | "difficulty_preference"
     | "reflection_prompt_enabled"
     | "skeleton_hints_enabled"

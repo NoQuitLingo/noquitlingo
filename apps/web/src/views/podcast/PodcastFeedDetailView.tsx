@@ -5,6 +5,8 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useLocation,
   useParams,
@@ -198,6 +200,7 @@ export default function PodcastFeedDetailView() {
   } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const { addToast } = useToast();
+  const { formatMessage, formatter, locale, t } = useI18n();
   const {
     state: { settings },
   } = useGlobalState();
@@ -247,8 +250,8 @@ export default function PodcastFeedDetailView() {
     const state = location.state as { feedTitle?: unknown } | null;
     const title =
       typeof state?.feedTitle === "string" ? state.feedTitle.trim() : "";
-    return title || "podcast";
-  }, [location.state]);
+    return title || t("podcast:title");
+  }, [locale, location.state, t]);
   const feedDescription = feed?.description?.trim() || "";
   const canExpandFeedDescription = feedDescription.length > 220;
 
@@ -286,7 +289,7 @@ export default function PodcastFeedDetailView() {
         progressFilterOverride,
       );
       if (!result) {
-        throw new Error("Local podcast feed not found");
+        throw new Error("podcast_local_feed_not_found");
       }
       return result;
     }
@@ -373,7 +376,7 @@ export default function PodcastFeedDetailView() {
         addToast(
           getErrorMessage(
             error,
-            "Transcription couldn't be completed. Try again.",
+            describeMessage("podcast:feed.transcript.completeFailed"),
             "podcast.transcription.complete",
           ),
           "error",
@@ -477,10 +480,7 @@ export default function PodcastFeedDetailView() {
             operation: "podcast.feed.resume_episode_load",
             severity: "warning",
           });
-          addToast(
-            "We couldn't find the saved episode. Choose it from the list to continue.",
-            "warning",
-          );
+          addToast(t("podcast:feed.resumeEpisodeMissing"), "warning");
         } finally {
           resumeResolveInFlightRef.current = null;
         }
@@ -643,7 +643,7 @@ export default function PodcastFeedDetailView() {
       setError(
         getErrorMessage(
           e,
-          "We couldn't load this podcast. Try again.",
+          describeMessage("podcast:errors.feedLoad"),
           "podcast.feed.load",
         ),
       );
@@ -702,7 +702,7 @@ export default function PodcastFeedDetailView() {
       addToast(
         getErrorMessage(
           e,
-          "We couldn't load more episodes. Try again.",
+          describeMessage("podcast:errors.feedLoadMore"),
           "podcast.feed.load_more",
         ),
         "error",
@@ -723,10 +723,7 @@ export default function PodcastFeedDetailView() {
 
   async function handleRefresh() {
     if (localOnlyMode) {
-      addToast(
-        "Feed refresh requires network sync. Local feed metadata is shown as saved.",
-        "info",
-      );
+      addToast(t("podcast:feed.localRefreshMessage"), "info");
       return;
     }
 
@@ -737,12 +734,18 @@ export default function PodcastFeedDetailView() {
         const activeQuery = episodeQueryRef.current;
         await loadFeed(true, activeQuery); // Reset to top
       }
-      addToast(`Found ${result.new_episodes} new episodes`, "success");
+      addToast(
+        t("podcast:feed.newEpisodesFound", {
+          count: result.new_episodes,
+          formattedCount: formatter.formatNumber(result.new_episodes),
+        }),
+        "success",
+      );
     } catch (e: unknown) {
       addToast(
         getErrorMessage(
           e,
-          "We couldn't refresh this podcast. Existing episodes are still available.",
+          describeMessage("podcast:errors.feedRefresh"),
           "podcast.feed.refresh",
         ),
         "error",
@@ -754,10 +757,7 @@ export default function PodcastFeedDetailView() {
 
   async function handleSubscribe() {
     if (localOnlyMode) {
-      addToast(
-        "This feed is already saved in the local podcast library.",
-        "info",
-      );
+      addToast(t("podcast:feed.localAlreadySaved"), "info");
       setIsSubscribed(true);
       return;
     }
@@ -768,14 +768,14 @@ export default function PodcastFeedDetailView() {
         id: feed?.id,
         title: feed?.title,
       });
-      addToast("Subscribed successfully", "success");
+      addToast(t("podcast:feed.subscribed"), "success");
       // Refresh data to update is_subscribed status
       setIsSubscribed(true);
     } catch (e: unknown) {
       addToast(
         getErrorMessage(
           e,
-          "We couldn't subscribe to this podcast. Try again.",
+          describeMessage("podcast:errors.subscribe"),
           "podcast.subscription.add",
         ),
         "error",
@@ -789,9 +789,9 @@ export default function PodcastFeedDetailView() {
     (request: TranscriptConfirmRequest) => {
       setConfirmAction({
         isOpen: true,
-        title: request.title,
-        message: request.message,
-        confirmText: request.confirmText,
+        title: formatMessage(request.title),
+        message: formatMessage(request.message),
+        confirmText: formatMessage(request.confirmText),
         isDanger: false,
         onConfirm: async () => {
           try {
@@ -802,7 +802,7 @@ export default function PodcastFeedDetailView() {
         },
       });
     },
-    [],
+    [formatMessage],
   );
 
   const visibleEpisodes = useMemo(
@@ -889,7 +889,7 @@ export default function PodcastFeedDetailView() {
           next.delete(episodeId);
           return next;
         });
-        addToast("Removed from favorites", "info");
+        addToast(t("podcast:favorite.removed"), "info");
       } else {
         await addPodcastFavoriteEpisode(episode || episodeId, feed);
         setFavoriteEpisodeIds((prev) => {
@@ -897,13 +897,13 @@ export default function PodcastFeedDetailView() {
           next.add(episodeId);
           return next;
         });
-        addToast("Added to favorites", "success");
+        addToast(t("podcast:favorite.added"), "success");
       }
     } catch (e: unknown) {
       addToast(
         getErrorMessage(
           e,
-          "We couldn't update this favorite. Try again.",
+          describeMessage("podcast:errors.favoriteUpdate"),
           "podcast.favorite.update",
         ),
         "error",
@@ -976,15 +976,12 @@ export default function PodcastFeedDetailView() {
       }
 
       if (isTranscriptActiveStatus(status) && !forceRestart) {
-        addToast("Transcription in progress. Please wait...", "info");
+        addToast(t("podcast:transcription.inProgressMessage"), "info");
         return;
       }
 
       if (!desktopRuntime) {
-        addToast(
-          "Podcast transcript generation currently requires desktop local audio.",
-          "info",
-        );
+        addToast(t("podcast:feed.transcript.desktopRequired"), "info");
         return;
       }
 
@@ -1026,9 +1023,11 @@ export default function PodcastFeedDetailView() {
           onStage: (stage) => {
             if (stage === "downloading") {
               addToast(
-                forceRestart
-                  ? "Downloading audio for retranscription..."
-                  : "Downloading audio for transcription...",
+                t(
+                  forceRestart
+                    ? "podcast:feed.transcript.downloadingAgain"
+                    : "podcast:feed.transcript.downloading",
+                ),
                 "info",
               );
               return;
@@ -1039,17 +1038,21 @@ export default function PodcastFeedDetailView() {
                 [episode.id]: "processing",
               }));
               addToast(
-                forceRestart
-                  ? "Regenerating transcript from local audio..."
-                  : "Generating transcript from local audio...",
+                t(
+                  forceRestart
+                    ? "podcast:feed.transcript.regenerating"
+                    : "podcast:feed.transcript.generating",
+                ),
                 "info",
               );
               return;
             }
             addToast(
-              forceRestart
-                ? "Saving regenerated transcript..."
-                : "Saving transcript...",
+              t(
+                forceRestart
+                  ? "podcast:feed.transcript.savingAgain"
+                  : "podcast:feed.transcript.saving",
+              ),
               "info",
             );
           },
@@ -1081,7 +1084,11 @@ export default function PodcastFeedDetailView() {
           ),
         );
         addToast(
-          forceRestart ? "Transcript regenerated." : "Transcript ready.",
+          t(
+            forceRestart
+              ? "podcast:feed.transcript.regeneratedToast"
+              : "podcast:feed.transcript.readyToast",
+          ),
           "success",
         );
       } catch (e: unknown) {
@@ -1095,7 +1102,7 @@ export default function PodcastFeedDetailView() {
         addToast(
           getErrorMessage(
             e,
-            "Transcription couldn't be started. Check your settings and try again.",
+            describeMessage("podcast:feed.transcript.startFailed"),
             "podcast.transcription.start",
           ),
           "error",
@@ -1148,12 +1155,9 @@ export default function PodcastFeedDetailView() {
           );
 
           if (status === "completed") {
-            addToast(
-              "Transcript ready. Tap to enter intensive listening, press and hold to retranscribe.",
-              "success",
-            );
+            addToast(t("podcast:feed.transcript.readyPollingHint"), "success");
           } else if (status === "failed") {
-            addToast("Transcription failed. Please try again.", "error");
+            addToast(t("podcast:feed.transcript.failedMessage"), "error");
           } else if (status === "pending" || status === "processing") {
             // Continue polling
             setTimeout(poll, 5000);
@@ -1164,10 +1168,13 @@ export default function PodcastFeedDetailView() {
             severity: "warning",
           });
           addToast(
-            "We couldn't check the transcript status. Try again.",
+            t("podcast:feed.transcript.statusCheckFailed"),
             "warning",
             undefined,
-            { label: "Try again", onClick: () => void poll() },
+            {
+              label: t("common:actions.retry"),
+              onClick: () => void poll(),
+            },
           );
         }
       };
@@ -1198,10 +1205,7 @@ export default function PodcastFeedDetailView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(
-            "Transcription in progress. Press and hold to force restart if it seems stuck.",
-            "info",
-          );
+          addToast(t("podcast:feed.transcript.progressHint"), "info");
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -1255,8 +1259,8 @@ export default function PodcastFeedDetailView() {
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
-        ? "Generate transcript for intensive listening"
-        : getTranscriptActionMeta(status).title;
+        ? t("podcast:feed.transcript.generateForIntensive")
+        : formatMessage(getTranscriptActionMeta(status).title);
 
     return (
       <button
@@ -1288,15 +1292,14 @@ export default function PodcastFeedDetailView() {
         // Offer to remove
         setConfirmAction({
           isOpen: true,
-          title: "Remove Download",
-          message:
-            "Are you sure you want to remove this episode from offline storage?",
-          confirmText: "Remove",
+          title: t("podcast:feed.download.removeTitle"),
+          message: t("podcast:feed.download.removeMessage"),
+          confirmText: t("podcast:feed.download.removeAction"),
           isDanger: true,
           onConfirm: async () => {
             await removeDownload(episodeId, episode.audio_url);
             setConfirmAction(null);
-            addToast("Download removed", "info");
+            addToast(t("podcast:feed.download.removed"), "info");
           },
         });
         return;
@@ -1362,7 +1365,10 @@ export default function PodcastFeedDetailView() {
 
             {/* Progress Text (shown by default) */}
             <span className="absolute inset-0 flex items-center justify-center text-[10px] font-mono text-action-primary-bg group-hover:opacity-0 transition-opacity">
-              {state.progress}%
+              {formatter.formatNumber(state.progress / 100, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              })}
             </span>
 
             {/* Cancel Button (shown on hover) */}
@@ -1372,7 +1378,7 @@ export default function PodcastFeedDetailView() {
                 cancelDownload(episode.id);
               }}
               className="absolute inset-0 flex items-center justify-center bg-text-primary/75 rounded-full opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm"
-              title="Cancel download"
+              title={t("podcast:feed.download.cancel")}
             >
               <span className="text-status-error-fg font-bold text-xs">✕</span>
             </button>
@@ -1390,7 +1396,7 @@ export default function PodcastFeedDetailView() {
             handleDownloadClick(episode);
           }}
           className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-error-fg hover:border-status-error-fg/30 hover:bg-status-error-fg/10`}
-          title="Download failed. Click to retry."
+          title={t("podcast:feed.download.failedRetry")}
         >
           <AlertCircle className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         </button>
@@ -1405,7 +1411,7 @@ export default function PodcastFeedDetailView() {
             handleDownloadClick(episode); // Will offer to remove
           }}
           className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-success-fg hover:border-status-success-fg/30 hover:bg-status-success-fg/10`}
-          title="Downloaded. Click to remove."
+          title={t("podcast:feed.download.downloadedRemove")}
         >
           <CheckCircle2 className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         </button>
@@ -1420,7 +1426,7 @@ export default function PodcastFeedDetailView() {
           handleDownloadClick(episode);
         }}
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
-        title="Download for offline"
+        title={t("podcast:feed.download.offline")}
       >
         <Download className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
       </button>
@@ -1438,7 +1444,7 @@ export default function PodcastFeedDetailView() {
       title: feed?.title || loadingFeedTitle,
     },
     data: {
-      view: "Feed",
+      view: "feed",
       loading,
       error: Boolean(error),
       subscribed: isSubscribed,
@@ -1477,7 +1483,7 @@ export default function PodcastFeedDetailView() {
       <div className="flex h-safe-viewport flex-col items-center justify-center gap-3 bg-surface-canvas text-text-muted">
         <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
         <p className="px-6 text-center text-xs font-mono uppercase tracking-widest">
-          Loading {loadingFeedTitle}...
+          {t("podcast:feed.loadingNamed", { title: loadingFeedTitle })}
         </p>
       </div>
     );
@@ -1489,10 +1495,10 @@ export default function PodcastFeedDetailView() {
         <div className="max-w-md space-y-4 text-center">
           <div>
             <h1 className="text-lg font-semibold text-text-primary">
-              Podcast unavailable
+              {t("podcast:feed.unavailableTitle")}
             </h1>
             <p className="mt-2 text-sm text-text-secondary">
-              {error || "This podcast feed is no longer available."}
+              {error || t("podcast:feed.missingMessage")}
             </p>
           </div>
           <div className="flex justify-center gap-3">
@@ -1501,14 +1507,14 @@ export default function PodcastFeedDetailView() {
               onClick={() => void loadFeed(true)}
               className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
             >
-              Try again
+              {t("common:actions.retry")}
             </button>
             <button
               type="button"
               onClick={() => navigate("/podcast")}
               className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
             >
-              Back to library
+              {t("podcast:feed.backToLibrary")}
             </button>
           </div>
         </div>
@@ -1535,6 +1541,7 @@ export default function PodcastFeedDetailView() {
                 }
               }}
               className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
+              aria-label={t("podcast:feed.back")}
             >
               <ArrowLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
             </button>
@@ -1553,7 +1560,8 @@ export default function PodcastFeedDetailView() {
               <div className="hidden sm:flex items-center gap-2 text-[10px] text-text-muted font-mono border border-border px-2 py-1 rounded bg-surface-raised/70">
                 <HardDrive className="w-3 h-3" />
                 <span>
-                  {storageInfo.usedMB} MB / {storageInfo.quotaMB} MB
+                  {formatter.formatFileSize(storageInfo.used)} /{" "}
+                  {formatter.formatFileSize(storageInfo.quota)}
                 </span>
               </div>
             )}
@@ -1575,9 +1583,11 @@ export default function PodcastFeedDetailView() {
               onClick={() => handleRefresh()}
               disabled={isRefreshing}
               className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label={
-                isRefreshing ? "Refreshing podcast" : "Refresh podcast"
-              }
+              aria-label={t(
+                isRefreshing
+                  ? "podcast:feed.refreshing"
+                  : "podcast:feed.refresh",
+              )}
             >
               <RefreshCw
                 className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
@@ -1615,18 +1625,26 @@ export default function PodcastFeedDetailView() {
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-action-primary-bg font-mono bg-action-primary-bg/10 px-2 py-1 rounded border border-action-primary-bg/20">
-                {totalEpisodes} EPISODES
+                {t("podcast:counts.episode", {
+                  count: totalEpisodes,
+                  formattedCount: formatter.formatNumber(totalEpisodes),
+                })}
               </span>
               {localOnlyMode && (
                 <span className="flex items-center gap-1.5 text-text-secondary font-mono bg-surface-raised px-2 py-1 rounded border border-border">
                   <HardDrive className="w-3 h-3" />
-                  LOCAL FEED
+                  {t("podcast:labels.localFeed")}
                 </span>
               )}
               {offlineEpisodes.size > 0 && (
                 <span className="flex items-center gap-1.5 text-status-success-fg font-mono bg-status-success-fg/10 px-2 py-1 rounded border border-status-success-fg/20">
                   <CloudOff className="w-3 h-3" />
-                  {offlineEpisodes.size} OFFLINE
+                  {t("podcast:feed.offlineCount", {
+                    count: offlineEpisodes.size,
+                    formattedCount: formatter.formatNumber(
+                      offlineEpisodes.size,
+                    ),
+                  })}
                 </span>
               )}
             </div>
@@ -1644,7 +1662,7 @@ export default function PodcastFeedDetailView() {
                     ) : (
                       <Plus className="w-3 h-3" />
                     )}
-                    Subscribe
+                    {t("podcast:feed.subscribe")}
                   </button>
                 )}
 
@@ -1656,7 +1674,7 @@ export default function PodcastFeedDetailView() {
                     className="col-span-2 inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider bg-surface-card text-text-primary rounded-xl hover:bg-surface-raised transition-colors border border-border sm:col-auto sm:w-auto"
                   >
                     <ExternalLink className="w-3 h-3" />
-                    Website
+                    {t("podcast:feed.website")}
                   </a>
                 )}
               </div>
@@ -1686,7 +1704,11 @@ export default function PodcastFeedDetailView() {
                       onClick={() => setDescriptionExpanded((prev) => !prev)}
                       className="text-xs font-bold uppercase tracking-wider text-action-primary-bg hover:text-action-primary-bg/80"
                     >
-                      {descriptionExpanded ? "Show less" : "Show more"}
+                      {t(
+                        descriptionExpanded
+                          ? "podcast:feed.showLess"
+                          : "podcast:feed.showMore",
+                      )}
                     </button>
                   )}
                 </div>
@@ -1700,14 +1722,16 @@ export default function PodcastFeedDetailView() {
           <div className="flex items-center justify-between gap-4 border-b border-border/60 pb-4">
             <h2 className="text-xl font-bold font-serif text-text-primary flex items-center gap-3">
               <span className="w-1.5 h-6 bg-action-primary-bg rounded-full" />
-              Episodes
+              {t("podcast:feed.episodesTitle")}
             </h2>
             <div
               className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono uppercase tracking-widest cursor-help"
-              title="Podcast feeds may include only recent episodes. The full archive may be available on the podcast's website or streaming platforms."
+              title={t("podcast:feed.archiveLimitHint")}
             >
               <Info className="w-3 h-3" />
-              <span className="hidden sm:inline">Feed Archive Limit</span>
+              <span className="hidden sm:inline">
+                {t("podcast:feed.archiveLimit")}
+              </span>
             </div>
           </div>
 
@@ -1717,7 +1741,7 @@ export default function PodcastFeedDetailView() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search episodes by keyword"
+              placeholder={t("podcast:feed.searchPlaceholder")}
               className="w-full rounded-xl border border-border bg-surface-canvas/40 py-2.5 pl-10 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-action-primary-bg/50 focus:outline-none"
             />
           </div>
@@ -1725,9 +1749,9 @@ export default function PodcastFeedDetailView() {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                ["all", "All"],
-                ["unfinished", "Unfinished"],
-                ["finished", "Finished"],
+                ["all", "podcast:feed.filters.all"],
+                ["unfinished", "podcast:feed.filters.unfinished"],
+                ["finished", "podcast:feed.filters.finished"],
               ] as const
             ).map(([value, label]) => {
               const isActive = progressFilter === value;
@@ -1745,7 +1769,7 @@ export default function PodcastFeedDetailView() {
                       : "border-border bg-surface-canvas/40 text-text-muted hover:border-border-hover hover:bg-surface-raised/60 hover:text-text-primary"
                   }`}
                 >
-                  {label}
+                  {t(label)}
                 </button>
               );
             })}
@@ -1753,15 +1777,20 @@ export default function PodcastFeedDetailView() {
 
           {episodeQuery && (
             <p className="text-xs text-text-muted font-mono uppercase tracking-wider">
-              Search: "{episodeQuery}" ({visibleEpisodes.length}/{totalEpisodes}{" "}
-              shown)
+              {t("podcast:feed.searchSummary", {
+                queryLabel: t("podcast:feed.searchQuery", {
+                  query: episodeQuery,
+                }),
+                visible: formatter.formatNumber(visibleEpisodes.length),
+                total: formatter.formatNumber(totalEpisodes),
+              })}
             </p>
           )}
 
           <div className="space-y-2">
             {visibleEpisodes.length === 0 && (
               <div className="bg-surface-card/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
-                {emptyEpisodeMessage}
+                {formatMessage(emptyEpisodeMessage)}
               </div>
             )}
 
@@ -1823,16 +1852,18 @@ export default function PodcastFeedDetailView() {
                       ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
                       : "text-text-secondary bg-surface-raised border-border"
                   } border`,
-                  title: favoriteEpisodeIds.has(episode.id)
-                    ? "Remove from favorites"
-                    : "Add to favorites",
+                  title: t(
+                    favoriteEpisodeIds.has(episode.id)
+                      ? "podcast:actions.removeFromFavorites"
+                      : "podcast:actions.addToFavorites",
+                  ),
                 },
                 {
                   icon: <ListPlus className="w-4 h-4" />,
                   onClick: () => setPlaylistDialogEpisode(episode),
                   className:
                     "text-text-secondary bg-surface-raised border-border border",
-                  title: "Add to playlist",
+                  title: t("podcast:actions.addEpisodeToPlaylist"),
                 },
                 {
                   icon:
@@ -1856,8 +1887,8 @@ export default function PodcastFeedDetailView() {
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
                     episodeTranscriptStatus === "none"
-                      ? "Generate transcript"
-                      : transcriptActionMeta.title,
+                      ? t("podcast:feed.transcript.generate")
+                      : formatMessage(transcriptActionMeta.title),
                 },
                 {
                   icon: isDownloading ? (
@@ -1874,13 +1905,15 @@ export default function PodcastFeedDetailView() {
                         ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
                         : "text-text-muted bg-surface-raised border-border"
                   } border`,
-                  title: isOffline
-                    ? "Downloaded. Click to remove."
-                    : isDownloading
-                      ? "Downloading..."
-                      : isError
-                        ? "Download failed. Click to retry."
-                        : "Download for offline",
+                  title: t(
+                    isOffline
+                      ? "podcast:feed.download.downloadedRemove"
+                      : isDownloading
+                        ? "podcast:feed.download.downloading"
+                        : isError
+                          ? "podcast:feed.download.failedRetry"
+                          : "podcast:feed.download.offline",
+                  ),
                 },
               ];
 
@@ -1945,13 +1978,14 @@ export default function PodcastFeedDetailView() {
                 {loadingMore ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Loading...
+                    {t("podcast:feed.loadingMore")}
                   </>
                 ) : (
                   <>
-                    <span>Load More Episodes</span>
+                    <span>{t("podcast:feed.loadMore")}</span>
                     <span className="text-text-muted">
-                      ({Math.min(offset, totalEpisodes)} / {totalEpisodes})
+                      ({formatter.formatNumber(Math.min(offset, totalEpisodes))}{" "}
+                      / {formatter.formatNumber(totalEpisodes)})
                     </span>
                   </>
                 )}
@@ -1972,13 +2006,13 @@ export default function PodcastFeedDetailView() {
               variant="ghost"
               onClick={() => setConfirmAction(null)}
             >
-              Cancel
+              {t("common:actions.cancel")}
             </DialogButton>
             <DialogButton
               variant={confirmAction?.isDanger ? "danger" : "primary"}
               onClick={confirmAction?.onConfirm}
             >
-              {confirmAction?.confirmText || "Confirm"}
+              {confirmAction?.confirmText || t("common:actions.confirm")}
             </DialogButton>
           </>
         }

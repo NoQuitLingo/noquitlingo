@@ -3,6 +3,10 @@ import {
   podcastReviewApi,
   type PodcastReviewClipResponse,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { createStore, del, entries, set } from "idb-keyval";
 
 import { buildScopedStorageKey } from "./podcastOfflineScope";
@@ -50,7 +54,7 @@ export interface PodcastClipUploadProgress {
   pending: number;
   currentClipId: number | null;
   pauseReason: PodcastClipUploadPauseReason | null;
-  message: string | null;
+  message: MessageDescriptor | null;
 }
 
 export interface FlushPodcastClipUploadsResult {
@@ -59,7 +63,7 @@ export interface FlushPodcastClipUploadsResult {
   pending: number;
   paused: boolean;
   pauseReason: PodcastClipUploadPauseReason | null;
-  lastError: string | null;
+  lastError: MessageDescriptor | null;
 }
 
 export interface MaterializePodcastClipUploadsResult extends FlushPodcastClipUploadsResult {
@@ -77,13 +81,13 @@ export interface PendingPodcastClipUpload {
   audio: Blob;
   createdAt: string;
   attemptCount: number;
-  lastError: string | null;
+  lastError: MessageDescriptor | null;
 }
 
 interface UploadAttemptResult {
   outcome: "uploaded" | "clip_failed" | "paused";
   pauseReason: PodcastClipUploadPauseReason | null;
-  message: string | null;
+  message: MessageDescriptor | null;
 }
 
 let flushInFlight: {
@@ -100,32 +104,29 @@ function pendingKey(scopePrefix: string, clipId: number): string {
   return `${scopePrefix}${clipId}`;
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: unknown): MessageDescriptor {
   reportWebActionFailure(error, { operation: "podcast.clip_sync" });
   if (error instanceof PodcastClipAudioError) {
-    if (error.code === "encoder_init_failed") {
-      return "The clip audio encoder couldn't start. Restart the app and try again.";
-    }
-    if (error.code === "source_unreadable") {
-      return "The downloaded episode audio couldn't be read. Download it again and retry.";
-    }
-    return "This review clip couldn't be prepared. Try again.";
+    return describeMessage(
+      error.code === "encoder_init_failed"
+        ? "podcast:clip.materialization.processorFailed"
+        : error.code === "source_unreadable"
+          ? "podcast:clip.materialization.sourceUnreadable"
+          : "podcast:clip.materialization.preparationFailed",
+    );
   }
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
-      return "Sign in again to continue syncing review clips.";
+      return describeMessage("podcast:clip.materialization.signIn");
     }
-    if (error.status === 429) {
-      return "Clip sync is paused. Wait a moment, then try again.";
-    }
-    if (error.status >= 500) {
-      return "Clip sync is paused because the service is unavailable. Try again later.";
+    if (error.status === 429 || error.status >= 500) {
+      return describeMessage("podcast:clip.materialization.serverUnavailable");
     }
   }
   if (error instanceof Error && error.name === "QuotaExceededError") {
-    return "Clip sync is paused because local storage is full. Free up space and try again.";
+    return describeMessage("podcast:clip.materialization.storageUnavailable");
   }
-  return "Clip sync is paused. Check your connection and try again.";
+  return describeMessage("podcast:clip.materialization.reconnect");
 }
 
 function isOffline(): boolean {
@@ -143,7 +144,13 @@ async function listPendingForScope(
   return rows
     .filter(([key]) => key.startsWith(scopePrefix))
     .map(([, value]) => value)
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    .sort((left, right) =>
+      left.createdAt < right.createdAt
+        ? -1
+        : left.createdAt > right.createdAt
+          ? 1
+          : 0,
+    );
 }
 
 export function listPendingPodcastClipUploads(): Promise<
@@ -215,14 +222,14 @@ async function uploadPendingRecord(
     return {
       outcome: "paused",
       pauseReason: "scope_changed",
-      message: "The active podcast account or server changed.",
+      message: describeMessage("podcast:clip.materialization.returnToScope"),
     };
   }
   if (isOffline()) {
     return {
       outcome: "paused",
       pauseReason: "offline",
-      message: "Clip sync is waiting for a network connection.",
+      message: describeMessage("podcast:clip.materialization.reconnect"),
     };
   }
 
@@ -312,7 +319,9 @@ async function flushPendingPodcastClipUploadsNow(
   if (currentOutboxPrefix() !== scopePrefix) {
     progress.phase = "paused";
     progress.pauseReason = "scope_changed";
-    progress.message = "The active podcast account or server changed.";
+    progress.message = describeMessage(
+      "podcast:clip.materialization.returnToScope",
+    );
     emitProgress(onProgress, progress);
     return {
       uploaded: 0,
@@ -327,7 +336,9 @@ async function flushPendingPodcastClipUploadsNow(
   if (isOffline() && initialPending.length > 0) {
     progress.phase = "paused";
     progress.pauseReason = "offline";
-    progress.message = "Clip sync is waiting for a network connection.";
+    progress.message = describeMessage(
+      "podcast:clip.materialization.reconnect",
+    );
     emitProgress(onProgress, progress);
     return {
       uploaded: 0,
@@ -478,13 +489,17 @@ async function materializePodcastClipUploadsNow({
       if (currentOutboxPrefix() !== scopePrefix) {
         progress.phase = "paused";
         progress.pauseReason = "scope_changed";
-        progress.message = "The active podcast account or server changed.";
+        progress.message = describeMessage(
+          "podcast:clip.materialization.returnToScope",
+        );
         break;
       }
       if (isOffline()) {
         progress.phase = "paused";
         progress.pauseReason = "offline";
-        progress.message = "Reconnect before preparing more Podcast Clips.";
+        progress.message = describeMessage(
+          "podcast:clip.materialization.reconnect",
+        );
         break;
       }
 
@@ -522,7 +537,9 @@ async function materializePodcastClipUploadsNow({
         if (currentOutboxPrefix() !== scopePrefix) {
           progress.phase = "paused";
           progress.pauseReason = "scope_changed";
-          progress.message = "The active podcast account or server changed.";
+          progress.message = describeMessage(
+            "podcast:clip.materialization.returnToScope",
+          );
           break;
         }
         progress.phase = "persisting";

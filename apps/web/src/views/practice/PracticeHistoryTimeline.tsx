@@ -1,4 +1,11 @@
 import { useEffect, useState } from "react";
+import {
+  message as describeMessage,
+  type LocaleFormatter,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { continuePracticeSession, getPracticeDays } from "../../api/practice";
 import type { PracticeDay, PracticeSession, PracticeStep } from "./types";
@@ -9,19 +16,20 @@ interface PracticeHistoryTimelineProps {
   onContinueSession?: (sessionId: number) => Promise<void> | void;
 }
 
-const formatSessionTime = (value: string) => {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "Practice session";
-  return parsed.toLocaleTimeString(undefined, {
+const formatSessionTime = (
+  value: string,
+  formatter: LocaleFormatter,
+  fallback: string,
+) =>
+  formatter.formatInstant(value, {
     hour: "numeric",
     minute: "2-digit",
-  });
-};
+  }) || fallback;
 
 const findStep = (steps: PracticeStep[], type: string) =>
   steps.find((step) => step.step_type === type);
 
-const getFeedbackPreview = (session: PracticeSession) => {
+const getFeedbackPreview = (session: PracticeSession, fallback: string) => {
   const latestAssistant = [...session.steps]
     .reverse()
     .find((step) => step.step_type === "assistant_message");
@@ -35,7 +43,7 @@ const getFeedbackPreview = (session: PracticeSession) => {
     feedback?.ai_response?.one_priority_fix ||
       feedback?.ai_response?.positive_note ||
       session.summary ||
-      "No feedback summary yet.",
+      fallback,
   );
 };
 
@@ -44,10 +52,25 @@ const getFeedbackLabels = (session: PracticeSession) => {
   return Array.isArray(labels) ? labels.map(String) : [];
 };
 
-const getRestoreLabel = (session: PracticeSession) =>
+const getRestoreLabelKey = (session: PracticeSession): MessageKey =>
   session.status === "completed"
-    ? "Continue conversation"
-    : "Resume conversation";
+    ? "learning:practice.history.continueConversation"
+    : "learning:practice.history.resumeConversation";
+
+const getDifficultyLabel = (
+  difficulty: string | null | undefined,
+  t: ReturnType<typeof useI18n>["t"],
+): string => {
+  const keyByDifficulty: Partial<Record<string, MessageKey>> = {
+    auto: "learning:practice.settings.difficulties.auto",
+    easy: "learning:practice.settings.difficulties.easy",
+    core: "learning:practice.settings.difficulties.core",
+    stretch: "learning:practice.settings.difficulties.stretch",
+  };
+  const normalized = difficulty?.trim().toLowerCase() || "core";
+  const key = keyByDifficulty[normalized];
+  return key ? t(key) : difficulty?.trim() || t(keyByDifficulty.core!);
+};
 
 const hasWrittenSentence = (session: PracticeSession) =>
   session.steps.some(
@@ -73,10 +96,13 @@ export default function PracticeHistoryTimeline({
   onRestoreSession,
   onContinueSession,
 }: PracticeHistoryTimelineProps) {
+  const { formatMessage, formatter, t } = useI18n();
   const [days, setDays] = useState<PracticeDay[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [continueError, setContinueError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [continueError, setContinueError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const [loadRetryKey, setLoadRetryKey] = useState(0);
   const [continuingSessionId, setContinuingSessionId] = useState<number | null>(
     null,
@@ -94,12 +120,16 @@ export default function PracticeHistoryTimeline({
         const feedback = resolveWebActionFailure(
           err,
           {
-            title: "Practice history unavailable",
-            message: "We couldn't load your practice history. Try again.",
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.historyTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.historyMessage",
+            ),
           },
           { operation: "practice.history.load" },
         );
-        if (!cancelled) setError(feedback.message);
+        if (!cancelled) setError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -122,12 +152,16 @@ export default function PracticeHistoryTimeline({
       const feedback = resolveWebActionFailure(
         err,
         {
-          title: "Conversation not continued",
-          message: "We couldn't continue that conversation. Try again.",
+          titleDescriptor: describeMessage(
+            "learning:practice.errors.continueTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:practice.errors.historyContinueMessage",
+          ),
         },
         { operation: "practice.session.continue" },
       );
-      setContinueError(feedback.message);
+      setContinueError(feedback.messageDescriptor);
     } finally {
       setContinuingSessionId(null);
     }
@@ -146,22 +180,21 @@ export default function PracticeHistoryTimeline({
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-              Practice history
+              {t("learning:practice.history.eyebrow")}
             </p>
             <h2 className="mt-2 text-lg font-semibold text-text-primary">
-              Conversations
+              {t("learning:practice.history.title")}
             </h2>
           </div>
           <p className="max-w-md text-sm leading-6 text-text-secondary">
-            Reopen a previous Practice conversation and keep talking in the same
-            session.
+            {t("learning:practice.history.description")}
           </p>
         </div>
       </div>
 
       {loading ? (
         <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-          Loading history...
+          {t("learning:practice.history.loading")}
         </div>
       ) : null}
       {error ? (
@@ -169,13 +202,13 @@ export default function PracticeHistoryTimeline({
           role="alert"
           className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
         >
-          <p>{error}</p>
+          <p>{formatMessage(error)}</p>
           <button
             type="button"
             onClick={() => setLoadRetryKey((value) => value + 1)}
             className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
           >
-            Try again
+            {t("learning:practice.actions.retry")}
           </button>
         </div>
       ) : null}
@@ -184,12 +217,12 @@ export default function PracticeHistoryTimeline({
           role="alert"
           className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-4 text-sm text-status-error-fg"
         >
-          {continueError}
+          {formatMessage(continueError)}
         </p>
       ) : null}
       {!loading && !error && visibleDays.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-          No practice history yet.
+          {t("learning:practice.history.empty")}
         </div>
       ) : null}
 
@@ -201,11 +234,21 @@ export default function PracticeHistoryTimeline({
           <div className="flex flex-col gap-1 border-b border-border pb-4 md:flex-row md:items-end md:justify-between">
             <div>
               <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-                {day.local_date} · {day.session_count} conversations ·{" "}
-                {day.total_minutes} min
+                {t("learning:practice.history.dayMeta", {
+                  date:
+                    formatter.formatCalendarDate(day.local_date) ||
+                    day.local_date,
+                  count: day.session_count,
+                  formattedCount: formatter.formatNumber(day.session_count),
+                  duration: formatter.formatDuration(day.total_minutes * 60, {
+                    maxUnits: 2,
+                    unitDisplay: "narrow",
+                  }),
+                })}
               </p>
               <h2 className="mt-2 text-lg font-semibold text-text-primary">
-                {day.daily_summary || "Practice day"}
+                {day.daily_summary ||
+                  t("learning:practice.history.dayFallback")}
               </h2>
               {day.daily_memory_summary ? (
                 <p className="mt-1 text-sm text-text-secondary">
@@ -218,7 +261,10 @@ export default function PracticeHistoryTimeline({
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
             {day.sessions.map((session) => {
               const displaySentence = getLatestUserMessage(session);
-              const feedbackPreview = getFeedbackPreview(session);
+              const feedbackPreview = getFeedbackPreview(
+                session,
+                t("learning:practice.history.feedbackFallback"),
+              );
               const feedbackLabels = getFeedbackLabels(session);
               return (
                 <div
@@ -231,13 +277,17 @@ export default function PracticeHistoryTimeline({
                     className="block w-full cursor-pointer rounded-[1.25rem] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-action-primary-bg/40"
                   >
                     <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                      {formatSessionTime(session.started_at)} ·{" "}
-                      {session.difficulty || "core"}
+                      {formatSessionTime(
+                        session.started_at,
+                        formatter,
+                        t("learning:practice.history.sessionTimeFallback"),
+                      )}{" "}
+                      · {getDifficultyLabel(session.difficulty, t)}
                     </p>
                     <h3 className="mt-3 text-sm font-semibold text-text-primary">
                       {session.ai_recommended_goal ||
                         session.title ||
-                        "Practice conversation"}
+                        t("learning:practice.history.sessionTitleFallback")}
                     </h3>
                     {displaySentence ? (
                       <p className="mt-3 line-clamp-3 rounded-2xl bg-surface-raised px-4 py-3 text-base leading-7 text-text-primary">
@@ -248,7 +298,7 @@ export default function PracticeHistoryTimeline({
                       {feedbackPreview}
                     </p>
                     <p className="mt-3 text-xs font-semibold uppercase tracking-[0.18em] text-action-primary-bg">
-                      {getRestoreLabel(session)}
+                      {t(getRestoreLabelKey(session))}
                     </p>
                   </button>
                   {feedbackLabels.length > 0 ? (
@@ -271,8 +321,8 @@ export default function PracticeHistoryTimeline({
                       className="rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary disabled:opacity-60"
                     >
                       {continuingSessionId === session.id
-                        ? "Starting..."
-                        : "Start new from this"}
+                        ? t("learning:practice.history.starting")
+                        : t("learning:practice.history.startFromThis")}
                     </button>
                   </div>
                 </div>

@@ -261,9 +261,11 @@ export interface ListeningSnapshotIngestV2Response {
   last_seq: number;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => {
-  return typeof value === "object" && value !== null;
-};
+const createPodcastApiError = (code: string, status?: number): Error =>
+  Object.assign(new Error(code), {
+    code,
+    ...(status === undefined ? {} : { status }),
+  });
 
 function dedupeInFlightRead<T>(
   key: string,
@@ -386,14 +388,15 @@ export async function importOPML(file: File) {
     method: "POST",
     body: formData,
   });
-  if (!response.ok) throw new Error("Import failed");
+  if (!response.ok) {
+    throw createPodcastApiError("podcast_import_failed", response.status);
+  }
   const result = (await response.json()) as ImportOPMLResult;
   podcastActivity.subscriptionsImported({
     sourceId: "web:podcast-opml",
     resource: {
       type: "podcast_subscription_collection",
       id: "subscriptions",
-      title: "Podcast subscriptions",
     },
     ...result,
   });
@@ -413,17 +416,11 @@ export async function importOPMLStreaming(
   });
 
   if (!response.ok) {
-    const error = await response
-      .json()
-      .catch(() => ({ detail: "Import failed" }));
-    if (isRecord(error) && typeof error.detail === "string") {
-      throw new Error(error.detail);
-    }
-    throw new Error("Import failed");
+    throw createPodcastApiError("podcast_import_failed", response.status);
   }
 
   if (!response.body) {
-    throw new Error("Streaming body not available");
+    throw createPodcastApiError("podcast_import_stream_unavailable");
   }
 
   const reader = response.body.getReader();
@@ -464,10 +461,7 @@ export async function importOPMLStreaming(
           };
         }
       } catch {
-        throw Object.assign(
-          new Error("Podcast import was interrupted. Try again."),
-          { code: "podcast_import_stream_invalid" },
-        );
+        throw createPodcastApiError("podcast_import_stream_invalid");
       }
     }
   }
@@ -477,7 +471,6 @@ export async function importOPMLStreaming(
     resource: {
       type: "podcast_subscription_collection",
       id: "subscriptions",
-      title: "Podcast subscriptions",
     },
     ...result,
   });
@@ -486,7 +479,9 @@ export async function importOPMLStreaming(
 
 export async function exportOPML() {
   const response = await authFetch(`${BASE_URL}/opml/export`);
-  if (!response.ok) throw new Error("Export failed");
+  if (!response.ok) {
+    throw createPodcastApiError("podcast_export_failed", response.status);
+  }
   return response.blob();
 }
 
@@ -730,7 +725,9 @@ export async function checkEpisodeSizes(episodeIds: number[]) {
 
 export async function downloadEpisode(episodeId: number) {
   const response = await authFetch(`${BASE_URL}/episode/${episodeId}/download`);
-  if (!response.ok) throw new Error("Download failed");
+  if (!response.ok) {
+    throw createPodcastApiError("podcast_download_failed", response.status);
+  }
   return response.blob();
 }
 

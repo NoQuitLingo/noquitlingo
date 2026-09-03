@@ -1,3 +1,5 @@
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -58,6 +60,7 @@ export function VisualReadingCollectionPanel({
   onOpenSource: (source: SourceCard) => void;
   sourceId: string | null;
 }) {
+  const { t, formatMessage, formatter } = useI18n();
   const [sourceSummary, setSourceSummary] =
     useState<SourceSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,19 +104,23 @@ export function VisualReadingCollectionPanel({
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Visual reading unavailable",
-            message: "We couldn't load your visual reading sources. Try again.",
+            titleDescriptor: describeMessage(
+              "navigation:dashboard.visualReading.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "navigation:dashboard.visualReading.unavailableMessage",
+            ),
           },
           { operation: "home.visual_reading_sources.load" },
         );
-        setError(feedback.message);
+        setError(formatMessage(feedback.messageDescriptor));
       } finally {
         if (requestVersion === requestVersionRef.current) {
           setLoading(false);
         }
       }
     },
-    [loaded],
+    [formatMessage, loaded],
   );
 
   useEffect(() => {
@@ -121,8 +128,12 @@ export function VisualReadingCollectionPanel({
   }, [loadData]);
 
   const sources = useMemo(
-    () => buildSourceSummaryPreviewSources(sourceSummary)["visual-reading"],
-    [sourceSummary],
+    () =>
+      buildSourceSummaryPreviewSources(sourceSummary, {
+        formatNumber: formatter.formatNumber,
+        t,
+      })["visual-reading"],
+    [formatter, sourceSummary, t],
   );
 
   const ocrSourceIds = useMemo(
@@ -193,46 +204,56 @@ export function VisualReadingCollectionPanel({
     return () => window.clearInterval(intervalId);
   }, [hasActiveOcrJob, ocrJobsBySourceId, refreshOcrJob]);
 
-  const startOcrJob = useCallback(async (source: SourceCard) => {
-    const ocrSourceId = `comic:${source.itemId}:0`;
-    setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: true }));
-    setOcrErrorsBySourceId((current) => {
-      const next = { ...current };
-      delete next[ocrSourceId];
-      return next;
-    });
-    try {
-      const job = await startComicOcrItemJob(ocrSourceId, source.title);
-      setOcrJobsBySourceId((current) => ({ ...current, [ocrSourceId]: job }));
-      setOpenOcrMenuSourceId(null);
-    } catch (error) {
-      const feedback = resolveWebActionFailure(
-        error,
-        {
-          title: "OCR couldn't start",
-          message: "OCR couldn't start for this comic. Try again.",
-        },
-        { operation: "comic.ocr.start" },
-      );
-      setOcrErrorsBySourceId((current) => ({
-        ...current,
-        [ocrSourceId]: feedback.message,
-      }));
-    } finally {
+  const startOcrJob = useCallback(
+    async (source: SourceCard) => {
+      const ocrSourceId = `comic:${source.itemId}:0`;
       setStartingOcrSourceIds((current) => ({
         ...current,
-        [ocrSourceId]: false,
+        [ocrSourceId]: true,
       }));
-    }
-  }, []);
+      setOcrErrorsBySourceId((current) => {
+        const next = { ...current };
+        delete next[ocrSourceId];
+        return next;
+      });
+      try {
+        const job = await startComicOcrItemJob(ocrSourceId, source.title);
+        setOcrJobsBySourceId((current) => ({ ...current, [ocrSourceId]: job }));
+        setOpenOcrMenuSourceId(null);
+      } catch (error) {
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "navigation:dashboard.visualReading.ocrStartTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "navigation:dashboard.visualReading.ocrStartMessage",
+            ),
+          },
+          { operation: "comic.ocr.start" },
+        );
+        setOcrErrorsBySourceId((current) => ({
+          ...current,
+          [ocrSourceId]: formatMessage(feedback.messageDescriptor),
+        }));
+      } finally {
+        setStartingOcrSourceIds((current) => ({
+          ...current,
+          [ocrSourceId]: false,
+        }));
+      }
+    },
+    [formatMessage],
+  );
 
   const activeSource = useMemo(
     () => findSourceCardById(sources, sourceId),
     [sourceId, sources],
   );
   const sourceModes = useMemo(
-    () => buildSourceModes({ activeSource, epubDetails: {} }),
-    [activeSource],
+    () => buildSourceModes({ activeSource, epubDetails: {}, t }),
+    [activeSource, t],
   );
 
   if (sourceId) {
@@ -262,14 +283,13 @@ export function VisualReadingCollectionPanel({
             <Images className="h-6 w-6" />
           </div>
           <p className="text-base font-bold text-text-primary">
-            Add comics or image-page EPUBs to start visual reading.
+            {t("navigation:dashboard.visualReading.emptyTitle")}
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-muted">
-            LumoraLingo scans your local libraries and saves page progress
-            across Web and Mobile.
+            {t("navigation:dashboard.visualReading.emptyMessage")}
           </p>
           <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
-            Supported formats: .cbz, .zip, .cbr, .rar, image-page .epub
+            {t("navigation:dashboard.visualReading.formats")}
           </p>
         </div>
       }
@@ -286,8 +306,8 @@ export function VisualReadingCollectionPanel({
         const isStarting = startingOcrSourceIds[ocrSourceId] === true;
         const isOpen = openOcrMenuSourceId === source.id;
         const actionLabel = isEffectivelyFailedOcrJob(job)
-          ? "Retry OCR"
-          : "OCR all pages";
+          ? t("navigation:dashboard.visualReading.retryOcr")
+          : t("navigation:dashboard.visualReading.ocrAllPages");
 
         return (
           <div className="relative">
@@ -303,7 +323,9 @@ export function VisualReadingCollectionPanel({
                 <button
                   type="button"
                   role="menuitem"
-                  aria-label="Close comic actions"
+                  aria-label={t(
+                    "navigation:dashboard.visualReading.closeActions",
+                  )}
                   aria-expanded="true"
                   onClick={() => setOpenOcrMenuSourceId(null)}
                   className={coverOverlayActionMenuButtonClass}
@@ -334,7 +356,9 @@ export function VisualReadingCollectionPanel({
             ) : (
               <button
                 type="button"
-                aria-label="Comic actions"
+                aria-label={t(
+                  "navigation:dashboard.visualReading.comicActions",
+                )}
                 aria-expanded="false"
                 aria-haspopup="menu"
                 onClick={(event) => {
@@ -371,7 +395,7 @@ export function VisualReadingCollectionPanel({
         if (isEffectivelyFailedOcrJob(job)) {
           return (
             <div className="absolute inset-x-3 bottom-3 rounded-full bg-status-danger-bg/90 px-2 py-1 text-[11px] font-bold text-status-danger-fg shadow-soft backdrop-blur">
-              OCR failed
+              {t("navigation:dashboard.visualReading.ocrFailed")}
             </div>
           );
         }
@@ -380,7 +404,7 @@ export function VisualReadingCollectionPanel({
           return (
             <div className="absolute inset-x-3 bottom-3 flex items-center gap-1 rounded-full bg-status-success-bg/90 px-2 py-1 text-[11px] font-bold text-status-success-fg shadow-soft backdrop-blur">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>OCR ready</span>
+              <span>{t("navigation:dashboard.visualReading.ocrReady")}</span>
             </div>
           );
         }
@@ -395,7 +419,11 @@ export function VisualReadingCollectionPanel({
           <div className="absolute inset-x-3 bottom-3 rounded-lg bg-surface-card/92 p-2 shadow-soft backdrop-blur">
             <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-text-primary">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>OCR {progress}%</span>
+              <span>
+                {t("navigation:dashboard.visualReading.ocrProgress", {
+                  percent: formatter.formatNumber(progress),
+                })}
+              </span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-border-subtle">
               <div

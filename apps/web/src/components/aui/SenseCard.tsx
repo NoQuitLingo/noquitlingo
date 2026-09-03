@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Languages } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 interface SenseCardProps {
   senseIndex?: number;
@@ -22,6 +23,7 @@ const SenseCard = ({
   synonyms = [],
   children,
 }: SenseCardProps) => {
+  const { t } = useI18n();
   const [showCN, setShowCN] = useState(false);
 
   return (
@@ -54,7 +56,7 @@ const SenseCard = ({
                   <p
                     className="text-text-secondary text-sm cursor-pointer hover:text-text-primary transition-colors"
                     onClick={() => setShowCN(false)}
-                    title="Click to hide"
+                    title={t("aui:components.sense.hideMeaning")}
                   >
                     {definitionCn}
                   </p>
@@ -64,7 +66,7 @@ const SenseCard = ({
                     className="flex items-center gap-1.5 text-xs text-text-muted hover:text-text-secondary transition-colors"
                   >
                     <Languages className="w-3 h-3" />
-                    <span>Show Meaning</span>
+                    <span>{t("aui:components.sense.showMeaning")}</span>
                   </button>
                 )}
               </div>
@@ -74,7 +76,7 @@ const SenseCard = ({
             {synonyms && synonyms.length > 0 && (
               <div className="flex items-center gap-1.5 flex-wrap mt-2">
                 <span className="text-[10px] text-text-muted uppercase tracking-wider">
-                  Synonyms
+                  {t("aui:components.sense.synonyms")}
                 </span>
                 {synonyms.map((syn, i) => (
                   <span

@@ -1,18 +1,38 @@
 import React, { useState, useEffect, useRef } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
 import {
-  getVoiceLabFailureMessage,
+  getVoiceLabFailureDescriptor,
   reportVoiceLabFailure,
 } from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
+type EventType = "info" | "success" | "error";
+
+const CONNECTION_LABELS: Record<ConnectionState, MessageKey> = {
+  disconnected: "voice:practice.statuses.disconnected",
+  connecting: "voice:lab.states.connecting",
+  connected: "voice:lab.states.connected",
+  error: "voice:lab.states.error",
+};
+
+const EVENT_TYPE_LABELS: Record<EventType, MessageKey> = {
+  info: "voice:lab.eventTypes.info",
+  success: "voice:lab.eventTypes.success",
+  error: "voice:lab.eventTypes.error",
+};
 
 interface EventItem {
-  timestamp: string;
-  type: string;
-  message: string;
+  timestamp: number;
+  type: EventType;
+  message: MessageDescriptor;
 }
 
 interface ProxyMessage {
@@ -31,11 +51,12 @@ interface PCMController {
 }
 
 const ElevenLabsLive = () => {
+  const { formatMessage, formatter, t } = useI18n();
   // Connection State
   const [isListening, setIsListening] = useState(false);
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("disconnected");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
 
   // Transcription Results
   const [transcript, setTranscript] = useState("");
@@ -47,9 +68,10 @@ const ElevenLabsLive = () => {
   const connectionRef = useRef<WebSocket | null>(null);
   const eventLogRef = useRef<HTMLDivElement | null>(null);
 
-  const addEvent = (type: string, message: string) => {
-    const timestamp = new Date().toLocaleTimeString();
-    setEventLog((prev) => [...prev, { timestamp, type, message }].slice(-50));
+  const addEvent = (type: EventType, message: MessageDescriptor) => {
+    setEventLog((prev) =>
+      [...prev, { timestamp: Date.now(), type, message }].slice(-50),
+    );
   };
 
   const startSession = async () => {
@@ -66,12 +88,15 @@ const ElevenLabsLive = () => {
       // 2. Connect to Backend Proxy
       const wsUrl = resolveWsUrl("/api/voice-lab/elevenlabs/live-stt");
 
-      addEvent("info", "Connecting securely");
+      addEvent("info", describeMessage("voice:lab.events.connectingSecurely"));
       const ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
         setConnectionState("connected");
-        addEvent("success", "Connection opened");
+        addEvent(
+          "success",
+          describeMessage("voice:lab.events.connectionOpened"),
+        );
         // Start capture
         startMediaRecorder(stream, ws);
       };
@@ -79,20 +104,23 @@ const ElevenLabsLive = () => {
       ws.onclose = () => {
         setConnectionState("disconnected");
         setIsListening(false);
-        addEvent("info", "Connection closed");
+        addEvent("info", describeMessage("voice:lab.events.connectionClosed"));
         stopMicrophone();
       };
 
       ws.onerror = (errorEvent) => {
         setError(
-          getVoiceLabFailureMessage(
+          getVoiceLabFailureDescriptor(
             errorEvent,
             "voice_lab.alternate_transcription.connection",
-            "Live transcription couldn't connect. Check your connection and try again.",
+            describeMessage("voice:lab.failure.liveTranscriptionConnect"),
           ),
         );
         setConnectionState("error");
-        addEvent("error", "Connection interrupted");
+        addEvent(
+          "error",
+          describeMessage("voice:lab.events.connectionInterrupted"),
+        );
       };
 
       ws.onmessage = (event) => {
@@ -100,7 +128,7 @@ const ElevenLabsLive = () => {
           const msg = JSON.parse(event.data) as ProxyMessage;
 
           if (msg.type === "ready") {
-            addEvent("success", "Ready");
+            addEvent("success", describeMessage("voice:lab.events.ready"));
           } else if (msg.type === "transcript") {
             const text = msg.text || "";
             if (msg.is_final) {
@@ -111,13 +139,18 @@ const ElevenLabsLive = () => {
             }
           } else if (msg.type === "error") {
             setError(
-              getVoiceLabFailureMessage(
+              getVoiceLabFailureDescriptor(
                 msg,
                 "voice_lab.alternate_transcription.stream",
-                "Live transcription was interrupted. Start it again to retry.",
+                describeMessage(
+                  "voice:lab.failure.liveTranscriptionInterrupted",
+                ),
               ),
             );
-            addEvent("error", "Transcription interrupted");
+            addEvent(
+              "error",
+              describeMessage("voice:lab.events.transcriptionInterrupted"),
+            );
           }
         } catch (error) {
           reportVoiceLabFailure(
@@ -131,14 +164,17 @@ const ElevenLabsLive = () => {
       setIsListening(true);
     } catch (error) {
       setError(
-        getVoiceLabFailureMessage(
+        getVoiceLabFailureDescriptor(
           error,
           "voice_lab.alternate_transcription.start",
-          "Live transcription couldn't start. Check microphone permissions and try again.",
+          describeMessage("voice:lab.failure.liveTranscriptionStart"),
         ),
       );
       setConnectionState("error");
-      addEvent("error", "Transcription did not start");
+      addEvent(
+        "error",
+        describeMessage("voice:lab.events.transcriptionDidNotStart"),
+      );
       stopMicrophone();
     }
   };
@@ -161,7 +197,10 @@ const ElevenLabsLive = () => {
   };
 
   const startPCMAudio = (stream: MediaStream, ws: WebSocket) => {
-    addEvent("info", "Microphone audio started");
+    addEvent(
+      "info",
+      describeMessage("voice:lab.events.microphoneAudioStarted"),
+    );
 
     const AudioContextCtor =
       window.AudioContext ||
@@ -244,7 +283,7 @@ const ElevenLabsLive = () => {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const getEventColor = (type: string) => {
+  const getEventColor = (type: EventType) => {
     switch (type) {
       case "success":
         return "text-action-primary-bg";
@@ -257,7 +296,7 @@ const ElevenLabsLive = () => {
 
   return (
     <div className="space-y-6">
-      <Card title="ElevenLabs Live Transcription">
+      <Card title={t("voice:lab.transcriptionTools.elevenLabsLive")}>
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
             <Button
@@ -268,19 +307,21 @@ const ElevenLabsLive = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" /> Stop transcription{" "}
+                  <MicOff size={16} className="mr-2" />
+                  {t("voice:lab.common.stopTranscription")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" /> Start transcription{" "}
+                  <Mic size={16} className="mr-2" />
+                  {t("voice:lab.common.startTranscription")}
                 </>
               )}
             </Button>
 
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
-                Status
+                {t("voice:lab.common.status")}
               </span>
               <Tag
                 color={
@@ -291,7 +332,7 @@ const ElevenLabsLive = () => {
                       : "gray"
                 }
               >
-                {connectionState.toUpperCase()}
+                {t(CONNECTION_LABELS[connectionState])}
               </Tag>
             </div>
           </div>
@@ -303,19 +344,19 @@ const ElevenLabsLive = () => {
             className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2"
           >
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
-            <span>{error}</span>
+            <span>{formatMessage(error)}</span>
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-text-muted font-mono uppercase">
-              Live transcription
+              {t("voice:lab.common.liveTranscription")}
             </h3>
             <div className="min-h-[200px] bg-surface-raised p-4 rounded border border-border font-serif text-lg leading-relaxed whitespace-pre-wrap">
               {transcript || (
                 <span className="text-text-muted/30 font-mono text-sm">
-                  Listening…
+                  {t("voice:lab.common.listening")}
                 </span>
               )}
               {interimTranscript && (
@@ -328,7 +369,7 @@ const ElevenLabsLive = () => {
 
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-text-muted font-mono uppercase">
-              Connection details
+              {t("voice:lab.common.connectionDetails")}
             </h3>
             <div
               ref={eventLogRef}
@@ -337,13 +378,15 @@ const ElevenLabsLive = () => {
               {eventLog.map((event, idx) => (
                 <div key={idx} className="border-b border-border/30 pb-1 mb-1">
                   <span className="text-text-muted mr-2">
-                    {event.timestamp}
+                    {formatter.formatInstant(event.timestamp, {
+                      timeStyle: "medium",
+                    })}
                   </span>
                   <span className={`font-bold ${getEventColor(event.type)}`}>
-                    [{event.type.toUpperCase()}]
+                    [{t(EVENT_TYPE_LABELS[event.type])}]
                   </span>
                   <span className="ml-2 text-text-primary">
-                    {event.message}
+                    {formatMessage(event.message)}
                   </span>
                 </div>
               ))}

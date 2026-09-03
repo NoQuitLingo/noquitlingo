@@ -1,5 +1,6 @@
 import { useCallback, useId } from "react";
 import type { ReactNode, MouseEvent } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useModalFocus } from "../../hooks/useModalFocus";
@@ -45,6 +46,7 @@ export const Dialog = ({
   maxWidth = "max-w-md",
   closeDisabled = false,
 }: DialogProps) => {
+  const { t } = useI18n();
   const titleId = useId();
   const handleClose = useCallback(() => {
     if (!closeDisabled) onClose();
@@ -74,7 +76,7 @@ export const Dialog = ({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={title ? undefined : "Dialog"}
+        aria-label={title ? undefined : t("common:a11y.dialog")}
         aria-labelledby={title ? titleId : undefined}
         tabIndex={-1}
         className={`
@@ -98,7 +100,7 @@ export const Dialog = ({
             onClick={handleClose}
             disabled={closeDisabled}
             className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Close dialog"
+            aria-label={t("common:a11y.closeDialog")}
           >
             <X className="w-5 h-5" />
           </button>
@@ -160,37 +162,41 @@ export const ConfirmDialog = ({
   onConfirm,
   title,
   message,
-  confirmText = "Confirm",
-  cancelText = "Cancel",
+  confirmText,
+  cancelText,
   confirmVariant = "primary",
   confirmDisabled = false,
-}: ConfirmDialogProps) => (
-  <Dialog
-    isOpen={isOpen}
-    onClose={onClose}
-    title={title}
-    closeDisabled={confirmDisabled}
-    footer={
-      <>
-        <DialogButton
-          variant="ghost"
-          onClick={onClose}
-          disabled={confirmDisabled}
-        >
-          {cancelText}
-        </DialogButton>
-        <DialogButton
-          variant={confirmVariant}
-          disabled={confirmDisabled}
-          onClick={() => {
-            void onConfirm();
-          }}
-        >
-          {confirmText}
-        </DialogButton>
-      </>
-    }
-  >
-    {typeof message === "string" ? <p>{message}</p> : message}
-  </Dialog>
-);
+}: ConfirmDialogProps) => {
+  const { t } = useI18n();
+
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={title}
+      closeDisabled={confirmDisabled}
+      footer={
+        <>
+          <DialogButton
+            variant="ghost"
+            onClick={onClose}
+            disabled={confirmDisabled}
+          >
+            {cancelText ?? t("common:actions.cancel")}
+          </DialogButton>
+          <DialogButton
+            variant={confirmVariant}
+            disabled={confirmDisabled}
+            onClick={() => {
+              void onConfirm();
+            }}
+          >
+            {confirmText ?? t("common:actions.confirm")}
+          </DialogButton>
+        </>
+      }
+    >
+      {typeof message === "string" ? <p>{message}</p> : message}
+    </Dialog>
+  );
+};

@@ -1,18 +1,26 @@
 import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+
+import {
   reportWebActionFailure,
   resolveWebActionFailure,
 } from "../../utils/actionFailureReporting";
 
-export function getVoiceLabFailureMessage(
+export function getVoiceLabFailureDescriptor(
   failure: unknown,
   operation: string,
-  fallbackMessage: string,
-): string {
+  fallbackMessage: MessageDescriptor,
+): MessageDescriptor {
   return resolveWebActionFailure(
     failure,
-    { title: "Voice feature unavailable", message: fallbackMessage },
+    {
+      titleDescriptor: describeMessage("voice:lab.failure.title"),
+      messageDescriptor: fallbackMessage,
+    },
     { operation },
-  ).message;
+  ).messageDescriptor;
 }
 
 export function reportVoiceLabFailure(

@@ -108,6 +108,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
+    learningLanguage: options.learningLanguage ?? settings.learningLanguage,
+    explanationLocale: options.explanationLocale ?? settings.explanationLocale,
     logLookups: localOnlyMode ? false : options.logLookups,
     onLookupLogged,
     onLookupObservation,
@@ -147,7 +149,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       platform: getActivityPlatform(),
       domain: "lookup",
       activity: "inspecting_term",
-      title: "Lookup Inspector",
       priority: 60,
       updatedAt: new Date().toISOString(),
       resource: {

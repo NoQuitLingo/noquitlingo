@@ -1,5 +1,6 @@
 import React from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
@@ -18,21 +19,22 @@ interface ApplicationRecoveryStateProps {
 export function ApplicationRecoveryState({
   onReload,
 }: ApplicationRecoveryStateProps) {
+  const { t } = useI18n();
+
   return (
     <div className="flex h-screen flex-col items-center justify-center bg-surface-canvas p-8 text-center">
       <h2 className="mb-4 text-xl font-bold text-text-primary">
-        LumoraLingo needs to reload
+        {t("common:recovery.title")}
       </h2>
       <p className="mb-8 max-w-lg text-sm leading-6 text-text-secondary">
-        Something unexpected happened. Reload the app to continue from your most
-        recently saved progress.
+        {t("common:recovery.message")}
       </p>
       <button
         type="button"
         onClick={onReload}
         className="rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bg/90"
       >
-        Reload LumoraLingo
+        {t("common:recovery.action")}
       </button>
     </div>
   );

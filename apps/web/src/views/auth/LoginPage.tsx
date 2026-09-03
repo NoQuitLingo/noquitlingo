@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getSignInErrorFeedback,
   validateBackendOriginInput,
@@ -34,11 +36,16 @@ interface AuthContextValue {
   setUser?: (nextUser: unknown | null) => void;
 }
 
-class SignInConfigurationError extends Error {}
+class SignInConfigurationError extends Error {
+  constructor(readonly messageId: MessageKey) {
+    super(messageId);
+  }
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { formatMessage, t } = useI18n();
   const { login, setUser } = useAuth() as AuthContextValue;
   const isAddAccountMode = isAddAccountLoginMode(location.search);
   const {
@@ -121,8 +128,8 @@ export default function LoginPage() {
     if ("reason" in validation) {
       throw new SignInConfigurationError(
         validation.reason === "empty"
-          ? "Enter the address for your self-hosted server."
-          : "Enter a server address such as https://learn.example.com, without /api.",
+          ? "auth:login.errors.serverAddressMissing"
+          : "auth:login.errors.serverAddressInvalid",
       );
     }
 
@@ -141,9 +148,11 @@ export default function LoginPage() {
       );
       if ("reason" in validation) {
         setConnectionError(
-          validation.reason === "empty"
-            ? "Enter the address for your self-hosted server."
-            : "Enter a server address such as https://learn.example.com, without /api.",
+          t(
+            validation.reason === "empty"
+              ? "auth:login.errors.serverAddressMissing"
+              : "auth:login.errors.serverAddressInvalid",
+          ),
         );
         return;
       }
@@ -175,9 +184,7 @@ export default function LoginPage() {
     } catch {
       initializeAuthBaseUrlFromStorage();
       setSavedAccountRegistry(readAccountRegistry());
-      setSavedAccountError(
-        "This saved session could not be used. Sign in again to continue.",
-      );
+      setSavedAccountError(t("auth:login.errors.savedSessionUnavailable"));
     } finally {
       setSwitchingAccountId(null);
     }
@@ -210,11 +217,11 @@ export default function LoginPage() {
       }
 
       if (caughtError instanceof SignInConfigurationError) {
-        setConnectionError(caughtError.message);
+        setConnectionError(t(caughtError.messageId));
         setAdvancedOptionsOpen(true);
       } else {
         const feedback = getSignInErrorFeedback(caughtError);
-        setError(feedback.message);
+        setError(formatMessage(feedback.messageDescriptor));
         setReviewOptionsForError(feedback.reviewOptions);
       }
     } finally {

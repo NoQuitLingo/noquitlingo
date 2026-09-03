@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { X, CheckCircle, AlertTriangle, Info } from "lucide-react";
 
 type ToastType = "success" | "error" | "warning" | "info";
@@ -52,6 +53,7 @@ const ToastContext = React.createContext<ToastContextValue | null>(null);
 let nextToastId = 1;
 
 export const ToastProvider = ({ children }: ToastProviderProps) => {
+  const { t } = useI18n();
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
   const addToast = useCallback(
@@ -81,7 +83,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       {children}
       <div
         role="region"
-        aria-label="Notifications"
+        aria-label={t("common:a11y.notifications")}
         className="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col gap-2"
       >
         {toasts.map((toast) => (
@@ -110,6 +112,7 @@ const ToastItem = ({
   action,
   onDismiss,
 }: ToastItemProps) => {
+  const { t } = useI18n();
   const [isVisible, setIsVisible] = useState(false);
   const dismissedRef = useRef(false);
 
@@ -190,7 +193,7 @@ const ToastItem = ({
         type="button"
         onClick={dismiss}
         className="text-text-muted transition-colors hover:text-text-primary"
-        aria-label="Dismiss notification"
+        aria-label={t("common:a11y.dismissNotification")}
       >
         <X size={14} />
       </button>

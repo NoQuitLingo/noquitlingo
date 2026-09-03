@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   COMIC_READER_ROOT_CLASS,
   COMIC_SCROLL_IMAGE_FILL_CLASS,
-  formatComicPageLabel,
+  getComicPagePosition,
   getAdjacentComicPageIndexes,
   getAutoComicReaderMode,
   getBoundedComicPageIndex,
@@ -59,7 +59,7 @@ describe("comicReaderState", () => {
         assetPath: "canonical/pages/0",
         width: 1200,
         height: 1800,
-        alt: "Page 1",
+        alt: null,
       },
     ]);
   });
@@ -71,9 +71,12 @@ describe("comicReaderState", () => {
     expect(getBoundedComicPageIndex(3, 0)).toBe(0);
   });
 
-  it("formats native page progress labels", () => {
-    expect(formatComicPageLabel(11, 184)).toBe("Page 12/184");
-    expect(formatComicPageLabel(0, 0)).toBe("Page 1/1");
+  it("returns bounded page progress positions", () => {
+    expect(getComicPagePosition(11, 184)).toEqual({
+      current: 12,
+      total: 184,
+    });
+    expect(getComicPagePosition(0, 0)).toEqual({ current: 1, total: 1 });
   });
 
   it("preloads only previous current and next pages", () => {
@@ -187,7 +190,10 @@ describe("comicReaderState", () => {
       shouldRefreshComicScrollLoadWindow({
         currentIndex: 20,
         pageCount: 120,
-        loadedIndexes: [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34],
+        loadedIndexes: [
+          14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+          31, 32, 33, 34,
+        ],
         refreshBefore: 3,
         refreshAfter: 7,
       }),
@@ -195,7 +201,9 @@ describe("comicReaderState", () => {
   });
 
   it("refreshes the current scroll image window near edges or unloaded pages", () => {
-    const loadedIndexes = [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
+    const loadedIndexes = [
+      14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+    ];
     expect(
       shouldRefreshComicScrollLoadWindow({
         currentIndex: 25,
@@ -223,8 +231,12 @@ describe("comicReaderState", () => {
   });
 
   it("uses stable aspect ratios for unloaded scroll placeholders", () => {
-    expect(getComicPageAspectRatio({ width: 900, height: 1200 })).toBe("900 / 1200");
-    expect(getComicPageAspectRatio({ width: null, height: null })).toBe("1 / 1");
+    expect(getComicPageAspectRatio({ width: 900, height: 1200 })).toBe(
+      "900 / 1200",
+    );
+    expect(getComicPageAspectRatio({ width: null, height: null })).toBe(
+      "1 / 1",
+    );
   });
 
   it("uses measured natural image dimensions when comic page metadata is missing", () => {

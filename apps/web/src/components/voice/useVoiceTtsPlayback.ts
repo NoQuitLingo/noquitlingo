@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
@@ -13,7 +17,9 @@ export function useVoiceTtsPlayback({
 }: UseVoiceTtsPlaybackOptions = {}) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
-  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [playbackError, setPlaybackError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCacheRef = useRef<Record<string, string>>({});
   const requestRef = useRef<AbortController | null>(null);
@@ -86,7 +92,7 @@ export function useVoiceTtsPlayback({
         if (generationRef.current === generation) {
           setIsSpeaking(false);
           setPlaybackError(
-            "Audio couldn't play. Check your browser audio permissions and try again.",
+            describeMessage("voice:legacyPractice.playback.permission"),
           );
         }
       };
@@ -101,7 +107,7 @@ export function useVoiceTtsPlayback({
       if (generationRef.current === generation) {
         setIsSpeaking(false);
         setPlaybackError(
-          "Audio isn't available right now. Check your connection and try again.",
+          describeMessage("voice:legacyPractice.playback.unavailable"),
         );
       }
     } finally {

@@ -1,4 +1,6 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import ReactMarkdown from "react-markdown";
 import {
   Search,
@@ -14,6 +16,7 @@ interface ExplanationCardProps {
   simplifiedText: string;
   simplifyStage: number;
   isSimplifying: boolean;
+  errorMessage?: string;
   onSimplifiedResponse: (isUnderstood: boolean) => void;
   onRetry?: () => void;
 }
@@ -23,7 +26,7 @@ interface StageConfig {
   borderColor: string;
   bgColor: string;
   icon: ComponentType<{ className?: string }>;
-  label: string;
+  labelId: MessageKey;
   gradient: string;
 }
 
@@ -73,7 +76,7 @@ const STAGE_CONFIG: Record<number, StageConfig> = {
     borderColor: "border-status-success-fg",
     bgColor: "bg-status-success-fg",
     icon: Search,
-    label: "词汇速查",
+    labelId: "learning:sentenceAssistance.studyStages.1",
     gradient: "from-status-success-fg/10 to-transparent",
   },
   2: {
@@ -81,7 +84,7 @@ const STAGE_CONFIG: Record<number, StageConfig> = {
     borderColor: "border-category-sentenceStudy-border",
     bgColor: "bg-category-sentenceStudy-bg",
     icon: Zap,
-    label: "结构分析",
+    labelId: "learning:sentenceAssistance.studyStages.2",
     gradient: "from-category-sentenceStudy-bg/10 to-transparent",
   },
   3: {
@@ -89,7 +92,7 @@ const STAGE_CONFIG: Record<number, StageConfig> = {
     borderColor: "border-category-review-border",
     bgColor: "bg-category-review-bg",
     icon: BookOpen,
-    label: "英文拆解",
+    labelId: "learning:sentenceAssistance.studyStages.3",
     gradient: "from-category-review-bg/10 to-transparent",
   },
   4: {
@@ -97,7 +100,7 @@ const STAGE_CONFIG: Record<number, StageConfig> = {
     borderColor: "border-category-podcast-border",
     bgColor: "bg-category-podcast-bg",
     icon: Brain,
-    label: "中文深度解释",
+    labelId: "learning:sentenceAssistance.studyStages.4",
     gradient: "from-category-podcast-bg/10 to-transparent",
   },
 };
@@ -106,13 +109,16 @@ const ExplanationCard = ({
   simplifiedText,
   simplifyStage,
   isSimplifying,
+  errorMessage,
   onSimplifiedResponse,
   onRetry,
 }: ExplanationCardProps) => {
+  const { t } = useI18n();
   const config = STAGE_CONFIG[simplifyStage] || STAGE_CONFIG[1];
   const Icon = config.icon;
+  const hasLoadError = Boolean(errorMessage);
 
-  if (!simplifiedText && !isSimplifying) return null;
+  if (!simplifiedText && !isSimplifying && !hasLoadError) return null;
 
   return (
     <div
@@ -141,12 +147,17 @@ const ExplanationCard = ({
               <h3
                 className={`font-bold uppercase tracking-wider text-sm ${config.color} drop-shadow-sm`}
               >
-                {config.label}
+                {t(config.labelId)}
               </h3>
               <div className="text-xs text-text-muted flex items-center gap-1.5 mt-0.5">
-                <span>Stage {simplifyStage}/4</span>
+                <span>
+                  {t("learning:sentenceAssistance.stageProgress", {
+                    stage: simplifyStage,
+                    total: 4,
+                  })}
+                </span>
                 <span className="w-1 h-1 rounded-full bg-text-muted" />
-                <span>AI Analysis</span>
+                <span>{t("learning:sentenceAssistance.analysis")}</span>
               </div>
             </div>
           </div>
@@ -169,7 +180,19 @@ const ExplanationCard = ({
         <div
           className={`font-serif text-base md:text-lg leading-relaxed ${config.color} selection:bg-surface-raised/20 selection:text-text-primary min-h-[60px] md:min-h-[100px]`}
         >
-          {simplifiedText ? (
+          {hasLoadError ? (
+            <div className="flex flex-col items-center justify-center py-6 gap-4 text-center">
+              <p className="text-sm text-status-error-fg">{errorMessage}</p>
+              <button
+                type="button"
+                onClick={() => onRetry?.()}
+                className="flex items-center gap-2 px-6 py-2.5 bg-status-error-fg/20 hover:bg-status-error-fg/30 text-status-error-fg border border-status-error-fg/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>{t("learning:study.retry")}</span>
+              </button>
+            </div>
+          ) : simplifiedText ? (
             <div className="animate-in fade-in duration-300">
               <ReactMarkdown components={markdownComponents}>
                 {simplifiedText}
@@ -193,55 +216,50 @@ const ExplanationCard = ({
                   />
                 </div>
                 <span className="font-mono text-xs uppercase tracking-widest">
-                  Processing Context...
+                  {t("learning:sentenceAssistance.processing")}
                 </span>
               </div>
             )
           )}
-          {!isSimplifying && simplifiedText === "加载失败，请重试" && (
-            <div className="flex flex-col items-center justify-center py-6 gap-4">
-              <button
-                onClick={() => onRetry?.()}
-                className="flex items-center gap-2 px-6 py-2.5 bg-status-error-fg/20 hover:bg-status-error-fg/30 text-status-error-fg border border-status-error-fg/30 rounded-lg transition-all active:scale-95 font-bold uppercase text-xs tracking-widest"
-              >
-                <RefreshCw className="w-4 h-4" />
-                <span>重试加载</span>
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Actions */}
-        {!isSimplifying &&
-          simplifiedText &&
-          simplifiedText !== "加载失败，请重试" && (
-            <div className="mt-4 md:mt-8 grid grid-cols-2 gap-3 sm:gap-4 border-t border-border pt-4 md:pt-6 animate-in fade-in slide-in-from-bottom-1 duration-300">
-              <button
-                onClick={() => onSimplifiedResponse(true)}
-                className="w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 font-bold uppercase text-xs sm:text-sm tracking-wide transition-all rounded-lg border border-action-primary-bg bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bg/90 active:scale-95 shadow-sm"
-              >
-                <CheckCircle className="w-4 h-4" />
-                <span className="truncate">
-                  {simplifyStage === 4 ? "Understood" : "Got it"}
-                </span>
-              </button>
+        {!isSimplifying && simplifiedText && !hasLoadError && (
+          <div className="mt-4 md:mt-8 grid grid-cols-2 gap-3 sm:gap-4 border-t border-border pt-4 md:pt-6 animate-in fade-in slide-in-from-bottom-1 duration-300">
+            <button
+              onClick={() => onSimplifiedResponse(true)}
+              className="w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 font-bold uppercase text-xs sm:text-sm tracking-wide transition-all rounded-lg border border-action-primary-bg bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bg/90 active:scale-95 shadow-sm"
+            >
+              <CheckCircle className="w-4 h-4" />
+              <span className="truncate">
+                {t(
+                  simplifyStage === 4
+                    ? "learning:study.understood"
+                    : "learning:study.gotIt",
+                )}
+              </span>
+            </button>
 
-              <button
-                onClick={() => onSimplifiedResponse(false)}
-                className={`w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 border transition-all rounded-lg font-bold uppercase text-xs sm:text-sm tracking-wide active:scale-95 ${
+            <button
+              onClick={() => onSimplifiedResponse(false)}
+              className={`w-full min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-6 py-3.5 border transition-all rounded-lg font-bold uppercase text-xs sm:text-sm tracking-wide active:scale-95 ${
+                simplifyStage < 4
+                  ? "border-border-default bg-surface-raised text-text-secondary hover:bg-surface-card hover:text-text-primary shadow-sm"
+                  : "border-border text-text-muted bg-surface-card cursor-not-allowed opacity-50"
+              }`}
+              disabled={simplifyStage >= 4}
+            >
+              <HelpCircle className="w-4 h-4" />
+              <span className="truncate">
+                {t(
                   simplifyStage < 4
-                    ? "border-border-default bg-surface-raised text-text-secondary hover:bg-surface-card hover:text-text-primary shadow-sm"
-                    : "border-border text-text-muted bg-surface-card cursor-not-allowed opacity-50"
-                }`}
-                disabled={simplifyStage >= 4}
-              >
-                <HelpCircle className="w-4 h-4" />
-                <span className="truncate">
-                  {simplifyStage < 4 ? "Still Unclear" : "Max Level"}
-                </span>
-              </button>
-            </div>
-          )}
+                    ? "learning:study.stillUnclear"
+                    : "learning:study.maxLevel",
+                )}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Maximize2, Minus, X } from "lucide-react";
 import { getCustomDesktopWindowControls } from "./desktopTitlebar";
 
@@ -31,6 +32,7 @@ export function DesktopWindowControls({
   className?: string;
 }) {
   const desktopShell = getCustomDesktopWindowControls();
+  const { t } = useI18n();
 
   if (!desktopShell) {
     return null;
@@ -40,8 +42,8 @@ export function DesktopWindowControls({
     <div className={className}>
       <button
         type="button"
-        aria-label="Minimize window"
-        title="Minimize"
+        aria-label={t("desktop:window.minimizeA11y")}
+        title={t("desktop:window.minimize")}
         onClick={() => void desktopShell.minimizeWindow()}
         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
       >
@@ -49,8 +51,8 @@ export function DesktopWindowControls({
       </button>
       <button
         type="button"
-        aria-label="Maximize window"
-        title="Maximize"
+        aria-label={t("desktop:window.maximizeA11y")}
+        title={t("desktop:window.maximize")}
         onClick={() => void desktopShell.toggleMaximizeWindow()}
         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
       >
@@ -58,8 +60,8 @@ export function DesktopWindowControls({
       </button>
       <button
         type="button"
-        aria-label="Close window"
-        title="Close"
+        aria-label={t("desktop:window.closeA11y")}
+        title={t("desktop:window.close")}
         onClick={() => void desktopShell.closeWindow()}
         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
       >

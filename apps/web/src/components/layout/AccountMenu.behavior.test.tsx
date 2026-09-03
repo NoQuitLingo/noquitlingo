@@ -2,6 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "@lumoralingo/i18n/react";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
 
 import { AccountMenu } from "./AccountMenu";
 
@@ -101,6 +103,27 @@ describe("AccountMenu settings mode", () => {
         name: "Remove other@example.com from this device",
       }),
     ).toHaveTextContent("");
+  });
+
+  it("renders account actions in Simplified Chinese", async () => {
+    const runtime = await createTestI18nRuntime("zh-CN");
+    render(
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter>
+          <AccountMenu mode="settings" />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "账号操作" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "修改密码" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("切换到 other@example.com"),
+    ).toBeInTheDocument();
   });
 
   it("switches accounts by tapping a saved account row", async () => {
