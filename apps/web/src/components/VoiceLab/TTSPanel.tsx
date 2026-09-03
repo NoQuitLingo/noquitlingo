@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import { useToast } from "../ui";
 import { TTSPanelSurface, type TTSPanelSurfaceState } from "./TTSPanelSurface";
-import { getVoiceLabFailureMessage } from "./voiceLabFailure";
+import { getVoiceLabFailureDescriptor } from "./voiceLabFailure";
 
 const TTSPanel = () => {
   const [text, setText] = useState(
@@ -17,6 +19,7 @@ const TTSPanel = () => {
   const generationRef = useRef(0);
   const autoplayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { addToast } = useToast();
+  const { formatMessage, t } = useI18n();
   const textId = useId();
 
   const releaseAudio = () => {
@@ -72,10 +75,12 @@ const TTSPanel = () => {
         if (generationRef.current === generation && audioRef.current) {
           void audioRef.current.play().catch((error) => {
             addToast(
-              getVoiceLabFailureMessage(
-                error,
-                "voice_lab.tts.autoplay",
-                "Your browser blocked audio. Use the play button to continue.",
+              formatMessage(
+                getVoiceLabFailureDescriptor(
+                  error,
+                  "voice_lab.tts.autoplay",
+                  describeMessage("voice:lab.failure.autoplayBlocked"),
+                ),
               ),
               "warning",
             );
@@ -85,13 +90,13 @@ const TTSPanel = () => {
       }, 100);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const message = getVoiceLabFailureMessage(
+      const message = getVoiceLabFailureDescriptor(
         error,
         "voice_lab.tts.generate",
-        "Audio couldn't be generated. Check your connection and try again.",
+        describeMessage("voice:lab.failure.audioGenerate"),
       );
-      addToast(message, "error", undefined, {
-        label: "Try again",
+      addToast(formatMessage(message), "error", undefined, {
+        label: t("voice:lab.common.tryAgain"),
         onClick: () => void handleGenerate(),
       });
     } finally {
@@ -114,10 +119,12 @@ const TTSPanel = () => {
         replay: () => {
           void audioRef.current?.play().catch((error) => {
             addToast(
-              getVoiceLabFailureMessage(
-                error,
-                "voice_lab.tts.replay",
-                "Audio couldn't play. Check your browser audio permissions and try again.",
+              formatMessage(
+                getVoiceLabFailureDescriptor(
+                  error,
+                  "voice_lab.tts.replay",
+                  describeMessage("voice:lab.failure.audioPlay"),
+                ),
               ),
               "error",
             );

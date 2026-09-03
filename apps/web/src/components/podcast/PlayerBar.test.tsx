@@ -90,7 +90,7 @@ describe("PlayerBar realtime captions", () => {
       </MemoryRouter>,
     );
 
-    expect(html).toContain("Current list");
+    expect(html).toContain("Current podcast list");
   });
 
   it("uses current-list items so episodes before the current one remain visible", () => {

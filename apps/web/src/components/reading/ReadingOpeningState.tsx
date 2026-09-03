@@ -1,3 +1,5 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 interface ReadingOpeningStateProps {
   overlay?: boolean;
 }
@@ -5,6 +7,7 @@ interface ReadingOpeningStateProps {
 export function ReadingOpeningState({
   overlay = false,
 }: ReadingOpeningStateProps) {
+  const { t } = useI18n();
   return (
     <main
       className={`${
@@ -19,18 +22,18 @@ export function ReadingOpeningState({
       />
       <section
         role="status"
-        aria-label="Opening reading chapter"
+        aria-label={t("reading:opening.title")}
         aria-live="polite"
         className="relative flex w-full max-w-md flex-col items-center text-center"
       >
         <p className="text-xs font-bold uppercase tracking-[0.22em] text-action-primary-bg">
-          Reading
+          {t("reading:opening.label")}
         </p>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-          Opening reading chapter
+          {t("reading:opening.title")}
         </h1>
         <p className="mt-3 text-sm leading-6 text-text-secondary">
-          Restoring your saved place…
+          {t("reading:opening.restoring")}
         </p>
         <div
           aria-hidden="true"

@@ -252,7 +252,7 @@ describe("NavDashboard behavior", () => {
       },
       settings: {
         user_id: "u1",
-        feedback_language: "mixed",
+        feedback_mode: "bilingual",
         difficulty_preference: "auto",
         reflection_prompt_enabled: true,
         skeleton_hints_enabled: true,
@@ -609,9 +609,7 @@ describe("NavDashboard behavior", () => {
     const collectionHeading = await screen.findByRole("heading", {
       name: "Reading Sources",
     });
-    expect(collectionHeading.closest("header")).toHaveTextContent(
-      /^Reading Sources$/,
-    );
+    expect(collectionHeading).toHaveTextContent(/^Reading Sources$/);
     await waitFor(() => {
       expect(screen.getAllByText("Local Book").length).toBeGreaterThan(0);
     });

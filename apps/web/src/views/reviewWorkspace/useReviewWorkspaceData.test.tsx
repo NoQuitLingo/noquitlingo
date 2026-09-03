@@ -159,10 +159,12 @@ describe("useReviewWorkspaceData", () => {
     const { result } = renderHook(() => useReviewWorkspaceData());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBe(
-      "We couldn't load your reviews. Try again.",
+    expect(result.current.error).toEqual({
+      id: "learning:reviewHub.unavailableMessage",
+    });
+    expect(JSON.stringify(result.current.error)).not.toMatch(
+      /private\.example|token=secret/i,
     );
-    expect(result.current.error).not.toMatch(/private\.example|token=secret/i);
 
     act(() => result.current.retry());
 

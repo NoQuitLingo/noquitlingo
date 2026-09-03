@@ -45,7 +45,7 @@ export function parseVoxtralRealtimeEvent(raw: string): VoxtralRealtimeEvent {
         { message?: string; code?: string } | undefined;
       return {
         type: "error",
-        message: "The live transcription service reported an error.",
+        message: "realtime_transcription_error",
         code: sanitizeRealtimeEventToken(error?.code),
       };
     }
@@ -56,7 +56,7 @@ export function parseVoxtralRealtimeEvent(raw: string): VoxtralRealtimeEvent {
   } catch {
     return {
       type: "error",
-      message: "The live transcription response couldn't be read.",
+      message: "realtime_transcription_response_invalid",
     };
   }
 }

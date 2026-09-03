@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate } from "react-router-dom";
 import { Virtuoso } from "react-virtuoso";
 import {
@@ -143,15 +145,6 @@ type FavoriteListRow = PodcastFavoriteListRow<
   FavoriteItem["feed"]
 >;
 
-function formatDate(value?: string | null) {
-  if (!value) return "";
-  return new Date(value).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
-
 const PodcastFavoriteSortControls = memo(function PodcastFavoriteSortControls({
   selectedSortMode,
   onSortModeChange,
@@ -159,6 +152,7 @@ const PodcastFavoriteSortControls = memo(function PodcastFavoriteSortControls({
   selectedSortMode: FavoriteSortMode;
   onSortModeChange: (mode: FavoriteSortMode) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button
@@ -171,7 +165,7 @@ const PodcastFavoriteSortControls = memo(function PodcastFavoriteSortControls({
             : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
         }`}
       >
-        By favorite time
+        {t("podcast:favorites.sortByTime")}
       </button>
       <button
         type="button"
@@ -183,7 +177,7 @@ const PodcastFavoriteSortControls = memo(function PodcastFavoriteSortControls({
             : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
         }`}
       >
-        Group by channel
+        {t("podcast:favorites.groupByChannel")}
       </button>
     </div>
   );
@@ -207,6 +201,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
   collapsedFeedIds: ReadonlySet<number>;
   onToggleFeedCollapsed: (feedId: number) => void;
 }) {
+  const { formatter, t } = useI18n();
   const rows = useMemo<FavoriteListRow[]>(() => {
     return buildPodcastFavoriteRows({
       renderSortMode,
@@ -256,7 +251,10 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
                     <span className="truncate">{row.feed.title}</span>
                   </span>
                   <span className="text-xs text-text-secondary shrink-0">
-                    {row.itemCount} favorites
+                    {t("podcast:counts.favorite", {
+                      count: row.itemCount,
+                      formattedCount: formatter.formatNumber(row.itemCount),
+                    })}
                   </span>
                 </button>
               </div>
@@ -277,6 +275,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
 export default function PodcastFavoritesView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const { formatMessage, formatter, t } = useI18n();
   const {
     state: { settings },
   } = useGlobalState();
@@ -354,9 +353,9 @@ export default function PodcastFavoritesView() {
     (request: TranscriptConfirmRequest) => {
       setConfirmAction({
         isOpen: true,
-        title: request.title,
-        message: request.message,
-        confirmText: request.confirmText,
+        title: formatMessage(request.title),
+        message: formatMessage(request.message),
+        confirmText: formatMessage(request.confirmText),
         isDanger: false,
         onConfirm: async () => {
           try {
@@ -367,7 +366,7 @@ export default function PodcastFavoritesView() {
         },
       });
     },
-    [],
+    [formatMessage],
   );
 
   const favoritesByTime = useMemo(() => {
@@ -401,9 +400,9 @@ export default function PodcastFavoritesView() {
       if (b.latestFavoritedAt !== a.latestFavoritedAt) {
         return b.latestFavoritedAt - a.latestFavoritedAt;
       }
-      return a.feed.title.localeCompare(b.feed.title);
+      return formatter.compare(a.feed.title, b.feed.title);
     });
-  }, [favoritesByTime]);
+  }, [favoritesByTime, formatter]);
 
   const handleSortModeChange = useCallback(
     (nextMode: FavoriteSortMode) => {
@@ -443,18 +442,29 @@ export default function PodcastFavoritesView() {
   }, []);
 
   function buildMetaText(item: FavoriteItem) {
+    const formatDate = (value?: string | null) =>
+      value
+        ? formatter.formatInstant(value, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          })
+        : "";
     const favoritedAt = formatDate(item.favorited_at);
     const publishedAt = formatDate(item.episode.published_at);
-    if (favoritedAt && publishedAt) {
-      return `Favorited ${favoritedAt} · Published ${publishedAt}`;
+    const favorited = favoritedAt
+      ? t("podcast:favorites.favoritedOn", { date: favoritedAt })
+      : "";
+    const published = publishedAt
+      ? t("podcast:favorites.publishedOn", { date: publishedAt })
+      : "";
+    if (favorited && published) {
+      return t("podcast:favorites.favoritedAndPublished", {
+        favorited,
+        published,
+      });
     }
-    if (favoritedAt) {
-      return `Favorited ${favoritedAt}`;
-    }
-    if (publishedAt) {
-      return `Published ${publishedAt}`;
-    }
-    return "";
+    return favorited || published;
   }
 
   const loadFavorites = useCallback(async () => {
@@ -493,7 +503,7 @@ export default function PodcastFavoritesView() {
       setLoadError(
         getErrorMessage(
           error,
-          "We couldn't load your favorites. Try again.",
+          describeMessage("podcast:favorites.unavailableMessage"),
           "podcast.favorites.load",
         ),
       );
@@ -530,7 +540,7 @@ export default function PodcastFavoritesView() {
         addToast(
           getErrorMessage(
             error,
-            "Transcription couldn't be completed. Try again.",
+            describeMessage("podcast:feed.transcript.completeFailed"),
             "podcast.transcription.complete",
           ),
           "error",
@@ -559,12 +569,12 @@ export default function PodcastFavoritesView() {
         setItems((prev) =>
           prev.filter((item) => item.episode.id !== episodeId),
         );
-        addToast("Removed from favorites", "info");
+        addToast(t("podcast:favorite.removed"), "info");
       } catch (error: unknown) {
         addToast(
           getErrorMessage(
             error,
-            "We couldn't remove this favorite. It is still in your favorites.",
+            describeMessage("podcast:favorites.removeFailed"),
             "podcast.favorite.remove",
           ),
           "error",
@@ -582,12 +592,12 @@ export default function PodcastFavoritesView() {
       if (offlineEpisodes.has(episodeId)) {
         const removed = await removeDownload(episodeId, item.episode.audio_url);
         if (removed) {
-          addToast("Download removed", "info");
+          addToast(t("podcast:feed.download.removed"), "info");
         } else {
           addToast(
             getErrorMessage(
               { code: "podcast_download_remove_failed" },
-              "We couldn't remove this download. It is still available offline.",
+              describeMessage("podcast:downloads.removeFailed"),
               "podcast.download.remove",
             ),
             "error",
@@ -648,12 +658,9 @@ export default function PodcastFavoritesView() {
           );
 
           if (status === "completed") {
-            addToast(
-              "Transcript ready. Tap to enter intensive listening, press and hold to retranscribe.",
-              "success",
-            );
+            addToast(t("podcast:feed.transcript.readyPollingHint"), "success");
           } else if (status === "failed") {
-            addToast("Transcription failed. Please retry.", "error");
+            addToast(t("podcast:feed.transcript.failedMessage"), "error");
           } else if (status === "pending" || status === "processing") {
             setTimeout(poll, 5000);
           }
@@ -682,15 +689,12 @@ export default function PodcastFavoritesView() {
       }
 
       if (isTranscriptActiveStatus(status) && !forceRestart) {
-        addToast("Transcription in progress", "info");
+        addToast(t("podcast:transcription.inProgressTitle"), "info");
         return;
       }
 
       if (!desktopRuntime) {
-        addToast(
-          "Podcast transcript generation currently requires desktop local audio.",
-          "info",
-        );
+        addToast(t("podcast:feed.transcript.desktopRequired"), "info");
         return;
       }
 
@@ -731,9 +735,11 @@ export default function PodcastFavoritesView() {
           onStage: (stage) => {
             if (stage === "downloading") {
               addToast(
-                forceRestart
-                  ? "Downloading audio for retranscription..."
-                  : "Downloading audio for transcription...",
+                t(
+                  forceRestart
+                    ? "podcast:feed.transcript.downloadingAgain"
+                    : "podcast:feed.transcript.downloading",
+                ),
                 "info",
               );
               return;
@@ -744,17 +750,21 @@ export default function PodcastFavoritesView() {
                 [episode.id]: "processing",
               }));
               addToast(
-                forceRestart
-                  ? "Regenerating transcript from local audio..."
-                  : "Generating transcript from local audio...",
+                t(
+                  forceRestart
+                    ? "podcast:feed.transcript.regenerating"
+                    : "podcast:feed.transcript.generating",
+                ),
                 "info",
               );
               return;
             }
             addToast(
-              forceRestart
-                ? "Saving regenerated transcript..."
-                : "Saving transcript...",
+              t(
+                forceRestart
+                  ? "podcast:feed.transcript.savingAgain"
+                  : "podcast:feed.transcript.saving",
+              ),
               "info",
             );
           },
@@ -789,7 +799,11 @@ export default function PodcastFavoritesView() {
           ),
         );
         addToast(
-          forceRestart ? "Transcript regenerated." : "Transcript ready.",
+          t(
+            forceRestart
+              ? "podcast:feed.transcript.regeneratedToast"
+              : "podcast:feed.transcript.readyToast",
+          ),
           "success",
         );
       } catch (error: unknown) {
@@ -803,7 +817,7 @@ export default function PodcastFavoritesView() {
         addToast(
           getErrorMessage(
             error,
-            "Transcription couldn't be started. Check your settings and try again.",
+            describeMessage("podcast:feed.transcript.startFailed"),
             "podcast.transcription.start",
           ),
           "error",
@@ -843,10 +857,7 @@ export default function PodcastFavoritesView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(
-            "Transcription in progress. Press and hold to force restart if it seems stuck.",
-            "info",
-          );
+          addToast(t("podcast:feed.transcript.progressHint"), "info");
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -898,8 +909,8 @@ export default function PodcastFavoritesView() {
       const pressHandlers = createTranscriptPressHandlers(episode, status);
       const actionTitle =
         status === "none"
-          ? "Generate transcript"
-          : getTranscriptActionMeta(status).title;
+          ? t("podcast:feed.transcript.generate")
+          : formatMessage(getTranscriptActionMeta(status).title);
 
       return (
         <button
@@ -942,7 +953,7 @@ export default function PodcastFavoritesView() {
               cancelDownload(episode.id);
             }}
             className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-action-primary-bg hover:border-action-primary-bg/30 hover:bg-action-primary-bg/10`}
-            title="Cancel download"
+            title={t("podcast:feed.download.cancel")}
           >
             <Loader2
               className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
@@ -959,7 +970,7 @@ export default function PodcastFavoritesView() {
               void handleDownloadClick(item);
             }}
             className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-error-fg hover:border-status-error-fg/30 hover:bg-status-error-fg/10`}
-            title="Download failed. Click to retry."
+            title={t("podcast:feed.download.failedRetry")}
           >
             <AlertCircle className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
           </button>
@@ -974,7 +985,7 @@ export default function PodcastFavoritesView() {
               void handleDownloadClick(item);
             }}
             className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-success-fg hover:border-status-success-fg/30 hover:bg-status-success-fg/10`}
-            title="Downloaded. Click to remove."
+            title={t("podcast:feed.download.downloadedRemove")}
           >
             <CheckCircle2 className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
           </button>
@@ -988,7 +999,7 @@ export default function PodcastFavoritesView() {
             void handleDownloadClick(item);
           }}
           className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
-          title="Download for offline"
+          title={t("podcast:feed.download.offline")}
         >
           <Download className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         </button>
@@ -1052,7 +1063,7 @@ export default function PodcastFavoritesView() {
           disabled: removing[episode.id],
           className:
             "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25 border",
-          title: "Remove favorite",
+          title: t("podcast:actions.removeFromFavorites"),
         },
         {
           icon: <ListPlus className="w-4 h-4" />,
@@ -1062,7 +1073,7 @@ export default function PodcastFavoritesView() {
           },
           className:
             "text-text-secondary bg-surface-raised border-border border",
-          title: "Add to playlist",
+          title: t("podcast:actions.addEpisodeToPlaylist"),
         },
         {
           icon:
@@ -1084,8 +1095,8 @@ export default function PodcastFavoritesView() {
           } border`,
           title:
             episodeTranscriptStatus === "none"
-              ? "Generate transcript"
-              : transcriptActionMeta.title,
+              ? t("podcast:feed.transcript.generate")
+              : formatMessage(transcriptActionMeta.title),
         },
         {
           icon: isDownloading ? (
@@ -1106,13 +1117,15 @@ export default function PodcastFavoritesView() {
                 ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
                 : "text-text-muted bg-surface-raised border-border"
           } border`,
-          title: offlineEpisodes.has(episode.id)
-            ? "Downloaded. Click to remove."
-            : isDownloading
-              ? "Downloading..."
-              : isError
-                ? "Download failed. Click to retry."
-                : "Download for offline",
+          title: t(
+            offlineEpisodes.has(episode.id)
+              ? "podcast:feed.download.downloadedRemove"
+              : isDownloading
+                ? "podcast:feed.download.downloading"
+                : isError
+                  ? "podcast:feed.download.failedRetry"
+                  : "podcast:feed.download.offline",
+          ),
         },
       ];
 
@@ -1141,7 +1154,7 @@ export default function PodcastFavoritesView() {
                 onClick={() =>
                   playEpisode(episode, item.feed, null, null, {
                     mode: "single",
-                    sourceName: "Favorites",
+                    sourceName: t("podcast:tabs.favorites"),
                     entryPoint: "favorites",
                     orderMode: "ordered",
                   })
@@ -1174,7 +1187,15 @@ export default function PodcastFavoritesView() {
                   <span>{buildMetaText(item)}</span>
                   {!isFinished && position > 0 && (
                     <span className="text-action-primary-bg font-mono">
-                      {progressPercent}% COMPLETE
+                      {t("podcast:feed.episodeState.progress", {
+                        progress: formatter.formatNumber(
+                          progressPercent / 100,
+                          {
+                            style: "percent",
+                            maximumFractionDigits: 0,
+                          },
+                        ),
+                      })}
                     </span>
                   )}
                 </p>
@@ -1188,7 +1209,7 @@ export default function PodcastFavoritesView() {
                   }}
                   disabled={removing[episode.id]}
                   className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-error-fg hover:border-status-error-fg/30 hover:bg-status-error-fg/10 disabled:opacity-50`}
-                  title="Remove favorite"
+                  title={t("podcast:actions.removeFromFavorites")}
                 >
                   {removing[episode.id] ? (
                     <Loader2
@@ -1208,7 +1229,7 @@ export default function PodcastFavoritesView() {
                     setPlaylistDialogEpisode(episode);
                   }}
                   className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
-                  title="Add to playlist"
+                  title={t("podcast:actions.addEpisodeToPlaylist")}
                 >
                   <ListPlus className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
                 </button>
@@ -1245,9 +1266,9 @@ export default function PodcastFavoritesView() {
     ownerId: "web:podcast-favorites",
     domain: "podcast",
     activity: "browsing",
-    title: "Podcast favorites",
+    title: t("podcast:favorites.activityTitle"),
     data: {
-      view: "Favorites",
+      view: "favorites",
       loading,
       favoriteCount: items.length,
       sortMode: renderSortMode,
@@ -1277,26 +1298,30 @@ export default function PodcastFavoritesView() {
   });
 
   return (
-    <PodcastLayout title="Favorites" scrollMode="contained">
+    <PodcastLayout title={t("podcast:tabs.favorites")} scrollMode="contained">
       {loadError && items.length > 0 ? (
         <section
           role="status"
           className="mb-4 rounded-2xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
         >
-          <p>{loadError} Your current favorites are still shown.</p>
+          <p>
+            {t("podcast:favorites.currentListShown", {
+              message: loadError,
+            })}
+          </p>
           <button
             type="button"
             onClick={() => void loadFavorites()}
             className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
           >
-            Try again
+            {t("common:actions.retry")}
           </button>
         </section>
       ) : null}
       {loading ? (
         <div
           role="status"
-          aria-label="Loading favorites"
+          aria-label={t("podcast:favorites.loading")}
           className="flex h-64 items-center justify-center"
         >
           <Loader2
@@ -1315,23 +1340,23 @@ export default function PodcastFavoritesView() {
             onClick={() => void loadFavorites()}
             className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold hover:bg-status-error-fg/10"
           >
-            Try again
+            {t("common:actions.retry")}
           </button>
         </section>
       ) : items.length === 0 ? (
         <div className="text-center py-16 space-y-4">
           <Heart className="w-12 h-12 text-text-muted mx-auto" />
           <h3 className="text-lg text-text-primary">
-            No favorite episodes yet
+            {t("podcast:favorites.empty")}
           </h3>
           <p className="text-text-secondary text-sm">
-            Open a podcast feed and tap the heart icon on episodes.
+            {t("podcast:favorites.emptyMessage")}
           </p>
           <button
             onClick={() => navigate("/podcast")}
             className="px-5 py-2 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
           >
-            Go to Library
+            {t("podcast:favorites.goToLibrary")}
           </button>
         </div>
       ) : (
@@ -1362,13 +1387,13 @@ export default function PodcastFavoritesView() {
               variant="ghost"
               onClick={() => setConfirmAction(null)}
             >
-              Cancel
+              {t("common:actions.cancel")}
             </DialogButton>
             <DialogButton
               variant={confirmAction?.isDanger ? "danger" : "primary"}
               onClick={confirmAction?.onConfirm}
             >
-              {confirmAction?.confirmText || "Confirm"}
+              {confirmAction?.confirmText || t("common:actions.confirm")}
             </DialogButton>
           </>
         }

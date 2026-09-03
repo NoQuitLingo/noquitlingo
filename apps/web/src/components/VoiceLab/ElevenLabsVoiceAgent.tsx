@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Card, Button, Select } from "../ui";
 import { Mic, MicOff, Bot, User } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
 import {
-  getVoiceLabFailureMessage,
+  getVoiceLabFailureDescriptor,
   reportVoiceLabFailure,
 } from "./voiceLabFailure";
 
@@ -38,12 +43,13 @@ interface PCMController {
 }
 
 const ElevenLabsVoiceAgent = () => {
+  const { formatMessage, t } = useI18n();
   const [isActive, setIsActive] = useState(false);
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("disconnected");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pendingTranscript, setPendingTranscript] = useState(""); // Live transcript being spoken
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [config, setConfig] = useState<AgentConfig>({
     voice_id: "JBFqnCBsd6RMkjVDRZzb",
     model_id: "eleven_turbo_v2_5",
@@ -189,10 +195,10 @@ const ElevenLabsVoiceAgent = () => {
               addMessage("ai", msg.text || "");
             } else if (msg.type === "error") {
               setError(
-                getVoiceLabFailureMessage(
+                getVoiceLabFailureDescriptor(
                   msg,
                   "voice_lab.alternate_agent.stream",
-                  "The voice conversation was interrupted. Stop and start it again.",
+                  describeMessage("voice:lab.failure.conversationInterrupted"),
                 ),
               );
             }
@@ -205,17 +211,17 @@ const ElevenLabsVoiceAgent = () => {
             "voice_lab.alternate_agent.message_process",
           );
           setError(
-            "The voice conversation was interrupted. Stop and start it again.",
+            describeMessage("voice:lab.failure.conversationInterrupted"),
           );
         }
       };
 
       ws.onerror = (errorEvent) => {
         setError(
-          getVoiceLabFailureMessage(
+          getVoiceLabFailureDescriptor(
             errorEvent,
             "voice_lab.alternate_agent.connection",
-            "The voice conversation couldn't connect. Check your connection and try again.",
+            describeMessage("voice:lab.failure.conversationConnect"),
           ),
         );
         setConnectionState("error");
@@ -226,10 +232,10 @@ const ElevenLabsVoiceAgent = () => {
       };
     } catch (error) {
       setError(
-        getVoiceLabFailureMessage(
+        getVoiceLabFailureDescriptor(
           error,
           "voice_lab.alternate_agent.start",
-          "The voice conversation couldn't start. Check microphone permissions and try again.",
+          describeMessage("voice:lab.failure.conversationStart"),
         ),
       );
       setConnectionState("error");
@@ -332,14 +338,14 @@ const ElevenLabsVoiceAgent = () => {
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[600px] overflow-hidden">
       {/* Configuration Column */}
       <div className="lg:col-span-1 space-y-6 overflow-y-auto pr-2">
-        <Card title="Conversation Settings">
+        <Card title={t("voice:lab.agent.conversationSettings")}>
           <div className="space-y-4">
             <div>
               <label className="text-xs font-mono text-text-muted">
-                Voice identifier
+                {t("voice:lab.agent.voiceIdentifier")}
               </label>
               <input
-                aria-label="Voice identifier"
+                aria-label={t("voice:lab.agent.voiceIdentifier")}
                 type="text"
                 className="w-full text-xs p-2 bg-surface-canvas border border-border rounded font-mono"
                 value={config.voice_id}
@@ -349,33 +355,42 @@ const ElevenLabsVoiceAgent = () => {
                 disabled={isActive}
               />
               <p className="text-[10px] text-text-muted mt-1">
-                Default: George
+                {t("voice:lab.agent.defaultGeorge")}
               </p>
             </div>
             <div>
               <label className="text-xs font-mono text-text-muted">
-                Assistant service
+                {t("voice:lab.common.assistantService")}
               </label>
               <Select
-                aria-label="Assistant service"
+                aria-label={t("voice:lab.common.assistantService")}
                 value={config.llm_provider}
                 onChange={(e) =>
                   setConfig({ ...config, llm_provider: e.target.value })
                 }
                 disabled={isActive}
                 options={[
-                  { value: "deepseek", label: "DeepSeek" },
-                  { value: "dashscope", label: "Dashscope (Qwen)" },
-                  { value: "gemini", label: "Gemini" },
+                  {
+                    value: "deepseek",
+                    label: t("voice:lab.agent.services.deepseek"),
+                  },
+                  {
+                    value: "dashscope",
+                    label: t("voice:lab.agent.services.dashscopeQwen"),
+                  },
+                  {
+                    value: "gemini",
+                    label: t("voice:lab.agent.services.gemini"),
+                  },
                 ]}
               />
             </div>
             <div>
               <label className="text-xs font-mono text-text-muted">
-                Conversation instructions
+                {t("voice:lab.common.conversationInstructions")}
               </label>
               <textarea
-                aria-label="Conversation instructions"
+                aria-label={t("voice:lab.common.conversationInstructions")}
                 className="w-full text-xs p-2 bg-surface-canvas border border-border rounded"
                 value={config.system_prompt}
                 onChange={(e) =>
@@ -395,19 +410,21 @@ const ElevenLabsVoiceAgent = () => {
               {isActive ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" /> End Session{" "}
+                  <MicOff size={16} className="mr-2" />
+                  {t("voice:lab.agent.endSession")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" /> Start conversation{" "}
+                  <Mic size={16} className="mr-2" />
+                  {t("voice:lab.agent.startConversation")}
                 </>
               )}
             </Button>
 
             {error && (
               <div role="alert" className="text-status-error-fg text-xs mt-2">
-                {error}
+                {formatMessage(error)}
               </div>
             )}
           </div>
@@ -421,7 +438,7 @@ const ElevenLabsVoiceAgent = () => {
           <div className="p-4 border-b border-border bg-surface-raised/30">
             <h3 className="text-xl font-serif font-bold text-text-primary flex items-center gap-2">
               <Bot size={20} className="text-status-info-fg" />
-              ElevenLabs Live Conversation
+              {t("voice:lab.agent.elevenLabsConversation")}
             </h3>
           </div>
 
@@ -433,7 +450,7 @@ const ElevenLabsVoiceAgent = () => {
               {messages.length === 0 && (
                 <div className="text-center text-text-muted/30 py-10">
                   <Bot size={48} className="mx-auto mb-2" />
-                  <p>Start speaking to begin conversation</p>
+                  <p>{t("voice:lab.agent.startSpeakingConversation")}</p>
                 </div>
               )}
 
@@ -455,7 +472,13 @@ const ElevenLabsVoiceAgent = () => {
                       ) : (
                         <Bot size={12} />
                       )}
-                      <span>{msg.role === "user" ? "YOU" : "COACH"}</span>
+                      <span>
+                        {t(
+                          msg.role === "user"
+                            ? "voice:lab.agent.roles.you"
+                            : "voice:lab.agent.roles.coach",
+                        )}
+                      </span>
                     </div>
                     <p className="text-sm leading-relaxed whitespace-pre-wrap">
                       {msg.text}
@@ -470,7 +493,7 @@ const ElevenLabsVoiceAgent = () => {
                   <div className="max-w-[80%] rounded-lg p-3 bg-surface-raised/50 border border-border border-dashed text-text-primary/70 animate-pulse">
                     <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">
                       <User size={12} />
-                      <span>YOU · SPEAKING…</span>
+                      <span>{t("voice:lab.agent.roles.youSpeaking")}</span>
                     </div>
                     <p className="text-sm leading-relaxed italic">
                       {pendingTranscript}

@@ -40,7 +40,7 @@ describe("getPodcastClipPlanSnapshot", () => {
       }),
     ).toEqual({
       coverage: 3,
-      coverageLabel: "All",
+      coverageKey: "all",
       clipCount: 0,
       estimatedMinutes: 0,
       manualClipCount: 0,

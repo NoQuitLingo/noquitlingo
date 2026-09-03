@@ -2,6 +2,7 @@
  * StudyingView - Main sentence-by-sentence study interface
  * Shows current sentence with Clear/Unclear buttons and simplification flow
  */
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useMemo } from "react";
 import type { RefObject } from "react";
 import {
@@ -38,6 +39,7 @@ interface StudyingViewProps {
   collocations?: Collocation[];
   wordClicks?: string[];
   simplifiedText?: string;
+  simplificationError?: string;
   simplifyStage?: number;
   isSimplifying?: boolean;
   sentenceContainerRef?: RefObject<HTMLDivElement | null>;
@@ -67,6 +69,7 @@ const StudyingView = ({
   wordClicks = [],
   // State
   simplifiedText = "",
+  simplificationError,
   simplifyStage = 1,
   isSimplifying = false,
   // Refs
@@ -82,6 +85,7 @@ const StudyingView = ({
   onContextVisibilityChanged,
 }: StudyingViewProps) => {
   const { currentEpisode } = usePodcast();
+  const { t, formatter } = useI18n();
   const {
     state: { settings },
   } = useGlobalState();
@@ -120,12 +124,15 @@ const StudyingView = ({
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
-            Exit
+            {t("learning:sentenceStudy.studying.exit")}
           </span>
         </button>
 
         <div className="text-[10px] font-mono font-bold tracking-widest text-text-muted border border-border px-3 py-1 rounded-full bg-surface-card">
-          {currentIndex + 1} / {totalSentences}
+          {t("learning:sentenceStudy.studying.progressPosition", {
+            current: formatter.formatNumber(currentIndex + 1),
+            total: formatter.formatNumber(totalSentences),
+          })}
         </div>
       </header>
 
@@ -140,7 +147,7 @@ const StudyingView = ({
       {/* Main Content Area - Centered when idle, top-aligned when showing content */}
       <main className="relative z-10 flex-1 overflow-y-auto custom-scrollbar min-h-0">
         <div
-          className={`min-h-full flex flex-col items-center p-4 md:p-8 pb-32 ${simplifiedText || isSimplifying ? "justify-start pt-8 md:pt-12" : "justify-center"}`}
+          className={`min-h-full flex flex-col items-center p-4 md:p-8 pb-32 ${simplifiedText || simplificationError || isSimplifying ? "justify-start pt-8 md:pt-12" : "justify-center"}`}
         >
           {/* Main Sentence Card */}
 
@@ -150,12 +157,14 @@ const StudyingView = ({
               {/* Left: Progress/Label */}
               <div className="flex items-center gap-3">
                 <span className="text-[10px] font-bold text-action-primary-bg uppercase tracking-widest font-mono">
-                  Sentence {currentIndex + 1}
+                  {t("learning:sentenceStudy.studying.sentenceNumber", {
+                    number: formatter.formatNumber(currentIndex + 1),
+                  })}
                 </span>
                 {isSimplifying && (
                   <span className="flex items-center gap-1.5 px-2 py-0.5 bg-action-primary-bg/10 text-action-primary-bg border border-action-primary-bg/20 rounded-full text-[9px] uppercase font-bold tracking-wide animate-pulse">
                     <div className="w-1.5 h-1.5 bg-action-primary-bg rounded-full" />
-                    Simplifying
+                    {t("learning:sentenceStudy.studying.simplifying")}
                   </span>
                 )}
               </div>
@@ -175,10 +184,14 @@ const StudyingView = ({
                       onUndo();
                     }}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold text-text-secondary hover:text-text-primary transition-colors rounded-lg hover:bg-surface-raised border border-transparent hover:border-border uppercase tracking-wider"
-                    title="Previous Sentence (Undo)"
+                    title={t(
+                      "learning:sentenceStudy.studying.previousSentenceUndo",
+                    )}
                   >
                     <RotateCcw className="w-3 h-3" />
-                    <span className="hidden sm:inline">Undo</span>
+                    <span className="hidden sm:inline">
+                      {t("learning:sentenceStudy.studying.undo")}
+                    </span>
                   </button>
                 )}
 
@@ -193,7 +206,9 @@ const StudyingView = ({
                     }`}
                   >
                     <BookOpen className="w-3 h-3" />
-                    <span className="hidden sm:inline">Context</span>
+                    <span className="hidden sm:inline">
+                      {t("learning:sentenceStudy.studying.context")}
+                    </span>
                   </button>
                 )}
               </div>
@@ -203,7 +218,7 @@ const StudyingView = ({
             {showContext && prevSentence && (
               <div className="px-6 md:px-8 py-4 md:py-6 bg-surface-raised border-b border-border animate-in slide-in-from-top-2 duration-300">
                 <div className="text-[9px] font-bold text-text-muted uppercase tracking-[0.2em] mb-3">
-                  Previous Sentence
+                  {t("learning:sentenceStudy.studying.previousSentence")}
                 </div>
                 <p className="font-serif text-base md:text-lg text-text-secondary leading-relaxed italic">
                   {prevSentence.text}
@@ -251,7 +266,7 @@ const StudyingView = ({
                 />
               ) : (
                 <span className="text-text-muted italic">
-                  No sentence available
+                  {t("learning:sentenceStudy.studying.noSentence")}
                 </span>
               )}
             </div>
@@ -261,7 +276,7 @@ const StudyingView = ({
               <div className="px-8 pb-6 border-t border-border pt-4">
                 <div className="flex flex-wrap gap-2 items-center justify-center">
                   <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest mr-2">
-                    Inspected:
+                    {t("learning:sentenceStudy.studying.inspected")}
                   </span>
                   {wordClicks.map((word, idx) => (
                     <span
@@ -280,6 +295,7 @@ const StudyingView = ({
               simplifiedText={simplifiedText}
               simplifyStage={simplifyStage}
               isSimplifying={isSimplifying}
+              errorMessage={simplificationError}
               onSimplifiedResponse={onSimplifiedResponse}
               onRetry={onUnclear}
             />
@@ -288,7 +304,7 @@ const StudyingView = ({
       </main>
 
       {/* Fixed Bottom Action Buttons - hidden when explanation is showing */}
-      {!isSimplifying && !simplifiedText && (
+      {!isSimplifying && !simplifiedText && !simplificationError && (
         <footer
           className={`flex-shrink-0 p-6 border-t border-border bg-surface-canvas/80 backdrop-blur-xl relative z-20 ${currentEpisode ? "pb-32" : ""}`}
         >
@@ -306,7 +322,7 @@ const StudyingView = ({
               className="flex-1 flex items-center justify-center gap-3 px-8 py-4 bg-action-primary-bg text-text-inverse font-bold uppercase text-sm tracking-widest hover:bg-action-primary-bg/90 hover:scale-[1.02] active:scale-[0.98] transition-all touch-manipulation rounded-xl shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.5)]"
             >
               <CheckCircle className="w-5 h-5" />
-              Clear
+              {t("learning:sentenceStudy.studying.clear")}
             </button>
             <button
               onClick={() => {
@@ -321,7 +337,7 @@ const StudyingView = ({
               className="flex-1 flex items-center justify-center gap-3 px-8 py-4 border border-border bg-surface-card text-text-primary font-bold uppercase text-sm tracking-widest hover:bg-surface-raised hover:border-border-hover active:scale-[0.98] transition-all touch-manipulation rounded-xl backdrop-blur-md"
             >
               <HelpCircle className="w-5 h-5 text-status-warning-fg" />
-              Unclear
+              {t("learning:sentenceStudy.studying.unclear")}
             </button>
           </div>
         </footer>

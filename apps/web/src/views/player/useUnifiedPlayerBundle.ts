@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   getAudiobookProgress,
@@ -62,9 +63,7 @@ export function useUnifiedPlayerBundle({
 
     async function loadContent() {
       if (!sourceType || !contentId) {
-        setError(
-          "This content link is incomplete. Go back and choose the item again.",
-        );
+        setError("incomplete_content_link");
         setLoading(false);
         setAudioUrl("");
         setPodcastAudioSource(null);
@@ -257,8 +256,10 @@ export function useUnifiedPlayerBundle({
         const feedback = resolveWebActionFailure(
           e,
           {
-            title: "Content unavailable",
-            message: "We couldn't open this content. Try again.",
+            titleDescriptor: describeMessage("player:errors.openContentTitle"),
+            messageDescriptor: describeMessage(
+              "player:errors.openContentMessage",
+            ),
           },
           { operation: "unified_player.bundle.load" },
         );

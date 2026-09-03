@@ -42,13 +42,18 @@ export const getBoundedComicPageIndex = (index: number, pageCount: number) => {
   return Math.max(0, Math.min(Math.floor(index), Math.floor(pageCount) - 1));
 };
 
-export const formatComicPageLabel = (index: number, pageCount: number) => {
+export const getComicPagePosition = (index: number, pageCount: number) => {
   const total = Math.max(1, Math.floor(pageCount || 0));
-  const current = getBoundedComicPageIndex(index, total) + 1;
-  return `Page ${current}/${total}`;
+  return {
+    current: getBoundedComicPageIndex(index, total) + 1,
+    total,
+  };
 };
 
-export const getAdjacentComicPageIndexes = (index: number, pageCount: number) => {
+export const getAdjacentComicPageIndexes = (
+  index: number,
+  pageCount: number,
+) => {
   const current = getBoundedComicPageIndex(index, pageCount);
   const indexes = [current - 1, current, current + 1].filter(
     (candidate) => candidate >= 0 && candidate < pageCount,
@@ -65,7 +70,12 @@ export const getAutoComicReaderMode = (
     .map((page) => {
       const width = Number(page.width || 0);
       const height = Number(page.height || 0);
-      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      if (
+        !Number.isFinite(width) ||
+        !Number.isFinite(height) ||
+        width <= 0 ||
+        height <= 0
+      ) {
         return null;
       }
       return height / width;
@@ -207,7 +217,10 @@ export const getComicPageIndexesToLoad = ({
   const indexes = new Set<number>();
 
   const retainStart = Math.max(0, boundedCurrent - boundedRetainBefore);
-  const retainEnd = Math.min(pageCount - 1, boundedCurrent + boundedRetainAfter);
+  const retainEnd = Math.min(
+    pageCount - 1,
+    boundedCurrent + boundedRetainAfter,
+  );
 
   for (const index of alreadyLoadedIndexes) {
     const normalized = Math.floor(index);
@@ -255,7 +268,8 @@ export const shouldRefreshComicScrollLoadWindow = ({
   if (!normalizedLoadedIndexes.includes(boundedCurrent)) return true;
 
   const firstLoaded = normalizedLoadedIndexes[0];
-  const lastLoaded = normalizedLoadedIndexes[normalizedLoadedIndexes.length - 1];
+  const lastLoaded =
+    normalizedLoadedIndexes[normalizedLoadedIndexes.length - 1];
   return (
     boundedCurrent - firstLoaded <= Math.max(0, Math.floor(refreshBefore)) ||
     lastLoaded - boundedCurrent <= Math.max(0, Math.floor(refreshAfter))
@@ -273,7 +287,12 @@ export const getComicProgressSaveDelay = (
 const formatComicPageAspectRatio = (shape: ComicPageShape) => {
   const width = Number(shape.width || 0);
   const height = Number(shape.height || 0);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
     return null;
   }
   return `${Math.floor(width)} / ${Math.floor(height)}`;

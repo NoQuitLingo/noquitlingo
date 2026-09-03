@@ -5,6 +5,8 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
@@ -47,6 +49,7 @@ export function usePodcastLiveCaptions({
   audioRef,
   addToast,
 }: UsePodcastLiveCaptionsOptions) {
+  const { formatMessage, t } = useI18n();
   const [liveCaptions, setLiveCaptions] = useState(
     createInitialLiveCaptionState,
   );
@@ -265,7 +268,7 @@ export function usePodcastLiveCaptions({
       currentAudioUrlRef.current,
     );
     if (!isAvailable) {
-      addToast("Download episode first to use live captions.", "info");
+      addToast(t("podcast:player.liveCaptions.downloadFirst"), "info");
       setLiveCaptions((state) =>
         reduceLiveCaptionState(state, {
           type: "availability",
@@ -383,10 +386,13 @@ export function usePodcastLiveCaptions({
           );
           realtimeCaptionControllerRef.current = null;
         },
-        onError: (message) => {
+        onError: () => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
-            reduceLiveCaptionState(state, { type: "error", message }),
+            reduceLiveCaptionState(state, {
+              type: "error",
+              message: t("podcast:player.liveCaptions.stoppedMessage"),
+            }),
           );
           void controller.dispose();
           realtimeCaptionControllerRef.current = null;
@@ -402,16 +408,19 @@ export function usePodcastLiveCaptions({
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Live captions unavailable",
-            message:
-              "We couldn't start live captions. Check audio permissions and try again.",
+            titleDescriptor: describeMessage(
+              "podcast:player.liveCaptions.notStartedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:player.liveCaptions.notStartedMessage",
+            ),
           },
           { operation: "podcast.live_captions.start" },
         );
         setLiveCaptions((state) =>
           reduceLiveCaptionState(state, {
             type: "error",
-            message: feedback.message,
+            message: formatMessage(feedback.messageDescriptor),
           }),
         );
       }
@@ -420,7 +429,7 @@ export function usePodcastLiveCaptions({
         liveCaptionStartingRef.current = false;
       }
     }
-  }, [addToast, audioRef, syncPreparedCaptionAtTime]);
+  }, [addToast, audioRef, formatMessage, syncPreparedCaptionAtTime, t]);
 
   return {
     data: { liveCaptions },

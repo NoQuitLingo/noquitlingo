@@ -134,7 +134,7 @@ describe("PracticeHistoryTimeline", () => {
     expect(screen.getByText("I am tired today.")).toBeVisible();
     expect(screen.getByText("Use be before tired.")).toBeVisible();
     expect(
-      screen.getByText(/2026-05-11 · 1 conversations · 6 min/i),
+      screen.getByText(/May 11, 2026 · 1 conversation · 6m/i),
     ).toBeVisible();
     expect(
       screen.queryByText("Continue from the saved sentence"),

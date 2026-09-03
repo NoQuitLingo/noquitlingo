@@ -15,6 +15,78 @@ function resolveTokenColor(tokenPath) {
 const pwaThemeColor = resolveTokenColor("color.action.primary.bg");
 const pwaBackgroundColor = resolveTokenColor("color.surface.canvas");
 
+const localizedPwaManifests = {
+  "en-US": {
+    description:
+      "English learning with reading, listening, speaking, and vocabulary practice",
+  },
+  "zh-CN": {
+    description: "集阅读、听力、口语与词汇练习于一体的英语学习平台",
+  },
+};
+
+function buildLocalizedPwaManifest(locale) {
+  return {
+    name: "LumoraLingo",
+    short_name: "LumoraLingo",
+    description: localizedPwaManifests[locale].description,
+    lang: locale,
+    dir: "ltr",
+    theme_color: pwaThemeColor,
+    background_color: pwaBackgroundColor,
+    display: "standalone",
+    icons: [
+      {
+        src: "/lumoralingo-icon-bubble.svg",
+        sizes: "any",
+        type: "image/svg+xml",
+      },
+      {
+        src: "/lumoralingo-icon-bubble.svg",
+        sizes: "any",
+        type: "image/svg+xml",
+        purpose: "any maskable",
+      },
+    ],
+  };
+}
+
+function localizedPwaManifestPlugin() {
+  const sourceByPath = new Map(
+    Object.keys(localizedPwaManifests).map((locale) => [
+      `/manifest.${locale}.webmanifest`,
+      `${JSON.stringify(buildLocalizedPwaManifest(locale), null, 2)}\n`,
+    ]),
+  );
+
+  return {
+    name: "lumoralingo-localized-pwa-manifests",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const pathname = new URL(request.url || "/", "http://lumoralingo.local")
+          .pathname;
+        const source = sourceByPath.get(pathname);
+        if (!source) return next();
+        response.statusCode = 200;
+        response.setHeader(
+          "Content-Type",
+          "application/manifest+json; charset=utf-8",
+        );
+        response.end(source);
+      });
+    },
+    generateBundle() {
+      for (const [filePath, source] of sourceByPath) {
+        this.emitFile({
+          type: "asset",
+          fileName: filePath.slice(1),
+          source,
+        });
+      }
+    },
+  };
+}
+
 const isPackageModule = (moduleId, packageName) =>
   moduleId.includes(`/node_modules/${packageName}/`);
 
@@ -48,7 +120,7 @@ function resolveManualChunk(moduleId) {
 }
 
 // https://vitejs.dev/config/
-const plugins = [react()];
+const plugins = [react(), localizedPwaManifestPlugin()];
 // Only enable SSL if explicitly requested via HTTPS=true
 // Default is HTTP
 const useHttps = process.env.HTTPS === "true";
@@ -69,7 +141,7 @@ if (!isStorybook) {
         name: "LumoraLingo",
         short_name: "LumoraLingo",
         description:
-          "English learning platform with podcast, reading, and vocabulary",
+          "English learning with reading, listening, speaking, and vocabulary practice",
         theme_color: pwaThemeColor,
         background_color: pwaBackgroundColor,
         display: "standalone",

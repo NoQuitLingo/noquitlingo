@@ -1,4 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Card, Button, Tag, Select } from "../ui";
 import {
   Mic,
@@ -12,7 +17,7 @@ import {
 } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
 import {
-  getVoiceLabFailureMessage,
+  getVoiceLabFailureDescriptor,
   reportVoiceLabFailure,
 } from "./voiceLabFailure";
 
@@ -67,13 +72,14 @@ interface MicController {
  * - ~300ms response latency
  */
 const DeepgramVoiceAgent = () => {
+  const { formatMessage, t } = useI18n();
   const [isActive, setIsActive] = useState(false);
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("disconnected");
   const [agentState, setAgentState] = useState<AgentState>("idle"); // idle, listening, thinking, speaking
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pendingTranscript, setPendingTranscript] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [config, setConfig] = useState<AgentConfig>({
     voice: "aura-2-asteria-en",
     llm_provider: "default", // Default: uses Deepgram's built-in gpt-4o-mini
@@ -190,17 +196,17 @@ const DeepgramVoiceAgent = () => {
         } catch (error) {
           reportVoiceLabFailure(error, "voice_lab.agent.message_process");
           setError(
-            "The voice conversation was interrupted. Stop and start it again.",
+            describeMessage("voice:lab.failure.conversationInterrupted"),
           );
         }
       };
 
       ws.onerror = (errorEvent) => {
         setError(
-          getVoiceLabFailureMessage(
+          getVoiceLabFailureDescriptor(
             errorEvent,
             "voice_lab.agent.connection",
-            "The voice conversation couldn't connect. Check your connection and try again.",
+            describeMessage("voice:lab.failure.conversationConnect"),
           ),
         );
         setConnectionState("error");
@@ -211,10 +217,10 @@ const DeepgramVoiceAgent = () => {
       };
     } catch (error) {
       setError(
-        getVoiceLabFailureMessage(
+        getVoiceLabFailureDescriptor(
           error,
           "voice_lab.agent.start",
-          "The voice conversation couldn't start. Check microphone permissions and try again.",
+          describeMessage("voice:lab.failure.conversationStart"),
         ),
       );
       setConnectionState("error");
@@ -367,10 +373,10 @@ const DeepgramVoiceAgent = () => {
 
       case "error":
         setError(
-          getVoiceLabFailureMessage(
+          getVoiceLabFailureDescriptor(
             msg,
             "voice_lab.agent.stream",
-            "The voice conversation was interrupted. Stop and start it again.",
+            describeMessage("voice:lab.failure.conversationInterrupted"),
           ),
         );
         break;
@@ -452,23 +458,26 @@ const DeepgramVoiceAgent = () => {
       case "listening":
         return (
           <Tag color="green">
-            <Radio size={12} className="mr-1 animate-pulse" /> Listening
+            <Radio size={12} className="mr-1 animate-pulse" />
+            {t("voice:lab.agent.states.listening")}
           </Tag>
         );
       case "thinking":
         return (
           <Tag color="amber">
-            <Loader2 size={12} className="mr-1 animate-spin" /> Thinking
+            <Loader2 size={12} className="mr-1 animate-spin" />
+            {t("voice:lab.agent.states.thinking")}
           </Tag>
         );
       case "speaking":
         return (
           <Tag color="cyan">
-            <Volume2 size={12} className="mr-1 animate-pulse" /> Speaking
+            <Volume2 size={12} className="mr-1 animate-pulse" />
+            {t("voice:lab.agent.states.speaking")}
           </Tag>
         );
       default:
-        return <Tag>Idle</Tag>;
+        return <Tag>{t("voice:lab.agent.states.idle")}</Tag>;
     }
   };
 
@@ -478,52 +487,76 @@ const DeepgramVoiceAgent = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Configuration Column - Left Side */}
         <div className="lg:col-span-4 xl:col-span-3 space-y-4">
-          <Card title="Conversation Settings">
+          <Card title={t("voice:lab.agent.conversationSettings")}>
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-mono text-text-muted">
-                  Assistant service
+                  {t("voice:lab.common.assistantService")}
                 </label>
                 <Select
-                  aria-label="Assistant service"
+                  aria-label={t("voice:lab.common.assistantService")}
                   value={config.llm_provider}
                   onChange={(e) =>
                     setConfig({ ...config, llm_provider: e.target.value })
                   }
                   disabled={isActive}
                   options={[
-                    { value: "default", label: "Default (GPT-4o-mini)" },
-                    { value: "dashscope", label: "Dashscope (Qwen)" },
-                    { value: "deepseek", label: "DeepSeek" },
+                    {
+                      value: "default",
+                      label: t("voice:lab.agent.services.defaultGpt"),
+                    },
+                    {
+                      value: "dashscope",
+                      label: t("voice:lab.agent.services.dashscopeQwen"),
+                    },
+                    {
+                      value: "deepseek",
+                      label: t("voice:lab.agent.services.deepseek"),
+                    },
                   ]}
                 />
               </div>
               <div>
                 <label className="text-xs font-mono text-text-muted">
-                  Voice
+                  {t("voice:lab.common.voice")}
                 </label>
                 <Select
-                  aria-label="Voice"
+                  aria-label={t("voice:lab.common.voice")}
                   value={config.voice}
                   onChange={(e) =>
                     setConfig({ ...config, voice: e.target.value })
                   }
                   disabled={isActive}
                   options={[
-                    { value: "aura-2-asteria-en", label: "Asteria (Female)" },
-                    { value: "aura-2-luna-en", label: "Luna (Female)" },
-                    { value: "aura-2-thalia-en", label: "Thalia (Female)" },
-                    { value: "aura-2-orion-en", label: "Orion (Male)" },
-                    { value: "aura-2-arcas-en", label: "Arcas (Male)" },
+                    {
+                      value: "aura-2-asteria-en",
+                      label: t("voice:lab.agent.voices.asteria"),
+                    },
+                    {
+                      value: "aura-2-luna-en",
+                      label: t("voice:lab.agent.voices.luna"),
+                    },
+                    {
+                      value: "aura-2-thalia-en",
+                      label: t("voice:lab.agent.voices.thalia"),
+                    },
+                    {
+                      value: "aura-2-orion-en",
+                      label: t("voice:lab.agent.voices.orion"),
+                    },
+                    {
+                      value: "aura-2-arcas-en",
+                      label: t("voice:lab.agent.voices.arcas"),
+                    },
                   ]}
                 />
               </div>
               <div>
                 <label className="text-xs font-mono text-text-muted">
-                  Conversation instructions
+                  {t("voice:lab.common.conversationInstructions")}
                 </label>
                 <textarea
-                  aria-label="Conversation instructions"
+                  aria-label={t("voice:lab.common.conversationInstructions")}
                   className="w-full text-xs p-2 bg-surface-canvas border border-border rounded resize-none"
                   value={config.system_prompt}
                   onChange={(e) =>
@@ -535,10 +568,10 @@ const DeepgramVoiceAgent = () => {
               </div>
               <div>
                 <label className="text-xs font-mono text-text-muted">
-                  Greeting
+                  {t("voice:lab.common.greeting")}
                 </label>
                 <input
-                  aria-label="Greeting"
+                  aria-label={t("voice:lab.common.greeting")}
                   type="text"
                   className="w-full text-xs p-2 bg-surface-canvas border border-border rounded"
                   value={config.greeting}
@@ -551,15 +584,15 @@ const DeepgramVoiceAgent = () => {
               <div className="flex items-center justify-between py-1">
                 <div>
                   <label className="text-xs font-mono text-text-muted">
-                    Learning tools
+                    {t("voice:lab.agent.learningTools")}
                   </label>
                   <p className="text-[10px] text-text-muted/60">
-                    Definitions and examples
+                    {t("voice:lab.agent.learningToolsDescription")}
                   </p>
                 </div>
                 <button
                   type="button"
-                  aria-label="Use learning tools"
+                  aria-label={t("voice:lab.agent.useLearningTools")}
                   aria-pressed={config.functions_enabled}
                   className={`relative w-10 h-5 rounded-full transition-colors ${config.functions_enabled ? "bg-status-info-fg" : "bg-surface-raised/50"}`}
                   onClick={() =>
@@ -585,12 +618,14 @@ const DeepgramVoiceAgent = () => {
                 {isActive ? (
                   <>
                     {" "}
-                    <MicOff size={16} className="mr-2" /> End Session{" "}
+                    <MicOff size={16} className="mr-2" />
+                    {t("voice:lab.agent.endSession")}
                   </>
                 ) : (
                   <>
                     {" "}
-                    <Mic size={16} className="mr-2" /> Start conversation{" "}
+                    <Mic size={16} className="mr-2" />
+                    {t("voice:lab.agent.startConversation")}
                   </>
                 )}
               </Button>
@@ -605,7 +640,7 @@ const DeepgramVoiceAgent = () => {
                   role="alert"
                   className="text-status-error-fg text-xs p-2 bg-status-error-fg/10 rounded"
                 >
-                  {error}
+                  {formatMessage(error)}
                 </div>
               )}
             </div>
@@ -613,15 +648,15 @@ const DeepgramVoiceAgent = () => {
 
           {/* Info Card - Collapsible on smaller screens */}
           <div className="hidden lg:block">
-            <Card title="ℹ️ Live Conversation">
+            <Card title={t("voice:lab.agent.infoTitle")}>
               <p className="text-xs text-text-muted leading-relaxed">
-                Speak naturally and interrupt the reply at any time.
+                {t("voice:lab.agent.infoDescription")}
                 {config.functions_enabled && (
                   <>
                     <br />
                     <br />
-                    <strong>Learning tools:</strong> Ask for a definition or
-                    examples of a word.
+                    <strong>{t("voice:lab.agent.learningTools")}:</strong>{" "}
+                    {t("voice:lab.agent.learningToolsHelp")}
                   </>
                 )}
               </p>
@@ -631,7 +666,10 @@ const DeepgramVoiceAgent = () => {
 
         {/* Chat Column - Right Side */}
         <div className="lg:col-span-8 xl:col-span-9">
-          <Card title="Live Conversation" className="h-full flex flex-col">
+          <Card
+            title={t("voice:conversation.defaultTitle")}
+            className="h-full flex flex-col"
+          >
             <div
               ref={chatContainerRef}
               className="flex-grow overflow-y-auto space-y-3 p-4 bg-surface-canvas rounded-md min-h-[400px] max-h-[500px]"
@@ -639,9 +677,9 @@ const DeepgramVoiceAgent = () => {
               {messages.length === 0 && (
                 <div className="text-center text-text-muted/30 py-10">
                   <Bot size={48} className="mx-auto mb-2" />
-                  <p>Start speaking to begin</p>
+                  <p>{t("voice:lab.agent.startSpeaking")}</p>
                   <p className="text-xs mt-2">
-                    The assistant will greet you first
+                    {t("voice:lab.agent.assistantGreets")}
                   </p>
                 </div>
               )}
@@ -655,9 +693,11 @@ const DeepgramVoiceAgent = () => {
                         <div className="flex items-center gap-2 text-xs">
                           <Wrench size={12} />
                           <span className="font-mono truncate">
-                            {msg.type === "call"
-                              ? "Looking up learning support…"
-                              : "Learning support ready"}
+                            {t(
+                              msg.type === "call"
+                                ? "voice:lab.agent.lookingUpSupport"
+                                : "voice:lab.agent.supportReady",
+                            )}
                           </span>
                         </div>
                       </div>
@@ -684,7 +724,13 @@ const DeepgramVoiceAgent = () => {
                         ) : (
                           <Bot size={12} />
                         )}
-                        <span>{msg.role === "user" ? "YOU" : "AI"}</span>
+                        <span>
+                          {t(
+                            msg.role === "user"
+                              ? "voice:lab.agent.roles.you"
+                              : "voice:lab.agent.roles.ai",
+                          )}
+                        </span>
                       </div>
                       <p className="text-sm leading-relaxed">{msg.text}</p>
                     </div>
@@ -698,7 +744,7 @@ const DeepgramVoiceAgent = () => {
                   <div className="max-w-[80%] rounded-lg p-3 bg-surface-raised/50 border border-border/20 border-dashed text-text-primary/70 animate-pulse">
                     <div className="flex items-center gap-2 mb-1 opacity-50 text-xs">
                       <User size={12} />
-                      <span>SPEAKING...</span>
+                      <span>{t("voice:lab.agent.roles.speaking")}</span>
                     </div>
                     <p className="text-sm leading-relaxed italic">
                       {pendingTranscript}

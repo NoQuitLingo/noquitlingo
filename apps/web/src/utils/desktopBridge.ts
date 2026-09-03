@@ -1,3 +1,4 @@
+import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
 
@@ -29,7 +30,6 @@ export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
   errorCode?: "invalid_request" | "write_failed" | "cancelled";
-  errorMessage?: string;
 };
 
 export type DesktopPathStat = {
@@ -66,6 +66,8 @@ export type DesktopBinaryFilePayload = {
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
+  uiLocalePreference?: UiLocalePreference;
+  resolvedUiLocale?: SupportedUiLocale;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
   cloudSyncEnabled?: boolean;
@@ -93,6 +95,8 @@ export type DesktopProviderSettings = Partial<
 
 export type DesktopSettingsPatch = Record<string, unknown> & {
   desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
+  uiLocalePreference?: UiLocalePreference;
+  resolvedUiLocale?: SupportedUiLocale;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
   cloudSyncEnabled?: boolean;
@@ -412,7 +416,7 @@ export async function writeDesktopClipboardText(
 }
 
 export async function pickDesktopDirectory(
-  title = "Select directory",
+  title: string,
 ): Promise<string | null> {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.openDirectoryDialog) {
@@ -518,7 +522,6 @@ export async function saveBlobToDesktopPath(
     return {
       ok: false,
       errorCode: "write_failed",
-      errorMessage: "Desktop services are unavailable.",
     };
   }
 
@@ -543,7 +546,6 @@ export async function downloadPodcastEpisodeToDesktopPath(
     return {
       ok: false,
       errorCode: "write_failed",
-      errorMessage: "Desktop services are unavailable.",
     };
   }
 
@@ -558,7 +560,6 @@ export async function downloadPodcastEpisodeToDesktopPath(
     return {
       ok: false,
       errorCode: "cancelled",
-      errorMessage: "Download cancelled.",
     };
   }
 

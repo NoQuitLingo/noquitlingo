@@ -14,6 +14,11 @@ import {
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, Loader2, List, PanelRight, X } from "lucide-react";
 import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   rendererRegistry,
   initializeRenderers,
 } from "../../components/content";
@@ -141,7 +146,7 @@ export interface AudiobookPlayerShellProps {
   currentTrack: number;
   showTrackList: boolean;
   isLoading: boolean;
-  error?: string | null;
+  error?: MessageDescriptor | null;
   content?: ReactNode;
   inspector?: ReactNode;
   onBack: () => void;
@@ -155,6 +160,7 @@ export interface AudiobookPlayerShellProps {
 initializeRenderers();
 
 export default function AudiobookPlayerView() {
+  const { formatMessage, t } = useI18n();
   const { bookId } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -167,7 +173,7 @@ export default function AudiobookPlayerView() {
 
   const [bundle, setBundle] = useState<AudiobookBundle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -265,7 +271,7 @@ export default function AudiobookPlayerView() {
     const contribution = createMediaActivityContribution({
       id: "web:audiobook-player",
       platform: getActivityPlatform(),
-      title: bundle?.title || "Audiobook",
+      title: bundle?.title || t("content:audiobook.singular"),
       priority: 50,
       resource: audiobookResource,
       sourceType: "audiobook",
@@ -316,6 +322,7 @@ export default function AudiobookPlayerView() {
     activitySegmentIndex,
     selectedWord,
     showTrackList,
+    t,
   ]);
 
   useActivitySource(
@@ -365,12 +372,14 @@ export default function AudiobookPlayerView() {
         const feedback = resolveWebActionFailure(
           err,
           {
-            title: "Audiobook unavailable",
-            message: "We couldn't open this audiobook. Try again.",
+            titleDescriptor: describeMessage(
+              "content:audiobook.readerUnavailable",
+            ),
+            messageDescriptor: describeMessage("content:audiobook.openFailed"),
           },
           { operation: "audiobook.player.load" },
         );
-        setError(feedback.message);
+        setError(feedback.messageDescriptor);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -508,16 +517,20 @@ export default function AudiobookPlayerView() {
     ],
   );
 
-  const handlePlayInspectorAudio = useCallback((text: string) => {
-    if (!text) return;
-    inspectorAudioSessionRef.current!.play(text).catch((error) => {
-      if (error instanceof Error && error.name === "AbortError") return;
-      reportWebActionFailure(error, {
-        operation: "audiobook.pronunciation.play",
-        severity: "warning",
+  const handlePlayInspectorAudio = useCallback(
+    (text: string) => {
+      if (!text) return;
+      inspectorAudioSessionRef.current!.play(text).catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        reportWebActionFailure(error, {
+          operation: "audiobook.pronunciation.play",
+          severity: "warning",
+        });
+        addToast(t("content:audiobook.pronunciationFailed"), "error");
       });
-    });
-  }, []);
+    },
+    [addToast, t],
+  );
 
   useEffect(() => {
     return () => {
@@ -544,21 +557,25 @@ export default function AudiobookPlayerView() {
           next.add(normalizedWord);
           return next;
         });
-        addToast(`Marked "${word}" as known`, "success");
+        addToast(t("content:audiobook.markedKnown", { word }), "success");
         closeInspector();
       } catch (error) {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Status not saved",
-            message: "We couldn't save this word as known. Try again.",
+            titleDescriptor: describeMessage(
+              "content:audiobook.statusNotSaved",
+            ),
+            messageDescriptor: describeMessage(
+              "content:audiobook.wordKnownMessage",
+            ),
           },
           { operation: "audiobook.word.mark_known" },
         );
-        addToast(feedback.message, "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
-    [addToast, closeInspector, recordLookupInteraction],
+    [addToast, closeInspector, formatMessage, recordLookupInteraction, t],
   );
 
   // Handle track change
@@ -588,21 +605,21 @@ export default function AudiobookPlayerView() {
         settings.transcriptionRemoteUrl,
         contentOrigin,
       );
-      addToast(
-        "Transcription started. This may take a few minutes.",
-        "success",
-      );
+      addToast(t("content:audiobook.transcriptionBackground"), "success");
     } catch (err: unknown) {
       const feedback = resolveWebActionFailure(
         err,
         {
-          title: "Transcription couldn't start",
-          message:
-            "We couldn't start transcription. Check your settings and try again.",
+          titleDescriptor: describeMessage(
+            "content:audiobook.transcriptionFailed",
+          ),
+          messageDescriptor: describeMessage(
+            "content:audiobook.transcriptionFailedMessage",
+          ),
         },
         { operation: "audiobook.transcription.start" },
       );
-      addToast(feedback.message, "error");
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       setIsTranscribing(false);
     }
@@ -611,8 +628,10 @@ export default function AudiobookPlayerView() {
     currentTrack,
     bundle,
     addToast,
+    formatMessage,
     settings.transcriptionRemoteUrl,
     contentOrigin,
+    t,
   ]);
 
   useEffect(() => {
@@ -765,6 +784,7 @@ export function AudiobookPlayerShell({
   onCloseTrackList,
   onTrackChange,
 }: AudiobookPlayerShellProps) {
+  const { formatMessage, formatter, t } = useI18n();
   const trackCount = trackCountProp ?? tracks.length;
 
   return (
@@ -777,7 +797,7 @@ export function AudiobookPlayerShell({
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
-            Library
+            {t("content:audiobook.library")}
           </span>
         </button>
 
@@ -796,11 +816,11 @@ export function AudiobookPlayerShell({
                 ? "bg-action-primary-bg/10 border-action-primary-bg/20 text-action-primary-bg"
                 : "bg-surface-raised border-border-default hover:bg-surface-card text-text-secondary"
             }`}
-            title="Toggle Chapter List"
+            title={t("content:audiobook.toggleChapters")}
           >
             <PanelRight className="w-4 h-4" />
             <span className="text-xs font-medium hidden sm:inline">
-              Chapters
+              {t("content:audiobook.chapters")}
             </span>
           </button>
         )}
@@ -818,9 +838,9 @@ export function AudiobookPlayerShell({
             <div className="flex flex-1 items-center justify-center px-6 text-text-muted">
               <div className="max-w-md text-center">
                 <h2 className="mb-2 text-lg font-semibold text-text-primary">
-                  Audiobook unavailable
+                  {t("content:audiobook.readerUnavailable")}
                 </h2>
-                <p className="text-sm">{error}</p>
+                <p className="text-sm">{formatMessage(error)}</p>
                 <div className="mt-5 flex justify-center gap-3">
                   {onRetry ? (
                     <button
@@ -828,7 +848,7 @@ export function AudiobookPlayerShell({
                       onClick={onRetry}
                       className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                     >
-                      Try again
+                      {t("common:actions.retry")}
                     </button>
                   ) : null}
                   <button
@@ -836,7 +856,7 @@ export function AudiobookPlayerShell({
                     onClick={onBack}
                     className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
                   >
-                    Back to audiobooks
+                    {t("content:audiobook.backToAudiobooks")}
                   </button>
                 </div>
               </div>
@@ -845,7 +865,7 @@ export function AudiobookPlayerShell({
             content
           ) : (
             <div className="flex-1 flex items-center justify-center text-text-muted">
-              <p>No renderer available for this content type</p>
+              <p>{t("content:audiobook.noRenderer")}</p>
             </div>
           )}
         </div>
@@ -856,10 +876,11 @@ export function AudiobookPlayerShell({
             <div className="flex shrink-0 items-center justify-between border-b border-border-subtle p-3 lg:p-4">
               <h2 className="text-xs lg:text-sm font-semibold flex items-center gap-2">
                 <List className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-action-primary-bg" />
-                Chapters
+                {t("content:audiobook.chapters")}
               </h2>
               <button
                 onClick={onCloseTrackList}
+                aria-label={t("content:audiobook.closeChapters")}
                 className="rounded-md p-1 hover:bg-surface-raised lg:hidden"
               >
                 <X className="w-4 h-4" />
@@ -883,7 +904,10 @@ export function AudiobookPlayerShell({
                         : "text-text-muted group-hover:text-text-secondary"
                     }`}
                   >
-                    {String(track.index + 1).padStart(2, "0")}
+                    {formatter.formatNumber(track.index + 1, {
+                      minimumIntegerDigits: 2,
+                      useGrouping: false,
+                    })}
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="text-xs lg:text-sm font-medium leading-snug truncate">
@@ -891,7 +915,10 @@ export function AudiobookPlayerShell({
                     </div>
                     {track.start_time !== undefined && (
                       <div className="text-[10px] lg:text-xs opacity-50 mt-0.5 lg:mt-1">
-                        {formatTime(track.start_time)}
+                        {formatter.formatDuration(track.start_time, {
+                          maxUnits: 3,
+                          unitDisplay: "narrow",
+                        })}
                       </div>
                     )}
                   </div>
@@ -913,14 +940,4 @@ export function AudiobookPlayerShell({
       </div>
     </div>
   );
-}
-
-// Helper for time formatting
-function formatTime(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0)
-    return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  return `${m}:${s.toString().padStart(2, "0")}`;
 }

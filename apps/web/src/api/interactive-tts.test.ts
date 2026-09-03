@@ -168,7 +168,7 @@ describe("InteractiveTTSClient", () => {
     expect(onError).toHaveBeenCalledWith({
       type: "error",
       code: "provider_timeout",
-      message: "The speech service reported an error.",
+      message: "voice_synthesis_error",
       scope: "utterance",
       retryable: true,
     });

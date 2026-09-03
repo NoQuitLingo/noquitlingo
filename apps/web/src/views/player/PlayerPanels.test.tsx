@@ -156,7 +156,7 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(
       html.split('data-study-basket-item-key="unclear:unclear-1"').length - 1,
     ).toBe(1);
-    expect(html).toContain("jump x<!-- -->5");
+    expect(html).toContain("jump ×5");
   });
 
   it("mounts only one study basket content tree for the open desktop drawer", () => {

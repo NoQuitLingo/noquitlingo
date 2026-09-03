@@ -2,6 +2,7 @@
  * Sentence Study Constants
  * Shared constants for the SentenceStudy module
  */
+import type { MessageKey } from "@lumoralingo/i18n";
 
 // View state machine
 export const VIEW_STATES = {
@@ -13,9 +14,7 @@ export const VIEW_STATES = {
 
 interface GapTypeInfo {
   id: string;
-  label: string;
-  shortLabel: string;
-  desc?: string;
+  messageId: MessageKey;
   color: string;
   cssClasses: {
     border: string;
@@ -32,9 +31,7 @@ interface GapTypeInfo {
 export const GAP_TYPES: Record<string, GapTypeInfo> = {
   vocabulary: {
     id: "vocabulary",
-    label: "📖 Words",
-    shortLabel: "Words",
-    desc: "Difficult words",
+    messageId: "learning:sentenceAssistance.types.vocabulary",
     color: "orange", // For border/text color
     cssClasses: {
       border: "border-category-reading-border",
@@ -44,9 +41,7 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
   },
   grammar: {
     id: "grammar",
-    label: "🔧 Structure",
-    shortLabel: "Structure",
-    desc: "Sentence structure",
+    messageId: "learning:sentenceAssistance.types.grammar",
     color: "blue",
     cssClasses: {
       border: "border-category-sentenceStudy-border",
@@ -56,9 +51,7 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
   },
   meaning: {
     id: "meaning",
-    label: "🧩 Context",
-    shortLabel: "Context",
-    desc: "Overall meaning",
+    messageId: "learning:sentenceAssistance.types.meaning",
     color: "amber",
     cssClasses: {
       border: "border-category-dictionary-border",
@@ -68,9 +61,7 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
   },
   both: {
     id: "both",
-    label: "🤯 Everything",
-    shortLabel: "Everything",
-    desc: "I have no clue",
+    messageId: "learning:sentenceAssistance.types.both",
     color: "red",
     cssClasses: {
       border: "border-category-podcast-border",
@@ -81,8 +72,7 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
   // Backend-only types (mapped from user choices or other logic)
   structure: {
     id: "structure",
-    label: "🔧 Structure",
-    shortLabel: "Structure",
+    messageId: "learning:sentenceAssistance.types.structure",
     color: "blue",
     cssClasses: {
       border: "border-category-sentenceStudy-border",
@@ -92,8 +82,7 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
   },
   fundamental: {
     id: "fundamental",
-    label: "🤯 Everything",
-    shortLabel: "Everything",
+    messageId: "learning:sentenceAssistance.types.fundamental",
     color: "red",
     cssClasses: {
       border: "border-category-podcast-border",
@@ -103,8 +92,7 @@ export const GAP_TYPES: Record<string, GapTypeInfo> = {
   },
   collocation: {
     id: "collocation",
-    label: "🔗 Collocation",
-    shortLabel: "Collocation",
+    messageId: "learning:sentenceAssistance.types.collocation",
     color: "cyan",
     cssClasses: {
       border: "border-action-info-bg",
@@ -123,8 +111,7 @@ export const getGapTypeInfo = (type: string) => {
   return (
     GAP_TYPES[type] || {
       id: type,
-      label: type,
-      shortLabel: type,
+      messageId: "learning:sentenceAssistance.types.sentence",
       color: "yellow",
       cssClasses: {
         border: "border-category-voice-border",

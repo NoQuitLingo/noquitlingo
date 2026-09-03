@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useRef, useEffect, useState } from "react";
 import type { IframeHTMLAttributes } from "react";
 
@@ -9,8 +10,10 @@ interface DangerousHtmlProps extends IframeHTMLAttributes<HTMLIFrameElement> {
 const DangerousHtml = ({
   html,
   className = "",
+  title,
   ...props
 }: DangerousHtmlProps) => {
+  const { t } = useI18n();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(100);
 
@@ -113,7 +116,7 @@ const DangerousHtml = ({
         minHeight: "100px",
         transition: "height 0.2s ease",
       }}
-      title="Dictionary Content"
+      title={title ?? t("dictionary:embeddedContentTitle")}
       {...props}
     />
   );

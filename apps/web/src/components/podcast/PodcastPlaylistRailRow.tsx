@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, Loader2, Pencil, Play, X } from "lucide-react";
 
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
@@ -12,10 +13,7 @@ interface PodcastPlaylistRailRowProps {
   onDeletePlaylist: (playlist: PodcastPlaylist) => void;
   onOpenPlaylist: (playlist: PodcastPlaylist) => void;
   onPlayFromTop: (playlist: PodcastPlaylist) => void;
-  onRenamePlaylist: (
-    playlist: PodcastPlaylist,
-    name: string,
-  ) => Promise<void>;
+  onRenamePlaylist: (playlist: PodcastPlaylist, name: string) => Promise<void>;
   playlist: PodcastPlaylist;
 }
 
@@ -30,6 +28,7 @@ export default function PodcastPlaylistRailRow({
   onRenamePlaylist,
   playlist,
 }: PodcastPlaylistRailRowProps) {
+  const { t } = useI18n();
   const suppressRowOpenRef = useRef(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
@@ -56,11 +55,14 @@ export default function PodcastPlaylistRailRow({
     return () => window.clearTimeout(timeout);
   }, [isConfirmingDelete, isDeleting]);
 
-  const deleteLabel = isDeleting
-    ? `Deleting playlist ${playlist.name}`
-    : isConfirmingDelete
-      ? `Confirm delete playlist ${playlist.name}`
-      : `Delete playlist ${playlist.name}`;
+  const deleteLabel = t(
+    isDeleting
+      ? "podcast:playlists.deleting"
+      : isConfirmingDelete
+        ? "podcast:actions.confirmDeletePlaylist"
+        : "podcast:actions.deletePlaylist",
+    { name: playlist.name, title: playlist.name },
+  );
 
   function cancelRename() {
     if (isSavingName) return;
@@ -106,12 +108,17 @@ export default function PodcastPlaylistRailRow({
     >
       <button
         type="button"
-        aria-label={
+        aria-label={t(
           canPlay
-            ? `Play playlist ${playlist.name} from top`
-            : `No episodes in playlist ${playlist.name}`
-        }
-        title={canPlay ? "Play from top" : "No episodes to play"}
+            ? "podcast:playlists.playFromTop"
+            : "podcast:playlists.noEpisodes",
+          { name: playlist.name },
+        )}
+        title={t(
+          canPlay
+            ? "podcast:playlists.detail.playFromTopShort"
+            : "podcast:playlists.detail.noEpisodesToPlay",
+        )}
         disabled={!canPlay || isPlaybackDisabled}
         onClick={() => {
           setIsConfirmingDelete(false);
@@ -130,9 +137,7 @@ export default function PodcastPlaylistRailRow({
             <FanCoverImage
               src={backCover}
               onError={() =>
-                setFailedCoverUrls((current) =>
-                  new Set(current).add(backCover),
-                )
+                setFailedCoverUrls((current) => new Set(current).add(backCover))
               }
             />
           </span>
@@ -220,7 +225,9 @@ export default function PodcastPlaylistRailRow({
           >
             <input
               autoFocus
-              aria-label={`Playlist name for ${playlist.name}`}
+              aria-label={t("podcast:playlists.detail.nameFor", {
+                name: playlist.name,
+              })}
               value={renameValue}
               disabled={isSavingName}
               onFocus={(event) => event.currentTarget.select()}
@@ -235,12 +242,13 @@ export default function PodcastPlaylistRailRow({
             />
             <button
               type="submit"
-              aria-label={
+              aria-label={t(
                 isSavingName
-                  ? `Renaming playlist ${playlist.name}`
-                  : `Confirm rename playlist ${playlist.name}`
-              }
-              title="Confirm rename"
+                  ? "podcast:playlists.detail.renaming"
+                  : "podcast:playlists.detail.confirmRename",
+                { name: playlist.name },
+              )}
+              title={t("podcast:playlists.detail.confirmRenameShort")}
               disabled={!renameValue.trim() || isSavingName}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-action-primary-bg transition-colors hover:bg-action-primary-bg/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 disabled:cursor-wait disabled:opacity-50"
             >
@@ -255,7 +263,9 @@ export default function PodcastPlaylistRailRow({
           <>
             <button
               type="button"
-              aria-label={`Open playlist ${playlist.name}`}
+              aria-label={t("podcast:playlists.open", {
+                name: playlist.name,
+              })}
               onClick={() => {
                 setIsConfirmingDelete(false);
                 onOpenPlaylist(playlist);
@@ -268,8 +278,10 @@ export default function PodcastPlaylistRailRow({
             </button>
             <button
               type="button"
-              aria-label={`Rename playlist ${playlist.name}`}
-              title="Rename playlist"
+              aria-label={t("podcast:playlists.detail.rename", {
+                name: playlist.name,
+              })}
+              title={t("podcast:playlists.detail.renameShort")}
               onClick={() => {
                 setIsConfirmingDelete(false);
                 setRenameValue(playlist.name);
@@ -288,7 +300,9 @@ export default function PodcastPlaylistRailRow({
           {episodeCount}
         </span>
         <span className="mt-1 text-[8px] font-mono uppercase tracking-[0.16em] text-text-muted">
-          Episodes
+          {t("podcast:playlists.episodeLabel", {
+            count: episodeCount,
+          })}
         </span>
       </div>
 
@@ -330,13 +344,7 @@ function isPlaylistRowControl(target: EventTarget | null): boolean {
   );
 }
 
-function FanCoverImage({
-  src,
-  onError,
-}: {
-  src: string;
-  onError: () => void;
-}) {
+function FanCoverImage({ src, onError }: { src: string; onError: () => void }) {
   return (
     <PodcastArtworkImage
       src={src}

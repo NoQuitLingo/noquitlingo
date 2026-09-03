@@ -319,7 +319,7 @@ describe("AudioPlayerUI controls", () => {
       />,
     );
 
-    fireEvent.click(screen.getByTitle("Jump backward 30s"));
+    fireEvent.click(screen.getByTitle("Jump backward 30 seconds"));
     fireEvent.click(
       screen.getByRole("button", {
         name: /loop current subtitle segment/i,

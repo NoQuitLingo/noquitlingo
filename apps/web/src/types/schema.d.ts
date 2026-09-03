@@ -5901,6 +5901,11 @@ export interface components {
             definition: string;
             /** Target Sentence */
             target_sentence: string;
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
         };
         /**
          * ContextResource
@@ -6044,6 +6049,16 @@ export interface components {
         /** ContextualLookupTurnRequest */
         ContextualLookupTurnRequest: {
             context: components["schemas"]["ContextualLookupContext"];
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
+             * Explanation Locale
+             * @enum {string}
+             */
+            explanation_locale: "en-US" | "zh-CN";
             /** Dictionary Source Ids */
             dictionary_source_ids?: string[];
             /**
@@ -6237,6 +6252,16 @@ export interface components {
             word: string;
             /** Sentence */
             sentence: string;
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
+             * Explanation Locale
+             * @enum {string}
+             */
+            explanation_locale: "en-US" | "zh-CN";
         };
         /** DictionaryDefinition */
         DictionaryDefinition: {
@@ -6694,8 +6719,19 @@ export interface components {
             /**
              * Style
              * @default default
+             * @enum {string}
              */
-            style: string;
+            style: "default" | "simple" | "deep" | "brief";
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
+             * Explanation Locale
+             * @enum {string}
+             */
+            explanation_locale: "en-US" | "zh-CN";
         };
         /** FailTranscriptionJobRequest */
         FailTranscriptionJobRequest: {
@@ -8907,11 +8943,11 @@ export interface components {
             /** User Id */
             user_id: string;
             /**
-             * Feedback Language
-             * @default mixed
+             * Feedback Mode
+             * @default bilingual
              * @enum {string}
              */
-            feedback_language: "zh" | "en" | "mixed";
+            feedback_mode: "target" | "explanation" | "bilingual";
             /**
              * Difficulty Preference
              * @default auto
@@ -8931,8 +8967,8 @@ export interface components {
         };
         /** PracticeSettingsUpdate */
         PracticeSettingsUpdate: {
-            /** Feedback Language */
-            feedback_language?: ("zh" | "en" | "mixed") | null;
+            /** Feedback Mode */
+            feedback_mode?: ("target" | "explanation" | "bilingual") | null;
             /** Difficulty Preference */
             difficulty_preference?: ("auto" | "easy" | "core" | "stretch") | null;
             /** Reflection Prompt Enabled */
@@ -9563,10 +9599,25 @@ export interface components {
             /** Simplify Type */
             simplify_type: string;
             /**
+             * Workflow
+             * @enum {string}
+             */
+            workflow: "sentence_study" | "reading";
+            /**
              * Stage
              * @default 1
              */
             stage: number;
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
+             * Explanation Locale
+             * @enum {string}
+             */
+            explanation_locale: "en-US" | "zh-CN";
             /** Prev Sentence */
             prev_sentence?: string | null;
             /** Next Sentence */
@@ -10411,6 +10462,16 @@ export interface components {
             context?: components["schemas"]["VoicePracticeContext"] | null;
             /** User Audio Transcript */
             user_audio_transcript?: string | null;
+            /**
+             * Learning Language
+             * @constant
+             */
+            learning_language: "en";
+            /**
+             * Explanation Locale
+             * @enum {string}
+             */
+            explanation_locale: "en-US" | "zh-CN";
         };
         /**
          * VoicePracticeResponse
@@ -10445,7 +10506,7 @@ export interface components {
          * @description The current step in the recursive voice practice loop.
          * @enum {string}
          */
-        VoicePracticeStep: "original" | "explain_en" | "explain_cn" | "verify";
+        VoicePracticeStep: "original" | "explain_target" | "explain_support" | "verify";
         /** WordBookResponse */
         WordBookResponse: {
             /** Id */

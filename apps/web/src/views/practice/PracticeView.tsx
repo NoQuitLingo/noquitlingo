@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   continuePracticeSession,
@@ -30,6 +35,7 @@ const resolveTimezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export default function PracticeView() {
+  const { formatMessage, t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PracticeTab>("today");
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
@@ -42,10 +48,12 @@ export default function PracticeView() {
     null,
   );
   const [contextLoading, setContextLoading] = useState(false);
-  const [contextError, setContextError] = useState<string | null>(null);
+  const [contextError, setContextError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [loadRetryKey, setLoadRetryKey] = useState(0);
   const [contextRetryKey, setContextRetryKey] = useState(0);
   const initialQuickAction = searchParams.get("quick");
@@ -67,12 +75,16 @@ export default function PracticeView() {
         const feedback = resolveWebActionFailure(
           err,
           {
-            title: "Practice unavailable",
-            message: "We couldn't load Practice. Try again.",
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.unavailableMessage",
+            ),
           },
           { operation: "practice.today.load" },
         );
-        if (!cancelled) setError(feedback.message);
+        if (!cancelled) setError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -112,13 +124,16 @@ export default function PracticeView() {
         const feedback = resolveWebActionFailure(
           err,
           {
-            title: "Conversation unavailable",
-            message:
-              "We couldn't restore that practice conversation. Try again.",
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.conversationUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.conversationUnavailableMessage",
+            ),
           },
           { operation: "practice.session.restore" },
         );
-        if (!cancelled) setError(feedback.message);
+        if (!cancelled) setError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) setRestoreLoading(false);
@@ -152,13 +167,16 @@ export default function PracticeView() {
       const feedback = resolveWebActionFailure(
         err,
         {
-          title: "Conversation not continued",
-          message:
-            "We couldn't continue that practice conversation. Try again.",
+          titleDescriptor: describeMessage(
+            "learning:practice.errors.continueTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:practice.errors.continueMessage",
+          ),
         },
         { operation: "practice.session.continue" },
       );
-      setError(feedback.message);
+      setError(feedback.messageDescriptor);
     }
   };
 
@@ -217,12 +235,16 @@ export default function PracticeView() {
       const feedback = resolveWebActionFailure(
         err,
         {
-          title: "Preferences not updated",
-          message: "We couldn't update your practice preferences. Try again.",
+          titleDescriptor: describeMessage(
+            "learning:practice.errors.preferencesTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:practice.errors.preferencesMessage",
+          ),
         },
         { operation: "practice.settings.update" },
       );
-      setError(feedback.message);
+      setError(feedback.messageDescriptor);
     }
   };
 
@@ -267,12 +289,16 @@ export default function PracticeView() {
         const feedback = resolveWebActionFailure(
           err,
           {
-            title: "Context unavailable",
-            message: "We couldn't load this practice context. Try again.",
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.contextTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.contextMessage",
+            ),
           },
           { operation: "practice.context.load" },
         );
-        if (!cancelled) setContextError(feedback.message);
+        if (!cancelled) setContextError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) setContextLoading(false);
@@ -291,14 +317,13 @@ export default function PracticeView() {
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div className="min-w-0">
                 <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
-                  Practice
+                  {t("learning:practice.eyebrow")}
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold text-text-primary">
-                  Practice conversation
+                  {t("learning:practice.title")}
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                  Natural language first. Lumora uses your context to choose the
-                  next useful move.
+                  {t("learning:practice.description")}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
@@ -308,7 +333,7 @@ export default function PracticeView() {
                     onClick={showToday}
                     className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                   >
-                    Conversation
+                    {t("learning:practice.tabs.conversation")}
                   </button>
                 ) : null}
                 <button
@@ -316,7 +341,7 @@ export default function PracticeView() {
                   onClick={showHistory}
                   className="rounded-full border border-border bg-surface-raised px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
                 >
-                  History
+                  {t("learning:practice.tabs.history")}
                 </button>
                 <button
                   type="button"
@@ -325,14 +350,14 @@ export default function PracticeView() {
                   aria-expanded={contextOpen}
                   className="rounded-full border border-border bg-surface-raised px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Context
+                  {t("learning:practice.tabs.context")}
                 </button>
                 <button
                   type="button"
                   onClick={showSettings}
                   className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-surface-raised hover:text-text-primary"
                 >
-                  Preferences
+                  {t("learning:practice.tabs.preferences")}
                 </button>
               </div>
             </div>
@@ -343,31 +368,30 @@ export default function PracticeView() {
               <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-                    weAI context
+                    {t("learning:practice.context.eyebrow")}
                   </p>
                   <h2 className="mt-2 text-lg font-semibold text-text-primary">
-                    What Lumora is using now
+                    {t("learning:practice.context.title")}
                   </h2>
                 </div>
                 <p className="max-w-md text-sm leading-6 text-text-secondary">
-                  This is a readable summary of the injected context, not the
-                  raw hidden prompt.
+                  {t("learning:practice.context.description")}
                 </p>
               </div>
               {contextLoading ? (
                 <p className="mt-4 text-sm text-text-secondary">
-                  Loading context...
+                  {t("learning:practice.context.loading")}
                 </p>
               ) : null}
               {contextError ? (
                 <div role="alert" className="mt-4 text-sm text-status-error-fg">
-                  <p>{contextError}</p>
+                  <p>{formatMessage(contextError)}</p>
                   <button
                     type="button"
                     onClick={() => setContextRetryKey((value) => value + 1)}
                     className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
                   >
-                    Try again
+                    {t("learning:practice.actions.retry")}
                   </button>
                 </div>
               ) : null}
@@ -375,7 +399,7 @@ export default function PracticeView() {
                 <div className="mt-5 grid gap-3 md:grid-cols-2">
                   <div className="rounded-2xl border border-border bg-surface-canvas/70 p-4 md:col-span-2">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-                      Summary
+                      {t("learning:practice.context.summary")}
                     </p>
                     <p className="mt-2 text-sm leading-6 text-text-primary">
                       {contextData.summary}
@@ -406,7 +430,7 @@ export default function PracticeView() {
               role="status"
               className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
             >
-              Loading practice...
+              {t("learning:practice.loading")}
             </div>
           ) : null}
           {error ? (
@@ -414,7 +438,7 @@ export default function PracticeView() {
               role="alert"
               className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
             >
-              <p>{error}</p>
+              <p>{formatMessage(error)}</p>
               <button
                 type="button"
                 onClick={() => {
@@ -426,7 +450,11 @@ export default function PracticeView() {
                 }}
                 className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
               >
-                {today ? "Dismiss" : "Try again"}
+                {t(
+                  today
+                    ? "learning:practice.actions.dismiss"
+                    : "learning:practice.actions.retry",
+                )}
               </button>
             </div>
           ) : null}
@@ -434,7 +462,7 @@ export default function PracticeView() {
             <>
               {restoreLoading ? (
                 <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-                  Restoring practice session...
+                  {t("learning:practice.restoring")}
                 </div>
               ) : null}
               {!restoreLoading ? (
@@ -467,7 +495,7 @@ export default function PracticeView() {
               />
             ) : (
               <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-                Practice settings are temporarily unavailable.
+                {t("learning:practice.settingsUnavailable")}
               </div>
             )
           ) : null}

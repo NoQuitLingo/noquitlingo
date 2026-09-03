@@ -28,7 +28,10 @@ describe("web action failure reporting", () => {
 
     expect(feedback).toEqual({
       title: "Service unavailable",
-      message: "The service could not complete this action. Try again later.",
+      message: "The service couldn't complete this action. Try again later.",
+      titleDescriptor: { id: "errors:service.title" },
+      messageDescriptor: { id: "errors:service.message" },
+      category: "service",
       supportCode: "request-123",
     });
     expect(log).toHaveBeenCalledTimes(1);

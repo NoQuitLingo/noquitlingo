@@ -1,3 +1,5 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 
 interface CoverCardItem {
@@ -111,22 +113,35 @@ export const CoverCard = ({
   forceAspectClass?: string;
   imagePriority?: "high";
 }) => {
-  const isPodcast = item.type === "Podcast" || item.sourceType === "podcast";
-  const label = item.type || (item.sourceType || "source").toUpperCase();
+  const { formatter, t } = useI18n();
+  const isPodcast =
+    item.sourceType === "podcast" || item.sourceCollectionId === "podcast";
+  const label =
+    item.type ||
+    item.sourceType?.toUpperCase() ||
+    t("navigation:dashboard.source.generic");
   const coverImage = item.coverImage;
   const isAudiobook = isAudiobookItem(item);
   const useAudiobookMockCover = !coverImage && isAudiobook;
-  const itemTitle = safeTitle(item.title);
-  const itemSubtitle = safeTitle(item.subtitle, "Learning source");
+  const itemTitle = safeTitle(
+    item.title,
+    t("navigation:dashboard.source.untitled"),
+  );
+  const itemSubtitle = safeTitle(
+    item.subtitle,
+    t("navigation:dashboard.source.learningSource"),
+  );
   const aspectClass =
     forceAspectClass || (isPodcast ? "aspect-square" : "aspect-[2/3]");
   const progressLabel =
     typeof item.progress === "number"
-      ? Number.isInteger(item.progress)
-        ? String(item.progress)
-        : item.progress.toFixed(1)
+      ? formatter.formatNumber(item.progress, {
+          maximumFractionDigits: Number.isInteger(item.progress) ? 0 : 1,
+        })
       : null;
-  const problemLabel = item.isProblem ? item.problemLabel || "FAILED" : null;
+  const problemLabel = item.isProblem
+    ? item.problemLabel || t("navigation:dashboard.source.failed")
+    : null;
 
   return (
     <div

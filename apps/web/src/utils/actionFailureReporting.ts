@@ -7,6 +7,8 @@ import {
   type ActionFailureFeedback,
 } from "@lumoralingo/shared";
 
+import { getWebI18nRuntime } from "../i18n/webI18n";
+
 export function reportWebActionFailure(
   failure: unknown,
   context: ActionFailureDiagnosticContext,
@@ -25,5 +27,17 @@ export function resolveWebActionFailure(
   context: ActionFailureDiagnosticContext,
 ): ActionFailureFeedback {
   reportWebActionFailure(failure, context);
-  return getActionFailureFeedback(failure, fallback);
+  const feedback = getActionFailureFeedback(failure, fallback);
+  try {
+    const runtime = getWebI18nRuntime();
+    return {
+      ...feedback,
+      title: runtime.formatMessage(feedback.titleDescriptor),
+      message: runtime.formatMessage(feedback.messageDescriptor),
+    };
+  } catch {
+    // Pre-bootstrap callers retain locale-neutral descriptors for later
+    // presentation instead of falling back to hard-coded product copy.
+    return feedback;
+  }
 }

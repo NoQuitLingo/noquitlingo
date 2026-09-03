@@ -1,6 +1,7 @@
 // apps/web/src/components/content/renderers/AudioContentRenderer.tsx
 
 import React, { memo, useCallback, useMemo, useRef, useEffect } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import {
   Play,
@@ -136,16 +137,21 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   isClipped = false,
   onToggleClip,
 }: AudioSegmentBlockProps) {
+  const { t } = useI18n();
   const bookmarked = Boolean(isBookmarked);
   const transcriptMasked = transcriptVisibility === "mask";
   const transcriptVisible =
     !transcriptMasked || replayContextRevealed || manuallyRevealed;
   const maskedPeekAvailable = transcriptMasked && !replayContextRevealed;
   const segmentSentences = getSegmentSentences(segment);
-  const bookmarkActionLabel = bookmarked
-    ? "Remove bookmark"
-    : "Bookmark sentence";
-  const bookmarkTooltipLabel = bookmarked ? "Remove" : "Save";
+  const bookmarkActionLabel = t(
+    bookmarked
+      ? "content:audio.removeBookmark"
+      : "content:audio.bookmarkSentence",
+  );
+  const bookmarkTooltipLabel = t(
+    bookmarked ? "content:audio.remove" : "content:audio.save",
+  );
 
   const handleClick = useCallback(
     (event: React.MouseEvent) => {
@@ -276,11 +282,17 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                   event.stopPropagation();
                   onToggleClip(segment);
                 }}
-                aria-label={
-                  isClipped ? "Remove Clip (C)" : "Clip this moment (C)"
-                }
+                aria-label={t(
+                  isClipped
+                    ? "content:audio.removeClipShortcut"
+                    : "content:audio.clipMomentShortcut",
+                )}
                 aria-pressed={isClipped}
-                title={isClipped ? "Remove Clip (C)" : "Clip this moment (C)"}
+                title={t(
+                  isClipped
+                    ? "content:audio.removeClipShortcut"
+                    : "content:audio.clipMomentShortcut",
+                )}
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
                   isClipped
                     ? "border-action-primary-bg/45 bg-action-primary-bg/10 text-action-primary-bg"
@@ -296,7 +308,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         <div className="mb-1 flex justify-end">
           <span className="inline-flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-text-muted">
             <Eye className="h-3 w-3" />
-            Replay context
+            {t("content:audio.replayContext")}
           </span>
         </div>
       ) : null}
@@ -337,7 +349,9 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
                   >
                     {sentence}
                   </span>
-                  <span className="sr-only">Transcript masked</span>
+                  <span className="sr-only">
+                    {t("content:audio.transcriptMasked")}
+                  </span>
                 </span>
               ))}
       </div>
@@ -570,11 +584,17 @@ function PlayerControls({
   onClearABLoop,
   onToggleABLoop,
 }: PlayerControlsProps) {
+  const { t } = useI18n();
   const [speedMenuOpen, setSpeedMenuOpen] = React.useState(false);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const [isHovering, setIsHovering] = React.useState(false);
-  const loopModeLabel =
-    loopMode === "segment" ? "Line" : loopMode === "ab" ? "A-B" : "Off";
+  const loopModeLabel = t(
+    loopMode === "segment"
+      ? "player:loop.line"
+      : loopMode === "ab"
+        ? "player:loop.ab"
+        : "player:loop.off",
+  );
 
   // Handle progress bar click
   const handleProgressClick = useCallback(
@@ -636,8 +656,9 @@ function PlayerControls({
           {/* Backward 30s */}
           <button
             onClick={() => onSkip(-30)}
+            aria-label={t("content:audio.jumpBack30")}
             className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
-            title="Jump backward 30s"
+            title={t("content:audio.jumpBack30")}
           >
             -30s
           </button>
@@ -645,8 +666,9 @@ function PlayerControls({
           {/* Previous Sentence */}
           <button
             onClick={onPrevSegment}
+            aria-label={t("content:audio.previousSentence")}
             className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
-            title="Previous sentence"
+            title={t("content:audio.previousSentence")}
           >
             <SkipBack className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -655,6 +677,11 @@ function PlayerControls({
           <button
             onClick={onTogglePlay}
             disabled={isLoading}
+            aria-label={t(
+              isPlaying
+                ? "player:actions.pauseAudio"
+                : "player:actions.playAudio",
+            )}
             className="p-3 sm:p-4 bg-action-primary-bg text-text-inverse rounded-full hover:bg-action-primary-bg/90 hover:scale-110 active:scale-95 transition-all duration-300 shadow-[0_0_18px_rgba(var(--color-action-primary-bg-rgb),0.25)] disabled:opacity-50 disabled:scale-100"
           >
             {isLoading ? (
@@ -669,8 +696,9 @@ function PlayerControls({
           {/* Next Sentence */}
           <button
             onClick={onNextSegment}
+            aria-label={t("content:audio.nextSentence")}
             className="p-1.5 sm:p-2.5 text-text-muted hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95"
-            title="Next sentence"
+            title={t("content:audio.nextSentence")}
           >
             <SkipForward className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -678,8 +706,9 @@ function PlayerControls({
           {/* Forward 30s */}
           <button
             onClick={() => onSkip(30)}
+            aria-label={t("content:audio.jumpForward30")}
             className="px-2 py-1 sm:px-2.5 sm:py-1.5 text-xs font-mono text-text-secondary hover:text-text-primary transition-all hover:bg-surface-raised rounded-full hover:scale-105 active:scale-95 border border-border"
-            title="Jump forward 30s"
+            title={t("content:audio.jumpForward30")}
           >
             +30s
           </button>
@@ -696,32 +725,32 @@ function PlayerControls({
           >
             <button
               onClick={onToggleSegmentLoop}
-              aria-label="Loop current subtitle segment"
+              aria-label={t("player:loop.currentSegment")}
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopMode === "segment"
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
                   : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
               }`}
-              title="Loop current subtitle segment"
+              title={t("player:loop.currentSegment")}
             >
               <Repeat className="h-3 w-3" />
               <span data-audio-loop-mobile-label className="sm:hidden">
-                Line
+                {t("player:loop.line")}
               </span>
               <span data-audio-loop-desktop-label className="hidden sm:inline">
-                Loop
+                {t("player:loop.action")}
               </span>
             </button>
 
             <button
               onClick={onSetABStart}
-              aria-label="Set A point"
+              aria-label={t("player:loop.setA")}
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopStart != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
                   : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
               }`}
-              title="Set A point"
+              title={t("player:loop.setA")}
             >
               <Flag className="h-3 w-3" />
               <span>A</span>
@@ -729,13 +758,13 @@ function PlayerControls({
 
             <button
               onClick={onSetABEnd}
-              aria-label="Set B point"
+              aria-label={t("player:loop.setB")}
               className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
                 loopEnd != null
                   ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
                   : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
               }`}
-              title="Set B point"
+              title={t("player:loop.setB")}
             >
               <Flag className="h-3 w-3" />
               <span>B</span>
@@ -743,7 +772,7 @@ function PlayerControls({
 
             <button
               onClick={onToggleABLoop}
-              aria-label="Toggle A-B loop"
+              aria-label={t("player:loop.toggleAb")}
               disabled={
                 loopStart == null || loopEnd == null || loopEnd <= loopStart
               }
@@ -752,10 +781,10 @@ function PlayerControls({
                   ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
                   : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
               }`}
-              title="Toggle A-B loop"
+              title={t("player:loop.toggleAb")}
             >
               <Repeat className="h-3 w-3" />
-              <span>A-B</span>
+              <span>{t("player:loop.ab")}</span>
             </button>
 
             <SpeedMenu
@@ -770,7 +799,9 @@ function PlayerControls({
             data-audio-loop-status
             className="inline-flex items-center rounded-full border border-border bg-surface-canvas/70 px-2 py-1 text-[11px] leading-4 font-mono text-text-muted whitespace-nowrap"
           >
-            <span>Loop: {loopModeLabel}</span>
+            <span>
+              {t("player:loop.label")} {loopModeLabel}
+            </span>
             {loopStart != null && (
               <span className="ml-2">A {formatTime(loopStart)}</span>
             )}
@@ -781,9 +812,9 @@ function PlayerControls({
               <button
                 type="button"
                 onClick={onClearABLoop}
-                aria-label="Clear A-B points"
+                aria-label={t("player:loop.clearPoints")}
                 className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg"
-                title="Clear A-B points"
+                title={t("player:loop.clearPoints")}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -855,6 +886,7 @@ export function AudioPlayerUI({
   clippedSegmentIndexes,
   onClipCurrentMoment,
 }: AudioPlayerUIProps) {
+  const { t } = useI18n();
   const initialVisibleRange = useMemo(() => {
     if (segments.length <= 0) return null;
     return getCollocationVisibilitySegmentRange({
@@ -1238,9 +1270,9 @@ export function AudioPlayerUI({
         ) : (
           <div className="text-center text-text-muted py-12 space-y-4">
             <div>
-              <p>No subtitle segments available.</p>
+              <p>{t("content:audio.noSubtitles")}</p>
               <p className="text-sm mt-2 opacity-60">
-                Audio will play without synchronized text.
+                {t("content:audio.audioWithoutText")}
               </p>
             </div>
 
@@ -1259,7 +1291,7 @@ export function AudioPlayerUI({
                 {isTranscribing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Starting Transcription...</span>
+                    <span>{t("content:audio.startingTranscription")}</span>
                   </>
                 ) : (
                   <>
@@ -1267,7 +1299,7 @@ export function AudioPlayerUI({
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-action-primary-bg opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-action-primary-bg"></span>
                     </span>
-                    <span>Auto-Transcribe with AI</span>
+                    <span>{t("content:audio.autoTranscribe")}</span>
                   </>
                 )}
               </button>
@@ -1282,16 +1314,18 @@ export function AudioPlayerUI({
           className="mx-3 mb-3 rounded-xl border border-status-error-fg/35 bg-status-error-fg/10 px-4 py-3 text-sm text-status-error-fg sm:mx-6"
         >
           <p>
-            {state.error === "play_blocked"
-              ? "Your browser blocked audio. Check audio permissions and try again."
-              : "We couldn't play this audio. Try again."}
+            {t(
+              state.error === "play_blocked"
+                ? "content:audio.playBlocked"
+                : "content:audio.playFailed",
+            )}
           </p>
           <button
             type="button"
             onClick={actions.retry}
             className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold transition-colors hover:bg-status-error-fg/10"
           >
-            Try again
+            {t("common:actions.retry")}
           </button>
         </section>
       ) : null}

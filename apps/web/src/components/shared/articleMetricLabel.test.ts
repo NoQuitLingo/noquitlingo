@@ -1,10 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
 
 import {
   getUnifiedArticleActivityTimestamp,
-  getUnifiedArticleMetricLabel,
-  getUnifiedArticleProgressLabel,
+  getUnifiedArticleMetricLabel as getLocalizedUnifiedArticleMetricLabel,
+  getUnifiedArticleProgressLabel as getLocalizedUnifiedArticleProgressLabel,
+  type ArticleMetricLocalization,
 } from "./articleMetricLabel";
+
+let localization: ArticleMetricLocalization;
+
+beforeAll(async () => {
+  const runtime = await createTestI18nRuntime("en-US");
+  localization = {
+    formatter: runtime.formatter,
+    t: runtime.t.bind(runtime),
+  };
+});
+
+const getUnifiedArticleMetricLabel = (
+  article: Parameters<typeof getLocalizedUnifiedArticleMetricLabel>[0],
+) => getLocalizedUnifiedArticleMetricLabel(article, localization);
+const getUnifiedArticleProgressLabel = (
+  article: Parameters<typeof getLocalizedUnifiedArticleProgressLabel>[0],
+) => getLocalizedUnifiedArticleProgressLabel(article, localization);
 
 describe("getUnifiedArticleMetricLabel", () => {
   it("uses EPUB profile labels for page-like units", () => {

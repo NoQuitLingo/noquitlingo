@@ -757,7 +757,10 @@ test("podcast favorites groups channels and removes a favorite episode", async (
     page.getByRole("button", { name: /Favorite Feed Beta/ }),
   ).toBeVisible();
 
-  await page.locator('button[title="Remove favorite"]:visible').first().click();
+  await page
+    .getByRole("button", { name: "Remove from favorites" })
+    .first()
+    .click();
 
   await expect.poll(() => removals).toEqual([8101]);
   await expect(page.getByText("Favorite Context Episode")).toHaveCount(0);
@@ -776,7 +779,7 @@ test("podcast downloads lists offline episodes and removes a download", async ({
   await expect(page.getByText("Offline Feed")).toBeVisible();
   await expect(
     page.getByRole("status", { name: "Offline downloads status" }),
-  ).toContainText("1 Episode");
+  ).toContainText("1 episode");
   await expect(page.getByText("Transcript Ready")).toBeVisible();
   await expect
     .poll(() =>
@@ -796,9 +799,9 @@ test("podcast downloads lists offline episodes and removes a download", async ({
     page.getByRole("button", { name: "Remove from favorites" }),
   ).toBeVisible();
 
-  await page.locator('button[title="Remove download"]').last().click();
+  await page.getByRole("button", { name: "Delete downloaded episode" }).click();
 
-  await expect(page.getByText("No downloads yet")).toBeVisible();
+  await expect(page.getByText("No downloaded episodes")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Browse Library" }),
   ).toBeVisible();
@@ -821,7 +824,7 @@ test("podcast playlists can delete an existing playlist and create a new one", a
   await page.goto("/podcast/playlists");
 
   await expect(page.getByText("Focused Listening")).toBeVisible();
-  await expect(page.getByText("1 playlists")).toBeVisible();
+  await expect(page.getByText("1 playlist")).toBeVisible();
 
   await page
     .getByRole("button", { name: "Delete playlist Focused Listening" })
@@ -833,7 +836,7 @@ test("podcast playlists can delete an existing playlist and create a new one", a
   await expect.poll(() => deletes).toEqual(["pl-existing"]);
   await expect(page.getByText("No playlists yet")).toBeVisible();
 
-  await page.getByRole("button", { name: "New Playlist" }).click();
+  await page.getByRole("button", { name: "New playlist" }).click();
   await page.getByPlaceholder("Playlist name").fill("Context Queue");
   await page.getByRole("button", { name: "Create" }).click();
 

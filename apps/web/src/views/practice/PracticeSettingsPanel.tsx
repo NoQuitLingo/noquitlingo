@@ -1,6 +1,9 @@
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+
 import type {
   PracticeDifficultyPreference,
-  PracticeFeedbackLanguage,
+  PracticeFeedbackMode,
   PracticeSettings,
   PracticeSettingsUpdate,
 } from "./types";
@@ -10,23 +13,35 @@ interface PracticeSettingsPanelProps {
   onChange: (changes: PracticeSettingsUpdate) => void;
 }
 
-const LANGUAGE_OPTIONS: Array<{
-  value: PracticeFeedbackLanguage;
-  label: string;
+const FEEDBACK_MODE_OPTIONS: Array<{
+  value: PracticeFeedbackMode;
+  labelKey: MessageKey;
 }> = [
-  { value: "zh", label: "Chinese support" },
-  { value: "en", label: "English immersion" },
-  { value: "mixed", label: "Mixed" },
+  {
+    value: "explanation",
+    labelKey: "learning:practice.settings.feedbackModes.explanation",
+  },
+  {
+    value: "target",
+    labelKey: "learning:practice.settings.feedbackModes.target",
+  },
+  {
+    value: "bilingual",
+    labelKey: "learning:practice.settings.feedbackModes.bilingual",
+  },
 ];
 
 const DIFFICULTY_OPTIONS: Array<{
   value: PracticeDifficultyPreference;
-  label: string;
+  labelKey: MessageKey;
 }> = [
-  { value: "auto", label: "Auto" },
-  { value: "easy", label: "Easy" },
-  { value: "core", label: "Core" },
-  { value: "stretch", label: "Stretch" },
+  { value: "auto", labelKey: "learning:practice.settings.difficulties.auto" },
+  { value: "easy", labelKey: "learning:practice.settings.difficulties.easy" },
+  { value: "core", labelKey: "learning:practice.settings.difficulties.core" },
+  {
+    value: "stretch",
+    labelKey: "learning:practice.settings.difficulties.stretch",
+  },
 ];
 
 const optionClass = (active: boolean) =>
@@ -40,41 +55,43 @@ export default function PracticeSettingsPanel({
   settings,
   onChange,
 }: PracticeSettingsPanelProps) {
+  const { t } = useI18n();
+
   return (
     <section className="rounded-[1.75rem] border border-border bg-surface-card/90 p-5 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-        Practice preferences
+        {t("learning:practice.settings.eyebrow")}
       </p>
       <h2 className="mt-2 text-xl font-semibold text-text-primary">
-        Preferences
+        {t("learning:practice.settings.title")}
       </h2>
       <p className="mt-2 text-sm leading-6 text-text-secondary">
-        Set the default feel of feedback. You can still just write.
+        {t("learning:practice.settings.description")}
       </p>
 
       <div className="mt-5 space-y-5">
         <div>
           <h3 className="text-sm font-semibold text-text-primary">
-            Feedback language
+            {t("learning:practice.settings.feedbackMode")}
           </h3>
           <div className="mt-3 flex flex-wrap gap-2">
-            {LANGUAGE_OPTIONS.map((option) => (
+            {FEEDBACK_MODE_OPTIONS.map((option) => (
               <button
                 key={option.value}
                 type="button"
-                onClick={() => onChange({ feedback_language: option.value })}
-                className={optionClass(
-                  settings.feedback_language === option.value,
-                )}
+                onClick={() => onChange({ feedback_mode: option.value })}
+                className={optionClass(settings.feedback_mode === option.value)}
               >
-                {option.label}
+                {t(option.labelKey)}
               </button>
             ))}
           </div>
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-text-primary">Difficulty</h3>
+          <h3 className="text-sm font-semibold text-text-primary">
+            {t("learning:practice.settings.difficulty")}
+          </h3>
           <div className="mt-3 flex flex-wrap gap-2">
             {DIFFICULTY_OPTIONS.map((option) => (
               <button
@@ -87,7 +104,7 @@ export default function PracticeSettingsPanel({
                   settings.difficulty_preference === option.value,
                 )}
               >
-                {option.label}
+                {t(option.labelKey)}
               </button>
             ))}
           </div>
@@ -105,10 +122,14 @@ export default function PracticeSettingsPanel({
             className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-left transition-colors hover:border-action-primary-bg/40"
           >
             <span className="text-sm font-semibold text-text-primary">
-              Reflection prompt
+              {t("learning:practice.settings.reflectionPrompt")}
             </span>
             <span className="mt-1 block text-sm text-text-secondary">
-              {settings.reflection_prompt_enabled ? "Enabled" : "Disabled"}
+              {t(
+                settings.reflection_prompt_enabled
+                  ? "learning:practice.settings.enabled"
+                  : "learning:practice.settings.disabled",
+              )}
             </span>
           </button>
           <button
@@ -122,10 +143,14 @@ export default function PracticeSettingsPanel({
             className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-left transition-colors hover:border-action-primary-bg/40"
           >
             <span className="text-sm font-semibold text-text-primary">
-              Skeleton hints
+              {t("learning:practice.settings.skeletonHints")}
             </span>
             <span className="mt-1 block text-sm text-text-secondary">
-              {settings.skeleton_hints_enabled ? "Enabled" : "Disabled"}
+              {t(
+                settings.skeleton_hints_enabled
+                  ? "learning:practice.settings.enabled"
+                  : "learning:practice.settings.disabled",
+              )}
             </span>
           </button>
         </div>

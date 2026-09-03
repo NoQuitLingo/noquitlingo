@@ -26,6 +26,17 @@ vi.mock("../../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
 
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: {
+      settings: {
+        learningLanguage: "en",
+        explanationLocale: "en-US",
+      },
+    },
+  }),
+}));
+
 import SentenceInspector from "./SentenceInspector";
 
 describe("SentenceInspector Local-Only behavior", () => {

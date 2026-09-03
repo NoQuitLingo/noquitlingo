@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityCalendar } from "react-activity-calendar";
+import { useI18n } from "@lumoralingo/i18n/react";
 import "react-activity-calendar/tooltips.css";
 import {
   buildContributionActivities,
@@ -32,6 +33,7 @@ const ACTIVITY_THEME = {
 const CALENDAR_END_PADDING_PX = 20;
 
 const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
+  const { formatter, t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -76,6 +78,26 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
   });
 
   const autoScrollKey = `${activityData[0]?.date ?? "none"}-${activityData[activityData.length - 1]?.date ?? "none"}-${activityData.length}-${blockSize}`;
+  const calendarLabels = useMemo(
+    () => ({
+      months: Array.from({ length: 12 }, (_, month) =>
+        formatter.formatCalendarDate(
+          `2024-${String(month + 1).padStart(2, "0")}-01`,
+          { month: "short" },
+        ),
+      ),
+      weekdays: [
+        "2023-01-01",
+        "2023-01-02",
+        "2023-01-03",
+        "2023-01-04",
+        "2023-01-05",
+        "2023-01-06",
+        "2023-01-07",
+      ].map((date) => formatter.formatCalendarDate(date, { weekday: "short" })),
+    }),
+    [formatter],
+  );
 
   useEffect(() => {
     const scrollContainer = scrollContainerRef.current;
@@ -176,10 +198,17 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
               fontSize={13}
               className="text-text-muted"
               theme={ACTIVITY_THEME}
+              labels={calendarLabels}
               tooltips={{
                 activity: {
                   text: (activity) =>
-                    `${activity.date} - ${activity.count} min`,
+                    t("learning:performance.heatmap.tooltip", {
+                      date: formatter.formatCalendarDate(activity.date),
+                      duration: formatter.formatDuration(activity.count * 60, {
+                        maxUnits: 2,
+                        unitDisplay: "narrow",
+                      }),
+                    }),
                 },
               }}
             />
@@ -187,12 +216,12 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
         </div>
       </div>
       <div className="flex flex-col items-end gap-2 text-[11px] font-mono text-text-muted sm:flex-row sm:items-center sm:justify-end">
-        <span>Compared with your active days</span>
+        <span>{t("learning:performance.heatmap.comparedActiveDays")}</span>
         <div
           className="flex items-center justify-end gap-1.5"
-          aria-label="Learning activity intensity"
+          aria-label={t("learning:performance.heatmap.intensity")}
         >
-          <span>Less</span>
+          <span>{t("learning:performance.heatmap.less")}</span>
           {ACTIVITY_THEME.light.map((color, level) => (
             <span
               key={`legend-${level}`}
@@ -201,7 +230,7 @@ const StudyContributionGraph = ({ dailyData }: StudyContributionGraphProps) => {
               style={{ backgroundColor: color }}
             />
           ))}
-          <span>More</span>
+          <span>{t("learning:performance.heatmap.more")}</span>
         </div>
       </div>
     </div>

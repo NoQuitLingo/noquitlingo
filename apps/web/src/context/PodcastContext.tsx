@@ -16,6 +16,7 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useGlobalState } from "./GlobalContext";
 import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import * as podcastApi from "../api/podcast";
@@ -468,6 +469,7 @@ function getMonotonicNowMs() {
 }
 
 export function PodcastProvider({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
   const { addToast } = useToast();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
   const {
@@ -1933,11 +1935,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           operation: "podcast.queue.next",
         });
         addToast(
-          "The next episode couldn't be loaded. Choose an episode or try again.",
+          t("podcast:player.nextUnavailableMessage"),
           "warning",
           undefined,
           {
-            label: "Try again",
+            label: t("podcast:actions.tryAgain"),
             onClick: () => void playNextInQueueRef.current?.(),
           },
         );
@@ -1981,17 +1983,17 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         operation: "podcast.queue.next",
       });
       addToast(
-        "The next episode couldn't be loaded. Choose an episode or try again.",
+        t("podcast:player.nextUnavailableMessage"),
         "warning",
         undefined,
         {
-          label: "Try again",
+          label: t("podcast:actions.tryAgain"),
           onClick: () => void playNextInQueueRef.current?.(),
         },
       );
       clearPlaybackQueue();
     }
-  }, [addToast, clearPlaybackQueue, localOnlyMode, playEpisode]);
+  }, [addToast, clearPlaybackQueue, localOnlyMode, playEpisode, t]);
 
   useEffect(() => {
     playNextInQueueRef.current = playNextInQueue;

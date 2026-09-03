@@ -1,3 +1,4 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
 import { canOpenSentenceStudySourceMode } from "@lumoralingo/shared";
 import {
   Headphones,
@@ -15,9 +16,11 @@ import type { EpubDetail, LearningMode, SourceCard } from "./types";
 export const buildSourceModes = ({
   activeSource,
   epubDetails,
+  t,
 }: {
   activeSource: SourceCard | null;
   epubDetails: Record<string, EpubDetail>;
+  t: I18nRuntime["t"];
 }): LearningMode[] => {
   if (!activeSource) return [];
 
@@ -33,8 +36,10 @@ export const buildSourceModes = ({
     return [
       {
         id: "reading",
-        title: "Immersive Reading",
-        description: "先进入该书文章列表，再选择具体章节开始阅读。",
+        title: t("navigation:dashboard.modes.immersiveReading.title"),
+        description: t(
+          "navigation:dashboard.modes.immersiveReading.description",
+        ),
         path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
         icon: TextSelect,
       },
@@ -42,8 +47,10 @@ export const buildSourceModes = ({
         ? [
             {
               id: "sentence-study",
-              title: "Sentence Mastery",
-              description: "先进入章节列表，逐句拆解学习。",
+              title: t("navigation:dashboard.modes.sentenceMastery.title"),
+              description: t(
+                "navigation:dashboard.modes.sentenceMastery.description",
+              ),
               path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
               icon: Target,
             },
@@ -53,8 +60,10 @@ export const buildSourceModes = ({
         ? [
             {
               id: "resume-last",
-              title: "Resume Last Chapter",
-              description: "直接回到最近未完成的学习章节。",
+              title: t("navigation:dashboard.modes.resumeChapter.title"),
+              description: t(
+                "navigation:dashboard.modes.resumeChapter.description",
+              ),
               path: resumePath,
               icon: Play,
             },
@@ -69,9 +78,8 @@ export const buildSourceModes = ({
       : [
           {
             id: "pdf-reading",
-            title: "PDF Reading",
-            description:
-              "Open the fixed-layout PDF reader with saved page progress.",
+            title: t("navigation:dashboard.modes.pdfReading.title"),
+            description: t("navigation:dashboard.modes.pdfReading.description"),
             path: `/pdf/${encodeURIComponent(activeSource.itemId)}`,
             icon: TextSelect,
           },
@@ -82,15 +90,17 @@ export const buildSourceModes = ({
     return [
       {
         id: "channel-feed",
-        title: "Channel Feed",
-        description: "进入来源频道，选择剧集播放。",
+        title: t("navigation:dashboard.modes.channelFeed.title"),
+        description: t("navigation:dashboard.modes.channelFeed.description"),
         path: `/podcast/feed/${activeSource.itemId}`,
         icon: Radio,
       },
       {
         id: "intensive-listening",
-        title: "Interactive Transcript",
-        description: "精听模式；缺字幕可在剧集详情转录。",
+        title: t("navigation:dashboard.modes.interactiveTranscript.title"),
+        description: t(
+          "navigation:dashboard.modes.interactiveTranscript.description",
+        ),
         path: `/podcast/feed/${activeSource.itemId}`,
         icon: Subtitles,
       },
@@ -103,8 +113,10 @@ export const buildSourceModes = ({
       : [
           {
             id: "comic-reader",
-            title: "Visual Reader",
-            description: "Open the comic reader with saved page progress.",
+            title: t("navigation:dashboard.modes.visualReader.title"),
+            description: t(
+              "navigation:dashboard.modes.visualReader.description",
+            ),
             path: `/comic/${encodeURIComponent(activeSource.itemId)}`,
             icon: Images,
           },
@@ -115,8 +127,8 @@ export const buildSourceModes = ({
   return [
     {
       id: "audiobook-player",
-      title: "Casual Listening",
-      description: "进入有声书播放页，按章节听读。",
+      title: t("navigation:dashboard.modes.casualListening.title"),
+      description: t("navigation:dashboard.modes.casualListening.description"),
       path: buildAudiobookPlaybackPath(
         activeSource.itemId,
         audiobookOrigin,
@@ -126,8 +138,8 @@ export const buildSourceModes = ({
     },
     {
       id: "timeline-study",
-      title: "Timeline Subtitle Study",
-      description: "时间轴字幕精听；缺字幕可生成转录。",
+      title: t("navigation:dashboard.modes.timelineStudy.title"),
+      description: t("navigation:dashboard.modes.timelineStudy.description"),
       path: buildAudiobookPlaybackPath(
         activeSource.itemId,
         audiobookOrigin,

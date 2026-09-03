@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, User } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
@@ -29,6 +30,8 @@ export function AppTopNavTabList({
   variant: "desktop" | "mobile";
   onTabClick: (tabId: TopNavTabId, path: string | null) => void;
 }) {
+  const { t } = useI18n();
+
   if (variant === "mobile") {
     return (
       <div
@@ -52,7 +55,7 @@ export function AppTopNavTabList({
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
-              <span className="truncate">{tab.label}</span>
+              <span className="truncate">{t(tab.messageId)}</span>
             </button>
           );
         })}
@@ -81,7 +84,7 @@ export function AppTopNavTabList({
             }`}
           >
             <Icon className="h-4 w-4" />
-            <span>{tab.label}</span>
+            <span>{t(tab.messageId)}</span>
           </button>
         );
       })}
@@ -95,6 +98,7 @@ export default function AppTopNav({
   onTabClick,
 }: AppTopNavProps) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { user } = useAuth() as {
     user?: {
       username?: string;
@@ -104,7 +108,10 @@ export default function AppTopNav({
   };
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
   const desktopUserMenuRef = useRef<HTMLDivElement | null>(null);
-  const userName = user?.username || user?.email?.split("@")[0] || "Learner";
+  const userName =
+    user?.username ||
+    user?.email?.split("@")[0] ||
+    t("navigation:account.learnerFallback");
   const avatarUrl = user?.avatar_url
     ? resolveBackendResourceUrl(user.avatar_url, {
         accessTokenFallback: "never",
@@ -201,7 +208,10 @@ export default function AppTopNav({
             }`}
             style={desktopNoDragRegionStyle}
           >
-            <AppTitlebarBrand ariaLabel="Go home" onClick={goHome} />
+            <AppTitlebarBrand
+              ariaLabel={t("navigation:actions.goHome")}
+              onClick={goHome}
+            />
           </div>
 
           <div
@@ -230,6 +240,9 @@ export default function AppTopNav({
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={isDesktopUserMenuOpen}
+                aria-label={t("navigation:actions.openAccountMenuFor", {
+                  name: userName,
+                })}
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
                 className="inline-flex cursor-pointer items-center overflow-hidden rounded-full border border-transparent bg-transparent p-1.5 transition-[background-color,border-color,padding] duration-200 group-hover/account-control:border-border-default group-hover/account-control:bg-surface-raised group-hover/account-control:px-3 group-focus-within/account-control:border-border-default group-focus-within/account-control:bg-surface-raised group-focus-within/account-control:px-3"
               >

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, ListPlus, Plus } from "lucide-react";
 import { Dialog, DialogButton, Input, useToast } from "../ui";
 import {
@@ -31,6 +33,7 @@ export default function PlaylistPickerDialog({
   feed,
 }: PlaylistPickerDialogProps) {
   const { addToast } = useToast();
+  const { formatter, t } = useI18n();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -53,13 +56,17 @@ export default function PlaylistPickerDialog({
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Playlists unavailable",
-            message: "We couldn't load your playlists. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.unavailableMessage",
+            ),
           },
           { operation: "podcast.playlists.load_picker" },
         );
         addToast(feedback.message, "error", undefined, {
-          label: "Try again",
+          label: t("common:actions.retry"),
           onClick: () => setReloadVersion((version) => version + 1),
         });
       });
@@ -90,19 +97,29 @@ export default function PlaylistPickerDialog({
         (item) => item.episodeId === episodeId,
       );
       if (before) {
-        addToast(`Already in ${playlist.name}`, "info");
+        addToast(
+          t("podcast:playlists.alreadyIn", { name: playlist.name }),
+          "info",
+        );
         return;
       }
       await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
-      addToast(`Added to ${playlist.name}`, "success");
+      addToast(
+        t("podcast:playlists.addedTo", { name: playlist.name }),
+        "success",
+      );
       setPlaylists(await getPlaylists());
       onClose();
     } catch (error: unknown) {
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Episode not added",
-          message: "We couldn't add this episode to the playlist. Try again.",
+          titleDescriptor: describeMessage(
+            "podcast:playlists.episodeNotAddedTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "podcast:playlists.episodeNotAddedMessage",
+          ),
         },
         { operation: "podcast.playlist.episode.add" },
       );
@@ -118,7 +135,10 @@ export default function PlaylistPickerDialog({
       setSaving(true);
       const playlist = await createPlaylist(normalizedName);
       await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
-      addToast(`Added to ${playlist.name}`, "success");
+      addToast(
+        t("podcast:playlists.addedTo", { name: playlist.name }),
+        "success",
+      );
       setPlaylists(await getPlaylists());
       setNewPlaylistName("");
       onClose();
@@ -126,8 +146,10 @@ export default function PlaylistPickerDialog({
       const feedback = resolveWebActionFailure(
         error,
         {
-          title: "Playlist not created",
-          message: "We couldn't create this playlist. Try another name.",
+          titleDescriptor: describeMessage("podcast:playlists.notCreatedTitle"),
+          messageDescriptor: describeMessage(
+            "podcast:playlists.createAndAddFailedMessage",
+          ),
         },
         { operation: "podcast.playlist.create_and_add" },
       );
@@ -141,12 +163,12 @@ export default function PlaylistPickerDialog({
     <Dialog
       isOpen={isOpen}
       onClose={handleClose}
-      title="Add to Playlist"
+      title={t("podcast:playlists.addTitle")}
       maxWidth="max-w-lg"
       footer={
         <>
           <DialogButton variant="ghost" onClick={handleClose} disabled={saving}>
-            Cancel
+            {t("common:actions.cancel")}
           </DialogButton>
           <DialogButton
             variant="primary"
@@ -154,7 +176,7 @@ export default function PlaylistPickerDialog({
             disabled={!normalizedName || saving || episodeId == null}
           >
             <Plus className="w-4 h-4 inline mr-1" />
-            Create and Add
+            {t("podcast:playlists.createAndAdd")}
           </DialogButton>
         </>
       }
@@ -168,10 +190,10 @@ export default function PlaylistPickerDialog({
 
         <div className="space-y-2">
           <p className="text-xs uppercase tracking-wider text-text-muted">
-            Create New Playlist
+            {t("podcast:playlists.createNew")}
           </p>
           <Input
-            placeholder="Playlist name"
+            placeholder={t("podcast:playlists.playlistName")}
             value={newPlaylistName}
             onChange={(e) => setNewPlaylistName(e.target.value)}
             onKeyDown={(e) => {
@@ -185,11 +207,11 @@ export default function PlaylistPickerDialog({
 
         <div className="space-y-2">
           <p className="text-xs uppercase tracking-wider text-text-muted">
-            Existing Playlists
+            {t("podcast:playlists.existing")}
           </p>
           {playlists.length === 0 ? (
             <div className="rounded-xl border border-border-default bg-surface-card p-4 text-sm text-text-muted">
-              No playlists yet. Create one above.
+              {t("podcast:playlists.emptyAbove")}
             </div>
           ) : (
             <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
@@ -206,16 +228,23 @@ export default function PlaylistPickerDialog({
                         {playlist.name}
                       </p>
                       <p className="text-xs text-text-muted">
-                        {playlist.items.length} episodes
+                        {t("podcast:counts.episode", {
+                          count: playlist.items.length,
+                          formattedCount: formatter.formatNumber(
+                            playlist.items.length,
+                          ),
+                        })}
                       </p>
                     </div>
                     {already ? (
                       <span className="inline-flex items-center gap-1 text-[11px] text-status-success-fg">
-                        <Check className="w-3.5 h-3.5" /> Added
+                        <Check className="w-3.5 h-3.5" />{" "}
+                        {t("podcast:playlists.added")}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] text-action-primary-bg">
-                        <ListPlus className="w-3.5 h-3.5" /> Add
+                        <ListPlus className="w-3.5 h-3.5" />{" "}
+                        {t("podcast:playlists.add")}
                       </span>
                     )}
                   </button>

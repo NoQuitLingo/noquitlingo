@@ -1,5 +1,6 @@
 import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import type { ReactElement, ReactNode } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Volume2,
   X,
@@ -18,8 +19,6 @@ import {
 import DictionaryResults from "../aui/DictionaryResults";
 import DangerousHtml from "../Dictionary/DangerousHtml";
 import {
-  DICTIONARY_UNAVAILABLE_DESCRIPTION,
-  DICTIONARY_UNAVAILABLE_TITLE,
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
   type LookupOrigin,
@@ -66,7 +65,11 @@ interface HistoryItem {
   context_sentence: string;
 }
 
-const getHistorySourceTitles = (item: HistoryItem) => {
+const getHistorySourceTitles = (
+  item: HistoryItem,
+  unknownSource: string,
+  compare: (left: string, right: string) => number,
+) => {
   const sourceTitle = item.source_title?.trim() || null;
   const chapterTitle = item.chapter_title?.trim() || null;
   const primaryTitle =
@@ -74,11 +77,9 @@ const getHistorySourceTitles = (item: HistoryItem) => {
     chapterTitle ||
     item.source_label?.trim() ||
     item.source_id?.trim() ||
-    "Unknown Source";
+    unknownSource;
   const secondaryTitle =
-    sourceTitle &&
-    chapterTitle &&
-    sourceTitle.toLocaleLowerCase() !== chapterTitle.toLocaleLowerCase()
+    sourceTitle && chapterTitle && compare(sourceTitle, chapterTitle) !== 0
       ? chapterTitle
       : null;
 
@@ -192,7 +193,7 @@ const WordInspector = ({
   contextExplanation = "",
   isExplaining = false,
   onExplainStyle = () => {}, // Handle style change request
-  currentStyle = "default", // default, simple, chinese_deep
+  currentStyle = "default", // default, simple, deep
   // Image generation props
   generatedImage = null,
   isGeneratingImage = false,
@@ -206,6 +207,7 @@ const WordInspector = ({
   contextualLookupSessionKey = null,
   conversation,
 }: WordInspectorProps) => {
+  const { t, formatter, locale } = useI18n();
   const cardRef = useModalFocus<HTMLDivElement>({
     open: Boolean(selectedWord),
     onClose,
@@ -234,7 +236,12 @@ const WordInspector = ({
       .filter((source) => source?.found)
       .map((source, index) => ({
         key: `source:${source.sourceId || source.displayName || index}`,
-        label: source.displayName || source.sourceId || `Source ${index + 1}`,
+        label:
+          source.displayName ||
+          source.sourceId ||
+          t("dictionary:sources.numbered", {
+            formattedNumber: formatter.formatNumber(index + 1),
+          }),
         entries: (source.entries ||
           (source.entry ? [source.entry] : [])) as never[],
       }))
@@ -245,7 +252,7 @@ const WordInspector = ({
     }
 
     return [];
-  }, [typedInspectorData]);
+  }, [formatter, locale, t, typedInspectorData]);
   // Derive default tab from inspectorData (memoized to avoid recalculation)
   const defaultTab = useMemo(() => {
     return dictionaryTabs[0]?.key || "source:dictionary";
@@ -553,7 +560,9 @@ const WordInspector = ({
         data-word-inspector
         role="dialog"
         aria-modal="true"
-        aria-label={`Lookup ${selectedWord}`}
+        aria-label={t("dictionary:actions.lookupDialog", {
+          term: selectedWord,
+        })}
         tabIndex={-1}
         className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10"
         onPointerDown={onUserActivity}
@@ -576,12 +585,16 @@ const WordInspector = ({
                 onPlayAudio(selectedWord);
               }}
               className="flex h-8 w-8 items-center justify-center rounded-full border border-border-default bg-surface-raised text-action-primary-bg transition-all hover:border-transparent hover:bg-action-primary-bg hover:text-text-inverse active:scale-95"
-              title="Play pronunciation"
+              aria-label={t("dictionary:actions.playPronunciationFor", {
+                term: selectedWord,
+              })}
+              title={t("dictionary:actions.playPronunciation")}
             >
               <Volume2 className="w-4 h-4 fill-current" />
             </button>
           </div>
           <button
+            aria-label={t("dictionary:actions.closeDictionary")}
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
           >
@@ -612,7 +625,7 @@ const WordInspector = ({
                     {contextExplanation}
                   </StreamingMarkdown>
                 ) : (
-                  "Analyzing..."
+                  t("dictionary:status.analyzing")
                 )}
               </div>
 
@@ -622,7 +635,7 @@ const WordInspector = ({
                   <div className="flex items-center gap-2 mb-2">
                     <ImageIcon className="w-3 h-3 text-status-warning-fg" />
                     <span className="text-xs text-status-warning-fg uppercase tracking-wider font-mono">
-                      AI Visualization
+                      {t("dictionary:media.visualizationTitle")}
                     </span>
                   </div>
 
@@ -630,14 +643,16 @@ const WordInspector = ({
                     <div className="flex flex-col items-center justify-center py-4 bg-surface-canvas/20 rounded">
                       <Loader2 className="w-5 h-5 animate-spin text-status-warning-fg mb-2" />
                       <span className="text-[10px] text-text-muted uppercase font-mono tracking-widest">
-                        Generating Image...
+                        {t("dictionary:status.generatingImage")}
                       </span>
                     </div>
                   ) : generatedImage ? (
                     <div className="relative group overflow-hidden rounded border border-border">
                       <img
                         src={generatedImage}
-                        alt={`AI visualization for ${selectedWord}`}
+                        alt={t("dictionary:media.visualizationAlt", {
+                          term: selectedWord,
+                        })}
                         className="w-full h-auto object-cover max-h-[200px]"
                       />
                     </div>
@@ -647,7 +662,7 @@ const WordInspector = ({
                       className="w-full py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 text-status-warning-fg hover:bg-status-warning-fg/20 transition-colors rounded text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2"
                     >
                       <ImageIcon className="w-3 h-3" />
-                      Generate Visualization
+                      {t("dictionary:actions.generateVisualization")}
                     </button>
                   )}
                 </div>
@@ -666,20 +681,20 @@ const WordInspector = ({
                       className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raised/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <BookOpen className="h-3 w-3" />
-                      <span>Simpler</span>
+                      <span>{t("learning:dictionary.actions.simpler")}</span>
                     </button>
                   )}
-                  {currentStyle !== "chinese_deep" && (
+                  {currentStyle !== "deep" && (
                     <button
                       type="button"
                       onClick={() => {
-                        onExplainStyle("chinese_deep");
+                        onExplainStyle("deep");
                         scrollContentToTop();
                       }}
                       className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Languages className="h-3 w-3" />
-                      <span>Deep Dive (CN)</span>
+                      <span>{t("learning:dictionary.actions.goDeeper")}</span>
                     </button>
                   )}
                 </div>
@@ -708,7 +723,7 @@ const WordInspector = ({
                   <Loader2 className="relative w-8 h-8 animate-spin text-action-primary-bg" />
                 </div>
                 <span className="text-[10px] uppercase tracking-[0.2em] font-mono">
-                  Retrieving Data...
+                  {t("dictionary:status.retrieving")}
                 </span>
               </div>
             ) : typedInspectorData?.found ||
@@ -749,7 +764,9 @@ const WordInspector = ({
                             : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
                         }`}
                       >
-                        Usages ({usages.length})
+                        {t("dictionary:tabs.usages", {
+                          formattedCount: formatter.formatNumber(usages.length),
+                        })}
                       </button>
                       <button
                         onClick={() => selectTab("HISTORY")}
@@ -759,7 +776,11 @@ const WordInspector = ({
                             : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
                         }`}
                       >
-                        History ({history.length})
+                        {t("dictionary:tabs.history", {
+                          formattedCount: formatter.formatNumber(
+                            history.length,
+                          ),
+                        })}
                       </button>
                     </div>
                   </div>
@@ -773,10 +794,10 @@ const WordInspector = ({
                     <div className="flex flex-col items-center justify-center p-8 text-center text-text-muted">
                       <BookOpen className="mb-4 h-8 w-8 opacity-50" />
                       <p className="mb-2 text-lg font-serif text-text-secondary">
-                        {DICTIONARY_UNAVAILABLE_TITLE}
+                        {t("dictionary:unavailable.title")}
                       </p>
                       <p className="max-w-[260px] text-xs leading-5">
-                        {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                        {t("dictionary:unavailable.description")}
                       </p>
                     </div>
                   ) : null}
@@ -787,14 +808,25 @@ const WordInspector = ({
                         <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
                           <span>
                             {effectiveTab === "USAGES"
-                              ? "Other Usages"
-                              : "Lookup History"}
+                              ? t("dictionary:context.otherUsages")
+                              : t("dictionary:context.lookupHistory")}
                           </span>
                         </div>
                         <span className="text-[9px] text-text-muted font-mono">
                           {effectiveTab === "USAGES"
-                            ? `${usages.length} / 10 CONTEXTS`
-                            : `${history.length} ENCOUNTERS`}
+                            ? t("dictionary:context.usageCapacity", {
+                                count: usages.length,
+                                formattedCount: formatter.formatNumber(
+                                  usages.length,
+                                ),
+                                formattedMaximum: formatter.formatNumber(10),
+                              })
+                            : t("dictionary:context.encounters", {
+                                count: history.length,
+                                formattedCount: formatter.formatNumber(
+                                  history.length,
+                                ),
+                              })}
                         </span>
                       </div>
 
@@ -802,7 +834,12 @@ const WordInspector = ({
                         sourceBuckets.length > 0 && (
                           <div className="mb-4 rounded-xl border border-border-default bg-surface-raised/30 p-3">
                             <div className="mb-2 text-[9px] font-mono uppercase tracking-widest text-text-muted">
-                              Sources ({sourceBuckets.length})
+                              {t("dictionary:context.sources", {
+                                count: sourceBuckets.length,
+                                formattedCount: formatter.formatNumber(
+                                  sourceBuckets.length,
+                                ),
+                              })}
                             </div>
                             <div className="flex flex-wrap gap-2">
                               {sourceBuckets.map((bucket, idx) => (
@@ -815,7 +852,11 @@ const WordInspector = ({
                                     {bucket.label}
                                   </span>
                                   <span className="opacity-70">
-                                    x{bucket.count}
+                                    {t("dictionary:context.sourceOccurrences", {
+                                      formattedCount: formatter.formatNumber(
+                                        bucket.count,
+                                      ),
+                                    })}
                                   </span>
                                 </span>
                               ))}
@@ -825,7 +866,7 @@ const WordInspector = ({
 
                       {effectiveTab === "USAGES" && isUsagesLoading && (
                         <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                          Loading other usages...
+                          {t("dictionary:context.loadingUsages")}
                         </div>
                       )}
 
@@ -833,14 +874,13 @@ const WordInspector = ({
                         !isUsagesLoading &&
                         usages.length === 0 && (
                           <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                            No other usages found yet. Keep reading more
-                            articles to build context coverage.
+                            {t("dictionary:context.emptyUsages")}
                           </div>
                         )}
 
                       {effectiveTab === "HISTORY" && isHistoryLoading && (
                         <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                          Loading lookup history...
+                          {t("dictionary:context.loadingHistory")}
                         </div>
                       )}
 
@@ -848,8 +888,7 @@ const WordInspector = ({
                         !isHistoryLoading &&
                         history.length === 0 && (
                           <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                            No history yet. Click words/collocations while
-                            reading, then reopen this tab.
+                            {t("dictionary:context.emptyHistory")}
                           </div>
                         )}
 
@@ -888,7 +927,11 @@ const WordInspector = ({
                             item.source_type,
                           );
                           const { primaryTitle, secondaryTitle } =
-                            getHistorySourceTitles(item);
+                            getHistorySourceTitles(
+                              item,
+                              t("dictionary:sources.unknown"),
+                              formatter.compare,
+                            );
 
                           return (
                             <div
@@ -910,14 +953,14 @@ const WordInspector = ({
                                   <div className="flex items-center gap-1.5 text-[10px] text-text-muted font-mono">
                                     <Calendar className="w-2.5 h-2.5 opacity-50" />
                                     <span>
-                                      {date.toLocaleDateString(undefined, {
+                                      {formatter.formatInstant(date, {
                                         month: "short",
                                         day: "numeric",
-                                      })}
+                                      }) || t("dictionary:context.dateUnknown")}
                                     </span>
                                     {isRecent && (
                                       <span className="ml-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
-                                        NEW
+                                        {t("dictionary:context.new")}
                                       </span>
                                     )}
                                   </div>
@@ -931,7 +974,13 @@ const WordInspector = ({
                                     {primaryTitle}
                                     {usageGroup ? (
                                       <span className="ml-2 text-[10px] text-text-muted">
-                                        ({usageGroup.items.length} contexts)
+                                        {t("dictionary:context.contextCount", {
+                                          count: usageGroup.items.length,
+                                          formattedCount:
+                                            formatter.formatNumber(
+                                              usageGroup.items.length,
+                                            ),
+                                        })}
                                       </span>
                                     ) : null}
                                   </div>
@@ -994,10 +1043,10 @@ const WordInspector = ({
                   <BookOpen className="h-8 w-8 opacity-50" />
                 </div>
                 <p className="mb-2 text-lg font-serif text-text-secondary">
-                  {DICTIONARY_UNAVAILABLE_TITLE}
+                  {t("dictionary:unavailable.title")}
                 </p>
                 <p className="max-w-[260px] text-xs leading-5">
-                  {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                  {t("dictionary:unavailable.description")}
                 </p>
               </div>
             ) : typedInspectorData?.found === false ? (
@@ -1006,10 +1055,12 @@ const WordInspector = ({
                   <X className="w-8 h-8 opacity-50" />
                 </div>
                 <p className="mb-2 text-lg font-serif text-text-secondary">
-                  Word not found
+                  {t("dictionary:notFound.title")}
                 </p>
                 <p className="text-xs font-mono text-center max-w-[200px]">
-                  "{selectedWord}" is not in our dictionaries.
+                  {t("dictionary:notFound.description", {
+                    term: selectedWord,
+                  })}
                 </p>
               </div>
             ) : typedInspectorData == null ? (
@@ -1019,14 +1070,14 @@ const WordInspector = ({
                   <Loader2 className="relative w-8 h-8 animate-spin text-action-primary-bg" />
                 </div>
                 <span className="text-[10px] uppercase tracking-[0.2em] font-mono">
-                  Preparing Lookup...
+                  {t("dictionary:status.preparing")}
                 </span>
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center p-12 text-status-error-fg/70">
                 <AlertTriangle className="w-8 h-8 mb-4 opacity-50" />
                 <span className="text-xs font-mono uppercase tracking-widest">
-                  Connection Error
+                  {t("dictionary:status.connectionError")}
                 </span>
               </div>
             )}
@@ -1047,7 +1098,9 @@ const WordInspector = ({
               className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary active:scale-95"
             >
               <Check className="w-4 h-4 text-action-primary-bg opacity-50 group-hover:opacity-100" />
-              {isWordKnown ? "Unmark Known" : "Mark Known"}
+              {isWordKnown
+                ? t("dictionary:actions.unmarkKnown")
+                : t("dictionary:actions.markKnown")}
             </button>
             <button
               type="button"
@@ -1056,7 +1109,7 @@ const WordInspector = ({
               className="flex-[1.5] flex items-center justify-center gap-2 rounded-xl bg-action-primary-bg py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-inverse transition-all hover:bg-action-primary-bg/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Bookmark className="w-4 h-4 fill-current" />
-              Add to Review
+              {t("dictionary:actions.addToReview")}
             </button>
           </div>
         ) : null}

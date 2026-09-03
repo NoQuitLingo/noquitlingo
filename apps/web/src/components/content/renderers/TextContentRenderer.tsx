@@ -1,6 +1,7 @@
 // apps/web/src/components/content/renderers/TextContentRenderer.tsx
 
 import React, { useRef, useEffect, useCallback } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Loader2 } from "lucide-react";
 import type {
   ContentRenderer,
@@ -73,6 +74,7 @@ function TextContentRendererComponent({
   trackerRef,
   visibleCount: initialVisibleCount,
 }: ContentRendererProps) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const legacySentences = (bundle as LegacyContentBundle).sentences;
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -407,11 +409,10 @@ function TextContentRendererComponent({
         className="rounded-xl border border-border bg-surface-card px-5 py-6 text-center not-prose"
       >
         <h2 className="text-base font-semibold text-text-primary">
-          No readable text found
+          {t("content:generic.noReadableText")}
         </h2>
         <p className="mt-2 text-sm text-text-secondary">
-          This chapter doesn't contain readable text. Choose another chapter to
-          continue.
+          {t("content:generic.noReadableTextMessage")}
         </p>
       </section>
     );
@@ -433,7 +434,9 @@ function TextContentRendererComponent({
           className="flex justify-center py-4 text-text-muted"
         >
           <Loader2 className="w-5 h-5 animate-spin" />
-          <span className="ml-2 text-xs font-mono">Loading more...</span>
+          <span className="ml-2 text-xs font-mono">
+            {t("content:generic.loadingMore")}
+          </span>
         </div>
       )}
     </div>

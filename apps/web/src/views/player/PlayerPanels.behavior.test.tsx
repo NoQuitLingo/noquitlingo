@@ -273,7 +273,7 @@ describe("StudyBasketPanel", () => {
       />,
     );
 
-    expect(screen.getByText("jump x12")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("jump ×12")).toHaveClass("whitespace-nowrap");
   });
 
   it("documents both Study Basket navigation keymaps and their context", () => {
@@ -285,7 +285,9 @@ describe("StudyBasketPanel", () => {
       />,
     );
 
-    expect(screen.getByText("Prev/Next basket (player)")).toBeInTheDocument();
+    expect(
+      screen.getByText("Previous/next basket item (player)"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Shift+K / Shift+J")).toBeInTheDocument();
     expect(screen.getByText("Bookmark current sentence")).toBeInTheDocument();
     expect(screen.getByText("B")).toBeInTheDocument();
@@ -294,7 +296,7 @@ describe("StudyBasketPanel", () => {
     expect(screen.getByText("Playback speed")).toBeInTheDocument();
     expect(screen.getByText("- / +")).toBeInTheDocument();
     expect(
-      screen.getByText("Lookup selected (Quick Jump)"),
+      screen.getByText("Lookup selected text (Quick Jump)"),
     ).toBeInTheDocument();
 
     rerender(

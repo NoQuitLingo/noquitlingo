@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 
 import {
   podcastReviewApi,
@@ -34,7 +38,7 @@ export function useReviewWorkspaceData(initialData?: ReviewWorkspaceInputData) {
     mergeReviewWorkspaceData(initialData),
   );
   const [loading, setLoading] = useState(!initialData);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const retry = useCallback(
     () => setRefreshVersion((version) => version + 1),
@@ -192,12 +196,16 @@ export function useReviewWorkspaceData(initialData?: ReviewWorkspaceInputData) {
         const feedback = resolveWebActionFailure(
           nextError,
           {
-            title: "Reviews unavailable",
-            message: "We couldn't load your reviews. Try again.",
+            titleDescriptor: describeMessage(
+              "learning:reviewHub.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:reviewHub.unavailableMessage",
+            ),
           },
           { operation: "review.workspace.load" },
         );
-        setError(feedback.message);
+        setError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) {

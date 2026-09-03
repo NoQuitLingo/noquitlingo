@@ -2,8 +2,9 @@
  * BookShelfView - Book Selection Grid
  * Shows all available EPUB books for Sentence Study
  */
-import { useNavigate } from "react-router-dom";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronLeft, BookOpen, Loader2, GraduationCap } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { usePodcast } from "../../../context/PodcastContext";
 import { navigateBackOr } from "../../../utils/navigation";
 
@@ -26,6 +27,7 @@ const BookShelfView = ({
   onSelectBook,
 }: BookShelfViewProps) => {
   const { currentEpisode } = usePodcast();
+  const { t, formatter } = useI18n();
   const navigate = useNavigate();
 
   return (
@@ -46,7 +48,9 @@ const BookShelfView = ({
 
       <header className="relative z-10 flex h-16 items-center border-b border-border-default bg-surface-canvas/90 px-6 backdrop-blur-xl md:px-8">
         <button
+          type="button"
           onClick={() => navigateBackOr(navigate)}
+          aria-label={t("learning:sentenceStudy.library.back")}
           className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group mr-4"
         >
           <ChevronLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
@@ -55,7 +59,7 @@ const BookShelfView = ({
           <GraduationCap className="w-5 h-5 text-text-inverse" />
         </div>
         <h1 className="text-sm font-bold uppercase tracking-widest text-text-primary">
-          Sentence Study Library
+          {t("learning:sentenceStudy.library.pageTitle")}
         </h1>
       </header>
 
@@ -65,10 +69,10 @@ const BookShelfView = ({
         <div className="max-w-4xl mx-auto">
           <div className="mb-8">
             <h2 className="mb-2 text-3xl font-serif font-bold text-text-primary">
-              My Bookshelf
+              {t("learning:sentenceStudy.library.bookshelfTitle")}
             </h2>
             <p className="text-sm font-mono uppercase tracking-wider text-text-muted">
-              Select a book to start studying.
+              {t("learning:sentenceStudy.library.description")}
             </p>
           </div>
 
@@ -76,7 +80,7 @@ const BookShelfView = ({
             <div className="flex flex-col items-center justify-center py-24 gap-4">
               <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg" />
               <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-                Loading Library...
+                {t("learning:sentenceStudy.library.loading")}
               </span>
             </div>
           ) : (
@@ -99,8 +103,10 @@ const BookShelfView = ({
                   </h3>
 
                   <div className="mt-auto pt-4 flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-text-muted group-hover:text-text-secondary transition-colors border-t border-border">
-                    <span>EPUB Format</span>
-                    <span>{(book.size_bytes / 1024 / 1024).toFixed(1)} MB</span>
+                    <span>
+                      {t("learning:sentenceStudy.library.epubFormat")}
+                    </span>
+                    <span>{formatter.formatFileSize(book.size_bytes)}</span>
                   </div>
                 </button>
               ))}
@@ -108,10 +114,10 @@ const BookShelfView = ({
               {books.length === 0 && (
                 <div className="col-span-full flex flex-col items-center justify-center py-24 border border-dashed border-border rounded-3xl">
                   <p className="text-text-muted font-mono mb-4">
-                    No books found in library.
+                    {t("learning:sentenceStudy.library.empty")}
                   </p>
                   <button className="px-6 py-2 bg-surface-card hover:bg-surface-raised border border-border rounded-lg text-xs font-bold uppercase tracking-wider transition-all">
-                    Refresh Library
+                    {t("learning:sentenceStudy.library.refresh")}
                   </button>
                 </div>
               )}

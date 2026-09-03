@@ -16,6 +16,8 @@ import {
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
 import { podcastReviewApi } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { setLexicalMastery } from "../../api/client";
 import {
   buildAudiobookSourceId,
@@ -292,6 +294,7 @@ export function resolveSentenceNavigationAnchorIndex(
 }
 
 export default function UnifiedPlayerView() {
+  const { t } = useI18n();
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -988,7 +991,14 @@ export default function UnifiedPlayerView() {
         });
     void request
       .then(() => {
-        addToast(existing ? "Clip marker removed" : "Clip marked", "success");
+        addToast(
+          t(
+            existing
+              ? "player:notices.clipRemoved"
+              : "player:notices.clipMarked",
+          ),
+          "success",
+        );
         void podcastClipPlanController.actions.load();
       })
       .catch((clipError: unknown) => {
@@ -1001,8 +1011,10 @@ export default function UnifiedPlayerView() {
         const feedback = resolveWebActionFailure(
           clipError,
           {
-            title: "Clip marker not saved",
-            message: "We couldn't update this clip marker. Try again.",
+            titleDescriptor: describeMessage("player:errors.clipMarkerTitle"),
+            messageDescriptor: describeMessage(
+              "player:errors.clipMarkerMessage",
+            ),
           },
           { operation: "podcast.clip_marker.update" },
         );
@@ -1019,6 +1031,7 @@ export default function UnifiedPlayerView() {
     podcastReviewEpisodeId,
     sourceType,
     subtitleSyncedSegments,
+    t,
   ]);
   const {
     trackControl: trackPodcastControl,
@@ -1647,14 +1660,16 @@ export default function UnifiedPlayerView() {
           return next;
         });
         removeLookupItem(`word:${normalizedWord}`);
-        addToast(`Marked "${word}" as known`, "success");
+        addToast(t("player:notices.markedKnown", { word }), "success");
         closeInspector();
       } catch (error) {
         const feedback = resolveWebActionFailure(
           error,
           {
-            title: "Status not saved",
-            message: "We couldn't save this word as known. Try again.",
+            titleDescriptor: describeMessage("player:errors.knownStatusTitle"),
+            messageDescriptor: describeMessage(
+              "player:errors.knownStatusMessage",
+            ),
           },
           { operation: "unified_player.word.mark_known" },
         );
@@ -1669,6 +1684,7 @@ export default function UnifiedPlayerView() {
       removeLookupItem,
       setGlobalStudyPhraseSet,
       setGlobalStudyWordSet,
+      t,
     ],
   );
 
@@ -2740,7 +2756,9 @@ export default function UnifiedPlayerView() {
       <div className="flex h-safe-viewport-titlebar items-center justify-center bg-surface-canvas">
         <div className="text-center space-y-4">
           <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg mx-auto" />
-          <p className="text-text-muted text-sm">Loading content...</p>
+          <p className="text-text-muted text-sm">
+            {t("player:status.loadingContent")}
+          </p>
         </div>
       </div>
     );
@@ -2753,9 +2771,11 @@ export default function UnifiedPlayerView() {
           <AlertCircle className="mx-auto h-12 w-12 text-status-error-fg" />
           <div>
             <h1 className="text-lg font-semibold text-text-primary">
-              Content unavailable
+              {t("player:status.contentUnavailable")}
             </h1>
-            <p className="mt-2 text-sm text-text-secondary">{error}</p>
+            <p className="mt-2 text-sm text-text-secondary">
+              {t("player:errors.openContentMessage")}
+            </p>
           </div>
           <div className="flex justify-center gap-3">
             <button
@@ -2763,14 +2783,14 @@ export default function UnifiedPlayerView() {
               onClick={retryBundleLoad}
               className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
             >
-              Try again
+              {t("player:actions.tryAgain")}
             </button>
             <button
               type="button"
               onClick={() => navigate(-1)}
               className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
             >
-              Go back
+              {t("player:actions.goBack")}
             </button>
           </div>
         </div>
@@ -2828,8 +2848,8 @@ export default function UnifiedPlayerView() {
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
       {sourceType === "podcast" ? (
         <PodcastIntensiveHeader
-          title={bundle?.title || "Audio Player"}
-          feedTitle={feedTitle || "Podcast"}
+          title={bundle?.title || t("player:status.audioPlayer")}
+          feedTitle={feedTitle || t("podcast:title")}
           artworkUrl={podcastArtworkUrl}
           menuOpen={showSessionSettings}
           transcriptVisibility={transcriptVisibility}
@@ -2876,12 +2896,12 @@ export default function UnifiedPlayerView() {
 
               <div className="flex-1 min-w-0">
                 <h1 className="text-base sm:text-lg font-medium text-text-primary truncate">
-                  {bundle?.title || "Audio Player"}
+                  {bundle?.title || t("player:status.audioPlayer")}
                 </h1>
               </div>
 
               <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
-                Audiobook
+                {t("player:status.audiobook")}
               </div>
             </div>
           </div>
@@ -3012,7 +3032,7 @@ export default function UnifiedPlayerView() {
           <button
             onClick={closeInspector}
             className="md:hidden absolute inset-0 z-20 bg-text-primary/20"
-            aria-label="Close word inspector"
+            aria-label={t("player:actions.closeWordInspector")}
           />
         )}
 

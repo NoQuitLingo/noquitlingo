@@ -1,4 +1,5 @@
 import { analyticsApi, type AnalyticsEventRecord } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, RefreshCw, Send, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -28,6 +29,7 @@ function StatCard({ label, value }: { label: string; value: string | number }) {
 }
 
 export default function AnalyticsTrackerDebugView() {
+  const { formatter, t } = useI18n();
   const navigate = useNavigate();
   const [serverEvents, setServerEvents] = useState<AnalyticsEventRecord[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
@@ -73,6 +75,7 @@ export default function AnalyticsTrackerDebugView() {
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button
+              aria-label={t("diagnostics:analytics.back")}
               onClick={() => navigate("/debug")}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
@@ -80,10 +83,10 @@ export default function AnalyticsTrackerDebugView() {
             </button>
             <div>
               <p className="text-xs font-mono uppercase tracking-[0.3em] text-text-muted">
-                Frontend Analytics
+                {t("diagnostics:analytics.eyebrow")}
               </p>
               <h1 className="text-3xl font-serif font-bold">
-                Tracker Inspector
+                {t("diagnostics:analytics.inspectorTitle")}
               </h1>
             </div>
           </div>
@@ -94,7 +97,7 @@ export default function AnalyticsTrackerDebugView() {
               className="inline-flex items-center gap-2 rounded-xl border border-action-primary-bg/30 bg-action-primary-bg/10 px-4 py-2 text-sm font-medium text-action-primary-bg transition hover:bg-action-primary-bg/15"
             >
               <Send className="h-4 w-4" />
-              Sample Event
+              {t("diagnostics:analytics.actions.sampleEvent")}
             </button>
             <button
               onClick={() => {
@@ -104,7 +107,7 @@ export default function AnalyticsTrackerDebugView() {
               className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
             >
               <RefreshCw className="h-4 w-4" />
-              Flush Now
+              {t("diagnostics:analytics.actions.flushNow")}
             </button>
             <button
               onClick={() => {
@@ -114,42 +117,59 @@ export default function AnalyticsTrackerDebugView() {
               className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition hover:bg-surface-raised"
             >
               <Trash2 className="h-4 w-4" />
-              Clear Debug State
+              {t("diagnostics:analytics.actions.clearDebugState")}
             </button>
           </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
           <StatCard
-            label="Initialized"
-            value={snapshot.initialized ? "Yes" : "No"}
+            label={t("diagnostics:analytics.state.initialized")}
+            value={t(
+              snapshot.initialized
+                ? "diagnostics:common.yes"
+                : "diagnostics:common.no",
+            )}
           />
-          <StatCard label="Queue Length" value={snapshot.queueLength} />
           <StatCard
-            label="Flushing"
-            value={snapshot.isFlushing ? "Yes" : "No"}
+            label={t("diagnostics:analytics.state.queueLength")}
+            value={formatter.formatNumber(snapshot.queueLength)}
+          />
+          <StatCard
+            label={t("diagnostics:analytics.state.flushing")}
+            value={t(
+              snapshot.isFlushing
+                ? "diagnostics:common.yes"
+                : "diagnostics:common.no",
+            )}
           />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-border bg-surface-card p-5">
-            <h2 className="text-lg font-semibold">Tracked Event History</h2>
+            <h2 className="text-lg font-semibold">
+              {t("diagnostics:analytics.history.tracked")}
+            </h2>
             <div className="mt-3 grid gap-2 md:grid-cols-2">
               <input
                 value={moduleFilter}
                 onChange={(e) => setModuleFilter(e.target.value)}
-                placeholder="Filter module (e.g. reading)"
+                placeholder={t("diagnostics:analytics.history.filterModule")}
                 className="rounded-lg border border-border bg-surface-canvas px-3 py-2 text-sm text-text-primary"
               />
               <input
                 value={eventNameFilter}
                 onChange={(e) => setEventNameFilter(e.target.value)}
-                placeholder="Filter event_name"
+                placeholder={t("diagnostics:analytics.history.filterEventName")}
                 className="rounded-lg border border-border bg-surface-canvas px-3 py-2 text-sm text-text-primary"
               />
             </div>
             <div className="mt-2 flex items-center justify-between gap-3">
-              <div className="text-xs text-text-muted">Total: {total}</div>
+              <div className="text-xs text-text-muted">
+                {t("diagnostics:analytics.history.total", {
+                  count: formatter.formatNumber(total),
+                })}
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => {
@@ -158,33 +178,37 @@ export default function AnalyticsTrackerDebugView() {
                   }}
                   className="rounded border border-border px-2 py-1 text-xs text-text-secondary hover:bg-surface-raised"
                 >
-                  Apply
+                  {t("diagnostics:common.apply")}
                 </button>
                 <button
                   disabled={page === 0}
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                   className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raised"
                 >
-                  Prev
+                  {t("diagnostics:common.previous")}
                 </button>
-                <span className="text-xs text-text-muted">Page {page + 1}</span>
+                <span className="text-xs text-text-muted">
+                  {t("diagnostics:analytics.history.page", {
+                    page: formatter.formatNumber(page + 1),
+                  })}
+                </span>
                 <button
                   disabled={(page + 1) * PAGE_SIZE >= total}
                   onClick={() => setPage((p) => p + 1)}
                   className="rounded border border-border px-2 py-1 text-xs text-text-secondary disabled:opacity-40 hover:bg-surface-raised"
                 >
-                  Next
+                  {t("diagnostics:common.next")}
                 </button>
               </div>
             </div>
             <div className="mt-4 space-y-2">
               {eventsLoading ? (
                 <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-text-muted">
-                  Loading event history...
+                  {t("diagnostics:analytics.history.loading")}
                 </div>
               ) : compressedEvents.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-text-muted">
-                  No events for current filters.
+                  {t("diagnostics:analytics.history.emptyFiltered")}
                 </div>
               ) : (
                 compressedEvents.map((event) => {
@@ -219,7 +243,9 @@ export default function AnalyticsTrackerDebugView() {
                           </div>
                         </div>
                         <div className="shrink-0 text-[11px] text-text-muted">
-                          {new Date(event.occurred_at).toLocaleTimeString()}
+                          {formatter.formatInstant(event.occurred_at, {
+                            timeStyle: "medium",
+                          })}
                         </div>
                       </button>
                       {isExpanded ? (
@@ -235,11 +261,13 @@ export default function AnalyticsTrackerDebugView() {
           </section>
 
           <section className="rounded-2xl border border-border bg-surface-card p-5">
-            <h2 className="text-lg font-semibold">Flush History</h2>
+            <h2 className="text-lg font-semibold">
+              {t("diagnostics:analytics.history.flush")}
+            </h2>
             <div className="mt-4 space-y-3">
               {snapshot.flushHistory.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-text-muted">
-                  No flush attempts recorded yet.
+                  {t("diagnostics:analytics.history.emptyFlush")}
                 </div>
               ) : (
                 snapshot.flushHistory.map((entry, index) => (
@@ -249,19 +277,38 @@ export default function AnalyticsTrackerDebugView() {
                   >
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="font-medium text-text-primary">
-                        {entry.success ? "Success" : "Failed"}
+                        {t(
+                          entry.success
+                            ? "diagnostics:common.success"
+                            : "diagnostics:common.failed",
+                        )}
                       </span>
                       <span className="text-text-muted">{entry.transport}</span>
                       <span className="text-text-muted">
-                        {entry.eventCount} events
+                        {t("diagnostics:analytics.history.eventCount", {
+                          count: entry.eventCount,
+                          formattedCount: formatter.formatNumber(
+                            entry.eventCount,
+                          ),
+                        })}
                       </span>
                     </div>
                     <div className="mt-2 text-xs text-text-muted">
-                      Started: {new Date(entry.startedAt).toLocaleString()}
+                      {t("diagnostics:analytics.history.started", {
+                        date: formatter.formatInstant(entry.startedAt, {
+                          dateStyle: "medium",
+                          timeStyle: "medium",
+                        }),
+                      })}
                     </div>
                     {entry.finishedAt ? (
                       <div className="mt-1 text-xs text-text-muted">
-                        Finished: {new Date(entry.finishedAt).toLocaleString()}
+                        {t("diagnostics:analytics.history.finished", {
+                          date: formatter.formatInstant(entry.finishedAt, {
+                            dateStyle: "medium",
+                            timeStyle: "medium",
+                          }),
+                        })}
                       </div>
                     ) : null}
                   </div>

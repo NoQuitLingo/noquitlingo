@@ -8,6 +8,7 @@ import {
   ListPlus,
 } from "lucide-react";
 import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -381,19 +382,19 @@ export const EpisodeSwipeActions: Story = {
 };
 
 const transcriptReady = {
-  label: "Transcript ready",
+  label: describeMessage("podcast:feed.transcript.ready"),
   className:
     "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg",
 };
 
 const transcriptQueued = {
-  label: "Queued",
+  label: describeMessage("podcast:feed.transcript.transcribing"),
   className:
     "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg",
 };
 
 const transcriptMissing = {
-  label: "No transcript",
+  label: describeMessage("podcast:feed.transcript.none"),
   className: "border-border bg-surface-raised text-text-muted",
 };
 

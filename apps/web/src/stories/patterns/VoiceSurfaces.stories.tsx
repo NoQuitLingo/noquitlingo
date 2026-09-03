@@ -1,5 +1,6 @@
 import { createRef } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   ConversationLoopSurface,
@@ -46,62 +47,70 @@ function TTSFixture({ state }: { state: TTSPanelSurfaceState }) {
   );
 }
 
+const fixtureTime = Date.UTC(2026, 0, 1, 10, 14, 2);
 const conversationLogs: Record<
   Exclude<ConversationLoopStatus, "idle">,
   ConversationLoopLog[]
 > = {
   recording: [
-    { time: "10:14:02", message: "Recording started.", type: "info" },
+    {
+      time: fixtureTime,
+      message: describeMessage("voice:lab.loopWeb.logs.recordingStarted"),
+      type: "info",
+    },
   ],
   transcribing: [
-    { time: "10:14:02", message: "Recording started.", type: "info" },
     {
-      time: "10:14:08",
-      message: "Transcribing recording…",
+      time: fixtureTime,
+      message: describeMessage("voice:lab.loopWeb.logs.recordingStarted"),
+      type: "info",
+    },
+    {
+      time: fixtureTime + 6000,
+      message: describeMessage("voice:lab.loopWeb.logs.transcribing"),
       type: "process",
     },
   ],
   thinking: [
     {
-      time: "10:14:08",
-      message: "Transcription ready.",
+      time: fixtureTime + 6000,
+      message: describeMessage("voice:lab.loopWeb.logs.transcriptionReady"),
       type: "success",
     },
     {
-      time: "10:14:09",
-      message: "Preparing a response…",
+      time: fixtureTime + 7000,
+      message: describeMessage("voice:lab.loopWeb.logs.preparingResponse"),
       type: "process",
     },
   ],
   synthesizing: [
     {
-      time: "10:14:09",
-      message: "Assistant response ready.",
+      time: fixtureTime + 7000,
+      message: describeMessage("voice:lab.loopWeb.logs.responseReady"),
       type: "success",
     },
     {
-      time: "10:14:10",
-      message: "Generating response audio…",
+      time: fixtureTime + 8000,
+      message: describeMessage("voice:lab.loopWeb.logs.generatingAudio"),
       type: "process",
     },
   ],
   playing: [
     {
-      time: "10:14:09",
-      message: "Assistant response ready.",
+      time: fixtureTime + 7000,
+      message: describeMessage("voice:lab.loopWeb.logs.responseReady"),
       type: "success",
     },
     {
-      time: "10:14:12",
-      message: "Playing the response…",
+      time: fixtureTime + 10000,
+      message: describeMessage("voice:lab.loopWeb.logs.playingResponse"),
       type: "info",
     },
   ],
   error: [
     {
-      time: "10:14:08",
-      message:
-        "The conversation couldn't continue. Your transcript is still available; try recording again.",
+      time: fixtureTime + 6000,
+      message: describeMessage("voice:lab.failure.conversationRun"),
       type: "error",
     },
   ],

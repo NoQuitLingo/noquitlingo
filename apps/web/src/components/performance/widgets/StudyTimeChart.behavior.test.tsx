@@ -93,7 +93,7 @@ describe("StudyTimeChart", () => {
       .getAllByText("Podcast Intensive")
       .find((node) => node.closest('[aria-hidden="true"]'));
     const tooltipValue = screen
-      .getAllByText("0m")
+      .getAllByText("0s")
       .find((node) => node.closest('[aria-hidden="true"]'));
 
     expect(tooltipLabel?.closest("div")).toHaveClass("gap-3");
@@ -152,12 +152,12 @@ describe("StudyTimeChart", () => {
       />,
     );
 
-    expect(screen.getByText("TOTAL 50h 0m")).toBeInTheDocument();
+    expect(screen.getByText("TOTAL 50h")).toBeInTheDocument();
     expect(screen.queryByText("3000m")).not.toBeInTheDocument();
 
     fireEvent.mouseEnter(
       screen.getByRole("button", { name: /view study details/i }),
     );
-    expect(screen.getAllByText("50h 0m").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("50h").length).toBeGreaterThanOrEqual(2);
   });
 });

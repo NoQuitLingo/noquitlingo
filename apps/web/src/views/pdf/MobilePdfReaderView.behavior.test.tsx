@@ -303,7 +303,7 @@ describe("MobilePdfReaderView", () => {
     await waitFor(() => expect(pdfApiMocks.getPdfBundle).toHaveBeenCalled());
 
     expect(screen.queryByText("No PDF pages available.")).toBeNull();
-    expect(screen.getByText("Loading PDF")).toBeVisible();
+    expect(screen.getByText("Loading PDF…")).toBeVisible();
     expect(screen.queryByText(/^Loading$/)).toBeNull();
   });
 
@@ -327,7 +327,6 @@ describe("MobilePdfReaderView", () => {
       sourceId: "pdf:book-one:0",
       code: "auth_required",
       operation: "bundle",
-      message: "Authentication required.",
       status: 401,
       retryable: true,
       fatal: true,
@@ -931,7 +930,7 @@ describe("MobilePdfReaderView", () => {
 
     await waitFor(() => expect(screen.getByText("Book Two")).toBeVisible());
     expect(screen.queryByRole("button", { name: "mock page" })).toBeNull();
-    expect(screen.getByText("Loading PDF")).toBeVisible();
+    expect(screen.getByText("Loading PDF…")).toBeVisible();
   });
 
   it("does not save stale progress for a new source during route transitions", async () => {

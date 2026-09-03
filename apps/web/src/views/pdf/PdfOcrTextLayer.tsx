@@ -1,3 +1,5 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 import type { ContentOcrRegion, ContentOcrResult } from "../../api/comic";
 
 const clampPercentage = (value: number) => Math.min(100, Math.max(0, value));
@@ -57,12 +59,13 @@ export function PdfOcrTextLayer({
   result: ContentOcrResult | null;
   onRegionClick: (region: ContentOcrRegion) => void;
 }) {
+  const { t } = useI18n();
   if (result?.status !== "ready" || !result.regions?.length) return null;
 
   return (
     <div
       className="pointer-events-none absolute inset-0 z-20"
-      aria-label="PDF OCR text layer"
+      aria-label={t("content:pdf.ocrTextLayer")}
     >
       {result.regions.map((region) => {
         const regionStyle = getOcrRegionStyle(result, region);
@@ -71,7 +74,9 @@ export function PdfOcrTextLayer({
           <button
             key={region.id}
             type="button"
-            aria-label={`OCR text: ${region.text.trim()}`}
+            aria-label={t("content:pdf.ocrText", {
+              text: region.text.trim(),
+            })}
             title={region.text.trim()}
             onClick={(event) => {
               event.stopPropagation();

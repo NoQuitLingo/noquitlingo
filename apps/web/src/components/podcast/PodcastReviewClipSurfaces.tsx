@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { PodcastClipPlanResponse } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getActionFailureFeedback,
   usePodcastClipPlan,
@@ -51,7 +53,10 @@ export function PodcastClipButton({
   onToggle: () => void;
   showCoachmark?: boolean;
 }) {
-  const label = clipped ? "Remove this clip" : "Clip this moment (C)";
+  const { t } = useI18n();
+  const label = t(
+    clipped ? "podcast:clip.removeMoment" : "podcast:clip.addMoment",
+  );
 
   return (
     <div className="relative inline-flex">
@@ -72,7 +77,7 @@ export function PodcastClipButton({
 
       {showCoachmark ? (
         <div className="absolute right-0 top-[calc(100%+0.5rem)] z-20 w-max max-w-52 rounded-xl border border-border bg-surface-inverse px-3 py-2 text-xs leading-5 text-text-inverse shadow-xl">
-          Clip this moment · <kbd className="font-mono">C</kbd>
+          {t("podcast:clip.coachmark")}
         </div>
       ) : null}
     </div>
@@ -88,12 +93,13 @@ export function PodcastClipPlanTrigger({
   active: boolean;
   onClick: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <button
       type="button"
-      aria-label="Open Clip Plan"
+      aria-label={t("podcast:clip.openPlan")}
       aria-pressed={active}
-      title="Clip Plan"
+      title={t("podcast:clip.plan")}
       onClick={onClick}
       className={`relative inline-flex h-7 w-7 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 ${
         active
@@ -113,54 +119,89 @@ export function PodcastClipPlanTrigger({
 
 function materializationStatusText(
   progress: PodcastClipUploadProgress,
+  localization: Pick<ReturnType<typeof useI18n>, "formatter" | "t">,
 ): string {
+  const { formatter, t } = localization;
   const completed = Math.min(
     progress.total,
     progress.uploaded + progress.failed,
   );
   const current = Math.min(progress.total, completed + 1);
+  const count = (value: number) => ({
+    count: value,
+    formattedCount: formatter.formatNumber(value),
+  });
   if (progress.phase === "paused") {
-    const prefix = [
-      progress.uploaded > 0 ? `${progress.uploaded} ready` : null,
-      progress.failed > 0 ? `${progress.failed} failed` : null,
-      progress.pending > 0 ? `${progress.pending} waiting` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    const reason =
+    const summary = formatter.formatList(
+      [
+        progress.uploaded > 0
+          ? t("podcast:clip.materialization.ready", count(progress.uploaded))
+          : null,
+        progress.failed > 0
+          ? t("podcast:clip.materialization.failed", count(progress.failed))
+          : null,
+        progress.pending > 0
+          ? t("podcast:clip.materialization.waiting", count(progress.pending))
+          : null,
+      ].filter((value): value is string => Boolean(value)),
+      { style: "short", type: "unit" },
+    );
+    const reason = t(
       progress.pauseReason === "offline" || progress.pauseReason === "network"
-        ? "Reconnect to continue."
+        ? "podcast:clip.materialization.reconnect"
         : progress.pauseReason === "authentication"
-          ? "Sign in again to continue."
+          ? "podcast:clip.materialization.signIn"
           : progress.pauseReason === "rate_limited" ||
               progress.pauseReason === "server"
-            ? "The server is temporarily unavailable. Retry later."
+            ? "podcast:clip.materialization.serverUnavailable"
             : progress.pauseReason === "scope_changed"
-              ? "Return to the original account and server to continue."
+              ? "podcast:clip.materialization.returnToScope"
               : progress.pauseReason === "encoder_init_failed"
-                ? "The built-in audio processor could not start. Retry or restart the app."
+                ? "podcast:clip.materialization.processorFailed"
                 : progress.pauseReason === "source_unreadable"
-                  ? "Restore or reopen the downloaded Podcast on this device."
-                  : "Local Clip storage is unavailable. Free space and retry.";
-    return `${prefix ? `${prefix}. ` : ""}${reason}`;
+                  ? "podcast:clip.materialization.sourceUnreadable"
+                  : "podcast:clip.materialization.storageUnavailable",
+    );
+    return summary
+      ? t("podcast:clip.materialization.pausedWithSummary", {
+          summary,
+          reason,
+        })
+      : reason;
   }
   if (progress.phase === "complete") {
     return progress.failed > 0
-      ? `${progress.uploaded} ready · ${progress.failed} failed. Successful Clips can be reviewed now.`
-      : `${progress.uploaded} ${progress.uploaded === 1 ? "Clip" : "Clips"} ready to review.`;
+      ? t("podcast:clip.materialization.completeWithFailures", {
+          ready: t(
+            "podcast:clip.materialization.ready",
+            count(progress.uploaded),
+          ),
+          failed: t(
+            "podcast:clip.materialization.failed",
+            count(progress.failed),
+          ),
+        })
+      : t(
+          "podcast:clip.materialization.completeReady",
+          count(progress.uploaded),
+        );
   }
   if (progress.phase === "recovering") {
     return progress.pending > 0
-      ? `Resuming ${progress.pending} saved ${progress.pending === 1 ? "Clip" : "Clips"}…`
-      : "Checking saved Clip uploads…";
+      ? t("podcast:clip.materialization.resuming", count(progress.pending))
+      : t("podcast:clip.materialization.checking");
   }
+  const position = {
+    current: formatter.formatNumber(current),
+    total: formatter.formatNumber(progress.total),
+  };
   if (progress.phase === "encoding") {
-    return `Preparing Clip ${current} of ${progress.total} on this device…`;
+    return t("podcast:clip.materialization.preparing", position);
   }
   if (progress.phase === "hashing" || progress.phase === "persisting") {
-    return `Securing Clip ${current} of ${progress.total} before upload…`;
+    return t("podcast:clip.materialization.securing", position);
   }
-  return `Uploading Clip ${current} of ${progress.total}…`;
+  return t("podcast:clip.materialization.uploading", position);
 }
 
 export function PodcastClipMaterializationStatus({
@@ -168,6 +209,7 @@ export function PodcastClipMaterializationStatus({
 }: {
   progress?: PodcastClipUploadProgress | null;
 }) {
+  const { formatter, t } = useI18n();
   if (!progress || (progress.phase === "complete" && progress.total === 0)) {
     return null;
   }
@@ -198,7 +240,7 @@ export function PodcastClipMaterializationStatus({
           } ${warning ? "text-status-warning-fg" : "text-action-primary-bg"}`}
         />
         <span className="min-w-0 flex-1">
-          {materializationStatusText(progress)}
+          {materializationStatusText(progress, { formatter, t })}
         </span>
       </div>
       {progress.total > 0 && !complete ? (
@@ -232,6 +274,7 @@ export function PodcastClipPlan({
   onSave: (snapshot: PodcastClipPlanSnapshot) => void;
 }) {
   const rangeId = useId();
+  const { formatter, t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const snapshot = getPodcastClipPlanSnapshot({
     totalCandidates,
@@ -241,6 +284,9 @@ export function PodcastClipPlan({
   const automaticSelectionCount = Math.max(
     0,
     snapshot.clipCount - snapshot.manualClipCount,
+  );
+  const coverageLabel = t(
+    `podcast:clip.coverageLevels.${snapshot.coverageKey}`,
   );
 
   return (
@@ -257,15 +303,18 @@ export function PodcastClipPlan({
             id={`${rangeId}-title`}
             className="text-sm font-semibold text-text-primary"
           >
-            Create review clips
+            {t("podcast:clip.createTitle")}
           </h3>
           <p className="mt-0.5 text-[11px] leading-4 text-text-secondary">
-            {totalCandidates} useful moments · repeats merged
+            {t("podcast:clip.usefulMoments", {
+              count: totalCandidates,
+              formattedCount: formatter.formatNumber(totalCandidates),
+            })}
           </p>
         </div>
         <button
           type="button"
-          aria-label="Why these moments were selected"
+          aria-label={t("podcast:clip.whySelected")}
           aria-expanded={detailsOpen}
           onClick={() => setDetailsOpen((open) => !open)}
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45"
@@ -276,8 +325,7 @@ export function PodcastClipPlan({
 
       {detailsOpen ? (
         <div className="mt-3 rounded-xl border border-border-subtle bg-surface-card px-3 py-2 text-[11px] leading-5 text-text-secondary">
-          Strong moments combine replay, slower playback, lookups, saves, and
-          unclear marks. Moments added with Clip are always kept.
+          {t("podcast:clip.selectionExplanation")}
         </div>
       ) : null}
 
@@ -287,10 +335,10 @@ export function PodcastClipPlan({
             htmlFor={rangeId}
             className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-secondary"
           >
-            Coverage
+            {t("podcast:clip.coverage")}
           </label>
           <span className="text-xs font-semibold text-text-primary">
-            {snapshot.coverageLabel}
+            {coverageLabel}
           </span>
         </div>
         <input
@@ -307,11 +355,16 @@ export function PodcastClipPlan({
             )
           }
           className="mt-3 h-2 w-full cursor-pointer accent-action-primary-bg disabled:cursor-default disabled:opacity-55"
-          aria-valuetext={`${snapshot.coverageLabel}, ${snapshot.clipCount} clips`}
+          aria-valuetext={t("podcast:clip.coverageValue", {
+            label: coverageLabel,
+            count: formatter.formatNumber(snapshot.clipCount),
+          })}
         />
         <div className="mt-1 grid grid-cols-4 text-center text-[9px] text-text-secondary">
           {PODCAST_CLIP_COVERAGE_STEPS.map((step) => (
-            <span key={step.label}>{step.label}</span>
+            <span key={step.key}>
+              {t(`podcast:clip.coverageLevels.${step.key}`)}
+            </span>
           ))}
         </div>
       </div>
@@ -319,18 +372,26 @@ export function PodcastClipPlan({
       <div className="mt-4 grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-border-subtle bg-surface-card px-3 py-2.5">
           <div className="text-[10px] uppercase tracking-[0.14em] text-text-secondary">
-            Save
+            {t("podcast:clip.save")}
           </div>
           <div className="mt-1 text-lg font-semibold text-text-primary">
-            {snapshot.clipCount} clips
+            {t("podcast:clip.clipCount", {
+              count: snapshot.clipCount,
+              formattedCount: formatter.formatNumber(snapshot.clipCount),
+            })}
           </div>
         </div>
         <div className="rounded-xl border border-border-subtle bg-surface-card px-3 py-2.5">
           <div className="text-[10px] uppercase tracking-[0.14em] text-text-secondary">
-            First pass
+            {t("podcast:clip.firstPass")}
           </div>
           <div className="mt-1 text-lg font-semibold text-text-primary">
-            ~{snapshot.estimatedMinutes} min
+            {t("podcast:clip.estimatedMinutes", {
+              time: formatter.formatDuration(snapshot.estimatedMinutes * 60, {
+                maxUnits: 1,
+                unitDisplay: "short",
+              }),
+            })}
           </div>
         </div>
       </div>
@@ -338,8 +399,10 @@ export function PodcastClipPlan({
       <div className="mt-3 flex items-center gap-2 text-[11px] leading-4 text-text-secondary">
         <Scissors className="h-3.5 w-3.5 shrink-0 text-action-primary-bg" />
         <span>
-          {snapshot.manualClipCount} manual clips + {automaticSelectionCount}{" "}
-          strongest signals
+          {t("podcast:clip.selectionSummary", {
+            manual: formatter.formatNumber(snapshot.manualClipCount),
+            automatic: formatter.formatNumber(automaticSelectionCount),
+          })}
         </span>
       </div>
 
@@ -353,11 +416,17 @@ export function PodcastClipPlan({
         onClick={() => onSave(snapshot)}
       >
         {saveState === "saved"
-          ? `${snapshot.clipCount} clips saved`
-          : `Save ${snapshot.clipCount} clips`}
+          ? t("podcast:clip.saved", {
+              count: snapshot.clipCount,
+              formattedCount: formatter.formatNumber(snapshot.clipCount),
+            })
+          : t("podcast:clip.saveCount", {
+              count: snapshot.clipCount,
+              formattedCount: formatter.formatNumber(snapshot.clipCount),
+            })}
       </Button>
       <p className="mt-2 text-center text-[10px] leading-4 text-text-secondary">
-        Saved as new. Scheduling starts after the first answer.
+        {t("podcast:clip.scheduleHint")}
       </p>
     </section>
   );
@@ -381,12 +450,15 @@ export function PodcastClipPlanControllerView({
   controller: UsePodcastClipPlanResult;
   materializationProgress?: PodcastClipUploadProgress | null;
 }) {
+  const { formatMessage, t } = useI18n();
   const { data, actions } = controller;
   const errorMessage = data.error
     ? getActionFailureFeedback(data.error, {
-        title: "Clip plan unavailable",
-        message: "We couldn't prepare these review clips. Try again.",
-      }).message
+        titleDescriptor: describeMessage("podcast:clip.planUnavailableTitle"),
+        messageDescriptor: describeMessage(
+          "podcast:clip.planUnavailableMessage",
+        ),
+      }).messageDescriptor
     : null;
 
   useEffect(() => {
@@ -403,13 +475,13 @@ export function PodcastClipPlanControllerView({
           role="alert"
           className="rounded-xl border border-status-error-fg/25 bg-status-error-fg/5 px-3 py-2 text-[11px] leading-5 text-status-error-fg"
         >
-          <p>{errorMessage}</p>
+          <p>{formatMessage(errorMessage)}</p>
           <button
             type="button"
             onClick={() => void actions.load()}
             className="mt-2 font-semibold underline underline-offset-2"
           >
-            Try again
+            {t("podcast:actions.tryAgain")}
           </button>
         </div>
         <PodcastClipMaterializationStatus progress={materializationProgress} />
@@ -422,7 +494,7 @@ export function PodcastClipPlanControllerView({
       <>
         <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-card px-3 py-2 text-[11px] text-text-secondary">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          Finding useful moments…
+          {t("podcast:clip.findingMoments")}
         </div>
         <PodcastClipMaterializationStatus progress={materializationProgress} />
       </>
@@ -442,7 +514,7 @@ export function PodcastClipPlanControllerView({
       <PodcastClipMaterializationStatus progress={materializationProgress} />
       {errorMessage ? (
         <p className="mt-2 text-[11px] leading-5 text-status-error-fg">
-          {errorMessage}
+          {formatMessage(errorMessage)}
         </p>
       ) : null}
     </>
@@ -474,9 +546,10 @@ export function PodcastReviewInventorySummary({
   onToggleSyncDetails?: () => void;
   onRetrySync?: () => void;
 }) {
+  const { formatter, t } = useI18n();
   return (
     <section
-      aria-label="Podcast review availability"
+      aria-label={t("podcast:clip.availability")}
       className="mt-5 space-y-2"
     >
       <div className="grid grid-cols-2 gap-2">
@@ -491,9 +564,11 @@ export function PodcastReviewInventorySummary({
           </span>
           <span className="min-w-0 flex-1">
             <strong className="block text-xl font-semibold text-text-primary">
-              {dueCount}
+              {formatter.formatNumber(dueCount)}
             </strong>
-            <span className="block text-xs text-text-secondary">Due</span>
+            <span className="block text-xs text-text-secondary">
+              {t("podcast:clip.due")}
+            </span>
           </span>
           <ChevronRight className="h-4 w-4 text-text-muted transition-transform group-hover:translate-x-0.5" />
         </button>
@@ -509,9 +584,11 @@ export function PodcastReviewInventorySummary({
           </span>
           <span className="min-w-0 flex-1">
             <strong className="block text-xl font-semibold text-text-primary">
-              {readyCount}
+              {formatter.formatNumber(readyCount)}
             </strong>
-            <span className="block text-xs text-text-secondary">New</span>
+            <span className="block text-xs text-text-secondary">
+              {t("podcast:clip.new")}
+            </span>
           </span>
           <ChevronRight className="h-4 w-4 text-text-muted transition-transform group-hover:translate-x-0.5" />
         </button>
@@ -528,8 +605,10 @@ export function PodcastReviewInventorySummary({
             >
               <CloudUpload className="h-3.5 w-3.5 text-text-muted" />
               <span className="min-w-0 flex-1">
-                {pendingSyncCount} {pendingSyncCount === 1 ? "Clip" : "Clips"}{" "}
-                waiting to sync
+                {t("podcast:clip.waitingToSync", {
+                  count: pendingSyncCount,
+                  formattedCount: formatter.formatNumber(pendingSyncCount),
+                })}
               </span>
               <ChevronDown
                 className={`h-3.5 w-3.5 text-text-muted transition-transform ${
@@ -540,8 +619,8 @@ export function PodcastReviewInventorySummary({
             {onRetrySync ? (
               <button
                 type="button"
-                aria-label="Retry saved Clip uploads"
-                title="Retry saved Clip uploads"
+                aria-label={t("podcast:clip.retryUploads")}
+                title={t("podcast:clip.retryUploads")}
                 onClick={onRetrySync}
                 disabled={retryingSync}
                 className="mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
@@ -556,8 +635,7 @@ export function PodcastReviewInventorySummary({
           </div>
           {syncDetailsVisible ? (
             <div className="border-t border-border-subtle px-3 py-2 text-[11px] leading-5 text-text-muted">
-              Keep the downloaded audio on the device that created these Clips.
-              They enter New after audio sync finishes.
+              {t("podcast:clip.syncHint")}
             </div>
           ) : null}
         </div>
@@ -566,16 +644,16 @@ export function PodcastReviewInventorySummary({
         <div className="flex items-center gap-2 rounded-xl border border-status-warning-fg/25 bg-status-warning-fg/5 px-3 py-2 text-[11px] text-text-secondary">
           <AlertTriangle className="h-3.5 w-3.5 text-status-warning-fg" />
           <span className="min-w-0 flex-1">
-            {uploadFailedCount}{" "}
-            {uploadFailedCount === 1
-              ? "Clip needs sync from its source device"
-              : "Clips need sync from their source device"}
+            {t("podcast:clip.needsSourceSync", {
+              count: uploadFailedCount,
+              formattedCount: formatter.formatNumber(uploadFailedCount),
+            })}
           </span>
           {onRetrySync && pendingSyncCount === 0 ? (
             <button
               type="button"
-              aria-label="Retry Clip sync"
-              title="Retry Clip sync"
+              aria-label={t("podcast:clip.retrySync")}
+              title={t("podcast:clip.retrySync")}
               onClick={onRetrySync}
               disabled={retryingSync}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
@@ -682,6 +760,7 @@ export function PodcastClipReviewCard({
   onUnderstood: () => void;
   onStillUnclear: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <section className="mx-auto w-full max-w-2xl rounded-[2rem] border border-border bg-surface-card p-5 shadow-card sm:p-7">
       <div className="flex items-start gap-3">
@@ -700,13 +779,17 @@ export function PodcastClipReviewCard({
 
       <div className="mt-6 rounded-2xl border border-border-subtle bg-surface-canvas/65 px-4 py-5 text-center">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-muted">
-          {transcriptVisible ? "Transcript" : "Listen first"}
+          {t(
+            transcriptVisible
+              ? "podcast:clip.transcript"
+              : "podcast:clip.listenFirst",
+          )}
         </p>
         <Waveform playing={playing} />
         <button
           type="button"
           onClick={onTogglePlay}
-          aria-label={playing ? "Pause clip" : "Play clip"}
+          aria-label={t(playing ? "podcast:clip.pause" : "podcast:clip.play")}
           className="mx-auto mt-1 inline-flex h-14 w-14 items-center justify-center rounded-full bg-text-primary text-text-inverse shadow-soft transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas"
         >
           {playing ? (
@@ -721,20 +804,26 @@ export function PodcastClipReviewCard({
       </div>
 
       <div className="mt-3 flex items-center justify-center gap-2">
-        <ReviewAssistButton label="Replay clip" onClick={onReplay}>
+        <ReviewAssistButton label={t("podcast:clip.replay")} onClick={onReplay}>
           <RotateCcw className="h-4 w-4" />
         </ReviewAssistButton>
         <ReviewAssistButton
-          label={
-            playbackRate === 1 ? "Play at 0.8 speed" : "Play at normal speed"
-          }
+          label={t(
+            playbackRate === 1
+              ? "podcast:clip.slowSpeed"
+              : "podcast:clip.normalSpeed",
+          )}
           active={playbackRate === 0.8}
           onClick={onToggleSpeed}
         >
           {playbackRate === 1 ? "1×" : "0.8×"}
         </ReviewAssistButton>
         <ReviewAssistButton
-          label={transcriptVisible ? "Hide transcript" : "Reveal transcript"}
+          label={t(
+            transcriptVisible
+              ? "podcast:clip.hideTranscript"
+              : "podcast:clip.revealTranscript",
+          )}
           active={transcriptVisible}
           onClick={onToggleTranscript}
         >
@@ -745,7 +834,11 @@ export function PodcastClipReviewCard({
           )}
         </ReviewAssistButton>
         <ReviewAssistButton
-          label={contextVisible ? "Hide context" : "Show context"}
+          label={t(
+            contextVisible
+              ? "podcast:clip.hideContext"
+              : "podcast:clip.showContext",
+          )}
           active={contextVisible}
           onClick={onToggleContext}
         >
@@ -766,7 +859,7 @@ export function PodcastClipReviewCard({
             </p>
           ) : (
             <p className="text-sm text-text-muted">
-              Transcript is still hidden.
+              {t("podcast:clip.transcriptHidden")}
             </p>
           )}
           {contextVisible && nextContext ? (
@@ -779,10 +872,10 @@ export function PodcastClipReviewCard({
 
       <div className="mt-6 grid grid-cols-2 gap-3">
         <Button type="button" variant="outline" onClick={onStillUnclear}>
-          Still unclear
+          {t("podcast:clip.stillUnclear")}
         </Button>
         <Button type="button" onClick={onUnderstood}>
-          Understood
+          {t("podcast:clip.understood")}
         </Button>
       </div>
     </section>

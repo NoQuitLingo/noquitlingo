@@ -4,6 +4,11 @@
 
 import { useCallback, useState, useEffect } from "react";
 import type { ChangeEvent } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   formatPodcastImportSummary,
@@ -82,9 +87,10 @@ function getPodcastAccessCounts(): Record<number, number> {
 
 export default function PodcastLibraryView() {
   const navigate = useNavigate();
+  const { formatter, formatMessage, t } = useI18n();
   const [feeds, setFeeds] = useState<PodcastFeed[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [continueListening, setContinueListening] =
     useState<RecentlyPlayedContextState>({ loading: true, items: [] });
   const [selectedContinueItem, setSelectedContinueItem] =
@@ -112,7 +118,7 @@ export default function PodcastLibraryView() {
     ownerId: "web:podcast-library",
     domain: "podcast",
     activity: "browsing",
-    title: "Podcasts",
+    title: t("podcast:title"),
     data: {
       view: "Library",
       loading,
@@ -172,11 +178,18 @@ export default function PodcastLibraryView() {
       setFeeds(sortedFeeds);
     } catch (e: unknown) {
       setError(
-        getErrorMessage(
+        resolveWebActionFailure(
           e,
-          "We couldn't load your podcast subscriptions. Try again.",
-          "podcast.subscriptions.load",
-        ),
+          {
+            titleDescriptor: describeMessage(
+              "podcast:library.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:errors.subscriptionsLoad",
+            ),
+          },
+          { operation: "podcast.subscriptions.load" },
+        ).messageDescriptor,
       );
     } finally {
       setLoading(false);
@@ -193,7 +206,7 @@ export default function PodcastLibraryView() {
       setImportProgress({
         current: 0,
         total: 0,
-        title: "Reading subscription file…",
+        title: t("podcast:import.readingFile"),
       });
 
       const result = (await podcastLibraryAdapter.importOpmlFile(
@@ -204,7 +217,7 @@ export default function PodcastLibraryView() {
               setImportProgress({
                 current: 0,
                 total: event.total ?? 0,
-                title: "Preparing subscriptions…",
+                title: t("podcast:import.preparing"),
               });
               break;
             case "progress":
@@ -218,7 +231,7 @@ export default function PodcastLibraryView() {
               setImportProgress({
                 current: event.total ?? 0,
                 total: event.total ?? 0,
-                title: "Import complete.",
+                title: t("podcast:import.complete"),
               });
               break;
           }
@@ -230,15 +243,18 @@ export default function PodcastLibraryView() {
         setImportProgress({
           current: result.total,
           total: result.total,
-          title: "Import complete.",
+          title: t("podcast:import.complete"),
         });
       }
 
-      const summary = formatPodcastImportSummary(result);
+      const summary = formatPodcastImportSummary(result, { formatter, t });
       const statusType = result.failed > 0 ? "warning" : "success";
       addToast(summary, statusType);
       if (desktopRuntime) {
-        await showDesktopNotification("Subscription import finished", summary);
+        await showDesktopNotification(
+          t("podcast:import.finishedNotificationTitle"),
+          summary,
+        );
       }
 
       if (result.failed > 0) {
@@ -259,9 +275,8 @@ export default function PodcastLibraryView() {
       const feedback = resolveWebActionFailure(
         err,
         {
-          title: "Subscriptions not imported",
-          message:
-            "We couldn't import your subscriptions. Your existing library was not changed.",
+          titleDescriptor: describeMessage("podcast:import.failedTitle"),
+          messageDescriptor: describeMessage("podcast:import.failedMessage"),
         },
         { operation: "podcast.subscriptions.import" },
       );
@@ -281,8 +296,13 @@ export default function PodcastLibraryView() {
 
   async function handleDesktopImportOPML() {
     const pickedFile = await pickFileFromDesktopDialog({
-      title: "Import Podcast Subscriptions",
-      filters: [{ name: "OPML/XML Files", extensions: ["opml", "xml"] }],
+      title: t("podcast:import.dialogTitle"),
+      filters: [
+        {
+          name: t("podcast:import.fileFilter"),
+          extensions: ["opml", "xml"],
+        },
+      ],
     });
 
     if (!pickedFile) {
@@ -300,20 +320,23 @@ export default function PodcastLibraryView() {
 
       if (desktopRuntime) {
         const saved = await saveBlobWithDesktopDialog({
-          title: "Export Podcast Subscriptions",
+          title: t("podcast:export.dialogTitle"),
           defaultFileName: "podcasts.opml",
           filters: [
-            { name: "OPML Files", extensions: ["opml"] },
-            { name: "XML Files", extensions: ["xml"] },
+            {
+              name: t("podcast:export.opmlFilter"),
+              extensions: ["opml"],
+            },
+            { name: t("podcast:export.xmlFilter"), extensions: ["xml"] },
           ],
           blob,
         });
 
         if (saved) {
-          addToast("Subscription list exported", "success");
+          addToast(t("podcast:export.exported"), "success");
           await showDesktopNotification(
-            "Podcast Subscriptions Exported",
-            "The subscription file was saved to your selected location.",
+            t("podcast:export.notificationTitle"),
+            t("podcast:export.notificationMessage"),
           );
         }
         return;
@@ -325,12 +348,12 @@ export default function PodcastLibraryView() {
       a.download = "podcasts.opml";
       a.click();
       URL.revokeObjectURL(url);
-      addToast("Subscription export started", "info");
+      addToast(t("podcast:export.started"), "info");
     } catch (err: unknown) {
       addToast(
         getErrorMessage(
           err,
-          "We couldn't export your subscriptions. Try again.",
+          t("podcast:errors.subscriptionsExport"),
           "podcast.subscriptions.export",
         ),
         "error",
@@ -350,8 +373,12 @@ export default function PodcastLibraryView() {
       );
       addToast(
         localOnlyMode
-          ? `Removed ${unsubscribeTarget.title} from local podcasts`
-          : `Unsubscribed from ${unsubscribeTarget.title}`,
+          ? t("podcast:subscription.removedLocal", {
+              title: unsubscribeTarget.title,
+            })
+          : t("podcast:subscription.unsubscribed", {
+              title: unsubscribeTarget.title,
+            }),
         "success",
       );
     } catch (err: unknown) {
@@ -359,8 +386,8 @@ export default function PodcastLibraryView() {
         getErrorMessage(
           err,
           localOnlyMode
-            ? "We couldn't remove this local podcast. It is still in your library."
-            : "We couldn't unsubscribe. The podcast is still in your library.",
+            ? t("podcast:subscription.removeLocalFailed")
+            : t("podcast:subscription.unsubscribeFailedRetained"),
           "podcast.subscription.remove",
         ),
         "error",
@@ -378,7 +405,7 @@ export default function PodcastLibraryView() {
           role="status"
           aria-live="polite"
           aria-busy="true"
-          aria-label="Importing podcast subscriptions"
+          aria-label={t("podcast:import.importingA11y")}
           className="fixed inset-0 z-50 flex items-center justify-center bg-text-primary/20 backdrop-blur-sm"
         >
           <div className="bg-surface-card border border-border rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl">
@@ -389,7 +416,7 @@ export default function PodcastLibraryView() {
                   className="w-6 h-6 animate-spin text-action-primary-bg"
                 />
                 <h3 className="text-lg font-medium text-text-primary">
-                  Importing Podcasts
+                  {t("podcast:import.importingPodcasts")}
                 </h3>
               </div>
 
@@ -397,14 +424,16 @@ export default function PodcastLibraryView() {
                 <>
                   <div className="space-y-2">
                     <div className="flex justify-between text-sm">
-                      <span className="text-text-muted">Progress</span>
+                      <span className="text-text-muted">
+                        {t("podcast:import.progress")}
+                      </span>
                       <span className="text-action-primary-bg font-mono">
                         {importProgress.current} / {importProgress.total}
                       </span>
                     </div>
                     <div
                       role="progressbar"
-                      aria-label="Subscription import progress"
+                      aria-label={t("podcast:import.progressA11y")}
                       aria-valuemin={0}
                       aria-valuemax={importProgress.total}
                       aria-valuenow={importProgress.current}
@@ -431,7 +460,7 @@ export default function PodcastLibraryView() {
 
               {importProgress.total === 0 && (
                 <p className="text-sm text-text-muted">
-                  {importProgress.title || "Reading subscription file…"}
+                  {importProgress.title || t("podcast:import.readingFile")}
                 </p>
               )}
             </div>
@@ -442,30 +471,29 @@ export default function PodcastLibraryView() {
       <Dialog
         isOpen={importReport !== null}
         onClose={() => setImportReport(null)}
-        title="Subscription import results"
+        title={t("podcast:import.resultsTitle")}
         maxWidth="max-w-2xl"
         footer={
           <DialogButton
             variant="secondary"
             onClick={() => setImportReport(null)}
           >
-            Close
+            {t("common:actions.close")}
           </DialogButton>
         }
       >
         {importReport ? (
           <div className="space-y-4">
             <p className="text-sm font-medium text-text-primary">
-              {formatPodcastImportSummary(importReport)}
+              {formatPodcastImportSummary(importReport, { formatter, t })}
             </p>
             {importReport.failed > 0 ? (
               <p className="rounded-xl bg-status-warning-bg px-4 py-3 text-sm text-text-secondary">
-                Some subscriptions may be temporarily unavailable or require
-                access. Your other subscriptions were kept.
+                {t("podcast:import.partialMessage")}
               </p>
             ) : (
               <p className="rounded-xl bg-status-success-bg px-4 py-3 text-sm text-text-secondary">
-                Your subscriptions are ready.
+                {t("podcast:import.readyMessage")}
               </p>
             )}
 
@@ -473,7 +501,10 @@ export default function PodcastLibraryView() {
               <div className="space-y-3">
                 {(importReport.errors ?? []).map((issue, index) => {
                   const feedHost = getPodcastFeedHost(issue.rss_url);
-                  const issueLabel = getPodcastImportIssueLabel(issue.title);
+                  const issueLabel = getPodcastImportIssueLabel(
+                    issue.title,
+                    t("podcast:import.issueLabel"),
+                  );
                   return (
                     <div
                       key={`${feedHost ?? issueLabel}-${index}`}
@@ -486,7 +517,7 @@ export default function PodcastLibraryView() {
                         <p className="text-xs text-text-muted">{feedHost}</p>
                       ) : null}
                       <p className="text-sm text-text-secondary">
-                        {getPodcastImportIssueMessage(issue.error)}
+                        {getPodcastImportIssueMessage(issue.error, t)}
                       </p>
                     </div>
                   );
@@ -501,7 +532,7 @@ export default function PodcastLibraryView() {
         <div
           role="status"
           aria-live="polite"
-          aria-label="Loading podcast subscriptions"
+          aria-label={t("podcast:library.loading")}
           className="flex items-center justify-center h-64"
         >
           <Loader2
@@ -514,16 +545,19 @@ export default function PodcastLibraryView() {
           {/* Action bar */}
           <div className="flex items-center justify-between">
             <p className="text-text-muted text-sm">
-              {feeds.length} subscriptions
+              {t("podcast:counts.subscription", {
+                count: feeds.length,
+                formattedCount: formatter.formatNumber(feeds.length),
+              })}
             </p>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => void loadFeeds()}
-                aria-label="Refresh podcast library"
+                aria-label={t("podcast:actions.refreshLibrary")}
                 className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title="Refresh podcast library"
+                title={t("podcast:actions.refreshLibrary")}
               >
                 <RefreshCw aria-hidden="true" className="w-4 h-4" />
               </button>
@@ -532,25 +566,27 @@ export default function PodcastLibraryView() {
                 <button
                   type="button"
                   onClick={() => void handleDesktopImportOPML()}
-                  aria-label="Import podcast subscriptions"
+                  aria-label={t("podcast:actions.importSubscriptions")}
                   className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                  title="Import subscriptions"
+                  title={t("podcast:actions.importSubscriptionsShort")}
                 >
                   <Upload aria-hidden="true" className="w-4 h-4" />
                 </button>
               ) : (
                 <label
                   className="p-2 text-text-muted hover:text-action-primary-bg transition-colors cursor-pointer"
-                  title="Import subscriptions"
+                  title={t("podcast:actions.importSubscriptionsShort")}
                 >
-                  <span className="sr-only">Import podcast subscriptions</span>
+                  <span className="sr-only">
+                    {t("podcast:actions.importSubscriptions")}
+                  </span>
                   <Upload aria-hidden="true" className="w-4 h-4" />
                   <input
                     type="file"
                     accept=".opml,.xml"
                     onChange={handleImportOPML}
                     className="sr-only"
-                    aria-label="Choose a podcast subscription file"
+                    aria-label={t("podcast:import.chooseFile")}
                   />
                 </label>
               )}
@@ -558,9 +594,9 @@ export default function PodcastLibraryView() {
               <button
                 type="button"
                 onClick={() => void handleExportOPML()}
-                aria-label="Export podcast subscriptions"
+                aria-label={t("podcast:actions.exportSubscriptions")}
                 className="p-2 text-text-muted hover:text-action-primary-bg transition-colors"
-                title="Export subscriptions"
+                title={t("podcast:actions.exportSubscriptionsShort")}
               >
                 <Download aria-hidden="true" className="w-4 h-4" />
               </button>
@@ -573,15 +609,17 @@ export default function PodcastLibraryView() {
               className="rounded-lg border border-status-error-fg/30 bg-status-error-fg/10 p-4"
             >
               <h2 className="font-semibold text-status-error-fg">
-                Podcast library unavailable
+                {t("podcast:library.unavailableTitle")}
               </h2>
-              <p className="mt-1 text-sm text-text-secondary">{error}</p>
+              <p className="mt-1 text-sm text-text-secondary">
+                {formatMessage(error)}
+              </p>
               <button
                 type="button"
                 onClick={() => void loadFeeds()}
                 className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
-                Try again
+                {t("common:actions.retry")}
               </button>
             </div>
           )}
@@ -594,11 +632,10 @@ export default function PodcastLibraryView() {
               </div>
               <div className="space-y-2">
                 <h3 className="text-xl font-medium text-text-primary">
-                  No podcasts yet
+                  {t("podcast:library.emptyTitle")}
                 </h3>
                 <p className="text-text-muted max-w-sm mx-auto">
-                  Search for your favorite podcasts or import an existing OPML
-                  subscription file.
+                  {t("podcast:library.emptyWebMessage")}
                 </p>
               </div>
               <button
@@ -613,7 +650,9 @@ export default function PodcastLibraryView() {
                 className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-action-primary-bg to-action-secondary-bg text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-action-primary-bg/20 transition-all"
               >
                 <Plus className="w-5 h-5" />
-                {localOnlyMode ? "Import subscriptions" : "Find Podcasts"}
+                {localOnlyMode
+                  ? t("podcast:actions.importSubscriptionsShort")
+                  : t("podcast:actions.findPodcasts")}
               </button>
             </div>
           )}
@@ -666,7 +705,10 @@ export default function PodcastLibraryView() {
                           <button
                             type="button"
                             role="menuitem"
-                            aria-label={`Close podcast options for ${feed.title}`}
+                            aria-label={t(
+                              "podcast:actions.closePodcastOptions",
+                              { title: feed.title },
+                            )}
                             aria-expanded="true"
                             onClick={() => setOpenFeedMenuId(null)}
                             className={coverOverlayActionMenuButtonClass}
@@ -681,7 +723,9 @@ export default function PodcastLibraryView() {
                               setUnsubscribeTarget(feed);
                             }}
                             className={`${coverOverlayActionMenuButtonClass} text-status-error-fg hover:text-status-error-fg`}
-                            aria-label={`Unsubscribe from ${feed.title}`}
+                            aria-label={t("podcast:actions.unsubscribeFrom", {
+                              title: feed.title,
+                            })}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -689,7 +733,9 @@ export default function PodcastLibraryView() {
                       ) : !localOnlyMode ? (
                         <button
                           type="button"
-                          aria-label={`Podcast options for ${feed.title}`}
+                          aria-label={t("podcast:actions.openPodcastOptions", {
+                            title: feed.title,
+                          })}
                           aria-expanded="false"
                           aria-haspopup="menu"
                           onClick={(event) => {
@@ -708,7 +754,9 @@ export default function PodcastLibraryView() {
                         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-action-primary-bg/20 border border-action-primary-bg/50 backdrop-blur-md shadow-lg">
                           <div className="w-2 h-2 rounded-full bg-action-primary-bg animate-pulse" />
                           <span className="text-[10px] font-bold tracking-wider text-action-primary-bg font-mono">
-                            {localOnlyMode ? "LOCAL FEED" : "VIEW FEED"}
+                            {localOnlyMode
+                              ? t("podcast:labels.localFeed")
+                              : t("podcast:labels.viewFeed")}
                           </span>
                         </div>
                       </div>
@@ -722,11 +770,15 @@ export default function PodcastLibraryView() {
                         {feed.title}
                       </h3>
                       <p className="text-xs text-text-muted truncate mb-3 font-mono">
-                        {feed.author || "Unknown Author"}
+                        {feed.author || t("podcast:labels.unknownAuthor")}
                       </p>
                       <div className="flex items-center gap-2">
                         <span className="px-2 py-1 rounded bg-surface-card border border-border text-[10px] font-mono text-text-muted group-hover:text-text-secondary transition-colors">
-                          {feed.episode_count || 0} EPS
+                          {t("podcast:counts.episodeShort", {
+                            formattedCount: formatter.formatNumber(
+                              feed.episode_count || 0,
+                            ),
+                          })}
                         </span>
                       </div>
                     </div>
@@ -741,28 +793,26 @@ export default function PodcastLibraryView() {
       <Dialog
         isOpen={unsubscribeTarget !== null}
         onClose={() => setUnsubscribeTarget(null)}
-        title="Unsubscribe Podcast"
+        title={t("podcast:subscription.confirmWebTitle")}
         footer={
           <>
             <DialogButton
               variant="secondary"
               onClick={() => setUnsubscribeTarget(null)}
             >
-              Cancel
+              {t("common:actions.cancel")}
             </DialogButton>
             <DialogButton variant="danger" onClick={handleConfirmUnsubscribe}>
               <Trash2 className="h-4 w-4" />
-              Unsubscribe
+              {t("podcast:actions.unsubscribe")}
             </DialogButton>
           </>
         }
       >
         <p className="text-sm text-text-secondary">
-          Unsubscribe from{" "}
-          <span className="font-semibold text-text-primary">
-            {unsubscribeTarget?.title}
-          </span>
-          ?
+          {t("podcast:subscription.confirmWebMessage", {
+            title: unsubscribeTarget?.title ?? "",
+          })}
         </p>
       </Dialog>
     </PodcastLayout>

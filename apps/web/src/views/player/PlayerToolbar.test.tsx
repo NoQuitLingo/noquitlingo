@@ -54,7 +54,7 @@ describe("PlayerToolbar", () => {
     expect(
       within(desktopRow).getByTitle("Shift subtitles earlier ([)"),
     ).toBeTruthy();
-    expect(within(desktopRow).getByTitle("Keyboard help (?)")).toBeTruthy();
+    expect(within(desktopRow).getByTitle("Keyboard help")).toBeTruthy();
     expect(
       within(desktopRow).getByTitle("Use standard shortcuts"),
     ).toBeTruthy();
@@ -92,7 +92,7 @@ describe("PlayerToolbar", () => {
     expect(
       within(panel).getByTitle("Subtitle timing offset"),
     ).toHaveTextContent("+0.0s");
-    expect(within(panel).getByTitle("Keyboard help (?)")).toBeTruthy();
+    expect(within(panel).getByTitle("Keyboard help")).toBeTruthy();
   });
 
   it("preserves offset controls for audiobook sources", () => {
@@ -110,11 +110,11 @@ describe("PlayerToolbar", () => {
       within(desktopRow).getByTitle("Shift subtitles earlier ([)"),
     ).toBeTruthy();
     expect(within(desktopRow).queryByText("Collocations")).toBeNull();
-    expect(within(desktopRow).queryByTitle("Keyboard help (?)")).toBeNull();
+    expect(within(desktopRow).queryByTitle("Keyboard help")).toBeNull();
     expect(
       within(mobilePanel).getByTitle("Shift subtitles later (])"),
     ).toBeTruthy();
-    expect(within(mobilePanel).queryByTitle("Keyboard help (?)")).toBeNull();
+    expect(within(mobilePanel).queryByTitle("Keyboard help")).toBeNull();
   });
 
   it("keeps handlers and focus-visible styling intact", () => {

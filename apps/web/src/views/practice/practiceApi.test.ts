@@ -36,14 +36,14 @@ describe("practice API client", () => {
     apiMocks.apiPut.mockResolvedValue({});
 
     await recommendPracticeSession({ quick_action: "one_minute" });
-    await updatePracticeSettings({ feedback_language: "en" });
+    await updatePracticeSettings({ feedback_mode: "target" });
 
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       "/api/practice/sessions/recommend",
       { quick_action: "one_minute" },
     );
     expect(apiMocks.apiPut).toHaveBeenCalledWith("/api/practice/settings", {
-      feedback_language: "en",
+      feedback_mode: "target",
     });
   });
 });

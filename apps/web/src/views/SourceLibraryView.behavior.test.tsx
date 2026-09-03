@@ -1926,7 +1926,9 @@ describe("SourceLibraryView", () => {
 
     expect(screen.getByText("DRM blocked")).toBeVisible();
     expect(
-      screen.getByText("AZW3 DRM blocked. Import a DRM-free EPUB instead."),
+      screen.getByText(
+        "This file is protected by DRM. Import a DRM-free EPUB instead.",
+      ),
     ).toBeVisible();
     const readingButton = screen.getByRole("button", { name: /Reading/i });
     const sentenceStudyButton = screen.getByRole("button", {

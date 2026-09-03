@@ -29,9 +29,9 @@ describe("dashboardRequestState", () => {
       setError,
     });
 
-    expect(setError).toHaveBeenCalledWith(
-      "We couldn't load your home screen. Try again.",
-    );
+    expect(setError).toHaveBeenCalledWith({
+      id: "navigation:dashboard.errors.homeMessage",
+    });
   });
 
   it("does not clear loading for stale requests", () => {

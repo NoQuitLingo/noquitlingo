@@ -1,6 +1,28 @@
-import { describe, expect, it } from "vitest";
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { buildContinueItems, groupContinueItems } from "./continueItems";
+import {
+  buildContinueItems as buildContinueItemsBase,
+  groupContinueItems as groupContinueItemsBase,
+} from "./continueItems";
+
+let runtime: I18nRuntime;
+const t: I18nRuntime["t"] = (id, values) => runtime.t(id, values);
+const formatNumber: LocaleFormatter["formatNumber"] = (value, options) =>
+  runtime.formatter.formatNumber(value, options);
+
+beforeAll(async () => {
+  runtime = await createTestI18nRuntime("en-US");
+});
+
+const localization = { formatNumber, t };
+const buildContinueItems = (
+  records: Parameters<typeof buildContinueItemsBase>[0],
+) => buildContinueItemsBase(records, localization);
+const groupContinueItems = (
+  records: Parameters<typeof groupContinueItemsBase>[0],
+) => groupContinueItemsBase(records, localization);
 
 describe("groupContinueItems", () => {
   it("groups EPUB items by source_card_id and mode, preserving newest-first order", () => {

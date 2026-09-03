@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { BookOpen, CheckCircle2 } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import ContextCard from "./ContextCard";
 import SenseCard from "./SenseCard";
 
@@ -82,6 +83,7 @@ const ContextList = ({
   onStatusChange,
   onAction,
 }: ContextListProps) => {
+  const { formatter, t } = useI18n();
   // Group contexts by sense_index - MUST be before any early returns (React Hook rules)
   const groupedContexts = useMemo(() => {
     if (!contexts || contexts.length === 0) {
@@ -138,7 +140,7 @@ const ContextList = ({
     return (
       <div className="text-center py-8 text-text-muted">
         <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-50" />
-        <p>Select a word to view contexts</p>
+        <p>{t("aui:components.context.selectWord")}</p>
       </div>
     );
   }
@@ -147,7 +149,7 @@ const ContextList = ({
     return (
       <div className="text-center py-8 text-text-muted border border-dashed border-border/60 rounded-lg">
         <BookOpen className="w-10 h-10 mx-auto mb-2 opacity-50" />
-        <p>No contexts available for "{word}"</p>
+        <p>{t("aui:components.context.noneForWord", { word })}</p>
       </div>
     );
   }
@@ -157,9 +159,14 @@ const ContextList = ({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h3 className="text-lg font-semibold text-text-primary">
-            Contexts for <span className="text-category-review-bg">"{word}"</span>
+            {t("aui:components.context.forWord", { word })}
           </h3>
-          <span className="text-sm text-text-muted">{progress.total} total</span>
+          <span className="text-sm text-text-muted">
+            {t("aui:components.context.total", {
+              count: progress.total,
+              formattedCount: formatter.formatNumber(progress.total),
+            })}
+          </span>
         </div>
       </div>
 
@@ -174,15 +181,24 @@ const ContextList = ({
           <div className="flex items-center gap-4 text-xs text-text-muted">
             <span className="flex items-center gap-1">
               <CheckCircle2 className="w-3 h-3 text-status-success-fg" />
-              {progress.mastered} mastered
+              {t("aui:components.context.masteredCount", {
+                count: progress.mastered,
+                formattedCount: formatter.formatNumber(progress.mastered),
+              })}
             </span>
             <span className="flex items-center gap-1">
               <div className="w-2 h-2 rounded-full bg-status-warning-fg" />
-              {progress.learning} learning
+              {t("aui:components.context.learningCount", {
+                count: progress.learning,
+                formattedCount: formatter.formatNumber(progress.learning),
+              })}
             </span>
             <span className="flex items-center gap-1">
               <div className="w-2 h-2 rounded-full bg-text-muted" />
-              {progress.unseen} unseen
+              {t("aui:components.context.unseenCount", {
+                count: progress.unseen,
+                formattedCount: formatter.formatNumber(progress.unseen),
+              })}
             </span>
           </div>
         </div>

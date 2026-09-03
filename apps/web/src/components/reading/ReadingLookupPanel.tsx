@@ -1,4 +1,5 @@
 import { ArrowLeft, ListChecks, Trash2 } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getDesktopLookupTriggerStyle,
   READING_LOOKUP_DESKTOP_PANEL_TOP_CLASS,
@@ -8,11 +9,6 @@ import {
   READING_LOOKUP_BACKDROP_Z_CLASS,
   READING_LOOKUP_PANEL_Z_CLASS,
 } from "./reviewState";
-
-const LOOKUP_SCOPE_DESCRIPTION =
-  "Only words and phrases you look up in this chapter appear here. Automatic collocations and highlights from other materials are not lookup history.";
-const EMPTY_LOOKUP_MESSAGE =
-  "No lookups yet. Select a word or phrase to add it here.";
 
 type ReadingLookupPanelProps = {
   isDesktopOpen: boolean;
@@ -53,10 +49,13 @@ export function ReadingLookupPanel({
   onOpenMobile,
   onRemoveLookupItem,
 }: ReadingLookupPanelProps) {
+  const { t, formatter } = useI18n();
   const lookupCount = Math.max(lookupItems.length, lookupCountHint);
   const lookupCountLabel = lookupCountCapped
-    ? `${lookupCount}+`
-    : String(lookupCount);
+    ? t("dictionary:readingLookups.cappedCount", {
+        formattedCount: formatter.formatNumber(lookupCount),
+      })
+    : formatter.formatNumber(lookupCount);
   return (
     <>
       {!isDesktopOpen ? (
@@ -64,7 +63,7 @@ export function ReadingLookupPanel({
           onClick={onOpenDesktop}
           className={`hidden lg:flex fixed right-0 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm hover:text-text-primary hover:bg-surface-raised transition-colors`}
           style={getDesktopLookupTriggerStyle()}
-          title="Expand lookup list"
+          title={t("dictionary:readingLookups.expand")}
         >
           <ListChecks className="w-4 h-4" />
           <ArrowLeft className="w-4 h-4" />
@@ -77,30 +76,31 @@ export function ReadingLookupPanel({
         >
           <div className="p-3 border-b border-border flex items-center justify-between">
             <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
-              Reading Lookups
+              {t("dictionary:readingLookups.title")}
             </div>
             <button
               onClick={onCloseDesktop}
               className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
-              title="Collapse lookups"
+              title={t("dictionary:readingLookups.collapse")}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
           </div>
           <div className="p-3 overflow-y-auto space-y-3">
             <div className="text-[11px] text-text-muted leading-relaxed">
-              {LOOKUP_SCOPE_DESCRIPTION} Select a card to jump back to the
-              sentence.
+              {t("dictionary:readingLookups.desktopScope")}
             </div>
             <section>
               <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-                Lookups ({lookupCountLabel})
+                {t("dictionary:readingLookups.count", {
+                  countLabel: lookupCountLabel,
+                })}
               </div>
               {!isLoading && lookupItems.length === 0 ? (
                 <div className="text-xs text-text-muted">
                   {loadFailed
-                    ? "Could not load lookup history right now."
-                    : EMPTY_LOOKUP_MESSAGE}
+                    ? t("dictionary:readingLookups.loadFailed")
+                    : t("dictionary:readingLookups.empty")}
                 </div>
               ) : null}
               {orderedLookupItems.map((item) => (
@@ -129,7 +129,7 @@ export function ReadingLookupPanel({
         className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 ${READING_LOOKUP_PANEL_Z_CLASS} inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
           isMobileOpen ? "opacity-0 pointer-events-none" : "opacity-100"
         }`}
-        title="Open lookups"
+        title={t("dictionary:readingLookups.open")}
       >
         <ListChecks className="w-4 h-4" />
         <ArrowLeft className="w-4 h-4" />
@@ -139,7 +139,7 @@ export function ReadingLookupPanel({
         <button
           className={`lg:hidden fixed inset-0 ${READING_LOOKUP_BACKDROP_Z_CLASS} bg-text-primary/20`}
           onClick={onCloseMobile}
-          aria-label="Close lookups"
+          aria-label={t("dictionary:readingLookups.close")}
         />
       ) : null}
 
@@ -152,9 +152,10 @@ export function ReadingLookupPanel({
       >
         <div className="p-3 border-b border-border flex items-center justify-between">
           <div className="text-xs uppercase tracking-widest text-text-muted font-mono">
-            Reading Lookups
+            {t("dictionary:readingLookups.title")}
           </div>
           <button
+            aria-label={t("dictionary:readingLookups.close")}
             onClick={onCloseMobile}
             className="text-text-muted hover:text-text-primary"
           >
@@ -163,15 +164,17 @@ export function ReadingLookupPanel({
         </div>
         <div className="p-3 space-y-3 overflow-y-auto min-h-0 pb-5">
           <div className="text-xs text-text-muted">
-            Lookups: {lookupCountLabel}
+            {t("dictionary:readingLookups.countSummary", {
+              countLabel: lookupCountLabel,
+            })}
           </div>
           <div className="text-[11px] text-text-muted leading-relaxed">
-            {LOOKUP_SCOPE_DESCRIPTION} Select an item to jump.
+            {t("dictionary:readingLookups.mobileScope")}
           </div>
 
           <section className="space-y-2 pr-1">
             <div className="text-[11px] text-text-muted uppercase tracking-wider">
-              Lookups
+              {t("dictionary:readingLookups.shortTitle")}
             </div>
             {orderedLookupItems.map((item) => (
               <LookupCard
@@ -187,8 +190,8 @@ export function ReadingLookupPanel({
             {!isLoading && lookupItems.length === 0 ? (
               <div className="text-xs text-text-muted">
                 {loadFailed
-                  ? "Could not load lookup history right now."
-                  : EMPTY_LOOKUP_MESSAGE}
+                  ? t("dictionary:readingLookups.loadFailed")
+                  : t("dictionary:readingLookups.empty")}
               </div>
             ) : null}
             <LookupLoadControl
@@ -218,8 +221,13 @@ function LookupLoadControl({
   onLoadMore?: () => void;
   onRetry?: () => void;
 }) {
+  const { t } = useI18n();
   if (isLoading) {
-    return <div className="py-2 text-xs text-text-muted">Loading…</div>;
+    return (
+      <div className="py-2 text-xs text-text-muted">
+        {t("dictionary:readingLookups.loading")}
+      </div>
+    );
   }
   if (loadFailed) {
     return (
@@ -228,7 +236,7 @@ function LookupLoadControl({
         onClick={onRetry}
         className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raised"
       >
-        Retry
+        {t("dictionary:readingLookups.retry")}
       </button>
     );
   }
@@ -239,7 +247,7 @@ function LookupLoadControl({
       onClick={onLoadMore}
       className="mt-2 w-full rounded-lg border border-border px-3 py-2 text-xs text-text-secondary hover:bg-surface-raised"
     >
-      Load more
+      {t("dictionary:readingLookups.loadMore")}
     </button>
   );
 }
@@ -255,6 +263,7 @@ function LookupCard({
   onJumpToSentence: (sentenceIndex: number) => void;
   onRemoveLookupItem: (item: ReadingLookupItem) => void;
 }) {
+  const { t, formatter } = useI18n();
   return (
     <div
       className="rounded-lg border border-border bg-surface-card p-2 cursor-pointer hover:border-action-primary-bg/40"
@@ -270,17 +279,22 @@ function LookupCard({
             onRemoveLookupItem(item);
           }}
           className="text-text-muted hover:text-status-error-fg transition-colors"
-          title="Delete lookup"
+          title={t("dictionary:readingLookups.delete")}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
       <div className="mt-1 text-[10px] text-text-muted line-clamp-2">
-        {item.sentence || "(No sentence context)"}
+        {item.sentence || t("dictionary:readingLookups.noSentence")}
       </div>
       {showCount ? (
         <div className="mt-1 text-[10px] text-text-muted">
-          #{item.sentenceIndex + 1} · {item.count > 1 ? `x${item.count}` : "x1"}
+          {t("dictionary:readingLookups.positionAndCount", {
+            formattedSentenceNumber: formatter.formatNumber(
+              item.sentenceIndex + 1,
+            ),
+            formattedCount: formatter.formatNumber(Math.max(1, item.count)),
+          })}
         </div>
       ) : null}
     </div>

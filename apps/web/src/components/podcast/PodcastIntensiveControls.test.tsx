@@ -69,7 +69,7 @@ describe("PodcastIntensiveHeader", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Reset subtitle offset" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "vim" }));
+    fireEvent.click(screen.getByRole("button", { name: "Vim" }));
 
     expect(onSetReplayEnabled).toHaveBeenCalledWith(false);
     expect(onSetReplayCount).toHaveBeenCalledWith(3);

@@ -1,3 +1,5 @@
+import { isSupportedUiLocale, type SupportedUiLocale } from "@lumoralingo/i18n";
+
 import type { ContentAnnotation } from "../../api/contentAnnotations";
 import type {
   PdfRuntimeCapabilities,
@@ -69,7 +71,6 @@ export type PdfReaderToNativeMessage =
   | {
       type: "PDF_ERROR";
       sourceId: string;
-      message: string;
       code?: PdfReaderErrorCode;
       operation?: PdfReaderErrorOperation;
       status?: number;
@@ -86,7 +87,8 @@ export type NativeToPdfReaderMessage =
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
-  | { type: "SET_THEME"; colorScheme: "light" | "dark" };
+  | { type: "SET_THEME"; colorScheme: "light" | "dark" }
+  | { type: "SET_LOCALE"; locale: SupportedUiLocale };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -128,6 +130,10 @@ export const parseNativeToPdfReaderMessage = (
     case "SET_THEME":
       return isColorScheme(parsed.colorScheme)
         ? { type: "SET_THEME", colorScheme: parsed.colorScheme }
+        : null;
+    case "SET_LOCALE":
+      return isSupportedUiLocale(parsed.locale)
+        ? { type: "SET_LOCALE", locale: parsed.locale }
         : null;
     default:
       return null;

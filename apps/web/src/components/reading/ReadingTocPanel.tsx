@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import {
@@ -8,8 +9,18 @@ import {
 } from "@lumoralingo/shared";
 
 export type ReadingTocItemAction =
-  | { type: "current"; sourceId: string; fragment?: string | null; depth?: number }
-  | { type: "navigate"; sourceId: string; fragment?: string | null; depth?: number };
+  | {
+      type: "current";
+      sourceId: string;
+      fragment?: string | null;
+      depth?: number;
+    }
+  | {
+      type: "navigate";
+      sourceId: string;
+      fragment?: string | null;
+      depth?: number;
+    };
 
 export type ReadingTocProgress = {
   status?: "not_started" | "in_progress" | "completed" | null;
@@ -24,12 +35,16 @@ interface ReadingTocPanelProps {
   onSelectSourceId: (action: ReadingTocItemAction) => void;
 }
 
-function getTocProgressLabel(progress?: ReadingTocProgress | null) {
+function getTocProgressLabel(
+  progress: ReadingTocProgress | null | undefined,
+  doneLabel: string,
+  formatPercent: (value: number) => string,
+) {
   if (!progress) return null;
-  if (progress.status === "completed") return "Done";
+  if (progress.status === "completed") return doneLabel;
   const percent = Math.round(Number(progress.progressPercent) || 0);
   if (progress.status === "in_progress" || percent > 0) {
-    return `${Math.max(1, Math.min(99, percent))}%`;
+    return formatPercent(Math.max(1, Math.min(99, percent)) / 100);
   }
   return null;
 }
@@ -54,6 +69,7 @@ const ReadingTocPanel = ({
   onClose,
   onSelectSourceId,
 }: ReadingTocPanelProps) => {
+  const { t, formatter } = useI18n();
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
   const flatItems = flattenEpubToc(toc);
   const activeItem = findActiveEpubTocItem(toc, currentSourceId);
@@ -69,23 +85,26 @@ const ReadingTocPanel = ({
   return (
     <aside
       data-testid="reading-toc-panel"
-      aria-label="Table of contents"
+      aria-label={t("reading:toc.title")}
       className="absolute inset-y-3 left-3 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div>
           <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-text-muted">
-            Contents
+            {t("reading:toc.contents")}
           </div>
           <div className="mt-1 text-sm font-semibold text-text-primary">
-            {navigableCount} navigable entries
+            {t("reading:toc.entryCount", {
+              count: navigableCount,
+              formattedCount: formatter.formatNumber(navigableCount),
+            })}
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-          aria-label="Close table of contents"
+          aria-label={t("reading:toc.close")}
         >
           <X className="h-4 w-4" />
         </button>
@@ -94,7 +113,7 @@ const ReadingTocPanel = ({
       <div className="min-h-0 flex-1 overflow-y-auto p-2 custom-scrollbar">
         {flatItems.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-sm text-text-muted">
-            No table of contents available.
+            {t("reading:toc.empty")}
           </div>
         ) : (
           <div className="space-y-1">
@@ -102,7 +121,15 @@ const ReadingTocPanel = ({
               const action = resolveReadingTocItemAction(item, currentSourceId);
               const isCurrent = activeItem?.id === item.id;
               const progressLabel = item.source_id
-                ? getTocProgressLabel(tocProgressBySourceId[item.source_id])
+                ? getTocProgressLabel(
+                    tocProgressBySourceId[item.source_id],
+                    t("reading:toc.done"),
+                    (value) =>
+                      formatter.formatNumber(value, {
+                        style: "percent",
+                        maximumFractionDigits: 0,
+                      }),
+                  )
                 : null;
               return (
                 <button
@@ -131,7 +158,7 @@ const ReadingTocPanel = ({
                   </span>
                   {isCurrent ? (
                     <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider">
-                      Current
+                      {t("reading:toc.current")}
                     </span>
                   ) : progressLabel ? (
                     <span className="shrink-0 rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-text-muted">
@@ -139,7 +166,7 @@ const ReadingTocPanel = ({
                     </span>
                   ) : !action ? (
                     <span className="shrink-0 text-[10px] uppercase tracking-wider">
-                      Unavailable
+                      {t("reading:toc.unavailable")}
                     </span>
                   ) : null}
                 </button>

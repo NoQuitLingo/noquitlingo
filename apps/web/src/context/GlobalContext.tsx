@@ -10,12 +10,21 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
+  DEFAULT_UI_LOCALE_PREFERENCE,
+  normalizeUiLocalePreference,
+  resolveInitialExplanationLocale,
+  type UiLocalePreference,
+} from "@lumoralingo/i18n";
+import {
   DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   DEFAULT_THEME_PREFERENCE,
   SYNCED_PREFERENCE_KEYS,
+  isExplanationLocale,
   normalizeContextualLookupMaxTurns,
+  normalizeExplanationLocale,
   normalizeThemePreference,
   useSyncedPreferences,
+  type ExplanationLocale,
   type ThemePreference,
 } from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
@@ -30,9 +39,15 @@ import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import { WEB_SETTINGS_STORAGE_KEY, WebThemeProvider } from "../theme";
+import {
+  readWebPreferredLanguages,
+  resolveWebUiLocale,
+  synchronizeWebUiLocale,
+} from "../i18n/webI18n";
 
 export interface GlobalSettings {
   theme: ThemePreference;
+  uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
@@ -54,6 +69,7 @@ export interface GlobalSettings {
   enabledDictionarySourceIds: string[];
   contextualLookupMaxTurns: number;
   learningLanguage: string;
+  explanationLocale: ExplanationLocale;
   desktopContentDownloadDir?: string;
 }
 
@@ -73,6 +89,7 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
   theme: DEFAULT_THEME_PREFERENCE,
+  uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
@@ -94,6 +111,9 @@ export const DEFAULT_SETTINGS = {
   enabledDictionarySourceIds: [] as string[],
   contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   learningLanguage: "en",
+  explanationLocale: resolveInitialExplanationLocale(
+    readWebPreferredLanguages(),
+  ),
   desktopContentDownloadDir: "",
 };
 
@@ -154,6 +174,11 @@ function toDesktopSettingsSnapshot(settings: GlobalSettings) {
     localMergeRequired: settings.localMergeRequired,
     transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
     desktopContentDownloadDir: settings.desktopContentDownloadDir,
+    uiLocalePreference: settings.uiLocalePreference,
+    resolvedUiLocale: resolveWebUiLocale(
+      settings.uiLocalePreference,
+      readWebPreferredLanguages(),
+    ).locale,
   };
 }
 
@@ -196,7 +221,14 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         ? {
             ...parsed,
             theme: normalizeThemePreference(parsed.theme),
+            uiLocalePreference: normalizeUiLocalePreference(
+              parsed.uiLocalePreference,
+            ),
             learningLanguage: DEFAULT_SETTINGS.learningLanguage,
+            explanationLocale: normalizeExplanationLocale(
+              parsed.explanationLocale,
+              DEFAULT_SETTINGS.explanationLocale,
+            ),
             activeWordbookWords: cachedWordbookSnapshot?.words || [],
             activeWordbookPhrases: cachedWordbookSnapshot?.phrases || [],
             enabledDictionarySourceIds: Array.isArray(
@@ -316,8 +348,17 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           continue;
         }
         const settingKey = key as keyof GlobalSettings;
+        if (key === "explanationLocale" && value === null) {
+          continue;
+        }
         const normalizedValue =
-          key === "theme" ? normalizeThemePreference(value) : value;
+          key === "theme"
+            ? normalizeThemePreference(value)
+            : key === "uiLocalePreference"
+              ? normalizeUiLocalePreference(value)
+              : key === "explanationLocale" && isExplanationLocale(value)
+                ? value
+                : value;
         if (next[settingKey] !== normalizedValue) {
           (next as Record<string, unknown>)[key] = normalizedValue;
           changed = true;
@@ -326,6 +367,34 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       return changed ? next : prev;
     });
   }, [syncedPreferences.data.hydrated, syncedPreferences.data.preferences]);
+
+  useEffect(() => {
+    if (
+      !activeAccount ||
+      !syncedPreferences.data.hydrated ||
+      syncedPreferences.data.preferences.explanationLocale !== null
+    ) {
+      return;
+    }
+
+    const initialLocale = resolveInitialExplanationLocale(
+      readWebPreferredLanguages(),
+    );
+    setSettings((current) =>
+      current.explanationLocale === initialLocale
+        ? current
+        : { ...current, explanationLocale: initialLocale },
+    );
+    void syncedPreferences.actions.updatePreference(
+      "explanationLocale",
+      initialLocale,
+    );
+  }, [
+    activeAccount,
+    syncedPreferences.actions,
+    syncedPreferences.data.hydrated,
+    syncedPreferences.data.preferences.explanationLocale,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -431,6 +500,31 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     });
   }, [settings.backendBaseUrl, settings.backendOverrideEnabled]);
 
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const synchronizeLocale = () => {
+      void synchronizeWebUiLocale(settings.uiLocalePreference).catch(
+        (error) => {
+          if (!cancelled) {
+            reportWebActionFailure(error, {
+              operation: "settings.ui_locale.apply",
+              severity: "warning",
+            });
+          }
+        },
+      );
+    };
+
+    synchronizeLocale();
+    if (settings.uiLocalePreference === "system") {
+      window.addEventListener("languagechange", synchronizeLocale);
+    }
+    return () => {
+      cancelled = true;
+      window.removeEventListener("languagechange", synchronizeLocale);
+    };
+  }, [settings.uiLocalePreference]);
+
   const updateSetting = <K extends keyof GlobalSettings>(
     key: K,
     value: GlobalSettings[K],
@@ -440,7 +534,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         ? "en"
         : key === "theme"
           ? normalizeThemePreference(value)
-          : value
+          : key === "uiLocalePreference"
+            ? normalizeUiLocalePreference(value)
+            : key === "explanationLocale"
+              ? normalizeExplanationLocale(value, settings.explanationLocale)
+              : value
     ) as GlobalSettings[K];
     setSettings((prev) => ({
       ...prev,

@@ -183,12 +183,12 @@ describe("RealtimeCaptionClient", () => {
 
     await expect(connecting).rejects.toMatchObject({
       code: "provider_unavailable",
-      message: "The live transcription service reported an error.",
+      message: "realtime_caption_error",
     });
     expect(onError).toHaveBeenCalledWith({
       type: "error",
       code: "provider_unavailable",
-      message: "The live transcription service reported an error.",
+      message: "realtime_caption_error",
       retryable: true,
     });
     expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");

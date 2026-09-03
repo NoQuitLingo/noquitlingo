@@ -2,6 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { render, screen } from "@testing-library/react";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -57,7 +58,10 @@ const baseProps = {
   showTranscriptActionHint: false,
   showTranscriptBadge: false,
   transcriptStatusIconKind: "minus" as const,
-  transcriptBadgeMeta: { label: "Transcript Missing", className: "" },
+  transcriptBadgeMeta: {
+    label: describeMessage("podcast:feed.transcript.none"),
+    className: "",
+  },
   onPlay: vi.fn(),
   onToggleFavorite: vi.fn(),
   onOpenPlaylist: vi.fn(),
@@ -104,7 +108,7 @@ describe("PodcastEpisodeListItem", () => {
       "hover:bg-surface-raised/60",
       "sm:rounded-lg",
     );
-    expect(screen.getByTitle("Add to playlist")).toHaveClass(
+    expect(screen.getByTitle("Add episode to playlist")).toHaveClass(
       "h-10",
       "w-10",
       "rounded-lg",
@@ -150,7 +154,7 @@ describe("PodcastEpisodeListItem", () => {
         episode={episode}
         showTranscriptBadge
         transcriptBadgeMeta={{
-          label: "Transcript Ready",
+          label: describeMessage("podcast:feed.transcript.ready"),
           className: "text-status-success-fg",
         }}
         transcriptStatusIconKind="check"

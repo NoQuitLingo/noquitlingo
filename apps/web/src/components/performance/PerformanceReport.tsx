@@ -12,12 +12,13 @@ import {
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
+import { type MessageDescriptor, type MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import Card from "./cards/Card";
 import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
 import PerformanceReportSkeleton from "./PerformanceReportSkeleton";
-import { formatDuration, formatWordCount } from "./utils";
 import {
   buildLearningTrendsCsv,
   selectLearningActivityDailyData,
@@ -95,11 +96,18 @@ interface PerformanceData {
   reading_stats: ReadingStats;
 }
 
+const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
+  day: "learning:performance.granularity.day",
+  week: "learning:performance.granularity.week",
+  month: "learning:performance.granularity.month",
+};
+
 /**
  * Unified Learning Analytics Dashboard
  * Combines: Study Time, Reading Stats, and Sentence Study Profile
  */
 const PerformanceReport = () => {
+  const { formatMessage, formatter, t } = useI18n();
   const [data, setData] = useState<PerformanceData | null>(null);
   const [profile, setProfile] = useState<SentenceProfile | null>(null);
   const [studyTimeDetail, setStudyTimeDetail] =
@@ -108,7 +116,7 @@ const PerformanceReport = () => {
     [],
   );
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<MessageDescriptor | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
@@ -137,12 +145,15 @@ const PerformanceReport = () => {
           resolveWebActionFailure(
             error,
             {
-              title: "Learning insights unavailable",
-              message:
-                "We couldn't load your learning insights. Check your connection and try again.",
+              titleDescriptor: {
+                id: "learning:performance.errors.unavailableTitle",
+              },
+              messageDescriptor: {
+                id: "learning:performance.errors.unavailableMessage",
+              },
             },
             { operation: "performance.insights.load" },
-          ).message,
+          ).messageDescriptor,
         );
       })
       .finally(() => {
@@ -184,7 +195,7 @@ const PerformanceReport = () => {
     ownerId: "web:performance-insights",
     domain: "insights",
     activity: "inspecting",
-    title: "Learning insights",
+    title: t("learning:performance.activityTitle"),
     data: {
       loading,
       granularity,
@@ -238,7 +249,7 @@ const PerformanceReport = () => {
                         : "text-text-muted hover:bg-surface-card hover:text-text-primary"
                     }`}
                   >
-                    {option.label}
+                    {t(GRANULARITY_LABEL_KEYS[option.value])}
                   </button>
                 ))}
               </div>
@@ -249,13 +260,16 @@ const PerformanceReport = () => {
               role="alert"
               className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
             >
-              <span>{loadError} Your previous insights are still shown.</span>
+              <span>
+                {formatMessage(loadError)}{" "}
+                {t("learning:performance.errors.previousShown")}
+              </span>
               <button
                 type="button"
                 className="font-semibold underline underline-offset-2"
                 onClick={() => setReloadVersion((version) => version + 1)}
               >
-                Try again
+                {t("learning:performance.actions.retry")}
               </button>
             </div>
           ) : null}
@@ -269,18 +283,19 @@ const PerformanceReport = () => {
               >
                 <AlertTriangle className="mx-auto mb-4 h-12 w-12 opacity-50" />
                 <div className="mb-2 text-lg font-bold">
-                  Learning insights unavailable
+                  {t("learning:performance.errors.unavailableTitle")}
                 </div>
                 <div className="text-sm opacity-80">
-                  {loadError ||
-                    "We couldn't load your learning insights. Check your connection and try again."}
+                  {loadError
+                    ? formatMessage(loadError)
+                    : t("learning:performance.errors.unavailableMessage")}
                 </div>
                 <button
                   type="button"
                   className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg"
                   onClick={() => setReloadVersion((version) => version + 1)}
                 >
-                  Try Again
+                  {t("learning:performance.actions.retry")}
                 </button>
               </div>
             </div>
@@ -299,10 +314,13 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatDuration(study_time?.total_minutes || 0)}
+                      {formatter.formatDuration(
+                        (study_time?.total_minutes || 0) * 60,
+                        { maxUnits: 2, unitDisplay: "narrow" },
+                      )}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                      Total Time
+                      {t("learning:performance.kpis.totalTime")}
                     </div>
                   </div>
                 </div>
@@ -318,10 +336,13 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatWordCount(reading_stats?.total_words || 0)}
+                      {formatter.formatNumber(reading_stats?.total_words || 0, {
+                        notation: "compact",
+                        maximumFractionDigits: 1,
+                      })}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                      Words Read
+                      {t("learning:performance.kpis.wordsRead")}
                     </div>
                   </div>
                 </div>
@@ -337,10 +358,12 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {reading_stats?.articles_count || 0}
+                      {formatter.formatNumber(
+                        reading_stats?.articles_count || 0,
+                      )}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                      Articles
+                      {t("learning:performance.kpis.articles")}
                     </div>
                   </div>
                 </div>
@@ -356,13 +379,13 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {profile
-                        ? Math.round((profile.clear_rate || 0) * 100)
-                        : 0}
-                      %
+                      {formatter.formatNumber(profile?.clear_rate || 0, {
+                        style: "percent",
+                        maximumFractionDigits: 0,
+                      })}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                      Clear Rate
+                      {t("learning:performance.kpis.clearRate")}
                     </div>
                   </div>
                 </div>
@@ -370,14 +393,28 @@ const PerformanceReport = () => {
 
               <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card
-                  title="Learning Trends"
+                  title={t("learning:performance.sections.trends")}
                   action={
                     <button
-                      aria-label="Export Learning Trends"
-                      title="Export Learning Trends"
+                      aria-label={t("learning:performance.actions.export")}
+                      title={t("learning:performance.actions.export")}
                       onClick={() => {
                         const csv = buildLearningTrendsCsv(
                           studyTimeDetail?.daily || [],
+                          [
+                            t("learning:performance.csv.period"),
+                            t("learning:performance.csv.totalMinutes"),
+                            t("learning:performance.csv.readingMinutes"),
+                            t("learning:performance.csv.visualReadingMinutes"),
+                            t("learning:performance.csv.youtubeMinutes"),
+                            t("learning:performance.csv.sentenceMinutes"),
+                            t("learning:performance.csv.voiceMinutes"),
+                            t("learning:performance.csv.reviewMinutes"),
+                            t("learning:performance.csv.podcastNormalMinutes"),
+                            t(
+                              "learning:performance.csv.podcastIntensiveMinutes",
+                            ),
+                          ],
                         );
                         const blob = new Blob([csv], { type: "text/csv" });
                         const url = URL.createObjectURL(blob);
@@ -400,7 +437,7 @@ const PerformanceReport = () => {
               </div>
 
               <div className="mb-8 sm:mb-10 md:mb-12">
-                <Card title="Learning Activity">
+                <Card title={t("learning:performance.sections.activity")}>
                   <StudyContributionGraph
                     dailyData={selectLearningActivityDailyData({
                       contributionDaily,
@@ -411,7 +448,7 @@ const PerformanceReport = () => {
               </div>
 
               <div className="mb-8 sm:mb-10 md:mb-12">
-                <Card title="Podcast Listening Ranking">
+                <Card title={t("learning:performance.sections.podcastRanking")}>
                   <PodcastChannelRanking
                     channels={studyTimeDetail?.podcast_channels || []}
                   />

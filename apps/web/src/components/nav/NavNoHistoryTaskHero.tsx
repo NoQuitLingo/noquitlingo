@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ArrowRight } from "lucide-react";
 
 export type NavNoHistoryTaskHeroAction = {
@@ -14,10 +15,15 @@ interface NavNoHistoryTaskHeroProps {
 }
 
 export default function NavNoHistoryTaskHero({
-  title = "Start your first 5-minute session",
-  description = "One click opens the actual learning workspace. No setup wall.",
+  title,
+  description,
   actions,
 }: NavNoHistoryTaskHeroProps) {
+  const { t } = useI18n();
+  const resolvedTitle =
+    title ?? t("navigation:dashboard.home.firstSessionTitle");
+  const resolvedDescription =
+    description ?? t("navigation:dashboard.home.oneTapDescription");
   return (
     <div
       data-home-state="no-history"
@@ -29,14 +35,14 @@ export default function NavNoHistoryTaskHero({
           className="p-0 sm:rounded-3xl sm:border sm:border-border-default sm:bg-surface-card/90 sm:p-6"
         >
           <h3 className="mt-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
-            {title}
+            {resolvedTitle}
           </h3>
           <p className="mt-2 max-w-xl text-sm text-text-secondary sm:text-base">
-            {description}
+            {resolvedDescription}
           </p>
 
           <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-primary">
-            Quick actions
+            {t("navigation:dashboard.home.quickActions")}
           </p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             {actions.map((action, index) => {

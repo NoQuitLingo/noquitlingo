@@ -215,10 +215,13 @@ describe("LibraryCollectionOrganizer", () => {
       await screen.findByText("Review these suggestions carefully"),
     ).toBeVisible();
     expect(
-      screen.getByText(
+      screen.getByText("Some assignments could not be independently verified."),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(
         "1 book had inconsistent AI assignments; disputed memberships were left unclassified.",
       ),
-    ).toBeVisible();
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Unclassified")).toBeVisible();
   });
 

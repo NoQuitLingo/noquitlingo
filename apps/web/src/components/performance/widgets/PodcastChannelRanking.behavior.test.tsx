@@ -123,8 +123,8 @@ describe("PodcastChannelRanking", () => {
       />,
     );
 
-    expect(screen.getByText("50h 0m total")).toBeInTheDocument();
-    expect(screen.getByText("50h 0m")).toBeInTheDocument();
+    expect(screen.getByText("50h total")).toBeInTheDocument();
+    expect(screen.getByText("50h")).toBeInTheDocument();
   });
 
   it("formats mixed hour+minute durations in ranking", () => {

@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
@@ -71,7 +72,7 @@ interface MockReaderViewProps {
     sourceId: string;
     setAnchor: (anchor: unknown) => void;
   } | null>;
-  customWordbookBanner?: string | null;
+  customWordbookBanner?: MessageDescriptor | null;
   onDismissCustomWordbookBanner?: () => void;
   reviewWorkspaceHeader?: React.ReactNode;
   tocProgressBySourceId?: Record<
@@ -156,8 +157,12 @@ const apiClientMocks = vi.hoisted(() => ({
 
 vi.mock("./ReaderView", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
+  const { useI18n } = await vi.importActual<
+    typeof import("@lumoralingo/i18n/react")
+  >("@lumoralingo/i18n/react");
   return {
     default: function MockReaderView(props: MockReaderViewProps) {
+      const { formatMessage } = useI18n();
       const { article, onInitialPositionReady, trackerRef } = props;
       const lastOverride = readerViewMocks.resumeSentenceIndexOverrides.at(-1);
       if (
@@ -205,7 +210,7 @@ vi.mock("./ReaderView", async () => {
           <div>{props.reviewWorkspaceHeader}</div>
           {props.customWordbookBanner ? (
             <div>
-              <span>{props.customWordbookBanner}</span>
+              <span>{formatMessage(props.customWordbookBanner)}</span>
               <button
                 type="button"
                 onClick={props.onDismissCustomWordbookBanner}
@@ -1736,10 +1741,8 @@ describe("ReadingMode behavior", () => {
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockRejectedValue({
       status: 422,
-      details: {
-        code: "epub_migration_blocked",
-        index_status: "migration_blocked",
-      },
+      code: "epub.migration.blocked",
+      params: { index_status: "migration_blocked" },
     });
 
     render(
@@ -1836,7 +1839,7 @@ describe("ReadingMode behavior", () => {
       settings: null,
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
-    expect(await screen.findByText("COMPLETED")).toBeVisible();
+    expect((await screen.findAllByText("Completed")).length).toBeGreaterThan(0);
   });
 
   it("loads reading unit pages incrementally", async () => {

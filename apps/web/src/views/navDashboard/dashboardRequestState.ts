@@ -1,3 +1,4 @@
+import { message, type MessageDescriptor } from "@lumoralingo/i18n";
 import { getActionFailureFeedback } from "@lumoralingo/shared";
 
 export const isCurrentDashboardRequest = (
@@ -14,7 +15,7 @@ export const applyDashboardRequestError = ({
   requestVersion: number;
   currentVersion: number;
   error: unknown;
-  setError: (value: string | null) => void;
+  setError: (value: MessageDescriptor | null) => void;
 }) => {
   if (!isCurrentDashboardRequest(requestVersion, currentVersion)) {
     return;
@@ -22,9 +23,9 @@ export const applyDashboardRequestError = ({
 
   setError(
     getActionFailureFeedback(error, {
-      title: "Home unavailable",
-      message: "We couldn't load your home screen. Try again.",
-    }).message,
+      titleDescriptor: message("navigation:dashboard.errors.homeTitle"),
+      messageDescriptor: message("navigation:dashboard.errors.homeMessage"),
+    }).messageDescriptor,
   );
 };
 

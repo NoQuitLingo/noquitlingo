@@ -3,6 +3,7 @@
  * Shows stats and full article with highlighted lookups and unclear sentences
  * Clicking unclear sentences opens SentenceInspector for explanations
  */
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, CheckCircle, BookMarked, Trophy } from "lucide-react";
@@ -116,6 +117,7 @@ const CompletedView = ({
 }: CompletedViewProps) => {
   const navigate = useNavigate();
   const { currentEpisode } = usePodcast();
+  const { t, formatter } = useI18n();
   // Sentence Inspector state
   const [selectedSentence, setSelectedSentence] = useState<string | null>(null);
   const [selectedSentenceInfo, setSelectedSentenceInfo] =
@@ -177,13 +179,13 @@ const CompletedView = ({
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-wider">
-            Back
+            {t("learning:sentenceStudy.completed.back")}
           </span>
         </button>
         <div className="flex items-center gap-2 px-3 py-1 bg-action-primary-bg/10 border border-action-primary-bg/20 rounded-full">
           <CheckCircle className="w-4 h-4 text-action-primary-bg" />
           <span className="text-[10px] text-action-primary-bg uppercase tracking-widest font-bold">
-            Session Complete
+            {t("learning:sentenceStudy.completed.status")}
           </span>
         </div>
       </header>
@@ -206,28 +208,31 @@ const CompletedView = ({
             <div className="grid grid-cols-3 gap-4 md:gap-8 p-6 md:p-8 bg-surface-card backdrop-blur-xl border border-border rounded-2xl shadow-soft max-w-2xl mx-auto">
               <div className="text-center space-y-1">
                 <div className="text-3xl md:text-4xl font-bold text-text-primary font-serif">
-                  {progress.studied_count}
+                  {formatter.formatNumber(progress.studied_count)}
                 </div>
                 <div className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Sentences
+                  {t("learning:sentenceStudy.completed.sentences")}
                 </div>
               </div>
               <div className="text-center space-y-1 relative">
                 <div className="absolute inset-y-0 -left-4 md:-left-8 w-px bg-gradient-to-b from-transparent via-border to-transparent" />
                 <div className="text-3xl md:text-4xl font-bold text-action-primary-bg font-serif">
-                  {clearRate}%
+                  {formatter.formatNumber(clearRate / 100, {
+                    style: "percent",
+                    maximumFractionDigits: 0,
+                  })}
                 </div>
                 <div className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Clear Rate
+                  {t("learning:sentenceStudy.completed.clearRate")}
                 </div>
                 <div className="absolute inset-y-0 -right-4 md:-right-8 w-px bg-gradient-to-b from-transparent via-border to-transparent" />
               </div>
               <div className="text-center space-y-1">
                 <div className="text-3xl md:text-4xl font-bold text-status-warning-fg font-serif">
-                  {allHighlights.length}
+                  {formatter.formatNumber(allHighlights.length)}
                 </div>
                 <div className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Lookups
+                  {t("learning:sentenceStudy.completed.lookups")}
                 </div>
               </div>
             </div>
@@ -244,7 +249,7 @@ const CompletedView = ({
                   <span
                     className={`w-2 h-2 rounded-full ${choice.cssClasses.bg.replace("/10", "")} shadow-[0_0_8px_currentColor]`}
                   ></span>
-                  <span>{choice.shortLabel}</span>
+                  <span>{t(choice.messageId)}</span>
                 </div>
               ))}
             </div>
@@ -256,7 +261,7 @@ const CompletedView = ({
             <div className="relative p-8 md:p-10 bg-surface-card/95 backdrop-blur-xl border border-border rounded-2xl shadow-card">
               <div className="flex items-center gap-2 mb-6 text-xs text-action-primary-bg font-mono uppercase tracking-widest border-b border-border pb-4">
                 <BookMarked className="w-4 h-4" />
-                Review Content
+                {t("learning:sentenceStudy.completed.reviewContent")}
               </div>
 
               <div className="font-serif text-lg leading-loose space-y-6 text-text-secondary">
@@ -278,7 +283,13 @@ const CompletedView = ({
                           ? () => handleSentenceClick(sentenceText, unclearInfo)
                           : undefined
                       }
-                      title={isUnclear ? "Click to see explanation" : undefined}
+                      title={
+                        isUnclear
+                          ? t(
+                              "learning:sentenceStudy.completed.explanationHint",
+                            )
+                          : undefined
+                      }
                     >
                       <HighlightedText
                         text={sentenceText}
@@ -303,13 +314,13 @@ const CompletedView = ({
               className="flex items-center justify-center gap-3 px-8 py-4 bg-action-primary-bg text-text-inverse font-bold uppercase tracking-widest text-sm rounded-xl hover:bg-action-primary-bg/90 transition-all shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.3)] hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.5)] active:scale-95"
             >
               <BookMarked className="w-4 h-4" />
-              Read Full Article
+              {t("learning:sentenceStudy.completed.readFullArticle")}
             </button>
             <button
               onClick={onBack}
               className="flex items-center justify-center gap-3 px-8 py-4 bg-surface-card border border-border text-text-primary font-bold uppercase tracking-widest text-sm rounded-xl hover:bg-surface-raised hover:border-border-hover transition-all active:scale-95"
             >
-              Back to Library
+              {t("learning:sentenceStudy.completed.backToLibrary")}
             </button>
           </div>
         </div>

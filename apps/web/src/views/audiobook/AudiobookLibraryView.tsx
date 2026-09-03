@@ -15,6 +15,11 @@ import {
   HardDrive,
 } from "lucide-react";
 import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   buildAudiobookPlaybackPath,
   listAudiobooks,
   type AudiobookLibraryItem,
@@ -29,10 +34,11 @@ import {
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 export default function AudiobookLibraryView() {
+  const { formatMessage, formatter, t } = useI18n();
   const navigate = useNavigate();
   const [audiobooks, setAudiobooks] = useState<AudiobookLibraryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
 
   // Swipe state
@@ -60,12 +66,12 @@ export default function AudiobookLibraryView() {
         const feedback = resolveWebActionFailure(
           err,
           {
-            title: "Audiobooks unavailable",
-            message: "We couldn't load your audiobooks. Try again.",
+            titleDescriptor: describeMessage("content:audiobook.unavailable"),
+            messageDescriptor: describeMessage("content:audiobook.loadFailed"),
           },
           { operation: "audiobook.library.load" },
         );
-        setError(feedback.message);
+        setError(feedback.messageDescriptor);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -81,7 +87,7 @@ export default function AudiobookLibraryView() {
     ownerId: "web:audiobook-library",
     domain: "audiobook",
     activity: "browsing",
-    title: "Audiobooks",
+    title: t("content:audiobook.title"),
     data: {
       loading: isLoading,
       error: Boolean(error),
@@ -109,12 +115,12 @@ export default function AudiobookLibraryView() {
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
-            Home
+            {t("navigation:tabs.home")}
           </span>
         </button>
 
         <h1 className="ml-3 sm:ml-6 text-base sm:text-lg font-bold tracking-tight">
-          Audiobooks
+          {t("content:audiobook.title")}
         </h1>
       </header>
 
@@ -127,32 +133,30 @@ export default function AudiobookLibraryView() {
         ) : error ? (
           <div className="px-4 py-20 text-center text-text-muted">
             <h2 className="mb-2 text-base font-semibold text-text-primary sm:text-lg">
-              Audiobooks unavailable
+              {t("content:audiobook.unavailable")}
             </h2>
-            <p className="text-sm">{error}</p>
+            <p className="text-sm">{formatMessage(error)}</p>
             <button
               type="button"
               onClick={() => setReloadVersion((version) => version + 1)}
               className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
             >
-              Try again
+              {t("common:actions.retry")}
             </button>
           </div>
         ) : audiobooks.length === 0 ? (
           <div className="px-4 py-20 text-center text-text-muted">
             <Book className="mx-auto mb-4 h-12 w-12 opacity-50" />
             <h2 className="mb-2 text-base font-semibold text-text-primary sm:text-lg">
-              No audiobooks yet
+              {t("content:audiobook.empty")}
             </h2>
-            <p className="text-sm">
-              Add an audiobook from Sources to start listening.
-            </p>
+            <p className="text-sm">{t("content:audiobook.emptyHint")}</p>
             <button
               type="button"
               onClick={() => navigate("/sources")}
               className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
             >
-              Open Sources
+              {t("content:audiobook.openSources")}
             </button>
           </div>
         ) : (
@@ -160,7 +164,7 @@ export default function AudiobookLibraryView() {
             {showSwipeHint && audiobooks.length > 0 && (
               <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card border border-border rounded-xl px-3 py-2 mb-4">
                 <ChevronLeft className="w-3.5 h-3.5" />
-                Swipe left on a book for quick actions
+                {t("content:audiobook.swipeHint")}
               </div>
             )}
             <div className="grid gap-3 sm:gap-4">
@@ -169,12 +173,13 @@ export default function AudiobookLibraryView() {
                 const isTranscribed = transcriptStatus === "completed";
                 const isLocal = book.availability.includes("local");
                 const isRemote = book.availability.includes("remote");
-                const availabilityLabel =
+                const availabilityLabel = t(
                   isLocal && isRemote
-                    ? "This computer + remote server"
+                    ? "content:audiobook.availability.both"
                     : isLocal
-                      ? "This computer"
-                      : "Remote server";
+                      ? "content:audiobook.availability.local"
+                      : "content:audiobook.availability.remote",
+                );
                 const playbackPath = buildAudiobookPlaybackPath(
                   book.id,
                   book.origin,
@@ -209,8 +214,8 @@ export default function AudiobookLibraryView() {
                         : "text-text-secondary bg-surface-raised border-border"
                     } border`,
                     title: favoriteBookIds.has(book.catalog_key)
-                      ? "Remove from favorites"
-                      : "Add to favorites",
+                      ? t("content:audiobook.removeFavorite")
+                      : t("content:audiobook.addFavorite"),
                   },
                   {
                     icon: (
@@ -227,15 +232,15 @@ export default function AudiobookLibraryView() {
                         : "text-status-warning-fg bg-status-warning-fg/10 border-status-warning-fg/25"
                     } border`,
                     title: isTranscribed
-                      ? "Enter intensive listening"
-                      : "No transcript - tap to play",
+                      ? t("content:audiobook.intensiveListening")
+                      : t("content:audiobook.noTranscriptPlay"),
                   },
                   {
                     icon: <Play className="w-4 h-4" />,
                     onClick: () => navigate(playbackPath),
                     className:
                       "text-text-secondary bg-surface-raised border-border border",
-                    title: "Play audiobook",
+                    title: t("content:audiobook.playAudiobook"),
                   },
                 ];
 
@@ -253,7 +258,10 @@ export default function AudiobookLibraryView() {
                       <button
                         type="button"
                         onClick={() => navigate(playbackPath)}
-                        aria-label={`Open ${availabilityLabel} audiobook ${book.title}`}
+                        aria-label={t("content:audiobook.openA11y", {
+                          availability: availabilityLabel,
+                          title: book.title,
+                        })}
                         className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg sm:gap-4"
                       >
                         <div className="shrink-0 rounded-lg bg-action-primary-bg/10 p-2.5 text-action-primary-bg transition-colors group-hover:bg-action-primary-bg group-hover:text-text-inverse sm:p-3">
@@ -265,7 +273,9 @@ export default function AudiobookLibraryView() {
                           </h3>
                           {book.author && (
                             <p className="mt-0.5 truncate text-xs text-text-muted sm:text-sm">
-                              by {book.author}
+                              {t("content:audiobook.byAuthor", {
+                                author: book.author,
+                              })}
                             </p>
                           )}
                           {/* Tags on mobile - below title */}
@@ -280,12 +290,17 @@ export default function AudiobookLibraryView() {
                             </span>
                             {transcriptStatus === "completed" && (
                               <span className="whitespace-nowrap rounded-full bg-status-success-fg/20 px-2 py-0.5 text-[10px] text-status-success-fg">
-                                Transcribed
+                                {t("content:audiobook.transcribed")}
                               </span>
                             )}
                             {(book.track_count ?? 0) > 1 && (
                               <span className="whitespace-nowrap rounded-full bg-status-info-fg/20 px-2 py-0.5 text-[10px] text-status-info-fg">
-                                {book.track_count} tracks
+                                {t("content:audiobook.trackCount", {
+                                  count: book.track_count,
+                                  formattedCount: formatter.formatNumber(
+                                    book.track_count ?? 0,
+                                  ),
+                                })}
                               </span>
                             )}
                           </div>
@@ -302,12 +317,17 @@ export default function AudiobookLibraryView() {
                           </span>
                           {transcriptStatus === "completed" && (
                             <span className="whitespace-nowrap rounded-full bg-status-success-fg/20 px-2 py-1 text-xs text-status-success-fg">
-                              Transcribed
+                              {t("content:audiobook.transcribed")}
                             </span>
                           )}
                           {(book.track_count ?? 0) > 1 && (
                             <span className="whitespace-nowrap rounded-full bg-status-info-fg/20 px-2 py-1 text-xs text-status-info-fg">
-                              {book.track_count} tracks
+                              {t("content:audiobook.trackCount", {
+                                count: book.track_count,
+                                formattedCount: formatter.formatNumber(
+                                  book.track_count ?? 0,
+                                ),
+                              })}
                             </span>
                           )}
                         </div>
@@ -328,11 +348,12 @@ export default function AudiobookLibraryView() {
                               return next;
                             });
                           }}
-                          aria-label={
+                          aria-label={t(
                             favoriteBookIds.has(book.catalog_key)
-                              ? `Remove ${book.title} from favorites`
-                              : `Add ${book.title} to favorites`
-                          }
+                              ? "content:audiobook.removeFavoriteA11y"
+                              : "content:audiobook.addFavoriteA11y",
+                            { title: book.title },
+                          )}
                           className={`rounded-lg p-2 transition-colors ${
                             favoriteBookIds.has(book.catalog_key)
                               ? "text-status-error-fg hover:bg-status-error-fg/10"
@@ -340,8 +361,8 @@ export default function AudiobookLibraryView() {
                           }`}
                           title={
                             favoriteBookIds.has(book.catalog_key)
-                              ? "Remove from favorites"
-                              : "Add to favorites"
+                              ? t("content:audiobook.removeFavorite")
+                              : t("content:audiobook.addFavorite")
                           }
                         >
                           <Heart
@@ -356,9 +377,12 @@ export default function AudiobookLibraryView() {
                         <button
                           type="button"
                           onClick={() => navigate(playbackPath)}
-                          aria-label={`Play ${availabilityLabel} audiobook ${book.title}`}
+                          aria-label={t("content:audiobook.playA11y", {
+                            availability: availabilityLabel,
+                            title: book.title,
+                          })}
                           className="rounded-lg p-2 text-text-muted transition-colors hover:bg-action-primary-bg/10 hover:text-action-primary-bg"
-                          title="Play"
+                          title={t("content:audiobook.play")}
                         >
                           <Play className="h-4 w-4" />
                         </button>

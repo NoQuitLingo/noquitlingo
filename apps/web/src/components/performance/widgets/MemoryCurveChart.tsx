@@ -14,6 +14,7 @@ import {
   type TooltipItem,
 } from "chart.js";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 interface CurvePoint {
   day: number;
@@ -49,6 +50,7 @@ ChartJS.register(
  * Compares user's actual retention vs Ebbinghaus forgetting curve
  */
 const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
+  const { formatter, t } = useI18n();
   const actual = data?.actual ?? EMPTY_CURVE;
   const ebbinghaus = data?.ebbinghaus ?? EMPTY_CURVE;
   const validActual = actual.filter((p) => p.retention !== null) as Array<{
@@ -103,7 +105,10 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
 
     const chartOneRgb = readRgb("--color-data-series-1-rgb", "0 114 178");
     const chartSixRgb = readRgb("--color-data-series-6-rgb", "86 180 233");
-    const accentPrimaryRgb = readRgb("--color-action-primary-bg-rgb", "28 28 30");
+    const accentPrimaryRgb = readRgb(
+      "--color-action-primary-bg-rgb",
+      "28 28 30",
+    );
     const borderSubtleRgb = readRgb("--color-border-subtle-rgb", "239 239 244");
     const borderDefaultRgb = readRgb(
       "--color-border-default-rgb",
@@ -130,7 +135,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
   if (!data || !data.actual || data.actual.length === 0) {
     return (
       <div className="text-text-muted font-mono text-sm italic">
-        {">>"} 数据不足，继续学习后查看
+        {t("learning:performance.memory.continueForData")}
       </div>
     );
   }
@@ -169,7 +174,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
     labels: dayLabels,
     datasets: [
       {
-        label: "你的记忆曲线",
+        label: t("learning:performance.memory.actualCurve"),
         data: actualData,
         borderColor: chartColors.actual,
         backgroundColor: (context: ScriptableContext<"line">) => {
@@ -209,7 +214,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         spanGaps: true,
       },
       {
-        label: "艾宾浩斯遗忘曲线",
+        label: t("learning:performance.memory.theoreticalCurve"),
         data: ebbinghausData,
         borderColor: chartColors.theoretical,
         borderWidth: 1.5,
@@ -243,11 +248,17 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         padding: 10,
         displayColors: true,
         callbacks: {
-          title: (items: TooltipItem<"line">[]) => `第 ${items[0].label} 天`,
+          title: (items: TooltipItem<"line">[]) =>
+            t("learning:performance.memory.tooltipDay", {
+              day: formatter.formatNumber(Number(items[0]?.label ?? 0)),
+            }),
           label: (item: TooltipItem<"line">) => {
             const value = item.parsed.y;
             if (value === null) return undefined;
-            return `${item.dataset.label}: ${value.toFixed(0)}%`;
+            return `${item.dataset.label}: ${formatter.formatNumber(
+              value / 100,
+              { style: "percent", maximumFractionDigits: 0 },
+            )}`;
           },
         },
       },
@@ -268,8 +279,10 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
           },
           maxTicksLimit: 5,
           callback: (value: number | string, index: number) => {
-            if (index === 0) return "今天";
-            return `${value}d`;
+            if (index === 0) return t("learning:performance.memory.today");
+            return t("learning:performance.memory.shortDay", {
+              day: formatter.formatNumber(Number(value)),
+            });
           },
         },
       },
@@ -290,7 +303,11 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
             size: 9,
           },
           stepSize: 50,
-          callback: (value: number | string) => `${value}%`,
+          callback: (value: number | string) =>
+            formatter.formatNumber(Number(value) / 100, {
+              style: "percent",
+              maximumFractionDigits: 0,
+            }),
         },
       },
     },
@@ -303,22 +320,29 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
         return {
           icon: TrendingUp,
           color: "text-status-success-fg",
-          text: "优于理论",
-          sign: "+",
+          text: t("learning:performance.memory.better", {
+            percent: formatter.formatNumber(Math.abs(performance.diff) / 100, {
+              style: "percent",
+              maximumFractionDigits: 0,
+            }),
+          }),
         };
       case "worse":
         return {
           icon: TrendingDown,
           color: "text-status-warning-fg",
-          text: "低于理论",
-          sign: "",
+          text: t("learning:performance.memory.below", {
+            percent: formatter.formatNumber(Math.abs(performance.diff) / 100, {
+              style: "percent",
+              maximumFractionDigits: 0,
+            }),
+          }),
         };
       default:
         return {
           icon: Minus,
           color: "text-text-muted",
-          text: "符合理论",
-          sign: "",
+          text: t("learning:performance.memory.onTrack"),
         };
     }
   };
@@ -332,24 +356,31 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
       <div className="flex items-baseline justify-between">
         <div className="flex items-baseline gap-3">
           <div>
-            <span className="text-text-muted text-xs font-mono">记忆指数</span>
+            <span className="text-text-muted text-xs font-mono">
+              {t("learning:performance.memory.index")}
+            </span>
             <div className="text-2xl font-bold text-data-series-1 font-mono">
-              {Math.round(avgRetention * 100)}%
+              {formatter.formatNumber(avgRetention, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              })}
             </div>
           </div>
           <div className={`flex items-center gap-1 ${statusConfig.color}`}>
             <StatusIcon className="w-4 h-4" />
-            <span className="text-sm font-mono">
-              {statusConfig.sign}
-              {Math.abs(performance.diff).toFixed(0)}% {statusConfig.text}
-            </span>
+            <span className="text-sm font-mono">{statusConfig.text}</span>
           </div>
         </div>
         {latestPoint && (
           <div className="text-right">
-            <span className="text-text-muted text-xs font-mono">最新</span>
+            <span className="text-text-muted text-xs font-mono">
+              {t("learning:performance.memory.latest")}
+            </span>
             <div className="text-lg font-bold text-text-primary font-mono">
-              {Math.round(latestPoint.retention * 100)}%
+              {formatter.formatNumber(latestPoint.retention, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              })}
             </div>
           </div>
         )}
@@ -371,7 +402,7 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
                 boxShadow: `0 0 4px ${chartColors.actual}`,
               }}
             />
-            <span>实际</span>
+            <span>{t("learning:performance.memory.actual")}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <div
@@ -380,10 +411,15 @@ const MemoryCurveChart = ({ data }: MemoryCurveChartProps) => {
                 background: `repeating-linear-gradient(to right, ${chartColors.theoretical} 0, ${chartColors.theoretical} 3px, transparent 3px, transparent 5px)`,
               }}
             />
-            <span>理论</span>
+            <span>{t("learning:performance.memory.theoretical")}</span>
           </div>
         </div>
-        <span>{data.total_words_analyzed} 个词的复习数据</span>
+        <span>
+          {t("learning:performance.memory.wordsAnalyzed", {
+            count: data.total_words_analyzed,
+            formattedCount: formatter.formatNumber(data.total_words_analyzed),
+          })}
+        </span>
       </div>
     </div>
   );

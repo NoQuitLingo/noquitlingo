@@ -5,6 +5,10 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 
 import type { ContentOcrResult } from "../../api/comic";
 import { scanPdfOcrPage } from "../../api/pdf";
@@ -66,7 +70,7 @@ export function usePdfPageOcr({
   const targetKeyRef = useRef<string | null>(null);
   const [status, setStatus] = useState<PdfPageOcrStatus>("missing");
   const [result, setResult] = useState<ContentOcrResult | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<MessageDescriptor | null>(null);
 
   const available = capability?.available !== false;
   const targetKey =
@@ -95,7 +99,7 @@ export function usePdfPageOcr({
     }
     if (!available) {
       setStatus("unavailable");
-      setMessage(capability?.reason || "OCR is unavailable.");
+      setMessage(describeMessage("content:pdf.ocrUnavailableMessage"));
       return;
     }
 
@@ -120,11 +124,13 @@ export function usePdfPageOcr({
         ) {
           const details = reportError(revisionMismatchError, {
             operation: "ocr_status",
-            fallbackMessage: "OCR result revision changed.",
+            fallbackMessageDescriptor: describeMessage(
+              "content:pdf.ocrResultChanged",
+            ),
             fatal: false,
           });
           setStatus("failed");
-          setMessage(details.message);
+          setMessage(details.messageDescriptor);
           return;
         }
         const nextStatus: PdfPageOcrStatus =
@@ -141,11 +147,11 @@ export function usePdfPageOcr({
         setResult(response.result ?? null);
         setMessage(
           nextStatus === "no_text"
-            ? "No text was found on this page."
+            ? describeMessage("content:pdf.ocrNoTextMessage")
             : nextStatus === "failed"
-              ? "OCR failed for this page."
+              ? describeMessage("content:pdf.ocrPageFailed")
               : nextStatus === "unavailable"
-                ? "OCR is unavailable."
+                ? describeMessage("content:pdf.ocrUnavailableMessage")
                 : null,
         );
       })
@@ -158,13 +164,15 @@ export function usePdfPageOcr({
           return;
         const details = reportError(statusError, {
           operation: "ocr_status",
-          fallbackMessage: "Could not check OCR status.",
+          fallbackMessageDescriptor: describeMessage(
+            "content:pdf.ocrCheckFailed",
+          ),
           fatal: false,
         });
         setStatus(
           details.code === "ocr_unavailable" ? "unavailable" : "failed",
         );
-        setMessage(details.message);
+        setMessage(details.messageDescriptor);
       });
 
     return () => abortController.abort();
@@ -222,31 +230,37 @@ export function usePdfPageOcr({
         if (response.result?.document_revision !== documentRevision) {
           const details = reportError(revisionMismatchError, {
             operation: "ocr_scan",
-            fallbackMessage: "OCR result revision changed.",
+            fallbackMessageDescriptor: describeMessage(
+              "content:pdf.ocrResultChanged",
+            ),
             fatal: false,
           });
           setStatus("failed");
-          setMessage(details.message);
+          setMessage(details.messageDescriptor);
           return;
         }
         setStatus(response.status);
         setResult(response.result);
         setMessage(
           response.status === "no_text"
-            ? "No text was found on this page."
+            ? describeMessage("content:pdf.ocrNoTextMessage")
             : null,
         );
         return;
       }
       if (response.status === "queued" || response.status === "scanning") {
         setStatus("scanning");
-        setMessage("OCR is still processing this page.");
+        setMessage(describeMessage("content:pdf.ocrProcessing"));
         return;
       }
       const unavailable = response.status === "unavailable";
       setStatus(unavailable ? "unavailable" : "failed");
       setMessage(
-        unavailable ? "OCR is unavailable." : "OCR failed for this page.",
+        describeMessage(
+          unavailable
+            ? "content:pdf.ocrUnavailableMessage"
+            : "content:pdf.ocrPageFailed",
+        ),
       );
     } catch (scanError) {
       if (
@@ -257,11 +271,11 @@ export function usePdfPageOcr({
         return;
       const details = reportError(scanError, {
         operation: "ocr_scan",
-        fallbackMessage: "OCR failed for this page.",
+        fallbackMessageDescriptor: describeMessage("content:pdf.ocrPageFailed"),
         fatal: false,
       });
       setStatus(details.code === "ocr_unavailable" ? "unavailable" : "failed");
-      setMessage(details.message);
+      setMessage(details.messageDescriptor);
     } finally {
       if (manualAbortControllerRef.current === abortController) {
         manualAbortControllerRef.current = null;
@@ -280,9 +294,9 @@ export function usePdfPageOcr({
   const statusLabel =
     message ??
     (status === "ready"
-      ? "OCR text is ready. Tap a text region to look it up."
+      ? describeMessage("content:pdf.ocrReadyMessage")
       : status === "scanning"
-        ? "OCR is scanning the current page."
+        ? describeMessage("content:pdf.ocrScanningMessage")
         : null);
 
   return {

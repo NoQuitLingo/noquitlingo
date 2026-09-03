@@ -1,3 +1,4 @@
+import { message } from "@lumoralingo/i18n";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -30,9 +31,8 @@ describe("OfflineRequirementState", () => {
           sendsContentOffDevice: true,
         },
       ],
-      title: "Not available in device-only mode",
-      description:
-        "Voice practice isn't available with device-only storage yet, even after voice services are set up.",
+      titleDescriptor: message("desktop:offline.pendingTitle"),
+      descriptionDescriptor: message("desktop:offline.routes.voicePending"),
     };
 
     render(

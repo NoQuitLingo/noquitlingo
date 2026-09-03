@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { ImageOff, RotateCcw } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { ContentBlock, ReadingTrackerRef } from "../content/types";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
@@ -93,8 +94,10 @@ function RecoverablePageImage({
   eager,
   onOpen,
 }: RecoverablePageImageProps) {
+  const { t, formatter } = useI18n();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const formattedPage = formatter.formatNumber(pageIndex + 1);
 
   if (failed) {
     return (
@@ -104,7 +107,7 @@ function RecoverablePageImage({
       >
         <ImageOff aria-hidden="true" className="h-7 w-7 text-text-muted" />
         <p className="mt-2 text-sm font-medium text-text-primary">
-          This page image couldn't be loaded.
+          {t("reading:pageReader.imageLoadFailed")}
         </p>
         <button
           type="button"
@@ -115,7 +118,7 @@ function RecoverablePageImage({
           className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
         >
           <RotateCcw aria-hidden="true" className="h-4 w-4" />
-          Try image again
+          {t("reading:pageReader.tryImageAgain")}
         </button>
       </div>
     );
@@ -126,7 +129,7 @@ function RecoverablePageImage({
       type="button"
       className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-left"
       onClick={onOpen}
-      aria-label={`Open page ${pageIndex + 1}`}
+      aria-label={t("reading:pageReader.openPage", { page: formattedPage })}
     >
       <img
         key={attempt}
@@ -314,6 +317,7 @@ const PageReadingRenderer = forwardRef<
   },
   ref,
 ) {
+  const { t, formatter } = useI18n();
   const articleRef = useRef<HTMLElement | null>(null);
   const nextSectionTriggerRef = useRef<HTMLDivElement | null>(null);
   const previousSectionOverscrollRef = useRef(0);
@@ -687,18 +691,18 @@ const PageReadingRenderer = forwardRef<
     >
       {imageEntries.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-surface-card/60 px-6 py-16 text-center text-sm text-text-muted">
-          No image pages available.
+          {t("reading:pageReader.empty")}
         </div>
       ) : (
         <>
           {previousSection && (
             <section
               data-testid="page-reading-previous-continuation"
-              aria-label="Pull to previous section"
+              aria-label={t("reading:pageReader.pullPrevious")}
               className="mx-auto mb-8 w-full max-w-4xl rounded-3xl border border-dashed border-border/70 bg-surface-card/75 px-4 py-5 text-center"
             >
               <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-text-muted">
-                Previous section
+                {t("reading:pageReader.previousSection")}
               </div>
               <button
                 type="button"
@@ -740,7 +744,7 @@ const PageReadingRenderer = forwardRef<
                 <header className="mx-auto mb-5 w-full max-w-4xl rounded-2xl border border-border/70 bg-surface-card/75 px-4 py-4 shadow-sm backdrop-blur-sm md:px-6">
                   <div className="mb-3 flex flex-wrap items-center gap-3">
                     <span className="rounded bg-action-primary-bg/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-action-primary-bg ring-1 ring-action-primary-bg/30">
-                      Image pages
+                      {t("reading:imagePages")}
                     </span>
                     {sourceLabel && (
                       <span className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
@@ -778,7 +782,12 @@ const PageReadingRenderer = forwardRef<
                       >
                         <RecoverablePageImage
                           src={src}
-                          alt={block.alt || `Page ${pageIndex + 1}`}
+                          alt={
+                            block.alt ||
+                            t("reading:pageReader.pageAlt", {
+                              page: formatter.formatNumber(pageIndex + 1),
+                            })
+                          }
                           pageIndex={pageIndex}
                           aspectRatio={getImageAspectRatio(block)}
                           eager={entry.globalDenseIndex < 2}
@@ -788,7 +797,11 @@ const PageReadingRenderer = forwardRef<
                         />
                         {(block.caption || block.page_index !== undefined) && (
                           <figcaption className="flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-                            <span>Page {pageIndex + 1}</span>
+                            <span>
+                              {t("reading:pageReader.pageLabel", {
+                                page: formatter.formatNumber(pageIndex + 1),
+                              })}
+                            </span>
                             {block.caption && <span>{block.caption}</span>}
                           </figcaption>
                         )}
@@ -804,7 +817,7 @@ const PageReadingRenderer = forwardRef<
             <section
               ref={nextSectionTriggerRef}
               data-testid="page-reading-continuation"
-              aria-label="Scroll to next section"
+              aria-label={t("reading:pageReader.scrollNext")}
               className="mx-auto mt-8 flex min-h-56 w-full max-w-4xl items-center justify-center rounded-3xl border border-dashed border-action-primary-bg/35 bg-action-primary-bg/10 px-4 py-10 text-center"
             >
               <div
@@ -812,13 +825,13 @@ const PageReadingRenderer = forwardRef<
                 style={{ transform: `translateY(${nextSectionLift}px)` }}
               >
                 <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-action-primary-bg">
-                  Keep scrolling to continue
+                  {t("reading:pageReader.keepScrolling")}
                 </div>
                 <div className="mt-2 text-lg font-semibold text-text-primary">
                   {nextSection.title}
                 </div>
                 <div className="mt-3 text-xs text-text-muted">
-                  Scroll through this resistance zone to open the next section.
+                  {t("reading:pageReader.continueHint")}
                 </div>
                 <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-surface-raised ring-1 ring-border/70">
                   <div

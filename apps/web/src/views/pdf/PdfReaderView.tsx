@@ -6,6 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   Check,
   ChevronLeft,
@@ -76,6 +78,7 @@ const clampPdfZoom = (value: number) =>
   Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
 export default function PdfReaderView() {
+  const { formatter, t } = useI18n();
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
@@ -139,7 +142,11 @@ export default function PdfReaderView() {
       ? {
           index: clampPageIndex(pageIndex, pageCount),
           assetPath: `pages/${clampPageIndex(pageIndex, pageCount)}`,
-          alt: `Page ${clampPageIndex(pageIndex, pageCount) + 1}`,
+          alt: t("content:pdf.pageAlt", {
+            page: formatter.formatNumber(
+              clampPageIndex(pageIndex, pageCount) + 1,
+            ),
+          }),
         }
       : null);
   const activeDocumentRevision = bundle?.metadata?.document_revision ?? null;
@@ -319,9 +326,7 @@ export default function PdfReaderView() {
 
   useEffect(() => {
     if (!sourceId) {
-      setError(
-        "This PDF link is incomplete. Return to Sources and open it again.",
-      );
+      setError(t("content:pdf.incompleteLink"));
       setLoading(false);
       return;
     }
@@ -362,8 +367,8 @@ export default function PdfReaderView() {
         const feedback = resolveWebActionFailure(
           nextError,
           {
-            title: "PDF unavailable",
-            message: "We couldn't open this PDF. Try again.",
+            titleDescriptor: describeMessage("content:pdf.unavailable"),
+            messageDescriptor: describeMessage("content:pdf.openFailed"),
           },
           { operation: "pdf.reader.load" },
         );
@@ -376,7 +381,7 @@ export default function PdfReaderView() {
     return () => {
       cancelled = true;
     };
-  }, [reloadVersion, sourceId]);
+  }, [reloadVersion, sourceId, t]);
 
   useEffect(() => {
     setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
@@ -581,7 +586,7 @@ export default function PdfReaderView() {
     return (
       <div
         role="toolbar"
-        aria-label="PDF selection actions"
+        aria-label={t("content:pdf.selectionActions")}
         data-pdf-selection-menu="true"
         className="absolute z-20 flex flex-wrap items-center gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card"
         style={{
@@ -596,17 +601,19 @@ export default function PdfReaderView() {
             className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-canvas"
           >
             <ScanText className="h-3.5 w-3.5" />
-            Lookup
+            {t("content:pdf.lookup")}
           </button>
         ) : null}
         {textSelection ? (
           <div className="flex items-center gap-1 border-l border-border-default pl-1">
-            <span className="sr-only">Highlight</span>
+            <span className="sr-only">{t("content:pdf.highlight")}</span>
             {PDF_HIGHLIGHT_COLORS.map((color) => (
               <button
                 key={color.id}
                 type="button"
-                aria-label={`Highlight ${color.label}`}
+                aria-label={t("content:pdf.highlightColor", {
+                  color: t(`content:pdf.colors.${color.id}`),
+                })}
                 onClick={() => void handleCreateHighlight(color.id)}
                 className="h-6 w-6 rounded-full border border-border-default"
                 style={{ backgroundColor: color.swatch }}
@@ -618,11 +625,11 @@ export default function PdfReaderView() {
           <button
             type="button"
             onClick={() => void handleRemoveHighlights()}
-            aria-label="Remove highlight"
+            aria-label={t("content:pdf.removeHighlight")}
             className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-canvas"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Remove
+            {t("content:pdf.remove")}
           </button>
         ) : null}
         {textSelection ? (
@@ -631,7 +638,7 @@ export default function PdfReaderView() {
             onClick={() => void handleSelectionCopy()}
             className="rounded px-2 py-1 hover:bg-surface-canvas"
           >
-            Copy
+            {t("content:pdf.copy")}
           </button>
         ) : null}
         {selectionError ? (
@@ -693,8 +700,8 @@ export default function PdfReaderView() {
         const feedback = resolveWebActionFailure(
           markError,
           {
-            title: "Status not saved",
-            message: "We couldn't save this word as known. Try again.",
+            titleDescriptor: describeMessage("content:pdf.statusNotSaved"),
+            messageDescriptor: describeMessage("content:pdf.knownSaveFailed"),
           },
           { operation: "pdf.word.mark_known" },
         );
@@ -775,7 +782,7 @@ export default function PdfReaderView() {
       <AppTopNav activeTab="sources" />
       <main className="relative flex min-h-0 flex-1 flex-col">
         <header
-          aria-label="PDF reader header"
+          aria-label={t("content:pdf.readerHeader")}
           className="relative grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border-default bg-surface-card px-2 py-2 shadow-soft sm:gap-3 sm:px-5 sm:py-3"
         >
           <button
@@ -784,26 +791,35 @@ export default function PdfReaderView() {
             className="relative z-10 inline-flex h-10 items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-2 text-sm font-semibold text-text-secondary hover:text-text-primary sm:gap-2 sm:px-3"
           >
             <ChevronLeft className="h-4 w-4" />
-            <span className="hidden sm:inline">Back</span>
+            <span className="hidden sm:inline">{t("common:actions.back")}</span>
           </button>
           <div
             data-testid="pdf-reader-title"
             className="pointer-events-none absolute left-1/2 top-1/2 z-0 min-w-0 max-w-[min(52vw,42rem)] -translate-x-1/2 -translate-y-1/2 justify-self-center text-center"
           >
             <h1 className="truncate text-base font-bold text-text-primary sm:text-lg">
-              {bundle?.title || "PDF Reader"}
+              {bundle?.title || t("content:pdf.readerTitle")}
             </h1>
             {pageCount > 0 ? (
               <p className="text-xs font-semibold text-text-muted">
-                Page {clampPageIndex(pageIndex, pageCount) + 1} of {pageCount}
-                {savingProgress ? " - Saving" : ""}
+                {t(
+                  savingProgress
+                    ? "content:pdf.pageOfSaving"
+                    : "content:pdf.pageOf",
+                  {
+                    page: formatter.formatNumber(
+                      clampPageIndex(pageIndex, pageCount) + 1,
+                    ),
+                    total: formatter.formatNumber(pageCount),
+                  },
+                )}
               </p>
             ) : null}
           </div>
           <div className="relative z-10 flex items-center justify-self-end">
             <button
               type="button"
-              aria-label="Reader tools"
+              aria-label={t("content:pdf.tools")}
               aria-expanded={toolsMenuOpen}
               onClick={() => setToolsMenuOpen((open) => !open)}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary"
@@ -813,17 +829,17 @@ export default function PdfReaderView() {
             {toolsMenuOpen ? (
               <div
                 role="group"
-                aria-label="PDF reader tools"
+                aria-label={t("content:pdf.readerTools")}
                 className="absolute right-0 top-full z-50 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
               >
                 <div
                   role="group"
-                  aria-label="PDF reader mode"
+                  aria-label={t("content:pdf.readerMode")}
                   className="col-span-2 grid h-8 grid-cols-2 overflow-hidden rounded border border-border-default bg-border-default sm:col-span-1 sm:flex sm:items-center"
                 >
                   <button
                     type="button"
-                    aria-label="Page mode"
+                    aria-label={t("content:pdf.pageMode")}
                     aria-pressed={readerMode === "page"}
                     onClick={() => selectReaderMode("page")}
                     className={`inline-flex h-full items-center justify-center px-2 ${
@@ -832,11 +848,11 @@ export default function PdfReaderView() {
                         : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                     }`}
                   >
-                    Page
+                    {t("content:pdf.page")}
                   </button>
                   <button
                     type="button"
-                    aria-label="Scroll mode"
+                    aria-label={t("content:pdf.scrollMode")}
                     aria-pressed={readerMode === "scroll"}
                     onClick={() => selectReaderMode("scroll")}
                     className={`inline-flex h-full items-center justify-center px-2 ${
@@ -845,7 +861,7 @@ export default function PdfReaderView() {
                         : "bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary"
                     }`}
                   >
-                    Scroll
+                    {t("content:pdf.scroll")}
                   </button>
                 </div>
                 <div
@@ -854,7 +870,7 @@ export default function PdfReaderView() {
                 />
                 <button
                   type="button"
-                  aria-label="Scan page text"
+                  aria-label={t("content:pdf.scanPageText")}
                   disabled={
                     !currentPage ||
                     ocrStatus === "checking" ||
@@ -868,7 +884,13 @@ export default function PdfReaderView() {
                   ) : (
                     <ScanText className="h-3.5 w-3.5" />
                   )}
-                  <span>{ocrStatus === "scanning" ? "Scanning" : "Scan"}</span>
+                  <span>
+                    {t(
+                      ocrStatus === "scanning"
+                        ? "content:pdf.scanning"
+                        : "content:pdf.scan",
+                    )}
+                  </span>
                 </button>
                 <div
                   className="hidden h-5 w-px bg-border-default sm:block"
@@ -877,7 +899,7 @@ export default function PdfReaderView() {
                 <div className="col-span-3 grid grid-cols-4 items-center gap-1 sm:col-span-1 sm:flex sm:grid-cols-none">
                   <button
                     type="button"
-                    aria-label="Zoom out"
+                    aria-label={t("content:pdf.zoomOut")}
                     onClick={() => {
                       setZoomMode("manual");
                       setZoom((value) => Math.max(0.75, value - 0.1));
@@ -888,7 +910,7 @@ export default function PdfReaderView() {
                   </button>
                   <button
                     type="button"
-                    aria-label="Zoom in"
+                    aria-label={t("content:pdf.zoomIn")}
                     onClick={() => {
                       setZoomMode("manual");
                       setZoom((value) => Math.min(PDF_MAX_ZOOM, value + 0.1));
@@ -899,7 +921,7 @@ export default function PdfReaderView() {
                   </button>
                   <button
                     type="button"
-                    aria-label="Fit width"
+                    aria-label={t("content:pdf.fitWidth")}
                     onClick={() => {
                       setZoomMode("fit");
                       setZoom(fitZoom ?? 1);
@@ -909,7 +931,10 @@ export default function PdfReaderView() {
                     <Maximize2 className="h-4 w-4" />
                   </button>
                   <span className="inline-flex h-8 min-w-10 items-center justify-center rounded bg-surface-canvas px-1 text-center text-xs font-semibold text-text-muted sm:bg-transparent">
-                    {Math.round(zoom * 100)}%
+                    {formatter.formatNumber(zoom, {
+                      style: "percent",
+                      maximumFractionDigits: 0,
+                    })}
                   </span>
                 </div>
               </div>
@@ -926,7 +951,7 @@ export default function PdfReaderView() {
             <button
               type="button"
               onClick={() => setReaderNotice(null)}
-              aria-label="Dismiss message"
+              aria-label={t("content:pdf.dismissMessage")}
               className="text-text-muted hover:text-text-primary"
             >
               <X className="h-4 w-4" />
@@ -937,14 +962,16 @@ export default function PdfReaderView() {
         {sourceId && pageCount > 0 ? (
           <nav
             ref={registerThumbnailNav}
-            aria-label="PDF page thumbnails"
+            aria-label={t("content:pdf.thumbnails")}
             className="hidden lg:absolute lg:bottom-0 lg:left-0 lg:top-[57px] lg:z-20 lg:flex lg:w-28 lg:flex-col lg:gap-2 lg:overflow-y-auto lg:border-r lg:border-border-default lg:bg-surface-card/95 lg:p-2 lg:shadow-soft"
           >
             {scrollPageIndexes.map((thumbnailIndex) => {
               const thumbnailPage = pages[thumbnailIndex] ?? {
                 index: thumbnailIndex,
                 assetPath: `pages/${thumbnailIndex}`,
-                alt: `Page ${thumbnailIndex + 1}`,
+                alt: t("content:pdf.pageAlt", {
+                  page: formatter.formatNumber(thumbnailIndex + 1),
+                }),
               };
               return (
                 <button
@@ -952,7 +979,9 @@ export default function PdfReaderView() {
                   type="button"
                   ref={(element) => registerThumbnail(thumbnailIndex, element)}
                   data-pdf-thumbnail-index={thumbnailIndex}
-                  aria-label={`Page thumbnail ${thumbnailIndex + 1}`}
+                  aria-label={t("content:pdf.thumbnailA11y", {
+                    page: formatter.formatNumber(thumbnailIndex + 1),
+                  })}
                   aria-current={
                     thumbnailIndex === pageIndex ? "page" : undefined
                   }
@@ -973,7 +1002,9 @@ export default function PdfReaderView() {
                           documentRevision: bundle?.metadata?.document_revision,
                         },
                       )}
-                      alt={`Page ${thumbnailIndex + 1} thumbnail`}
+                      alt={t("content:pdf.thumbnailAlt", {
+                        page: formatter.formatNumber(thumbnailIndex + 1),
+                      })}
                       className="mb-1 aspect-[4/5] w-full rounded-sm border border-border-default bg-surface-card object-cover"
                       draggable={false}
                     />
@@ -983,7 +1014,11 @@ export default function PdfReaderView() {
                       className="mb-1 aspect-[4/5] w-full rounded-sm border border-border-default bg-surface-card"
                     />
                   )}
-                  <span>Page {thumbnailIndex + 1}</span>
+                  <span>
+                    {t("content:pdf.pageNumber", {
+                      page: formatter.formatNumber(thumbnailIndex + 1),
+                    })}
+                  </span>
                 </button>
               );
             })}
@@ -994,7 +1029,7 @@ export default function PdfReaderView() {
           {highlightsOpen ? (
             <div
               role="region"
-              aria-label="PDF highlights"
+              aria-label={t("content:pdf.pdfHighlights")}
               data-pdf-highlights-panel="true"
               className="pointer-events-auto mr-3 mt-3 max-h-[calc(100%-1.5rem)] w-[min(21rem,86vw)] overflow-y-auto rounded-md border border-border-default bg-surface-card/95 p-2 shadow-card backdrop-blur-xl sm:mr-4 sm:w-72"
             >
@@ -1003,11 +1038,11 @@ export default function PdfReaderView() {
                 className="sticky top-0 z-10 mb-2 flex items-center justify-between gap-2 rounded bg-surface-card/95 px-1 pb-2"
               >
                 <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">
-                  Highlights
+                  {t("content:pdf.highlights")}
                 </h2>
                 <button
                   type="button"
-                  aria-label="Close highlights"
+                  aria-label={t("content:pdf.closeHighlights")}
                   aria-expanded="true"
                   onClick={() => {
                     setPendingDeleteHighlightId(null);
@@ -1024,7 +1059,11 @@ export default function PdfReaderView() {
                     ([highlightPageIndex, pageHighlights]) => (
                       <section key={highlightPageIndex} className="space-y-1.5">
                         <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
-                          Page {highlightPageIndex + 1}
+                          {t("content:pdf.pageNumber", {
+                            page: formatter.formatNumber(
+                              highlightPageIndex + 1,
+                            ),
+                          })}
                         </h3>
                         {pageHighlights.map((highlight) => (
                           <div
@@ -1033,7 +1072,12 @@ export default function PdfReaderView() {
                           >
                             <button
                               type="button"
-                              aria-label={`Highlight ${highlight.id} on page ${highlight.pageIndex + 1}`}
+                              aria-label={t("content:pdf.highlightA11y", {
+                                id: highlight.id,
+                                page: formatter.formatNumber(
+                                  highlight.pageIndex + 1,
+                                ),
+                              })}
                               onClick={() => {
                                 setPendingDeleteHighlightId(null);
                                 jumpToPageFromPanel(highlight.pageIndex);
@@ -1056,13 +1100,18 @@ export default function PdfReaderView() {
                               type="button"
                               aria-label={
                                 pendingDeleteHighlightId === highlight.id
-                                  ? `Confirm delete highlight ${highlight.id}`
-                                  : `Delete highlight ${highlight.id}`
+                                  ? t(
+                                      "content:pdf.confirmDeleteHighlightA11y",
+                                      { id: highlight.id },
+                                    )
+                                  : t("content:pdf.deleteHighlightA11y", {
+                                      id: highlight.id,
+                                    })
                               }
                               title={
                                 pendingDeleteHighlightId === highlight.id
-                                  ? "Confirm delete"
-                                  : "Delete highlight"
+                                  ? t("content:pdf.confirmDelete")
+                                  : t("content:pdf.deleteHighlight")
                               }
                               onClick={(event) => {
                                 event.stopPropagation();
@@ -1096,18 +1145,18 @@ export default function PdfReaderView() {
                 </div>
               ) : (
                 <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">
-                  No highlights yet.
+                  {t("content:pdf.noHighlights")}
                 </p>
               )}
             </div>
           ) : (
             <button
               type="button"
-              aria-label="Highlights"
+              aria-label={t("content:pdf.highlights")}
               aria-expanded="false"
               data-pdf-highlights-tab="true"
               onClick={() => setHighlightsOpen(true)}
-              title="Highlights"
+              title={t("content:pdf.highlights")}
               className="pointer-events-auto absolute right-0 top-1/2 inline-flex h-12 w-10 -translate-y-1/2 items-center justify-center rounded-l-md border border-r-0 border-border-default bg-surface-card/95 text-text-secondary shadow-card backdrop-blur-xl hover:bg-surface-canvas hover:text-text-primary"
             >
               <Highlighter className="h-4 w-4" />
@@ -1127,7 +1176,7 @@ export default function PdfReaderView() {
           {readerMode === "scroll" ? (
             <div
               role="region"
-              aria-label="PDF continuous scroll"
+              aria-label={t("content:pdf.continuousScroll")}
               className="flex w-full flex-col items-center gap-5 px-3 py-6 sm:px-6"
             >
               {loading ? (
@@ -1136,7 +1185,7 @@ export default function PdfReaderView() {
                   role="status"
                 >
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading PDF...
+                  {t("content:pdf.loading")}
                 </div>
               ) : error ? (
                 <div
@@ -1144,21 +1193,23 @@ export default function PdfReaderView() {
                   className="max-w-md rounded-lg border border-border-default bg-surface-card p-5 text-center shadow-soft"
                 >
                   <h1 className="font-semibold text-text-primary">
-                    PDF unavailable
+                    {t("content:pdf.unavailable")}
                   </h1>
-                  <p className="mt-2 text-sm text-text-muted">{error}</p>
+                  <p className="mt-2 text-sm text-text-muted">
+                    {t("content:pdf.openFailed")}
+                  </p>
                   <button
                     type="button"
                     onClick={() => setReloadVersion((version) => version + 1)}
                     className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                   >
-                    Try again
+                    {t("common:actions.retry")}
                   </button>
                 </div>
               ) : shouldWaitForFitZoom || shouldWaitForPdfDocument ? (
                 <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading PDF document...
+                  {t("content:pdf.loadingDocument")}
                 </div>
               ) : pdfDocument && pageCount > 0 ? (
                 scrollPageIndexes.map((scrollPageIndex) => {
@@ -1167,7 +1218,9 @@ export default function PdfReaderView() {
                     assetPath: `pages/${scrollPageIndex}`,
                     width: currentPage?.width,
                     height: currentPage?.height,
-                    alt: `Page ${scrollPageIndex + 1}`,
+                    alt: t("content:pdf.pageAlt", {
+                      page: formatter.formatNumber(scrollPageIndex + 1),
+                    }),
                   };
                   const shouldMountPage =
                     shouldMountScrollPage(scrollPageIndex);
@@ -1213,14 +1266,18 @@ export default function PdfReaderView() {
                         </div>
                       ) : (
                         <div
-                          aria-label={`PDF page ${scrollPageIndex + 1} placeholder`}
+                          aria-label={t("content:pdf.pagePlaceholder", {
+                            page: formatter.formatNumber(scrollPageIndex + 1),
+                          })}
                           className="flex items-center justify-center rounded-md border border-border-default bg-surface-card text-xs font-semibold text-text-muted shadow-soft"
                           style={{
                             width: placeholderWidth,
                             height: placeholderHeight,
                           }}
                         >
-                          Page {scrollPageIndex + 1}
+                          {t("content:pdf.pageNumber", {
+                            page: formatter.formatNumber(scrollPageIndex + 1),
+                          })}
                         </div>
                       )}
                     </div>
@@ -1228,7 +1285,7 @@ export default function PdfReaderView() {
                 })
               ) : (
                 <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
-                  No PDF pages are available.
+                  {t("content:pdf.noPages")}
                 </div>
               )}
             </div>
@@ -1236,7 +1293,7 @@ export default function PdfReaderView() {
             <>
               <button
                 type="button"
-                aria-label="Previous page gutter"
+                aria-label={t("content:pdf.previousPageGutter")}
                 disabled={
                   !canUsePageGutters || pageIndex <= 0 || pageCount <= 0
                 }
@@ -1247,7 +1304,7 @@ export default function PdfReaderView() {
               />
               <button
                 type="button"
-                aria-label="Next page gutter"
+                aria-label={t("content:pdf.nextPageGutter")}
                 disabled={
                   !canUsePageGutters ||
                   pageIndex >= pageCount - 1 ||
@@ -1264,7 +1321,7 @@ export default function PdfReaderView() {
                   role="status"
                 >
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading PDF...
+                  {t("content:pdf.loading")}
                 </div>
               ) : error ? (
                 <div
@@ -1272,22 +1329,24 @@ export default function PdfReaderView() {
                   className="max-w-md rounded-lg border border-border-default bg-surface-card p-5 text-center shadow-soft"
                 >
                   <h1 className="font-semibold text-text-primary">
-                    PDF unavailable
+                    {t("content:pdf.unavailable")}
                   </h1>
-                  <p className="mt-2 text-sm text-text-muted">{error}</p>
+                  <p className="mt-2 text-sm text-text-muted">
+                    {t("content:pdf.openFailed")}
+                  </p>
                   <button
                     type="button"
                     onClick={() => setReloadVersion((version) => version + 1)}
                     className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                   >
-                    Try again
+                    {t("common:actions.retry")}
                   </button>
                 </div>
               ) : currentPage ? (
                 shouldWaitForFitZoom ? (
                   <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Loading PDF document...
+                    {t("content:pdf.loadingDocument")}
                   </div>
                 ) : pdfDocument ? (
                   <div
@@ -1315,7 +1374,7 @@ export default function PdfReaderView() {
                     ocrResult.regions?.length ? (
                       <div
                         className="absolute inset-0"
-                        aria-label="PDF OCR text layer"
+                        aria-label={t("content:pdf.ocrTextLayer")}
                       >
                         {ocrResult.regions.map((region) => {
                           const bbox = region.bbox;
@@ -1356,7 +1415,7 @@ export default function PdfReaderView() {
                 ) : shouldWaitForPdfDocument ? (
                   <div className="inline-flex min-h-80 min-w-72 items-center justify-center gap-2 rounded-lg border border-border-default bg-surface-card px-4 text-sm font-semibold text-text-muted shadow-soft">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Loading PDF document...
+                    {t("content:pdf.loadingDocument")}
                   </div>
                 ) : (
                   <div
@@ -1365,19 +1424,24 @@ export default function PdfReaderView() {
                   >
                     <img
                       src={imageUrl}
-                      alt={currentPage.alt || `Page ${currentPage.index + 1}`}
+                      alt={
+                        currentPage.alt ||
+                        t("content:pdf.pageAlt", {
+                          page: formatter.formatNumber(currentPage.index + 1),
+                        })
+                      }
                       className="h-full w-full object-contain"
                       draggable={false}
                     />
                     {pdfLoadError ? (
                       <div className="absolute left-3 top-3 rounded-md border border-border-default bg-surface-card/95 px-3 py-2 text-xs font-semibold text-text-muted shadow-soft">
-                        PDF.js unavailable; using fallback page image.
+                        {t("content:pdf.fallbackImage")}
                       </div>
                     ) : null}
                     {currentTextPage?.spans?.length ? (
                       <div
                         className="absolute inset-0"
-                        aria-label="PDF text layer"
+                        aria-label={t("content:pdf.textLayer")}
                       >
                         {currentTextPage.spans.flatMap((span) =>
                           (span.tokens || []).map((token) => {
@@ -1431,7 +1495,7 @@ export default function PdfReaderView() {
                 )
               ) : (
                 <div className="rounded-lg border border-border-default bg-surface-card p-4 text-sm text-text-muted shadow-soft">
-                  No PDF pages are available.
+                  {t("content:pdf.noPages")}
                 </div>
               )}
               {ocrStatus === "ready" ||
@@ -1440,15 +1504,17 @@ export default function PdfReaderView() {
               ocrStatus === "unavailable" ||
               ocrStatus === "failed" ? (
                 <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-full border border-border-default bg-surface-card/95 px-3 py-1 text-xs font-semibold text-text-muted shadow-soft backdrop-blur-xl sm:right-5 sm:top-5">
-                  {ocrStatus === "ready"
-                    ? "OCR ready"
-                    : ocrStatus === "no_text"
-                      ? "No OCR text"
-                      : ocrStatus === "scanning"
-                        ? "OCR scanning"
-                        : ocrStatus === "unavailable"
-                          ? "OCR unavailable"
-                          : "OCR failed"}
+                  {t(
+                    ocrStatus === "ready"
+                      ? "content:pdf.ocrReady"
+                      : ocrStatus === "no_text"
+                        ? "content:pdf.ocrNoText"
+                        : ocrStatus === "scanning"
+                          ? "content:pdf.ocrScanning"
+                          : ocrStatus === "unavailable"
+                            ? "content:pdf.ocrUnavailable"
+                            : "content:pdf.ocrFailed",
+                  )}
                 </div>
               ) : null}
             </>
@@ -1456,13 +1522,13 @@ export default function PdfReaderView() {
         </section>
         {readerMode === "page" ? (
           <nav
-            aria-label="PDF page navigation"
+            aria-label={t("content:pdf.pageNavigation")}
             className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex justify-center px-3 lg:bottom-4"
           >
             <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border-default bg-surface-card/95 px-1.5 py-1.5 shadow-card backdrop-blur-xl sm:gap-2 sm:px-2 sm:py-2">
               <button
                 type="button"
-                aria-label="Previous page"
+                aria-label={t("content:pdf.previousPage")}
                 disabled={pageIndex <= 0 || pageCount <= 0}
                 onClick={() => void goToPage(pageIndex - 1)}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-canvas text-text-secondary hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"
@@ -1471,9 +1537,9 @@ export default function PdfReaderView() {
               </button>
               {showPageJump ? (
                 <label className="inline-flex items-center gap-1.5 rounded-full bg-surface-canvas px-2 py-1 text-[11px] font-semibold text-text-muted sm:gap-2 sm:px-3 sm:text-xs">
-                  <span>Page</span>
+                  <span>{t("content:pdf.page")}</span>
                   <input
-                    aria-label="Jump to page"
+                    aria-label={t("content:pdf.jumpToPage")}
                     inputMode="numeric"
                     autoFocus
                     value={pageInput}
@@ -1498,19 +1564,27 @@ export default function PdfReaderView() {
               ) : (
                 <button
                   type="button"
-                  aria-label="Open page jump"
+                  aria-label={t("content:pdf.openPageJump")}
                   disabled={pageCount <= 0}
                   onClick={() => setShowPageJump(true)}
                   className="min-w-20 rounded-full px-2.5 py-1.5 text-center text-xs font-semibold text-text-secondary hover:bg-surface-canvas hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 sm:min-w-24 sm:px-3 sm:py-2 sm:text-sm"
                 >
                   {pageCount > 0
-                    ? `${clampPageIndex(pageIndex, pageCount) + 1} / ${pageCount}`
-                    : "0 / 0"}
+                    ? t("content:pdf.pagePosition", {
+                        page: formatter.formatNumber(
+                          clampPageIndex(pageIndex, pageCount) + 1,
+                        ),
+                        total: formatter.formatNumber(pageCount),
+                      })
+                    : t("content:pdf.pagePosition", {
+                        page: formatter.formatNumber(0),
+                        total: formatter.formatNumber(0),
+                      })}
                 </button>
               )}
               <button
                 type="button"
-                aria-label="Next page"
+                aria-label={t("content:pdf.nextPage")}
                 disabled={pageIndex >= pageCount - 1 || pageCount <= 0}
                 onClick={() => void goToPage(pageIndex + 1)}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-action-primary-bg text-text-inverse hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-50 sm:h-11 sm:w-11"

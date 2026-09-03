@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { SWIPE_HINT_KEY, type SwipeAction } from "./episodeSwipeShared";
 
 interface EpisodeSwipeCardProps {
@@ -46,13 +47,14 @@ export default function EpisodeSwipeCard({
   children,
   className = "",
   showSwipeHint = false,
-  swipeHintText: _swipeHintText = "Swipe left for quick actions",
+  swipeHintText: _swipeHintText,
   swipeThreshold = 36,
   onTouchStart: externalTouchStart,
   onTouchEnd: externalTouchEnd,
   expandedId,
   onExpandedChange,
 }: EpisodeSwipeCardProps) {
+  const { t } = useI18n();
   const [internalExpanded, setInternalExpanded] = useState<
     number | string | null
   >(null);
@@ -155,7 +157,7 @@ export default function EpisodeSwipeCard({
           type="button"
           onClick={() => setExpanded(null)}
           className="flex h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted hover:bg-surface-card hover:text-text-primary active:scale-95"
-          title="Close"
+          title={t("common:actions.close")}
         >
           <svg
             className="w-4 h-4"
