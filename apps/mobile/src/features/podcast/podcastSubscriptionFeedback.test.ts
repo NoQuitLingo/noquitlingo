@@ -1,6 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { I18nRuntime } from "@lumoralingo/i18n";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
 
-import { getPodcastSubscriptionErrorMessage } from "./podcastSubscriptionFeedback";
+import {
+  getPodcastSubscriptionErrorMessage as getLocalizedPodcastSubscriptionErrorMessage,
+  type PodcastSubscriptionAction,
+} from "./podcastSubscriptionFeedback";
+
+let t: I18nRuntime["t"];
+
+beforeAll(async () => {
+  const runtime = await createTestI18nRuntime("en-US");
+  t = runtime.t.bind(runtime);
+});
+
+const getPodcastSubscriptionErrorMessage = (
+  error: unknown,
+  action: PodcastSubscriptionAction,
+) => getLocalizedPodcastSubscriptionErrorMessage(error, action, t);
 
 describe("getPodcastSubscriptionErrorMessage", () => {
   it("turns network failures into an actionable connection message", () => {

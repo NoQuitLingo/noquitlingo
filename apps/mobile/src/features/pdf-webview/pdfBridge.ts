@@ -1,3 +1,9 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type SupportedUiLocale,
+} from "@lumoralingo/i18n";
+
 export type PdfBridgeRect = {
   left: number;
   top: number;
@@ -85,7 +91,8 @@ export type NativePdfReaderMessage =
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
-  | { type: "SET_THEME"; colorScheme: "light" | "dark" };
+  | { type: "SET_THEME"; colorScheme: "light" | "dark" }
+  | { type: "SET_LOCALE"; locale: SupportedUiLocale };
 
 export type PdfLookupRequest = {
   lookupText: string;
@@ -326,27 +333,27 @@ export function getPdfReaderErrorAction(
 
 export function getPdfReaderFailureMessage(
   message: Extract<PdfReaderBridgeMessage, { type: "PDF_ERROR" }>,
-): string {
+): MessageDescriptor {
   switch (message.code) {
     case "access_denied":
-      return "This account doesn't have access to this PDF.";
+      return describeMessage("content:pdf.accountNoAccess");
     case "document_too_large":
-      return "This PDF is too large to open here. Try the visual reader instead.";
+      return describeMessage("content:pdf.tooLargeVisual");
     case "network_error":
-      return "We couldn't load this PDF. Check your connection and try again.";
+      return describeMessage("content:pdf.connectionFailed");
     case "ocr_unavailable":
-      return "Text recognition isn't available right now. Try again later.";
+      return describeMessage("content:pdf.textRecognitionUnavailable");
     case "service_unavailable":
-      return "The PDF service is unavailable. Try again later.";
+      return describeMessage("content:pdf.serviceUnavailable");
     case "document_revision_changed":
-      return "This PDF changed while it was open. Try loading it again.";
+      return describeMessage("content:pdf.changedWhileOpen");
     case "auth_required":
-      return "Your session expired. Sign in again, then retry.";
+      return describeMessage("content:pdf.sessionExpired");
     case "invalid_request":
     case "request_cancelled":
     case "unknown_error":
     default:
-      return "We couldn't open this PDF. Try again.";
+      return describeMessage("content:pdf.openFailed");
   }
 }
 

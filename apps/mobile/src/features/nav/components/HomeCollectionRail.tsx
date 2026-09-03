@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { memo, useCallback, useMemo } from "react";
 import {
   type LayoutChangeEvent,
@@ -70,6 +71,7 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
   sourceCardWidth,
   sources,
 }: HomeCollectionRailProps) {
+  const { locale, t } = useI18n();
   const { colors } = useMobileTheme();
   const railX = useSharedValue(0);
   const railContentWidth = useSharedValue(0);
@@ -127,7 +129,9 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
     ({ item: source }: { item: SourceCard }) => (
       <View style={railItemStyle}>
         <TouchableOpacity
-          accessibilityLabel={`Open ${source.title}`}
+          accessibilityLabel={t("navigation:dashboard.a11y.openSource", {
+            title: source.title,
+          })}
           accessibilityRole="button"
           activeOpacity={0.78}
           onPress={() => onOpenSource(source)}
@@ -144,7 +148,11 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
                 ? "EPUB"
                 : source.sourceType.toUpperCase()
             }
-            problemLabel={source.isProblem ? "FAILED" : undefined}
+            problemLabel={
+              source.isProblem
+                ? t("navigation:dashboard.source.failed")
+                : undefined
+            }
             recyclingKey={source.id}
             showBorder={false}
           />
@@ -165,7 +173,14 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
         </TouchableOpacity>
       </View>
     ),
-    [imageAuthToken, onOpenSource, railItemStyle, resolveRenderCoverUri],
+    [
+      imageAuthToken,
+      locale,
+      onOpenSource,
+      railItemStyle,
+      resolveRenderCoverUri,
+      t,
+    ],
   );
 
   const railGesture = useMemo(

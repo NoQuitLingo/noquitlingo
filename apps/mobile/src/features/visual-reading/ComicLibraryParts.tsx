@@ -7,11 +7,14 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { ScanText } from "lucide-react-native";
+import { type MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   deriveVisualReadingCardState,
-  getVisualReadingProblemText,
+  getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
   type VisualReadingCardState,
+  type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
 import { rgbaToken } from "../../styles/tokens";
@@ -21,7 +24,11 @@ import type {
   ComicCatalogItemWithProgress,
   ContentOcrJobResponse,
 } from "./comicApi";
-import { getOcrJobLabel, isActiveOcrJob } from "./comicOcrJobState";
+import {
+  getOcrJobLabelState,
+  isActiveOcrJob,
+  type ComicOcrJobLabelState,
+} from "./comicOcrJobState";
 import {
   useMobileTheme,
   useThemedStyles,
@@ -47,44 +54,36 @@ const styles = createThemedStyles(({ colors }) => ({
 const getComicItemId = (item: ComicCatalogItemWithProgress) =>
   String(item.id || item.filename || "").trim();
 
-const getComicTitle = (item: ComicCatalogItemWithProgress) =>
-  String(item.title || item.filename || "Untitled comic").trim();
-
 const getComicFormatLabel = (item: ComicCatalogItemWithProgress) =>
   String(item.format || "zip")
     .trim()
     .toUpperCase();
 
-const stateLabel: Record<VisualReadingCardState, string> = {
-  continue: "Continue",
-  new: "New",
-  completed: "Completed",
-  unreadable: "Unreadable",
+const STATE_MESSAGE_KEYS: Record<VisualReadingCardState, MessageKey> = {
+  continue: "content:comic.states.continue",
+  new: "content:comic.states.new",
+  completed: "content:comic.states.completed",
+  unreadable: "content:comic.states.unreadable",
 };
 
-const getActionLabel = (state: VisualReadingCardState) =>
-  state === "completed"
-    ? "Reread"
-    : state === "continue"
-      ? "Resume"
-      : "Start reader";
-
-const getProblemCopy = (item: ComicCatalogItemWithProgress) => {
-  const metadata =
-    item.metadata && typeof item.metadata === "object" ? item.metadata : {};
-  const parts = [
-    getVisualReadingProblemText(item),
-    typeof metadata.problem_detail === "string"
-      ? metadata.problem_detail
-      : null,
-    typeof metadata.recommended_action === "string"
-      ? metadata.recommended_action
-      : null,
-  ];
-  return [
-    ...new Set(parts.filter((part): part is string => Boolean(part?.trim()))),
-  ].join(" · ");
+const PROBLEM_MESSAGE_KEYS: Record<VisualReadingProblemReason, MessageKey> = {
+  missing_file: "content:comic.problems.missingFile",
+  no_readable_pages: "content:comic.problems.noReadablePages",
+  unsupported_format: "content:comic.problems.unsupportedFormat",
+  unreadable_archive: "content:comic.problems.unreadableArchive",
+  generic_unreadable: "content:comic.problems.genericUnreadable",
+  empty_archive: "content:comic.problems.emptyArchive",
 };
+
+const OCR_JOB_MESSAGE_KEYS: Record<ComicOcrJobLabelState["kind"], MessageKey> =
+  {
+    whole_comic: "content:comic.ocrWholeComic",
+    queued: "content:comic.ocrQueued",
+    processing: "content:comic.ocrProgress",
+    failed: "content:comic.ocrFailed",
+    ready: "content:comic.ocrJobReady",
+    cancelled: "content:comic.ocrCancelled",
+  };
 
 export function ComicLibraryCard({
   item,
@@ -101,14 +100,26 @@ export function ComicLibraryCard({
   onOpen: (item: ComicCatalogItemWithProgress) => void;
   onStartOcrJob: (item: ComicCatalogItemWithProgress) => void;
 }) {
+  const { formatter, t } = useI18n();
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
-  const title = getComicTitle(item);
+  const title = String(
+    item.title || item.filename || t("content:comic.untitled"),
+  ).trim();
   const itemId = getComicItemId(item);
   const pageCount = Number(item.page_count || 0);
   const state = deriveVisualReadingCardState(item);
-  const problemText = getProblemCopy(item);
+  const problemReason = getVisualReadingProblemReason(item);
+  const problemText = problemReason
+    ? t(PROBLEM_MESSAGE_KEYS[problemReason])
+    : null;
   const progress = getVisualReadingProgressInfo(item);
+  const progressLabel = progress
+    ? t("content:comic.pagePosition", {
+        page: formatter.formatNumber(progress.index + 1),
+        total: formatter.formatNumber(progress.pageCount),
+      })
+    : null;
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
   const imageSource = buildComicImageSource(coverUrl, imageAuthToken);
   const canOpen = Boolean(itemId) && state !== "unreadable";
@@ -117,6 +128,17 @@ export function ComicLibraryCard({
     0,
     Math.min(100, Math.round(ocrJob?.progress_percent || 0)),
   );
+  const ocrLabelState = getOcrJobLabelState(ocrJob);
+  const ocrLabel = ocrLabelState
+    ? t(OCR_JOB_MESSAGE_KEYS[ocrLabelState.kind], {
+        progress:
+          ocrLabelState.kind === "processing"
+            ? formatter.formatNumber(ocrLabelState.progressPercent / 100, {
+                style: "percent",
+              })
+            : undefined,
+      })
+    : null;
 
   return (
     <TouchableOpacity
@@ -152,10 +174,13 @@ export function ComicLibraryCard({
               </Text>
               <Text className="text-text-muted mt-1 text-xs" numberOfLines={1}>
                 {problemText
-                  ? "Unreadable archive"
+                  ? t("content:comic.unreadableArchive")
                   : state === "completed"
-                    ? "Completed"
-                    : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`}
+                    ? t("content:comic.states.completed")
+                    : t("content:comic.pageCount", {
+                        count: pageCount,
+                        formattedCount: formatter.formatNumber(pageCount),
+                      })}
               </Text>
             </View>
             <View
@@ -167,7 +192,7 @@ export function ComicLibraryCard({
               }
             >
               <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                {stateLabel[state]}
+                {t(STATE_MESSAGE_KEYS[state])}
               </Text>
             </View>
           </View>
@@ -177,18 +202,22 @@ export function ComicLibraryCard({
             numberOfLines={2}
           >
             {problemText ||
-              progress?.label ||
-              `${getComicFormatLabel(item)} comic`}
+              progressLabel ||
+              t("content:comic.formatDescription", {
+                format: getComicFormatLabel(item),
+              })}
           </Text>
 
           {progress && state === "continue" ? (
             <View className="mt-3">
               <View className="flex-row items-center justify-between">
                 <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                  {progress.label}
+                  {progressLabel}
                 </Text>
                 <Text className="text-text-muted text-[11px] font-semibold">
-                  {progress.percent}%
+                  {formatter.formatNumber(progress.percent / 100, {
+                    style: "percent",
+                  })}
                 </Text>
               </View>
               <View
@@ -209,10 +238,16 @@ export function ComicLibraryCard({
           {canOpen ? (
             <View className="mt-auto pt-3">
               <Text className="text-text-primary text-xs font-bold uppercase">
-                {getActionLabel(state)}
+                {t(
+                  state === "completed"
+                    ? "content:comic.actions.reread"
+                    : state === "continue"
+                      ? "content:comic.actions.resume"
+                      : "content:comic.actions.startReader",
+                )}
               </Text>
               <TouchableOpacity
-                accessibilityLabel={`Start OCR for ${title}`}
+                accessibilityLabel={t("content:comic.startOcr", { title })}
                 className="mt-2 flex-row items-center self-start rounded-full border border-border-default bg-surface-raised px-3 py-2"
                 style={nativeWindFallbacks.borderDefault}
                 disabled={isOcrBusy}
@@ -230,7 +265,7 @@ export function ComicLibraryCard({
                   <ScanText size={13} color={colors.text.secondary} />
                 )}
                 <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
-                  {getOcrJobLabel(ocrJob)}
+                  {ocrLabel}
                 </Text>
               </TouchableOpacity>
               {ocrJob ? (
@@ -250,8 +285,11 @@ export function ComicLibraryCard({
                     />
                   </View>
                   <Text className="text-text-muted mt-1 text-[10px]">
-                    {ocrJob.ready_targets} ready · {ocrJob.no_text_targets} no
-                    text · {ocrJob.failed_targets} failed
+                    {t("content:comic.ocrJobSummary", {
+                      ready: formatter.formatNumber(ocrJob.ready_targets),
+                      noText: formatter.formatNumber(ocrJob.no_text_targets),
+                      failed: formatter.formatNumber(ocrJob.failed_targets),
+                    })}
                   </Text>
                 </View>
               ) : null}

@@ -183,12 +183,12 @@ describe("StudyBasketDrawerContent", () => {
       />,
     );
 
-    expect(screen.getByText("#3 · 0:04 · mark x2 · jump x5")).toBeTruthy();
+    expect(screen.getByText("#3 · 0:04 · mark ×2 · jump ×5")).toBeTruthy();
     expect(screen.queryByText("Unique mobile unclear sentence.")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Show unclear transcript"));
     expect(screen.getByText("Unique mobile unclear sentence.")).toBeTruthy();
-    expect(screen.getByText("Hide Transcript")).toBeTruthy();
+    expect(screen.getByText("Hide unclear transcript")).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText("Play unclear mark at 0:04"));
     expect(onPlayUnclearMark).toHaveBeenLastCalledWith(
@@ -196,14 +196,14 @@ describe("StudyBasketDrawerContent", () => {
       1,
     );
     fireEvent.press(
-      screen.getByLabelText("Replay unclear mark at 0:04 at 0.8x"),
+      screen.getByLabelText("Replay unclear mark at 0:04 at 0.8×"),
     );
     expect(onPlayUnclearMark).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: "unclear-1" }),
       0.8,
     );
     fireEvent.press(
-      screen.getByLabelText("Replay unclear mark at 0:04 at 0.6x"),
+      screen.getByLabelText("Replay unclear mark at 0:04 at 0.6×"),
     );
     expect(onPlayUnclearMark).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: "unclear-1" }),

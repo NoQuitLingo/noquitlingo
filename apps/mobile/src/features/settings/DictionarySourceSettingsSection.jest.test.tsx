@@ -86,9 +86,11 @@ describe("DictionarySourceSettingsSection", () => {
       />,
     );
 
-    expect(screen.getByText("暂无可用词典")).toBeOnTheScreen();
+    expect(screen.getByText("No dictionary is available")).toBeOnTheScreen();
     expect(
-      screen.getByText("完成词典配置后，即可查询单词释义、例句和发音。"),
+      screen.getByText(
+        "Configure a dictionary to look up definitions, examples, and pronunciation.",
+      ),
     ).toBeOnTheScreen();
     expect(screen.queryByText("Network request failed")).toBeNull();
   });

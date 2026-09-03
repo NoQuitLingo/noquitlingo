@@ -46,6 +46,12 @@ import {
   lexicalMasteryApi,
 } from "@lumoralingo/api";
 import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   notifyContentProgressChanged,
   type LookupOrigin,
 } from "@lumoralingo/shared";
@@ -88,8 +94,8 @@ import {
   buildComicProgressRequest,
   buildPdfProgressRequest,
   buildVisualReadingActivityRequest,
-  formatComicPageLabel,
   getAdjacentComicPageIndexes,
+  getComicPagePosition,
   getBoundedComicPageIndex,
   getComicPageAspectRatio,
   getComicPageIndexFromProgressRatio,
@@ -140,15 +146,15 @@ type VisualPageReaderConfig = {
   sourceType: VisualPageReaderKind;
   sourceId: string;
   readerModeStorageKey: string;
-  fallbackTitle: string;
-  loadingLabel: string;
-  openErrorTitle: string;
-  openErrorFallback: string;
-  unreadableTitle: string;
-  unreadableDescription: string;
-  pageTypeLabel: string;
+  fallbackTitleKey: MessageKey;
+  loadingLabelKey: MessageKey;
+  openErrorTitleKey: MessageKey;
+  openErrorFallbackKey: MessageKey;
+  unreadableTitleKey: MessageKey;
+  unreadableDescriptionKey: MessageKey;
+  pageTypeLabelKey: MessageKey;
   libraryFallbackPath: string;
-  libraryFallbackLabel: string;
+  libraryFallbackLabelKey: MessageKey;
   screenName: string;
   analyticsModule: string;
   analyticsOpenEvent: string;
@@ -404,7 +410,7 @@ const getContainedImageLayout = ({
   };
 };
 
-const getOcrControlLabel = ({
+const getOcrControlLabelKey = ({
   response,
   overlay,
   isLoading,
@@ -414,14 +420,13 @@ const getOcrControlLabel = ({
   overlay?: ComicOcrOverlayResult | null;
   isLoading: boolean;
   isScanning: boolean;
-}) => {
-  if (isScanning) return "OCR...";
-  if (response?.status === "ready" && overlay) return "OCR On";
-  if (response?.status === "no_text") return "No Text";
-  if (response?.status === "failed") return "OCR Failed";
-  if (response?.status === "unavailable") return "OCR Off";
-  if (isLoading) return "OCR...";
-  return "OCR Scan";
+}): MessageKey => {
+  if (isScanning || isLoading) return "content:comic.ocrWorking";
+  if (response?.status === "ready" && overlay) return "content:comic.ocrOn";
+  if (response?.status === "no_text") return "content:comic.ocrNoText";
+  if (response?.status === "failed") return "content:comic.ocrFailed";
+  if (response?.status === "unavailable") return "content:comic.ocrOff";
+  return "content:comic.ocrScan";
 };
 
 const getPageProtocolIndex = (
@@ -443,6 +448,7 @@ function ComicOcrTextPanel({
   onClose: () => void;
   onTokenPress: (token: string) => void;
 }) {
+  const { t } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const displayText = useMemo(
@@ -457,7 +463,7 @@ function ComicOcrTextPanel({
   return (
     <>
       <Pressable
-        accessibilityLabel="Close OCR text panel"
+        accessibilityLabel={t("content:comic.closeOcrPanel")}
         testID="comic-ocr-text-panel-backdrop"
         onPress={onClose}
         style={themedStyles.ocrTextBackdrop}
@@ -492,7 +498,7 @@ function ComicOcrTextPanel({
           })}
         </Text>
         <TouchableOpacity
-          accessibilityLabel="Close OCR text panel"
+          accessibilityLabel={t("content:comic.closeOcrPanel")}
           className="absolute -right-1 -top-3 h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-raised"
           style={nativeWindFallbacks.borderDefault}
           onPress={onClose}
@@ -542,6 +548,7 @@ function PageProgressPill({
   percent: number;
   onSeekRatio: (ratio: number) => void;
 }) {
+  const { t } = useI18n();
   const { nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const [controlWidth, setControlWidth] = useState(0);
@@ -560,7 +567,10 @@ function PageProgressPill({
 
   return (
     <Pressable
-      accessibilityLabel={`Jump to ${pageTypeLabel} page. ${label}`}
+      accessibilityLabel={t("content:comic.jumpToPage", {
+        pageType: pageTypeLabel,
+        label,
+      })}
       accessibilityRole="button"
       className="min-w-[132px] rounded-full border border-border-subtle px-3 py-2"
       onLayout={handleLayout}
@@ -626,6 +636,7 @@ function ScrollComicPage({
   onImageLoad: (assetPath: string, event: unknown) => void;
   onImageError: (pageIndex: number) => void;
 }) {
+  const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const [failed, setFailed] = useState(false);
   const height = getPageDisplayHeight(page, width, measuredShape);
@@ -638,6 +649,11 @@ function ScrollComicPage({
   const imageSource = buildComicImageSource(imageUrl, imageAuthToken);
   const contentFit =
     page.width && page.height ? "fill" : measuredShape ? "fill" : "contain";
+  const pagePosition = getComicPagePosition(page.index, pageCount);
+  const pageLabel = t("content:comic.pagePosition", {
+    page: formatter.formatNumber(pagePosition.current),
+    total: formatter.formatNumber(pagePosition.total),
+  });
 
   useEffect(() => {
     setFailed(false);
@@ -646,7 +662,7 @@ function ScrollComicPage({
   return (
     <View style={{ width, height }}>
       <Pressable
-        accessibilityLabel="Show comic controls"
+        accessibilityLabel={t("content:comic.showControls")}
         onPress={onBlankPress}
         style={themedStyles.readerTapLayer}
       />
@@ -667,10 +683,10 @@ function ScrollComicPage({
           {failed ? (
             <View className="flex-1 items-center justify-center px-4">
               <Text className="text-text-primary text-center text-sm font-bold">
-                Page image failed to load
+                {t("content:comic.pageLoadFailed")}
               </Text>
               <Text className="text-text-muted mt-1 text-center text-xs">
-                {formatComicPageLabel(page.index, pageCount)}
+                {pageLabel}
               </Text>
             </View>
           ) : null}
@@ -694,6 +710,7 @@ function VisualPageReaderScreen({
 }: {
   config: VisualPageReaderConfig;
 }) {
+  const { formatMessage, formatter, locale, t } = useI18n();
   const { nativeWindFallbacks, colors, surfaces } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -737,7 +754,7 @@ function VisualPageReaderScreen({
     Set<number>
   >(new Set());
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [imageError, setImageError] = useState(false);
   const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
@@ -806,7 +823,12 @@ function VisualPageReaderScreen({
   }
 
   const pageCount = pages.length;
-  const pageLabel = formatComicPageLabel(currentPage, pageCount);
+  const pagePosition = getComicPagePosition(currentPage, pageCount);
+  const pageLabel = t("content:comic.pagePosition", {
+    page: formatter.formatNumber(pagePosition.current),
+    total: formatter.formatNumber(pagePosition.total),
+  });
+  const pageTypeLabel = t(config.pageTypeLabelKey);
   const progressPercent =
     pageCount > 0 ? ((currentPage + 1) / pageCount) * 100 : 0;
   const canvasWidth = Math.max(260, viewportWidth);
@@ -825,12 +847,14 @@ function VisualPageReaderScreen({
   );
   const isCurrentOcrLoading = ocrLoadingPages.has(currentPage);
   const isCurrentOcrScanning = ocrScanningPages.has(currentPage);
-  const currentOcrControlLabel = getOcrControlLabel({
-    response: currentOcrResponse,
-    overlay: currentOcrOverlay,
-    isLoading: isCurrentOcrLoading,
-    isScanning: isCurrentOcrScanning,
-  });
+  const currentOcrControlLabel = t(
+    getOcrControlLabelKey({
+      response: currentOcrResponse,
+      overlay: currentOcrOverlay,
+      isLoading: isCurrentOcrLoading,
+      isScanning: isCurrentOcrScanning,
+    }),
+  );
   const currentImageUrl = currentPageData
     ? appendComicAssetRetryParam(
         buildMobileContentAssetUrl(sourceId, currentPageData.assetPath, {
@@ -859,12 +883,12 @@ function VisualPageReaderScreen({
             id: `mobile:visual-${config.sourceType}-reader`,
             platform: "mobile",
             kind: config.sourceType,
-            title: bundle?.title || config.fallbackTitle,
+            title: bundle?.title || t(config.fallbackTitleKey),
             priority: 50,
             resource: {
               type: config.sourceType,
               id: sourceId,
-              title: bundle?.title || config.fallbackTitle,
+              title: bundle?.title || t(config.fallbackTitleKey),
               sourceId: config.contentId,
             },
             pageIndex: currentPage,
@@ -887,12 +911,14 @@ function VisualPageReaderScreen({
       activeOcrRegion,
       bundle?.title,
       config.contentId,
-      config.fallbackTitle,
+      config.fallbackTitleKey,
       config.sourceType,
       currentPage,
       currentSentenceContext,
+      locale,
       selectedWord,
       sourceId,
+      t,
     ],
   );
 
@@ -1366,7 +1392,7 @@ function VisualPageReaderScreen({
           sourceId: `${sourceId}:page:${currentPage}${
             regionId ? `:region:${regionId}` : ""
           }`,
-          sourceTitle: bundle?.title || config.fallbackTitle,
+          sourceTitle: bundle?.title || t(config.fallbackTitleKey),
         },
         location: { pageIndex: currentPage },
         contextWindow: [{ text: context }],
@@ -1379,7 +1405,7 @@ function VisualPageReaderScreen({
         resource: {
           type: config.sourceType,
           id: sourceId,
-          title: bundle?.title || config.fallbackTitle,
+          title: bundle?.title || t(config.fallbackTitleKey),
         },
         pageIndex: currentPage,
         term: keyWord || text,
@@ -1389,11 +1415,12 @@ function VisualPageReaderScreen({
     },
     [
       bundle?.title,
-      config.fallbackTitle,
+      config.fallbackTitleKey,
       config.sourceType,
       currentPage,
       openLookup,
       sourceId,
+      t,
     ],
   );
 
@@ -1423,7 +1450,7 @@ function VisualPageReaderScreen({
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
       showNativeNotice({
-        message: "Pronunciation audio could not be played.",
+        message: describeMessage("content:comic.pronunciationFailed"),
         tone: "warning",
         dedupeKey: "comic-dictionary-audio-failed",
       });
@@ -1457,8 +1484,10 @@ function VisualPageReaderScreen({
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Word not updated",
-              message: "We couldn't mark this word as known. Try again.",
+              titleDescriptor: describeMessage("content:comic.wordNotUpdated"),
+              messageDescriptor: describeMessage(
+                "content:comic.wordKnownFailed",
+              ),
             },
             { operation: "comic.lookup.mark_known" },
           ),
@@ -1542,7 +1571,9 @@ function VisualPageReaderScreen({
             return (
               <Pressable
                 key={region.id}
-                accessibilityLabel={`OCR region ${region.text}`}
+                accessibilityLabel={t("content:comic.ocrRegion", {
+                  text: region.text,
+                })}
                 accessibilityRole="button"
                 className="rounded-[2px]"
                 onPress={() => {
@@ -1565,7 +1596,7 @@ function VisualPageReaderScreen({
         </View>
       );
     },
-    [recordInteraction, themedStyles],
+    [recordInteraction, t, themedStyles],
   );
 
   useEffect(() => {
@@ -1807,11 +1838,11 @@ function VisualPageReaderScreen({
             getMobileActionFailureFeedback(
               error,
               {
-                title: config.openErrorTitle,
-                message: config.openErrorFallback,
+                titleDescriptor: describeMessage(config.openErrorTitleKey),
+                messageDescriptor: describeMessage(config.openErrorFallbackKey),
               },
               { operation: `${config.sourceType}.reader.open` },
-            ).message,
+            ).messageDescriptor,
           );
         }
       } finally {
@@ -2014,7 +2045,7 @@ function VisualPageReaderScreen({
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-primary text-base font-bold">
-            Page image failed to load
+            {t("content:comic.pageLoadFailed")}
           </Text>
           <Text className="text-text-muted mt-1 text-xs">{pageLabel}</Text>
           <TouchableOpacity
@@ -2029,7 +2060,7 @@ function VisualPageReaderScreen({
           >
             <RotateCcw size={15} color={colors.text.inverse} />
             <Text className="text-text-inverse ml-1.5 text-sm font-semibold">
-              Retry page
+              {t("content:comic.retryPage")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -2057,7 +2088,7 @@ function VisualPageReaderScreen({
               className="mt-4 text-center text-sm font-bold"
               style={themedStyles.pageLoadingTitle}
             >
-              Loading page image...
+              {t("content:comic.loadingPage")}
             </Text>
             <Text
               className="mt-1 text-center text-[11px] font-semibold uppercase"
@@ -2082,7 +2113,9 @@ function VisualPageReaderScreen({
           >
             <View style={{ width: pageContentWidth, height: fitWidthHeight }}>
               <Pressable
-                accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
+                accessibilityLabel={t("content:comic.showPageTypeControls", {
+                  pageType: pageTypeLabel,
+                })}
                 onPress={toggleControlsFromBlankArea}
                 style={themedStyles.readerTapLayer}
               />
@@ -2122,7 +2155,9 @@ function VisualPageReaderScreen({
     return (
       <View style={{ width: pageContentWidth, height: fitPageHeight }}>
         <Pressable
-          accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
+          accessibilityLabel={t("content:comic.showPageTypeControls", {
+            pageType: pageTypeLabel,
+          })}
           onPress={toggleControlsFromBlankArea}
           style={themedStyles.readerTapLayer}
         />
@@ -2178,7 +2213,7 @@ function VisualPageReaderScreen({
           >
             <ChevronLeft size={16} color={colors.text.secondary} />
             <Text className="text-text-secondary ml-1 text-xs font-bold uppercase">
-              Back
+              {t("common:actions.back")}
             </Text>
           </TouchableOpacity>
 
@@ -2187,10 +2222,10 @@ function VisualPageReaderScreen({
               className="text-text-primary text-sm font-bold"
               numberOfLines={1}
             >
-              {bundle?.title || config.fallbackTitle}
+              {bundle?.title || t(config.fallbackTitleKey)}
             </Text>
             <Text className="text-text-muted text-[11px] font-semibold uppercase">
-              {loading ? "Loading" : pageLabel}
+              {loading ? t("content:comic.readerLoading") : pageLabel}
             </Text>
           </View>
 
@@ -2202,7 +2237,11 @@ function VisualPageReaderScreen({
             }
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              {readerMode === "scroll" ? "Scroll" : "Page"}
+              {t(
+                readerMode === "scroll"
+                  ? "content:comic.scroll"
+                  : "content:pdf.page",
+              )}
             </Text>
           </TouchableOpacity>
         </View>
@@ -2228,20 +2267,20 @@ function VisualPageReaderScreen({
                 style={themedStyles.pagePlaceholder}
               />
               <Text className="text-text-muted mt-4 text-xs">
-                {config.loadingLabel}
+                {t(config.loadingLabelKey)}
               </Text>
             </View>
           ) : error ? (
             <View className="flex-1 items-center justify-center px-6">
               <Text className="text-text-primary text-lg font-bold">
-                {config.openErrorTitle}
+                {t(config.openErrorTitleKey)}
               </Text>
               <Text
                 accessibilityLiveRegion="polite"
                 accessibilityRole="alert"
                 className="text-text-muted mt-2 text-center text-sm leading-6"
               >
-                {error}
+                {formatMessage(error)}
               </Text>
               <View className="mt-5 flex-row gap-3">
                 <TouchableOpacity
@@ -2250,7 +2289,7 @@ function VisualPageReaderScreen({
                   onPress={() => setLoadAttempt((attempt) => attempt + 1)}
                 >
                   <Text className="text-text-inverse text-sm font-semibold">
-                    Try again
+                    {t("common:actions.retry")}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -2262,7 +2301,7 @@ function VisualPageReaderScreen({
                   }
                 >
                   <Text className="text-text-primary text-sm font-semibold">
-                    {config.libraryFallbackLabel}
+                    {t(config.libraryFallbackLabelKey)}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -2270,10 +2309,10 @@ function VisualPageReaderScreen({
           ) : pageCount === 0 || !currentPageData ? (
             <View className="flex-1 items-center justify-center px-6">
               <Text className="text-text-primary text-lg font-bold">
-                {config.unreadableTitle}
+                {t(config.unreadableTitleKey)}
               </Text>
               <Text className="text-text-muted mt-2 text-center text-sm leading-6">
-                {config.unreadableDescription}
+                {t(config.unreadableDescriptionKey)}
               </Text>
             </View>
           ) : readerMode === "scroll" ? (
@@ -2380,6 +2419,7 @@ function VisualPageReaderScreen({
             testID="comic-reader-bottom-controls"
           >
             <TouchableOpacity
+              accessibilityLabel={t("content:comic.previousPage")}
               className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
               style={[
                 themedStyles.readerBadgeSurface,
@@ -2403,19 +2443,21 @@ function VisualPageReaderScreen({
                     ]}
                   >
                     <SegmentButton
-                      label="Fit page"
+                      label={t("content:comic.fitPage")}
                       selected={fitMode === "page"}
                       onPress={() => changeFitMode("page")}
                     />
                     <SegmentButton
-                      label="Fit width"
+                      label={t("content:comic.fitWidth")}
                       selected={fitMode === "width"}
                       onPress={() => changeFitMode("width")}
                     />
                   </View>
                   {config.ocrControlsEnabled ? (
                     <TouchableOpacity
-                      accessibilityLabel={`Scan current ${config.pageTypeLabel} page with OCR`}
+                      accessibilityLabel={t("content:comic.scanPage", {
+                        pageType: pageTypeLabel,
+                      })}
                       className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
                       style={[
                         themedStyles.readerBadgeSurface,
@@ -2444,20 +2486,23 @@ function VisualPageReaderScreen({
               ) : null}
               <PageProgressPill
                 label={pageLabel}
-                pageTypeLabel={config.pageTypeLabel}
+                pageTypeLabel={pageTypeLabel}
                 percent={progressPercent}
                 onSeekRatio={jumpToProgressRatio}
               />
               {progressRevisionChanged || saveWarningCount >= 2 ? (
                 <Text className="text-text-muted mt-1 text-[10px]">
-                  {progressRevisionChanged
-                    ? "PDF changed. Reopen it to save progress."
-                    : "Progress couldn't be saved."}
+                  {t(
+                    progressRevisionChanged
+                      ? "content:pdf.progressRevisionChanged"
+                      : "content:pdf.progressSaveFailed",
+                  )}
                 </Text>
               ) : null}
             </View>
 
             <TouchableOpacity
+              accessibilityLabel={t("content:comic.nextPage")}
               className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
               style={[
                 themedStyles.readerBadgeSurface,
@@ -2521,16 +2566,15 @@ const getVisualPageReaderConfig = (
       sourceType: "pdf",
       sourceId: getPdfSourceId(itemId),
       readerModeStorageKey: getPdfReaderModeStorageKey(itemId),
-      fallbackTitle: "PDF",
-      loadingLabel: "Loading PDF...",
-      openErrorTitle: "PDF could not be opened",
-      openErrorFallback: "We couldn't open this PDF. Try again.",
-      unreadableTitle: "Unreadable PDF",
-      unreadableDescription:
-        "LumoraLingo found this PDF, but it does not contain readable page images.",
-      pageTypeLabel: "PDF",
+      fallbackTitleKey: "content:pdf.title",
+      loadingLabelKey: "content:pdf.loading",
+      openErrorTitleKey: "content:pdf.couldNotOpenTitle",
+      openErrorFallbackKey: "content:pdf.openFailed",
+      unreadableTitleKey: "content:pdf.unreadableTitle",
+      unreadableDescriptionKey: "content:pdf.unreadableMessage",
+      pageTypeLabelKey: "content:pdf.title",
       libraryFallbackPath: mobileRoutes.tabSources(),
-      libraryFallbackLabel: "Back to Sources",
+      libraryFallbackLabelKey: "content:pdf.backToSources",
       screenName: "pdf_reader",
       analyticsModule: "pdf",
       analyticsOpenEvent: "pdf_open_document",
@@ -2552,16 +2596,15 @@ const getVisualPageReaderConfig = (
     sourceType: "comic",
     sourceId: getComicSourceId(itemId),
     readerModeStorageKey: getComicReaderModeStorageKey(itemId),
-    fallbackTitle: "Visual Reading",
-    loadingLabel: "Loading comic...",
-    openErrorTitle: "Comic could not be opened",
-    openErrorFallback: "We couldn't open this comic. Try again.",
-    unreadableTitle: "Unreadable archive",
-    unreadableDescription:
-      "LumoraLingo found this comic, but it does not contain readable image pages.",
-    pageTypeLabel: "comic",
+    fallbackTitleKey: "content:comic.visualReading",
+    loadingLabelKey: "content:comic.loading",
+    openErrorTitleKey: "content:comic.couldNotOpenTitle",
+    openErrorFallbackKey: "content:comic.openFailed",
+    unreadableTitleKey: "content:comic.unreadableArchive",
+    unreadableDescriptionKey: "content:comic.unreadableArchiveMessage",
+    pageTypeLabelKey: "content:comic.pageType",
     libraryFallbackPath: mobileRoutes.visualReadingLibrary(),
-    libraryFallbackLabel: "Back to Visual Reading",
+    libraryFallbackLabelKey: "content:comic.backToVisualReading",
     screenName: "visual_reading_reader",
     analyticsModule: "visual_reading",
     analyticsOpenEvent: "visual_reading_open_comic",

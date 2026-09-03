@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronLeft, Search } from "lucide-react-native";
 import {
   getWeakPointItemKey,
@@ -32,8 +33,20 @@ interface WeakPointResponse {
 
 const PAGE_SIZE = 20;
 
+const itemTypeLabelKeys = {
+  all: "learning:weakPoints.types.allShort",
+  word: "learning:weakPoints.types.wordShort",
+  phrase: "learning:weakPoints.types.phraseShort",
+} as const;
+
+const sortOptions = [
+  { key: "recent", labelKey: "learning:weakPoints.sort.recentShort" },
+  { key: "count", labelKey: "learning:weakPoints.sort.count" },
+] as const;
+
 export default function WeakPointsRoute() {
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const router = useRouter();
   const [itemType, setItemType] = useState<ItemType>("all");
   const [sort, setSort] = useState<SortType>("recent");
@@ -120,7 +133,7 @@ export default function WeakPointsRoute() {
           <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-base">
-          Weak Points
+          {t("learning:weakPoints.title")}
         </Text>
       </View>
 
@@ -135,7 +148,7 @@ export default function WeakPointsRoute() {
           <Search size={16} color={colors.text.muted} />
           <TextInput
             className="flex-1 ml-2 text-text-primary h-10"
-            placeholder="Search weak points..."
+            placeholder={t("learning:weakPoints.searchMobile")}
             placeholderTextColor={colors.text.muted}
             value={query}
             onChangeText={setQuery}
@@ -165,19 +178,14 @@ export default function WeakPointsRoute() {
                     : "text-text-secondary"
                 }`}
               >
-                {type}
+                {t(itemTypeLabelKeys[type])}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
 
         <View className="flex-row gap-2">
-          {(
-            [
-              { key: "recent", label: "Recent" },
-              { key: "count", label: "Most Seen" },
-            ] as const
-          ).map((opt) => (
+          {sortOptions.map((opt) => (
             <TouchableOpacity
               key={opt.key}
               onPress={() => setSort(opt.key)}
@@ -197,7 +205,7 @@ export default function WeakPointsRoute() {
                   sort === opt.key ? "text-action-info-bg" : "text-text-muted"
                 }`}
               >
-                {opt.label}
+                {t(opt.labelKey)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -211,14 +219,16 @@ export default function WeakPointsRoute() {
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-action-destructive-bg text-center mb-3">
-            Failed to load weak points.
+            {t("learning:weakPoints.errors.mobileMessage")}
           </Text>
           <TouchableOpacity
             onPress={() => refetch()}
             className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Text className="text-text-primary text-sm">Retry</Text>
+            <Text className="text-text-primary text-sm">
+              {t("learning:weakPoints.retry")}
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -239,13 +249,19 @@ export default function WeakPointsRoute() {
               >
                 <Text className="text-text-primary text-sm font-semibold">
                   {isFetchingNextPage
-                    ? "Loading more..."
-                    : `Load More (${items.length} / ${total})`}
+                    ? t("learning:weakPoints.loadingMore")
+                    : t("learning:weakPoints.loadMoreProgress", {
+                        loaded: formatter.formatNumber(items.length),
+                        total: formatter.formatNumber(total),
+                      })}
                 </Text>
               </TouchableOpacity>
             ) : items.length > 0 ? (
               <Text className="text-text-muted text-center text-xs mt-2">
-                Showing {items.length} items
+                {t("learning:weakPoints.showing", {
+                  count: items.length,
+                  formattedCount: formatter.formatNumber(items.length),
+                })}
               </Text>
             ) : null
           }

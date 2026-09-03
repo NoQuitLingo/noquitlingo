@@ -31,6 +31,8 @@ import {
   reviewApi,
 } from "@lumoralingo/api";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   type CollocationDisplayLevel,
   type CollocationStore,
@@ -318,6 +320,7 @@ function InteractiveSegmentText({
 }
 
 export default function UnifiedPlayerRoute() {
+  const { formatter, t } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedPlayerRouteStyles = useThemedStyles(playerRouteStyles);
   const router = useRouter();
@@ -989,8 +992,13 @@ export default function UnifiedPlayerRoute() {
       : null,
   );
 
-  const loopModeLabel =
-    loopMode === "segment" ? "Line" : loopMode === "ab" ? "A-B" : "Off";
+  const loopModeLabel = t(
+    loopMode === "segment"
+      ? "player:loop.line"
+      : loopMode === "ab"
+        ? "player:loop.ab"
+        : "player:loop.off",
+  );
   const loopSegment = loopSegmentId
     ? (adjustedSegments.find((segment) => segment.id === loopSegmentId) ?? null)
     : null;
@@ -1005,7 +1013,7 @@ export default function UnifiedPlayerRoute() {
     const target = actionSegment ?? activeSegment;
     if (!target) {
       showNativeNotice({
-        message: "Select a transcript line first.",
+        message: describeMessage("player:errors.selectTranscriptLineFirst"),
         tone: "warning",
       });
       return;
@@ -1524,7 +1532,7 @@ export default function UnifiedPlayerRoute() {
     },
     onSuccess: () => {
       showNativeNotice({
-        message: "Added selection to review queue.",
+        message: describeMessage("player:notices.selectionAdded"),
         tone: "success",
       });
     },
@@ -1533,9 +1541,12 @@ export default function UnifiedPlayerRoute() {
         getMobileActionFailureFeedback(
           mutationError,
           {
-            title: "Selection not added to review",
-            message:
-              "We couldn't add this selection. It remains available in the player. Try again.",
+            titleDescriptor: describeMessage(
+              "player:errors.selectionReviewTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "player:errors.selectionReviewMessage",
+            ),
           },
           { operation: "player.review.add_selection" },
         ),
@@ -1606,10 +1617,13 @@ export default function UnifiedPlayerRoute() {
           severity: "warning",
         });
         showNativeNotice({
-          title: "Some items not added",
-          message: `Added ${succeededIds.length} of ${total}. ${failedCount} ${
-            failedCount === 1 ? "item is" : "items are"
-          } still collected. Try again.`,
+          title: describeMessage("player:errors.collectedPartialTitle"),
+          message: describeMessage("player:errors.collectedPartialMessage", {
+            count: failedCount,
+            succeeded: formatter.formatNumber(succeededIds.length),
+            total: formatter.formatNumber(total),
+            failed: formatter.formatNumber(failedCount),
+          }),
           tone: "warning",
           durationMs: 6000,
         });
@@ -1617,9 +1631,10 @@ export default function UnifiedPlayerRoute() {
       }
 
       showNativeNotice({
-        message: `Added ${succeededIds.length} collected ${
-          succeededIds.length === 1 ? "item" : "items"
-        } to review.`,
+        message: describeMessage("player:notices.collectedAdded", {
+          count: succeededIds.length,
+          formattedCount: formatter.formatNumber(succeededIds.length),
+        }),
         tone: "success",
       });
     },
@@ -1629,7 +1644,7 @@ export default function UnifiedPlayerRoute() {
         mutationError.message === "No collected items"
       ) {
         showNativeNotice({
-          message: "Collect a sentence or bookmark first.",
+          message: describeMessage("player:errors.collectFirst"),
           tone: "warning",
         });
         return;
@@ -1638,9 +1653,12 @@ export default function UnifiedPlayerRoute() {
         getMobileActionFailureFeedback(
           mutationError,
           {
-            title: "Collected items not added",
-            message:
-              "We couldn't add these items. They are still collected. Try again.",
+            titleDescriptor: describeMessage(
+              "player:errors.collectedFailedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "player:errors.collectedFailedMessage",
+            ),
           },
           { operation: "player.review.add_collected" },
         ),
@@ -1703,7 +1721,7 @@ export default function UnifiedPlayerRoute() {
     const targetSegment = focusActionSegment;
     if (!targetSegment) {
       showNativeNotice({
-        message: "Select a sentence first.",
+        message: describeMessage("player:errors.selectSentenceFirst"),
         tone: "warning",
       });
       return;
@@ -1800,8 +1818,8 @@ export default function UnifiedPlayerRoute() {
           openAudiobookPlayer(replayStart);
         } else {
           showNativeNotice({
-            title: "Audio unavailable",
-            message: "Reload the podcast and try again.",
+            title: describeMessage("player:errors.audioUnavailableTitle"),
+            message: describeMessage("player:errors.audioUnavailableMessage"),
             tone: "warning",
           });
         }
@@ -1985,7 +2003,7 @@ export default function UnifiedPlayerRoute() {
     const targetSegment = actionSegment;
     if (!targetSegment) {
       showNativeNotice({
-        message: "Select a sentence first.",
+        message: describeMessage("player:errors.selectSentenceFirst"),
         tone: "warning",
       });
       return;
@@ -2020,7 +2038,7 @@ export default function UnifiedPlayerRoute() {
     const targetSegment = actionSegment;
     if (!targetSegment) {
       showNativeNotice({
-        message: "Select a sentence first.",
+        message: describeMessage("player:errors.selectSentenceFirst"),
         tone: "warning",
       });
       return;
@@ -2253,8 +2271,10 @@ export default function UnifiedPlayerRoute() {
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Word not marked as known",
-              message: "We couldn't save this change. Try again.",
+              titleDescriptor: describeMessage("player:errors.wordKnownTitle"),
+              messageDescriptor: describeMessage(
+                "player:errors.wordKnownMessage",
+              ),
             },
             { operation: "player.lexical_mastery.mark_known" },
           ),
@@ -2289,8 +2309,10 @@ export default function UnifiedPlayerRoute() {
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Word not added to review",
-              message: "We couldn't add this word. Try again.",
+              titleDescriptor: describeMessage("player:errors.wordReviewTitle"),
+              messageDescriptor: describeMessage(
+                "player:errors.wordReviewMessage",
+              ),
             },
             { operation: "player.lexical_mastery.add_to_review" },
           ),
@@ -2324,15 +2346,26 @@ export default function UnifiedPlayerRoute() {
         footerStatusKind: "statusAndPlayback" as const,
         showsHeaderModeBadge: false,
       };
-  const fallbackTitle =
-    normalizedSourceType === "podcast" ? "Podcast" : "Audiobook";
+  const fallbackTitle = t(
+    normalizedSourceType === "podcast"
+      ? "podcast:title"
+      : "player:status.audiobook",
+  );
   const hasPlaybackUrl = Boolean(playbackUrl);
   const canShowAudioControls = hasPlaybackUrl;
-  const audioFallbackMessage = getMobileUnifiedAudioFallbackMessage({
+  const audioFallbackState = getMobileUnifiedAudioFallbackMessage({
     audioLoadFailed,
     contentLoading: loading,
     hasPlaybackUrl,
   });
+  const audioFallbackMessage =
+    audioFallbackState === "loading"
+      ? t("player:status.loadingAudio")
+      : audioFallbackState === "load_failed"
+        ? t("player:status.audioLoadFailed")
+        : audioFallbackState === "missing"
+          ? t("player:status.audioMissing")
+          : null;
   const audioControlsState = getMobileUnifiedAudioControlsState({
     hasAudioPlayer: hasAudioPlayer(),
     isAudioBuffering,
@@ -2448,7 +2481,7 @@ export default function UnifiedPlayerRoute() {
         style={surfaces.page}
       >
         <Text className="text-action-destructive-bg font-bold mb-3">
-          This content type isn't supported
+          {t("player:status.unsupportedContent")}
         </Text>
         <TouchableOpacity
           accessibilityRole="button"
@@ -2456,7 +2489,9 @@ export default function UnifiedPlayerRoute() {
           className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
           style={nativeWindFallbacks.borderDefault}
         >
-          <Text className="text-text-primary">Back to Nav</Text>
+          <Text className="text-text-primary">
+            {t("player:actions.backToNav")}
+          </Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -2481,7 +2516,7 @@ export default function UnifiedPlayerRoute() {
       >
         <CircleAlert size={28} color={colors.status.error} />
         <Text className="text-action-destructive-bg font-bold mt-3 mb-2">
-          Player unavailable
+          {t("player:status.playerUnavailable")}
         </Text>
         <Text
           accessibilityLiveRegion="polite"
@@ -2490,8 +2525,10 @@ export default function UnifiedPlayerRoute() {
         >
           {
             getMobileActionFailureFeedback(error, {
-              title: "Player unavailable",
-              message: "We couldn't load this player. Try again.",
+              titleDescriptor: describeMessage(
+                "player:status.playerUnavailable",
+              ),
+              messageDescriptor: describeMessage("player:errors.loadPlayer"),
             }).message
           }
         </Text>
@@ -2501,7 +2538,9 @@ export default function UnifiedPlayerRoute() {
             className="rounded-lg bg-action-primary-bg px-4 py-3"
             onPress={() => void retryContentLoad()}
           >
-            <Text className="font-semibold text-text-inverse">Try again</Text>
+            <Text className="font-semibold text-text-inverse">
+              {t("player:actions.tryAgain")}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
@@ -2509,7 +2548,9 @@ export default function UnifiedPlayerRoute() {
             onPress={() => router.back()}
             style={nativeWindFallbacks.borderDefault}
           >
-            <Text className="font-semibold text-text-primary">Back</Text>
+            <Text className="font-semibold text-text-primary">
+              {t("player:actions.back")}
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -2525,7 +2566,7 @@ export default function UnifiedPlayerRoute() {
         <View className="flex-row items-center gap-2 px-3 py-2">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t("player:actions.back")}
             onPress={() => router.back()}
             className="h-9 w-9 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
             style={nativeWindFallbacks.borderDefault}
@@ -2557,7 +2598,11 @@ export default function UnifiedPlayerRoute() {
 
           <View className="min-w-0 flex-1">
             <Text className="text-text-muted text-[9px] uppercase font-bold">
-              {normalizedSourceType === "podcast" ? "Podcast" : "Audiobook"}
+              {t(
+                normalizedSourceType === "podcast"
+                  ? "podcast:title"
+                  : "player:status.audiobook",
+              )}
             </Text>
             <Text
               className="text-text-primary text-xs font-bold"
@@ -2570,7 +2615,7 @@ export default function UnifiedPlayerRoute() {
           {mobileLayout.headerControlRows.includes("transcriptVisibility") ? (
             <View
               accessibilityRole="radiogroup"
-              accessibilityLabel="Transcript visibility"
+              accessibilityLabel={t("player:transcript.visibility")}
               className="h-8 flex-row rounded-lg border border-border-default bg-surface-card p-0.5"
               style={nativeWindFallbacks.borderDefault}
             >
@@ -2580,7 +2625,11 @@ export default function UnifiedPlayerRoute() {
                   <Pressable
                     key={option}
                     accessibilityRole="radio"
-                    accessibilityLabel={`${option === "show" ? "Show" : "Mask"} transcript`}
+                    accessibilityLabel={t(
+                      option === "show"
+                        ? "player:transcript.showA11y"
+                        : "player:transcript.maskA11y",
+                    )}
                     accessibilityState={{ selected }}
                     onPress={() => handleTranscriptVisibilityChange(option)}
                     className="h-7 min-w-[43px] px-2 rounded-md items-center justify-center"
@@ -2593,7 +2642,11 @@ export default function UnifiedPlayerRoute() {
                           : "text-text-secondary"
                       }`}
                     >
-                      {option}
+                      {t(
+                        option === "show"
+                          ? "player:transcript.show"
+                          : "player:transcript.mask",
+                      )}
                     </Text>
                   </Pressable>
                 );
@@ -2605,7 +2658,7 @@ export default function UnifiedPlayerRoute() {
             <Pressable
               onPress={() => setShowSessionTools((value) => !value)}
               accessibilityRole="button"
-              accessibilityLabel="Session tools"
+              accessibilityLabel={t("player:session.tools")}
               accessibilityState={{ expanded: showSessionTools }}
               className="h-9 w-9 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
               style={
@@ -2639,15 +2692,15 @@ export default function UnifiedPlayerRoute() {
                 <View className="flex-row items-center justify-between gap-3">
                   <View className="flex-1">
                     <Text className="text-text-primary text-xs font-semibold">
-                      Replay after Mark
+                      {t("player:session.replayAfterMark")}
                     </Text>
                     <Text className="text-text-muted text-[10px] mt-0.5">
-                      Count is total plays, not extra repeats.
+                      {t("player:session.countHint")}
                     </Text>
                   </View>
                   <Pressable
                     accessibilityRole="switch"
-                    accessibilityLabel="Replay after Mark"
+                    accessibilityLabel={t("player:session.replayAfterMark")}
                     accessibilityState={{
                       checked: unclearMarkAutoReplayCount > 0,
                     }}
@@ -2670,7 +2723,11 @@ export default function UnifiedPlayerRoute() {
                           : "text-text-muted"
                       }`}
                     >
-                      {unclearMarkAutoReplayCount > 0 ? "On" : "Off"}
+                      {t(
+                        unclearMarkAutoReplayCount > 0
+                          ? "player:state.on"
+                          : "player:state.off",
+                      )}
                     </Text>
                   </Pressable>
                 </View>
@@ -2680,7 +2737,9 @@ export default function UnifiedPlayerRoute() {
                     <Pressable
                       key={count}
                       accessibilityRole="button"
-                      accessibilityLabel={`Replay ${count} total ${count === 1 ? "play" : "plays"}`}
+                      accessibilityLabel={t("player:session.replayCountA11y", {
+                        count,
+                      })}
                       accessibilityState={{
                         selected: unclearMarkAutoReplayCount === count,
                       }}
@@ -2699,7 +2758,7 @@ export default function UnifiedPlayerRoute() {
                             : "text-text-secondary"
                         }`}
                       >
-                        ×{count}
+                        ×{formatter.formatNumber(count)}
                       </Text>
                     </Pressable>
                   ))}
@@ -2713,15 +2772,15 @@ export default function UnifiedPlayerRoute() {
                 <View className="flex-row items-center justify-between gap-3">
                   <View className="flex-1">
                     <Text className="text-text-primary text-xs font-semibold">
-                      Reveal context on final replay
+                      {t("player:session.revealFinal")}
                     </Text>
                     <Text className="text-text-muted text-[10px] mt-0.5">
-                      Only the latest replay window is unmasked.
+                      {t("player:session.revealFinalHint")}
                     </Text>
                   </View>
                   <Pressable
                     accessibilityRole="switch"
-                    accessibilityLabel="Reveal context on final replay"
+                    accessibilityLabel={t("player:session.revealFinal")}
                     accessibilityState={{
                       checked: revealContextOnFinalReplay,
                       disabled: unclearMarkAutoReplayCount <= 0,
@@ -2747,7 +2806,11 @@ export default function UnifiedPlayerRoute() {
                           : "text-text-muted"
                       }`}
                     >
-                      {revealContextOnFinalReplay ? "On" : "Off"}
+                      {t(
+                        revealContextOnFinalReplay
+                          ? "player:state.on"
+                          : "player:state.off",
+                      )}
                     </Text>
                   </Pressable>
                 </View>
@@ -2762,16 +2825,16 @@ export default function UnifiedPlayerRoute() {
             <View className="flex-row items-center justify-between gap-3">
               <View>
                 <Text className="text-text-primary text-xs font-semibold">
-                  Subtitle offset
+                  {t("player:session.subtitleOffset")}
                 </Text>
                 <Text className="text-text-muted text-[10px] mt-0.5">
-                  Fine-tune transcript timing.
+                  {t("player:session.subtitleOffsetHint")}
                 </Text>
               </View>
               <View className="flex-row items-center">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Decrease subtitle offset"
+                  accessibilityLabel={t("player:session.decreaseOffset")}
                   className="h-8 w-8 rounded-lg border border-border-default items-center justify-center"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
@@ -2786,19 +2849,26 @@ export default function UnifiedPlayerRoute() {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Reset subtitle offset"
+                  accessibilityLabel={t("player:session.resetOffset")}
                   className="mx-1 h-8 min-w-[54px] rounded-lg border border-border-default items-center justify-center px-2"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() => setSubtitleOffsetSeconds(0)}
                 >
                   <Text className="text-text-secondary text-[10px] font-bold">
-                    {subtitleOffsetSeconds >= 0 ? "+" : ""}
-                    {subtitleOffsetSeconds.toFixed(1)}s
+                    {t("player:session.offsetValue", {
+                      value: `${subtitleOffsetSeconds >= 0 ? "+" : ""}${formatter.formatNumber(
+                        subtitleOffsetSeconds,
+                        {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        },
+                      )}`,
+                    })}
                   </Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Increase subtitle offset"
+                  accessibilityLabel={t("player:session.increaseOffset")}
                   className="h-8 w-8 rounded-lg border border-border-default items-center justify-center"
                   style={nativeWindFallbacks.borderDefault}
                   onPress={() =>
@@ -2877,10 +2947,10 @@ export default function UnifiedPlayerRoute() {
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary font-semibold">
-              No transcript segments available
+              {t("player:status.noTranscriptSegments")}
             </Text>
             <Text className="text-text-muted text-sm text-center mt-2">
-              Audio can still play from the controls below.
+              {t("player:status.audioStillAvailable")}
             </Text>
           </View>
         }
@@ -2901,7 +2971,7 @@ export default function UnifiedPlayerRoute() {
         {mobileLayout.footerStatusKind !== "playbackOnly" ? (
           <View className="mb-2">
             <Text className="text-text-muted text-[10px] uppercase font-bold">
-              Now Playing
+              {t("player:status.nowPlaying")}
             </Text>
             <Text
               className="text-text-primary text-sm font-semibold"
@@ -2909,7 +2979,7 @@ export default function UnifiedPlayerRoute() {
             >
               {actionSegment?.text ||
                 activeSegment?.text ||
-                "Select a transcript line to focus."}
+                t("player:status.selectTranscriptFocus")}
             </Text>
           </View>
         ) : null}
@@ -2918,22 +2988,22 @@ export default function UnifiedPlayerRoute() {
           <View className="mb-2 flex-row items-center gap-1.5">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Mark current sentence unclear"
+              accessibilityLabel={t("player:hotkeys.markUnclear")}
               onPress={markUnclear}
               className="h-9 flex-1 rounded-lg bg-action-primary-bg flex-row items-center justify-center gap-1.5"
             >
               <Flag size={14} color={colors.overlay.white} />
               <Text className="text-text-inverse text-[10px] font-bold uppercase">
-                Mark
+                {t("player:actions.mark")}
               </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={
+              accessibilityLabel={t(
                 focusActionSegmentBookmarked
-                  ? "Remove saved sentence"
-                  : "Save current sentence"
-              }
+                  ? "player:actions.removeSavedSentence"
+                  : "player:actions.saveCurrentSentence",
+              )}
               accessibilityState={{ selected: focusActionSegmentBookmarked }}
               onPress={saveFocusActionSegment}
               className="h-9 flex-1 rounded-lg border border-border-default flex-row items-center justify-center gap-1.5"
@@ -2963,17 +3033,17 @@ export default function UnifiedPlayerRoute() {
                     : "text-text-secondary"
                 }`}
               >
-                Save
+                {t("player:actions.save")}
               </Text>
             </Pressable>
             {podcastClipAvailable ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={
+                accessibilityLabel={t(
                   focusActionSegmentClipped
-                    ? "Remove current Clip"
-                    : "Clip current moment"
-                }
+                    ? "player:actions.removeClip"
+                    : "player:actions.clipMoment",
+                )}
                 accessibilityState={{ selected: focusActionSegmentClipped }}
                 onPress={() => togglePodcastClip()}
                 className="h-9 flex-1 rounded-lg border border-border-default flex-row items-center justify-center gap-1.5"
@@ -2998,7 +3068,7 @@ export default function UnifiedPlayerRoute() {
                       : "text-text-secondary"
                   }`}
                 >
-                  Clip
+                  {t("player:actions.clip")}
                 </Text>
               </Pressable>
             ) : null}
@@ -3010,14 +3080,18 @@ export default function UnifiedPlayerRoute() {
             accessibilityRole="text"
             className="mb-2 text-center text-action-info-bg text-[10px] font-bold uppercase"
           >
-            Replay{" "}
-            {activeReplayInfo.totalLoops - activeReplayInfo.remainingLoops + 1}
-            {" of "}
-            {activeReplayInfo.totalLoops}
+            {t("player:notices.replayProgress", {
+              current: formatter.formatNumber(
+                activeReplayInfo.totalLoops -
+                  activeReplayInfo.remainingLoops +
+                  1,
+              ),
+              total: formatter.formatNumber(activeReplayInfo.totalLoops),
+            })}
             {activeReplayInfo.remainingLoops === 1 &&
             revealContextOnFinalReplay &&
             transcriptVisibility === "mask"
-              ? " · context revealed"
+              ? ` · ${t("player:notices.contextRevealed")}`
               : ""}
           </Text>
         ) : null}
@@ -3041,6 +3115,8 @@ export default function UnifiedPlayerRoute() {
           <>
             <View className="flex-row items-center justify-center gap-5">
               <TouchableOpacity
+                accessibilityLabel={t("player:actions.skipBack")}
+                accessibilityRole="button"
                 className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
                 disabled={audioControlsState.seekDisabled}
@@ -3060,6 +3136,12 @@ export default function UnifiedPlayerRoute() {
                 />
               </TouchableOpacity>
               <TouchableOpacity
+                accessibilityLabel={t(
+                  isAudioPlaying
+                    ? "player:actions.pauseAudio"
+                    : "player:actions.playAudio",
+                )}
+                accessibilityRole="button"
                 className="w-14 h-14 rounded-full bg-action-primary-bg items-center justify-center"
                 onPress={() => void toggleAudioPlay()}
                 disabled={audioControlsState.playDisabled}
@@ -3076,6 +3158,8 @@ export default function UnifiedPlayerRoute() {
                 )}
               </TouchableOpacity>
               <TouchableOpacity
+                accessibilityLabel={t("player:actions.skipForward")}
+                accessibilityRole="button"
                 className="w-11 h-11 rounded-full bg-surface-raised border border-border-default items-center justify-center"
                 style={nativeWindFallbacks.borderDefault}
                 disabled={audioControlsState.seekDisabled}
@@ -3100,7 +3184,7 @@ export default function UnifiedPlayerRoute() {
               <View className="mt-2 flex-row flex-wrap justify-center items-center gap-1.5">
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="Loop current subtitle segment"
+                  accessibilityLabel={t("player:loop.currentSegment")}
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={
                     loopMode === "segment"
@@ -3124,13 +3208,13 @@ export default function UnifiedPlayerRoute() {
                         : "text-text-secondary"
                     }`}
                   >
-                    Line
+                    {t("player:loop.line")}
                   </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="Set A point"
+                  accessibilityLabel={t("player:loop.setA")}
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={
                     loopStart != null
@@ -3160,7 +3244,7 @@ export default function UnifiedPlayerRoute() {
 
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="Set B point"
+                  accessibilityLabel={t("player:loop.setB")}
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={
                     loopEnd != null
@@ -3190,7 +3274,7 @@ export default function UnifiedPlayerRoute() {
 
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="Toggle A-B loop"
+                  accessibilityLabel={t("player:loop.toggleAb")}
                   className="h-7 rounded border border-border-default bg-surface-card px-1.5 flex-row items-center gap-1"
                   style={[
                     loopMode === "ab"
@@ -3220,7 +3304,7 @@ export default function UnifiedPlayerRoute() {
                         : "text-text-secondary"
                     }`}
                   >
-                    A-B
+                    {t("player:loop.ab")}
                   </Text>
                 </TouchableOpacity>
 
@@ -3229,7 +3313,7 @@ export default function UnifiedPlayerRoute() {
                   style={nativeWindFallbacks.borderDefault}
                 >
                   <Text className="text-text-muted text-[10px] font-bold">
-                    Loop: {loopModeLabel}
+                    {t("player:loop.label")} {loopModeLabel}
                   </Text>
                   {loopStart != null ? (
                     <Text className="ml-2 text-text-muted text-[10px] font-bold">
@@ -3244,7 +3328,7 @@ export default function UnifiedPlayerRoute() {
                   {loopStart != null || loopEnd != null ? (
                     <TouchableOpacity
                       accessibilityRole="button"
-                      accessibilityLabel="Clear A-B points"
+                      accessibilityLabel={t("player:loop.clearPoints")}
                       className="ml-1 h-5 w-5 rounded-full items-center justify-center"
                       onPress={clearABLoop}
                     >
@@ -3277,7 +3361,7 @@ export default function UnifiedPlayerRoute() {
                 style={nativeWindFallbacks.borderDefault}
               >
                 <Text className="text-text-primary text-xs font-semibold">
-                  Try audio again
+                  {t("player:actions.tryAudioAgain")}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -3288,7 +3372,7 @@ export default function UnifiedPlayerRoute() {
       {!showStudyBasketDrawer ? (
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Open basket drawer"
+          accessibilityLabel={t("player:basket.openDrawer")}
           onPress={() => setShowStudyBasketDrawer(true)}
           className="rounded-l-2xl border border-r-0 border-border-default bg-surface-card px-2 py-2 shadow-lg"
           style={[
@@ -3330,17 +3414,17 @@ export default function UnifiedPlayerRoute() {
           >
             <View className="flex-1 pr-3">
               <Text className="text-text-muted text-xs uppercase tracking-widest font-mono">
-                Study Basket
+                {t("player:basket.title")}
               </Text>
             </View>
             <View className="flex-row items-center gap-1">
               {podcastClipAvailable ? (
                 <TouchableOpacity
-                  accessibilityLabel={
+                  accessibilityLabel={t(
                     podcastClipPlanVisible
-                      ? "Close Clip Plan"
-                      : "Open Clip Plan"
-                  }
+                      ? "player:actions.closeClipPlan"
+                      : "player:actions.openClipPlan",
+                  )}
                   accessibilityRole="button"
                   accessibilityState={{
                     expanded: podcastClipPlanVisible,
@@ -3379,7 +3463,7 @@ export default function UnifiedPlayerRoute() {
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
-                accessibilityLabel="Collapse study basket"
+                accessibilityLabel={t("player:basket.collapse")}
                 accessibilityRole="button"
                 onPress={() => setShowStudyBasketDrawer(false)}
                 className="h-7 w-7 rounded border border-border-default items-center justify-center"
@@ -3440,7 +3524,9 @@ export default function UnifiedPlayerRoute() {
                 const target = findSegmentForMark(mark);
                 if (!target) {
                   showNativeNotice({
-                    message: "Select a transcript segment to replay.",
+                    message: describeMessage(
+                      "player:errors.selectTranscriptReplay",
+                    ),
                     tone: "warning",
                   });
                   return;

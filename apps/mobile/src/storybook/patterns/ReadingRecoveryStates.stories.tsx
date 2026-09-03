@@ -1,3 +1,4 @@
+import { message } from "@lumoralingo/i18n";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -27,7 +28,7 @@ export const LearningMigrationBlocked = {
   render: () => (
     <StoryFrame>
       <MobileReadingLoadState
-        error="Your saved reading and review positions are safe, but this book needs to finish a learning-data migration before it can be opened."
+        error={message("reading:errors.migrationBlocked")}
         isMigrationBlocked
         onRetry={noop}
         onBack={noop}
@@ -40,7 +41,7 @@ export const StillPreparing = {
   render: () => (
     <StoryFrame>
       <MobileReadingLoadState
-        error="This book is still being prepared. Please try again shortly."
+        error={message("reading:errors.preparing")}
         onRetry={noop}
         onBack={noop}
       />
@@ -52,7 +53,7 @@ export const MissingFromLibrary = {
   render: () => (
     <StoryFrame>
       <MobileReadingLoadState
-        error="This book is not available in the current library."
+        error={message("reading:errors.notInLibrary")}
         onRetry={noop}
         onBack={noop}
       />

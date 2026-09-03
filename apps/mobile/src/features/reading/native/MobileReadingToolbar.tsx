@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { memo } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import {
@@ -41,6 +42,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   onToggleMarkerMode,
 }: MobileReadingToolbarProps) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
   return (
     <>
       <View
@@ -51,10 +53,12 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
           onPress={onBack}
           className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-1.5"
           style={nativeWindFallbacks.borderDefault}
+          accessibilityRole="button"
+          accessibilityLabel={t("reading:actions.back")}
         >
           <ChevronLeft color={colors.text.secondary} size={16} />
           <Text className="text-text-secondary font-bold uppercase tracking-wider text-[10px]">
-            Back
+            {t("reading:actions.back")}
           </Text>
         </TouchableOpacity>
 
@@ -65,7 +69,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
                 className="text-text-muted font-bold uppercase tracking-wider text-[10px]"
                 numberOfLines={1}
               >
-                Article Review
+                {t("reading:articleReview")}
               </Text>
             </View>
           ) : readerChromeState.showTextLearningControls ? null : (
@@ -74,14 +78,14 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-muted font-bold uppercase tracking-wider text-[10px]">
-                Image pages
+                {t("reading:imagePages")}
               </Text>
             </View>
           )}
         </View>
 
         <View
-          accessibilityLabel="Reader actions"
+          accessibilityLabel={t("reading:actions.readerActions")}
           className="ml-auto flex-row items-center gap-1"
           testID="mobile-reader-actions"
         >
@@ -92,7 +96,9 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               style={nativeWindFallbacks.borderDefault}
             >
               <TouchableOpacity
-                accessibilityLabel="Toggle wordbook highlights"
+                accessibilityLabel={t(
+                  "reading:actions.toggleWordbookHighlights",
+                )}
                 accessibilityRole="button"
                 accessibilityState={{ checked: showHighlights }}
                 className="rounded-lg p-1.5"
@@ -119,8 +125,8 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               <TouchableOpacity
                 accessibilityLabel={
                   effectiveMarkerModeEnabled
-                    ? "Marker mode on"
-                    : "Marker mode off"
+                    ? t("reading:actions.markerModeOn")
+                    : t("reading:actions.markerModeOff")
                 }
                 accessibilityRole="button"
                 accessibilityState={{ selected: effectiveMarkerModeEnabled }}
@@ -154,10 +160,14 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
               className="flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-2"
               style={nativeWindFallbacks.borderDefault}
               onPress={onOpenToc}
+              accessibilityRole="button"
+              accessibilityLabel={t("reading:actions.tableOfContents")}
             >
               <List color={colors.text.secondary} size={15} />
               <Text className="ml-1 text-text-secondary font-bold uppercase tracking-wider text-[10px]">
-                {tocNavigableCount || "TOC"}
+                {tocNavigableCount
+                  ? formatter.formatNumber(tocNavigableCount)
+                  : t("reading:toc.abbreviation")}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -168,10 +178,12 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
             <TouchableOpacity
               className="flex-row items-center rounded-lg bg-action-primary-bg px-2.5 py-2"
               onPress={onOpenSentenceStudy}
+              accessibilityRole="button"
+              accessibilityLabel={t("reading:actions.studyArticle")}
             >
               <GraduationCap color={colors.text.inverse} size={15} />
               <Text className="ml-1 text-text-inverse font-bold uppercase tracking-wider text-[10px]">
-                Study
+                {t("reading:actions.study")}
               </Text>
             </TouchableOpacity>
           ) : null}

@@ -105,7 +105,7 @@ describe("PodcastClipReviewScreen", () => {
       expect(reviewMocks.createAudioPlayer).toHaveBeenCalled();
     });
     fireEvent.press(screen.getByLabelText("Replay Clip"));
-    fireEvent.press(screen.getByLabelText("Playback speed 1x"));
+    fireEvent.press(screen.getByLabelText("Playback speed 1×"));
     fireEvent.press(screen.getByLabelText("Show transcript"));
     fireEvent.press(screen.getByLabelText("Show context"));
     fireEvent.press(screen.getByText("Understood"));

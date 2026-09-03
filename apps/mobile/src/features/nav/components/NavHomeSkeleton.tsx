@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef } from "react";
 import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
 
@@ -273,6 +274,7 @@ export function NavHomeLoadingSkeleton({
 }: {
   contentWidth: number;
 }) {
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const { pulse, shimmer } = useSkeletonMotion();
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
@@ -280,7 +282,7 @@ export function NavHomeLoadingSkeleton({
   return (
     <View
       accessibilityRole="progressbar"
-      accessibilityLabel="Loading home dashboard"
+      accessibilityLabel={t("navigation:dashboard.source.loadingHome")}
       accessibilityState={{ busy: true }}
       className="mt-2"
     >
@@ -358,21 +360,39 @@ function SourceGridLoadingSkeleton({ label }: { label: string }) {
 }
 
 export function NavHomeCollectionLoadingSkeleton() {
+  const { t } = useI18n();
   return (
-    <HomeCollectionCardsLoadingSkeleton label="Loading source collections" />
+    <HomeCollectionCardsLoadingSkeleton
+      label={t("navigation:dashboard.source.loadingCollections")}
+    />
   );
 }
 
 export function ReadingSourcesLoadingSkeleton() {
-  return <SourceGridLoadingSkeleton label="Loading reading sources" />;
+  const { t } = useI18n();
+  return (
+    <SourceGridLoadingSkeleton
+      label={t("navigation:dashboard.source.loadingReading")}
+    />
+  );
 }
 
 export function AudiobookSourcesLoadingSkeleton() {
-  return <SourceGridLoadingSkeleton label="Loading audiobook sources" />;
+  const { t } = useI18n();
+  return (
+    <SourceGridLoadingSkeleton
+      label={t("navigation:dashboard.source.loadingAudiobook")}
+    />
+  );
 }
 
 export function VisualReadingSourcesLoadingSkeleton() {
-  return <SourceGridLoadingSkeleton label="Loading visual reading sources" />;
+  const { t } = useI18n();
+  return (
+    <SourceGridLoadingSkeleton
+      label={t("navigation:dashboard.source.loadingVisualReading")}
+    />
+  );
 }
 
 const styles = createThemedStyles(({ colors }) => ({

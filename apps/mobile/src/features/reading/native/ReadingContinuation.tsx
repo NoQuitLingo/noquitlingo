@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   useCallback,
   useEffect,
@@ -293,6 +294,7 @@ export function ReadingContinuationFooter({
   testIDPrefix?: string;
 }) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const isLoading = status === "loading";
   const didFail = status === "error";
@@ -303,10 +305,10 @@ export function ReadingContinuationFooter({
     opacity: Math.max(0, Math.min(1, pullProgress.value * 4 - 3)),
   }));
   const accessibilityLabel = isLoading
-    ? `Opening next section: ${nextSection.title}`
+    ? t("reading:continuation.openingA11y", { title: nextSection.title })
     : didFail
-      ? `Could not open next section: ${nextSection.title}. Swipe up or double tap to retry.`
-      : `Continue to next section: ${nextSection.title}. Swipe up at the end or double tap.`;
+      ? t("reading:continuation.errorA11y", { title: nextSection.title })
+      : t("reading:continuation.continueA11y", { title: nextSection.title });
 
   return (
     <View
@@ -314,7 +316,7 @@ export function ReadingContinuationFooter({
       testID={`${testIDPrefix}-continuation`}
     >
       <Pressable
-        accessibilityHint="Swipe up once more at the end of the page, or double tap, to open the next section."
+        accessibilityHint={t("reading:continuation.hint")}
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ busy: isLoading, disabled: isLoading }}
@@ -350,14 +352,14 @@ export function ReadingContinuationFooter({
                 accessibilityLiveRegion="polite"
                 style={[themedStyles.eyebrow, themedStyles.eyebrowPrimary]}
               >
-                Opening next section…
+                {t("reading:continuation.opening")}
               </Text>
             ) : didFail ? (
               <Text
                 accessibilityLiveRegion="polite"
                 style={[themedStyles.eyebrow, themedStyles.eyebrowError]}
               >
-                Couldn’t open next section
+                {t("reading:continuation.failed")}
               </Text>
             ) : (
               <>
@@ -368,7 +370,7 @@ export function ReadingContinuationFooter({
                     idlePromptAnimatedStyle,
                   ]}
                 >
-                  Pull up to continue
+                  {t("reading:continuation.pull")}
                 </Reanimated.Text>
                 <Reanimated.Text
                   style={[
@@ -378,13 +380,15 @@ export function ReadingContinuationFooter({
                     readyPromptAnimatedStyle,
                   ]}
                 >
-                  Release to continue
+                  {t("reading:continuation.release")}
                 </Reanimated.Text>
               </>
             )}
           </View>
           <View style={themedStyles.sectionCopy}>
-            <Text style={themedStyles.sectionLabel}>Next section</Text>
+            <Text style={themedStyles.sectionLabel}>
+              {t("reading:continuation.nextSection")}
+            </Text>
             <Text style={themedStyles.title}>{nextSection.title}</Text>
           </View>
         </View>

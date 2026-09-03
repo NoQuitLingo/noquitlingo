@@ -11,6 +11,15 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { authService, lexicalMasteryApi } from "@lumoralingo/api";
+import {
+  DEFAULT_UI_LOCALE,
+  UI_LOCALE_BOOTSTRAP_STORAGE_KEY,
+  isSupportedUiLocale,
+  message as describeMessage,
+  type MessageDescriptor,
+  type SupportedUiLocale,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { type LookupOrigin } from "@lumoralingo/shared";
 import {
   createVisualTextRegionActivityContribution,
@@ -54,6 +63,7 @@ type WebViewPdfReaderScreenProps = {
 const createBootstrapScript = (
   accessToken: string | null,
   apiBaseUrl: string,
+  locale: SupportedUiLocale,
 ) => {
   const tokenExpiry = Date.now() + 60 * 60 * 1000;
 
@@ -61,6 +71,7 @@ const createBootstrapScript = (
     (function () {
       try {
         localStorage.removeItem('user_settings');
+        localStorage.setItem(${JSON.stringify(UI_LOCALE_BOOTSTRAP_STORAGE_KEY)}, ${JSON.stringify(locale)});
         localStorage.setItem('lumoralingo_mobile_pdf_backend_origin', ${JSON.stringify(apiBaseUrl)});
         localStorage.setItem('token_expiry', ${JSON.stringify(String(tokenExpiry))});
         ${accessToken ? `localStorage.setItem('access_token', ${JSON.stringify(accessToken)});` : "localStorage.removeItem('access_token');"}
@@ -75,6 +86,7 @@ export function WebViewPdfReaderScreen({
   onReaderUnavailable,
 }: WebViewPdfReaderScreenProps) {
   const { colors } = useMobileTheme();
+  const { formatMessage, locale, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const webViewRef = useRef<WebView | null>(null);
@@ -92,7 +104,7 @@ export function WebViewPdfReaderScreen({
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [focusedRegionText, setFocusedRegionText] = useState("");
   const {
@@ -124,7 +136,7 @@ export function WebViewPdfReaderScreen({
             id: "mobile:webview-pdf-reader",
             platform: "mobile",
             kind: "pdf",
-            title: "PDF",
+            title: t("content:pdf.title"),
             priority: 50,
             resource: { type: "pdf", id: sourceId },
             pageIndex,
@@ -142,8 +154,10 @@ export function WebViewPdfReaderScreen({
       currentSentenceContext,
       focusedRegionText,
       pageIndex,
+      locale,
       selectedWord,
       sourceId,
+      t,
     ],
   );
 
@@ -176,9 +190,10 @@ export function WebViewPdfReaderScreen({
     () => `${webOrigin}/mobile-pdf/${encodeURIComponent(itemId)}`,
     [itemId, webOrigin],
   );
+  const readerLocale = isSupportedUiLocale(locale) ? locale : DEFAULT_UI_LOCALE;
   const injectedJavaScriptBeforeContentLoaded = useMemo(
-    () => createBootstrapScript(accessToken, apiBaseUrl),
-    [accessToken, apiBaseUrl],
+    () => createBootstrapScript(accessToken, apiBaseUrl, readerLocale),
+    [accessToken, apiBaseUrl, readerLocale],
   );
 
   useEffect(() => {
@@ -202,7 +217,7 @@ export function WebViewPdfReaderScreen({
           return;
         setAccessToken(token);
         if (!token) {
-          setError("Sign in to open this PDF, then try again.");
+          setError(describeMessage("content:pdf.signInRequired"));
         }
       })
       .catch((tokenError) => {
@@ -212,11 +227,11 @@ export function WebViewPdfReaderScreen({
           getMobileActionFailureFeedback(
             tokenError,
             {
-              title: "PDF unavailable",
-              message: "We couldn't prepare this PDF. Try again.",
+              titleDescriptor: describeMessage("content:pdf.unavailable"),
+              messageDescriptor: describeMessage("content:pdf.prepareFailed"),
             },
             { operation: "pdf.reader.authentication.load" },
-          ).message,
+          ).messageDescriptor,
         );
       })
       .finally(() => {
@@ -246,6 +261,11 @@ export function WebViewPdfReaderScreen({
     webViewRef.current?.injectJavaScript(buildNativePdfReaderScript(message));
   }, []);
 
+  useEffect(() => {
+    if (!readerReady) return;
+    sendToReader({ type: "SET_LOCALE", locale: readerLocale });
+  }, [readerLocale, readerReady, sendToReader]);
+
   const requestVisualFallback = useCallback(() => {
     if (!onReaderUnavailable) return false;
     if (visualFallbackRequestedRef.current) return true;
@@ -266,9 +286,11 @@ export function WebViewPdfReaderScreen({
       if (action === "fallback_visual" && requestVisualFallback()) return;
 
       setError(
-        onReaderUnavailable
-          ? "We couldn't open this PDF here. Try again or use the visual reader."
-          : "We couldn't open this PDF. Try again.",
+        describeMessage(
+          onReaderUnavailable
+            ? "content:pdf.openHereFailed"
+            : "content:pdf.openFailed",
+        ),
       );
       setReaderReady(true);
     },
@@ -278,7 +300,7 @@ export function WebViewPdfReaderScreen({
   const recoverReaderAuthentication = useCallback(async () => {
     if (authRecoveryOwnerRef.current) return;
     if (authRecoveryAttemptedRef.current) {
-      setError("Your session expired. Sign in again, then reopen this PDF.");
+      setError(describeMessage("content:pdf.sessionExpired"));
       setReaderReady(true);
       return;
     }
@@ -301,7 +323,7 @@ export function WebViewPdfReaderScreen({
       )
         return;
       if (!token) {
-        setError("Your session expired. Sign in again, then reopen this PDF.");
+        setError(describeMessage("content:pdf.sessionExpired"));
         setReaderReady(true);
         return;
       }
@@ -320,9 +342,7 @@ export function WebViewPdfReaderScreen({
         reportMobileActionFailure(authError, {
           operation: "pdf.reader.authentication.refresh",
         });
-        setError(
-          "We couldn't refresh your session. Sign in again, then retry.",
-        );
+        setError(describeMessage("content:pdf.sessionRefreshFailed"));
         setReaderReady(true);
       }
     } finally {
@@ -368,7 +388,7 @@ export function WebViewPdfReaderScreen({
         operation: "pdf.dictionary_audio.play",
       });
       showNativeNotice({
-        message: "We couldn't play the pronunciation. Try again.",
+        message: describeMessage("content:pdf.pronunciationFailed"),
         tone: "warning",
         dedupeKey: "pdf-dictionary-audio-failed",
       });
@@ -389,8 +409,10 @@ export function WebViewPdfReaderScreen({
           getMobileActionFailureFeedback(
             masteryError,
             {
-              title: "Word not marked as known",
-              message: "We couldn't save this change. Try again.",
+              titleDescriptor: describeMessage("content:pdf.wordKnownFailed"),
+              messageDescriptor: describeMessage(
+                "content:pdf.saveChangeFailed",
+              ),
             },
             { operation: "pdf.lexical_mastery.mark_known" },
           ),
@@ -515,14 +537,16 @@ export function WebViewPdfReaderScreen({
       <SafeAreaView style={themedStyles.container}>
         <View style={themedStyles.loadingOverlay}>
           <Text accessibilityRole="alert" style={themedStyles.errorText}>
-            This PDF is unavailable.
+            {t("content:pdf.unavailableShort")}
           </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.back()}
             style={themedStyles.secondaryButton}
           >
-            <Text style={themedStyles.secondaryButtonText}>Back</Text>
+            <Text style={themedStyles.secondaryButtonText}>
+              {t("common:actions.back")}
+            </Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -554,7 +578,7 @@ export function WebViewPdfReaderScreen({
                   severity: "warning",
                 },
               );
-              setError("The PDF tried to open an unsupported page. Try again.");
+              setError(describeMessage("content:pdf.unsupportedPage"));
               setReaderReady(true);
             }
             return allowed;
@@ -581,7 +605,7 @@ export function WebViewPdfReaderScreen({
               { code: "pdf_webview_load_failed" },
               { operation: "pdf.reader.webview.load" },
             );
-            setError("We couldn't open this PDF. Try again.");
+            setError(describeMessage("content:pdf.openFailed"));
             setReaderReady(true);
           }}
           onHttpError={(event) => {
@@ -596,7 +620,7 @@ export function WebViewPdfReaderScreen({
               },
               { operation: "pdf.reader.webview.load" },
             );
-            setError("We couldn't open this PDF. Try again.");
+            setError(describeMessage("content:pdf.openFailed"));
             setReaderReady(true);
           }}
         />
@@ -604,7 +628,9 @@ export function WebViewPdfReaderScreen({
       {loadingToken || (!readerReady && !error) ? (
         <View style={themedStyles.loadingOverlay} pointerEvents="auto">
           <ActivityIndicator color={colors.action.primaryBg} />
-          <Text style={themedStyles.loadingText}>Loading PDF</Text>
+          <Text style={themedStyles.loadingText}>
+            {t("content:pdf.loading")}
+          </Text>
         </View>
       ) : null}
       {error ? (
@@ -614,7 +640,7 @@ export function WebViewPdfReaderScreen({
             accessibilityRole="alert"
             style={themedStyles.errorText}
           >
-            {error}
+            {formatMessage(error)}
           </Text>
           <View style={themedStyles.errorActions}>
             <Pressable
@@ -622,7 +648,9 @@ export function WebViewPdfReaderScreen({
               onPress={retryReader}
               style={themedStyles.primaryButton}
             >
-              <Text style={themedStyles.primaryButtonText}>Try again</Text>
+              <Text style={themedStyles.primaryButtonText}>
+                {t("common:actions.retry")}
+              </Text>
             </Pressable>
             {onReaderUnavailable ? (
               <Pressable
@@ -631,7 +659,7 @@ export function WebViewPdfReaderScreen({
                 style={themedStyles.secondaryButton}
               >
                 <Text style={themedStyles.secondaryButtonText}>
-                  Use visual reader
+                  {t("content:pdf.useVisualReader")}
                 </Text>
               </Pressable>
             ) : null}
@@ -640,7 +668,9 @@ export function WebViewPdfReaderScreen({
               onPress={() => router.back()}
               style={themedStyles.secondaryButton}
             >
-              <Text style={themedStyles.secondaryButtonText}>Back</Text>
+              <Text style={themedStyles.secondaryButtonText}>
+                {t("common:actions.back")}
+              </Text>
             </Pressable>
           </View>
         </View>

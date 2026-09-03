@@ -3,10 +3,14 @@ import {
   getActionFailureFeedback,
   type ActionFailureDiagnosticContext,
   type ActionFailureDiagnostics,
+  type ActionFailureFallback,
   type ActionFailureFeedback,
 } from "@lumoralingo/shared";
 
+import { getMobileI18nRuntime } from "../i18n/mobileI18n";
+
 export type MobileActionFailureFeedback = ActionFailureFeedback;
+export type MobileActionFailureFallback = ActionFailureFallback;
 
 export function reportMobileActionFailure(
   failure: unknown,
@@ -27,9 +31,21 @@ export function reportMobileActionFailure(
  */
 export function getMobileActionFailureFeedback(
   failure: unknown,
-  fallback: MobileActionFailureFeedback,
+  fallback: MobileActionFailureFallback,
   context?: ActionFailureDiagnosticContext,
 ): MobileActionFailureFeedback {
   if (context) reportMobileActionFailure(failure, context);
-  return getActionFailureFeedback(failure, fallback);
+  const feedback = getActionFailureFeedback(failure, fallback);
+  try {
+    const runtime = getMobileI18nRuntime();
+    return {
+      ...feedback,
+      title: runtime.formatMessage(feedback.titleDescriptor),
+      message: runtime.formatMessage(feedback.messageDescriptor),
+    };
+  } catch {
+    // Pre-bootstrap callers retain locale-neutral descriptors for later
+    // presentation instead of falling back to hard-coded product copy.
+    return feedback;
+  }
 }

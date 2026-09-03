@@ -1,7 +1,9 @@
 import { Pressable, Text, View } from "react-native";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { BookOpen, Headphones, Images } from "lucide-react-native";
 
+import { formatSourceTypeLabel } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
@@ -10,20 +12,6 @@ type SourceSelectorCardProps = {
   activeSource: LocalSourceLibrarySource | null;
   sources: LocalSourceLibrarySource[];
   onSelectSource: (sourceId: string) => void;
-};
-
-const formatItemCount = (count: number) =>
-  `${count} ${count === 1 ? "item" : "items"}`;
-
-const formatCompactCount = (count: number) => {
-  if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
-  return String(count);
-};
-
-const formatSourceTypeShortLabel = (source: LocalSourceLibrarySource) => {
-  if (source.source_type === "reading") return "Books";
-  if (source.source_type === "visual-reading") return "Comics";
-  return "Audio";
 };
 
 const getSourceIcon = (source: LocalSourceLibrarySource) => {
@@ -39,21 +27,29 @@ export function SourceSelectorCard({
 }: SourceSelectorCardProps) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   return (
     <View style={themedStyles.sourceSelectorSection}>
       <View
-        accessibilityLabel="Source shelves"
+        accessibilityLabel={t("sources:library.a11y.sourceShelves")}
         style={themedStyles.sourceSegmentedControl}
       >
         {sources.map((source) => {
           const active = source.source_id === activeSource?.source_id;
           const sourceItemCount = source.item_count ?? source.items.length;
-          const label = formatSourceTypeShortLabel(source);
+          const label = formatSourceTypeLabel(source.source_type, t);
+          const countLabel = t("sources:library.itemCount", {
+            count: sourceItemCount,
+            formattedCount: formatter.formatNumber(sourceItemCount),
+          });
           const Icon = getSourceIcon(source);
           return (
             <Pressable
               key={source.source_id}
-              accessibilityLabel={`${label} shelf, ${formatItemCount(sourceItemCount)}`}
+              accessibilityLabel={t("sources:library.a11y.shelf", {
+                type: label,
+                count: countLabel,
+              })}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               onPress={() => onSelectSource(source.source_id)}
@@ -88,7 +84,10 @@ export function SourceSelectorCard({
                     active ? "text-text-inverse" : "text-text-muted"
                   }`}
                 >
-                  {formatCompactCount(sourceItemCount)}
+                  {formatter.formatNumber(sourceItemCount, {
+                    maximumFractionDigits: 1,
+                    notation: "compact",
+                  })}
                 </Text>
               </View>
             </Pressable>

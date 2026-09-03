@@ -3,6 +3,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { usePodcastPreview, usePodcastMutations } from "@lumoralingo/shared";
 import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useMemo, useState } from "react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { ChevronLeft } from "lucide-react-native";
@@ -27,6 +32,7 @@ import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function PodcastPreviewScreen() {
   const { STYLE_BORDER_BOTTOM_DEFAULT } = usePodcastStyles();
   const { colors, surfaces, nativeWindFallbacks } = useMobileTheme();
+  const { t } = useI18n();
   const { rss_url } = useLocalSearchParams<{ rss_url: string }>();
   const router = useRouter();
   const [progressFilter, setProgressFilter] =
@@ -36,7 +42,8 @@ export default function PodcastPreviewScreen() {
     number | null
   >(null);
   const [playlistSaving, setPlaylistSaving] = useState(false);
-  const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
+  const [playlistFeedback, setPlaylistFeedback] =
+    useState<MessageDescriptor | null>(null);
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
@@ -44,7 +51,7 @@ export default function PodcastPreviewScreen() {
     [podcastScopeKey],
   );
 
-  const { data, isLoading, error, failure, refetch } = usePodcastPreview(
+  const { data, isLoading, hasError, failure, refetch } = usePodcastPreview(
     rss_url as string,
     podcastQueryOptions,
   );
@@ -57,7 +64,7 @@ export default function PodcastPreviewScreen() {
     });
   }, [failure]);
 
-  if (error) {
+  if (hasError) {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
@@ -67,10 +74,10 @@ export default function PodcastPreviewScreen() {
           accessibilityRole="header"
           className="text-text-primary text-lg font-semibold"
         >
-          Podcast unavailable
+          {t("podcast:feed.unavailableTitle")}
         </Text>
         <Text className="text-text-secondary mt-2 mb-4 text-center px-6">
-          We couldn't open this podcast. Check your connection and try again.
+          {t("podcast:feed.previewUnavailableMessage")}
         </Text>
         <View className="flex-row gap-3">
           <TouchableOpacity
@@ -79,7 +86,7 @@ export default function PodcastPreviewScreen() {
             className="rounded-xl bg-action-primary-bg px-4 py-3"
           >
             <Text className="text-action-primary-fg font-semibold">
-              Try Again
+              {t("podcast:actions.tryAgain")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -88,7 +95,9 @@ export default function PodcastPreviewScreen() {
             className="rounded-xl border border-border-default bg-surface-card px-4 py-3"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Text className="text-text-primary font-semibold">Back</Text>
+            <Text className="text-text-primary font-semibold">
+              {t("common:actions.back")}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -104,7 +113,7 @@ export default function PodcastPreviewScreen() {
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Opening podcast"
+          accessibilityLabel={t("podcast:feed.opening")}
         >
           <ActivityIndicator color={colors.text.primary} size="large" />
         </View>
@@ -123,8 +132,8 @@ export default function PodcastPreviewScreen() {
         operation: "podcast.subscription.subscribe",
       });
       void showNativeAlert({
-        title: "Subscription not added",
-        message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
+        title: describeMessage("podcast:subscription.notAddedTitle"),
+        message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
       });
     }
   };
@@ -140,8 +149,12 @@ export default function PodcastPreviewScreen() {
         getMobileActionFailureFeedback(
           playlistError,
           {
-            title: "Playlists unavailable",
-            message: "We couldn't load your playlists. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.unavailableMessage",
+            ),
           },
           { operation: "podcast.playlists.load_for_episode" },
         ),
@@ -161,11 +174,15 @@ export default function PodcastPreviewScreen() {
         getMobileActionFailureFeedback(
           playlistError,
           {
-            title: "Episode not added",
-            message: "We couldn't add this episode to the playlist. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedMessage",
+            ),
           },
           { operation: "podcast.playlist.episode_add" },
-        ).message,
+        ).messageDescriptor,
       );
     } finally {
       setPlaylistSaving(false);
@@ -184,11 +201,15 @@ export default function PodcastPreviewScreen() {
         getMobileActionFailureFeedback(
           playlistError,
           {
-            title: "Playlist not created",
-            message: "The playlist wasn't created. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.notCreatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.notCreatedMessage",
+            ),
           },
           { operation: "podcast.playlist.create_with_episode" },
-        ).message,
+        ).messageDescriptor,
       );
     } finally {
       setPlaylistSaving(false);
@@ -205,7 +226,7 @@ export default function PodcastPreviewScreen() {
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity
-          accessibilityLabel="Back to podcast search"
+          accessibilityLabel={t("podcast:feed.backToSearch")}
           accessibilityRole="button"
           onPress={() => router.back()}
           className="p-2 -ml-2"
@@ -216,7 +237,7 @@ export default function PodcastPreviewScreen() {
           className="text-text-primary font-bold ml-2 text-sm"
           numberOfLines={1}
         >
-          Preview: {data.feed.title}
+          {t("podcast:feed.previewTitle", { title: data.feed.title })}
         </Text>
       </View>
 

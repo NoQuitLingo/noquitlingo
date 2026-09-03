@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
 import { File } from "expo-file-system";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   podcastTaskActivity,
   type ActivityResourceRef,
@@ -237,8 +238,8 @@ export function usePodcastIntensiveListeningAction({
 
       if (action.kind === "wait") {
         showNativeNotice({
-          title: "Transcription in progress",
-          message: "Please wait for the transcript to complete.",
+          title: describeMessage("podcast:transcription.inProgressTitle"),
+          message: describeMessage("podcast:transcription.inProgressMessage"),
           tone: "info",
         });
         void pollTranscriptStatus(actionEpisodeId);
@@ -247,8 +248,10 @@ export function usePodcastIntensiveListeningAction({
 
       if (!podcastScopeKey) {
         showNativeNotice({
-          title: "Preparing account",
-          message: "Podcast downloads are still loading.",
+          title: describeMessage("podcast:transcription.preparingAccountTitle"),
+          message: describeMessage(
+            "podcast:transcription.preparingAccountMessage",
+          ),
           tone: "info",
         });
         return;
@@ -272,9 +275,12 @@ export function usePodcastIntensiveListeningAction({
 
       if (startRequirement === "wait-for-download") {
         showNativeNotice({
-          title: "Download in progress",
-          message:
-            "Transcription will be available after the audio download finishes.",
+          title: describeMessage(
+            "podcast:transcription.downloadInProgressTitle",
+          ),
+          message: describeMessage(
+            "podcast:transcription.downloadInProgressMessage",
+          ),
           tone: "info",
         });
         return;
@@ -284,9 +290,10 @@ export function usePodcastIntensiveListeningAction({
         onStartingChange?.(true);
         if (startRequirement === "download-first") {
           showNativeNotice({
-            title: "Downloading audio",
-            message:
-              "The downloaded file keeps transcript timing aligned with playback.",
+            title: describeMessage("podcast:transcription.downloadingTitle"),
+            message: describeMessage(
+              "podcast:transcription.downloadingMessage",
+            ),
             tone: "info",
           });
           await downloadService.downloadEpisode(episode);
@@ -381,10 +388,12 @@ export function usePodcastIntensiveListeningAction({
         }
 
         showNativeNotice({
-          title:
-            action.kind === "retry" ? "Retry queued" : "Transcription queued",
-          message:
-            "We will open Intensive Listening when the transcript is ready.",
+          title: describeMessage(
+            action.kind === "retry"
+              ? "podcast:transcription.retryQueuedTitle"
+              : "podcast:transcription.queuedTitle",
+          ),
+          message: describeMessage("podcast:transcription.queuedMessage"),
           tone: "success",
         });
       } catch (error) {

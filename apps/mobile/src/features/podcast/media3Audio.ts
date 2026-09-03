@@ -307,7 +307,7 @@ export async function startMedia3Audio(
       operation: "podcast.media3_playback.start",
     });
     listeners.onEvent?.({
-      message: "Podcast audio could not start.",
+      message: "start_failed",
       timestampMs: Date.now(),
       type: "start_failed",
     });

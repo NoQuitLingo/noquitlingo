@@ -1,3 +1,5 @@
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -30,6 +32,7 @@ import {
 
 export default function ReviewScreen() {
   const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
+  const { t, formatter, locale } = useI18n();
   const themedSentenceReviewStyles = useThemedStyles(sentenceReviewStyles);
   const router = useRouter();
   const [isScreenFocused, setIsScreenFocused] = useState(false);
@@ -98,7 +101,7 @@ export default function ReviewScreen() {
             id: "mobile:sentence-review",
             platform: "mobile",
             kind: "review",
-            title: "Sentence Review",
+            title: t("learning:sentenceReview.title"),
             priority: 50,
             resource: {
               type: "review_set",
@@ -149,6 +152,8 @@ export default function ReviewScreen() {
       selectedWord,
       showContext,
       showHelpPanel,
+      locale,
+      t,
     ],
   );
 
@@ -211,7 +216,7 @@ export default function ReviewScreen() {
         if (e instanceof Error && e.name === "AbortError") return;
         if (trigger === "explicit") {
           showNativeNotice({
-            message: "Audio could not be played. Please try again.",
+            message: describeMessage("learning:sentenceReview.errors.audio"),
             tone: "warning",
             dedupeKey: "sentence-review-audio-failed",
           });
@@ -270,7 +275,7 @@ export default function ReviewScreen() {
       >
         <ActivityIndicator color={colors.text.primary} size="large" />
         <Text className="text-text-muted text-xs font-mono uppercase tracking-widest mt-3">
-          Loading Queue...
+          {t("learning:sentenceReview.loadingQueue")}
         </Text>
       </View>
     );
@@ -312,7 +317,7 @@ export default function ReviewScreen() {
             style={nativeWindFallbacks.borderDefault}
             onPress={backToReviewHub}
             accessibilityRole="button"
-            accessibilityLabel="Back to review hub"
+            accessibilityLabel={t("learning:sentenceReview.backToHub")}
           >
             <ArrowLeft size={16} color={colors.text.secondary} />
           </TouchableOpacity>
@@ -320,10 +325,14 @@ export default function ReviewScreen() {
             <Brain size={14} color={colors.text.primary} />
             <View>
               <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">
-                Review Queue
+                {t("learning:sentenceReview.queueTitle")}
               </Text>
               <Text className="text-text-muted text-[10px] uppercase tracking-wide">
-                {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
+                {t("learning:sentenceReview.queueSummary", {
+                  current: formatter.formatNumber(currentIndex + 1),
+                  total: formatter.formatNumber(queue.length),
+                  due: formatter.formatNumber(stats.due_items),
+                })}
               </Text>
             </View>
           </View>
@@ -354,7 +363,7 @@ export default function ReviewScreen() {
           style={nativeWindFallbacks.dangerSoft}
         >
           <Text className="text-sm text-status-error-fg">
-            Review action failed. Please try again.
+            {t("learning:sentenceReview.errors.action")}
           </Text>
         </View>
       ) : null}

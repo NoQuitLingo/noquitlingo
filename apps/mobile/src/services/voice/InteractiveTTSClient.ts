@@ -419,7 +419,7 @@ export class InteractiveTTSClient {
       const safeError: InteractiveTTSErrorEvent = {
         type: "error",
         code,
-        message: "The speech service reported an error.",
+        message: "voice_synthesis_error",
         scope: message.scope === "utterance" ? "utterance" : "session",
         retryable: message.retryable === true,
         ...(utteranceId ? { utterance_id: utteranceId } : {}),

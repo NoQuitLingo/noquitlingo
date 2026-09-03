@@ -1,11 +1,13 @@
 import type { PodcastEpisode, PodcastFavoriteItem } from "@lumoralingo/api";
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+
+export type PodcastHomeHelpersLocalization = {
+  formatter: LocaleFormatter;
+  t: I18nRuntime["t"];
+};
 
 export type PodcastTopTab =
-  | "library"
-  | "search"
-  | "downloads"
-  | "favorites"
-  | "playlists";
+  "library" | "search" | "downloads" | "favorites" | "playlists";
 
 // UI-narrowed shape: the home screen normalizes unknown API payloads and keeps
 // only fields rendered here, so it intentionally omits fields such as audio_url.
@@ -71,7 +73,8 @@ const cleanUrl = (value?: string | null) => {
   return trimmed || undefined;
 };
 
-const identityUrlResolver: PodcastArtworkUrlResolver = (value) => cleanUrl(value);
+const identityUrlResolver: PodcastArtworkUrlResolver = (value) =>
+  cleanUrl(value);
 
 const resolveCandidateUrl = (
   value: string | null | undefined,
@@ -158,9 +161,7 @@ export const normalizeTopTab = (value: string): PodcastTopTab => {
 };
 
 export type PodcastFavoritePlaybackBadgeState =
-  | "idle"
-  | "playing"
-  | "buffering";
+  "idle" | "playing" | "buffering";
 
 export const resolvePodcastFavoritePlaybackBadgeState = ({
   isCurrent,
@@ -261,8 +262,8 @@ export const resolveDownloadedEpisodeCoverImageUrl = (
     resolver,
   )[0] || placeholderImageUrl;
 
-export const formatDownloadSize = (bytes: number) =>
-  `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+export const formatDownloadSize = (bytes: number, formatter: LocaleFormatter) =>
+  formatter.formatFileSize(bytes);
 
 export const formatClockTime = (seconds: number) => {
   if (!seconds || !Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -290,6 +291,7 @@ export const getRecentlyPlayedProgressPercent = (
 
 export const normalizeRecentlyPlayedItems = (
   payload: unknown,
+  { formatter, t }: PodcastHomeHelpersLocalization,
   resolver: PodcastArtworkUrlResolver = identityUrlResolver,
 ) => {
   const list = Array.isArray(payload) ? payload : [];
@@ -302,22 +304,25 @@ export const normalizeRecentlyPlayedItems = (
       return {
         episode: {
           id: candidate.episode.id,
-          title: candidate.episode.title || `Episode ${candidate.episode.id}`,
+          title:
+            candidate.episode.title ||
+            t("podcast:labels.episodeFallback", {
+              id: formatter.formatNumber(candidate.episode.id),
+            }),
           duration_seconds: candidate.episode.duration_seconds,
           image_url:
             resolvePodcastEpisodeArtworkImageUrl(
               candidate.episode,
               candidate.feed,
               resolver,
-            ) ??
-            candidate.episode.image_url,
+            ) ?? candidate.episode.image_url,
           position_seconds: candidate.episode.position_seconds || 0,
           progress_percent: candidate.episode.progress_percent,
           is_finished: candidate.episode.is_finished,
         },
         feed: {
           id: candidate.feed.id,
-          title: candidate.feed.title || "Unknown Feed",
+          title: candidate.feed.title || t("podcast:labels.unknownFeed"),
           image_url:
             resolvePodcastArtworkImageUrl(candidate.feed, resolver) ??
             candidate.feed.image_url,
@@ -328,7 +333,9 @@ export const normalizeRecentlyPlayedItems = (
     .filter((item) => Boolean(item)) as RecentlyPlayedItem[];
 };
 
-export const filterRecentlyPlayedItems = (items: readonly RecentlyPlayedItem[]) =>
+export const filterRecentlyPlayedItems = (
+  items: readonly RecentlyPlayedItem[],
+) =>
   items.filter((item) => {
     if (item.episode.is_finished) return false;
     const duration = item.episode.duration_seconds || 0;
@@ -356,6 +363,7 @@ export const sortFavoritesByFavoriteTime = <T extends FavoritePodcastItem>(
 
 export const groupFavoritesByFeed = <T extends FavoritePodcastItem>(
   items: readonly T[],
+  compareTitles: (left: string, right: string) => number,
 ) => {
   const sortedByFavoriteTime = sortFavoritesByFavoriteTime(items);
   const groups = new Map<
@@ -389,7 +397,7 @@ export const groupFavoritesByFeed = <T extends FavoritePodcastItem>(
       if (b.latestFavoritedAt !== a.latestFavoritedAt) {
         return b.latestFavoritedAt - a.latestFavoritedAt;
       }
-      return a.title.localeCompare(b.title);
+      return compareTitles(a.title, b.title);
     });
 };
 
@@ -398,9 +406,13 @@ export const getVisibleFavoriteFeedSections = <
 >(
   sections: readonly TSection[],
   collapsedFeedIds: ReadonlySet<number>,
-): Array<Omit<TSection, "data"> & { itemCount: number; data: TSection["data"] }> =>
+): Array<
+  Omit<TSection, "data"> & { itemCount: number; data: TSection["data"] }
+> =>
   sections.map((section) => ({
     ...section,
     itemCount: section.data.length,
-    data: collapsedFeedIds.has(section.feedId) ? ([] as TSection["data"]) : section.data,
+    data: collapsedFeedIds.has(section.feedId)
+      ? ([] as TSection["data"])
+      : section.data,
   }));

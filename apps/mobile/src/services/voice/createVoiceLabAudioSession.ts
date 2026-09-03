@@ -10,20 +10,7 @@ export type VoiceLabAudioEngine = "expo-wav" | "rnaa-pcm";
 
 export const VOICE_LAB_AUDIO_ENGINES: ReadonlyArray<{
   id: VoiceLabAudioEngine;
-  label: string;
-  detail: string;
-}> = [
-  {
-    id: "expo-wav",
-    label: "Compatible playback",
-    detail: "stable · uses temporary audio files",
-  },
-  {
-    id: "rnaa-pcm",
-    label: "Low-delay playback",
-    detail: "experimental · plays audio directly",
-  },
-];
+}> = [{ id: "expo-wav" }, { id: "rnaa-pcm" }];
 
 export function createVoiceLabAudioSession(
   engine: VoiceLabAudioEngine,

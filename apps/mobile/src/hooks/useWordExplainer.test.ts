@@ -306,6 +306,8 @@ describe("mobile useWordExplainer wrapper", () => {
         text: "cancelled",
         sentence: "This request closes before auth.",
         style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
       },
       {
         isCurrent: () => true,
@@ -346,6 +348,8 @@ describe("mobile useWordExplainer wrapper", () => {
         text: "stalled auth",
         sentence: "Authentication never finishes for this explanation.",
         style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
       },
       {
         isCurrent: () => true,
@@ -387,6 +391,8 @@ describe("mobile useWordExplainer wrapper", () => {
         text: "stalled phrase",
         sentence: "This explanation never establishes a connection.",
         style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
       },
       {
         isCurrent: () => true,
@@ -427,6 +433,8 @@ describe("mobile useWordExplainer wrapper", () => {
         text: "connected phrase",
         sentence: "This explanation establishes its connection in time.",
         style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
       },
       {
         isCurrent: () => true,
@@ -459,6 +467,8 @@ describe("mobile useWordExplainer wrapper", () => {
         text: "cached phrase",
         sentence: "This cached phrase has already been explained.",
         style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
       },
       {
         isCurrent: () => true,
@@ -511,7 +521,13 @@ describe("createStoreBackedExplanationStreamer", () => {
     );
 
     streamer(
-      { text: "term", sentence: "One sentence.", style: "default" },
+      {
+        text: "term",
+        sentence: "One sentence.",
+        style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
+      },
       {
         isCurrent: () => true,
         onChunk,
@@ -539,7 +555,13 @@ describe("createStoreBackedExplanationStreamer", () => {
     );
 
     streamer(
-      { text: "term", sentence: "One sentence.", style: "default" },
+      {
+        text: "term",
+        sentence: "One sentence.",
+        style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
+      },
       {
         isCurrent: () => false,
         onChunk,
@@ -647,6 +669,8 @@ describe("buildExplanationSseOptions", () => {
       text: "phrase",
       sentence: "A sentence with the phrase.",
       style: "default",
+      learning_language: "en",
+      explanation_locale: "zh-CN",
     });
 
     expect(options.pollingInterval).toBe(0);

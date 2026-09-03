@@ -162,7 +162,7 @@ export default function PlayerBar() {
     hasPlaybackTiming: playbackDuration > 1,
     isPlaying,
   });
-  const isLoading = playerStatusLabel === "LOADING";
+  const isLoading = playerStatusLabel === "loading";
 
   return (
     <>

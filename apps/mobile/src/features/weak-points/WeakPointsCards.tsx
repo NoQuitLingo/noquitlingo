@@ -1,4 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import type { LocaleFormatter } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   BookOpen,
   Brain,
@@ -48,12 +50,13 @@ const CONTEXT_PREVIEW_LIMIT = 180;
 export const getWeakPointItemKey = (item: WeakPointItem) =>
   `${item.item_type}:${item.text}`;
 
-const formatDate = (value?: string | null) => {
-  if (!value) return "No date";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "No date";
-  return date.toLocaleDateString();
-};
+const formatDate = (
+  value: string | null | undefined,
+  formatter: LocaleFormatter,
+  fallback: string,
+) =>
+  (value ? formatter.formatInstant(value, { dateStyle: "medium" }) : "") ||
+  fallback;
 
 export function WeakPointItemCard({
   item,
@@ -63,6 +66,7 @@ export function WeakPointItemCard({
   onToggleContextExpanded,
 }: WeakPointItemCardProps) {
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const itemKey = getWeakPointItemKey(item);
   const typeStyles =
@@ -90,7 +94,11 @@ export function WeakPointItemCard({
               className="text-[10px] font-bold uppercase"
               style={typeStyles.text}
             >
-              {item.item_type}
+              {t(
+                item.item_type === "phrase"
+                  ? "learning:weakPoints.types.phraseShort"
+                  : "learning:weakPoints.types.wordShort",
+              )}
             </Text>
           </View>
           {item.in_review_queue ? (
@@ -102,7 +110,7 @@ export function WeakPointItemCard({
                 className="text-[10px] font-bold uppercase"
                 style={themedStyles.warningBadgeText}
               >
-                In queue
+                {t("learning:weakPoints.item.inQueue")}
               </Text>
             </View>
           ) : null}
@@ -113,11 +121,13 @@ export function WeakPointItemCard({
             className="font-mono text-[11px]"
             style={themedStyles.mutedText}
           >
-            {item.encounter_count}x
+            {t("learning:weakPoints.item.encounters", {
+              formattedCount: formatter.formatNumber(item.encounter_count),
+            })}
           </Text>
           <View className="mt-1 flex-row items-center">
             <Text className="mr-1 text-[10px]" style={themedStyles.mutedText}>
-              Details
+              {t("learning:weakPoints.item.details")}
             </Text>
             <ChevronDown
               size={12}
@@ -138,7 +148,11 @@ export function WeakPointItemCard({
 
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <Text className="text-xs" style={themedStyles.mutedText}>
-          {formatDate(item.last_seen_at)}
+          {formatDate(
+            item.last_seen_at,
+            formatter,
+            t("learning:weakPoints.item.noDate"),
+          )}
         </Text>
       </View>
 
@@ -166,6 +180,7 @@ function WeakPointExpandedDetails({
   onToggleContextExpanded?: (key: string) => void;
 }) {
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   return (
     <View className="mt-3 border-t pt-3" style={themedStyles.detailsSection}>
@@ -190,14 +205,22 @@ function WeakPointExpandedDetails({
         <View className="flex-row items-center">
           <Brain size={12} color={colors.text.muted} />
           <Text className="ml-1 text-xs" style={themedStyles.mutedText}>
-            Reviews {item.review_count}
+            {t("learning:weakPoints.item.reviewsMobile", {
+              count: formatter.formatNumber(item.review_count),
+            })}
           </Text>
         </View>
         {item.next_due_at ? (
           <View className="flex-row items-center">
             <Clock3 size={12} color={colors.text.muted} />
             <Text className="ml-1 text-xs" style={themedStyles.mutedText}>
-              Next {formatDate(item.next_due_at)}
+              {t("learning:weakPoints.item.nextMobile", {
+                date: formatDate(
+                  item.next_due_at,
+                  formatter,
+                  t("learning:weakPoints.item.noDate"),
+                ),
+              })}
             </Text>
           </View>
         ) : null}
@@ -224,7 +247,7 @@ function WeakPointExpandedDetails({
         </View>
       ) : (
         <Text className="text-xs" style={themedStyles.mutedText}>
-          No sample contexts available yet.
+          {t("learning:weakPoints.item.noContexts")}
         </Text>
       )}
     </View>
@@ -241,6 +264,7 @@ function WeakPointContextCard({
   onToggleExpanded?: () => void;
 }) {
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const needsTruncation =
     context.context_sentence.length > CONTEXT_PREVIEW_LIMIT;
@@ -262,7 +286,11 @@ function WeakPointContextCard({
           {context.source_type}
         </Text>
         <Text className="text-[10px]" style={themedStyles.mutedText}>
-          {formatDate(context.seen_at)}
+          {formatDate(
+            context.seen_at,
+            formatter,
+            t("learning:weakPoints.item.noDate"),
+          )}
         </Text>
       </View>
       {context.source_id ? (
@@ -290,7 +318,11 @@ function WeakPointContextCard({
             className="text-xs font-semibold"
             style={themedStyles.primaryText}
           >
-            {expanded ? "Show less" : "Show more"}
+            {t(
+              expanded
+                ? "learning:weakPoints.item.showLess"
+                : "learning:weakPoints.item.showMore",
+            )}
           </Text>
         </TouchableOpacity>
       ) : null}
@@ -300,12 +332,13 @@ function WeakPointContextCard({
 
 export function WeakPointsEmptyState() {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   return (
     <View className="items-center py-20">
       <BookOpen size={44} color={colors.text.muted} />
       <Text className="mt-4" style={themedStyles.mutedText}>
-        No weak points found
+        {t("learning:weakPoints.empty")}
       </Text>
     </View>
   );

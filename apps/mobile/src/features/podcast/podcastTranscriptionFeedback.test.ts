@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { getPodcastTranscriptionFailureFeedback } from "./podcastTranscriptionFeedback";
 import { getAudiobookTranscriptionFailureFeedback } from "../transcription/transcriptionFailureFeedback";
 
-const unavailableMessage =
-  "Transcription isn't available on this server. Ask its administrator to enable transcription, then try again.";
+const unavailableFeedback = {
+  title: { id: "errors:transcription.unavailableTitle" },
+  message: { id: "errors:transcription.unavailableMessage" },
+};
 
 describe("getPodcastTranscriptionFailureFeedback", () => {
   it("explains when the server has no transcription provider", () => {
@@ -14,10 +16,7 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
         message:
           "Transcription provider is disabled. Configure a local or remote transcription provider.",
       }),
-    ).toEqual({
-      title: "Transcription unavailable",
-      message: unavailableMessage,
-    });
+    ).toEqual(unavailableFeedback);
   });
 
   it("turns a missing backend runtime into the same actionable message", () => {
@@ -27,10 +26,7 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
         error_message:
           "faster-whisper package not installed. Install the local ASR dependencies.",
       }),
-    ).toEqual({
-      title: "Transcription unavailable",
-      message: unavailableMessage,
-    });
+    ).toEqual(unavailableFeedback);
   });
 
   it.each([
@@ -41,9 +37,8 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
     { message: "502: Upstream podcast audio URL is not allowed" },
   ])("distinguishes a mobile upload configuration failure", (failure) => {
     expect(getPodcastTranscriptionFailureFeedback(failure)).toEqual({
-      title: "Mobile transcription unavailable",
-      message:
-        "This server isn't ready to receive podcast audio from mobile. Ask its administrator to enable mobile transcription, then try again.",
+      title: { id: "errors:transcription.mobileUnavailableTitle" },
+      message: { id: "errors:transcription.mobileUnavailableMessage" },
     });
   });
 
@@ -53,11 +48,10 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
     );
 
     expect(feedback).toEqual({
-      title: "Downloaded audio unavailable",
-      message:
-        "Delete and download this episode again, then retry transcription.",
+      title: { id: "errors:transcription.downloadUnavailableTitle" },
+      message: { id: "errors:transcription.downloadUnavailableMessage" },
     });
-    expect(feedback.message).not.toContain("FormDataPart");
+    expect(JSON.stringify(feedback)).not.toContain("FormDataPart");
   });
 
   it("turns network failures into a retryable connection message", () => {
@@ -66,8 +60,8 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
         new Error("Network request failed"),
       ),
     ).toEqual({
-      title: "Connection problem",
-      message: "Check your internet connection and try again.",
+      title: { id: "errors:transcription.connectionTitle" },
+      message: { id: "errors:transcription.connectionMessage" },
     });
   });
 
@@ -78,8 +72,10 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
         message: "The uploaded file is not a supported audio format.",
       }),
     ).toEqual({
-      title: "Audio format not supported",
-      message: "This episode's audio format isn't supported for transcription.",
+      title: { id: "errors:transcription.formatUnsupportedTitle" },
+      message: {
+        id: "errors:transcription.episodeFormatUnsupportedMessage",
+      },
     });
   });
 
@@ -90,8 +86,8 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
     });
 
     expect(feedback).toEqual({
-      title: "Transcription not started",
-      message: "We couldn't start transcription for this episode. Try again.",
+      title: { id: "errors:transcription.notStartedTitle" },
+      message: { id: "errors:transcription.episodeNotStartedMessage" },
     });
     expect(JSON.stringify(feedback)).not.toContain("secret");
   });
@@ -106,9 +102,6 @@ describe("getPodcastTranscriptionFailureFeedback", () => {
           message: "Audiobook transcription is not configured on this server.",
         },
       }),
-    ).toEqual({
-      title: "Transcription unavailable",
-      message: unavailableMessage,
-    });
+    ).toEqual(unavailableFeedback);
   });
 });

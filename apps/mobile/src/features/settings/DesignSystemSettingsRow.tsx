@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react-native";
 import { Text, TouchableOpacity, View } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { mobileRoutes } from "../../navigation/routes";
 import { shouldShowDesignSystemSettingsRow } from "./DesignSystemSettingsRowVisibility";
@@ -12,6 +13,7 @@ export function DesignSystemSettingsRow({
 }: {
   onNavigate: (path: string) => void;
 }) {
+  const { t } = useI18n();
   const { nativeWindFallbacks, colors } = useMobileTheme();
   if (!shouldShowDesignSystemSettingsRow()) {
     return null;
@@ -24,9 +26,11 @@ export function DesignSystemSettingsRow({
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-1 pr-3">
-        <Text className="font-semibold text-text-primary">Design System</Text>
+        <Text className="font-semibold text-text-primary">
+          {t("settings:developer.designSystemTitle")}
+        </Text>
         <Text className="mt-1 text-xs text-text-muted">
-          Open native Storybook inside this dev client.
+          {t("settings:developer.designSystemDescription")}
         </Text>
       </View>
       <ChevronRight size={18} color={colors.text.muted} />

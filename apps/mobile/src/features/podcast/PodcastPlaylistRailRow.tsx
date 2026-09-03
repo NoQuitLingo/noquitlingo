@@ -8,6 +8,8 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import { Play, X } from "lucide-react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { rgbaToken } from "../../styles/tokens";
@@ -39,6 +41,7 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
   playlist,
 }: PodcastPlaylistRailRowProps) {
   const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const [isDeleting, setIsDeleting] = useState(false);
   const episodeCount = playlist.items.length;
@@ -52,10 +55,11 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
     if (!onDeletePlaylist || isDeleting) return;
 
     const confirmed = await confirmNativeDialog({
-      title: `Delete ${playlist.name}?`,
-      message:
-        "This removes the playlist. Downloaded episodes stay on this device.",
-      confirmLabel: "Delete",
+      title: describeMessage("podcast:playlists.deleteConfirmTitle", {
+        name: playlist.name,
+      }),
+      message: describeMessage("podcast:playlists.deleteConfirmMessage"),
+      confirmLabel: describeMessage("common:actions.delete"),
       role: "destructive",
     });
     if (!confirmed) return;
@@ -68,9 +72,12 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
     }
   };
 
-  const deleteLabel = isDeleting
-    ? `Deleting playlist ${playlist.name}`
-    : `Delete playlist ${playlist.name}`;
+  const deleteLabel = t(
+    isDeleting
+      ? "podcast:playlists.deleting"
+      : "podcast:actions.deletePlaylist",
+    { name: playlist.name, title: playlist.name },
+  );
 
   return (
     <Pressable
@@ -88,8 +95,8 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
         }}
         accessibilityLabel={
           canPlay
-            ? `Play playlist ${playlist.name} from top`
-            : `No episodes in playlist ${playlist.name}`
+            ? t("podcast:playlists.playFromTop", { name: playlist.name })
+            : t("podcast:playlists.noEpisodes", { name: playlist.name })
         }
         accessibilityRole="button"
         accessibilityState={{ disabled: !canPlay || isPlaybackDisabled }}
@@ -112,7 +119,9 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
 
       <View style={themedStyles.nameArea}>
         <Pressable
-          accessibilityLabel={`Open playlist ${playlist.name}`}
+          accessibilityLabel={t("podcast:playlists.open", {
+            name: playlist.name,
+          })}
           accessibilityRole="button"
           hitSlop={4}
           onPressIn={(event) => event?.stopPropagation()}
@@ -132,8 +141,12 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
       </View>
 
       <View style={themedStyles.countArea}>
-        <Text style={themedStyles.count}>{episodeCount}</Text>
-        <Text style={themedStyles.countLabel}>Episodes</Text>
+        <Text style={themedStyles.count}>
+          {formatter.formatNumber(episodeCount)}
+        </Text>
+        <Text style={themedStyles.countLabel}>
+          {t("podcast:playlists.episodeLabel", { count: episodeCount })}
+        </Text>
       </View>
 
       {onDeletePlaylist ? (

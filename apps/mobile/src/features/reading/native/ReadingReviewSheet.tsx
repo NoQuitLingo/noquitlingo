@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { CheckCircle2, X } from "lucide-react-native";
 import {
   ActivityIndicator,
@@ -49,6 +50,7 @@ export function ReadingReviewSheet({
   onUserActivity,
 }: ReadingReviewSheetProps) {
   const { colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const actionsDisabled =
@@ -87,14 +89,16 @@ export function ReadingReviewSheet({
       >
         <View style={themedStyles.header}>
           <View style={themedStyles.headerTextBlock}>
-            <Text style={themedStyles.eyebrow}>Article Review</Text>
+            <Text style={themedStyles.eyebrow}>
+              {t("reading:articleReview")}
+            </Text>
             <Text style={themedStyles.title} numberOfLines={1}>
               {title}
             </Text>
           </View>
           <Pressable
             testID="reading-review-close"
-            accessibilityLabel="Close article review panel"
+            accessibilityLabel={t("reading:review.closePanel")}
             onPress={onClose}
             style={themedStyles.closeButton}
           >
@@ -103,15 +107,18 @@ export function ReadingReviewSheet({
         </View>
 
         <Text style={themedStyles.helperText}>
-          These are the saved targets for this review. Select one to jump to its
-          sentence. Any lookup you make is still saved immediately.
+          {t("reading:review.helper")}
         </Text>
 
         <View style={themedStyles.listHeader}>
-          <Text style={themedStyles.listHeaderTitle}>Review targets</Text>
+          <Text style={themedStyles.listHeaderTitle}>
+            {t("reading:review.reviewTargets")}
+          </Text>
           {targets.length > 0 ? (
             <Text style={themedStyles.listHeaderMeta}>
-              {revisitedTargetCount} looked up again
+              {t("reading:review.revisitedCount", {
+                count: formatter.formatNumber(revisitedTargetCount),
+              })}
             </Text>
           ) : null}
         </View>
@@ -123,8 +130,7 @@ export function ReadingReviewSheet({
           {targets.length === 0 ? (
             <View testID="reading-review-empty" style={themedStyles.emptyState}>
               <Text style={themedStyles.emptyText}>
-                No review targets are available for this session. Lookups are
-                still saved automatically.
+                {t("reading:review.empty")}
               </Text>
             </View>
           ) : (
@@ -132,7 +138,10 @@ export function ReadingReviewSheet({
               <Pressable
                 key={target.key}
                 testID={`reading-review-target-${target.sentenceIndex}-${target.text}`}
-                accessibilityLabel={`Jump to ${target.text}, sentence ${target.sentenceIndex + 1}`}
+                accessibilityLabel={t("reading:review.jumpToSentence", {
+                  target: target.text,
+                  sentence: formatter.formatNumber(target.sentenceIndex + 1),
+                })}
                 style={themedStyles.row}
                 onPress={() => {
                   onClose();
@@ -145,7 +154,16 @@ export function ReadingReviewSheet({
                       {target.text}
                     </Text>
                     <Text style={themedStyles.rowMeta}>
-                      {target.queryType} · sentence {target.sentenceIndex + 1}
+                      {t("reading:review.targetMeta", {
+                        type: t(
+                          target.queryType === "phrase"
+                            ? "reading:review.queryTypes.phrase"
+                            : "reading:review.queryTypes.word",
+                        ),
+                        sentence: formatter.formatNumber(
+                          target.sentenceIndex + 1,
+                        ),
+                      })}
                     </Text>
                   </View>
                   <View
@@ -164,14 +182,16 @@ export function ReadingReviewSheet({
                           : null,
                       ]}
                     >
-                      {target.wasLookedUpAgain
-                        ? "Looked up again"
-                        : "To review"}
+                      {t(
+                        target.wasLookedUpAgain
+                          ? "reading:review.lookedUpAgain"
+                          : "reading:review.toReview",
+                      )}
                     </Text>
                   </View>
                 </View>
                 <Text style={themedStyles.rowContext} numberOfLines={2}>
-                  {target.sentenceText || "No sentence context"}
+                  {target.sentenceText || t("reading:review.noSentenceContext")}
                 </Text>
               </Pressable>
             ))
@@ -187,10 +207,14 @@ export function ReadingReviewSheet({
           <View style={themedStyles.statusPill}>
             <Text style={themedStyles.statusText}>
               {isReviewSessionLoading
-                ? "Starting review session..."
+                ? t("reading:review.starting")
                 : reviewSessionId
-                  ? `Review session #${reviewSessionId} is active. ${savedLookupCount} lookup${savedLookupCount === 1 ? "" : "s"} saved this session.`
-                  : "Session unavailable. Reload this review if actions stay disabled."}
+                  ? t("reading:review.activeSession", {
+                      count: savedLookupCount,
+                      sessionId: String(reviewSessionId),
+                      lookupCount: formatter.formatNumber(savedLookupCount),
+                    })
+                  : t("reading:review.unavailable")}
             </Text>
           </View>
 
@@ -209,7 +233,9 @@ export function ReadingReviewSheet({
               ) : (
                 <CheckCircle2 size={16} color={colors.text.inverse} />
               )}
-              <Text style={themedStyles.completeText}>Complete & Next</Text>
+              <Text style={themedStyles.completeText}>
+                {t("reading:review.completeNext")}
+              </Text>
             </Pressable>
           </View>
         </View>

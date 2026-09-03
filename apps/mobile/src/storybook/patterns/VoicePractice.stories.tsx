@@ -1,3 +1,5 @@
+import { message as describeMessage } from "@lumoralingo/i18n";
+
 import { VoicePracticeStorySurface } from "../../features/voice/components/VoicePracticeStorySurface";
 
 const meta = {
@@ -74,7 +76,7 @@ export const ErrorDisconnectedState = {
   render: () => (
     <VoicePracticeStorySurface
       status="disconnected"
-      errorMessage="Voice service disconnected before the session was ready. Check microphone permission or voice service settings."
+      errorMessage={describeMessage("voice:practice.connectionError")}
     />
   ),
 };

@@ -10,6 +10,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   createPlaylist,
   deletePlaylist,
@@ -30,6 +32,7 @@ import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function PodcastPlaylistsScreen() {
   const { STYLE_BORDER_BOTTOM_DEFAULT } = usePodcastStyles();
   const { colors, surfaces } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const router = useRouter();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -73,8 +76,12 @@ export default function PodcastPlaylistsScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Playlist not deleted",
-            message: "The playlist wasn't deleted. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.notDeletedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.notDeletedMessage",
+            ),
           },
           { operation: "podcast.playlist.delete" },
         ),
@@ -89,7 +96,7 @@ export default function PodcastPlaylistsScreen() {
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity
-          accessibilityLabel="Back to podcasts"
+          accessibilityLabel={t("podcast:feed.back")}
           accessibilityRole="button"
           onPress={() => router.back()}
           className="p-2 -ml-2"
@@ -100,14 +107,17 @@ export default function PodcastPlaylistsScreen() {
           accessibilityRole="header"
           className="text-text-primary font-bold ml-2 flex-1"
         >
-          Playlists
+          {t("podcast:tabs.playlists")}
         </Text>
         <PodcastNewPlaylistButton onPress={() => setCreateOpen(true)} />
       </View>
 
       <Pressable className="px-4 pt-4" onPress={Keyboard.dismiss}>
         <Text className="text-text-muted text-xs">
-          {playlists.length} playlists
+          {t("podcast:counts.playlist", {
+            count: playlists.length,
+            formattedCount: formatter.formatNumber(playlists.length),
+          })}
         </Text>
       </Pressable>
 
@@ -115,7 +125,7 @@ export default function PodcastPlaylistsScreen() {
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Loading playlists"
+          accessibilityLabel={t("podcast:playlists.loading")}
           className="flex-1 items-center justify-center"
         >
           <ActivityIndicator color={colors.text.primary} size="large" />
@@ -126,10 +136,10 @@ export default function PodcastPlaylistsScreen() {
             accessibilityRole="header"
             className="text-text-primary text-lg font-semibold"
           >
-            Playlists unavailable
+            {t("podcast:playlists.unavailableTitle")}
           </Text>
           <Text className="text-text-secondary mt-2 mb-4 text-center">
-            We couldn't load your playlists. Try again.
+            {t("podcast:playlists.unavailableMessage")}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
@@ -137,7 +147,7 @@ export default function PodcastPlaylistsScreen() {
             className="rounded-xl bg-action-primary-bg px-4 py-3"
           >
             <Text className="text-action-primary-fg font-semibold">
-              Try Again
+              {t("podcast:actions.tryAgain")}
             </Text>
           </TouchableOpacity>
         </View>

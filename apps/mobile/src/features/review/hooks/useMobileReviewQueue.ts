@@ -9,6 +9,7 @@ import {
   type ReviewQueueOptions,
 } from "@lumoralingo/shared";
 import { recordReviewObservationActivity } from "@lumoralingo/shared/current-activity";
+import { useSettingsStore } from "@lumoralingo/store";
 import EventSource from "react-native-sse";
 import { buildAuthenticatedSseOptions } from "../../../lib/authenticatedSse";
 import { getApiBaseUrl } from "../../../lib/platform-init";
@@ -92,6 +93,10 @@ interface MobileReviewQueueOptions extends ReviewQueueOptions {
 }
 
 export function useMobileReviewQueue(options: MobileReviewQueueOptions = {}) {
+  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
+  const explanationLocale = useSettingsStore(
+    (state) => state.explanationLocale,
+  );
   const onObservation = useCallback(
     (observation: ReviewQueueObservation) => {
       recordReviewObservationActivity(observation, "mobile:sentence-review");
@@ -113,6 +118,9 @@ export function useMobileReviewQueue(options: MobileReviewQueueOptions = {}) {
   );
   const reviewQueue = useReviewQueue({
     ...options,
+    learningLanguage: options.learningLanguage ?? learningLanguage,
+    explanationLocale:
+      options.explanationLocale ?? explanationLocale ?? "en-US",
     streamExplanation:
       options.streamExplanation ?? streamMobileReviewExplanation,
     onAnswerAccepted,

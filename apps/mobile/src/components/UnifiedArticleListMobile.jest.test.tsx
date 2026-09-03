@@ -198,7 +198,7 @@ describe("UnifiedArticleListMobile mark read action", () => {
       minWidth: 0,
     });
     expect(within(chapterStatus).getByText("Chapter 01")).toBeTruthy();
-    expect(within(chapterStatus).getByText("IN PROGRESS")).toBeTruthy();
+    expect(within(chapterStatus).getByText("In progress")).toBeTruthy();
 
     const markRead = within(cardHeader).getByLabelText(
       "Mark Chapter 1 as read",
@@ -210,7 +210,7 @@ describe("UnifiedArticleListMobile mark read action", () => {
     });
 
     const metricRow = screen.getByTestId("article-metric-epub:book-a:0");
-    expect(within(metricRow).queryByText("IN PROGRESS")).toBeNull();
+    expect(within(metricRow).queryByText("In progress")).toBeNull();
   });
 
   it("marks a chapter as read from the row action without opening it", async () => {
@@ -648,7 +648,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await freshEventResponse.promise;
     });
-    expect(await screen.findByText("COMPLETED")).toBeTruthy();
+    expect(await screen.findByText("Completed")).toBeTruthy();
 
     await act(async () => {
       staleFocusResponse.resolve({
@@ -664,7 +664,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await staleFocusResponse.promise;
     });
-    expect(screen.getByText("COMPLETED")).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
     cleanupFocus();
   });
 

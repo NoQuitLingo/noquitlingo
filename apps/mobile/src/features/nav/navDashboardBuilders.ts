@@ -1,3 +1,4 @@
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 import {
   applyEpubNextChapterHandoff,
   canOpenSentenceStudySourceMode,
@@ -7,6 +8,7 @@ import {
 import {
   type PodcastFeed,
   type SourceShelfItem,
+  type SourceSummaryPreviewItem,
   type SourceSummaryResponse,
 } from "@lumoralingo/api";
 import {
@@ -34,36 +36,119 @@ import { resolvePodcastArtworkImageUrl } from "../podcast/podcastHomeHelpers";
 
 export type AssetUrlResolver = (value?: string | null) => string | undefined;
 
-export type BuildCollectionSourcesInput = {
+export type NavDashboardLocalization = {
+  t: I18nRuntime["t"];
+  formatNumber: LocaleFormatter["formatNumber"];
+};
+
+export type BuildCollectionSourcesInput = NavDashboardLocalization & {
   podcastFeeds: PodcastFeed[];
   assetUrlResolver: AssetUrlResolver;
 };
 
-const COLLECTION_LABELS: Record<CollectionId, string> = {
-  reading: "Reading source",
-  podcast: "Podcast channel",
-  audiobook: "Audiobook source",
-  "visual-reading": "Visual reading",
+const getCollectionLabels = (
+  t: I18nRuntime["t"],
+): Record<CollectionId, string> => ({
+  reading: t("navigation:dashboard.source.readingSource"),
+  podcast: t("navigation:dashboard.source.podcastChannel"),
+  audiobook: t("navigation:dashboard.source.audiobookSource"),
+  "visual-reading": t("navigation:dashboard.source.visualReading"),
+});
+
+const localizeKnownStat = (
+  value: string | null | undefined,
+  { formatNumber, t }: NavDashboardLocalization,
+): string | null => {
+  const stat = value?.trim();
+  if (!stat) return null;
+
+  const normalized = stat.toLowerCase();
+  if (normalized === "ready") {
+    return t("navigation:dashboard.source.ready");
+  }
+  if (normalized === "subscribed") {
+    return t("navigation:dashboard.source.subscribed");
+  }
+
+  const countMatch = /^(\d+)\s+(episodes?|pages?|tracks?)$/i.exec(stat);
+  if (!countMatch) return stat;
+
+  const count = Number(countMatch[1]);
+  const values = { count, formattedCount: formatNumber(count) };
+  const unit = countMatch[2].toLowerCase();
+  if (unit.startsWith("episode")) {
+    return t("navigation:dashboard.episodeCount", values);
+  }
+  if (unit.startsWith("page")) {
+    return t("navigation:dashboard.source.pageCount", values);
+  }
+  return t("navigation:dashboard.source.trackCount", values);
+};
+
+const getPreviewProblemCopy = (
+  item: SourceSummaryPreviewItem,
+  t: I18nRuntime["t"],
+) => {
+  const diagnosticText = [
+    item.problem_label,
+    item.problem_detail,
+    item.stat,
+    item.summary,
+  ]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+
+  if (diagnosticText.includes("migration")) {
+    return {
+      title: t("navigation:dashboard.source.learningMigration"),
+      message: t("navigation:dashboard.source.migrationMessage"),
+    };
+  }
+  if (diagnosticText.includes("drm")) {
+    return {
+      title: t("navigation:dashboard.source.drmBlocked"),
+      message: t("navigation:dashboard.source.drmMessage"),
+    };
+  }
+  if (item.source_type === "comic") {
+    return {
+      title: t("navigation:dashboard.errors.unreadableArchive"),
+      message: t("navigation:dashboard.errors.unreadableArchiveMessage"),
+    };
+  }
+  return {
+    title: t("navigation:dashboard.source.conversionFailed"),
+    message: t("navigation:dashboard.errors.sourceUnavailableMessage"),
+  };
 };
 
 export function buildCollectionSources({
   assetUrlResolver,
+  formatNumber,
   podcastFeeds,
+  t,
 }: BuildCollectionSourcesInput): Record<CollectionId, SourceCard[]> {
   const podcastSources = podcastFeeds.map((feed, index) => ({
     id: `podcast:feed:${feed.id}`,
     sourceType: "podcast" as const,
     itemId: String(feed.id),
     collectionId: "podcast" as const,
-    title: safeTitle(feed.title, "Podcast"),
-    subtitle: "Podcast channel",
+    title: safeTitle(
+      feed.title,
+      t("navigation:dashboard.continue.types.podcast"),
+    ),
+    subtitle: t("navigation:dashboard.source.podcastChannel"),
     summary:
       feed.description ||
-      "Enter the source and pick episodes for normal or intensive practice.",
+      t("navigation:dashboard.modes.channelFeed.description"),
     stat:
       typeof feed.episode_count === "number"
-        ? `${feed.episode_count} episodes`
-        : "Subscribed",
+        ? t("navigation:dashboard.episodeCount", {
+            count: feed.episode_count,
+            formattedCount: formatNumber(feed.episode_count),
+          })
+        : t("navigation:dashboard.source.subscribed"),
     coverGlyph: titleGlyph(feed.title),
     coverImage:
       assetUrlResolver(resolvePodcastArtworkImageUrl(feed)) || undefined,
@@ -81,12 +166,15 @@ export function buildCollectionSources({
 export function buildSourceSummaryPreviewSources({
   assetUrlResolver,
   epubDetails = {},
+  formatNumber,
   summary,
-}: {
+  t,
+}: NavDashboardLocalization & {
   assetUrlResolver: AssetUrlResolver;
   epubDetails?: Record<string, EpubDetail>;
   summary: SourceSummaryResponse | null | undefined;
 }): Record<CollectionId, SourceCard[]> {
+  const collectionLabels = getCollectionLabels(t);
   const result: Record<CollectionId, SourceCard[]> = {
     reading: [],
     podcast: [],
@@ -101,24 +189,36 @@ export function buildSourceSummaryPreviewSources({
     previews.forEach((item, index) => {
       const targetCollectionId = collectionId;
       const isProblem = Boolean(item.is_problem);
+      const problemCopy = isProblem ? getPreviewProblemCopy(item, t) : null;
       const epubDetail =
         item.source_type === "epub" ? epubDetails[item.item_id] : undefined;
       const activityStat =
         epubDetail && !epubDetail.loading && epubDetail.chapterCount > 0
-          ? `${epubDetail.studiedCount}/${epubDetail.chapterCount} active`
+          ? t("navigation:dashboard.activityProgress", {
+              studied: formatNumber(epubDetail.studiedCount),
+              total: formatNumber(epubDetail.chapterCount),
+            })
           : null;
       result[targetCollectionId].push({
         id: item.id,
         sourceType: item.source_type,
         itemId: item.item_id,
         collectionId: targetCollectionId,
-        title: safeTitle(item.title),
+        title: safeTitle(item.title, t("navigation:dashboard.source.untitled")),
         subtitle: safeTitle(
           item.subtitle || undefined,
-          COLLECTION_LABELS[targetCollectionId],
+          collectionLabels[targetCollectionId],
         ),
-        summary: item.summary || COLLECTION_LABELS[targetCollectionId],
-        stat: !isProblem && activityStat ? activityStat : item.stat || "Ready",
+        summary:
+          problemCopy?.message ||
+          item.summary ||
+          collectionLabels[targetCollectionId],
+        stat:
+          problemCopy?.title ||
+          (!isProblem && activityStat
+            ? activityStat
+            : localizeKnownStat(item.stat, { formatNumber, t }) ||
+              t("navigation:dashboard.source.ready")),
         coverGlyph: titleGlyph(item.title),
         coverImage:
           resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
@@ -126,8 +226,8 @@ export function buildSourceSummaryPreviewSources({
         ...(isProblem
           ? {
               isProblem: true,
-              problemTitle: item.problem_label || undefined,
-              problemText: item.problem_detail || item.summary || undefined,
+              problemTitle: problemCopy?.title,
+              problemText: problemCopy?.message,
             }
           : {}),
       });
@@ -140,8 +240,10 @@ export function buildSourceSummaryPreviewSources({
 export function buildReadingSourceCards({
   assetUrlResolver,
   epubDetails = {},
+  formatNumber,
   items,
-}: {
+  t,
+}: NavDashboardLocalization & {
   assetUrlResolver: AssetUrlResolver;
   epubDetails?: Record<string, EpubDetail>;
   items: SourceShelfItem[];
@@ -155,37 +257,46 @@ export function buildReadingSourceCards({
       indexStatus === "failed" ||
       indexStatus === "migration_blocked" ||
       indexStatus === "pending_materialization";
+    const isDrmBlocked = item.index_error?.toLowerCase().includes("drm");
     const problemTitle =
       indexStatus === "migration_blocked"
-        ? "Learning migration"
+        ? t("navigation:dashboard.source.learningMigration")
         : indexStatus === "pending_materialization"
-          ? "Unsupported"
-          : item.index_error?.toLowerCase().includes("drm")
-            ? "DRM blocked"
-            : "Conversion failed";
+          ? t("navigation:dashboard.source.unsupported")
+          : isDrmBlocked
+            ? t("navigation:dashboard.source.drmBlocked")
+            : t("navigation:dashboard.source.conversionFailed");
     const problemText =
-      item.index_error?.trim() ||
-      (indexStatus === "migration_blocked"
-        ? "Saved reading and review positions are being migrated. Try again after indexing finishes."
+      indexStatus === "migration_blocked"
+        ? t("navigation:dashboard.source.migrationMessage")
         : indexStatus === "pending_materialization"
-          ? `${sourceFormatLabel} reading is not ready yet.`
-          : `${sourceFormatLabel} could not be indexed.`);
+          ? t("navigation:dashboard.source.formatNotReady", {
+              format: sourceFormatLabel,
+            })
+          : isDrmBlocked
+            ? t("navigation:dashboard.source.drmMessage")
+            : t("navigation:dashboard.source.formatIndexFailed", {
+                format: sourceFormatLabel,
+              });
     const epubDetail = sourceType === "epub" ? epubDetails[item.item_id] : null;
     const activityStat =
       epubDetail && !epubDetail.loading && epubDetail.chapterCount > 0
-        ? `${epubDetail.studiedCount}/${epubDetail.chapterCount} active`
+        ? t("navigation:dashboard.activityProgress", {
+            studied: formatNumber(epubDetail.studiedCount),
+            total: formatNumber(epubDetail.chapterCount),
+          })
         : null;
     const indexStat =
       indexStatus === "indexing"
-        ? "Indexing"
+        ? t("navigation:dashboard.source.indexing")
         : indexStatus === "discovered" ||
             indexStatus === "queued" ||
             indexStatus === "pending"
-          ? "Queued"
+          ? t("navigation:dashboard.source.queued")
           : indexStatus === "too_many_units"
-            ? "Too large"
+            ? t("navigation:dashboard.source.tooLarge")
             : indexStatus && indexStatus !== "indexed"
-              ? "Not ready"
+              ? t("navigation:dashboard.source.notReady")
               : null;
 
     return {
@@ -194,12 +305,19 @@ export function buildReadingSourceCards({
       sourceType,
       itemId: item.item_id,
       collectionId: "reading",
-      title: safeTitle(item.title),
-      subtitle: sourceType === "pdf" ? "PDF document" : "EPUB source",
+      title: safeTitle(item.title, t("navigation:dashboard.source.untitled")),
+      subtitle:
+        sourceType === "pdf"
+          ? t("navigation:dashboard.source.pdfDocument")
+          : t("navigation:dashboard.source.epubSource"),
       summary:
         item.summary ||
-        (sourceType === "pdf" ? "PDF document" : "Reading source"),
-      stat: isProblem ? problemTitle : indexStat || activityStat || "Ready",
+        (sourceType === "pdf"
+          ? t("navigation:dashboard.source.pdfDocument")
+          : t("navigation:dashboard.source.readingSource")),
+      stat: isProblem
+        ? problemTitle
+        : indexStat || activityStat || t("navigation:dashboard.source.ready"),
       coverGlyph: titleGlyph(item.title),
       coverImage:
         resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
@@ -261,7 +379,9 @@ export function shouldRefreshContinueForProgressSource(
 export function buildContinueItems({
   assetUrlResolver,
   continueRecords,
-}: {
+  formatNumber,
+  t,
+}: NavDashboardLocalization & {
   continueRecords: ContinueApiItem[];
   assetUrlResolver: AssetUrlResolver;
 }): ContinueItem[] {
@@ -278,38 +398,38 @@ export function buildContinueItems({
 
     const typeLabel =
       record.source_type === "epub"
-        ? "Reading"
+        ? t("navigation:dashboard.continue.types.reading")
         : record.source_type === "podcast"
-          ? "Podcast"
+          ? t("navigation:dashboard.continue.types.podcast")
           : record.source_type === "comic"
-            ? "Visual Reading"
+            ? t("navigation:dashboard.continue.types.visualReading")
             : record.source_type === "pdf"
-              ? "PDF"
-              : "Audiobook";
+              ? t("navigation:dashboard.continue.types.pdf")
+              : t("navigation:dashboard.continue.types.audiobook");
 
     const defaultModeBadge =
       record.mode === "sentence_study"
-        ? "Sentence"
+        ? t("navigation:dashboard.continue.badges.sentence")
         : record.mode === "podcast_intensive"
-          ? "Intensive"
+          ? t("navigation:dashboard.continue.badges.intensive")
           : record.mode === "audiobook_timeline"
-            ? "Timeline"
+            ? t("navigation:dashboard.continue.badges.timeline")
             : record.mode === "audiobook_casual"
-              ? "Casual"
+              ? t("navigation:dashboard.continue.badges.casual")
               : record.source_type === "comic" &&
                   record.mode === "visual_reading"
-                ? "Comic"
+                ? t("navigation:dashboard.continue.badges.comic")
                 : undefined;
 
     const isNormalPodcast =
       record.source_type === "podcast" && record.mode === "podcast_normal";
     const modeBadge = isNormalPodcast
       ? record.playback_mode === "playlist"
-        ? "PLAYLIST"
+        ? t("navigation:dashboard.continue.badges.playlist")
         : record.playback_mode === "channel"
-          ? "CHANNEL"
+          ? t("navigation:dashboard.continue.badges.channel")
           : record.playback_mode === "single"
-            ? "SINGLE"
+            ? t("navigation:dashboard.continue.badges.single")
             : defaultModeBadge
       : defaultModeBadge;
 
@@ -319,18 +439,25 @@ export function buildContinueItems({
       if (parts.length >= 3) {
         const rawIndex = Number(parts[2]);
         if (Number.isFinite(rawIndex) && rawIndex >= 0) {
-          chapterBadge = `Ch ${Math.floor(rawIndex) + 1}`;
+          chapterBadge = t("navigation:dashboard.continue.chapter", {
+            number: formatNumber(Math.floor(rawIndex) + 1),
+          });
         }
       }
     }
 
-    const displayText = getContinueDisplayText(record);
+    const displayText = getContinueDisplayText(record, {
+      continueLearning: t("navigation:dashboard.source.continueLearning"),
+      untitled: t("navigation:dashboard.source.untitled"),
+    });
     const subtitle =
       isNormalPodcast &&
       (record.playback_mode === "playlist" ||
         record.playback_mode === "channel") &&
       record.next_episode_title
-        ? `Next: ${record.next_episode_title}`
+        ? t("navigation:dashboard.continue.next", {
+            title: record.next_episode_title,
+          })
         : displayText.subtitle;
 
     const nextItem: ContinueItem = {
@@ -353,13 +480,17 @@ export function buildContinueItems({
       sourceId: record.source_card_id,
     };
 
-    return applyEpubNextChapterHandoff(record, nextItem);
+    return applyEpubNextChapterHandoff(record, nextItem, (chapterNumber) =>
+      t("navigation:dashboard.continue.chapter", {
+        number: formatNumber(chapterNumber),
+      }),
+    );
   });
 
   return groupEpubContinueItems(continueRecords, items);
 }
 
-export type BuildSourceModesInput = {
+export type BuildSourceModesInput = Pick<NavDashboardLocalization, "t"> & {
   activeSource: SourceCard | null;
   epubDetails: Record<string, EpubDetail>;
 };
@@ -367,6 +498,7 @@ export type BuildSourceModesInput = {
 export function buildSourceModes({
   activeSource,
   epubDetails,
+  t,
 }: BuildSourceModesInput): LearningMode[] {
   if (!activeSource) return [];
 
@@ -382,8 +514,10 @@ export function buildSourceModes({
     return [
       {
         id: "reading",
-        title: "Immersive Reading",
-        description: "Open the chapter list, then enter reading mode.",
+        title: t("navigation:dashboard.modes.immersiveReading.title"),
+        description: t(
+          "navigation:dashboard.modes.immersiveReading.description",
+        ),
         path: `/reading?book_id=${encodeURIComponent(activeSource.itemId)}`,
         icon: BookOpen,
       },
@@ -391,8 +525,10 @@ export function buildSourceModes({
         ? [
             {
               id: "sentence-study",
-              title: "Sentence Mastery",
-              description: "Open chapter list and study sentence by sentence.",
+              title: t("navigation:dashboard.modes.sentenceMastery.title"),
+              description: t(
+                "navigation:dashboard.modes.sentenceMastery.description",
+              ),
               path: `/sentence-study?book_id=${encodeURIComponent(activeSource.itemId)}`,
               icon: Target,
             },
@@ -402,8 +538,10 @@ export function buildSourceModes({
         ? [
             {
               id: "resume-last",
-              title: "Resume Last Chapter",
-              description: "Jump directly to your latest unfinished chapter.",
+              title: t("navigation:dashboard.modes.resumeChapter.title"),
+              description: t(
+                "navigation:dashboard.modes.resumeChapter.description",
+              ),
               path: resumePath,
               icon: Play,
             },
@@ -416,15 +554,17 @@ export function buildSourceModes({
     return [
       {
         id: "channel-feed",
-        title: "Channel Feed",
-        description: "Enter the source channel and pick episodes.",
+        title: t("navigation:dashboard.modes.channelFeed.title"),
+        description: t("navigation:dashboard.modes.channelFeed.description"),
         path: `/podcast/feed/${activeSource.itemId}`,
         icon: Radio,
       },
       {
         id: "intensive-listening",
-        title: "Interactive Transcript",
-        description: "Use intensive listening with transcript workflow.",
+        title: t("navigation:dashboard.modes.interactiveTranscript.title"),
+        description: t(
+          "navigation:dashboard.modes.interactiveTranscript.description",
+        ),
         path: `/podcast/feed/${activeSource.itemId}`,
         icon: Subtitles,
       },
@@ -436,9 +576,8 @@ export function buildSourceModes({
     return [
       {
         id: "visual-reader",
-        title: "Visual Reader",
-        description:
-          "Open the native image-page reader and keep page progress synced.",
+        title: t("navigation:dashboard.modes.visualReader.title"),
+        description: t("navigation:dashboard.modes.visualReader.description"),
         path: `/comic/${encodeURIComponent(activeSource.itemId)}`,
         icon: BookOpen,
       },
@@ -450,9 +589,8 @@ export function buildSourceModes({
     return [
       {
         id: "pdf-reader",
-        title: "PDF Reader",
-        description:
-          "Open the native page reader and keep PDF page progress synced.",
+        title: t("navigation:dashboard.modes.pdfReader.title"),
+        description: t("navigation:dashboard.modes.pdfReader.description"),
         path: `/pdf/${encodeURIComponent(activeSource.itemId)}`,
         icon: FileText,
       },
@@ -462,15 +600,15 @@ export function buildSourceModes({
   return [
     {
       id: "audiobook-player",
-      title: "Casual Listening",
-      description: "Open audiobook playback by chapter.",
+      title: t("navigation:dashboard.modes.casualListening.title"),
+      description: t("navigation:dashboard.modes.casualListening.description"),
       path: `/audiobook/${encodeURIComponent(activeSource.itemId)}`,
       icon: Headphones,
     },
     {
       id: "timeline-study",
-      title: "Timeline Subtitle Study",
-      description: "Open timeline intensive subtitle player.",
+      title: t("navigation:dashboard.modes.timelineStudy.title"),
+      description: t("navigation:dashboard.modes.timelineStudy.description"),
       path: `/player/audiobook/${encodeURIComponent(activeSource.itemId)}`,
       icon: Subtitles,
     },

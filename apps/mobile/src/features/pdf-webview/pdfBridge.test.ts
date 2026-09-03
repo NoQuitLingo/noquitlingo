@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   buildNativePdfReaderScript,
@@ -190,14 +191,14 @@ describe("pdfBridge", () => {
         code: "network_error",
         message: "GET https://private.example/pdf?token=secret failed",
       }),
-    ).toBe("We couldn't load this PDF. Check your connection and try again.");
+    ).toEqual(describeMessage("content:pdf.connectionFailed"));
     expect(
       getPdfReaderFailureMessage({
         type: "PDF_ERROR",
         sourceId: "pdf:item:0",
         message: "C:\\private\\document.pdf",
       }),
-    ).toBe("We couldn't open this PDF. Try again.");
+    ).toEqual(describeMessage("content:pdf.openFailed"));
   });
 
   it("falls back only for production reader-shell failures", () => {

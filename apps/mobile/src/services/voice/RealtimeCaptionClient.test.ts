@@ -129,7 +129,7 @@ describe("mobile RealtimeCaptionClient", () => {
     expect(onError).toHaveBeenCalledWith({
       type: "error",
       code: "provider_timeout",
-      message: "The live transcription service reported an error.",
+      message: "realtime_caption_error",
       retryable: true,
     });
     expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");

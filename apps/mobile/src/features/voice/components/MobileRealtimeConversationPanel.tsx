@@ -15,6 +15,11 @@ import {
   useAudioStream,
   type AudioStreamBuffer,
 } from "expo-audio";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { RealtimeVoiceAudioSession } from "../../../services/voice/RealtimeVoiceAudioSession";
 import {
@@ -72,7 +77,7 @@ interface MobileRealtimeConversationPanelProps {
 }
 
 export default function MobileRealtimeConversationPanel({
-  caption = "Speak naturally, hear replies, and interrupt at any time",
+  caption,
   disabled = false,
   initialInstruction = DEFAULT_INSTRUCTION,
   onConnectionStateChange,
@@ -81,19 +86,23 @@ export default function MobileRealtimeConversationPanel({
   onTranscript,
   showAudioEngineSelector = false,
   showInstruction = true,
-  startLabel = "Start session",
-  title = "Live Conversation",
+  startLabel,
+  title,
 }: MobileRealtimeConversationPanelProps = {}) {
+  const { formatMessage, formatter, t } = useI18n();
   const { colors } = useMobileTheme();
+  const resolvedCaption = caption ?? t("voice:conversation.defaultCaption");
+  const resolvedStartLabel = startLabel ?? t("voice:conversation.startSession");
+  const resolvedTitle = title ?? t("voice:conversation.defaultTitle");
   const themedStyles = useThemedStyles(styles);
   const [connectionState, setConnectionState] =
     useState<RealtimeConversationConnectionState>("disconnected");
   const [phase, setPhase] = useState<ConversationPhase>("idle");
   const [instruction, setInstruction] = useState(initialInstruction);
-  const [status, setStatus] = useState(
-    "Start a session when you're ready to speak.",
+  const [status, setStatus] = useState<MessageDescriptor>(() =>
+    describeMessage("voice:conversation.status.initial"),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [microphonePermissionDenied, setMicrophonePermissionDenied] =
     useState(false);
   const [microphoneLevel, setMicrophoneLevel] = useState(0);
@@ -155,7 +164,7 @@ export default function MobileRealtimeConversationPanel({
     sessionGenerationRef.current += 1;
     startInFlightRef.current = false;
     setPhase("stopping");
-    setStatus("Closing conversation…");
+    setStatus(describeMessage("voice:conversation.status.closing"));
     try {
       audioStreamRef.current.stop();
     } catch {
@@ -181,7 +190,7 @@ export default function MobileRealtimeConversationPanel({
         setConnectionState("disconnected");
         setPhase("idle");
         setPlaying(false);
-        setStatus("Conversation stopped.");
+        setStatus(describeMessage("voice:conversation.status.stopped"));
       }
     }
   }, [connectionState]);
@@ -238,7 +247,9 @@ export default function MobileRealtimeConversationPanel({
     setTranscripts([]);
     setMicrophoneLevel(0);
     setPhase("connecting");
-    setStatus("Requesting microphone access…");
+    setStatus(
+      describeMessage("voice:conversation.status.requestingMicrophone"),
+    );
 
     try {
       const permission = await requestRecordingPermissionsAsync();
@@ -246,10 +257,10 @@ export default function MobileRealtimeConversationPanel({
         startInFlightRef.current = false;
         setPhase("error");
         setMicrophonePermissionDenied(true);
-        setError(
-          "Microphone access is off. Enable it in device settings, then try again.",
+        setError(describeMessage("voice:conversation.errors.microphoneDenied"));
+        setStatus(
+          describeMessage("voice:conversation.status.microphoneNeeded"),
         );
-        setStatus("Microphone access is needed to start a conversation.");
         return;
       }
     } catch (cause) {
@@ -262,14 +273,19 @@ export default function MobileRealtimeConversationPanel({
         getMobileActionFailureFeedback(
           cause,
           {
-            title: "Microphone unavailable",
-            message:
-              "We couldn't check microphone access. Try again or check device settings.",
+            titleDescriptor: describeMessage(
+              "voice:conversation.errors.microphoneUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "voice:conversation.errors.microphoneUnavailableMessage",
+            ),
           },
           { operation: "voice.microphone_permission.check" },
-        ).message,
+        ).messageDescriptor,
       );
-      setStatus("Microphone access could not be checked.");
+      setStatus(
+        describeMessage("voice:conversation.status.microphoneCheckFailed"),
+      );
       return;
     }
     if (!mountedRef.current || sessionGenerationRef.current !== generation) {
@@ -294,15 +310,18 @@ export default function MobileRealtimeConversationPanel({
             getMobileActionFailureFeedback(
               cause,
               {
-                title: "Conversation audio stopped",
-                message:
-                  "Conversation audio stopped unexpectedly. Stop the session and try again.",
+                titleDescriptor: describeMessage(
+                  "voice:conversation.errors.audioStoppedTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "voice:conversation.errors.audioStoppedMessage",
+                ),
               },
               { operation: "voice.conversation.audio" },
-            ).message,
+            ).messageDescriptor,
           );
           setPhase("error");
-          setStatus("Conversation audio stopped unexpectedly.");
+          setStatus(describeMessage("voice:conversation.status.audioStopped"));
         },
         onPlaybackChange: (nextPlaying) => {
           if (mountedRef.current) setPlaying(nextPlaying);
@@ -323,38 +342,51 @@ export default function MobileRealtimeConversationPanel({
           getMobileActionFailureFeedback(
             { code: event.code },
             {
-              title: "Conversation stopped",
-              message:
-                "The conversation stopped unexpectedly. Stop the session and try again.",
+              titleDescriptor: describeMessage(
+                "voice:conversation.errors.conversationStoppedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:conversation.errors.conversationStoppedMessage",
+              ),
             },
             { operation: "voice.conversation.stream" },
-          ).message,
+          ).messageDescriptor,
         );
         setPhase("error");
-        setStatus("Conversation stopped unexpectedly.");
+        setStatus(
+          describeMessage("voice:conversation.status.conversationStopped"),
+        );
       },
       onInputReady: () => {
         if (!mountedRef.current) return;
         setPhase("listening");
-        setStatus("Listening continuously. Speak naturally.");
+        setStatus(
+          describeMessage("voice:conversation.status.listeningContinuously"),
+        );
       },
       onPlaybackReset: () => player.clearOutput(),
       onResponseStarted: () => {
         player.clearOutput();
         if (!mountedRef.current) return;
         setPhase("responding");
-        setStatus("The assistant is responding. Speak to interrupt.");
+        setStatus(
+          describeMessage("voice:conversation.status.assistantResponding"),
+        );
       },
       onResponseDone: (event) => {
         if (event.status === "completed") {
           player.finishOutput();
           if (mountedRef.current) {
-            setStatus("Response complete; listening for the next turn.");
+            setStatus(
+              describeMessage("voice:conversation.status.responseComplete"),
+            );
           }
         } else {
           player.clearOutput();
           if (mountedRef.current) {
-            setStatus("Response stopped; listening continues.");
+            setStatus(
+              describeMessage("voice:conversation.status.responseStopped"),
+            );
           }
         }
       },
@@ -382,7 +414,7 @@ export default function MobileRealtimeConversationPanel({
             "voice.conversation.disconnect_cleanup",
           );
           setPhase("idle");
-          setStatus("Conversation disconnected.");
+          setStatus(describeMessage("voice:conversation.status.disconnected"));
         }
         if (mountedRef.current) {
           setMicrophoneLevel(0);
@@ -394,7 +426,9 @@ export default function MobileRealtimeConversationPanel({
     playerRef.current = player;
 
     try {
-      setStatus("Connecting securely…");
+      setStatus(
+        describeMessage("voice:conversation.status.connectingSecurely"),
+      );
       await player.prepare();
       if (!mountedRef.current || sessionGenerationRef.current !== generation) {
         client.disconnect();
@@ -424,7 +458,7 @@ export default function MobileRealtimeConversationPanel({
       }
       startInFlightRef.current = false;
       setPhase("listening");
-      setStatus("Listening. Speak naturally.");
+      setStatus(describeMessage("voice:conversation.status.listening"));
       onSessionStarted?.(ready.profile_id);
     } catch (cause) {
       try {
@@ -447,14 +481,17 @@ export default function MobileRealtimeConversationPanel({
           getMobileActionFailureFeedback(
             cause,
             {
-              title: "Conversation not started",
-              message:
-                "We couldn't start the conversation. Check your connection and try again.",
+              titleDescriptor: describeMessage(
+                "voice:conversation.errors.notStartedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:conversation.errors.notStartedMessage",
+              ),
             },
             { operation: "voice.conversation.start" },
-          ).message,
+          ).messageDescriptor,
         );
-        setStatus("Conversation did not start.");
+        setStatus(describeMessage("voice:conversation.status.notStarted"));
       }
     }
   };
@@ -462,7 +499,7 @@ export default function MobileRealtimeConversationPanel({
   const interrupt = () => {
     clientRef.current?.interrupt();
     playerRef.current?.clearOutput();
-    setStatus("Stopping the response. You can keep speaking.");
+    setStatus(describeMessage("voice:conversation.status.stoppingResponse"));
   };
 
   const openMicrophoneSettings = async () => {
@@ -473,12 +510,15 @@ export default function MobileRealtimeConversationPanel({
         getMobileActionFailureFeedback(
           cause,
           {
-            title: "Settings unavailable",
-            message:
-              "We couldn't open device settings. Open Settings manually and allow microphone access.",
+            titleDescriptor: describeMessage(
+              "voice:conversation.errors.settingsUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "voice:conversation.errors.settingsUnavailableMessage",
+            ),
           },
           { operation: "voice.microphone_permission.open_settings" },
-        ).message,
+        ).messageDescriptor,
       );
     }
   };
@@ -491,37 +531,54 @@ export default function MobileRealtimeConversationPanel({
       <View style={themedStyles.headingRow}>
         <AudioLines size={18} color={colors.status.success} />
         <View style={themedStyles.headingCopy}>
-          <Text style={themedStyles.heading}>{title}</Text>
-          <Text style={themedStyles.caption}>{caption}</Text>
+          <Text style={themedStyles.heading}>{resolvedTitle}</Text>
+          <Text style={themedStyles.caption}>{resolvedCaption}</Text>
         </View>
         <View
           style={[themedStyles.badge, connected && themedStyles.badgeReady]}
         >
           <Text style={themedStyles.badgeText}>
-            {phase === "idle"
-              ? "Ready"
-              : phase === "responding"
-                ? "Responding"
-                : phase === "stopping"
-                  ? "Stopping"
-                  : phase === "error"
-                    ? "Needs attention"
-                    : phase === "connecting"
-                      ? "Connecting"
-                      : "Listening"}
+            {t(
+              phase === "idle"
+                ? "voice:conversation.badges.ready"
+                : phase === "responding"
+                  ? "voice:conversation.badges.responding"
+                  : phase === "stopping"
+                    ? "voice:conversation.badges.stopping"
+                    : phase === "error"
+                      ? "voice:conversation.badges.needsAttention"
+                      : phase === "connecting"
+                        ? "voice:conversation.badges.connecting"
+                        : "voice:conversation.badges.listening",
+            )}
           </Text>
         </View>
       </View>
 
       {showAudioEngineSelector ? (
         <>
-          <Text style={themedStyles.label}>Audio mode</Text>
+          <Text style={themedStyles.label}>
+            {t("voice:conversation.audioMode")}
+          </Text>
           <View style={themedStyles.engineRow}>
             {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
               const selected = engine.id === audioEngine;
+              const engineLabel = t(
+                engine.id === "rnaa-pcm"
+                  ? "voice:audioEngines.lowDelay.label"
+                  : "voice:audioEngines.compatible.label",
+              );
+              const engineDetail = t(
+                engine.id === "rnaa-pcm"
+                  ? "voice:audioEngines.lowDelay.detail"
+                  : "voice:audioEngines.compatible.detail",
+              );
               return (
                 <Pressable
-                  accessibilityLabel={`Use ${engine.label} for live conversation`}
+                  accessibilityLabel={t(
+                    "voice:audioEngines.useConversationA11y",
+                    { engine: engineLabel },
+                  )}
                   accessibilityRole="button"
                   accessibilityState={{
                     selected,
@@ -542,9 +599,9 @@ export default function MobileRealtimeConversationPanel({
                       selected && themedStyles.engineNameSelected,
                     ]}
                   >
-                    {engine.label}
+                    {engineLabel}
                   </Text>
-                  <Text style={themedStyles.engineDetail}>{engine.detail}</Text>
+                  <Text style={themedStyles.engineDetail}>{engineDetail}</Text>
                 </Pressable>
               );
             })}
@@ -554,9 +611,11 @@ export default function MobileRealtimeConversationPanel({
 
       {showInstruction ? (
         <>
-          <Text style={themedStyles.label}>Conversation instructions</Text>
+          <Text style={themedStyles.label}>
+            {t("voice:conversation.instructions")}
+          </Text>
           <TextInput
-            accessibilityLabel="Conversation instructions"
+            accessibilityLabel={t("voice:conversation.instructions")}
             editable={!connected && connectionState !== "connecting"}
             multiline
             onChangeText={setInstruction}
@@ -570,7 +629,7 @@ export default function MobileRealtimeConversationPanel({
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Microphone level"
+          accessibilityLabel={t("voice:conversation.microphoneLevel")}
           accessibilityValue={{
             min: 0,
             max: 100,
@@ -586,9 +645,21 @@ export default function MobileRealtimeConversationPanel({
           />
         </View>
         <Text style={themedStyles.metric}>
-          Microphone {Math.round(microphoneLevel * 100)}%
-          {outputBytes > 0 ? " · response received" : ""}
-          {playing ? " · playing" : ""}
+          {t(
+            outputBytes > 0 && playing
+              ? "voice:conversation.microphoneMetricResponsePlaying"
+              : outputBytes > 0
+                ? "voice:conversation.microphoneMetricResponse"
+                : playing
+                  ? "voice:conversation.microphoneMetricPlaying"
+                  : "voice:conversation.microphoneMetric",
+            {
+              level: formatter.formatNumber(microphoneLevel, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              }),
+            },
+          )}
         </Text>
       </View>
 
@@ -603,7 +674,7 @@ export default function MobileRealtimeConversationPanel({
                 <Mic size={16} color={colors.text.inverse} />
               )
             }
-            label={startLabel}
+            label={resolvedStartLabel}
             onPress={() => void startSession()}
             primary
             testID="conversation-start"
@@ -611,7 +682,7 @@ export default function MobileRealtimeConversationPanel({
         ) : (
           <ActionButton
             icon={<MicOff size={16} color={colors.text.primary} />}
-            label="Stop session"
+            label={t("voice:conversation.stopSession")}
             onPress={() => void stopSession()}
             testID="conversation-stop"
           />
@@ -620,14 +691,14 @@ export default function MobileRealtimeConversationPanel({
           destructive
           disabled={disabled || !connected || !responseActive}
           icon={<Pause size={16} color={colors.status.error} />}
-          label="Interrupt response"
+          label={t("voice:conversation.interruptResponse")}
           onPress={interrupt}
           testID="conversation-interrupt"
         />
       </View>
 
       <Text accessibilityLiveRegion="polite" style={themedStyles.status}>
-        {status}
+        {formatMessage(status)}
       </Text>
       {error ? (
         <>
@@ -636,16 +707,18 @@ export default function MobileRealtimeConversationPanel({
             accessibilityRole="alert"
             style={themedStyles.error}
           >
-            {error}
+            {formatMessage(error)}
           </Text>
           {microphonePermissionDenied ? (
             <Pressable
-              accessibilityLabel="Open settings"
+              accessibilityLabel={t("voice:conversation.openSettings")}
               accessibilityRole="button"
               onPress={() => void openMicrophoneSettings()}
               style={themedStyles.settingsButton}
             >
-              <Text style={themedStyles.settingsButtonText}>Open settings</Text>
+              <Text style={themedStyles.settingsButtonText}>
+                {t("voice:conversation.openSettings")}
+              </Text>
             </Pressable>
           ) : null}
         </>
@@ -654,7 +727,9 @@ export default function MobileRealtimeConversationPanel({
       <View style={themedStyles.transcriptArea}>
         <View style={themedStyles.transcriptHeadingRow}>
           <Radio size={13} color={colors.text.muted} />
-          <Text style={themedStyles.transcriptHeading}>Live transcripts</Text>
+          <Text style={themedStyles.transcriptHeading}>
+            {t("voice:conversation.liveTranscripts")}
+          </Text>
         </View>
         {transcripts.length ? (
           transcripts.map((row) => (
@@ -665,16 +740,24 @@ export default function MobileRealtimeConversationPanel({
                 row.role === "assistant" && themedStyles.assistantTranscript,
               ]}
             >
-              <Text style={themedStyles.transcriptRole}>{row.role}</Text>
+              <Text style={themedStyles.transcriptRole}>
+                {t(
+                  row.role === "assistant"
+                    ? "voice:conversation.roles.assistant"
+                    : "voice:conversation.roles.user",
+                )}
+              </Text>
               <Text style={themedStyles.transcriptText}>{row.text || "…"}</Text>
               {!row.final ? (
-                <Text style={themedStyles.partial}>live</Text>
+                <Text style={themedStyles.partial}>
+                  {t("voice:conversation.live")}
+                </Text>
               ) : null}
             </View>
           ))
         ) : (
           <Text style={themedStyles.emptyTranscript}>
-            Your conversation transcript will appear here.
+            {t("voice:conversation.emptyTranscript")}
           </Text>
         )}
       </View>

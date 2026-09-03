@@ -489,7 +489,9 @@ describe("PodcastHomeScreen FlatList layout", () => {
       screen.getByTestId("podcast-search-field"),
       "  https://feeds.example.test/show.xml  ",
     );
-    fireEvent.press(screen.getByLabelText("Search podcasts"));
+    fireEvent.press(
+      screen.getByLabelText("Search podcasts or enter a podcast feed link"),
+    );
 
     await waitFor(() =>
       expect(podcastHomeMocks.previewPodcast).toHaveBeenCalledWith(
@@ -536,7 +538,10 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(screen.getByTestId("podcast-search-field").props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ height: 56 })]),
     );
-    expect(screen.getByLabelText("Search podcasts").props.style).toEqual(
+    expect(
+      screen.getByLabelText("Search podcasts or enter a podcast feed link")
+        .props.style,
+    ).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ height: 56, width: 56 }),
       ]),

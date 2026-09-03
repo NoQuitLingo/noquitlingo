@@ -1,6 +1,7 @@
 import { TextInput, View } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { Search } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface SearchInputProps {
@@ -17,13 +18,14 @@ interface SearchInputProps {
 export function SearchInput({
   value,
   onChangeText,
-  placeholder = "Search",
+  placeholder,
   className,
   style,
   testID,
   onSubmitEditing,
   returnKeyType = "search",
 }: SearchInputProps) {
+  const { t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
 
   return (
@@ -40,7 +42,7 @@ export function SearchInput({
         onChangeText={onChangeText}
         onSubmitEditing={() => onSubmitEditing?.()}
         returnKeyType={returnKeyType}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t("common:actions.search")}
         placeholderTextColor={colors.text.muted}
         className="ml-2 flex-1 text-text-primary text-sm"
       />

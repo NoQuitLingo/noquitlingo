@@ -11,6 +11,7 @@ import {
   getPodcastImportIssueLabel,
   getPodcastImportIssueMessage,
 } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { X } from "lucide-react-native";
 
 import type { PodcastSubscriptionImportReport } from "./podcastSubscriptionImportFlow";
@@ -31,6 +32,7 @@ export function PodcastImportReportSurface({
 }: PodcastImportReportSurfaceProps) {
   const { colors, nativeWindFallbacks } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   return (
     <View className="flex-1 bg-surface-card">
       <View
@@ -41,10 +43,10 @@ export function PodcastImportReportSurface({
           accessibilityRole="header"
           className="text-text-primary text-base font-bold"
         >
-          Subscription import results
+          {t("podcast:import.resultsTitle")}
         </Text>
         <TouchableOpacity
-          accessibilityLabel="Close subscription import results"
+          accessibilityLabel={t("podcast:import.closeResults")}
           accessibilityRole="button"
           className="-mr-2 p-2"
           onPress={onClose}
@@ -55,7 +57,7 @@ export function PodcastImportReportSurface({
 
       <ScrollView className="flex-1 px-4 py-3">
         <Text className="text-text-secondary text-sm">
-          {formatPodcastImportSummary(report)}
+          {formatPodcastImportSummary(report, { formatter, t })}
         </Text>
 
         {report.failed > 0 ? (
@@ -65,12 +67,14 @@ export function PodcastImportReportSurface({
               accessibilityRole="alert"
               className="mb-3 text-text-muted text-xs leading-5"
             >
-              Some subscriptions couldn't be imported. Your existing
-              subscriptions were kept.
+              {t("podcast:import.partialMessage")}
             </Text>
             {(report.errors || []).map((issue, index) => {
               const feedHost = getPodcastFeedHost(issue.rss_url);
-              const issueLabel = getPodcastImportIssueLabel(issue.title);
+              const issueLabel = getPodcastImportIssueLabel(
+                issue.title,
+                t("podcast:import.issueLabel"),
+              );
               return (
                 <View
                   key={`${feedHost ?? issueLabel}-${index}`}
@@ -92,7 +96,7 @@ export function PodcastImportReportSurface({
                     </Text>
                   ) : null}
                   <Text className="mt-1 text-text-secondary text-xs leading-5">
-                    {getPodcastImportIssueMessage(issue.error)}
+                    {getPodcastImportIssueMessage(issue.error, t)}
                   </Text>
                 </View>
               );
@@ -103,7 +107,7 @@ export function PodcastImportReportSurface({
             accessibilityLiveRegion="polite"
             className="mt-3 text-text-muted text-xs"
           >
-            Your subscriptions are ready.
+            {t("podcast:import.readyMessage")}
           </Text>
         )}
       </ScrollView>
@@ -119,7 +123,7 @@ export function PodcastImportReportSurface({
           style={themedStyles.closeButton}
         >
           <Text className="text-text-primary text-xs font-semibold uppercase">
-            Close
+            {t("common:actions.close")}
           </Text>
         </TouchableOpacity>
       </View>

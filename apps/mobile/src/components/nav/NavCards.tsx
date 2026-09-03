@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { memo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 // Use expo-image (not react-native's bare Image): RN core rejects non-standard
@@ -297,15 +298,20 @@ export type NoHistoryTaskHeroAction = {
 
 export function NoHistoryTaskHero({
   actions,
-  description = "One tap opens the real learning workspace.",
-  title = "Start your first 5-minute session",
+  description,
+  title,
 }: {
   actions: NoHistoryTaskHeroAction[];
   description?: string;
   title?: string;
 }) {
+  const { t } = useI18n();
   const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
   const [primaryAction, ...secondaryActions] = actions;
+  const resolvedTitle =
+    title ?? t("navigation:dashboard.home.firstSessionTitle");
+  const resolvedDescription =
+    description ?? t("navigation:dashboard.home.oneTapDescription");
 
   return (
     <View
@@ -313,14 +319,14 @@ export function NoHistoryTaskHero({
       style={surfaces.glassCard}
     >
       <Text className="text-text-primary text-2xl font-bold tracking-tight">
-        {title}
+        {resolvedTitle}
       </Text>
       <Text className="text-text-secondary text-sm mt-2 leading-5">
-        {description}
+        {resolvedDescription}
       </Text>
 
       <Text className="text-text-primary text-[10px] mt-4 uppercase font-bold">
-        Quick actions
+        {t("navigation:dashboard.home.quickActions")}
       </Text>
       <View className="mt-2 gap-2">
         {primaryAction ? (

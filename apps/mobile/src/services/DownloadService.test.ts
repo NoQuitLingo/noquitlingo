@@ -830,8 +830,8 @@ describe("DownloadService", () => {
       await downloadPromise;
 
       expect(mocks.showNativeNotice).toHaveBeenCalledWith({
-        title: "Download failed",
-        message: "Check your connection and try again.",
+        title: { id: "podcast:player.download.failedTitle" },
+        message: { id: "podcast:player.download.failedMessage" },
         tone: "warning",
         dedupeKey: `podcast-download-failed:${episode.id}`,
       });
@@ -861,7 +861,7 @@ describe("DownloadService", () => {
         expect.objectContaining({
           episodeId: episode.id,
           status: "error",
-          error: "Download stopped. Check your connection and try again.",
+          error: "connection_interrupted",
           scopeId: "scope-a",
         }),
       ]);

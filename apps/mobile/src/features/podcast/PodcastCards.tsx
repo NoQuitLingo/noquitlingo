@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native";
 import { type PodcastDiscoveryEntry, type PodcastFeed } from "@lumoralingo/api";
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
@@ -58,10 +60,16 @@ const styles = createThemedStyles(({ shadows, themeId }) => ({
 const getItemImageUrls = (item: PodcastCardItem) =>
   resolvePodcastArtworkImageUrls(item, resolveAssetUrl);
 
-const getEpisodeLabel = (item: PodcastCardItem) => {
+const getEpisodeLabel = (
+  item: PodcastCardItem,
+  t: I18nRuntime["t"],
+  formatter: LocaleFormatter,
+) => {
   const count = item.episode_count;
-  if (!count || count <= 0) return "NEW";
-  return `${count} EPS`;
+  if (!count || count <= 0) return t("podcast:labels.new");
+  return t("podcast:counts.episodeShort", {
+    formattedCount: formatter.formatNumber(count),
+  });
 };
 
 interface PodcastDiscoveryCardProps {
@@ -85,6 +93,7 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
 }: PodcastDiscoveryCardProps) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   const imageUrls = getItemImageUrls(item);
   const itemIsSubscribed =
     "is_subscribed" in item && typeof item.is_subscribed === "boolean"
@@ -118,9 +127,12 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
               isSubscribed || isSubscriptionDisabled || isSubscriptionPending
             }
             accessibilityRole="button"
-            accessibilityLabel={`${
-              isSubscribed ? "Subscribed to" : "Subscribe to"
-            } ${item.title}`}
+            accessibilityLabel={t(
+              isSubscribed
+                ? "podcast:actions.subscribedTo"
+                : "podcast:actions.subscribeTo",
+              { title: item.title },
+            )}
             accessibilityState={{
               busy: isSubscriptionPending,
               disabled:
@@ -155,12 +167,12 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
           {item.title}
         </Text>
         <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
-          {item.author || "Unknown Author"}
+          {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
         <View className="mt-2 flex-row flex-wrap gap-2">
-          <Chip label={getEpisodeLabel(item)} />
+          <Chip label={getEpisodeLabel(item, t, formatter)} />
           {"explicit" in item && item.explicit === true ? (
-            <Chip label="EXPLICIT" />
+            <Chip label={t("podcast:labels.explicit")} />
           ) : null}
         </View>
       </View>
@@ -181,6 +193,7 @@ export function LibraryFeedCard({
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const imageUrls = getItemImageUrls(item);
   return (
@@ -190,7 +203,9 @@ export function LibraryFeedCard({
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
         <TouchableOpacity
-          accessibilityLabel={`Open podcast ${item.title}`}
+          accessibilityLabel={t("podcast:actions.openPodcast", {
+            title: item.title,
+          })}
           accessibilityRole="button"
           onPress={onPress}
           style={StyleSheet.absoluteFill}
@@ -204,7 +219,9 @@ export function LibraryFeedCard({
             testID={`podcast-library-cover-action-menu-${item.id}`}
           >
             <TouchableOpacity
-              accessibilityLabel={`Close podcast options for ${item.title}`}
+              accessibilityLabel={t("podcast:actions.closePodcastOptions", {
+                title: item.title,
+              })}
               activeOpacity={0.85}
               onPress={() => setIsOptionsOpen(false)}
               style={themedStyles.libraryCoverActionButton}
@@ -216,7 +233,9 @@ export function LibraryFeedCard({
               />
             </TouchableOpacity>
             <TouchableOpacity
-              accessibilityLabel={`Unsubscribe from ${item.title}`}
+              accessibilityLabel={t("podcast:actions.unsubscribeFrom", {
+                title: item.title,
+              })}
               activeOpacity={0.85}
               onPress={() => {
                 setIsOptionsOpen(false);
@@ -233,7 +252,9 @@ export function LibraryFeedCard({
           </View>
         ) : onUnsubscribePress ? (
           <TouchableOpacity
-            accessibilityLabel={`Podcast options for ${item.title}`}
+            accessibilityLabel={t("podcast:actions.openPodcastOptions", {
+              title: item.title,
+            })}
             activeOpacity={0.85}
             className="absolute right-2 top-2"
             onPress={() => setIsOptionsOpen(true)}
@@ -249,7 +270,9 @@ export function LibraryFeedCard({
       </View>
 
       <TouchableOpacity
-        accessibilityLabel={`Open podcast details for ${item.title}`}
+        accessibilityLabel={t("podcast:actions.openPodcastDetails", {
+          title: item.title,
+        })}
         accessibilityRole="button"
         className="p-3"
         onPress={onPress}
@@ -258,9 +281,12 @@ export function LibraryFeedCard({
           {item.title}
         </Text>
         <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
-          {item.author || "Unknown Author"}
+          {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
-        <Chip label={getEpisodeLabel(item)} className="mt-2 self-start" />
+        <Chip
+          label={getEpisodeLabel(item, t, formatter)}
+          className="mt-2 self-start"
+        />
       </TouchableOpacity>
     </View>
   );

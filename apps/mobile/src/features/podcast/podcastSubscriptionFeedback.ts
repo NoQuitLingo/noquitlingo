@@ -1,3 +1,5 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
+
 export type PodcastSubscriptionAction = "subscribe" | "unsubscribe";
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -17,13 +19,14 @@ const getErrorMessage = (error: unknown) => {
 export const getPodcastSubscriptionErrorMessage = (
   error: unknown,
   action: PodcastSubscriptionAction,
+  t: I18nRuntime["t"],
 ) => {
   const errorRecord = asRecord(error);
   const status = Number(errorRecord?.status ?? NaN);
   const message = getErrorMessage(error);
 
   if (status === 401 || status === 403) {
-    return "Your session has expired. Sign in again, then try once more.";
+    return t("podcast:subscription.sessionExpired");
   }
 
   if (
@@ -32,18 +35,18 @@ export const getPodcastSubscriptionErrorMessage = (
       message,
     )
   ) {
-    return "Check your internet connection and try again.";
+    return t("podcast:subscription.network");
   }
 
   if (action === "unsubscribe" && status === 404) {
-    return "This podcast is no longer in your subscriptions.";
+    return t("podcast:subscription.alreadyRemoved");
   }
 
   if (
     action === "subscribe" &&
     (status === 409 || /already subscribed|already exists/i.test(message))
   ) {
-    return "You're already subscribed to this podcast.";
+    return t("podcast:subscription.alreadySubscribed");
   }
 
   if (
@@ -52,10 +55,10 @@ export const getPodcastSubscriptionErrorMessage = (
       status === 422 ||
       /rss|feed.*(?:parse|invalid)|(?:parse|invalid).*feed/i.test(message))
   ) {
-    return "This podcast feed couldn't be read. Check the feed and try again.";
+    return t("podcast:subscription.invalidFeed");
   }
 
   return action === "subscribe"
-    ? "We couldn't subscribe to this podcast. Try again."
-    : "We couldn't unsubscribe from this podcast. Try again.";
+    ? t("podcast:subscription.subscribeFailed")
+    : t("podcast:subscription.unsubscribeFailed");
 };

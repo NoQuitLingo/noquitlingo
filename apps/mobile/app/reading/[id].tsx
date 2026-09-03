@@ -12,6 +12,8 @@ import {
   useRouter,
 } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useArticleReader,
   useCollocationLoader,
@@ -124,7 +126,6 @@ import {
   shouldUsePinnedReadingRendererForRoute,
 } from "../../src/features/reading/readingEntryRoute";
 import {
-  formatLookupButtonLabel,
   getReadingDisplayFilename,
   getReadingLookupTriggerStyle,
 } from "../../src/features/reading/readingHeader";
@@ -370,6 +371,7 @@ const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
 };
 
 function ReadingScreen() {
+  const { t, formatter } = useI18n();
   const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
   const {
     id,
@@ -422,14 +424,21 @@ function ReadingScreen() {
     });
 
   // Hooks
-  const { article, isLoading, isFetching, error, errorCode, tracker, refetch } =
-    useArticleReader(id, {
-      trackingOwner: isContentReviewMode ? "review" : "reading",
-      includeCollocationBootstrap: readingCollocationBootstrapEnabled,
-      // Native Reading renders block sentences directly. Omitting the legacy
-      // top-level sentence copy keeps the initial bundle smaller.
-      includeSentences: false,
-    });
+  const {
+    article,
+    isLoading,
+    isFetching,
+    errorDescriptor,
+    errorCode,
+    tracker,
+    refetch,
+  } = useArticleReader(id, {
+    trackingOwner: isContentReviewMode ? "review" : "reading",
+    includeCollocationBootstrap: readingCollocationBootstrapEnabled,
+    // Native Reading renders block sentences directly. Omitting the legacy
+    // top-level sentence copy keeps the initial bundle smaller.
+    includeSentences: false,
+  });
   const allSentences = useMemo(
     () => getReadingArticleSentences(article),
     [article],
@@ -712,17 +721,22 @@ function ReadingScreen() {
           setReviewEvidenceSentenceIndexes([]);
           setReviewHighlightCursor(null);
           setReviewResumeSentenceIndex(null);
-          void showNativeAlert(
-            getMobileActionFailureFeedback(
-              error,
-              {
-                title: "Review unavailable",
-                message:
-                  "We couldn't start this review. Go back to Review and try again.",
-              },
-              { operation: "reading_review.session.start" },
-            ),
+          const feedback = getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "reading:feedback.reviewUnavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "reading:feedback.reviewUnavailableMessage",
+              ),
+            },
+            { operation: "reading_review.session.start" },
           );
+          void showNativeAlert({
+            title: feedback.titleDescriptor,
+            message: feedback.messageDescriptor,
+          });
         }
       })
       .finally(() => {
@@ -744,8 +758,8 @@ function ReadingScreen() {
     }
     if (pendingReviewSignalWrites > 0) {
       void showNativeAlert({
-        title: "Review signal is saving",
-        message: "Wait a moment, then complete the review.",
+        title: describeMessage("reading:feedback.reviewSignalSavingTitle"),
+        message: describeMessage("reading:feedback.reviewSignalSavingMessage"),
       });
       return;
     }
@@ -787,17 +801,22 @@ function ReadingScreen() {
       }
       router.replace(nextRoute as never);
     } catch (error) {
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            title: "Review not completed",
-            message:
-              "We couldn't complete this review. It remains open. Try again.",
-          },
-          { operation: "reading_review.session.complete" },
-        ),
+      const feedback = getMobileActionFailureFeedback(
+        error,
+        {
+          titleDescriptor: describeMessage(
+            "reading:feedback.reviewNotCompletedTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "reading:feedback.reviewNotCompletedMessage",
+          ),
+        },
+        { operation: "reading_review.session.complete" },
       );
+      void showNativeAlert({
+        title: feedback.titleDescriptor,
+        message: feedback.messageDescriptor,
+      });
     } finally {
       setIsReviewSubmitting(false);
     }
@@ -954,8 +973,16 @@ function ReadingScreen() {
       buildEnrichedEpubToc(
         rawTocItems,
         tocLoadedSourceItemId === tocSourceItemId ? tocUnits : [],
+        { formatter, t },
       ),
-    [rawTocItems, tocLoadedSourceItemId, tocSourceItemId, tocUnits],
+    [
+      formatter,
+      rawTocItems,
+      t,
+      tocLoadedSourceItemId,
+      tocSourceItemId,
+      tocUnits,
+    ],
   );
   const tocNavigableCount = useMemo(
     () => countNavigableEpubTocItems(tocItems),
@@ -1306,7 +1333,7 @@ function ReadingScreen() {
         ? createReadingActivityContribution({
             id: "mobile:reading",
             platform: "mobile",
-            title: article?.title || "Reading",
+            title: article?.title || t("reading:title"),
             priority: 50,
             resource: {
               type: "article",
@@ -1350,6 +1377,7 @@ function ReadingScreen() {
       activityRecentLookups,
       lookupSourceTitle,
       visibleSentenceIndex,
+      t,
     ],
   );
 
@@ -1850,13 +1878,13 @@ function ReadingScreen() {
   ]);
 
   useEffect(() => {
-    if (!error) return;
+    if (!errorDescriptor) return;
     recordReadingPreviewDiagnostic("article.error", {
       dimensions: {
         error_kind: "ArticleLoadError",
       },
     });
-  }, [error]);
+  }, [errorDescriptor]);
 
   const readerBootstrapReady = isArticleFetchSettled;
   const lookupCountHint = Math.max(
@@ -2704,7 +2732,9 @@ function ReadingScreen() {
         });
         if (trigger === "explicit") {
           showNativeNotice({
-            message: "We couldn't play this audio. Try again.",
+            message: describeMessage(
+              "reading:feedback.audioUnavailableMessage",
+            ),
             tone: "warning",
             dedupeKey: "reading-tts-playback-failed",
           });
@@ -2864,8 +2894,8 @@ function ReadingScreen() {
       if (tapMode.isContentReviewMode && normalizedSourceId) {
         if (reviewSessionId === null) {
           void showNativeAlert({
-            title: "Review is starting",
-            message: "Try this lookup again in a moment.",
+            title: describeMessage("reading:feedback.reviewStartingTitle"),
+            message: describeMessage("reading:feedback.reviewStartingMessage"),
           });
           return;
         }
@@ -2902,17 +2932,22 @@ function ReadingScreen() {
             setReviewSignals((prev) =>
               removeReadingReviewSignal(prev, signal.signal_key),
             );
-            void showNativeAlert(
-              getMobileActionFailureFeedback(
-                error,
-                {
-                  title: "Lookup not saved for review",
-                  message:
-                    "We couldn't save this lookup to the review. Select the word again to retry.",
-                },
-                { operation: "reading_review.signal.save" },
-              ),
+            const feedback = getMobileActionFailureFeedback(
+              error,
+              {
+                titleDescriptor: describeMessage(
+                  "reading:feedback.lookupNotSavedForReviewTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "reading:feedback.lookupNotSavedForReviewMessage",
+                ),
+              },
+              { operation: "reading_review.signal.save" },
             );
+            void showNativeAlert({
+              title: feedback.titleDescriptor,
+              message: feedback.messageDescriptor,
+            });
           })
           .finally(() => {
             setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
@@ -3071,17 +3106,22 @@ function ReadingScreen() {
         if (sourceId) {
           void loadLookupItems(sourceId);
         }
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            e,
-            {
-              title: "Word not marked as known",
-              message:
-                "We couldn't save this change. The previous highlight was restored. Try again.",
-            },
-            { operation: "reading.lexical_mastery.mark_known" },
-          ),
+        const feedback = getMobileActionFailureFeedback(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.wordNotKnownTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.wordNotKnownMessage",
+            ),
+          },
+          { operation: "reading.lexical_mastery.mark_known" },
         );
+        void showNativeAlert({
+          title: feedback.titleDescriptor,
+          message: feedback.messageDescriptor,
+        });
       } finally {
         pendingMasteredRef.current.delete(lowerWord);
       }
@@ -3101,17 +3141,22 @@ function ReadingScreen() {
       try {
         await explainer.addToReview(word);
       } catch (e) {
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            e,
-            {
-              title: "Word not added to review",
-              message:
-                "We couldn't add this word. Open it again and try once more.",
-            },
-            { operation: "reading.sentence_review.add_word" },
-          ),
+        const feedback = getMobileActionFailureFeedback(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.wordNotAddedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.wordNotAddedMessage",
+            ),
+          },
+          { operation: "reading.sentence_review.add_word" },
         );
+        void showNativeAlert({
+          title: feedback.titleDescriptor,
+          message: feedback.messageDescriptor,
+        });
       }
     },
     [closeWordInspector, explainer.addToReview],
@@ -3215,17 +3260,22 @@ function ReadingScreen() {
         setSuppressedLookupTexts((prev) =>
           prev.filter((entry) => entry !== normalizedText),
         );
-        void showNativeAlert(
-          getMobileActionFailureFeedback(
-            error,
-            {
-              title: "Lookup not deleted",
-              message:
-                "We couldn't delete this lookup. It was restored. Try again.",
-            },
-            { operation: "reading.lookup_history.delete" },
-          ),
+        const feedback = getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.lookupNotDeletedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.lookupNotDeletedMessage",
+            ),
+          },
+          { operation: "reading.lookup_history.delete" },
         );
+        void showNativeAlert({
+          title: feedback.titleDescriptor,
+          message: feedback.messageDescriptor,
+        });
       }
     },
     [
@@ -3425,8 +3475,8 @@ function ReadingScreen() {
       <>
         <Stack.Screen options={{ headerShown: false }} />
         <MobileReadingLoadState
-          error={error}
-          isMigrationBlocked={errorCode === "epub_migration_blocked"}
+          error={errorDescriptor}
+          isMigrationBlocked={errorCode === "epub.migration.blocked"}
           onRetry={() => {
             void refetch();
           }}
@@ -3588,7 +3638,7 @@ function ReadingScreen() {
           >
             <ActivityIndicator size="large" color={colors.action.primaryBg} />
             <Text className="mt-3 text-xs font-semibold text-text-secondary">
-              Opening review...
+              {t("reading:review.opening")}
             </Text>
           </View>
         ) : null}
@@ -3602,7 +3652,7 @@ function ReadingScreen() {
             onJumpToSentence={handleReviewJumpToSentence}
           />
           <TouchableOpacity
-            accessibilityLabel="Open article review drawer"
+            accessibilityLabel={t("reading:review.openDrawer")}
             activeOpacity={1}
             className="flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
             style={nativeWindFallbacks.borderDefault}
@@ -3610,23 +3660,33 @@ function ReadingScreen() {
           >
             <View className="flex-1 min-w-0 pr-3">
               <Text className="text-[10px] uppercase tracking-wider text-text-muted font-bold">
-                Article Review
+                {t("reading:articleReview")}
               </Text>
               <Text
                 className="mt-1 text-xs leading-5 text-text-secondary"
                 numberOfLines={1}
               >
                 {isReviewSessionLoading
-                  ? "Starting review session..."
+                  ? t("reading:review.starting")
                   : reviewSessionId
-                    ? `${reviewAgendaItems.length} target${reviewAgendaItems.length === 1 ? "" : "s"} · ${reviewSignalsList.length} lookup${reviewSignalsList.length === 1 ? "" : "s"} saved`
-                    : "Session unavailable"}
+                    ? `${t("reading:review.targetCount", {
+                        count: reviewAgendaItems.length,
+                        formattedCount: formatter.formatNumber(
+                          reviewAgendaItems.length,
+                        ),
+                      })} · ${t("reading:review.lookupSaved", {
+                        count: reviewSignalsList.length,
+                        formattedCount: formatter.formatNumber(
+                          reviewSignalsList.length,
+                        ),
+                      })}`
+                    : t("reading:review.unavailableShort")}
               </Text>
             </View>
             <View className="flex-row items-center rounded-full bg-action-primary-bg px-3 py-2">
               <ListChecks color={colors.text.inverse} size={16} />
               <Text className="ml-2 text-[11px] font-bold uppercase text-text-inverse">
-                Open
+                {t("reading:actions.open")}
               </Text>
             </View>
           </TouchableOpacity>
@@ -3635,10 +3695,15 @@ function ReadingScreen() {
 
       {readerChromeState.showTextLearningControls && !isContentReviewMode ? (
         <TouchableOpacity
-          accessibilityLabel={formatLookupButtonLabel(
-            lookupCountHint,
-            isInitialLookupItemsLoading,
-          )}
+          accessibilityLabel={
+            isInitialLookupItemsLoading
+              ? t("reading:lookupTrigger.loading")
+              : lookupCountHint > 0
+                ? t("reading:lookupTrigger.labelWithCount", {
+                    formattedCount: formatter.formatNumber(lookupCountHint),
+                  })
+                : t("reading:lookupTrigger.label")
+          }
           className="items-center gap-1 border border-r-0 border-border-default bg-surface-card px-2 py-2"
           style={[
             nativeWindFallbacks.borderDefault,
@@ -3661,7 +3726,7 @@ function ReadingScreen() {
           onPress={() => rendererRef.current?.jumpToSentence(0)}
         >
           <Text className="text-text-secondary text-[10px] font-bold uppercase">
-            Top
+            {t("reading:actions.top")}
           </Text>
         </TouchableOpacity>
       ) : null}
@@ -3727,7 +3792,7 @@ function ReadingScreen() {
       {isContentReviewMode ? (
         <ReadingReviewSheet
           visible={reviewSheetVisible}
-          title={article?.title || "Article review"}
+          title={article?.title || t("reading:articleReview")}
           reviewSessionId={reviewSessionId}
           isReviewSessionLoading={isReviewSessionLoading}
           isReviewSubmitting={

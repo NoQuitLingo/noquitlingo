@@ -1,6 +1,7 @@
 import { Text, TouchableOpacity, View } from "react-native";
 import type { ReactNode } from "react";
 import { ChevronLeft } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface MobileTopHeaderProps {
@@ -14,6 +15,7 @@ export function MobileTopHeader({
   onBack,
   rightSlot,
 }: MobileTopHeaderProps) {
+  const { t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
 
   return (
@@ -22,7 +24,12 @@ export function MobileTopHeader({
       style={surfaces.headerBorder}
     >
       {onBack ? (
-        <TouchableOpacity onPress={onBack} className="p-2 -ml-2">
+        <TouchableOpacity
+          accessibilityLabel={t("common:actions.back")}
+          accessibilityRole="button"
+          onPress={onBack}
+          className="p-2 -ml-2"
+        >
           <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
       ) : (

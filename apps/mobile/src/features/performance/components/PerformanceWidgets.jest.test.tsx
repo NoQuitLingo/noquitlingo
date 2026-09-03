@@ -166,7 +166,7 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    expect(screen.getByText("TOTAL 50h 0m")).toBeTruthy();
+    expect(screen.getByText("TOTAL 50h")).toBeTruthy();
   });
 
   it("formats mixed hour+minute durations in daily trend", () => {
@@ -338,13 +338,13 @@ describe("PerformanceWidgets", () => {
       );
 
       const day = screen.getByRole("button", {
-        name: "2026-08-25, 95 minutes studied",
+        name: "Aug 25, 2026, 95 minutes studied",
       });
       fireEvent.press(day);
 
       expect(day.props.accessibilityState).toEqual({ selected: true });
-      expect(screen.getByText("2026-08-25")).toBeTruthy();
-      expect(screen.getByText("95 min")).toBeTruthy();
+      expect(screen.getByText("Aug 25, 2026")).toBeTruthy();
+      expect(screen.getByText("1h 35m")).toBeTruthy();
       expect(screen.getByText("Compared with your active days")).toBeTruthy();
       expect(screen.getByText("Less")).toBeTruthy();
       expect(screen.getByText("More")).toBeTruthy();
@@ -399,8 +399,8 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    expect(screen.getByText("50h 0m total")).toBeTruthy();
-    expect(screen.getByText("50h 0m")).toBeTruthy();
+    expect(screen.getByText("50h total")).toBeTruthy();
+    expect(screen.getByText("50h")).toBeTruthy();
   });
 
   it("formats mixed hour+minute durations in podcast ranking", () => {

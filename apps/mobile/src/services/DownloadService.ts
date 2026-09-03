@@ -9,6 +9,7 @@ import {
 } from "expo-file-system/legacy";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import type { PodcastEpisode } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   podcastActivity,
   podcastTaskActivity,
@@ -105,7 +106,7 @@ class DownloadService {
           item.episodeId,
           {
             status: "paused",
-            error: "Download paused after the app restarted.",
+            error: "app_restarted",
             scopeId: item.scopeId,
           },
           item.scopeId,
@@ -146,9 +147,10 @@ class DownloadService {
 
     if (!activeDownload?.episode) {
       showNativeNotice({
-        title: "Download unavailable",
-        message:
-          "Episode details are missing. Refresh Downloads and try again.",
+        title: describeMessage("podcast:player.download.unavailableTitle"),
+        message: describeMessage(
+          "podcast:player.download.missingDetailsMessage",
+        ),
         tone: "warning",
         dedupeKey: `podcast-download-retry-missing:${episodeId}`,
       });
@@ -355,7 +357,7 @@ class DownloadService {
           episode.id,
           {
             status: "error",
-            error: "Download stopped. Check your connection and try again.",
+            error: "connection_interrupted",
             scopeId,
           },
           scopeId,
@@ -365,8 +367,8 @@ class DownloadService {
           errorCode: "download_failed",
         });
         showNativeNotice({
-          title: "Download failed",
-          message: "Check your connection and try again.",
+          title: describeMessage("podcast:player.download.failedTitle"),
+          message: describeMessage("podcast:player.download.failedMessage"),
           tone: "warning",
           dedupeKey: `podcast-download-failed:${episode.id}`,
         });
@@ -521,8 +523,8 @@ class DownloadService {
           operation: "podcast.download.delete",
         });
         showNativeNotice({
-          title: "Download not removed",
-          message: "The downloaded episode is still on this device. Try again.",
+          title: describeMessage("podcast:player.download.notRemovedTitle"),
+          message: describeMessage("podcast:player.download.notRemovedMessage"),
           tone: "warning",
           dedupeKey: `podcast-download-delete-failed:${episodeId}`,
         });

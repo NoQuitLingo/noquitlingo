@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react-native";
 import { StyleSheet, TouchableOpacity } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 interface PodcastNewPlaylistButtonProps {
@@ -10,9 +11,10 @@ export function PodcastNewPlaylistButton({
   onPress,
 }: PodcastNewPlaylistButtonProps) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   return (
     <TouchableOpacity
-      accessibilityLabel="Create a new playlist"
+      accessibilityLabel={t("podcast:playlists.createNewA11y")}
       accessibilityRole="button"
       activeOpacity={0.55}
       hitSlop={4}

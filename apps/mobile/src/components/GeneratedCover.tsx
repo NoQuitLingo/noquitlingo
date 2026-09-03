@@ -1,3 +1,5 @@
+import type { I18nRuntime, MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   StyleSheet,
   Text,
@@ -40,13 +42,18 @@ export const getGeneratedCoverKind = (
   return "book";
 };
 
-export const getGeneratedCoverLabel = (kind: GeneratedCoverKind) => {
-  if (kind === "audio") return "Audio";
-  if (kind === "podcast") return "Podcast";
-  if (kind === "comic") return "Comic";
-  if (kind === "pdf") return "PDF";
-  return "Book";
+const GENERATED_COVER_LABEL_KEYS: Record<GeneratedCoverKind, MessageKey> = {
+  book: "sources:library.generatedCover.kinds.book",
+  audio: "sources:library.generatedCover.kinds.audio",
+  comic: "sources:library.generatedCover.kinds.comic",
+  pdf: "sources:library.generatedCover.kinds.pdf",
+  podcast: "sources:library.generatedCover.kinds.podcast",
 };
+
+export const getGeneratedCoverLabel = (
+  kind: GeneratedCoverKind,
+  t: I18nRuntime["t"],
+) => t(GENERATED_COVER_LABEL_KEYS[kind]);
 
 const getKindIcon = (kind: GeneratedCoverKind) => {
   if (kind === "audio") return Headphones;
@@ -99,16 +106,20 @@ export function GeneratedCover({
   style,
   title,
 }: GeneratedCoverProps) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedGeneratedCoverStyles = useThemedStyles(generatedCoverStyles);
   const Icon = getKindIcon(kind);
-  const displayLabel = label ?? getGeneratedCoverLabel(kind);
+  const displayLabel = label ?? getGeneratedCoverLabel(kind, t);
   const kindStyles = getKindStyles(kind, colors);
   const textColor = colors.text.primary;
 
   return (
     <View
-      accessibilityLabel={`Generated cover for ${title}, ${displayLabel}`}
+      accessibilityLabel={t("sources:library.generatedCover.accessibility", {
+        title,
+        kind: displayLabel,
+      })}
       style={[
         themedGeneratedCoverStyles.root,
         { backgroundColor: kindStyles.backgroundColor },

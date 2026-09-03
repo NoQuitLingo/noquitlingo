@@ -21,6 +21,11 @@ import {
   type PodcastCurrentListResponse,
   type PodcastPlaybackContext,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import { rgbaToken } from "../../styles/tokens";
@@ -210,10 +215,11 @@ export function PodcastCurrentListModal({
 }: PodcastCurrentListModalProps) {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const { colors } = useMobileTheme();
+  const { formatMessage, t } = useI18n();
   const [currentList, setCurrentList] =
     useState<PodcastCurrentListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => {
@@ -234,12 +240,15 @@ export function PodcastCurrentListModal({
             getMobileActionFailureFeedback(
               loadError,
               {
-                title: "Current list unavailable",
-                message:
-                  "We couldn't load the current podcast list. Try again.",
+                titleDescriptor: describeMessage(
+                  "podcast:currentList.unavailableTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "podcast:currentList.unavailableMessage",
+                ),
               },
               { operation: "podcast.current_list.load" },
-            ).message,
+            ).messageDescriptor,
           );
         }
       })
@@ -261,8 +270,8 @@ export function PodcastCurrentListModal({
   const sourceLabel = currentList?.source_name
     ? currentList.source_name
     : currentList?.source_type === "single"
-      ? "Single episode"
-      : "Current podcast list";
+      ? t("podcast:currentList.singleEpisode")
+      : t("podcast:currentList.title");
 
   const handleSelect = (item: PodcastCurrentListItem) => {
     if (!currentList) return;
@@ -299,7 +308,7 @@ export function PodcastCurrentListModal({
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
             <Text className="text-text-primary text-lg font-bold">
-              Current podcast list
+              {t("podcast:currentList.title")}
             </Text>
             <Text className="mt-1 text-text-muted text-sm" numberOfLines={1}>
               {sourceLabel}
@@ -307,7 +316,7 @@ export function PodcastCurrentListModal({
           </View>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Close current podcast list"
+            accessibilityLabel={t("podcast:currentList.close")}
             onPress={onClose}
             className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
           >
@@ -319,13 +328,13 @@ export function PodcastCurrentListModal({
           <View
             accessible
             accessibilityRole="progressbar"
-            accessibilityLabel="Loading current podcast list"
+            accessibilityLabel={t("podcast:currentList.loading")}
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
             style={STYLE_BORDER_DEFAULT}
           >
             <ActivityIndicator size="small" color={colors.text.primary} />
             <Text className="mt-3 text-text-muted text-sm">
-              Loading current list…
+              {t("podcast:currentList.loading")}
             </Text>
           </View>
         ) : error ? (
@@ -338,16 +347,18 @@ export function PodcastCurrentListModal({
               accessibilityRole="header"
               className="text-text-primary text-base font-semibold"
             >
-              Current list unavailable
+              {t("podcast:currentList.unavailableTitle")}
             </Text>
-            <Text className="mt-2 text-status-error-fg text-sm">{error}</Text>
+            <Text className="mt-2 text-status-error-fg text-sm">
+              {formatMessage(error)}
+            </Text>
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => setReloadVersion((version) => version + 1)}
               className="mt-4 rounded-xl bg-action-primary-bg px-4 py-2.5"
             >
               <Text className="text-text-inverse text-sm font-semibold">
-                Try Again
+                {t("podcast:actions.tryAgain")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -398,10 +409,10 @@ export function PodcastCurrentListModal({
           >
             <ListMusic size={34} color={colors.text.muted} />
             <Text className="mt-3 text-text-primary text-sm font-bold">
-              No upcoming episodes
+              {t("podcast:currentList.emptyTitle")}
             </Text>
             <Text className="mt-1 text-center text-text-muted text-xs leading-5">
-              This source only has the current episode ready to play.
+              {t("podcast:currentList.emptyMessage")}
             </Text>
           </View>
         )}

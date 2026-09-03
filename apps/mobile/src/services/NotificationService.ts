@@ -3,15 +3,25 @@ import type * as ExpoNotifications from "expo-notifications";
 import { Appearance, Platform } from "react-native";
 import { resolveThemePreference } from "@lumoralingo/shared/theme";
 import { useSettingsStore } from "@lumoralingo/store";
+import type { MessageKey } from "@lumoralingo/i18n";
 import { mobileRoutes } from "../navigation/routes";
 import { getMobileTheme } from "../theme/mobileTheme";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { getMobileI18nRuntime } from "../i18n/mobileI18n";
 
 type NotificationsModule = typeof ExpoNotifications;
 
 let notificationsModulePromise: Promise<NotificationsModule | null> | null =
   null;
 let notificationHandlerConfigured = false;
+
+const translateNotificationMessage = (id: MessageKey, fallback: string) => {
+  try {
+    return getMobileI18nRuntime().t(id);
+  } catch {
+    return fallback;
+  }
+};
 
 const configureNotificationHandler = (Notifications: NotificationsModule) => {
   if (notificationHandlerConfigured) return;
@@ -80,7 +90,10 @@ class NotificationService {
         );
         const { colors } = getMobileTheme(theme);
         await Notifications.setNotificationChannelAsync("daily-reminder", {
-          name: "Daily Reminder",
+          name: translateNotificationMessage(
+            "settings:notifications.channelName",
+            "Daily reminder",
+          ),
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: colors.action.infoBg,
@@ -145,8 +158,14 @@ class NotificationService {
     try {
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: "Time to Practice! 🧠",
-          body: "Keep your streak alive. 15 minutes a day masters the tense.",
+          title: translateNotificationMessage(
+            "settings:notifications.title",
+            "Time to practice! 🧠",
+          ),
+          body: translateNotificationMessage(
+            "settings:notifications.body",
+            "Keep your streak alive. Fifteen minutes of practice can move you forward.",
+          ),
           sound: true,
           data: { url: mobileRoutes.tabReview() },
         },

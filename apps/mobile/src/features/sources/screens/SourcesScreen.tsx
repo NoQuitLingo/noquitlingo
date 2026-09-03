@@ -22,6 +22,11 @@ import {
   type SourceType,
   sourcesApi,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useSourceShelfSearch } from "@lumoralingo/shared";
 import {
   libraryActivity,
@@ -63,8 +68,11 @@ import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
   type LibraryCollectionOption,
+  formatModeDescription,
   formatModeLabel,
   formatShelfItemTime,
+  formatShelfSearchNoun,
+  formatSourceTypeLabel,
   getBookMonogram,
   getCapabilityRank,
   getShelfIndexPresentation,
@@ -148,32 +156,11 @@ const mergeLocalSourceItems = (
 const isPdfShelfItem = (item: SourceShelfItem) =>
   item.source_format?.trim().toLowerCase() === "pdf";
 
-const getModeDescription = (mode: string) => {
-  if (mode === "reading")
-    return "Open the local reading workspace for this book.";
-  if (mode === "sentence_study")
-    return "Study this book through sentence-level practice.";
-  if (mode === "visual_reading")
-    return "Open the visual reader with saved page progress.";
-  if (mode === "pdf") return "Open the PDF reader with saved page progress.";
-  if (mode === "audiobook_casual")
-    return "Listen casually from the audiobook player.";
-  if (mode === "audiobook_timeline")
-    return "Study the audiobook with timeline subtitles.";
-  return "Open this item in the selected learning mode.";
-};
-
 const getModeIcon = (mode: string) => {
   if (mode === "sentence_study") return Target;
   if (mode.startsWith("audiobook")) return Headphones;
   if (mode === "visual_reading" || mode === "pdf") return Images;
   return BookOpen;
-};
-
-const formatSourceTypeLabel = (sourceType?: SourceType) => {
-  if (sourceType === "audiobook") return "Audio";
-  if (sourceType === "visual-reading") return "Comics";
-  return "Books";
 };
 
 const READING_INDEX_POLL_MS = 3000;
@@ -187,11 +174,6 @@ const getGeneratedCoverKindForShelfItem = (
   if (sourceType === "visual-reading") return "comic";
   if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
   return getGeneratedCoverKind(sourceType);
-};
-
-const formatCompactCount = (count: number) => {
-  if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
-  return String(count);
 };
 
 function LibraryCollectionFilter({
@@ -210,6 +192,7 @@ function LibraryCollectionFilter({
   resetVersion: number;
 }) {
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   if (options.length === 0 && !action) return null;
 
   const renderChip = ({
@@ -222,10 +205,17 @@ function LibraryCollectionFilter({
     label: string;
   }) => {
     const active = activeCollectionKey === key;
+    const countLabel = t("sources:library.itemCount", {
+      count,
+      formattedCount: formatter.formatNumber(count),
+    });
     return (
       <Pressable
         key={key ?? "all"}
-        accessibilityLabel={`${label}, ${count} ${count === 1 ? "item" : "items"}`}
+        accessibilityLabel={t("sources:library.a11y.collection", {
+          label,
+          count: countLabel,
+        })}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
         onPress={() => onSelect(key)}
@@ -246,7 +236,10 @@ function LibraryCollectionFilter({
           className={active ? "text-text-inverse" : "text-text-muted"}
           numberOfLines={1}
         >
-          {formatCompactCount(count)}
+          {formatter.formatNumber(count, {
+            maximumFractionDigits: 1,
+            notation: "compact",
+          })}
         </Text>
       </Pressable>
     );
@@ -262,7 +255,11 @@ function LibraryCollectionFilter({
         contentContainerStyle={themedStyles.collectionFilterContent}
         testID={`library-collection-filter-scroll-${resetVersion}`}
       >
-        {renderChip({ count: itemCount, key: null, label: "All collections" })}
+        {renderChip({
+          count: itemCount,
+          key: null,
+          label: t("sources:library.collections.all"),
+        })}
         {options.map((option) =>
           renderChip({
             count: option.count,
@@ -287,25 +284,19 @@ function LibraryShelfSearch({
 }) {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
-  const noun =
-    sourceType === "visual-reading"
-      ? "comics"
-      : sourceType === "audiobook"
-        ? "audio"
-        : sourceType === "podcast"
-          ? "podcasts"
-          : "books";
+  const { t } = useI18n();
+  const noun = formatShelfSearchNoun(sourceType, t);
 
   return (
     <View style={themedStyles.librarySearchSection}>
       <View style={themedStyles.librarySearchShell}>
         <Search color={colors.text.muted} size={17} />
         <TextInput
-          accessibilityLabel={`Search ${noun}`}
+          accessibilityLabel={t("sources:library.search.label", { noun })}
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={onChange}
-          placeholder={`Search ${noun}...`}
+          placeholder={t("sources:library.search.placeholder", { noun })}
           placeholderTextColor={colors.text.muted}
           returnKeyType="search"
           selectionColor={colors.action.primaryBg}
@@ -314,7 +305,7 @@ function LibraryShelfSearch({
         />
         {query.trim() ? (
           <Pressable
-            accessibilityLabel="Clear library search"
+            accessibilityLabel={t("sources:library.actions.clearSearch")}
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => onChange("")}
@@ -343,6 +334,7 @@ function SourceShelfDetail({
 }) {
   const { colors } = useMobileTheme();
   const themedSourceDetailStyles = useThemedStyles(sourceDetailStyles);
+  const { formatter, t } = useI18n();
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const coverImageSource = buildSourceCoverImageSource(
     coverImageUrl,
@@ -353,12 +345,12 @@ function SourceShelfDetail({
     activeSourceType,
     item.source_format,
   );
-  const indexState = getShelfIndexPresentation(item);
+  const indexState = getShelfIndexPresentation(item, { formatter, t });
   const modes = Object.entries(item.mode_capabilities ?? {})
     .sort((a, b) => {
       const rankDiff = getCapabilityRank(b[1]) - getCapabilityRank(a[1]);
       if (rankDiff !== 0) return rankDiff;
-      return a[0].localeCompare(b[0]);
+      return formatter.compare(a[0], b[0]);
     })
     .filter(([, capability]) => capability !== "unsupported");
 
@@ -368,7 +360,7 @@ function SourceShelfDetail({
       showsVerticalScrollIndicator={false}
     >
       <HeaderBackButton
-        accessibilityLabel="Back to Library"
+        accessibilityLabel={t("sources:library.actions.back")}
         className="-ml-2"
         onPress={onBack}
         testID="source-detail-back-button"
@@ -396,7 +388,7 @@ function SourceShelfDetail({
             <GeneratedCover
               glyph={getBookMonogram(item.title)}
               kind={generatedCoverKind}
-              label={getGeneratedCoverLabel(generatedCoverKind)}
+              label={getGeneratedCoverLabel(generatedCoverKind, t)}
               title={item.title}
             />
           )}
@@ -404,13 +396,13 @@ function SourceShelfDetail({
 
         <View style={themedSourceDetailStyles.heroText}>
           <Text style={themedSourceDetailStyles.typePill}>
-            {formatSourceTypeLabel(activeSourceType)}
+            {formatSourceTypeLabel(activeSourceType, t)}
           </Text>
           <Text style={themedSourceDetailStyles.title} numberOfLines={4}>
             {item.title}
           </Text>
           <Text style={themedSourceDetailStyles.subtitle}>
-            {formatShelfItemTime(item)}
+            {formatShelfItemTime(item, { formatter, t })}
           </Text>
         </View>
       </View>
@@ -427,9 +419,11 @@ function SourceShelfDetail({
       ) : null}
 
       <View style={themedSourceDetailStyles.sectionHeaderRow}>
-        <Text style={themedSourceDetailStyles.sectionTitle}>Study Modes</Text>
+        <Text style={themedSourceDetailStyles.sectionTitle}>
+          {t("sources:library.modes.sectionTitle")}
+        </Text>
         <Text style={themedSourceDetailStyles.sectionMeta}>
-          Select to start
+          {t("sources:library.modes.selectToStart")}
         </Text>
       </View>
 
@@ -459,20 +453,20 @@ function SourceShelfDetail({
                 </View>
                 <View style={themedSourceDetailStyles.modeTextBlock}>
                   <Text style={themedSourceDetailStyles.modeTitle}>
-                    {formatModeLabel(mode)}
+                    {formatModeLabel(mode, t)}
                   </Text>
                   <Text
                     style={themedSourceDetailStyles.modeDescription}
                     numberOfLines={2}
                   >
-                    {getModeDescription(mode)}
+                    {formatModeDescription(mode, t)}
                   </Text>
                   {blocked ? (
                     <Text
                       style={themedSourceDetailStyles.modeBlockedText}
                       numberOfLines={2}
                     >
-                      {indexState?.label ?? "Not ready"}
+                      {indexState?.label ?? t("sources:library.index.notReady")}
                     </Text>
                   ) : null}
                 </View>
@@ -482,7 +476,7 @@ function SourceShelfDetail({
         ) : (
           <View style={themedSourceDetailStyles.emptyModeCard}>
             <Text style={themedSourceDetailStyles.modeDescription}>
-              No available mode.
+              {t("sources:library.modes.none")}
             </Text>
           </View>
         )}
@@ -648,6 +642,7 @@ export function SourcesScreen({
 } = {}) {
   const themedStyles = useThemedStyles(styles);
   const { surfaces } = useMobileTheme();
+  const { locale, t } = useI18n();
   const router = useRouter();
   const currentUser = useCurrentUser();
   const accountScopeKey = currentUser?.id ?? "anonymous";
@@ -681,7 +676,7 @@ export function SourcesScreen({
     useState(false);
   const indexRefreshPollUntilRef = useRef<number | null>(null);
   const hasPendingReadingIndexesRef = useRef(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<MessageDescriptor | null>(null);
   const [
     libraryCollectionFilterResetVersion,
     setLibraryCollectionFilterResetVersion,
@@ -768,9 +763,13 @@ export function SourcesScreen({
         if (isCurrentRequest()) {
           setMessage(
             getMobileActionFailureFeedback(error, {
-              title: "Sources unavailable",
-              message: "Failed to load sources.",
-            }).message,
+              titleDescriptor: describeMessage(
+                "sources:library.errors.sourcesTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "sources:library.errors.sourcesMessage",
+              ),
+            }).messageDescriptor,
           );
         }
       } finally {
@@ -842,9 +841,13 @@ export function SourcesScreen({
         if (isCurrentRequest()) {
           setMessage(
             getMobileActionFailureFeedback(error, {
-              title: "Shelf unavailable",
-              message: "Failed to load shelf items.",
-            }).message,
+              titleDescriptor: describeMessage(
+                "sources:library.errors.itemsTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "sources:library.errors.itemsMessage",
+              ),
+            }).messageDescriptor,
           );
         }
       } finally {
@@ -1002,7 +1005,10 @@ export function SourcesScreen({
         platform: "mobile",
         domain: "library",
         activity: selectedItem ? "viewing_library_item" : "browsing_library",
-        title: selectedItem?.title || activeSource.title || "Library",
+        title:
+          selectedItem?.title ||
+          activeSource.title ||
+          t("sources:library.activityTitle"),
         priority: 40,
         updatedAt: new Date().toISOString(),
         resource,
@@ -1022,8 +1028,10 @@ export function SourcesScreen({
       activeCollection?.label,
       activeSource,
       filteredItems.length,
+      locale,
       selectedItem,
       shelfSearch.data.isActive,
+      t,
     ]);
 
   useActivitySource(
@@ -1044,11 +1052,15 @@ export function SourcesScreen({
         getMobileActionFailureFeedback(
           shelfSearch.data.error,
           {
-            title: "Search unavailable",
-            message: "We couldn't search this source. Try again.",
+            titleDescriptor: describeMessage(
+              "sources:library.errors.searchTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "sources:library.errors.searchMessage",
+            ),
           },
           { operation: "source_library.search" },
-        ).message,
+        ).messageDescriptor,
       );
     }
   }, [shelfSearch.data.error]);
@@ -1293,12 +1305,15 @@ export function SourcesScreen({
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Library not refreshed",
-            message:
-              "We couldn't refresh the library. Your current items are still available. Try again.",
+            titleDescriptor: describeMessage(
+              "sources:library.errors.refreshTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "sources:library.errors.refreshMessage",
+            ),
           },
           { operation: "source_library.refresh" },
-        ).message,
+        ).messageDescriptor,
       );
     } finally {
       setRefreshing(false);
@@ -1416,9 +1431,13 @@ export function SourcesScreen({
         });
         setMessage(
           getMobileActionFailureFeedback(error, {
-            title: "Content unavailable",
-            message: "Failed to open content.",
-          }).message,
+            titleDescriptor: describeMessage(
+              "sources:library.errors.modeTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "sources:library.errors.modeMessage",
+            ),
+          }).messageDescriptor,
         );
       }
     },
@@ -1504,7 +1523,12 @@ export function SourcesScreen({
                 contentContainerStyle={pageContentContainerStyle}
                 emptyMessage={
                   shelfSearchQuery.trim()
-                    ? "No matching items. Try another title, format, or folder name."
+                    ? `${t("sources:library.search.noneTitle", {
+                        noun: formatShelfSearchNoun(
+                          activeSource?.source_type,
+                          t,
+                        ),
+                      })}. ${t("sources:library.search.noneMessage")}`
                     : undefined
                 }
                 imageAuthToken={imageAuthToken}
@@ -1519,7 +1543,7 @@ export function SourcesScreen({
                 ListHeaderComponent={header}
                 loadingMessage={
                   shelfSearch.data.isActive
-                    ? "Searching full library..."
+                    ? t("sources:library.search.loading")
                     : undefined
                 }
                 onEndReached={handleLoadMoreShelfItems}

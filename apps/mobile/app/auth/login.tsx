@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getSignInErrorFeedback,
   type AccountRegistry,
@@ -36,7 +38,11 @@ const MAESTRO_E2E_CREDENTIALS = {
   password: "111admin@test.com",
 } as const;
 
-class SignInConfigurationError extends Error {}
+class SignInConfigurationError extends Error {
+  constructor(readonly messageId: MessageKey) {
+    super(messageId);
+  }
+}
 
 function isDevRuntime(): boolean {
   return Boolean((globalThis as { __DEV__?: boolean }).__DEV__);
@@ -55,6 +61,7 @@ function shouldPrefillMaestroE2eLogin(
 }
 
 export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
+  const { formatMessage, t } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -137,8 +144,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       if ("reason" in validation) {
         throw new SignInConfigurationError(
           validation.reason === "empty"
-            ? "Enter the address for your self-hosted server."
-            : "Enter a server address such as https://learn.example.com, without /api.",
+            ? "auth:login.errors.serverAddressMissing"
+            : "auth:login.errors.serverAddressInvalid",
         );
       }
       return validation.origin;
@@ -151,7 +158,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     const resolved = getApiBaseUrl().trim();
     if (!resolved) {
       throw new SignInConfigurationError(
-        "The default sign-in service is unavailable.",
+        "auth:login.errors.defaultServiceUnavailable",
       );
     }
     return resolved;
@@ -199,11 +206,11 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         }
       }
       if (caughtError instanceof SignInConfigurationError) {
-        setConnectionError(caughtError.message);
+        setConnectionError(t(caughtError.messageId));
         setAdvancedOptionsOpen(true);
       } else {
         const feedback = getSignInErrorFeedback(caughtError);
-        setError(feedback.message);
+        setError(formatMessage(feedback.messageDescriptor));
         setReviewOptionsForError(feedback.reviewOptions);
       }
     } finally {
@@ -236,9 +243,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           severity: "warning",
         });
       }
-      setSavedAccountError(
-        "This saved session could not be used. Sign in again to continue.",
-      );
+      setSavedAccountError(t("auth:login.errors.savedSessionUnavailable"));
     } finally {
       setSwitchingAccountId(null);
     }

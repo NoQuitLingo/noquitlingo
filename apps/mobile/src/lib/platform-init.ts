@@ -6,6 +6,8 @@
  */
 
 import { AppState, AppStateStatus } from "react-native";
+import { getLocales } from "expo-localization";
+import { resolveInitialExplanationLocale } from "@lumoralingo/i18n";
 import {
   beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
   createAccountAwareTokenStorage,
@@ -41,6 +43,7 @@ import {
 import { mobileStorageAsync } from "./mmkvStorage";
 import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewDiagnostics";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -81,6 +84,11 @@ export function applySyncedPreferencesToSettingsStore(
     return;
   }
   const syncable = extractSyncableSettings(preferences);
+  // A null server value means this account has never initialized its support
+  // locale. Keep the platform-derived local value until it is persisted.
+  if (syncable.explanationLocale === null) {
+    delete syncable.explanationLocale;
+  }
   if (Object.keys(syncable).length === 0) {
     return;
   }
@@ -90,6 +98,18 @@ export function applySyncedPreferencesToSettingsStore(
   } finally {
     applyingSyncedPreferences = false;
   }
+}
+
+export function ensureMobileInitialExplanationLocale(): string {
+  const current = useSettingsStore.getState().explanationLocale;
+  if (current) return current;
+  const resolved = resolveInitialExplanationLocale(
+    getLocales().flatMap((locale) =>
+      locale.languageTag ? [locale.languageTag] : [],
+    ),
+  );
+  useSettingsStore.getState().setExplanationLocale(resolved);
+  return resolved;
 }
 
 function getSyncableSettingsChanges(
@@ -203,7 +223,15 @@ async function refreshMobilePreferencesFromNetwork() {
   let refreshPromise: Promise<void>;
   refreshPromise = (async () => {
     try {
-      const snapshot = await preferencesApi.getPreferences();
+      let snapshot = await preferencesApi.getPreferences();
+      if (snapshot.preferences?.explanationLocale === null) {
+        snapshot = await preferencesApi.patchPreferences({
+          base_revision: snapshot.revision,
+          changes: {
+            explanationLocale: ensureMobileInitialExplanationLocale(),
+          },
+        });
+      }
       await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
       const latestRegistry = await readMobileAccountRegistry();
       const latestActive = getActiveMobileAccount(latestRegistry);
@@ -347,6 +375,7 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
       resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
   });
   await waitForSettingsStoreHydration();
+  ensureMobileInitialExplanationLocale();
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   const resolvedApiBaseUrl = await syncApiBaseUrlFromRuntime();
@@ -451,6 +480,9 @@ export function initializePlatformAdapters() {
 
   // 1. Set storage adapter for auth tokens and store persistence
   authService.setStorage(createAccountAwareTokenStorage(mobileStorageAdapter));
+  authService.setRequestHeadersProvider(() => ({
+    "Accept-Language": getResolvedMobileUiLocale(),
+  }));
   setStorageAdapter(mobileStorageAdapter);
 
   // 2. Set platform adapter for shared hooks
@@ -477,6 +509,7 @@ export function initializePlatformAdapters() {
   // never mistaken for a user-authored synced preference change.
   void waitForSettingsStoreHydration()
     .then(() => {
+      ensureMobileInitialExplanationLocale();
       settingsStoreUnsubscribe?.();
       backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
       settingsStoreUnsubscribe = useSettingsStore.subscribe(

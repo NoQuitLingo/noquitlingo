@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Home,
@@ -14,6 +15,7 @@ import {
 
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function TabsLayout() {
+  const { t } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const tabBarOptions = createFloatingTabBarOptions(insets.bottom, colors);
@@ -30,7 +32,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="nav"
         options={{
-          title: "Home",
+          title: t("navigation:tabs.home"),
           tabBarIcon: ({ color }) => (
             <Home size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -39,7 +41,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="sources"
         options={{
-          title: "Sources",
+          title: t("navigation:tabs.sources"),
           tabBarIcon: ({ color }) => (
             <BookOpen size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -48,7 +50,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Review",
+          title: t("navigation:tabs.review"),
           tabBarIcon: ({ color }) => (
             <ListChecks size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -57,7 +59,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="stats"
         options={{
-          title: "Stats",
+          title: t("navigation:tabs.stats"),
           tabBarIcon: ({ color }) => (
             <BarChart2 size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -66,7 +68,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: "Settings",
+          title: t("navigation:tabs.settings"),
           tabBarIcon: ({ color }) => (
             <Settings size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),

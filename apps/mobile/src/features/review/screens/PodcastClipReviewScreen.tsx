@@ -1,4 +1,6 @@
 import { authService } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { usePodcastReview } from "@lumoralingo/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -55,6 +57,7 @@ const absoluteAssetUrl = (assetUrl: string) => {
 
 export default function PodcastClipReviewScreen() {
   const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { formatMessage, formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const { queue } = useLocalSearchParams<{ queue?: string }>();
@@ -74,6 +77,14 @@ export default function PodcastClipReviewScreen() {
   const [audioError, setAudioError] = useState(false);
   const current = data.currentItem;
   const clip = current?.clip;
+  const reviewError = data.error
+    ? getMobileActionFailureFeedback(data.error, {
+        titleDescriptor: describeMessage("podcast:review.unavailableTitle"),
+        messageDescriptor: describeMessage(
+          "podcast:clip.reviewUnavailableMessage",
+        ),
+      }).messageDescriptor
+    : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -177,7 +188,7 @@ export default function PodcastClipReviewScreen() {
       >
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Back to Review"
+          accessibilityLabel={t("podcast:review.back")}
           className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-card"
           style={nativeWindFallbacks.borderDefault}
           onPress={goBack}
@@ -185,13 +196,30 @@ export default function PodcastClipReviewScreen() {
           <ChevronLeft size={20} color={colors.text.secondary} />
         </TouchableOpacity>
         <View className="ml-3 flex-1">
-          <Text className="font-bold text-text-primary">Podcast Review</Text>
+          <Text className="font-bold text-text-primary">
+            {t("podcast:review.title")}
+          </Text>
           <Text className="mt-0.5 text-xs text-text-muted">
             {data.session
-              ? `${Math.min(data.session.current_position + 1, data.session.total_count)} / ${data.session.total_count} · ${queueKind === "new" ? "New Clips" : "Due"}`
-              : queueKind === "new"
-                ? "New Clips"
-                : "Due"}
+              ? t("podcast:review.queueProgress", {
+                  current: formatter.formatNumber(
+                    Math.min(
+                      data.session.current_position + 1,
+                      data.session.total_count,
+                    ),
+                  ),
+                  total: formatter.formatNumber(data.session.total_count),
+                  queue: t(
+                    queueKind === "new"
+                      ? "podcast:review.queues.new"
+                      : "podcast:review.queues.due",
+                  ),
+                })
+              : t(
+                  queueKind === "new"
+                    ? "podcast:review.queues.new"
+                    : "podcast:review.queues.due",
+                )}
           </Text>
         </View>
       </View>
@@ -204,7 +232,9 @@ export default function PodcastClipReviewScreen() {
         {data.loading ? (
           <View className="items-center py-20">
             <ActivityIndicator color={colors.text.primary} />
-            <Text className="mt-3 text-xs text-text-muted">Loading Clips…</Text>
+            <Text className="mt-3 text-xs text-text-muted">
+              {t("podcast:review.loadingClips")}
+            </Text>
           </View>
         ) : data.error ? (
           <View
@@ -212,15 +242,10 @@ export default function PodcastClipReviewScreen() {
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="font-bold text-status-error-fg">
-              Podcast Review could not be loaded
+              {t("podcast:review.unavailableTitle")}
             </Text>
             <Text className="mt-2 text-sm leading-5 text-text-secondary">
-              {
-                getMobileActionFailureFeedback(data.error, {
-                  title: "Podcast Review unavailable",
-                  message: "Please return to Review and try again.",
-                }).message
-              }
+              {reviewError ? formatMessage(reviewError) : null}
             </Text>
           </View>
         ) : data.completed || !current || !clip ? (
@@ -230,10 +255,10 @@ export default function PodcastClipReviewScreen() {
           >
             <Check size={28} color={colors.status.success} />
             <Text className="mt-4 text-xl font-bold text-text-primary">
-              Review complete
+              {t("podcast:review.completeTitle")}
             </Text>
             <Text className="mt-2 text-center text-sm leading-6 text-text-secondary">
-              Your answers have been scheduled for the next review.
+              {t("podcast:review.completeMessage")}
             </Text>
           </View>
         ) : (
@@ -244,7 +269,7 @@ export default function PodcastClipReviewScreen() {
             <View className="flex-row items-start justify-between gap-3">
               <View className="min-w-0 flex-1">
                 <Text className="text-[10px] font-bold uppercase tracking-widest text-text-muted">
-                  {clip.source_title || "Podcast"}
+                  {clip.source_title || t("podcast:clip.sourceFallback")}
                 </Text>
                 <Text
                   className="mt-1 text-lg font-bold text-text-primary"
@@ -260,12 +285,16 @@ export default function PodcastClipReviewScreen() {
 
             <View className="mt-6 flex-row justify-center gap-3">
               <RoundAction
-                label="Replay Clip"
+                label={t("podcast:clip.replayTitle")}
                 onPress={replay}
                 icon={<Repeat2 size={18} color={colors.text.secondary} />}
               />
               <RoundAction
-                label={playing ? "Pause Clip" : "Play Clip"}
+                label={t(
+                  playing
+                    ? "podcast:clip.pauseTitle"
+                    : "podcast:clip.playTitle",
+                )}
                 selected={playing}
                 disabled={!playerReady}
                 onPress={togglePlay}
@@ -278,7 +307,9 @@ export default function PodcastClipReviewScreen() {
                 }
               />
               <RoundAction
-                label={`Playback speed ${playbackRate}x`}
+                label={t("podcast:clip.playbackSpeed", {
+                  rate: `${formatter.formatNumber(playbackRate)}×`,
+                })}
                 selected={playbackRate < 1}
                 onPress={toggleSpeed}
                 icon={
@@ -295,14 +326,14 @@ export default function PodcastClipReviewScreen() {
             </View>
             {audioError ? (
               <Text className="mt-3 text-center text-xs text-status-error-fg">
-                This Clip could not be loaded. Return to Review and try again.
+                {t("podcast:review.audio.clipLoadMessage")}
               </Text>
             ) : null}
 
             <View className="mt-6 flex-row gap-2">
               <RoundAction
                 compact
-                label="Show transcript"
+                label={t("podcast:clip.showTranscript")}
                 selected={transcriptVisible}
                 onPress={() => setTranscriptVisible((value) => !value)}
                 icon={
@@ -318,7 +349,7 @@ export default function PodcastClipReviewScreen() {
               />
               <RoundAction
                 compact
-                label="Show context"
+                label={t("podcast:clip.showContext")}
                 selected={contextVisible}
                 onPress={() => setContextVisible((value) => !value)}
                 icon={
@@ -367,7 +398,7 @@ export default function PodcastClipReviewScreen() {
               >
                 <X size={16} color={colors.text.secondary} />
                 <Text className="ml-2 font-bold text-text-secondary">
-                  Still unclear
+                  {t("podcast:clip.stillUnclear")}
                 </Text>
               </Pressable>
               <Pressable
@@ -378,7 +409,7 @@ export default function PodcastClipReviewScreen() {
               >
                 <Check size={16} color={colors.text.inverse} />
                 <Text className="ml-2 font-bold text-text-inverse">
-                  Understood
+                  {t("podcast:clip.understood")}
                 </Text>
               </Pressable>
             </View>

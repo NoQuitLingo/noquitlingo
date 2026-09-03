@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getServerHostLabel,
   validateBackendOriginInput,
@@ -145,6 +146,7 @@ function ServerOption({
 }
 
 function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const [draftBackendBaseUrl, setDraftBackendBaseUrl] = useState(
@@ -170,9 +172,11 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
   const backendOriginResult = validateBackendOriginInput(draftBackendBaseUrl);
   const draftValidationError =
     draftBackendOverrideEnabled && "reason" in backendOriginResult
-      ? backendOriginResult.reason === "empty"
-        ? "Enter the address for your self-hosted server."
-        : "Enter a server address such as https://learn.example.com, without /api."
+      ? t(
+          backendOriginResult.reason === "empty"
+            ? "auth:login.errors.serverAddressMissing"
+            : "auth:login.errors.serverAddressInvalid",
+        )
       : null;
   const draftError = serverUrlTouched ? draftValidationError : null;
   const canSaveServer =
@@ -224,9 +228,11 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
             style={themedStyles.modalSheet}
           >
             <View style={themedStyles.modalHeader}>
-              <Text style={themedStyles.modalTitle}>Sign-in options</Text>
+              <Text style={themedStyles.modalTitle}>
+                {t("auth:login.options.title")}
+              </Text>
               <Pressable
-                accessibilityLabel="Close sign-in options"
+                accessibilityLabel={t("auth:login.options.close")}
                 accessibilityRole="button"
                 android_ripple={{ color: colors.border.default }}
                 hitSlop={8}
@@ -249,10 +255,10 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                 <View style={themedStyles.modalSection}>
                   <View style={themedStyles.sectionHeader}>
                     <Text style={themedStyles.sectionTitle}>
-                      Accounts on this device
+                      {t("auth:login.options.accountsTitle")}
                     </Text>
                     <Text style={themedStyles.sectionDescription}>
-                      Choose a saved session.
+                      {t("auth:login.options.accountsDescription")}
                     </Text>
                   </View>
                   {state.savedAccountError ? (
@@ -280,22 +286,30 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                           Boolean(state.switchingAccountId) || state.loading;
                         const accountHost = getServerHostLabel(
                           account.backendBaseUrl,
-                          "Saved server",
+                          t("auth:login.options.savedServer"),
                         );
                         const accountAction = isSwitching
-                          ? "Switching to"
+                          ? t("auth:login.options.switchingTo")
                           : isActive
-                            ? "Continue"
-                            : "Use";
+                            ? t("auth:login.options.continue")
+                            : t("auth:login.options.use");
                         const accountStatus = isSwitching
-                          ? "Switching"
+                          ? t("auth:login.options.switching")
                           : isActive
-                            ? "Current account"
-                            : "Saved account";
+                            ? t("auth:login.options.currentAccount")
+                            : t("auth:login.options.savedAccount");
 
                         return (
                           <Pressable
-                            accessibilityLabel={`${accountAction} ${account.email}. Server ${accountHost}. ${accountStatus}.`}
+                            accessibilityLabel={t(
+                              "auth:login.options.savedAccountAccessibility",
+                              {
+                                action: accountAction,
+                                email: account.email,
+                                server: accountHost,
+                                status: accountStatus,
+                              },
+                            )}
                             accessibilityRole="button"
                             accessibilityState={{
                               busy: isSwitching,
@@ -340,7 +354,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                                         themedStyles.currentAccountBadgeText
                                       }
                                     >
-                                      Current
+                                      {t("auth:login.options.current")}
                                     </Text>
                                   </View>
                                 ) : null}
@@ -373,16 +387,18 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
               <View style={themedStyles.modalSection}>
                 <View style={themedStyles.sectionHeader}>
                   <Text style={themedStyles.sectionTitle}>
-                    Server for email sign-in
+                    {t("auth:login.options.serverTitle")}
                   </Text>
                   <Text style={themedStyles.sectionDescription}>
-                    Choose where manual email sign-in sends your credentials.
+                    {t("auth:login.options.serverDescription")}
                   </Text>
                 </View>
                 <View style={themedStyles.optionGroup}>
                   <ServerOption
-                    description="Recommended for most learners"
-                    label="LumoraLingo service"
+                    description={t(
+                      "auth:login.options.lumoraServiceDescription",
+                    )}
+                    label={t("auth:login.options.lumoraService")}
                     onPress={() => {
                       setDraftBackendOverrideEnabled(false);
                       setServerUrlTouched(false);
@@ -390,9 +406,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                     selected={!draftBackendOverrideEnabled}
                   />
                   <ServerOption
-                    description="Connect to a self-hosted server"
+                    description={t("auth:login.options.selfHostedDescription")}
                     isLast
-                    label="Self-hosted server"
+                    label={t("auth:login.options.selfHosted")}
                     onPress={() => {
                       setDraftBackendOverrideEnabled(true);
                       setServerUrlTouched(false);
@@ -403,7 +419,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
 
                 {draftBackendOverrideEnabled ? (
                   <View style={themedStyles.backendInputBlock}>
-                    <Text style={themedStyles.fieldLabel}>Server address</Text>
+                    <Text style={themedStyles.fieldLabel}>
+                      {t("auth:login.options.serverAddress")}
+                    </Text>
                     <View
                       style={[
                         themedStyles.inputShell,
@@ -414,7 +432,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                       ]}
                     >
                       <TextInput
-                        accessibilityLabel="Server address"
+                        accessibilityLabel={t(
+                          "auth:login.options.serverAddress",
+                        )}
                         autoCapitalize="none"
                         autoCorrect={false}
                         keyboardType="url"
@@ -427,7 +447,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                           setServerUrlTouched(true);
                         }}
                         onFocus={() => setServerUrlFocused(true)}
-                        placeholder="https://your-domain.com"
+                        placeholder={t("auth:login.options.serverPlaceholder")}
                         placeholderTextColor={colors.text.disabled}
                         returnKeyType="done"
                         style={themedStyles.textInput}
@@ -435,7 +455,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                       />
                     </View>
                     <Text style={themedStyles.helperText}>
-                      Enter the origin only — do not include /api.
+                      {t("auth:login.options.serverHelp")}
                     </Text>
                   </View>
                 ) : null}
@@ -479,7 +499,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                         : null,
                     ]}
                   >
-                    Save server
+                    {t("auth:login.options.saveServer")}
                   </Text>
                 </Pressable>
               </View>
@@ -492,6 +512,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
 }
 
 export function LoginSurface({ actions, state }: LoginSurfaceProps) {
+  const { t } = useI18n();
   const { surfaces, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const safeAreaInsets = useSafeAreaInsets();
@@ -505,8 +526,8 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   const emailMissing = validationAttempted && !state.email.trim();
   const passwordMissing = validationAttempted && !state.password;
   const validationAnnouncement = [
-    emailMissing ? "Enter your email." : null,
-    passwordMissing ? "Enter your password." : null,
+    emailMissing ? t("auth:login.email.required") : null,
+    passwordMissing ? t("auth:login.password.required") : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -545,7 +566,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   if (state.backendOverrideEnabled && state.backendBaseUrl.trim()) {
     configuredServerHost = getServerHostLabel(
       state.backendBaseUrl,
-      "Custom server",
+      t("auth:login.options.customServer"),
     );
   }
 
@@ -594,7 +615,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             {isAddAccountMode ? (
               <View style={themedStyles.navigationRow}>
                 <Pressable
-                  accessibilityLabel="Back to account manager"
+                  accessibilityLabel={t("auth:login.actions.backToAccounts")}
                   accessibilityRole="button"
                   android_ripple={{ color: colors.border.default }}
                   onPress={actions.openAccountManager}
@@ -607,19 +628,27 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
             <View style={themedStyles.header}>
               <Text style={themedStyles.titleText}>
-                {isAddAccountMode ? "Welcome" : "Welcome back"}
+                {t(
+                  isAddAccountMode
+                    ? "auth:login.title.addAccount"
+                    : "auth:login.title.returning",
+                )}
               </Text>
               <Text style={themedStyles.subtitleText}>
-                {isAddAccountMode
-                  ? "Sign in with another account on this device."
-                  : "Continue where you left off."}
+                {t(
+                  isAddAccountMode
+                    ? "auth:login.subtitle.addAccount"
+                    : "auth:login.subtitle.returning",
+                )}
               </Text>
             </View>
 
             <View style={themedStyles.formStack}>
               <View style={themedStyles.formFields}>
                 <View style={themedStyles.fieldGroup}>
-                  <Text style={themedStyles.fieldLabel}>Email</Text>
+                  <Text style={themedStyles.fieldLabel}>
+                    {t("auth:login.email.label")}
+                  </Text>
                   <View
                     style={[
                       themedStyles.inputShell,
@@ -628,7 +657,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                     ]}
                   >
                     <TextInput
-                      accessibilityLabel="Email Address"
+                      accessibilityLabel={t(
+                        "auth:login.email.accessibilityLabel",
+                      )}
                       autoCapitalize="none"
                       autoComplete="email"
                       autoCorrect={false}
@@ -637,7 +668,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                       onChangeText={actions.changeEmail}
                       onFocus={() => setEmailFocused(true)}
                       onSubmitEditing={() => passwordInputRef.current?.focus()}
-                      placeholder="name@example.com"
+                      placeholder={t("auth:login.email.placeholder")}
                       placeholderTextColor={colors.text.disabled}
                       ref={emailInputRef}
                       returnKeyType="next"
@@ -651,13 +682,15 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                       accessibilityLiveRegion="polite"
                       style={themedStyles.fieldErrorText}
                     >
-                      Enter your email.
+                      {t("auth:login.email.required")}
                     </Text>
                   ) : null}
                 </View>
 
                 <View style={themedStyles.fieldGroup}>
-                  <Text style={themedStyles.fieldLabel}>Password</Text>
+                  <Text style={themedStyles.fieldLabel}>
+                    {t("auth:login.password.label")}
+                  </Text>
                   <View
                     style={[
                       themedStyles.inputShell,
@@ -666,13 +699,13 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                     ]}
                   >
                     <TextInput
-                      accessibilityLabel="Password"
+                      accessibilityLabel={t("auth:login.password.label")}
                       autoComplete="current-password"
                       onBlur={() => setPasswordFocused(false)}
                       onChangeText={actions.changePassword}
                       onFocus={() => setPasswordFocused(true)}
                       onSubmitEditing={handleSubmit}
-                      placeholder="Enter your password"
+                      placeholder={t("auth:login.password.placeholder")}
                       placeholderTextColor={colors.text.disabled}
                       ref={passwordInputRef}
                       returnKeyType="go"
@@ -682,9 +715,11 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                       value={state.password}
                     />
                     <Pressable
-                      accessibilityLabel={
-                        passwordVisible ? "Hide password" : "Show password"
-                      }
+                      accessibilityLabel={t(
+                        passwordVisible
+                          ? "auth:login.password.hide"
+                          : "auth:login.password.show",
+                      )}
                       accessibilityRole="button"
                       android_ripple={{ color: colors.border.default }}
                       hitSlop={6}
@@ -703,7 +738,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                       accessibilityLiveRegion="polite"
                       style={themedStyles.fieldErrorText}
                     >
-                      Enter your password.
+                      {t("auth:login.password.required")}
                     </Text>
                   ) : null}
                 </View>
@@ -725,7 +760,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                         style={themedStyles.errorAction}
                       >
                         <Text style={themedStyles.errorActionText}>
-                          Review sign-in options
+                          {t("auth:login.actions.reviewOptions")}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -751,11 +786,13 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   <>
                     <ActivityIndicator color={colors.text.inverse} />
                     <Text style={themedStyles.submitButtonText}>
-                      Signing in…
+                      {t("auth:login.actions.signingIn")}
                     </Text>
                   </>
                 ) : (
-                  <Text style={themedStyles.submitButtonText}>Sign in</Text>
+                  <Text style={themedStyles.submitButtonText}>
+                    {t("auth:login.actions.signIn")}
+                  </Text>
                 )}
               </Pressable>
             </View>
@@ -768,19 +805,25 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 style={themedStyles.registerLink}
               >
                 <Text style={themedStyles.registerText}>
-                  {isAddAccountMode ? "Need a new account? " : "New here? "}
+                  {t(
+                    isAddAccountMode
+                      ? "auth:login.newAccount.addAccount"
+                      : "auth:login.newAccount.normal",
+                  )}{" "}
                   <Text style={themedStyles.registerAction}>
-                    Create account
+                    {t("auth:login.actions.createAccount")}
                   </Text>
                 </Text>
               </Pressable>
 
               <Pressable
-                accessibilityHint="Review saved accounts and choose the server used for email sign-in."
+                accessibilityHint={t("auth:login.options.description")}
                 accessibilityLabel={
                   configuredServerHost
-                    ? `Open sign-in options. Self-hosted server ${configuredServerHost}.`
-                    : "Open sign-in options. LumoraLingo service."
+                    ? t("auth:login.options.openSelfHostedAccessibility", {
+                        server: configuredServerHost,
+                      })
+                    : t("auth:login.options.openDefaultAccessibility")
                 }
                 accessibilityRole="button"
                 android_ripple={{ color: colors.border.default }}
@@ -789,7 +832,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
               >
                 <Settings2 color={colors.text.muted} size={16} />
                 <Text style={themedStyles.advancedLinkText}>
-                  Sign-in options
+                  {t("auth:login.actions.openOptions")}
                 </Text>
                 {configuredServerHost ? (
                   <View style={themedStyles.customServerStatus}>

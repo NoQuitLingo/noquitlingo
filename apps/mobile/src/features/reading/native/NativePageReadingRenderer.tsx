@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   forwardRef,
   useCallback,
@@ -233,6 +234,7 @@ export const NativePageReadingRenderer = forwardRef<
   },
   ref,
 ) {
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const listRef = useRef<LegendListRef>(null);
   const lastVisiblePageKeyRef = useRef<string | null>(null);
@@ -795,7 +797,9 @@ export const NativePageReadingRenderer = forwardRef<
         return (
           <View style={themedStyles.header}>
             <View style={themedStyles.headerMetaRow}>
-              <Text style={themedStyles.modeBadge}>Image pages</Text>
+              <Text style={themedStyles.modeBadge}>
+                {t("reading:imagePages")}
+              </Text>
               <View style={themedStyles.headerRule} />
             </View>
             <Text style={themedStyles.title}>{item.title}</Text>
@@ -810,7 +814,7 @@ export const NativePageReadingRenderer = forwardRef<
         return (
           <View style={themedStyles.emptyState}>
             <Text style={themedStyles.emptyText}>
-              No image pages available.
+              {t("reading:pageReader.empty")}
             </Text>
           </View>
         );
@@ -824,7 +828,9 @@ export const NativePageReadingRenderer = forwardRef<
           >
             {previousSection ? (
               <Pressable
-                accessibilityLabel={`Previous section: ${previousSection.title}`}
+                accessibilityLabel={t("reading:pageReader.previousA11y", {
+                  title: previousSection.title,
+                })}
                 accessibilityRole="button"
                 onPress={() => {
                   void onNavigateToSection?.(previousSection.sourceId);
@@ -832,7 +838,7 @@ export const NativePageReadingRenderer = forwardRef<
                 style={themedStyles.continuationButton}
               >
                 <Text style={themedStyles.continuationEyebrow}>
-                  Previous section
+                  {t("reading:pageReader.previousSection")}
                 </Text>
                 <Text style={themedStyles.continuationTitle}>
                   {previousSection.title}
@@ -884,6 +890,7 @@ export const NativePageReadingRenderer = forwardRef<
       pullProgress,
       requestNextSection,
       sourceId,
+      t,
       themedStyles,
     ],
   );

@@ -20,8 +20,11 @@ import {
 import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef } from "react";
+import { useLocales } from "expo-localization";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ActivityIndicator, AppState } from "react-native";
+import type { I18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider, useI18n } from "@lumoralingo/i18n/react";
 import {
   useAuthStore,
   useCurrentUser,
@@ -57,12 +60,17 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  initializeMobileI18n,
+  synchronizeMobileUiLocale,
+} from "../src/i18n/mobileI18n";
 
 // Create a client
 const queryClient = new QueryClient();
 
-// Initialize platform adapters EARLY
+// Initialize platform adapters and the first-paint locale before app content.
 initializePlatformAdapters();
+const mobileI18nBootstrap = initializeMobileI18n();
 // Default to localhost for now, user can change later or we can detect
 // setApiBaseUrl("http://localhost:8000");
 
@@ -80,6 +88,7 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
 
 function RootContent() {
   useSemanticBackgroundActivitySources("mobile", "mobile");
+  const { locale } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const initializeAuth = useAuthStore((state) => state._initialize);
@@ -165,7 +174,7 @@ function RootContent() {
           severity: "warning",
         });
       });
-  }, [reminderTime, notificationsEnabled]);
+  }, [locale, reminderTime, notificationsEnabled]);
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -299,14 +308,61 @@ function ThemedRootContent() {
   );
 }
 
+function LocaleSynchronizedApp() {
+  const localePreference = useSettingsStore(
+    (state) => state.uiLocalePreference,
+  );
+  const locales = useLocales();
+  const preferredLanguages = useMemo(
+    () => locales.map((locale) => locale.languageTag),
+    [locales],
+  );
+  const preferredLanguagesKey = preferredLanguages.join("\u0000");
+
+  useEffect(() => {
+    void synchronizeMobileUiLocale(localePreference, {
+      preferredLanguages,
+    }).catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "settings.ui_locale.apply",
+        severity: "warning",
+      });
+    });
+  }, [localePreference, preferredLanguages, preferredLanguagesKey]);
+
+  return <ThemedRootContent />;
+}
+
 export default function RootLayout() {
+  const [i18nRuntime, setI18nRuntime] = useState<I18nRuntime | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void mobileI18nBootstrap
+      .then(({ runtime }) => {
+        if (!cancelled) setI18nRuntime(runtime);
+      })
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "app.i18n.initialize",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!i18nRuntime) return null;
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <QueryClientProvider client={queryClient}>
-        <SafeAreaProvider>
-          <ThemedRootContent />
-        </SafeAreaProvider>
-      </QueryClientProvider>
+      <I18nProvider runtime={i18nRuntime}>
+        <QueryClientProvider client={queryClient}>
+          <SafeAreaProvider>
+            <LocaleSynchronizedApp />
+          </SafeAreaProvider>
+        </QueryClientProvider>
+      </I18nProvider>
     </GestureHandlerRootView>
   );
 }

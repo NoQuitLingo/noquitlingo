@@ -1,4 +1,5 @@
 import { View, Text, ScrollView, ActivityIndicator } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 import DictionaryResults from "./DictionaryResults";
 import { useMobileTheme } from "../theme/mobileThemeContext";
 
@@ -8,13 +9,17 @@ interface Props {
   isLoading?: boolean;
 }
 
-const getDisplaySources = (inspectorData: any) => {
+const getDisplaySources = (
+  inspectorData: any,
+  fallbackLabel: (index: number) => string,
+) => {
   const explicitSources = Array.isArray(inspectorData?.sources)
     ? inspectorData.sources
         .filter((source: any) => source?.found)
         .map((source: any, index: number) => ({
           key: source.sourceId || source.displayName || `source-${index}`,
-          label: source.displayName || source.sourceId || `Source ${index + 1}`,
+          label:
+            source.displayName || source.sourceId || fallbackLabel(index + 1),
           entries: source.entries || (source.entry ? [source.entry] : []),
         }))
     : [];
@@ -26,13 +31,14 @@ export function DictionaryResultView({
   contextExplanation,
   isLoading,
 }: Props) {
+  const { t, formatter } = useI18n();
   const { colors, nativeWindFallbacks } = useMobileTheme();
   if (isLoading && !inspectorData) {
     return (
       <View className="flex-1 justify-center items-center p-8">
         <ActivityIndicator size="large" color={colors.text.primary} />
         <Text className="text-text-muted mt-4 font-mono text-xs">
-          SEARCHING...
+          {t("dictionary:status.searching")}
         </Text>
       </View>
     );
@@ -42,7 +48,7 @@ export function DictionaryResultView({
     return (
       <View className="flex-1 justify-center items-center p-8 opacity-50">
         <Text className="text-text-muted text-center">
-          Enter a word to see definitions from active dictionaries.
+          {t("dictionary:result.empty")}
         </Text>
       </View>
     );
@@ -62,7 +68,11 @@ export function DictionaryResultView({
             {inspectorData.word}
           </Text>
 
-          {getDisplaySources(inspectorData).map((source) => (
+          {getDisplaySources(inspectorData, (index) =>
+            t("dictionary:sources.numbered", {
+              formattedNumber: formatter.formatNumber(index),
+            }),
+          ).map((source) => (
             <View key={source.key} className="mb-8">
               <View className="flex-row items-center mb-4">
                 <View className="h-4 w-1 bg-action-info-bg mr-2 rounded-full" />
@@ -87,7 +97,7 @@ export function DictionaryResultView({
           style={nativeWindFallbacks.successSoft}
         >
           <Text className="text-status-success-fg font-bold mb-3 text-xs uppercase tracking-wider font-mono">
-            AI Context Analysis
+            {t("dictionary:result.contextAnalysis")}
           </Text>
           <Text className="text-text-primary leading-7 font-serif text-base">
             {contextExplanation}

@@ -291,7 +291,7 @@ describe("DictionaryBodySection fallback states", () => {
       />,
     );
 
-    expect(screen.getByText("暂无可用词典")).toBeOnTheScreen();
+    expect(screen.getByText("No dictionary is available")).toBeOnTheScreen();
     expect(screen.queryByText("Word not found")).toBeNull();
   });
 
@@ -429,11 +429,11 @@ describe("DictionaryExplanationSection layout", () => {
       />,
     );
 
-    expect(screen.getByText("Analyzing...")).toBeTruthy();
+    expect(screen.getByText("Analyzing…")).toBeTruthy();
 
     act(() => explanationStore.append("Live words "));
 
-    expect(screen.queryByText("Analyzing...")).toBeNull();
+    expect(screen.queryByText("Analyzing…")).toBeNull();
     expect(view.UNSAFE_getByType(StreamingSimpleMarkdown).props.children).toBe(
       "Live words ",
     );
@@ -503,7 +503,7 @@ describe("DictionaryExplanationSection layout", () => {
     );
 
     expect(screen.getByText("Simpler")).toBeTruthy();
-    expect(screen.getByText("Deep Dive (CN)")).toBeTruthy();
+    expect(screen.getByText("Deep dive")).toBeTruthy();
     expect(screen.queryByText("Chinese Deep")).toBeNull();
   });
 });
@@ -873,7 +873,7 @@ describe("DictionaryModal contextual conversation", () => {
     );
 
     const simpler = screen.getByText("Simpler");
-    const deepDive = screen.getByText("Deep Dive (CN)");
+    const deepDive = screen.getByText("Deep dive");
     expect(simpler.parent?.props.disabled).toBeFalsy();
     expect(deepDive.parent?.props.disabled).toBeFalsy();
     fireEvent.press(simpler);
@@ -888,7 +888,7 @@ describe("DictionaryModal contextual conversation", () => {
     );
     expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
       2,
-      "chinese_deep",
+      "deep",
     );
     expect(conversation.actions.submit).not.toHaveBeenCalled();
   });
@@ -938,8 +938,11 @@ describe("DictionaryModal contextual conversation", () => {
 
     expect(showNativeAlert).toHaveBeenCalledTimes(1);
     expect(showNativeAlert).toHaveBeenCalledWith({
-      title: "Follow-up limit reached",
-      message: "This lookup reached the 4-question limit.",
+      title: { id: "dictionary:conversation.limitTitle" },
+      message: {
+        id: "dictionary:conversation.limitMessage",
+        values: { maxTurns: 4 },
+      },
       dedupeKey: "contextual-lookup-limit-reached",
     });
     expect(
@@ -1029,14 +1032,12 @@ describe("DictionaryModal contextual conversation", () => {
           status: "error",
           error: {
             code: "upstream_error",
-            message: "Please retry.",
             retryable: true,
           },
         },
       ],
       error: {
         code: "upstream_error",
-        message: "Please retry.",
         retryable: true,
       },
     });

@@ -25,6 +25,7 @@ import {
   type PositionSyncResponse,
 } from "@lumoralingo/api";
 import * as Crypto from "expo-crypto";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
   getActiveMobilePersistenceScope,
@@ -3433,8 +3434,8 @@ class AudioService {
 
   private showNextEpisodeUnavailable() {
     showNativeNotice({
-      title: "Next episode unavailable",
-      message: "Choose an episode from the current list or try again.",
+      title: describeMessage("podcast:player.nextUnavailableTitle"),
+      message: describeMessage("podcast:player.nextUnavailableMessage"),
       tone: "warning",
       dedupeKey: "podcast-next-episode-unavailable",
     });

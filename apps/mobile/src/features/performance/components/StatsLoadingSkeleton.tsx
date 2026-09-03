@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Animated, ScrollView, StyleSheet, View } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { rgbaToken } from "../../../styles/tokens";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
@@ -116,6 +117,7 @@ function SkeletonShimmer({
 }
 
 export function StatsLoadingSkeleton() {
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const pulse = useRef(new Animated.Value(0.52)).current;
   const shimmer = useRef(new Animated.Value(0)).current;
@@ -168,7 +170,7 @@ export function StatsLoadingSkeleton() {
       testID="stats-loading-skeleton"
       className="flex-1 px-4 pt-4"
       contentContainerStyle={{ paddingBottom: 120 }}
-      accessibilityLabel="Loading statistics"
+      accessibilityLabel={t("learning:performance.loading.statistics")}
     >
       <View testID="stats-controls-skeleton" className="mb-8">
         <View className="flex-row items-center justify-between">

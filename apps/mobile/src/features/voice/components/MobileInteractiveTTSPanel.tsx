@@ -9,6 +9,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   fetchInteractiveTTSProfiles,
@@ -45,6 +50,7 @@ export default function MobileInteractiveTTSPanel({
   disabled = false,
   onConnectionStateChange,
 }: MobileInteractiveTTSPanelProps = {}) {
+  const { formatMessage, t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const [profiles, setProfiles] = useState<InteractiveTTSProfile[]>([]);
@@ -55,8 +61,10 @@ export default function MobileInteractiveTTSPanel({
   const [connectionState, setConnectionState] =
     useState<InteractiveTTSConnectionState>("disconnected");
   const [utteranceActive, setUtteranceActive] = useState(false);
-  const [status, setStatus] = useState("Load a profile, then connect.");
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<MessageDescriptor>(() =>
+    describeMessage("voice:interactive.status.initial"),
+  );
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [audioBytes, setAudioBytes] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loadingProfiles, setLoadingProfiles] = useState(true);
@@ -83,9 +91,11 @@ export default function MobileInteractiveTTSPanel({
           catalog.default_profile_id ?? catalog.profiles[0]?.id ?? null,
         );
         setStatus(
-          catalog.profiles.length
-            ? "Ready to connect."
-            : "No interactive speech profiles are configured.",
+          describeMessage(
+            catalog.profiles.length
+              ? "voice:interactive.status.ready"
+              : "voice:interactive.status.noProfiles",
+          ),
         );
       })
       .catch((cause) => {
@@ -94,13 +104,19 @@ export default function MobileInteractiveTTSPanel({
           getMobileActionFailureFeedback(
             cause,
             {
-              title: "Voices unavailable",
-              message: "We couldn't load the available voices. Try again.",
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.voicesUnavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.voicesUnavailableMessage",
+              ),
             },
             { operation: "voice.interactive_tts.profiles.load" },
-          ).message,
+          ).messageDescriptor,
         );
-        setStatus("Voice profiles unavailable.");
+        setStatus(
+          describeMessage("voice:interactive.status.profilesUnavailable"),
+        );
       })
       .finally(() => {
         if (!cancelled) setLoadingProfiles(false);
@@ -145,7 +161,7 @@ export default function MobileInteractiveTTSPanel({
     setConnectionState("connecting");
     setError(null);
     setAudioBytes(0);
-    setStatus("Connecting to interactive speech synthesis…");
+    setStatus(describeMessage("voice:interactive.status.connecting"));
 
     const player = createVoiceLabAudioSession(audioEngine, {
       onError: (cause) => {
@@ -154,13 +170,17 @@ export default function MobileInteractiveTTSPanel({
           getMobileActionFailureFeedback(
             cause,
             {
-              title: "Audio stopped",
-              message: "Speech playback stopped. Reconnect and try again.",
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.audioStoppedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.audioStoppedMessage",
+              ),
             },
             { operation: "voice.interactive_tts.audio" },
-          ).message,
+          ).messageDescriptor,
         );
-        setStatus("Audio playback stopped.");
+        setStatus(describeMessage("voice:interactive.status.audioStopped"));
       },
       onPlaybackChange: (nextPlaying) => {
         if (mountedRef.current) setPlaying(nextPlaying);
@@ -179,30 +199,39 @@ export default function MobileInteractiveTTSPanel({
           getMobileActionFailureFeedback(
             { code: event.code },
             {
-              title: "Connection stopped",
-              message:
-                "The speech connection stopped unexpectedly. Reconnect and try again.",
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.connectionStoppedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.connectionStoppedMessage",
+              ),
             },
             { operation: "voice.interactive_tts.stream" },
-          ).message,
+          ).messageDescriptor,
         );
-        setStatus("Connection stopped unexpectedly.");
+        setStatus(
+          describeMessage("voice:interactive.status.connectionStopped"),
+        );
       },
       onPlaybackReset: () => player.clearOutput(),
       onStateChange: (state) => {
         if (mountedRef.current) setConnectionState(state);
       },
       onUtteranceStarted: () => {
-        if (mountedRef.current) setStatus("Receiving speech audio…");
+        if (mountedRef.current) {
+          setStatus(describeMessage("voice:interactive.status.receiving"));
+        }
       },
       onUtteranceDone: (event) => {
         if (!mountedRef.current) return;
         if (event.status === "completed") player.finishOutput();
         setUtteranceActive(false);
         setStatus(
-          event.status === "completed"
-            ? "Speech complete. The connection is ready for more text."
-            : "Speech stopped. The connection is ready to try again.",
+          describeMessage(
+            event.status === "completed"
+              ? "voice:interactive.status.complete"
+              : "voice:interactive.status.stopped",
+          ),
         );
       },
       onDisconnect: () => {
@@ -217,7 +246,7 @@ export default function MobileInteractiveTTSPanel({
         }
         if (mountedRef.current) {
           setUtteranceActive(false);
-          setStatus("Disconnected.");
+          setStatus(describeMessage("voice:interactive.status.disconnected"));
         }
       },
     });
@@ -251,7 +280,7 @@ export default function MobileInteractiveTTSPanel({
         return;
       }
       connectInFlightRef.current = false;
-      setStatus("Connected. Enter text when you're ready.");
+      setStatus(describeMessage("voice:interactive.status.connected"));
     } catch (cause) {
       client.disconnect();
       void closeAudioSession(
@@ -270,13 +299,17 @@ export default function MobileInteractiveTTSPanel({
           getMobileActionFailureFeedback(
             cause,
             {
-              title: "Connection failed",
-              message: "We couldn't connect to this voice. Try again.",
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.connectionFailedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.connectionFailedMessage",
+              ),
             },
             { operation: "voice.interactive_tts.connect" },
-          ).message,
+          ).messageDescriptor,
         );
-        setStatus("Connection failed.");
+        setStatus(describeMessage("voice:interactive.status.connectionFailed"));
       }
     }
   };
@@ -289,7 +322,7 @@ export default function MobileInteractiveTTSPanel({
     setError(null);
     setAudioBytes(0);
     setUtteranceActive(true);
-    setStatus("Sending text for speech…");
+    setStatus(describeMessage("voice:interactive.status.sending"));
     playerRef.current?.clearOutput();
 
     try {
@@ -303,7 +336,7 @@ export default function MobileInteractiveTTSPanel({
       }
       if (streamGenerationRef.current === generation) {
         client.endText(utteranceId);
-        setStatus("Text sent. Waiting for speech audio…");
+        setStatus(describeMessage("voice:interactive.status.waitingForAudio"));
       }
     } catch (cause) {
       if (streamGenerationRef.current !== generation) return;
@@ -312,20 +345,24 @@ export default function MobileInteractiveTTSPanel({
         getMobileActionFailureFeedback(
           cause,
           {
-            title: "Speech not generated",
-            message: "The text wasn't spoken. Try streaming it again.",
+            titleDescriptor: describeMessage(
+              "voice:interactive.errors.speechFailedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "voice:interactive.errors.speechFailedMessage",
+            ),
           },
           { operation: "voice.interactive_tts.utterance" },
-        ).message,
+        ).messageDescriptor,
       );
-      setStatus("Speech generation failed.");
+      setStatus(describeMessage("voice:interactive.status.generationFailed"));
     }
   };
 
   const interrupt = () => {
     streamGenerationRef.current += 1;
     clientRef.current?.interrupt("mobile_voice_lab");
-    setStatus("Stopping speech…");
+    setStatus(describeMessage("voice:interactive.status.stopping"));
   };
 
   const disconnect = async () => {
@@ -350,7 +387,7 @@ export default function MobileInteractiveTTSPanel({
       );
       if (mountedRef.current) {
         setConnectionState("disconnected");
-        setStatus("Disconnected.");
+        setStatus(describeMessage("voice:interactive.status.disconnected"));
       }
     }
   };
@@ -360,21 +397,35 @@ export default function MobileInteractiveTTSPanel({
       <View style={themedStyles.headingRow}>
         <Radio size={18} color={colors.status.info} />
         <View style={themedStyles.headingCopy}>
-          <Text style={themedStyles.heading}>Interactive Speech</Text>
+          <Text style={themedStyles.heading}>
+            {t("voice:interactive.title")}
+          </Text>
           <Text style={themedStyles.caption}>
-            Send text, hear it spoken, and stop playback at any time
+            {t("voice:interactive.caption")}
           </Text>
         </View>
         <StateBadge state={connectionState} />
       </View>
 
-      <Text style={themedStyles.label}>Audio mode</Text>
+      <Text style={themedStyles.label}>{t("voice:interactive.audioMode")}</Text>
       <View style={themedStyles.engineRow}>
         {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
           const selected = engine.id === audioEngine;
+          const engineLabel = t(
+            engine.id === "rnaa-pcm"
+              ? "voice:audioEngines.lowDelay.label"
+              : "voice:audioEngines.compatible.label",
+          );
+          const engineDetail = t(
+            engine.id === "rnaa-pcm"
+              ? "voice:audioEngines.lowDelay.detail"
+              : "voice:audioEngines.compatible.detail",
+          );
           return (
             <Pressable
-              accessibilityLabel={`Use ${engine.label}`}
+              accessibilityLabel={t("voice:audioEngines.useA11y", {
+                engine: engineLabel,
+              })}
               accessibilityRole="button"
               accessibilityState={{
                 selected,
@@ -395,20 +446,20 @@ export default function MobileInteractiveTTSPanel({
                   selected && themedStyles.engineNameSelected,
                 ]}
               >
-                {engine.label}
+                {engineLabel}
               </Text>
-              <Text style={themedStyles.engineDetail}>{engine.detail}</Text>
+              <Text style={themedStyles.engineDetail}>{engineDetail}</Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={themedStyles.label}>Voice</Text>
+      <Text style={themedStyles.label}>{t("voice:interactive.voice")}</Text>
       {loadingProfiles ? (
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Loading voices"
+          accessibilityLabel={t("voice:interactive.loadingVoices")}
         >
           <ActivityIndicator color={colors.status.info} />
         </View>
@@ -422,7 +473,10 @@ export default function MobileInteractiveTTSPanel({
             const selected = profile.id === selectedProfileId;
             return (
               <Pressable
-                accessibilityLabel={`${profile.display_name}, ${profile.voice_display_name}`}
+                accessibilityLabel={t("voice:interactive.profileA11y", {
+                  profile: profile.display_name,
+                  voice: profile.voice_display_name,
+                })}
                 accessibilityRole="button"
                 accessibilityState={{
                   selected,
@@ -453,9 +507,11 @@ export default function MobileInteractiveTTSPanel({
         </ScrollView>
       )}
 
-      <Text style={themedStyles.label}>Text to speak</Text>
+      <Text style={themedStyles.label}>
+        {t("voice:interactive.textToSpeak")}
+      </Text>
       <TextInput
-        accessibilityLabel="Text to speak"
+        accessibilityLabel={t("voice:interactive.textToSpeak")}
         editable={!utteranceActive}
         multiline
         onChangeText={setText}
@@ -478,7 +534,7 @@ export default function MobileInteractiveTTSPanel({
                 <Radio size={16} color={colors.text.inverse} />
               )
             }
-            label="Connect"
+            label={t("voice:interactive.connect")}
             onPress={() => void connect()}
             primary
             testID="interactive-tts-connect"
@@ -486,14 +542,14 @@ export default function MobileInteractiveTTSPanel({
         ) : (
           <ActionButton
             icon={<Unplug size={16} color={colors.text.primary} />}
-            label="Disconnect"
+            label={t("voice:interactive.disconnect")}
             onPress={() => void disconnect()}
           />
         )}
         <ActionButton
           disabled={disabled || !connected || utteranceActive || !text.trim()}
           icon={<Play size={16} color={colors.text.inverse} />}
-          label="Speak text"
+          label={t("voice:interactive.speakText")}
           onPress={() => void streamText()}
           primary
           testID="interactive-tts-stream"
@@ -501,7 +557,7 @@ export default function MobileInteractiveTTSPanel({
         <ActionButton
           disabled={disabled || !utteranceActive}
           icon={<Pause size={16} color={colors.status.error} />}
-          label="Stop speech"
+          label={t("voice:interactive.stopSpeech")}
           onPress={interrupt}
           destructive
           testID="interactive-tts-interrupt"
@@ -510,14 +566,16 @@ export default function MobileInteractiveTTSPanel({
 
       <View style={themedStyles.statusRow}>
         <Text accessibilityLiveRegion="polite" style={themedStyles.status}>
-          {status}
+          {formatMessage(status)}
         </Text>
         <Text style={themedStyles.metric}>
-          {playing
-            ? "Playing speech"
-            : audioBytes > 0
-              ? "Speech audio received"
-              : "Waiting for speech"}
+          {t(
+            playing
+              ? "voice:interactive.metrics.playing"
+              : audioBytes > 0
+                ? "voice:interactive.metrics.received"
+                : "voice:interactive.metrics.waiting",
+          )}
         </Text>
       </View>
       {error ? (
@@ -527,7 +585,7 @@ export default function MobileInteractiveTTSPanel({
             accessibilityRole="alert"
             style={themedStyles.error}
           >
-            {error}
+            {formatMessage(error)}
           </Text>
           {!loadingProfiles && profiles.length === 0 ? (
             <Pressable
@@ -535,7 +593,9 @@ export default function MobileInteractiveTTSPanel({
               onPress={() => setProfileLoadAttempt((attempt) => attempt + 1)}
               style={themedStyles.retry}
             >
-              <Text style={themedStyles.retryText}>Try Again</Text>
+              <Text style={themedStyles.retryText}>
+                {t("voice:interactive.retry")}
+              </Text>
             </Pressable>
           ) : null}
         </View>
@@ -545,15 +605,17 @@ export default function MobileInteractiveTTSPanel({
 }
 
 function StateBadge({ state }: { state: InteractiveTTSConnectionState }) {
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
-  const label =
+  const label = t(
     state === "ready"
-      ? "Connected"
+      ? "voice:interactive.states.connected"
       : state === "connecting"
-        ? "Connecting"
+        ? "voice:interactive.states.connecting"
         : state === "closing"
-          ? "Closing"
-          : "Not connected";
+          ? "voice:interactive.states.closing"
+          : "voice:interactive.states.disconnected",
+  );
   return (
     <View
       style={[themedStyles.badge, state === "ready" && themedStyles.badgeReady]}

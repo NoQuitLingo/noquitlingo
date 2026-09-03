@@ -7,6 +7,10 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "locales": {
+      "en": "./locales/en.json",
+      "zh-Hans": "./locales/zh-Hans.json"
+    },
     "buildCacheProvider": {
       "plugin": "expo-build-disk-cache",
       "options": {
@@ -16,6 +20,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true,
         "UIBackgroundModes": ["audio", "fetch"]
       },
       "bundleIdentifier": "com.lumoralingo.practice"
@@ -40,6 +45,15 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": ["en", "zh-Hans"],
+            "android": ["en-US", "zh-Hans-CN"]
+          }
+        }
+      ],
       "./plugins/with-expo-audio-playback",
       "./plugins/with-windows-cxx-staging",
       "expo-audio",

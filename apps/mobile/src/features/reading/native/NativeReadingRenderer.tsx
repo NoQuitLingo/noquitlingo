@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   forwardRef,
   useCallback,
@@ -296,6 +297,7 @@ const NativeReadingRendererBase = forwardRef<
   ref,
 ) {
   const { colors, themeId } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const [scrollRenderEpoch, setScrollRenderEpoch] = useState(0);
   const listRef = useRef<any>(null);
@@ -1717,7 +1719,7 @@ const NativeReadingRendererBase = forwardRef<
                   textTransform: "uppercase",
                 }}
               >
-                Reading Mode
+                {t("reading:modeTitle")}
               </Text>
               <View
                 style={{
@@ -1951,6 +1953,7 @@ const NativeReadingRendererBase = forwardRef<
       sourceId,
       restoreLayoutLockRange,
       subscribeCollocationUpdates,
+      t,
       themeId,
     ],
   );

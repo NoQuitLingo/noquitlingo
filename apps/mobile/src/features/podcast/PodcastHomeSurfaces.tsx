@@ -24,6 +24,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { podcastStylesByTheme } from "../../components/podcast/podcastStyles";
 import { IconButton, SurfaceCard } from "../../components/ui";
@@ -195,13 +196,14 @@ export function PodcastHomeContinueRail({
 }) {
   const { surfaces } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { t } = useI18n();
   if (items.length === 0) return null;
 
   return (
     <View className="mb-5">
       <View className="mb-2 flex-row items-center">
         <Text className="text-text-muted text-xs font-bold uppercase">
-          Continue Listening
+          {t("podcast:continueListening.title")}
         </Text>
       </View>
 
@@ -282,6 +284,7 @@ export function PodcastHomeActiveDownloadRow({
 }) {
   const { colors, statusViewStyle } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   const progressPercent = clampPercent(progress * 100);
   const showRetry = status === "paused" || status === "error";
 
@@ -304,7 +307,7 @@ export function PodcastHomeActiveDownloadRow({
           <View
             accessible
             accessibilityRole="progressbar"
-            accessibilityLabel={`Download progress for ${title}`}
+            accessibilityLabel={t("podcast:downloads.progress", { title })}
             accessibilityValue={{
               min: 0,
               max: 100,
@@ -319,7 +322,10 @@ export function PodcastHomeActiveDownloadRow({
             />
           </View>
           <Text className="text-text-muted text-xs font-mono">
-            {Math.round(progressPercent)}%
+            {formatter.formatNumber(progressPercent / 100, {
+              maximumFractionDigits: 0,
+              style: "percent",
+            })}
           </Text>
         </View>
         {status === "error" && errorMessage ? (
@@ -334,14 +340,16 @@ export function PodcastHomeActiveDownloadRow({
       <View className="ml-2 flex-row items-center gap-1.5">
         {showRetry ? (
           <IconButton
-            accessibilityLabel={`Retry download for ${title}`}
+            accessibilityLabel={t("podcast:actions.retryDownload", {
+              title,
+            })}
             onPress={onRetry}
             icon={<RefreshCw color={colors.status.error} size={16} />}
             style={statusViewStyle("danger")}
           />
         ) : null}
         <IconButton
-          accessibilityLabel={`Cancel download for ${title}`}
+          accessibilityLabel={t("podcast:actions.cancelDownload", { title })}
           onPress={onCancel}
           icon={<XCircle color={colors.status.error} size={16} />}
           style={statusViewStyle("danger")}
@@ -384,10 +392,13 @@ export function PodcastHomeDownloadedEpisodeRow({
 }) {
   const { colors, statusViewStyle } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { t } = useI18n();
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={`Play downloaded episode ${title}`}
+      accessibilityLabel={t("podcast:actions.playDownloadedEpisode", {
+        title,
+      })}
       className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
       activeOpacity={0.92}
       onPress={onPress}
@@ -440,7 +451,7 @@ export function PodcastHomeDownloadedEpisodeRow({
             >
               <CheckCircle size={10} color={colors.status.success} />
               <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
-                Completed
+                {t("podcast:status.completed")}
               </Text>
             </View>
           ) : null}
@@ -450,7 +461,9 @@ export function PodcastHomeDownloadedEpisodeRow({
       <View className="ml-2 flex-row items-center gap-1.5">
         <IconButton
           accessibilityLabel={
-            isFavorite ? "Remove from favorites" : "Add to favorites"
+            isFavorite
+              ? t("podcast:actions.removeFromFavorites")
+              : t("podcast:actions.addToFavorites")
           }
           disabled={favoriteBusy}
           onPress={onToggleFavorite}
@@ -468,18 +481,18 @@ export function PodcastHomeDownloadedEpisodeRow({
           }
         />
         <IconButton
-          accessibilityLabel="Add episode to playlist"
+          accessibilityLabel={t("podcast:actions.addEpisodeToPlaylist")}
           onPress={onAddToPlaylist}
           icon={<ListPlus size={16} color={colors.text.muted} />}
         />
         <IconButton
-          accessibilityLabel="Open intensive listening"
+          accessibilityLabel={t("podcast:actions.openIntensive")}
           onPress={onOpenIntensive}
           icon={<BookOpen size={16} color={colors.action.primaryBg} />}
           style={statusViewStyle("primary")}
         />
         <IconButton
-          accessibilityLabel="Delete downloaded episode"
+          accessibilityLabel={t("podcast:actions.deleteDownloadedEpisode")}
           onPress={onDelete}
           icon={<Trash2 size={16} color={colors.status.error} />}
           style={statusViewStyle("danger")}
@@ -522,6 +535,7 @@ export function PodcastHomeFavoriteEpisodeRow({
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { t } = useI18n();
   const playbackBadgeState = resolvePodcastFavoritePlaybackBadgeState({
     isCurrent,
     isPlaying: isCurrentAndPlaying,
@@ -566,7 +580,7 @@ export function PodcastHomeFavoriteEpisodeRow({
 
       <View style={themedStyles.favoriteEpisodeBody}>
         <Pressable
-          accessibilityLabel={`Play episode ${title}`}
+          accessibilityLabel={t("podcast:actions.playEpisode", { title })}
           accessibilityRole="button"
           onPress={onPress}
           style={themedStyles.favoriteEpisodeCopyAction}
@@ -595,7 +609,9 @@ export function PodcastHomeFavoriteEpisodeRow({
           testID={testID ? `${testID}-actions` : undefined}
         >
           <Pressable
-            accessibilityLabel={`Remove ${title} from favorites`}
+            accessibilityLabel={t("podcast:actions.removeNamedFromFavorites", {
+              title,
+            })}
             accessibilityRole="button"
             accessibilityState={{ disabled: favoriteBusy }}
             disabled={favoriteBusy}
@@ -617,7 +633,9 @@ export function PodcastHomeFavoriteEpisodeRow({
             )}
           </Pressable>
           <Pressable
-            accessibilityLabel={`Add ${title} to playlist`}
+            accessibilityLabel={t("podcast:actions.addNamedToPlaylist", {
+              title,
+            })}
             accessibilityRole="button"
             hitSlop={7}
             onPress={onAddToPlaylist}
@@ -626,7 +644,9 @@ export function PodcastHomeFavoriteEpisodeRow({
             <ListPlus size={16} color={colors.text.muted} />
           </Pressable>
           <Pressable
-            accessibilityLabel={`Open ${title} in Intensive Listening`}
+            accessibilityLabel={t("podcast:actions.openNamedIntensive", {
+              title,
+            })}
             accessibilityRole="button"
             hitSlop={7}
             onPress={onOpenIntensive}
@@ -635,9 +655,12 @@ export function PodcastHomeFavoriteEpisodeRow({
             <BookOpen size={16} color={colors.action.primaryBg} />
           </Pressable>
           <Pressable
-            accessibilityLabel={
-              isOffline ? `Delete download for ${title}` : `Download ${title}`
-            }
+            accessibilityLabel={t(
+              isOffline
+                ? "podcast:actions.deleteNamedDownload"
+                : "podcast:actions.downloadNamed",
+              { title },
+            )}
             accessibilityRole="button"
             hitSlop={7}
             onPress={onToggleDownload}
@@ -668,6 +691,7 @@ export function PodcastHomePlaylistRow({
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   return (
     <View
       className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
@@ -682,10 +706,20 @@ export function PodcastHomePlaylistRow({
           {name}
         </Text>
         <Text className="mt-1 text-text-muted text-xs">
-          {episodeCount} {episodeCount === 1 ? "episode" : "episodes"}
+          {t("podcast:counts.episode", {
+            count: episodeCount,
+            formattedCount: formatter.formatNumber(episodeCount),
+          })}
         </Text>
       </TouchableOpacity>
-      <TouchableOpacity className="p-2" onPress={onDelete} activeOpacity={0.88}>
+      <TouchableOpacity
+        accessibilityLabel={t("podcast:actions.deletePlaylist", {
+          title: name,
+        })}
+        className="p-2"
+        onPress={onDelete}
+        activeOpacity={0.88}
+      >
         <Trash2 size={16} color={colors.status.error} />
       </TouchableOpacity>
     </View>
@@ -703,7 +737,32 @@ export function PodcastHomeEmptyState({
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
+  const { t } = useI18n();
   const config = emptyStateConfig[kind];
+  const copy =
+    kind === "library"
+      ? {
+          title: t("podcast:library.emptyTitle"),
+          message: t("podcast:library.emptyMessage"),
+          actionLabel: t("podcast:actions.findPodcasts"),
+        }
+      : kind === "search"
+        ? {
+            title: t("podcast:discovery.emptyTitle"),
+            message: t("podcast:discovery.emptyMessage"),
+            actionLabel: undefined,
+          }
+        : kind === "downloads"
+          ? {
+              title: t("podcast:downloads.emptyTitle"),
+              message: t("podcast:downloads.emptyMessage"),
+              actionLabel: undefined,
+            }
+          : {
+              title: t("podcast:playlists.emptyTitle"),
+              message: t("podcast:playlists.emptyMessage"),
+              actionLabel: undefined,
+            };
   const Icon = config.Icon;
 
   return (
@@ -715,12 +774,12 @@ export function PodcastHomeEmptyState({
         />
       </View>
       <Text className="mt-4 text-text-primary text-xl font-bold">
-        {config.title}
+        {copy.title}
       </Text>
       <Text className="mt-2 text-center text-text-secondary text-sm">
-        {message || config.message}
+        {message || copy.message}
       </Text>
-      {config.actionLabel && onAction ? (
+      {copy.actionLabel && onAction ? (
         <TouchableOpacity
           className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
           onPress={onAction}
@@ -729,7 +788,7 @@ export function PodcastHomeEmptyState({
           <View className="flex-row items-center">
             <config.ActionIcon size={14} color={colors.text.inverse} />
             <Text className="ml-1.5 text-text-inverse text-[11px] font-bold uppercase">
-              {config.actionLabel}
+              {copy.actionLabel}
             </Text>
           </View>
         </TouchableOpacity>
@@ -739,43 +798,15 @@ export function PodcastHomeEmptyState({
 }
 
 const emptyStateConfig = {
-  library: {
-    Icon: Rss,
-    ActionIcon: Search,
-    title: "No podcasts yet",
-    message:
-      "Search for your favorite podcasts or import existing subscriptions.",
-    actionLabel: "Find Podcasts",
-  },
-  search: {
-    Icon: Search,
-    ActionIcon: Search,
-    title: "No search results",
-    message: "Try a different title, host, or topic.",
-    actionLabel: undefined,
-  },
-  downloads: {
-    Icon: CloudOff,
-    ActionIcon: Download,
-    title: "No downloaded episodes",
-    message: "Save episodes for offline listening and they will appear here.",
-    actionLabel: undefined,
-  },
-  playlists: {
-    Icon: ListMusic,
-    ActionIcon: ListMusic,
-    title: "No playlists yet",
-    message: "Create playlists to organize episodes for focused practice.",
-    actionLabel: undefined,
-  },
+  library: { Icon: Rss, ActionIcon: Search },
+  search: { Icon: Search, ActionIcon: Search },
+  downloads: { Icon: CloudOff, ActionIcon: Download },
+  playlists: { Icon: ListMusic, ActionIcon: ListMusic },
 } satisfies Record<
   PodcastHomeEmptyStateKind,
   {
     Icon: typeof Rss;
     ActionIcon: typeof Search;
-    title: string;
-    message: string;
-    actionLabel?: string;
   }
 >;
 

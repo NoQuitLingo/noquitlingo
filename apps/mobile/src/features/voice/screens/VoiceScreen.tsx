@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { mobileRoutes } from "../../../navigation/routes";
 import { trackEvent } from "../../../utils/analyticsTracker";
@@ -45,17 +46,18 @@ type ContinueApiItem = {
 };
 
 const SCENARIOS = [
-  { key: "daily life", label: "Daily" },
-  { key: "travel", label: "Travel" },
-  { key: "work meeting", label: "Work" },
+  { key: "daily life", messageId: "voice:practice.scenarios.daily" },
+  { key: "travel", messageId: "voice:practice.scenarios.travel" },
+  { key: "work meeting", messageId: "voice:practice.scenarios.work" },
 ] as const;
 const TENSES = [
-  { key: "present", label: "Present" },
-  { key: "past", label: "Past" },
-  { key: "future", label: "Future" },
+  { key: "present", messageId: "voice:practice.tenses.present" },
+  { key: "past", messageId: "voice:practice.tenses.past" },
+  { key: "future", messageId: "voice:practice.tenses.future" },
 ] as const;
 
 export default function VoiceScreen() {
+  const { t } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
@@ -105,8 +107,17 @@ export default function VoiceScreen() {
   const canStart = practiceMode === "scenario" || selectedReadingItem != null;
   const contextTitle =
     practiceMode === "reading"
-      ? (selectedReadingItem?.title ?? "Reading-linked practice")
-      : `${topic} · ${tense}`;
+      ? (selectedReadingItem?.title ?? t("voice:practice.readingLinkedContext"))
+      : t("voice:practice.scenarioContext", {
+          scenario: t(
+            SCENARIOS.find((option) => option.key === topic)?.messageId ??
+              "voice:practice.scenarios.daily",
+          ),
+          tense: t(
+            TENSES.find((option) => option.key === tense)?.messageId ??
+              "voice:practice.tenses.present",
+          ),
+        });
   const voiceActivityResource = useMemo<ActivityResourceRef>(
     () => ({
       type: "voice_practice",
@@ -126,7 +137,7 @@ export default function VoiceScreen() {
       platform: "mobile",
       domain: "voice",
       activity: connected ? "practicing_voice" : "preparing_voice_practice",
-      title: "Voice Practice",
+      title: t("voice:practice.title"),
       priority: 50,
       updatedAt: new Date().toISOString(),
       resource: voiceActivityResource,
@@ -150,6 +161,7 @@ export default function VoiceScreen() {
       tense,
       topic,
       voiceActivityResource,
+      t,
     ],
   );
 
@@ -209,7 +221,7 @@ export default function VoiceScreen() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <TouchableOpacity
-          accessibilityLabel="Back"
+          accessibilityLabel={t("common:actions.back")}
           className="p-2 -ml-2"
           onPress={() => router.back()}
         >
@@ -222,11 +234,11 @@ export default function VoiceScreen() {
             size={19}
           />
           <Text className="text-text-primary font-bold ml-2 font-mono">
-            VOICE PRACTICE
+            {t("voice:practice.title")}
           </Text>
         </View>
         <TouchableOpacity
-          accessibilityLabel="Open Voice Lab"
+          accessibilityLabel={t("voice:practice.openLab")}
           accessibilityState={{ disabled: connected }}
           className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default"
           disabled={connected}
@@ -246,42 +258,46 @@ export default function VoiceScreen() {
       >
         {!connected ? (
           <View style={themedStyles.setupCard}>
-            <Text style={themedStyles.eyebrow}>Practice mode</Text>
+            <Text style={themedStyles.eyebrow}>{t("voice:practice.mode")}</Text>
             <View style={themedStyles.choiceRow}>
               <Choice
                 active={practiceMode === "scenario"}
-                label="Scenario"
+                label={t("voice:practice.scenario")}
                 onPress={() => setPracticeMode("scenario")}
               />
               <Choice
                 active={practiceMode === "reading"}
                 info
-                label="Reading-linked"
+                label={t("voice:practice.readingLinked")}
                 onPress={() => setPracticeMode("reading")}
               />
             </View>
 
             {practiceMode === "scenario" ? (
               <>
-                <Text style={themedStyles.eyebrow}>Scenario</Text>
+                <Text style={themedStyles.eyebrow}>
+                  {t("voice:practice.scenario")}
+                </Text>
                 <View style={themedStyles.choiceRow}>
                   {SCENARIOS.map((option) => (
                     <Choice
                       active={topic === option.key}
                       key={option.key}
-                      label={option.label}
+                      label={t(option.messageId)}
                       onPress={() => setTopic(option.key)}
                     />
                   ))}
                 </View>
-                <Text style={themedStyles.eyebrow}>Target tense</Text>
+                <Text style={themedStyles.eyebrow}>
+                  {t("voice:practice.targetTense")}
+                </Text>
                 <View style={themedStyles.choiceRow}>
                   {TENSES.map((option) => (
                     <Choice
                       active={tense === option.key}
                       info
                       key={option.key}
-                      label={option.label}
+                      label={t(option.messageId)}
                       onPress={() => setTense(option.key)}
                     />
                   ))}
@@ -302,7 +318,7 @@ export default function VoiceScreen() {
             <Mic color={colors.status.success} size={16} />
             <View style={themedStyles.activeContextCopy}>
               <Text style={themedStyles.activeContextLabel}>
-                Active practice context
+                {t("voice:practice.activeContext")}
               </Text>
               <Text numberOfLines={1} style={themedStyles.activeContextTitle}>
                 {contextTitle}
@@ -313,7 +329,7 @@ export default function VoiceScreen() {
 
         {canStart ? (
           <MobileRealtimeConversationPanel
-            caption="Continuous conversation · live transcripts · natural barge-in"
+            caption={t("voice:practice.conversationCaption")}
             initialInstruction={systemInstruction}
             onConnectionStateChange={setConnectionState}
             onPhaseChange={setConversationPhase}
@@ -321,18 +337,19 @@ export default function VoiceScreen() {
             onTranscript={handleConversationTranscript}
             showInstruction={false}
             startLabel={
-              practiceMode === "reading" ? "Start reading practice" : "Connect"
+              practiceMode === "reading"
+                ? t("voice:practice.startReadingPractice")
+                : t("voice:practice.connect")
             }
-            title="Voice conversation"
+            title={t("voice:practice.conversationTitle")}
           />
         ) : (
           <View style={themedStyles.unavailableCard}>
             <Text style={themedStyles.unavailableTitle}>
-              Choose a reading source first
+              {t("voice:practice.chooseReadingTitle")}
             </Text>
             <Text style={themedStyles.unavailableCopy}>
-              Open a reading or Sentence Study session, then return for
-              content-linked speaking practice.
+              {t("voice:practice.chooseReadingMessage")}
             </Text>
           </View>
         )}
@@ -391,14 +408,17 @@ function ReadingSourcePicker({
   onSelect: (sourceId: string) => void;
   selectedId: string;
 }) {
+  const { t } = useI18n();
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   return (
     <View style={themedStyles.readingPicker}>
-      <Text style={themedStyles.eyebrow}>Reading source</Text>
+      <Text style={themedStyles.eyebrow}>
+        {t("voice:practice.readingSource")}
+      </Text>
       {isLoading ? (
         <Text style={themedStyles.mutedCopy}>
-          Loading recent reading sources…
+          {t("voice:practice.loadingReadingSources")}
         </Text>
       ) : items.length ? (
         items.slice(0, 3).map((item) => {
@@ -427,14 +447,16 @@ function ReadingSourcePicker({
       ) : (
         <>
           <Text style={themedStyles.mutedCopy}>
-            No recent reading source yet. Open Reading first, then return here.
+            {t("voice:practice.noReadingSource")}
           </Text>
           <TouchableOpacity
             onPress={onOpenReading}
             style={themedStyles.openReadingButton}
           >
             <BookOpen color={colors.text.primary} size={14} />
-            <Text style={themedStyles.openReadingText}>Open reading</Text>
+            <Text style={themedStyles.openReadingText}>
+              {t("voice:practice.openReading")}
+            </Text>
           </TouchableOpacity>
         </>
       )}

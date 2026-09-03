@@ -24,6 +24,8 @@ import {
   X,
 } from "lucide-react-native";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   usePodcastStore,
   selectCurrentEpisode,
@@ -89,6 +91,7 @@ export default function PodcastPlaylistDetailScreen() {
   const { STYLE_BORDER_DEFAULT, STYLE_BORDER_BOTTOM_DEFAULT } =
     usePodcastStyles();
   const { surfaces, colors } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const { playlistId = "" } = useLocalSearchParams<{
     playlistId: string;
@@ -193,8 +196,14 @@ export default function PodcastPlaylistDetailScreen() {
         if (removedCount > 0) {
           setPlaylist(prunedPlaylist);
           showNativeNotice({
-            title: "Playlist updated",
-            message: `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed.`,
+            title: describeMessage("podcast:playlists.detail.updatedTitle"),
+            message: describeMessage(
+              "podcast:playlists.detail.unavailableRemoved",
+              {
+                count: removedCount,
+                formattedCount: removedCount,
+              },
+            ),
             tone: "info",
           });
         }
@@ -232,8 +241,12 @@ export default function PodcastPlaylistDetailScreen() {
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Episode not removed",
-              message: "We couldn't remove this episode. Try again.",
+              titleDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotRemovedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotRemovedMessage",
+              ),
             },
             { operation: "podcast.playlist.episode_remove" },
           ),
@@ -264,8 +277,12 @@ export default function PodcastPlaylistDetailScreen() {
         getMobileActionFailureFeedback(
           error,
           {
-            title: "Playlist not renamed",
-            message: "We couldn't rename this playlist. Try again.",
+            titleDescriptor: describeMessage(
+              "podcast:playlists.detail.notRenamedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.detail.notRenamedMessage",
+            ),
           },
           { operation: "podcast.playlist.rename" },
         ),
@@ -343,9 +360,12 @@ export default function PodcastPlaylistDetailScreen() {
           getMobileActionFailureFeedback(
             error,
             {
-              title: "Episode not moved",
-              message:
-                "We couldn't move this episode. Its previous position was restored. Try again.",
+              titleDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotMovedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotMovedMessage",
+              ),
             },
             { operation: "podcast.playlist.episode_reorder" },
           ),
@@ -451,11 +471,13 @@ export default function PodcastPlaylistDetailScreen() {
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Loading playlist"
+          accessibilityLabel={t("podcast:playlists.detail.loading")}
           className="items-center"
         >
           <ActivityIndicator size="large" color={colors.text.primary} />
-          <Text className="text-text-secondary mt-4">Loading playlist…</Text>
+          <Text className="text-text-secondary mt-4">
+            {t("podcast:playlists.detail.loading")}
+          </Text>
         </View>
       </SafeAreaView>
     );
@@ -471,12 +493,18 @@ export default function PodcastPlaylistDetailScreen() {
           accessibilityRole="header"
           className="text-text-primary text-lg font-semibold"
         >
-          {playlistLoadFailed ? "Playlist unavailable" : "Playlist not found"}
+          {t(
+            playlistLoadFailed
+              ? "podcast:playlists.detail.unavailableTitle"
+              : "podcast:playlists.detail.notFoundTitle",
+          )}
         </Text>
         <Text className="text-text-secondary mt-2 mb-4 text-center">
-          {playlistLoadFailed
-            ? "We couldn't load this playlist. Try again."
-            : "This playlist may have been deleted."}
+          {t(
+            playlistLoadFailed
+              ? "podcast:playlists.detail.loadFailedMessage"
+              : "podcast:playlists.detail.deletedMessage",
+          )}
         </Text>
         <View className="flex-row gap-3">
           {playlistLoadFailed ? (
@@ -486,7 +514,7 @@ export default function PodcastPlaylistDetailScreen() {
               className="px-4 py-2 rounded-lg bg-action-primary-bg"
             >
               <Text className="text-action-primary-fg font-semibold">
-                Try Again
+                {t("podcast:actions.tryAgain")}
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -496,7 +524,9 @@ export default function PodcastPlaylistDetailScreen() {
             className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
             style={STYLE_BORDER_DEFAULT}
           >
-            <Text className="text-text-primary">Back to Playlists</Text>
+            <Text className="text-text-primary">
+              {t("podcast:playlists.detail.back")}
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -510,7 +540,7 @@ export default function PodcastPlaylistDetailScreen() {
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity
-          accessibilityLabel="Back to playlists"
+          accessibilityLabel={t("podcast:playlists.detail.back")}
           accessibilityRole="button"
           onPress={() => router.back()}
           className="p-2 -ml-2 mr-2"
@@ -520,7 +550,9 @@ export default function PodcastPlaylistDetailScreen() {
         {isEditingName ? (
           <View style={themedStyles.titleEditor}>
             <TextInput
-              accessibilityLabel={`Playlist name for ${playlist.name}`}
+              accessibilityLabel={t("podcast:playlists.detail.nameFor", {
+                name: playlist.name,
+              })}
               autoFocus
               editable={!isRenaming}
               onChangeText={setRenameValue}
@@ -531,11 +563,12 @@ export default function PodcastPlaylistDetailScreen() {
               value={renameValue}
             />
             <Pressable
-              accessibilityLabel={
+              accessibilityLabel={t(
                 isRenaming
-                  ? `Renaming playlist ${playlist.name}`
-                  : `Confirm rename playlist ${playlist.name}`
-              }
+                  ? "podcast:playlists.detail.renaming"
+                  : "podcast:playlists.detail.confirmRename",
+                { name: playlist.name },
+              )}
               accessibilityRole="button"
               accessibilityState={{
                 disabled: !renameValue.trim() || isRenaming,
@@ -555,7 +588,9 @@ export default function PodcastPlaylistDetailScreen() {
               )}
             </Pressable>
             <Pressable
-              accessibilityLabel={`Cancel rename playlist ${playlist.name}`}
+              accessibilityLabel={t("podcast:playlists.detail.cancelRename", {
+                name: playlist.name,
+              })}
               accessibilityRole="button"
               disabled={isRenaming}
               hitSlop={4}
@@ -578,7 +613,9 @@ export default function PodcastPlaylistDetailScreen() {
               {playlist.name}
             </Text>
             <Pressable
-              accessibilityLabel={`Rename playlist ${playlist.name}`}
+              accessibilityLabel={t("podcast:playlists.detail.rename", {
+                name: playlist.name,
+              })}
               accessibilityRole="button"
               accessibilityState={{ disabled: isReordering }}
               disabled={isReordering}
@@ -599,7 +636,7 @@ export default function PodcastPlaylistDetailScreen() {
         <View
           accessible
           accessibilityRole="progressbar"
-          accessibilityLabel="Loading playlist episodes"
+          accessibilityLabel={t("podcast:playlists.detail.loadingEpisodes")}
           className="flex-1 items-center justify-center"
         >
           <ActivityIndicator size="large" color={colors.text.primary} />
@@ -610,10 +647,10 @@ export default function PodcastPlaylistDetailScreen() {
             accessibilityRole="header"
             className="text-text-primary font-semibold"
           >
-            Episodes unavailable
+            {t("podcast:playlists.detail.episodesUnavailableTitle")}
           </Text>
           <Text className="text-text-secondary mt-2 mb-4 text-center">
-            We couldn't load this playlist's episodes. Try again.
+            {t("podcast:playlists.detail.episodesUnavailableMessage")}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
@@ -621,7 +658,7 @@ export default function PodcastPlaylistDetailScreen() {
             className="px-4 py-2 rounded-lg bg-action-primary-bg"
           >
             <Text className="text-action-primary-fg font-semibold">
-              Try Again
+              {t("podcast:actions.tryAgain")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -634,7 +671,9 @@ export default function PodcastPlaylistDetailScreen() {
         >
           {items.length === 0 ? (
             <View className="items-center py-20">
-              <Text className="text-text-muted">This playlist is empty.</Text>
+              <Text className="text-text-muted">
+                {t("podcast:playlists.detail.empty")}
+              </Text>
             </View>
           ) : (
             <>
@@ -694,6 +733,7 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
   onRemove,
 }: PlaylistEpisodeRowProps) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const artworkUris = resolvePodcastEpisodeArtworkImageUrls(
     item.episode,
@@ -728,11 +768,19 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
       <Sortable.Handle mode={hasReorderTarget ? "draggable" : "non-draggable"}>
         <Pressable
           accessibilityActions={[
-            { label: "Move up", name: "decrement" },
-            { label: "Move down", name: "increment" },
+            {
+              label: t("podcast:playlists.detail.moveUp"),
+              name: "decrement",
+            },
+            {
+              label: t("podcast:playlists.detail.moveDown"),
+              name: "increment",
+            },
           ]}
-          accessibilityHint="Drag to reorder"
-          accessibilityLabel={`Reorder ${item.episode.title}`}
+          accessibilityHint={t("podcast:playlists.detail.dragHint")}
+          accessibilityLabel={t("podcast:playlists.detail.reorder", {
+            title: item.episode.title,
+          })}
           accessibilityRole="adjustable"
           accessibilityState={{ disabled: reorderInteractionDisabled }}
           delayLongPress={120}
@@ -749,7 +797,9 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
 
       <Pressable
         android_ripple={{ color: rgbaToken(colors.surface.cardRgb, 0.6) }}
-        accessibilityLabel={`Play episode ${item.episode.title}`}
+        accessibilityLabel={t("podcast:actions.playEpisode", {
+          title: item.episode.title,
+        })}
         accessibilityRole="button"
         onPress={() => void onPlay(item, 0)}
         style={themedStyles.episodeMain}
@@ -786,7 +836,9 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
       </Pressable>
 
       <Pressable
-        accessibilityLabel={`Remove ${item.episode.title}`}
+        accessibilityLabel={t("podcast:playlists.detail.removeEpisode", {
+          title: item.episode.title,
+        })}
         accessibilityRole="button"
         accessibilityState={{ disabled: isReordering }}
         disabled={isReordering}

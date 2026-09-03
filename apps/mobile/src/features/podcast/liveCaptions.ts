@@ -166,6 +166,7 @@ export function createInitialMobileLiveCaptionState(): MobileLiveCaptionState {
 
 export function getMobileLiveCaptionDisplay(
   state: Pick<MobileLiveCaptionState, "partialText" | "recentSegments">,
+  listeningFallback = "",
 ): { contextSegments: string[]; currentCaption: string } {
   const latestCaption = state.recentSegments.at(-1) || "";
 
@@ -173,8 +174,7 @@ export function getMobileLiveCaptionDisplay(
     contextSegments: state.partialText
       ? state.recentSegments
       : state.recentSegments.slice(0, -1),
-    currentCaption:
-      state.partialText || latestCaption || "Listening for speech...",
+    currentCaption: state.partialText || latestCaption || listeningFallback,
   };
 }
 

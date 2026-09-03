@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React from "react";
 import {
   Modal,
@@ -44,6 +45,7 @@ export default function ImageLightbox({
   onClose,
 }: Props) {
   const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   if (!imageUrl) return null;
 
@@ -61,7 +63,7 @@ export default function ImageLightbox({
       >
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Close image preview"
+          accessibilityLabel={t("reading:actions.closeImagePreview")}
           onPress={onClose}
           className="absolute top-12 right-6 z-50 p-2 rounded-full"
           style={themedStyles.closeButton}

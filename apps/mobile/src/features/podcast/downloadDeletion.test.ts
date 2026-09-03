@@ -21,9 +21,12 @@ describe("confirmPodcastDownloadDeletion", () => {
     });
 
     expect(confirmMock).toHaveBeenCalledWith({
-      title: "Delete download?",
-      message: expect.stringContaining("A useful episode"),
-      confirmLabel: "Delete",
+      title: { id: "podcast:player.download.deleteTitle" },
+      message: {
+        id: "podcast:player.download.deleteMessage",
+        values: { title: "A useful episode" },
+      },
+      confirmLabel: { id: "common:actions.delete" },
       role: "destructive",
     });
 

@@ -7,12 +7,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { DictionaryResultView } from "../../src/components/DictionaryResultView";
 import { Search, X } from "lucide-react-native";
 
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function DictionaryScreen() {
+  const { t } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const [query, setQuery] = useState("");
   const {
@@ -38,7 +40,7 @@ export default function DictionaryScreen() {
         style={nativeWindFallbacks.borderBottomDefault}
       >
         <Text className="text-2xl font-bold font-serif text-text-primary mb-4">
-          Dictionary
+          {t("dictionary:result.title")}
         </Text>
         <View
           className="flex-row items-center bg-surface-card border border-border-default rounded-xl px-3 py-2"
@@ -47,7 +49,7 @@ export default function DictionaryScreen() {
           <Search size={20} color={colors.text.muted} />
           <TextInput
             className="flex-1 ml-2 text-text-primary font-sans text-base h-10"
-            placeholder="Type a word..."
+            placeholder={t("dictionary:result.searchPlaceholder")}
             placeholderTextColor={colors.text.muted}
             value={query}
             onChangeText={setQuery}
@@ -56,7 +58,11 @@ export default function DictionaryScreen() {
             autoCapitalize="none"
           />
           {query.length > 0 && (
-            <TouchableOpacity onPress={() => setQuery("")}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={t("dictionary:result.clearSearch")}
+              onPress={() => setQuery("")}
+            >
               <X size={18} color={colors.text.muted} />
             </TouchableOpacity>
           )}

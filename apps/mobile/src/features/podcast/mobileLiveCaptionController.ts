@@ -7,16 +7,11 @@ import {
   type RealtimeCaptionClientCallbacks,
   type RealtimeCaptionConnectionState,
 } from "../../services/voice/RealtimeCaptionClient";
-import {
-  getMobileActionFailureFeedback,
-  reportMobileActionFailure,
-} from "../../utils/mobileActionFailure";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type { MobileLiveCaptionStatus } from "./liveCaptions";
 
 const TARGET_SAMPLE_RATE_HZ = 16_000;
 const DEFAULT_SOURCE_SAMPLE_RATE_HZ = 44_100;
-const DEFAULT_UNAVAILABLE_MESSAGE = "Live CC requires a playable audio source.";
-
 export type MobileLiveCaptionControllerStatus = Extract<
   MobileLiveCaptionStatus,
   "idle" | "connecting" | "listening" | "paused"
@@ -87,18 +82,18 @@ export function getMobileLiveCaptionAvailability({
   isAudioSamplingAvailable: boolean;
 }): {
   canStartLiveCaptions: boolean;
-  unavailableMessage?: string;
+  unavailableReason?: "missing-source" | "unsupported-device";
 } {
   if (!hasAudioSource) {
     return {
       canStartLiveCaptions: false,
-      unavailableMessage: DEFAULT_UNAVAILABLE_MESSAGE,
+      unavailableReason: "missing-source",
     };
   }
   if (!isAudioSamplingAvailable) {
     return {
       canStartLiveCaptions: false,
-      unavailableMessage: "Live captions are unavailable on this device.",
+      unavailableReason: "unsupported-device",
     };
   }
   return { canStartLiveCaptions: true };
@@ -141,8 +136,7 @@ export class MobileLiveCaptionController {
       defaultSourceSampleRate:
         options.defaultSourceSampleRate ?? DEFAULT_SOURCE_SAMPLE_RATE_HZ,
       canStartLiveCaptions: options.canStartLiveCaptions ?? (() => true),
-      unavailableMessage:
-        options.unavailableMessage ?? DEFAULT_UNAVAILABLE_MESSAGE,
+      unavailableMessage: options.unavailableMessage ?? "",
     };
     this.estimatedSourceSampleRate = this.options.defaultSourceSampleRate;
   }
@@ -263,23 +257,16 @@ export class MobileLiveCaptionController {
           { code: "caption_connection_closed" },
           { operation: "podcast.live_captions.connection" },
         );
-        this.options.onError(
-          "The live caption connection closed unexpectedly. Try again.",
-        );
+        this.options.onError("caption_connection_closed");
         void this.dispose();
       },
       onError: (event) => {
         if (!this.isCurrentClient(client, generation)) return;
-        this.options.onError(
-          getMobileActionFailureFeedback(
-            { code: event.code },
-            {
-              title: "Live captions unavailable",
-              message: "Live captions stopped unexpectedly. Try again.",
-            },
-            { operation: "podcast.live_captions.stream" },
-          ).message,
+        reportMobileActionFailure(
+          { code: event.code },
+          { operation: "podcast.live_captions.stream" },
         );
+        this.options.onError(event.code || "caption_stream_error");
         void this.dispose();
       },
       onFinal: (event) => {
@@ -325,16 +312,10 @@ export class MobileLiveCaptionController {
       }
     } catch (error) {
       if (!this.disposed) {
-        this.options.onError(
-          getMobileActionFailureFeedback(
-            error,
-            {
-              title: "Live captions unavailable",
-              message: "We couldn't restart live captions. Try again.",
-            },
-            { operation: "podcast.live_captions.restart" },
-          ).message,
-        );
+        reportMobileActionFailure(error, {
+          operation: "podcast.live_captions.restart",
+        });
+        this.options.onError("caption_restart_failed");
         await this.dispose();
       }
     }
