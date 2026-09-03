@@ -205,7 +205,7 @@ export const colorTokensByTheme = {
       phraseHighlightBg: "#ffc000",
       phraseHighlightBgRgb: "255, 192, 0",
       phraseHighlightBorder: "#e6a817",
-      collocationUnderline: "#93c5fd",
+      collocationUnderline: "#cbd1d9",
       dictionaryMatchBg: "#422006",
       masteredBg: "#052e16",
       reviewDueBg: "#431407",

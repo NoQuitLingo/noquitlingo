@@ -119,7 +119,7 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
   };
 
   return {
-    collocationBorderColor: rgbaToken(colors.overlay.scrimRgb, 0.7),
+    collocationBorderColor: colors.learning.collocationUnderline,
     emphasizedStudyPhraseHighlightStyle: {
       ...studyPhraseHighlightStyle,
       backgroundColor: rgbaToken(colors.learning.phraseHighlightBgRgb, 0.28),

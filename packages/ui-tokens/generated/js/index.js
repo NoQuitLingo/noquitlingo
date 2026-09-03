@@ -9877,13 +9877,13 @@ export const tokens = [
     resolvedValue: "#1c1c1e",
     resolvedValues: {
       light: "#1c1c1e",
-      dark: "#93c5fd"
+      dark: "#cbd1d9"
     },
     description: "",
     extensions: {
       "com.lumoralingo": {
         themes: {
-          dark: "{color.hue.blue.300}"
+          dark: "{color.neutral.300}"
         }
       }
     }

@@ -168,10 +168,7 @@ describe("getNativeSentenceTokenStyle", () => {
     );
 
     expect(getNativeSentenceTokenStyle("collocation")).toMatchObject({
-      borderBottomColor: rgbaToken(
-        colorTokensByTheme.light.overlay.scrimRgb,
-        0.7,
-      ),
+      borderBottomColor: colorTokensByTheme.light.learning.collocationUnderline,
       borderBottomWidth: 1.5,
       borderStyle: "solid",
       paddingHorizontal: 2,
@@ -181,6 +178,21 @@ describe("getNativeSentenceTokenStyle", () => {
     );
     expect(getNativeSentenceTokenStyle("collocation")).not.toHaveProperty(
       "backgroundColor",
+    );
+  });
+
+  it("uses the theme-specific semantic collocation underline in dark mode", () => {
+    const darkStyle = getNativeSentenceTokenStyleForTheme(
+      "collocation",
+      "dark",
+    );
+
+    expect(darkStyle).toMatchObject({
+      borderBottomColor: colorTokensByTheme.dark.learning.collocationUnderline,
+      borderBottomWidth: 1.5,
+    });
+    expect(darkStyle.borderBottomColor).not.toBe(
+      rgbaToken(colorTokensByTheme.dark.overlay.scrimRgb, 0.7),
     );
   });
 
