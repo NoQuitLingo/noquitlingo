@@ -95,7 +95,7 @@ export function TTSPanelSurface({
 
             <div className="flex justify-center gap-4">
               <Button size="sm" variant="outline" onClick={actions.replay}>
-                <Play size={14} className="mr-2" />
+                <Play size={14} className="me-2" />
                 {t("voice:lab.ttsTool.replay")}
               </Button>
               <a
@@ -103,7 +103,7 @@ export function TTSPanelSurface({
                 download={downloadName}
                 className="inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
               >
-                <Download size={14} className="mr-2" />
+                <Download size={14} className="me-2" />
                 {t("voice:lab.ttsTool.download")}
               </a>
             </div>

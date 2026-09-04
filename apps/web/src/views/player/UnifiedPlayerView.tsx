@@ -14,7 +14,7 @@ import {
   useRef,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
+import { Loader2, AlertCircle } from "lucide-react";
 import { podcastReviewApi } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -27,6 +27,7 @@ import {
 } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { resolveLargeCoverImageUrl } from "../../utils/coverResource";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
@@ -2891,7 +2892,7 @@ export default function UnifiedPlayerView() {
                 onClick={() => navigate(-1)}
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group"
               >
-                <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
+                <BackArrowIcon className="w-4 h-4 sm:w-5 sm:h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
               </button>
 
               <div className="flex-1 min-w-0">

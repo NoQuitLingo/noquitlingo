@@ -134,13 +134,13 @@ export const Input = ({
   return (
     <div className={`relative group flex-grow ${className}`}>
       {Icon && (
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+        <div className="absolute inset-y-0 start-0 ps-3 flex items-center pointer-events-none">
           <Icon className="w-4 h-4 text-text-muted group-focus-within:text-action-primary-bg transition-colors" />
         </div>
       )}
       <input
         type="text"
-        className={`w-full bg-surface-glass backdrop-blur-xl border border-border-subtle text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:border-action-primary-bg/50 focus:ring-1 focus:ring-action-primary-bg/30 transition-all placeholder:text-text-muted/50 ${Icon ? "pl-10" : ""} ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : ""}`}
+        className={`w-full bg-surface-glass backdrop-blur-xl border border-border-subtle text-text-primary px-4 py-3 text-sm rounded-xl focus:outline-none focus:border-action-primary-bg/50 focus:ring-1 focus:ring-action-primary-bg/30 transition-all placeholder:text-text-muted/50 ${Icon ? "ps-10" : ""} ${error ? "border-status-error-fg/50 focus:border-status-error-fg focus:ring-status-error-fg/30" : ""}`}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
         {...props}
@@ -149,7 +149,7 @@ export const Input = ({
         <span
           id={errorId}
           role="alert"
-          className="absolute -bottom-5 left-0 text-[10px] text-status-error-fg"
+          className="absolute -bottom-5 start-0 text-[10px] text-status-error-fg"
         >
           {error}
         </span>
@@ -264,7 +264,7 @@ export const Select = ({
             </option>
           ))}
         </select>
-        <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-text-muted">
+        <div className="absolute inset-y-0 end-0 flex items-center px-3 pointer-events-none text-text-muted">
           <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20">
             <path
               d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"

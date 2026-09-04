@@ -62,13 +62,27 @@ describe("web i18n bootstrap", () => {
     ).toContain("英语学习平台");
   });
 
-  it("does not map Traditional Chinese to Simplified Chinese", async () => {
-    const { resolution } = await initializeWebI18n({
+  it("loads Traditional Chinese as an independent locale", async () => {
+    const { runtime, resolution } = await initializeWebI18n({
       preferredLanguages: ["zh-TW"],
     });
 
-    expect(resolution.locale).toBe("en-US");
-    expect(document.documentElement.lang).toBe("en-US");
+    expect(resolution.locale).toBe("zh-TW");
+    expect(document.documentElement.lang).toBe("zh-TW");
+    expect(runtime.t("common:actions.retry")).toBe("重試");
+  });
+
+  it("applies Arabic language and direction before rendering", async () => {
+    const { resolution } = await initializeWebI18n({
+      preference: "ar-SA",
+    });
+
+    expect(resolution.direction).toBe("rtl");
+    expect(document.documentElement.lang).toBe("ar-SA");
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(
+      document.querySelector('link[rel="manifest"]')?.getAttribute("href"),
+    ).toBe("/manifest.ar-SA.webmanifest");
   });
 
   it("re-resolves system preference when platform languages change", async () => {

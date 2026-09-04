@@ -1,7 +1,8 @@
 import { analyticsApi, type AnalyticsEventRecord } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ChevronLeft, RefreshCw, Send, Trash2 } from "lucide-react";
+import { RefreshCw, Send, Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import {
@@ -79,7 +80,7 @@ export default function AnalyticsTrackerDebugView() {
               onClick={() => navigate("/debug")}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <BackChevronIcon className="h-5 w-5" />
             </button>
             <div>
               <p className="text-xs font-mono uppercase tracking-[0.3em] text-text-muted">
@@ -222,7 +223,7 @@ export default function AnalyticsTrackerDebugView() {
                         onClick={() =>
                           setExpandedEventId(isExpanded ? null : event.id)
                         }
-                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs"
+                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-xs"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="truncate font-medium text-text-primary">

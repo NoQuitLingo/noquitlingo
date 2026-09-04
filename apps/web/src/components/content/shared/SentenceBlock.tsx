@@ -90,11 +90,11 @@ const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
 const getUnclearSentenceClass = (unclearChoice?: string): string => {
   switch (unclearChoice) {
     case "vocabulary":
-      return "border-l-4 border-category-reading-border bg-category-reading-bg/5 pl-2 -ml-2";
+      return "border-s-4 border-category-reading-border bg-category-reading-bg/5 ps-2 -ms-2";
     case "grammar":
-      return "border-l-4 border-category-sentenceStudy-border bg-category-sentenceStudy-bg/5 pl-2 -ml-2";
+      return "border-s-4 border-category-sentenceStudy-border bg-category-sentenceStudy-bg/5 ps-2 -ms-2";
     case "both":
-      return "border-l-4 border-category-podcast-border bg-category-podcast-bg/5 pl-2 -ml-2";
+      return "border-s-4 border-category-podcast-border bg-category-podcast-bg/5 ps-2 -ms-2";
     default:
       return "";
   }
@@ -814,6 +814,7 @@ export const SentenceBlock = memo(function SentenceBlock({
 
   return (
     <p
+      dir="ltr"
       className={sentenceClass}
       title={
         unclearInfo

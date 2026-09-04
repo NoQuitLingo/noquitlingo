@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowRight,
   BookOpen,
   Brain,
   CheckCircle2,
@@ -17,6 +16,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import AppTopNav from "../components/layout/AppTopNav";
+import { ForwardArrowIcon } from "../components/ui/DirectionalIcons";
 import { CoverArtwork } from "./navDashboard/coverCard";
 import { resolveLargeCoverImageUrl } from "../utils/coverResource";
 import { ReviewModeNavigator } from "./reviewWorkspace/ReviewModeNavigator";
@@ -259,7 +259,7 @@ function ReviewWorkspaceEmpty() {
         subtitle={t("learning:reviewHub.allCaughtUp")}
         statusLabel={t("learning:reviewHub.clear")}
       />
-      <div className="w-full max-w-xl text-center lg:text-left">
+      <div className="w-full max-w-xl text-center lg:text-start">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-muted backdrop-blur-xl">
           <CheckCircle2 className="h-3.5 w-3.5" />
           {t("learning:reviewHub.allCaughtUp")}
@@ -413,7 +413,7 @@ function ActiveModePanel({
           imageUrl={coverUrl}
           statusLabel={statusLabel}
         />
-        <div className="w-full max-w-xl text-center lg:text-left">
+        <div className="w-full max-w-xl text-center lg:text-start">
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-muted backdrop-blur-xl">
             <Icon className="h-3.5 w-3.5" />
             {t("learning:reviewHub.nothingDue")}
@@ -433,7 +433,7 @@ function ActiveModePanel({
                 ? "learning:reviewHub.openLibrary"
                 : "learning:reviewHub.openPodcasts",
             )}
-            <ArrowRight className="h-4 w-4" />
+            <ForwardArrowIcon className="h-4 w-4" />
           </Link>
         </div>
       </section>
@@ -451,7 +451,7 @@ function ActiveModePanel({
         imageUrl={coverUrl}
         statusLabel={statusLabel}
       />
-      <div className="w-full max-w-xl text-center lg:text-left">
+      <div className="w-full max-w-xl text-center lg:text-start">
         <h1 className="text-2xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
           {sideTitle}
         </h1>
@@ -497,7 +497,7 @@ function ActiveModePanel({
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-text-primary px-5 py-3 text-sm font-semibold text-text-inverse transition-colors hover:bg-text-primary/90 sm:w-auto"
           >
             {cta}
-            <ArrowRight className="h-4 w-4" />
+            <ForwardArrowIcon className="h-4 w-4" />
           </Link>
         )}
       </div>

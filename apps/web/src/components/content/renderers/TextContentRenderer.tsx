@@ -269,7 +269,7 @@ function TextContentRendererComponent({
                 return (
                   <blockquote
                     key={`p-${blockIdx}`}
-                    className="my-4 border-l-4 border-border pl-4 italic text-text-secondary"
+                    className="my-4 border-s-4 border-border ps-4 italic text-text-secondary"
                   >
                     {content}
                   </blockquote>
@@ -341,7 +341,7 @@ function TextContentRendererComponent({
 
             const paragraphClassName =
               block.semantic_role === "blockquote"
-                ? "mb-4 border-l-4 border-border pl-4 italic text-text-secondary"
+                ? "mb-4 border-s-4 border-border ps-4 italic text-text-secondary"
                 : block.semantic_role === "table_cell" ||
                     block.semantic_role === "table_header"
                   ? "mb-2 border border-border/60 px-3 py-2"
@@ -421,6 +421,7 @@ function TextContentRendererComponent({
   return (
     <div
       ref={containerRef}
+      dir="ltr"
       className="prose prose-invert prose-lg max-w-none font-serif md:text-xl leading-loose text-text-primary"
       style={{ contain: "content" }}
       onClick={handleClick}
@@ -434,7 +435,7 @@ function TextContentRendererComponent({
           className="flex justify-center py-4 text-text-muted"
         >
           <Loader2 className="w-5 h-5 animate-spin" />
-          <span className="ml-2 text-xs font-mono">
+          <span className="ms-2 text-xs font-mono">
             {t("content:generic.loadingMore")}
           </span>
         </div>

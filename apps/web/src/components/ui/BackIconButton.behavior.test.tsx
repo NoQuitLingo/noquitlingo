@@ -16,6 +16,7 @@ describe("BackIconButton", () => {
     expect(button).toHaveClass("h-10", "w-10", "shrink-0");
     expect(screen.queryByText("Back to Sources")).not.toBeInTheDocument();
     expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(button.querySelector("svg")).toHaveClass("rtl:-scale-x-100");
 
     await user.click(button);
 

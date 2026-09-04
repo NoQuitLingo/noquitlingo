@@ -1,12 +1,6 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  Bug,
-  ChevronLeft,
-  Database,
-  Mic,
-  PencilLine,
-  Radio,
-} from "lucide-react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
+import { Bug, Database, Mic, PencilLine, Radio } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { getVisibleDebugTools } from "./debugTools";
@@ -32,7 +26,7 @@ export default function DebugIndexView() {
             onClick={() => navigate("/nav")}
             className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <BackChevronIcon className="h-5 w-5" />
           </button>
           <div>
             <p className="text-xs font-mono uppercase tracking-[0.3em] text-text-muted">

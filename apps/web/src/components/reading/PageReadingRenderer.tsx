@@ -127,7 +127,7 @@ function RecoverablePageImage({
   return (
     <button
       type="button"
-      className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-left"
+      className="block w-full overflow-hidden rounded-xl bg-surface-canvas text-start"
       onClick={onOpen}
       aria-label={t("reading:pageReader.openPage", { page: formattedPage })}
     >

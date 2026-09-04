@@ -353,7 +353,7 @@ const DeepgramStreamingTTS = () => {
               onClick={speakText}
               disabled={connectionState !== "connected" || !textInput}
             >
-              <Play size={16} className="mr-2" />
+              <Play size={16} className="me-2" />
               {t("voice:lab.streamingTts.speakText")}
             </Button>
             <Button variant="ghost" onClick={() => setTextInput("")}>

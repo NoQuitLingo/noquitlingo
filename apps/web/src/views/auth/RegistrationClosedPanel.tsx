@@ -14,7 +14,7 @@ export function RegistrationClosedPanel({
   return (
     <section className="relative w-full overflow-hidden rounded-3xl border border-border bg-surface-card/90 p-6 shadow-2xl backdrop-blur-2xl sm:p-8">
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-surface-card/40 to-transparent" />
-      <header className="relative z-10 text-left">
+      <header className="relative z-10 text-start">
         <div className="flex flex-col items-start gap-2 sm:grid sm:grid-cols-[2.5rem_minmax(0,1fr)] sm:items-start sm:gap-4">
           <BackIconButton
             label={t("auth:registrationClosed.back")}

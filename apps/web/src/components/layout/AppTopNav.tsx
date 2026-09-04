@@ -262,7 +262,7 @@ export default function AppTopNav({
                 </div>
                 <span
                   data-lumoralingo-account-details="true"
-                  className="ml-0 inline-flex min-w-0 max-w-0 translate-x-1 items-center gap-2 overflow-hidden opacity-0 transition-[max-width,margin,opacity,transform] duration-200 ease-out group-hover/account-control:ml-2 group-hover/account-control:max-w-[9.5rem] group-hover/account-control:translate-x-0 group-hover/account-control:opacity-100 group-focus-within/account-control:ml-2 group-focus-within/account-control:max-w-[9.5rem] group-focus-within/account-control:translate-x-0 group-focus-within/account-control:opacity-100 motion-reduce:transition-none"
+                  className="ms-0 inline-flex min-w-0 max-w-0 translate-x-1 items-center gap-2 overflow-hidden opacity-0 transition-[max-width,margin,opacity,transform] duration-200 ease-out rtl:-translate-x-1 group-hover/account-control:ms-2 group-hover/account-control:max-w-[9.5rem] group-hover/account-control:translate-x-0 group-hover/account-control:opacity-100 group-focus-within/account-control:ms-2 group-focus-within/account-control:max-w-[9.5rem] group-focus-within/account-control:translate-x-0 group-focus-within/account-control:opacity-100 motion-reduce:transition-none"
                 >
                   <span className="max-w-32 truncate whitespace-nowrap text-sm font-semibold text-text-primary">
                     {userName}

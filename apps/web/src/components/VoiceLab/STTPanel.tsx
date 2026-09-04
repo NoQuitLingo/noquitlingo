@@ -153,7 +153,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                     onClick={stopRecording}
                     aria-label={t("voice:lab.stt.stopRecording")}
                   >
-                    <StopCircle className="mr-2 h-4 w-4" />
+                    <StopCircle className="me-2 h-4 w-4" />
                     {t("voice:lab.common.stopRecording")}
                   </Button>
                 </div>
@@ -166,7 +166,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                     {t("voice:lab.common.startWhenReady")}
                   </p>
                   <Button variant="outline" onClick={startRecording}>
-                    <Mic className="mr-2 h-4 w-4" />
+                    <Mic className="me-2 h-4 w-4" />
                     {t("voice:lab.common.startMicrophone")}
                   </Button>
                 </div>
@@ -185,7 +185,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                     size="sm"
                     onClick={() => setAudioBlob(null)}
                   >
-                    <RefreshCw size={14} className="mr-2" />
+                    <RefreshCw size={14} className="me-2" />
                     {t("voice:lab.common.recordAgain")}
                   </Button>
                   <Button
@@ -193,7 +193,7 @@ const STTPanel = ({ config, fixedProvider = null }: STTPanelProps) => {
                     onClick={handleTranscribe}
                     isLoading={loading}
                   >
-                    <Upload size={14} className="mr-2" />
+                    <Upload size={14} className="me-2" />
                     {t("voice:lab.common.transcribe")}
                   </Button>
                 </div>

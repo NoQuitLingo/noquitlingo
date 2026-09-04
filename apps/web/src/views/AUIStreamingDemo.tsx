@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft } from "lucide-react";
+import { BackChevronIcon } from "../components/ui/DirectionalIcons";
 import { useI18n } from "@lumoralingo/i18n/react";
 import AUIStreamHydrator from "../components/aui/AUIStreamHydrator";
 import { apiGet } from "../api/auth";
@@ -195,7 +195,7 @@ const AUIStreamingDemo = () => {
               onClick={() => navigateBackOr(navigate)}
               className="text-text-secondary hover:text-action-primary-bg transition-colors"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <BackChevronIcon className="w-5 h-5" />
             </button>
             <h1 className="text-xl md:text-2xl font-serif font-bold text-text-primary">
               {t("aui:demo.title")}
@@ -243,7 +243,7 @@ const AUIStreamingDemo = () => {
               <button
                 key={demo.id}
                 onClick={() => handleSelectDemo(demo)}
-                className={`p-4 md:p-3 text-left rounded border transition-all active:scale-95 ${
+                className={`p-4 md:p-3 text-start rounded border transition-all active:scale-95 ${
                   selectedDemo === demo.id
                     ? "bg-action-primary-bg text-text-inverse border-action-primary-bg font-bold"
                     : "bg-surface-raised text-text-secondary border-border hover:border-text-muted hover:text-text-primary"

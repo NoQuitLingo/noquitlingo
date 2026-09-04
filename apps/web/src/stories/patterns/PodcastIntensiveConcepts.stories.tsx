@@ -547,7 +547,7 @@ function PodcastIntensiveFixture({
 
   return (
     <div className="relative h-safe-viewport-titlebar min-h-[720px] overflow-hidden bg-surface-canvas text-text-primary">
-      <div className="flex h-full min-h-0 flex-col lg:pr-72">
+      <div className="flex h-full min-h-0 flex-col lg:pe-72">
         <PodcastIntensiveHeader
           title={episodeBundle.title}
           feedTitle="Clear Speech Lab"

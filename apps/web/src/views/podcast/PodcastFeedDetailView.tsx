@@ -14,7 +14,6 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  ArrowLeft,
   RefreshCw,
   Loader2,
   Headphones,
@@ -33,6 +32,7 @@ import {
   Search,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import {
   addPodcastFavoriteEpisode,
   getPodcastFavoriteEpisodeIds,
@@ -1543,7 +1543,7 @@ export default function PodcastFeedDetailView() {
               className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
               aria-label={t("podcast:feed.back")}
             >
-              <ArrowLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
+              <BackArrowIcon className="w-5 h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
             </button>
 
             <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -1582,7 +1582,7 @@ export default function PodcastFeedDetailView() {
               type="button"
               onClick={() => handleRefresh()}
               disabled={isRefreshing}
-              className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+              className="absolute end-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
               aria-label={t(
                 isRefreshing
                   ? "podcast:feed.refreshing"
@@ -1611,7 +1611,7 @@ export default function PodcastFeedDetailView() {
             </div>
           )}
 
-          <div className="flex-1 min-w-0 space-y-3 relative z-10 pr-10 sm:pr-12">
+          <div className="flex-1 min-w-0 space-y-3 relative z-10 pe-10 sm:pe-12">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary tracking-tight leading-tight">
                 {feed.title}
@@ -1684,7 +1684,7 @@ export default function PodcastFeedDetailView() {
                   <div
                     className={`${
                       canExpandFeedDescription && descriptionExpanded
-                        ? "max-h-48 overflow-y-auto overscroll-contain pr-1 sm:max-h-56 "
+                        ? "max-h-48 overflow-y-auto overscroll-contain pe-1 sm:max-h-56 "
                         : ""
                     }`}
                   >
@@ -1736,13 +1736,13 @@ export default function PodcastFeedDetailView() {
           </div>
 
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
+            <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted" />
             <input
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={t("podcast:feed.searchPlaceholder")}
-              className="w-full rounded-xl border border-border bg-surface-canvas/40 py-2.5 pl-10 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-action-primary-bg/50 focus:outline-none"
+              className="w-full rounded-xl border border-border bg-surface-canvas/40 py-2.5 ps-10 pe-3 text-sm text-text-primary placeholder:text-text-muted focus:border-action-primary-bg/50 focus:outline-none"
             />
           </div>
 

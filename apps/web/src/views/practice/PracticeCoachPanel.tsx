@@ -31,7 +31,7 @@ export default function PracticeCoachPanel() {
             key={action}
             type="button"
             onClick={() => setActiveAction(action)}
-            className="rounded-2xl border border-border bg-surface-canvas/70 px-3 py-2 text-left text-sm font-medium text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
+            className="rounded-2xl border border-border bg-surface-canvas/70 px-3 py-2 text-start text-sm font-medium text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
           >
             {t(action)}
           </button>

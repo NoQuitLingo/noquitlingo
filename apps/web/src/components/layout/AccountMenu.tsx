@@ -352,7 +352,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   if (mode === "settings") {
     return (
       <div className="space-y-8">
-        <div className="flex flex-col items-center text-center md:flex-row md:items-center md:gap-4 md:text-left">
+        <div className="flex flex-col items-center text-center md:flex-row md:items-center md:gap-4 md:text-start">
           <button
             type="button"
             aria-label={t("auth:account.avatar.label")}
@@ -370,7 +370,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               profileInitial
             )}
             {canEditAvatar ? (
-              <span className="absolute -bottom-0.5 -right-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-primary shadow-sm transition-colors group-hover:bg-surface-card">
+              <span className="absolute -bottom-0.5 -end-1 flex h-7 w-7 items-center justify-center rounded-full border border-border-default bg-surface-raised text-text-primary shadow-sm transition-colors group-hover:bg-surface-card">
                 {isUploadingAvatar ? (
                   <span className="h-3.5 w-3.5 animate-spin rounded-full border border-border-default border-t-action-primary-bg" />
                 ) : (
@@ -443,7 +443,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                         disabled={
                           isSwitchingAccount || Boolean(removingAccountId)
                         }
-                        className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-not-allowed disabled:opacity-60"
+                        className="min-w-0 flex-1 cursor-pointer text-start disabled:cursor-not-allowed disabled:opacity-60"
                         aria-label={t("auth:account.actions.switchTo", {
                           email: account.email,
                         })}
@@ -497,7 +497,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             <button
               type="button"
               onClick={() => setPasswordDialogOpen(true)}
-              className="flex w-full cursor-pointer items-center justify-between py-3 text-left text-text-primary transition-colors hover:text-action-primary-bg"
+              className="flex w-full cursor-pointer items-center justify-between py-3 text-start text-text-primary transition-colors hover:text-action-primary-bg"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <Key className="h-4 w-4 shrink-0 text-text-muted" />
@@ -512,7 +512,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               disabled={
                 isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)
               }
-              className="flex w-full cursor-pointer items-center justify-between py-3 text-left text-text-primary transition-colors hover:text-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full cursor-pointer items-center justify-between py-3 text-start text-text-primary transition-colors hover:text-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <UserPlus className="h-4 w-4 shrink-0 text-text-muted" />
@@ -525,7 +525,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
               type="button"
               onClick={() => void handleLogout()}
               disabled={isLoggingOut}
-              className="flex w-full cursor-pointer items-center justify-between py-3 text-left text-text-primary transition-colors hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full cursor-pointer items-center justify-between py-3 text-start text-text-primary transition-colors hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <LogOut className="h-4 w-4 shrink-0 text-text-muted" />
@@ -680,7 +680,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                     role="menuitem"
                     onClick={() => void handleSwitchAccount(account)}
                     disabled={isSwitchingAccount || Boolean(removingAccountId)}
-                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <ArrowLeftRight className="h-4 w-4 text-text-muted" />
                     <span className="min-w-0 flex-1">

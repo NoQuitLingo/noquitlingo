@@ -250,7 +250,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
                   {t("auth:register.emailLabel")}
                 </label>
@@ -269,7 +269,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="username"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
                   {t("auth:register.usernameLabel")}
                 </label>
@@ -287,7 +287,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
                   {t("auth:register.passwordLabel")}
                 </label>
@@ -316,7 +316,7 @@ export default function RegisterPage() {
                         />
                       ))}
                     </div>
-                    <p className="text-[10px] text-text-muted font-mono mt-2 text-right uppercase tracking-widest">
+                    <p className="text-[10px] text-text-muted font-mono mt-2 text-end uppercase tracking-widest">
                       {strengthLabels[passwordStrength]}
                     </p>
                   </div>
@@ -326,7 +326,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="confirmPassword"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
                   {t("auth:register.confirmPasswordLabel")}
                 </label>

@@ -31,6 +31,7 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import AppTopNav from "../../components/layout/AppTopNav";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import {
   getPdfBundle,
   getPdfProgress,
@@ -605,7 +606,7 @@ export default function PdfReaderView() {
           </button>
         ) : null}
         {textSelection ? (
-          <div className="flex items-center gap-1 border-l border-border-default pl-1">
+          <div className="flex items-center gap-1 border-s border-border-default ps-1">
             <span className="sr-only">{t("content:pdf.highlight")}</span>
             {PDF_HIGHLIGHT_COLORS.map((color) => (
               <button
@@ -790,7 +791,7 @@ export default function PdfReaderView() {
             onClick={() => navigate(-1)}
             className="relative z-10 inline-flex h-10 items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-2 text-sm font-semibold text-text-secondary hover:text-text-primary sm:gap-2 sm:px-3"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <BackChevronIcon className="h-4 w-4" />
             <span className="hidden sm:inline">{t("common:actions.back")}</span>
           </button>
           <div
@@ -830,7 +831,7 @@ export default function PdfReaderView() {
               <div
                 role="group"
                 aria-label={t("content:pdf.readerTools")}
-                className="absolute right-0 top-full z-50 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
+                className="absolute end-0 top-full z-50 mt-2 grid w-56 grid-cols-3 gap-1 rounded-md border border-border-default bg-surface-card px-2 py-1 text-xs font-semibold text-text-primary shadow-card sm:flex sm:w-auto sm:max-w-none sm:grid-cols-none sm:items-center sm:justify-end"
               >
                 <div
                   role="group"
@@ -963,7 +964,7 @@ export default function PdfReaderView() {
           <nav
             ref={registerThumbnailNav}
             aria-label={t("content:pdf.thumbnails")}
-            className="hidden lg:absolute lg:bottom-0 lg:left-0 lg:top-[57px] lg:z-20 lg:flex lg:w-28 lg:flex-col lg:gap-2 lg:overflow-y-auto lg:border-r lg:border-border-default lg:bg-surface-card/95 lg:p-2 lg:shadow-soft"
+            className="hidden lg:absolute lg:bottom-0 lg:start-0 lg:top-[57px] lg:z-20 lg:flex lg:w-28 lg:flex-col lg:gap-2 lg:overflow-y-auto lg:border-e lg:border-border-default lg:bg-surface-card/95 lg:p-2 lg:shadow-soft"
           >
             {scrollPageIndexes.map((thumbnailIndex) => {
               const thumbnailPage = pages[thumbnailIndex] ?? {
@@ -986,7 +987,7 @@ export default function PdfReaderView() {
                     thumbnailIndex === pageIndex ? "page" : undefined
                   }
                   onClick={() => jumpToPageFromPanel(thumbnailIndex)}
-                  className={`rounded-md border p-1 text-left text-[11px] font-semibold transition-colors ${
+                  className={`rounded-md border p-1 text-start text-[11px] font-semibold transition-colors ${
                     thumbnailIndex === pageIndex
                       ? "border-action-primary-bg bg-action-primary-bg/10 text-text-primary"
                       : "border-border-default bg-surface-canvas text-text-muted hover:text-text-primary"
@@ -1025,13 +1026,13 @@ export default function PdfReaderView() {
           </nav>
         ) : null}
 
-        <aside className="pointer-events-none absolute bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] right-0 top-[57px] z-40 flex items-start sm:top-[65px] lg:bottom-0">
+        <aside className="pointer-events-none absolute bottom-[calc(var(--app-mobile-bottom-nav-height,3.9rem)+env(safe-area-inset-bottom)+0.5rem)] end-0 top-[57px] z-40 flex items-start sm:top-[65px] lg:bottom-0">
           {highlightsOpen ? (
             <div
               role="region"
               aria-label={t("content:pdf.pdfHighlights")}
               data-pdf-highlights-panel="true"
-              className="pointer-events-auto mr-3 mt-3 max-h-[calc(100%-1.5rem)] w-[min(21rem,86vw)] overflow-y-auto rounded-md border border-border-default bg-surface-card/95 p-2 shadow-card backdrop-blur-xl sm:mr-4 sm:w-72"
+              className="pointer-events-auto me-3 mt-3 max-h-[calc(100%-1.5rem)] w-[min(21rem,86vw)] overflow-y-auto rounded-md border border-border-default bg-surface-card/95 p-2 shadow-card backdrop-blur-xl sm:me-4 sm:w-72"
             >
               <div
                 data-testid="pdf-highlights-panel-header"
@@ -1068,7 +1069,7 @@ export default function PdfReaderView() {
                         {pageHighlights.map((highlight) => (
                           <div
                             key={highlight.id}
-                            className="group relative rounded pr-10 hover:bg-surface-canvas"
+                            className="group relative rounded pe-10 hover:bg-surface-canvas"
                           >
                             <button
                               type="button"
@@ -1082,7 +1083,7 @@ export default function PdfReaderView() {
                                 setPendingDeleteHighlightId(null);
                                 jumpToPageFromPanel(highlight.pageIndex);
                               }}
-                              className="flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-xs font-semibold text-text-secondary hover:text-text-primary"
+                              className="flex w-full items-start gap-2 rounded px-2 py-1.5 text-start text-xs font-semibold text-text-secondary hover:text-text-primary"
                             >
                               <span
                                 className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
@@ -1121,7 +1122,7 @@ export default function PdfReaderView() {
                                 }
                                 setPendingDeleteHighlightId(highlight.id);
                               }}
-                              className="absolute right-0 top-0 inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                              className="absolute end-0 top-0 inline-flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
                             >
                               <span
                                 className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
@@ -1157,7 +1158,7 @@ export default function PdfReaderView() {
               data-pdf-highlights-tab="true"
               onClick={() => setHighlightsOpen(true)}
               title={t("content:pdf.highlights")}
-              className="pointer-events-auto absolute right-0 top-1/2 inline-flex h-12 w-10 -translate-y-1/2 items-center justify-center rounded-l-md border border-r-0 border-border-default bg-surface-card/95 text-text-secondary shadow-card backdrop-blur-xl hover:bg-surface-canvas hover:text-text-primary"
+              className="pointer-events-auto absolute end-0 top-1/2 inline-flex h-12 w-10 -translate-y-1/2 items-center justify-center rounded-s-md border border-e-0 border-border-default bg-surface-card/95 text-text-secondary shadow-card backdrop-blur-xl hover:bg-surface-canvas hover:text-text-primary"
             >
               <Highlighter className="h-4 w-4" />
             </button>
@@ -1503,7 +1504,7 @@ export default function PdfReaderView() {
               ocrStatus === "scanning" ||
               ocrStatus === "unavailable" ||
               ocrStatus === "failed" ? (
-                <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-full border border-border-default bg-surface-card/95 px-3 py-1 text-xs font-semibold text-text-muted shadow-soft backdrop-blur-xl sm:right-5 sm:top-5">
+                <div className="pointer-events-none absolute end-3 top-3 z-20 rounded-full border border-border-default bg-surface-card/95 px-3 py-1 text-xs font-semibold text-text-muted shadow-soft backdrop-blur-xl sm:end-5 sm:top-5">
                   {t(
                     ocrStatus === "ready"
                       ? "content:pdf.ocrReady"

@@ -1,8 +1,8 @@
 import type { ComponentType, RefObject } from "react";
 import type { MessageDescriptor, MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { ForwardArrowIcon } from "../ui/DirectionalIcons";
 import {
-  ArrowRight,
   Bot,
   Loader2,
   MessageSquare,
@@ -83,7 +83,7 @@ export function ConversationLoopSurface({
   return (
     <div className="animate-in grid grid-cols-1 gap-6 fade-in duration-500 zoom-in-95 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-1">
-        <Card className="border-l-4 border-l-action-primary-bg bg-surface-raised p-6">
+        <Card className="border-s-4 border-s-action-primary-bg bg-surface-raised p-6">
           <h2 className="mb-6 flex items-center gap-2 font-serif text-xl font-bold text-text-primary">
             <RefreshCw className="animate-spin-slow text-action-primary-bg" />
             {t("voice:lab.loopWeb.title")}
@@ -187,7 +187,7 @@ export function ConversationLoopSurface({
         </div>
 
         <Card className="flex min-h-[400px] flex-1 flex-col border border-border bg-surface-canvas p-4 font-mono text-sm">
-          <div className="custom-scrollbar max-h-[500px] flex-1 space-y-4 overflow-y-auto pr-2">
+          <div className="custom-scrollbar max-h-[500px] flex-1 space-y-4 overflow-y-auto pe-2">
             {state.logs.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-text-muted opacity-30">
                 <MessageSquare size={48} className="mb-4" />
@@ -215,7 +215,7 @@ export function ConversationLoopSurface({
                 </span>
                 <span>
                   {log.type === "process" ? (
-                    <Loader2 size={12} className="mr-2 inline animate-spin" />
+                    <Loader2 size={12} className="me-2 inline animate-spin" />
                   ) : null}
                   {formatMessage(log.message)}
                 </span>
@@ -226,7 +226,7 @@ export function ConversationLoopSurface({
           {state.transcript || state.response ? (
             <div className="mt-4 space-y-4 border-t border-border pt-4">
               {state.transcript ? (
-                <div className="rounded border-l-2 border-status-info-fg bg-surface-raised p-3">
+                <div className="rounded border-s-2 border-status-info-fg bg-surface-raised p-3">
                   <div className="mb-1 text-xs font-bold text-status-info-fg">
                     {t("voice:lab.agent.roles.you")}
                   </div>
@@ -234,7 +234,7 @@ export function ConversationLoopSurface({
                 </div>
               ) : null}
               {state.response ? (
-                <div className="rounded border-l-2 border-action-primary-bg bg-surface-raised p-3">
+                <div className="rounded border-s-2 border-action-primary-bg bg-surface-raised p-3">
                   <div className="mb-1 text-xs font-bold text-action-primary-bg">
                     {t("voice:lab.agent.roles.coach")}
                   </div>
@@ -273,7 +273,7 @@ const Arrow = ({ active }: ArrowProps) => (
     {active ? (
       <div className="absolute inset-0 animate-progress-bar bg-action-primary-bg" />
     ) : null}
-    <ArrowRight
+    <ForwardArrowIcon
       className={`absolute -right-2 -top-2.5 ${active ? "text-action-primary-bg" : "text-border"}`}
       size={16}
     />

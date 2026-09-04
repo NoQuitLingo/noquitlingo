@@ -2,12 +2,9 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   Volume2,
   HelpCircle,
-  ArrowRight,
   Eye,
   Play,
   SkipForward,
-  ChevronLeft,
-  ChevronRight,
   Gauge,
   Layers,
 } from "lucide-react";
@@ -16,6 +13,7 @@ import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
 import { ScaffoldPanel } from "./ScaffoldPanel";
 import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
+import type { ExplanationLocale } from "@lumoralingo/shared";
 import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
@@ -26,6 +24,11 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useGlobalState } from "../../context/GlobalContext";
+import {
+  BackChevronIcon,
+  ForwardArrowIcon,
+  ForwardChevronIcon,
+} from "../ui/DirectionalIcons";
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 
@@ -92,7 +95,7 @@ interface InteractionRequest {
   session_id: string;
   user_intention: string;
   learning_language: string;
-  explanation_locale: "en-US" | "zh-CN";
+  explanation_locale: ExplanationLocale;
   context?: InteractionContext;
 }
 
@@ -1161,7 +1164,7 @@ const VoicePracticeInterface = () => {
 
           {/* Text Reveal Hint */}
           {!isTextVisible && (
-            <div className="absolute top-4 right-4 text-xs text-text-muted font-mono flex items-center gap-1">
+            <div className="absolute top-4 end-4 text-xs text-text-muted font-mono flex items-center gap-1">
               <Eye size={12} /> {t("voice:legacyPractice.revealText")}
             </div>
           )}
@@ -1177,7 +1180,7 @@ const VoicePracticeInterface = () => {
                 title={t("voice:legacyPractice.previousStep")}
                 aria-label={t("voice:legacyPractice.previousStep")}
               >
-                <ChevronLeft className="w-5 h-5" />
+                <BackChevronIcon className="w-5 h-5" />
               </button>
             )}
 
@@ -1189,7 +1192,7 @@ const VoicePracticeInterface = () => {
                 title={t("voice:legacyPractice.nextStep")}
                 aria-label={t("voice:legacyPractice.nextStep")}
               >
-                <ChevronRight className="w-5 h-5" />
+                <ForwardChevronIcon className="w-5 h-5" />
               </button>
             )}
 
@@ -1286,7 +1289,7 @@ const VoicePracticeInterface = () => {
                   }),
                 )}
               </div>
-              <span className="text-xs text-text-muted font-mono ml-auto">
+              <span className="text-xs text-text-muted font-mono ms-auto">
                 {t("voice:legacyPractice.senseCount", {
                   count: wordExamples.total_senses,
                   formattedCount: formatter.formatNumber(
@@ -1305,7 +1308,7 @@ const VoicePracticeInterface = () => {
               className="p-2 rounded-full bg-surface-raised hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               aria-label={t("voice:legacyPractice.previousExample")}
             >
-              <ChevronLeft size={16} />
+              <BackChevronIcon size={16} />
             </button>
 
             <div className="text-center flex-1">
@@ -1334,7 +1337,7 @@ const VoicePracticeInterface = () => {
               className="p-2 rounded-full bg-surface-raised hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               aria-label={t("voice:legacyPractice.nextExample")}
             >
-              <ChevronRight size={16} />
+              <ForwardChevronIcon size={16} />
             </button>
           </div>
         </div>
@@ -1362,7 +1365,7 @@ const VoicePracticeInterface = () => {
               className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-card/50 p-4 transition-all hover:border-status-warning-fg/50 hover:bg-status-warning-fg/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <div className="p-2 rounded-full bg-status-warning-fg/10 text-status-warning-fg group-hover:scale-110 transition-transform">
-                <ArrowRight className="w-6 h-6" />
+                <ForwardArrowIcon className="w-6 h-6" />
               </div>
               <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-status-warning-fg">
                 {t("voice:legacyPractice.next")}
@@ -1389,7 +1392,7 @@ const VoicePracticeInterface = () => {
             className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-action-primary-bg/10 border border-action-primary-bg/30 hover:bg-action-primary-bg/20 hover:border-action-primary-bg/60 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-action-primary-bg/5 hover:shadow-action-primary-bg/20"
           >
             <div className="p-2 rounded-full bg-action-primary-bg/20 text-action-primary-bg group-hover:scale-110 transition-transform">
-              <ArrowRight className="w-6 h-6" />
+              <ForwardArrowIcon className="w-6 h-6" />
             </div>
             <span className="font-mono text-xs font-bold tracking-wider text-action-primary-bg group-hover:text-text-primary">
               {t("voice:legacyPractice.gotIt")}

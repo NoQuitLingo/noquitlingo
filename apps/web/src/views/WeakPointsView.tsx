@@ -8,8 +8,8 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../components/ui/DirectionalIcons";
 import {
-  ChevronLeft,
   ChevronDown,
   Search,
   Filter,
@@ -346,7 +346,7 @@ export const WeakPointsSurface = ({
             {t(prefixKey)}: {active ? t(active.labelKey) : ""}
           </span>
           <ChevronDown
-            className={`w-4 h-4 ml-auto text-text-muted transition-transform ${isOpen ? "rotate-180" : ""}`}
+            className={`w-4 h-4 ms-auto text-text-muted transition-transform ${isOpen ? "rotate-180" : ""}`}
           />
         </button>
 
@@ -360,7 +360,7 @@ export const WeakPointsSurface = ({
                   onSelect(option.value);
                   onOpenMenuChange(null);
                 }}
-                className={`w-full text-left px-3 py-2.5 text-sm transition-colors ${
+                className={`w-full text-start px-3 py-2.5 text-sm transition-colors ${
                   option.value === value
                     ? "bg-action-primary-bg/20 text-action-primary-bg"
                     : "text-text-primary hover:bg-surface-canvas"
@@ -399,7 +399,7 @@ export const WeakPointsSurface = ({
               onClick={onBack}
               className="w-10 h-10 rounded-xl bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors flex items-center justify-center"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <BackChevronIcon className="w-5 h-5" />
             </button>
             <div>
               <p className="text-[10px] uppercase tracking-[0.2em] text-action-primary-bg font-bold">
@@ -590,7 +590,7 @@ export const WeakPointsSurface = ({
                     </div>
                   </div>
 
-                  <div className="text-xs text-text-secondary text-right shrink-0 flex flex-col items-end gap-1">
+                  <div className="text-xs text-text-secondary text-end shrink-0 flex flex-col items-end gap-1">
                     <p className="font-mono">
                       {t("learning:weakPoints.item.reviews", {
                         count: formatter.formatNumber(item.review_count),
@@ -657,7 +657,7 @@ export const WeakPointsSurface = ({
                                       e.stopPropagation();
                                       onToggleContextExpanded(contextKey);
                                     }}
-                                    className="ml-1 text-action-primary-bg hover:underline text-xs"
+                                    className="ms-1 text-action-primary-bg hover:underline text-xs"
                                   >
                                     {t(
                                       isExpanded

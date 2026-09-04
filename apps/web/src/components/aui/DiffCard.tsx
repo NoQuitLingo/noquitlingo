@@ -21,7 +21,7 @@ const DiffCard = ({ original, corrected, label }: DiffCardProps) => {
 
       <div className="p-4 space-y-4">
         {/* Original (Incorrect) */}
-        <div className="relative pl-3 border-l-2 border-status-error-fg/50">
+        <div className="relative ps-3 border-s-2 border-status-error-fg/50">
           <p className="font-mono text-xs text-status-error-fg/70 mb-1 uppercase tracking-wider">
             {t("aui:components.diff.youSaid")}
           </p>
@@ -31,7 +31,7 @@ const DiffCard = ({ original, corrected, label }: DiffCardProps) => {
         </div>
 
         {/* Corrected */}
-        <div className="relative pl-3 border-l-2 border-action-primary-bg">
+        <div className="relative ps-3 border-s-2 border-action-primary-bg">
           <p className="font-mono text-xs text-action-primary-bg mb-1 uppercase tracking-wider">
             {t("aui:components.diff.better")}
           </p>

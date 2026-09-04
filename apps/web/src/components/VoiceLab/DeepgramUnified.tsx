@@ -423,13 +423,13 @@ const DeepgramUnified = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" />
+                  <MicOff size={16} className="me-2" />
                   {t("voice:lab.common.stopTranscription")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" />
+                  <Mic size={16} className="me-2" />
                   {t("voice:lab.common.startTranscription")}
                 </>
               )}
@@ -513,7 +513,7 @@ const DeepgramUnified = () => {
                       [{t(EVENT_TYPE_LABELS[event.type])}]
                     </span>
                   </div>
-                  <div className="ml-2 text-text-primary mt-1">
+                  <div className="ms-2 mt-1 text-text-primary">
                     {formatMessage(event.message)}
                   </div>
                 </div>

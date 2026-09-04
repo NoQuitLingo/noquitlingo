@@ -308,13 +308,13 @@ const DeepgramFlux = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" />
+                  <MicOff size={16} className="me-2" />
                   {t("voice:lab.common.stopTranscription")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" />
+                  <Mic size={16} className="me-2" />
                   {t("voice:lab.common.startTranscription")}
                 </>
               )}
@@ -359,11 +359,11 @@ const DeepgramFlux = () => {
           {transcript}
           <span className="text-text-muted italic">{interimTranscript}</span>
           {isListening && !interimTranscript && (
-            <span className="animate-pulse inline-block w-2 h-4 bg-action-primary-bg ml-1 align-middle"></span>
+            <span className="animate-pulse inline-block w-2 h-4 bg-action-primary-bg ms-1 align-middle"></span>
           )}
         </div>
 
-        <div className="absolute top-4 right-4 flex gap-2">
+        <div className="absolute end-4 top-4 flex gap-2">
           <span className="text-xs font-mono bg-surface-canvas px-2 py-1 rounded border border-border text-text-muted flex items-center gap-1">
             <Activity size={12} />
             {t("voice:lab.common.live")}
@@ -371,7 +371,7 @@ const DeepgramFlux = () => {
         </div>
 
         {transcript && (
-          <div className="absolute bottom-4 right-4">
+          <div className="absolute bottom-4 end-4">
             <Button variant="ghost" size="sm" onClick={() => setTranscript("")}>
               {t("voice:lab.common.clear")}
             </Button>

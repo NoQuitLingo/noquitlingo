@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import {
-  ArrowLeft,
   Bookmark,
   CheckCircle2,
   Flag,
@@ -129,7 +129,7 @@ function PlayerHeader() {
           aria-label="Back"
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <BackArrowIcon className="h-4 w-4" />
         </button>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-medium text-text-primary sm:text-lg">
@@ -409,7 +409,7 @@ function ClipPlanFixture({
         onSetKeymapMode={noop}
         focusReplayNotice={null}
       />
-      <main className="min-h-0 flex-1 overflow-hidden px-4 py-8 lg:pr-80">
+      <main className="min-h-0 flex-1 overflow-hidden px-4 py-8 lg:pe-80">
         <div className="mx-auto max-w-2xl space-y-3 opacity-45">
           {[0, 1, 2, 3, 4].map((index) => (
             <div
@@ -460,7 +460,7 @@ function ClipPlanFixture({
       />
 
       {saveState === "saved" ? (
-        <div className="fixed bottom-5 left-5 z-[70] flex items-center gap-2 rounded-xl border border-border bg-surface-inverse px-4 py-3 text-sm text-text-inverse shadow-xl">
+        <div className="fixed bottom-5 start-5 z-[70] flex items-center gap-2 rounded-xl border border-border bg-surface-inverse px-4 py-3 text-sm text-text-inverse shadow-xl">
           <CheckCircle2 className="h-4 w-4" />
           Saved. Audio will prepare in the background.
         </div>
@@ -500,12 +500,12 @@ function ReviewHomeFixture() {
                     Clear Speech Lab
                   </p>
                 </div>
-                <span className="absolute right-3 top-3 rounded-full border border-border bg-surface-card/85 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-text-primary backdrop-blur-xl">
+                <span className="absolute end-3 top-3 rounded-full border border-border bg-surface-card/85 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-text-primary backdrop-blur-xl">
                   Podcast Review
                 </span>
               </div>
 
-              <div className="w-full max-w-xl text-left">
+              <div className="w-full max-w-xl text-start">
                 <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted backdrop-blur-xl">
                   <Headphones className="h-3.5 w-3.5" />
                   Listening review
@@ -600,7 +600,7 @@ function FirstLearningFixture() {
               aria-label="Back to Podcast Review"
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface-card text-text-secondary"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <BackArrowIcon className="h-4 w-4" />
             </button>
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-semibold">Podcast Review</h1>

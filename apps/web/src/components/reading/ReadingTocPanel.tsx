@@ -86,7 +86,7 @@ const ReadingTocPanel = ({
     <aside
       data-testid="reading-toc-panel"
       aria-label={t("reading:toc.title")}
-      className="absolute inset-y-3 left-3 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl"
+      className="absolute inset-y-3 start-3 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface-card/95 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div>
@@ -144,14 +144,14 @@ const ReadingTocPanel = ({
                       onSelectSourceId({ ...action, depth });
                     }
                   }}
-                  className={`group flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
+                  className={`group flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-start transition-colors ${
                     isCurrent
                       ? "border-action-primary-bg/50 bg-action-primary-bg/12 text-action-primary-bg"
                       : action
                         ? "border-transparent text-text-secondary hover:border-border hover:bg-surface-raised hover:text-text-primary"
                         : "cursor-not-allowed border-transparent text-text-muted/60"
                   }`}
-                  style={{ paddingLeft: `${0.75 + depth * 1}rem` }}
+                  style={{ paddingInlineStart: `${0.75 + depth * 1}rem` }}
                 >
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">
                     {item.title}

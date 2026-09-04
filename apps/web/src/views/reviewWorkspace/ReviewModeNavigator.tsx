@@ -64,7 +64,7 @@ export function ReviewModeNavigator({
               >
                 {formatter.formatNumber(index + 1)}
               </span>
-              <span className="min-w-0 text-left">
+              <span className="min-w-0 text-start">
                 <span className="block truncate text-xs font-semibold text-text-primary sm:text-sm">
                   <span className="sm:hidden">{t(SHORT_LABEL_KEYS[mode])}</span>
                   <span className="hidden sm:inline">

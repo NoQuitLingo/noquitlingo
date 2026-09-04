@@ -21,7 +21,7 @@ interface PlayerToolbarProps {
 }
 
 const toolbarLabelClass =
-  "whitespace-nowrap pr-2 font-mono text-[10px] uppercase tracking-[0.18em] text-text-secondary";
+  "whitespace-nowrap pe-2 font-mono text-[10px] uppercase tracking-[0.18em] text-text-secondary";
 const toolbarSegmentClass =
   "inline-flex h-8 items-center rounded-md border border-border bg-surface-card p-0.5";
 const toolbarFocusClass =
@@ -252,7 +252,7 @@ export default function PlayerToolbar({
                 </div>
               ) : null}
 
-              <div className="shrink-0 border-l border-border/80 px-2">
+              <div className="shrink-0 border-s border-border/80 px-2">
                 <SubtitleOffsetControls
                   label={subtitleOffsetLabel}
                   onAdjust={onAdjustSubtitleOffset}
@@ -261,7 +261,7 @@ export default function PlayerToolbar({
               </div>
 
               {isPodcast ? (
-                <div className="shrink-0 border-l border-border/80 px-2">
+                <div className="shrink-0 border-s border-border/80 px-2">
                   <PodcastKeyboardControls
                     keymapMode={keymapMode}
                     onSetKeymapMode={onSetKeymapMode}

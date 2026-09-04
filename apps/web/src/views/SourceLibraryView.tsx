@@ -730,7 +730,7 @@ export function LocalShelfDetail({
                     onClick={() => {
                       if (!blocked) void onOpen(item, mode.path);
                     }}
-                    className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-left shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:border-border disabled:hover:shadow-soft"
+                    className="group rounded-2xl border border-border bg-surface-card/95 p-4 text-start shadow-soft backdrop-blur-xl transition-all duration-300 hover:-translate-y-0.5 hover:border-action-primary-bg/30 hover:shadow-card disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:border-border disabled:hover:shadow-soft"
                   >
                     <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
                       <ModeIcon className="h-5 w-5" />
@@ -790,7 +790,7 @@ export function LocalShelfGrid({
               { title: item.title },
             )}
             onClick={() => onSelectItem(item)}
-            className="group flex h-full flex-col text-left transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
+            className="group flex h-full flex-col text-start transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
           >
             <div
               className={`relative aspect-[2/3] overflow-hidden rounded-xl border border-border-default bg-gradient-to-br shadow-soft transition-all group-hover:shadow-card ${getShelfBookAccent(
@@ -817,7 +817,7 @@ export function LocalShelfGrid({
                 </div>
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/25" />
-              <span className="absolute bottom-2 left-2 text-base font-bold text-text-inverse/95">
+              <span className="absolute bottom-2 start-2 text-base font-bold text-text-inverse/95">
                 {getShelfBookMonogram(item.title)}
               </span>
               {indexState ? (
@@ -825,7 +825,7 @@ export function LocalShelfGrid({
                   aria-label={t("sources:library.index.statusA11y", {
                     status: indexState.label,
                   })}
-                  className={`absolute right-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
+                  className={`absolute end-2 top-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight ${indexBadgeClass(
                     indexState.tone,
                   )}`}
                 >

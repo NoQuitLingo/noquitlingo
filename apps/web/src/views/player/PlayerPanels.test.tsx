@@ -453,7 +453,7 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(key).toBe("unclear:unclear-three-minute");
   });
 
-  it("shows a right-edge mobile opener when the drawer is closed", () => {
+  it("shows an inline-end mobile opener when the drawer is closed", () => {
     const html = renderToString(
       <StudyBasketPanel
         {...baseProps}
@@ -462,11 +462,11 @@ describe("StudyBasketPanel desktop drawer", () => {
       />,
     );
 
-    expect(html).toContain("lg:hidden fixed right-0 top-1/2 -translate-y-1/2");
+    expect(html).toContain("lg:hidden fixed end-0 top-1/2 -translate-y-1/2");
     expect(html).toContain("Open study basket");
   });
 
-  it("hides the right-edge mobile opener when the drawer is open", () => {
+  it("hides the inline-end mobile opener when the drawer is open", () => {
     const html = renderToString(
       <StudyBasketPanel
         {...baseProps}

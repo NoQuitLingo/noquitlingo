@@ -216,6 +216,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
             : "Temporarily reveal transcript"
           : undefined
       }
+      dir="ltr"
       data-audio-segment-index={segment.index}
       data-audio-segment-active={isActive ? "true" : undefined}
       data-audio-segment-visible={transcriptVisible ? "true" : "false"}
@@ -226,10 +227,10 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         px-3 sm:px-6 py-2 rounded-lg cursor-pointer transition-all duration-300 group
         ${
           isActive
-            ? "bg-surface-card border-l-4 border-action-primary-bg shadow-soft opacity-100 sm:scale-[1.01]"
+            ? "bg-surface-card border-s-4 border-action-primary-bg shadow-soft opacity-100 sm:scale-[1.01]"
             : replayContextRevealed
-              ? "bg-surface-card/75 border-l-4 border-transparent opacity-100"
-              : "hover:bg-surface-raised border-l-4 border-transparent opacity-70 hover:opacity-100"
+              ? "bg-surface-card/75 border-s-4 border-transparent opacity-100"
+              : "hover:bg-surface-raised border-s-4 border-transparent opacity-70 hover:opacity-100"
         }
       `}
     >

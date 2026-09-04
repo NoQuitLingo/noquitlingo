@@ -10,7 +10,6 @@ import { useNavigate } from "react-router-dom";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  ArrowLeft,
   Zap,
   Loader2,
   GraduationCap,
@@ -20,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
+import { BackArrowIcon } from "../ui/DirectionalIcons";
 import MemoizedImage from "./MemoizedImage";
 import ReadingVirtualizedRenderer, {
   getTopSentenceIndexFromContainer,
@@ -1081,7 +1081,7 @@ const ReaderView = ({
           onClick={onBackToLibrary}
           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <BackArrowIcon className="h-3.5 w-3.5" />
           <span>{t("reading:actions.back")}</span>
         </button>
 
@@ -1104,7 +1104,7 @@ const ReaderView = ({
 
         {/* Action Group */}
         <div
-          className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2"
+          className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2"
           role="group"
           aria-label={t("reading:actions.readerActions")}
         >
@@ -1231,7 +1231,7 @@ const ReaderView = ({
             useVirtualRenderer
               ? "flex-1 min-h-0 overflow-hidden"
               : `flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0 ${
-                  reserveReviewChromeSpace ? "lg:pl-[20rem]" : ""
+                  reserveReviewChromeSpace ? "lg:ps-[20rem]" : ""
                 }`
           }
         >
@@ -1379,7 +1379,7 @@ const ReaderView = ({
                       className="flex justify-center py-4 text-text-muted"
                     >
                       <Loader2 className="w-5 h-5 animate-spin" />
-                      <span className="ml-2 text-xs font-mono">
+                      <span className="ms-2 text-xs font-mono">
                         {t("reading:reader.loadingMore")}
                       </span>
                     </div>
@@ -1393,7 +1393,7 @@ const ReaderView = ({
         {showBackToTop && (
           <button
             onClick={handleScrollToTop}
-            className="absolute bottom-4 right-4 md:bottom-6 md:right-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raised hover:text-text-primary"
+            className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raised hover:text-text-primary"
             title={t("reading:actions.backToTop")}
           >
             <ArrowUp className="h-3.5 w-3.5" />

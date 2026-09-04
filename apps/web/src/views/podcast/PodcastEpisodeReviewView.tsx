@@ -10,13 +10,8 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Loader2,
-  RotateCcw,
-  Volume2,
-} from "lucide-react";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
+import { CheckCircle2, Loader2, RotateCcw, Volume2 } from "lucide-react";
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
@@ -1239,7 +1234,7 @@ export default function PodcastEpisodeReviewView({
             onClick={() => navigate("/review?tab=podcast")}
             className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-text-muted"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <BackArrowIcon className="h-4 w-4" />
             {t("podcast:review.back")}
           </button>
           <h1 className="mt-4 text-2xl font-semibold">
@@ -1278,7 +1273,7 @@ export default function PodcastEpisodeReviewView({
             onClick={handleBackToPodcastReview}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <BackArrowIcon className="h-3.5 w-3.5" />
             <span>{t("podcast:review.backShort")}</span>
           </button>
           <div className="min-w-0 flex-1">

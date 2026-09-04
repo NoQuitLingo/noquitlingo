@@ -19,9 +19,9 @@ import {
   CheckCircle2,
   Heart,
   ListPlus,
-  ChevronLeft,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
@@ -1215,7 +1215,7 @@ export default function PodcastDownloadsView() {
           <div className="grid grid-cols-1 gap-2">
             {showSwipeHint && (
               <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card/90 border border-border rounded-xl px-3 py-2">
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <BackChevronIcon className="w-3.5 h-3.5" />
                 {t("podcast:downloads.swipeHint")}
               </div>
             )}
@@ -1451,7 +1451,7 @@ export default function PodcastDownloadsView() {
                           )}
 
                         {!isFinished && progressPercent > 0 && (
-                          <span className="text-action-primary-bg ml-auto font-bold animate-in fade-in duration-500">
+                          <span className="text-action-primary-bg ms-auto font-bold animate-in fade-in duration-500">
                             {t("podcast:feed.episodeState.progress", {
                               progress: formatter.formatNumber(
                                 progressPercent / 100,

@@ -3,7 +3,8 @@
  * Shows all available EPUB books for Sentence Study
  */
 import { useI18n } from "@lumoralingo/i18n/react";
-import { ChevronLeft, BookOpen, Loader2, GraduationCap } from "lucide-react";
+import { BackChevronIcon } from "../../ui/DirectionalIcons";
+import { BookOpen, Loader2, GraduationCap } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { usePodcast } from "../../../context/PodcastContext";
 import { navigateBackOr } from "../../../utils/navigation";
@@ -51,11 +52,11 @@ const BookShelfView = ({
           type="button"
           onClick={() => navigateBackOr(navigate)}
           aria-label={t("learning:sentenceStudy.library.back")}
-          className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group mr-4"
+          className="w-10 h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all group me-4"
         >
-          <ChevronLeft className="w-5 h-5 group-hover:-translate-x-0.5 transition-transform" />
+          <BackChevronIcon className="w-5 h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
         </button>
-        <div className="mr-3 rounded-lg border border-action-primary-bg/25 bg-action-primary-bg p-2">
+        <div className="me-3 rounded-lg border border-action-primary-bg/25 bg-action-primary-bg p-2">
           <GraduationCap className="w-5 h-5 text-text-inverse" />
         </div>
         <h1 className="text-sm font-bold uppercase tracking-widest text-text-primary">
@@ -89,7 +90,7 @@ const BookShelfView = ({
                 <button
                   key={i}
                   onClick={() => onSelectBook(book.id || book.filename || "")}
-                  className="group relative text-left p-6 border border-border bg-surface-card hover:bg-surface-raised hover:border-action-primary-bg/30 transition-all rounded-2xl flex flex-col h-full overflow-hidden hover:shadow-card hover:-translate-y-1"
+                  className="group relative text-start p-6 border border-border bg-surface-card hover:bg-surface-raised hover:border-action-primary-bg/30 transition-all rounded-2xl flex flex-col h-full overflow-hidden hover:shadow-card hover:-translate-y-1"
                   disabled={!book.id && !book.filename}
                 >
                   <div className="absolute inset-0 bg-gradient-to-br from-action-primary-bg/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />

@@ -15,6 +15,8 @@ function resolveTokenColor(tokenPath) {
 const pwaThemeColor = resolveTokenColor("color.action.primary.bg");
 const pwaBackgroundColor = resolveTokenColor("color.surface.canvas");
 
+const RTL_PWA_LOCALES = new Set(["ar-SA"]);
+
 const localizedPwaManifests = {
   "en-US": {
     description:
@@ -22,6 +24,55 @@ const localizedPwaManifests = {
   },
   "zh-CN": {
     description: "集阅读、听力、口语与词汇练习于一体的英语学习平台",
+  },
+  "zh-TW": {
+    description: "結合閱讀、聽力、口說與詞彙練習的英語學習平台",
+  },
+  "ja-JP": {
+    description:
+      "リーディング、リスニング、スピーキング、語彙練習をひとつにした英語学習プラットフォーム",
+  },
+  "ko-KR": {
+    description:
+      "읽기, 듣기, 말하기, 어휘 연습을 한곳에서 제공하는 영어 학습 플랫폼",
+  },
+  "es-419": {
+    description:
+      "Aprende inglés con lectura, comprensión auditiva, expresión oral y práctica de vocabulario",
+  },
+  "pt-BR": {
+    description:
+      "Aprenda inglês com leitura, compreensão auditiva, conversação e prática de vocabulário",
+  },
+  "fr-FR": {
+    description:
+      "Apprenez l’anglais par la lecture, l’écoute, l’expression orale et le vocabulaire",
+  },
+  "de-DE": {
+    description:
+      "Englisch lernen mit Lese-, Hör-, Sprech- und Wortschatzübungen",
+  },
+  "ru-RU": {
+    description:
+      "Изучение английского с чтением, аудированием, разговорной практикой и лексикой",
+  },
+  "ar-SA": {
+    description:
+      "تعلّم الإنجليزية من خلال القراءة والاستماع والمحادثة وتدريب المفردات",
+  },
+  "hi-IN": {
+    description:
+      "पढ़ने, सुनने, बोलने और शब्दावली अभ्यास के साथ अंग्रेज़ी सीखें",
+  },
+  "id-ID": {
+    description:
+      "Belajar bahasa Inggris dengan latihan membaca, menyimak, berbicara, dan kosakata",
+  },
+  "vi-VN": {
+    description: "Học tiếng Anh qua đọc, nghe, nói và luyện từ vựng",
+  },
+  "th-TH": {
+    description: "เรียนภาษาอังกฤษด้วยการอ่าน การฟัง การพูด และการฝึกคำศัพท์",
   },
 };
 
@@ -31,7 +82,7 @@ function buildLocalizedPwaManifest(locale) {
     short_name: "LumoraLingo",
     description: localizedPwaManifests[locale].description,
     lang: locale,
-    dir: "ltr",
+    dir: RTL_PWA_LOCALES.has(locale) ? "rtl" : "ltr",
     theme_color: pwaThemeColor,
     background_color: pwaBackgroundColor,
     display: "standalone",
@@ -160,6 +211,9 @@ if (!isStorybook) {
         ],
       },
       workbox: {
+        // The offline-first app bundles every authored locale catalog.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+
         // Allow offline navigation (SPA fallback)
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api/, /^\/dict/, /^\/ws/],

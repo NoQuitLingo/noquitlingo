@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { SUPPORTED_UI_LOCALES } from "@lumoralingo/i18n";
 import {
   parseNativeToPdfReaderMessage,
   postPdfReaderMessage,
@@ -40,14 +41,16 @@ describe("mobile PDF bridge", () => {
       type: "SET_THEME",
       colorScheme: "dark",
     });
-    expect(
-      parseNativeToPdfReaderMessage(
-        JSON.stringify({ type: "SET_LOCALE", locale: "zh-CN" }),
-      ),
-    ).toEqual({
-      type: "SET_LOCALE",
-      locale: "zh-CN",
-    });
+    for (const locale of SUPPORTED_UI_LOCALES) {
+      expect(
+        parseNativeToPdfReaderMessage(
+          JSON.stringify({ type: "SET_LOCALE", locale }),
+        ),
+      ).toEqual({
+        type: "SET_LOCALE",
+        locale,
+      });
+    }
     expect(
       parseNativeToPdfReaderMessage(
         JSON.stringify({ type: "GO_TO_PAGE", pageIndex: "4" }),
@@ -60,7 +63,7 @@ describe("mobile PDF bridge", () => {
     ).toBeNull();
     expect(
       parseNativeToPdfReaderMessage(
-        JSON.stringify({ type: "SET_LOCALE", locale: "fr-FR" }),
+        JSON.stringify({ type: "SET_LOCALE", locale: "it-IT" }),
       ),
     ).toBeNull();
     expect(parseNativeToPdfReaderMessage("not json")).toBeNull();

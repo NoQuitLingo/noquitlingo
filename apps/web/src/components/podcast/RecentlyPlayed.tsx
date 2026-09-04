@@ -260,7 +260,7 @@ export default function RecentlyPlayed({
                 </div>
               </div>
 
-              <div className="p-2 sm:p-3 text-left">
+              <div className="p-2 text-start sm:p-3">
                 <p className="text-xs sm:text-sm font-medium text-text-primary truncate">
                   {item.episode.title}
                 </p>

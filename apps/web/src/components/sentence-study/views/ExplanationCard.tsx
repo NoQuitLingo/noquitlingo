@@ -42,7 +42,7 @@ const markdownComponents: Record<
     <ul className="list-none mb-3 space-y-2">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="list-decimal pl-5 mb-3 space-y-2">{children}</ol>
+    <ol className="mb-3 list-decimal space-y-2 ps-5">{children}</ol>
   ),
   li: ({ children }) => (
     <li className="flex gap-2">
@@ -59,7 +59,7 @@ const markdownComponents: Record<
     </em>
   ),
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-current/30 pl-4 py-1 my-3 bg-surface-canvas/10 rounded-r opacity-90 italic">
+    <blockquote className="my-3 rounded-e border-s-2 border-current/30 bg-surface-canvas/10 py-1 ps-4 italic opacity-90">
       {children}
     </blockquote>
   ),

@@ -4,9 +4,10 @@
  * Clicking unclear sentences opens SentenceInspector for explanations
  */
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, CheckCircle, BookMarked, Trophy } from "lucide-react";
+import { CheckCircle, BookMarked, Trophy } from "lucide-react";
 import SentenceInspector from "../../reading/SentenceInspector";
 import { getGapTypeInfo, DIFFICULTY_CHOICES } from "../constants";
 import { usePodcast } from "../../../context/PodcastContext";
@@ -54,7 +55,7 @@ interface CompletedViewProps {
 const getUnclearSentenceStyle = (unclearChoice?: string) => {
   const gapInfo = getGapTypeInfo(unclearChoice || "both");
   // Use slightly more vibrant/visible styles for the dark theme
-  return `border-l-2 ${gapInfo.cssClasses.border} bg-surface-card pl-4`;
+  return `border-s-2 ${gapInfo.cssClasses.border} bg-surface-card ps-4`;
 };
 
 // HighlightedText subcomponent
@@ -177,7 +178,7 @@ const CompletedView = ({
           onClick={onBack}
           className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-card"
         >
-          <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+          <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-wider">
             {t("learning:sentenceStudy.completed.back")}
           </span>

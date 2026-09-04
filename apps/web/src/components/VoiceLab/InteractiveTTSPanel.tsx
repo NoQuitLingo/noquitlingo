@@ -369,7 +369,7 @@ export default function InteractiveTTSPanel({
               variant="danger"
               onClick={() => void disconnect()}
             >
-              <XCircle size={16} className="mr-2" />
+              <XCircle size={16} className="me-2" />
               {t("voice:lab.common.disconnect")}
             </Button>
           ) : (
@@ -382,7 +382,7 @@ export default function InteractiveTTSPanel({
                 !profileId || phase === "loading" || phase === "disabled"
               }
             >
-              <Radio size={16} className="mr-2" />
+              <Radio size={16} className="me-2" />
               {t("voice:lab.common.connectVoice")}
             </Button>
           )}
@@ -435,7 +435,7 @@ export default function InteractiveTTSPanel({
               onClick={() => void streamText()}
               disabled={!canStream}
             >
-              <Volume2 size={16} className="mr-2" />
+              <Volume2 size={16} className="me-2" />
               {t("voice:lab.interactiveWeb.streamAndSpeak")}
             </Button>
             <Button
@@ -443,7 +443,7 @@ export default function InteractiveTTSPanel({
               onClick={interrupt}
               disabled={!canInterrupt}
             >
-              <Square size={15} className="mr-2" />
+              <Square size={15} className="me-2" />
               {t("voice:lab.interactiveWeb.interrupt")}
             </Button>
           </div>

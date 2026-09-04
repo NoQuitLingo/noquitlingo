@@ -22,7 +22,6 @@ import {
   Minus,
   Plus,
   MessageCircle,
-  ChevronLeft,
   ListMusic,
 } from "lucide-react";
 import {
@@ -35,6 +34,7 @@ import {
 import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon, ForwardChevronIcon } from "../ui/DirectionalIcons";
 import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
@@ -366,7 +366,7 @@ function LiveCaptionPanel({
           {t("podcast:player.liveCaptions.stoppedMessage")}
         </p>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pe-1">
           <div className="flex min-h-full flex-col justify-end gap-1">
             {recentSegments.map((segment, index) => (
               <p
@@ -596,7 +596,7 @@ export function CurrentPodcastListPanel({
                 type="button"
                 onClick={() => onSelect(item)}
                 aria-current={isCurrent ? "true" : undefined}
-                className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition ${
+                className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-start transition ${
                   isCurrent
                     ? "bg-action-primary-bg/10"
                     : "hover:bg-surface-raised"
@@ -1214,7 +1214,7 @@ export function PlayerBarSurface({
       />
 
       {episode ? (
-        <div className="hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block">
+        <div className="fixed inset-x-0 bottom-0 z-50 hidden border-t border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block">
           <div
             className="group relative h-1 cursor-pointer bg-surface-raised transition-all duration-300 hover:h-2"
             role="slider"
@@ -1244,7 +1244,7 @@ export function PlayerBarSurface({
               className="relative h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-100 ease-linear"
               style={{ width: `${safeProgress}%` }}
             >
-              <div className="absolute bottom-0 right-0 top-0 w-4 bg-gradient-to-r from-transparent to-surface-card/80" />
+              <div className="absolute bottom-0 end-0 top-0 w-4 bg-gradient-to-r from-transparent to-surface-card/80 rtl:bg-gradient-to-l" />
             </div>
 
             <div
@@ -1461,7 +1461,7 @@ export function PlayerBarSurface({
 
       {isCurrentListOpen && episode ? (
         <CurrentPodcastListPanel
-          className="hidden fixed bottom-[5.5rem] right-4 z-[60] w-96 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block"
+          className="fixed bottom-[5.5rem] end-4 z-[60] hidden w-96 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block"
           sourceLabel={currentListSourceLabel}
           isLoading={isCurrentListLoading}
           error={currentListError}
@@ -1480,7 +1480,7 @@ export function PlayerBarSurface({
 
       {showMobileHub ? (
         <div
-          className="fixed left-3 right-3 z-[75] lg:hidden"
+          className="fixed inset-x-3 z-[75] lg:hidden"
           style={{ bottom: mobileBottomOffset }}
         >
           {isMobileHubOpen ? (
@@ -1511,7 +1511,7 @@ export function PlayerBarSurface({
                       onClick={() => setMobileHubView("menu")}
                       className="inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[10px] font-semibold text-text-muted transition hover:bg-surface-card hover:text-text-primary"
                     >
-                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <BackChevronIcon className="h-3.5 w-3.5" />
                       {t("podcast:player.hub")}
                     </button>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
@@ -1630,7 +1630,7 @@ export function PlayerBarSurface({
                             className="fixed inset-0 z-40"
                             onClick={() => setShowMobileSpeedMenu(false)}
                           />
-                          <div className="absolute bottom-full right-0 z-50 mb-2 min-w-[84px] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-xl">
+                          <div className="absolute bottom-full end-0 z-50 mb-2 min-w-[84px] overflow-hidden rounded-lg border border-border-default bg-surface-card shadow-xl">
                             {SPEED_OPTIONS.map((speed) => (
                               <button
                                 key={`mobile-${speed}`}
@@ -1638,7 +1638,7 @@ export function PlayerBarSurface({
                                   setPlaybackRate(speed);
                                   setShowMobileSpeedMenu(false);
                                 }}
-                                className={`w-full px-3 py-1.5 text-left text-xs font-mono ${
+                                className={`w-full px-3 py-1.5 text-start text-xs font-mono ${
                                   playbackRate === speed
                                     ? "bg-action-primary-bg/20 text-action-primary-bg"
                                     : "text-text-primary hover:bg-surface-raised"
@@ -1731,7 +1731,7 @@ export function PlayerBarSurface({
                       <button
                         type="button"
                         onClick={() => setMobileHubView("player")}
-                        className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 text-left transition hover:bg-surface-card"
+                        className="flex items-center justify-between rounded-xl border border-border-default bg-surface-raised px-3 py-2.5 text-start transition hover:bg-surface-card"
                       >
                         <span className="inline-flex min-w-0 items-center gap-2">
                           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-canvas text-action-primary-bg">
@@ -1750,7 +1750,7 @@ export function PlayerBarSurface({
                             </span>
                           </span>
                         </span>
-                        <ChevronLeft className="h-4 w-4 rotate-180 text-text-muted" />
+                        <ForwardChevronIcon className="h-4 w-4 text-text-muted" />
                       </button>
                     ) : null}
                   </div>
@@ -1779,7 +1779,7 @@ export function PlayerBarSurface({
           ) : null}
 
           <div
-            className={`absolute bottom-0 right-0 z-20 transition-all duration-200 ease-out ${
+            className={`absolute bottom-0 end-0 z-20 transition-all duration-200 ease-out ${
               isMobileHubOpen
                 ? "pointer-events-none translate-y-1 scale-90 opacity-0"
                 : "translate-y-0 scale-100 opacity-100"
@@ -1789,7 +1789,7 @@ export function PlayerBarSurface({
               <span
                 role="status"
                 aria-live="polite"
-                className="absolute right-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-border-default bg-surface-card/95 px-2.5 py-1 text-[11px] font-medium text-text-muted shadow-lg backdrop-blur-xl"
+                className="absolute end-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-border-default bg-surface-card/95 px-2.5 py-1 text-[11px] font-medium text-text-muted shadow-lg backdrop-blur-xl"
               >
                 {playbackStatusText}
               </span>
@@ -1861,7 +1861,7 @@ export function PlayerBarSurface({
                 </span>
               ) : episode ? (
                 <span
-                  className={`absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-bg-surface ${
+                  className={`absolute bottom-0.5 end-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-bg-surface ${
                     isPlaying
                       ? "bg-action-primary-bg animate-pulse"
                       : "bg-text-muted/80"

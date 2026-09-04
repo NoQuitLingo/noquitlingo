@@ -214,30 +214,26 @@ export function CollectionSourceGrid({
             return source.isProblem ? (
               <div
                 key={source.id}
-                className="group relative text-left opacity-90"
+                className="group relative text-start opacity-90"
                 title={isComicSource ? source.title : undefined}
               >
                 {cardBody}
                 {cardActions ? (
-                  <div className="absolute right-2 top-2 z-20">
-                    {cardActions}
-                  </div>
+                  <div className="absolute end-2 top-2 z-20">{cardActions}</div>
                 ) : null}
               </div>
             ) : (
-              <div key={source.id} className="group relative text-left">
+              <div key={source.id} className="group relative text-start">
                 <button
                   type="button"
                   onClick={() => onOpenSource(source)}
-                  className="w-full text-left"
+                  className="w-full text-start"
                   title={isComicSource ? source.title : undefined}
                 >
                   {cardBody}
                 </button>
                 {cardActions ? (
-                  <div className="absolute right-2 top-2 z-20">
-                    {cardActions}
-                  </div>
+                  <div className="absolute end-2 top-2 z-20">{cardActions}</div>
                 ) : null}
               </div>
             );

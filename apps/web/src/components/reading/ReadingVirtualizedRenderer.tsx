@@ -509,7 +509,7 @@ const ReadingVirtualizedRenderer = forwardRef<
         }
         if (node.semanticRole === "blockquote") {
           return (
-            <blockquote className="my-4 border-l-4 border-border pl-4 italic text-text-secondary">
+            <blockquote className="my-4 border-s-4 border-border ps-4 italic text-text-secondary">
               {content}
             </blockquote>
           );
@@ -584,7 +584,7 @@ const ReadingVirtualizedRenderer = forwardRef<
 
       const paragraphClassName =
         node.semanticRole === "blockquote"
-          ? "mb-4 border-l-4 border-border pl-4 italic text-text-secondary"
+          ? "mb-4 border-s-4 border-border ps-4 italic text-text-secondary"
           : node.semanticRole === "table_cell" ||
               node.semanticRole === "table_header"
             ? "mb-2 border border-border/60 px-3 py-2"
@@ -635,7 +635,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     <div
       className={
         reserveReviewChromeSpace
-          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pl-[20rem]"
+          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:ps-[20rem]"
           : "h-full px-4"
       }
     >
@@ -655,6 +655,7 @@ const ReadingVirtualizedRenderer = forwardRef<
           const node = normalized.nodes[index];
           return (
             <div
+              dir="ltr"
               className="prose prose-lg max-w-3xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
               style={{ contain: "content" }}
               data-selected-word={selectedWord || ""}

@@ -175,7 +175,7 @@ export default function PlaylistPickerDialog({
             onClick={handleCreateAndAdd}
             disabled={!normalizedName || saving || episodeId == null}
           >
-            <Plus className="w-4 h-4 inline mr-1" />
+            <Plus className="me-1 inline h-4 w-4" />
             {t("podcast:playlists.createAndAdd")}
           </DialogButton>
         </>
@@ -214,14 +214,14 @@ export default function PlaylistPickerDialog({
               {t("podcast:playlists.emptyAbove")}
             </div>
           ) : (
-            <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+            <div className="max-h-56 space-y-2 overflow-y-auto pe-1">
               {playlists.map((playlist) => {
                 const already = isAlreadyInPlaylist(playlist);
                 return (
                   <button
                     key={playlist.id}
                     onClick={() => void addToPlaylist(playlist)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-left hover:bg-surface-raised"
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-default bg-surface-card px-3 py-2 text-start hover:bg-surface-raised"
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm text-text-primary">

@@ -178,7 +178,7 @@ export default function PodcastEpisodeListItem({
             >
               {episode.title}
               {isOffline && (
-                <CloudOff className="inline-block w-3 h-3 ml-1.5 text-status-success-fg" />
+                <CloudOff className="ms-1.5 inline-block h-3 w-3 text-status-success-fg" />
               )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
@@ -234,7 +234,7 @@ export default function PodcastEpisodeListItem({
                 }
                 if (position > 0) {
                   return (
-                    <span className="text-action-primary-bg ml-auto">
+                    <span className="text-action-primary-bg ms-auto">
                       {t("podcast:feed.episodeState.progress", {
                         progress: formatter.formatNumber(
                           progressPercent / 100,

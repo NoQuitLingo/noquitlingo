@@ -10,6 +10,7 @@ import {
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useNavigate } from "react-router-dom";
 import { Virtuoso } from "react-virtuoso";
 import {
@@ -17,7 +18,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   Download,
   Heart,
   ListPlus,
@@ -240,11 +240,11 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
                   type="button"
                   onClick={() => onToggleFeedCollapsed(row.feed.id)}
                   aria-expanded={!row.isCollapsed}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-canvas/40 px-4 py-2.5 text-left text-sm text-text-primary transition hover:border-border hover:bg-surface-raised/60"
+                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-canvas/40 px-4 py-2.5 text-start text-sm text-text-primary transition hover:border-border hover:bg-surface-raised/60"
                 >
                   <span className="min-w-0 flex items-center gap-2">
                     {row.isCollapsed ? (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" />
+                      <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-secondary" />
                     ) : (
                       <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary" />
                     )}

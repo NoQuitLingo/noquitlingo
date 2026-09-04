@@ -43,7 +43,7 @@ const Lightbox = memo(function Lightbox({
       <button
         type="button"
         aria-label={t("reading:actions.closeImagePreview")}
-        className="absolute top-4 right-4 p-3 text-text-secondary hover:text-text-primary border border-border hover:border-text-secondary transition-colors"
+        className="absolute top-4 end-4 p-3 text-text-secondary hover:text-text-primary border border-border hover:border-text-secondary transition-colors"
         onClick={onClose}
       >
         <X className="w-6 h-6" />

@@ -254,7 +254,7 @@ function LibraryGrid({ items }: { items: CoverCardStoryItem[] }) {
           key={item.id}
           type="button"
           onClick={noop}
-          className="group text-left"
+          className="group text-start"
         >
           <CoverCard item={item} />
           <p className="mt-3 line-clamp-2 text-sm font-bold text-text-primary">
