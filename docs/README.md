@@ -30,6 +30,7 @@
 - [Backend testing](playbooks/backend-testing.md)
 - [API client](playbooks/api-client.md)
 - [Frontend and mobile testing](playbooks/frontend-mobile-testing.md)
+- [Internationalization](playbooks/internationalization.md)
 - [Application performance benchmarking](playbooks/application-performance-benchmarking.md)
 - [Visual automation verification](playbooks/visual-automation-verification.md)
 - [Mobile architecture](playbooks/mobile-architecture.md)
