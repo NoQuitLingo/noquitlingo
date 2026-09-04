@@ -65,6 +65,7 @@ def test_default_mobile_e2e_stays_state_independent():
         "reading-smoke.yaml",
     ]
     assert "register-smoke.yaml" not in [path.name for path in default_flows]
+    assert default_command.count("maestro test ") == 1
     assert "tcp:8000" not in default_command
 
     for flow_path in default_flows:
@@ -113,6 +114,7 @@ def test_mobile_maestro_regression_bundles_keep_dependency_boundaries():
         "authenticated-player-smoke.yaml",
         "authenticated-settings-smoke.yaml",
         "authenticated-stats-smoke.yaml",
+        "authenticated-i18n-rtl-smoke.yaml",
     ]
     assert "tcp:8000" in authenticated_command
     assert not any("-real-" in flow for flow in authenticated_flows)
@@ -195,22 +197,47 @@ def test_authenticated_auth_routes_smoke_covers_signed_in_auth_guard():
     assert '- tapOn:\n    text: "Create Account"' not in flow_text
 
 
-def test_authenticated_maestro_login_uses_dev_only_prefill_and_submit_id():
+def test_maestro_flows_share_dev_client_startup():
+    startup_flow_path = MOBILE_ROOT / "maestro" / "flows" / "open-dev-client.yaml"
+    assert startup_flow_path.exists()
+    startup_text = startup_flow_path.read_text(encoding="utf-8")
+
+    assert (
+        'openLink: "exp+lumoralingo-mobile://expo-development-client/'
+        '?url=http%3A%2F%2F127.0.0.1%3A8081"' in startup_text
+    )
+    for optional_prompt in ["Continue", "Wait", "Close"]:
+        assert f'text: "{optional_prompt}"\n    optional: true' in startup_text
+
+    for flow_path in sorted((MOBILE_ROOT / "maestro").glob("*.yaml")):
+        flow_text = flow_path.read_text(encoding="utf-8")
+        assert "- runFlow: flows/open-dev-client.yaml" in flow_text, flow_path.name
+        assert "expo-development-client" not in flow_text, flow_path.name
+
+
+def test_authenticated_maestro_login_uses_shared_dev_only_prefill_flow():
     login_screen = (MOBILE_ROOT / "app" / "auth" / "login.tsx").read_text(
         encoding="utf-8"
     )
     login_surface = (
         MOBILE_ROOT / "src" / "features" / "auth" / "LoginSurface.tsx"
     ).read_text(encoding="utf-8")
-    expected_login_sequence = '''- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
-- extendedWaitUntil:
-    visible: "Welcome|Welcome back"
+    login_flow_path = MOBILE_ROOT / "maestro" / "flows" / "login-dev-admin.yaml"
+    assert login_flow_path.exists()
+    login_flow_text = login_flow_path.read_text(encoding="utf-8")
+    expected_submit_sequence = """- extendedWaitUntil:
+    visible:
+      id: "login-submit-button"
     timeout: 30000
 - extendedWaitUntil:
     visible: "admin@test.com"
     timeout: 10000
 - tapOn:
-    id: "login-submit-button"'''
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible:
+      id: "mobile-tab-home"
+    timeout: 30000"""
 
     assert "<LoginSurface" in login_screen
     for expected_test_id in [
@@ -222,23 +249,46 @@ def test_authenticated_maestro_login_uses_dev_only_prefill_and_submit_id():
     assert "globalThis" in login_screen
     assert "__DEV__" in login_screen
     assert "maestroLogin" in login_screen
+    assert expected_submit_sequence in login_flow_text
+    assert "Welcome|Welcome back" not in login_flow_text
+    assert (
+        login_flow_text.count(
+            'openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"'
+        )
+        == 2
+    )
+
+    tabs_layout = (MOBILE_ROOT / "app" / "(tabs)" / "_layout.tsx").read_text(
+        encoding="utf-8"
+    )
+    for tab_id in ["home", "sources", "review", "stats", "settings"]:
+        assert f'tabBarButtonTestID: "mobile-tab-{tab_id}"' in tabs_layout
+
+    locale_flow_path = MOBILE_ROOT / "maestro" / "flows" / "set-ui-locale-english.yaml"
+    assert locale_flow_path.exists()
+    locale_flow_text = locale_flow_path.read_text(encoding="utf-8")
+    for expected_signal in [
+        "lumoralingo://settings/preferences",
+        'id: "settings-screen-preferences"',
+        'id: "settings-ui-locale-picker"',
+        'text: "English \\\\(United States\\\\)"',
+        'id: "mobile-tab-home"',
+    ]:
+        assert expected_signal in locale_flow_text
 
     for flow_path in sorted((MOBILE_ROOT / "maestro").glob("authenticated*.yaml")):
         flow_text = flow_path.read_text(encoding="utf-8")
-        assert expected_login_sequence in flow_text, flow_path.name
-        assert (
-            flow_text.count(
-                'openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"'
-            )
-            >= 2
-        ), flow_path.name
-        startup_prefix = flow_text.split(expected_login_sequence, 1)[0]
-        assert (
-            "Continue|Close|Welcome back|Sign in|LumoraLingo" not in startup_prefix
-        ), flow_path.name
-        assert "Welcome back|Sign in|Sign-in options" not in startup_prefix, (
+        login_call = "- runFlow: flows/login-dev-admin.yaml"
+        locale_call = "- runFlow: flows/set-ui-locale-english.yaml"
+        assert login_call in flow_text, flow_path.name
+        assert locale_call in flow_text, flow_path.name
+        assert flow_text.index(login_call) < flow_text.index(locale_call), (
             flow_path.name
         )
+        assert "maestroLogin=dev-admin" not in flow_text, flow_path.name
+        startup_prefix = flow_text.split(login_call, 1)[0]
+        assert "- clearState" in startup_prefix, flow_path.name
+        assert "- runFlow: flows/open-dev-client.yaml" in startup_prefix, flow_path.name
         assert 'id: "login-email-input"' not in flow_text, flow_path.name
         assert 'id: "login-password-input"' not in flow_text, flow_path.name
         assert 'text: "your@email.com"' not in flow_text, flow_path.name
@@ -265,6 +315,64 @@ def test_authenticated_logout_smoke_covers_local_session_exit():
         'text: "Sign in"',
     ]:
         assert expected_signal in flow_text
+
+
+def test_authenticated_i18n_rtl_smoke_switches_arabic_and_restores_system():
+    scripts = _mobile_package_scripts()
+    flow_name = "authenticated-i18n-rtl-smoke.yaml"
+    flow_path = MOBILE_ROOT / "maestro" / flow_name
+
+    assert flow_name in scripts["test:e2e:authenticated-i18n"]
+    assert flow_name in scripts["test:e2e:authenticated-regression"]
+    flow_text = flow_path.read_text(encoding="utf-8")
+    for expected_signal in [
+        "clearState",
+        "flows/open-dev-client.yaml",
+        "flows/login-dev-admin.yaml",
+        "flows/set-ui-locale-english.yaml",
+        'id: "settings-screen-preferences"',
+        'id: "settings-ui-locale-picker"',
+        'text: "العربية"',
+        'text: "الرئيسية"',
+        'text: "التفضيلات"',
+        'text: "لغة التطبيق"',
+        'text: "اتباع لغة النظام"',
+        'text: "Home"',
+        'text: "Preferences"',
+        'text: "Follow system"',
+    ]:
+        assert expected_signal in flow_text
+
+    arabic_index = flow_text.index('text: "العربية"')
+    restore_index = flow_text.index('text: "اتباع لغة النظام"')
+    english_index = flow_text.index('text: "Follow system"')
+    assert arabic_index < restore_index < english_index
+    assert "http://" not in flow_text
+    assert "https://" not in flow_text
+
+
+def test_authenticated_settings_smoke_covers_split_routes_with_stable_ids():
+    scripts = _mobile_package_scripts()
+    flow_name = "authenticated-settings-smoke.yaml"
+    flow_text = (MOBILE_ROOT / "maestro" / flow_name).read_text(encoding="utf-8")
+
+    assert flow_name in scripts["test:e2e:authenticated-settings"]
+    expected_routes = {
+        "lumoralingo://settings": "settings-screen-index",
+        "lumoralingo://settings/account": "settings-screen-account",
+        "lumoralingo://settings/preferences": "settings-screen-preferences",
+        "lumoralingo://settings/learning": "settings-screen-learning",
+        "lumoralingo://settings/wordbooks": "settings-screen-wordbooks",
+        "lumoralingo://settings/dictionaries": "settings-screen-dictionaries",
+        "lumoralingo://settings/podcast": "settings-screen-podcast",
+        "lumoralingo://settings/backend": "settings-screen-backend",
+    }
+    for route, screen_id in expected_routes.items():
+        assert f'openLink: "{route}"' in flow_text
+        assert f'id: "{screen_id}"' in flow_text
+
+    assert 'id: "settings-ui-locale-picker"' in flow_text
+    assert "scrollUntilVisible" not in flow_text
 
 
 def test_authenticated_stats_smoke_covers_granularity_and_debug_links():

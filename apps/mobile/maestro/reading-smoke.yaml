@@ -1,19 +1,7 @@
 appId: com.lumoralingo.practice
 ---
 - launchApp
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-- tapOn:
-    text: "http://127.0.0.1:8081"
-    optional: true
-- tapOn:
-    text: "http://10.0.2.2:8081"
-    optional: true
+- runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
     visible: "Welcome back|Sign in|Sign-in options|Sources|Review|Stats"
     timeout: 30000

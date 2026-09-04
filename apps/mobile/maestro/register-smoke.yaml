@@ -1,7 +1,7 @@
 appId: com.lumoralingo.practice
 ---
 - clearState
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
     visible: "Continue|Close|Welcome back|Sign in|LumoraLingo"
     timeout: 30000

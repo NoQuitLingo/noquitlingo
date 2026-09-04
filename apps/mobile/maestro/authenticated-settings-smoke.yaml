@@ -1,114 +1,84 @@
 appId: com.lumoralingo.practice
 ---
 - clearState
-- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
-- extendedWaitUntil:
-    visible: "Welcome|Welcome back"
-    timeout: 30000
-- extendedWaitUntil:
-    visible: "admin@test.com"
-    timeout: 10000
-- tapOn:
-    id: "login-submit-button"
-- extendedWaitUntil:
-    visible: "Settings|Home|Review|Sources"
-    timeout: 30000
+- runFlow: flows/open-dev-client.yaml
+- runFlow: flows/login-dev-admin.yaml
+- runFlow: flows/set-ui-locale-english.yaml
 
 - openLink: "lumoralingo://settings"
 - extendedWaitUntil:
-    visible: "Settings|Account|Log out|Add account"
+    visible:
+      id: "settings-screen-index"
+    timeout: 30000
+- assertVisible:
+    id: "settings-category-account"
+- assertVisible:
+    id: "settings-category-preferences"
+
+- openLink: "lumoralingo://settings/account"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-account"
     timeout: 30000
 - assertVisible:
     text: "Account"
-- assertVisible:
-    text: "Saved accounts|Active account|No saved accounts"
 
-- scrollUntilVisible:
-    element:
-      text: "Preferences"
-    direction: DOWN
+- openLink: "lumoralingo://settings/preferences"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-preferences"
     timeout: 30000
 - assertVisible:
-    text: "Auto-Pronounce"
+    id: "settings-ui-locale-picker"
+- assertVisible:
+    text: "Appearance"
+- assertVisible:
+    text: "Auto-Pronunciation"
 - assertVisible:
     text: "Speech Speed"
 - assertVisible:
-    text: "Daily Reminder"
+    text: "Daily reminder"
 
-- scrollUntilVisible:
-    element:
-      text: "Learning & Intensive Player"
-    direction: DOWN
+- openLink: "lumoralingo://settings/learning"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-learning"
     timeout: 30000
 - assertVisible:
-    text: "Marker Prefetch Explanation"
+    text: "Explanation language"
 - assertVisible:
-    text: "Collocation Display Level"
-- assertVisible:
-    text: "Podcast Shortcut Mode"
-- assertVisible:
-    text: "Replay After Mark"
-- assertVisible:
-    text: "Reveal Context On Final Replay"
+    text: "Marker Mode Prefetch Explanation"
 
-- scrollUntilVisible:
-    element:
-      text: "Shared Wordbooks"
-    direction: DOWN
+- openLink: "lumoralingo://settings/wordbooks"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-wordbooks"
     timeout: 30000
 - assertVisible:
     text: "Import File|Working"
 
-- scrollUntilVisible:
-    element:
-      text: "Dictionaries"
-    direction: DOWN
+- openLink: "lumoralingo://settings/dictionaries"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-dictionaries"
     timeout: 30000
-
-- swipe:
-    direction: UP
-- swipe:
-    direction: UP
 - assertVisible:
-    text: "Use a Custom Server"
+    text: "Dictionaries"
 
-- scrollUntilVisible:
-    element:
-      text: "Podcast"
-    direction: DOWN
+- openLink: "lumoralingo://settings/podcast"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-podcast"
     timeout: 30000
-- scrollUntilVisible:
-    element:
-      text: "Use Server for Podcast Audio"
-    direction: DOWN
-    timeout: 30000
+- assertVisible:
+    text: "Default Podcast Speed"
 - assertVisible:
     text: "Use Server for Podcast Audio"
-- scrollUntilVisible:
-    element:
-      text: "Playback Cache"
-    direction: DOWN
+
+- openLink: "lumoralingo://settings/backend"
+- extendedWaitUntil:
+    visible:
+      id: "settings-screen-backend"
     timeout: 30000
 - assertVisible:
-    text: "Playback Cache"
+    text: "Use a Custom Server"
