@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
 
 import { message } from "./messageDescriptor";
+import { getTextDirection, SUPPORTED_UI_LOCALES } from "./locale";
 import { createI18nRuntime } from "./runtime";
 
 describe("i18n runtime", () => {
+  it.each(SUPPORTED_UI_LOCALES)(
+    "loads the complete %s catalog through the runtime registry",
+    async (locale) => {
+      const runtime = await createI18nRuntime({ locale });
+
+      expect(runtime.locale).toBe(locale);
+      expect(runtime.direction).toBe(getTextDirection(locale));
+      expect(runtime.t("common:actions.retry")).not.toBe(
+        "common:actions.retry",
+      );
+      expect(runtime.t("common:itemsSelected", { count: 2 })).not.toBe(
+        "common:itemsSelected",
+      );
+    },
+  );
+
   it("translates typed messages and locale-specific plurals", async () => {
     const runtime = await createI18nRuntime({ locale: "en-US" });
 

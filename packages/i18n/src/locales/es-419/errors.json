@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "Acción no completada",
+    "message": "No pudimos completar esta acción. Inténtalo de nuevo."
+  },
+  "authentication": {
+    "title": "Debes iniciar sesión",
+    "message": "Tu sesión venció. Inicia sesión de nuevo y vuelve a intentar esta acción."
+  },
+  "authorization": {
+    "title": "Acción no permitida",
+    "message": "Esta cuenta no tiene permiso para completar esta acción."
+  },
+  "connection": {
+    "title": "Problema de conexión",
+    "message": "Revisa tu conexión e inténtalo de nuevo."
+  },
+  "fileTooLarge": {
+    "title": "El archivo es demasiado grande",
+    "message": "El archivo seleccionado supera el límite de carga del servidor."
+  },
+  "rateLimited": {
+    "title": "Espera un momento",
+    "message": "El servicio está ocupado. Espera un momento e inténtalo de nuevo."
+  },
+  "service": {
+    "title": "Servicio no disponible",
+    "message": "El servicio no pudo completar esta acción. Inténtalo más tarde."
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "La transcripción móvil no está disponible",
+    "mobileUnavailableMessage": "Este servidor no está listo para recibir audio de podcasts desde un dispositivo móvil. Pídele al administrador que habilite la transcripción móvil y vuelve a intentarlo.",
+    "unavailableTitle": "La transcripción no está disponible",
+    "unavailableMessage": "La transcripción no está disponible en este servidor. Pídele al administrador que la habilite y vuelve a intentarlo.",
+    "signInTitle": "Debes iniciar sesión",
+    "signInMessage": "Tu sesión venció. Inicia sesión de nuevo y vuelve a intentar la transcripción.",
+    "notAllowedTitle": "Transcripción no permitida",
+    "notAllowedMessage": "Esta cuenta no tiene acceso para transcribir este audio. Revisa la cuenta activa e inténtalo de nuevo.",
+    "busyTitle": "El servicio de transcripción está ocupado",
+    "busyMessage": "Espera a que termine otra transcripción y vuelve a intentarlo.",
+    "episodeTooLargeTitle": "El episodio es demasiado grande",
+    "audioTooLargeTitle": "El audio es demasiado grande",
+    "episodeTooLargeMessage": "Este episodio supera el límite de carga para transcripción del servidor.",
+    "audiobookTooLargeMessage": "Esta pista de audiolibro supera el límite de transcripción del servidor.",
+    "recordingTooLargeMessage": "Esta grabación supera el límite de transcripción del servidor.",
+    "connectionTitle": "Problema de conexión",
+    "connectionMessage": "Revisa tu conexión a Internet e inténtalo de nuevo.",
+    "downloadUnavailableTitle": "El audio descargado no está disponible",
+    "downloadUnavailableMessage": "Elimina y vuelve a descargar este episodio; después, intenta transcribirlo de nuevo.",
+    "formatUnsupportedTitle": "Formato de audio no compatible",
+    "episodeFormatUnsupportedMessage": "El formato de audio de este episodio no es compatible con la transcripción.",
+    "audiobookFormatUnsupportedMessage": "El formato de audio de este audiolibro no es compatible con la transcripción.",
+    "recordingFormatUnsupportedMessage": "Este formato de grabación no es compatible. Vuelve a grabar e inténtalo otra vez.",
+    "notStartedTitle": "La transcripción no comenzó",
+    "episodeNotStartedMessage": "No pudimos iniciar la transcripción de este episodio. Inténtalo de nuevo.",
+    "audiobookNotStartedMessage": "No pudimos iniciar la transcripción de este audiolibro. Inténtalo de nuevo.",
+    "recordingNotStartedMessage": "No pudimos transcribir esta grabación. Inténtalo de nuevo."
+  }
+}

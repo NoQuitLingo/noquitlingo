@@ -1,0 +1,192 @@
+{
+  "embeddedContentTitle": "शब्दकोश सामग्री",
+  "actions": {
+    "lookUp": "{{term}} खोजें",
+    "lookupDialog": "{{term}} की खोज",
+    "translate": "अनुवाद करें",
+    "hideTranslation": "छिपाने के लिए क्लिक करें",
+    "playAudio": "{{label}} चलाएँ",
+    "playPronunciation": "उच्चारण चलाएँ",
+    "playPronunciationFor": "{{term}} का उच्चारण चलाएँ",
+    "closeDictionary": "शब्दकोश बंद करें",
+    "showMoreCount": "{{formattedCount}} और दिखाएँ",
+    "showDetails": "शब्दकोश की और जानकारी दिखाएँ",
+    "showDetailsFor": "{{term}} के लिए शब्दकोश की और जानकारी दिखाएँ",
+    "generateVisualization": "दृश्य चित्र बनाएँ",
+    "markKnown": "ज्ञात चिह्नित करें",
+    "unmarkKnown": "ज्ञात का चिह्न हटाएँ",
+    "addToReview": "समीक्षा में जोड़ें"
+  },
+  "audio": {
+    "uk": "ब्रिटिश ऑडियो",
+    "us": "अमेरिकी ऑडियो",
+    "generic": "ऑडियो",
+    "pronunciation": "उच्चारण ऑडियो",
+    "example": "उदाहरण ऑडियो",
+    "numbered": "ऑडियो {{formattedNumber}}",
+    "forForm": "{{form}} का ऑडियो",
+    "playbackError": "उच्चारण का ऑडियो नहीं चल सका।"
+  },
+  "sections": {
+    "crossReferences": "परस्पर संदर्भ",
+    "forms": "रूप",
+    "note": "नोट",
+    "senseCollocations": "अर्थ के सहप्रयोग",
+    "phrasalVerbs": "फ्रेज़ल वर्ब",
+    "collocations": "सहप्रयोग",
+    "wordOrigin": "शब्द की उत्पत्ति",
+    "verbTable": "क्रिया तालिका",
+    "baseForm": "मूल रूप",
+    "simpleForms": "सरल रूप",
+    "continuousForms": "निरंतर रूप",
+    "thesaurus": "पर्यायवाची शब्दकोश",
+    "wordSets": "शब्द समूह",
+    "extraExamples": "अतिरिक्त उदाहरण",
+    "phrases": "वाक्यांश",
+    "idioms": "मुहावरे",
+    "relatedTerms": "संबंधित शब्द"
+  },
+  "entry": {
+    "frequency": "प्रयोग की आवृत्ति {{level}}/5",
+    "origin": "{{origin}} से",
+    "collocationFallback": "सहप्रयोग {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "({{formattedCount}})",
+    "remaining": "({{formattedCount}} बाकी)",
+    "showNextCollocations_one": "अगला {{formattedCount}} सहप्रयोग दिखाएँ, {{formattedRemainingCount}} बाकी",
+    "showNextCollocations_other": "अगले {{formattedCount}} सहप्रयोग दिखाएँ, {{formattedRemainingCount}} बाकी",
+    "showNextExtraExamples_one": "अगला {{formattedCount}} अतिरिक्त उदाहरण दिखाएँ, {{formattedRemainingCount}} बाकी",
+    "showNextExtraExamples_other": "अगले {{formattedCount}} अतिरिक्त उदाहरण दिखाएँ, {{formattedRemainingCount}} बाकी",
+    "showNextSenses_one": "अगला {{formattedCount}} अर्थ दिखाएँ, {{formattedRemainingCount}} बाकी",
+    "showNextSenses_other": "अगले {{formattedCount}} अर्थ दिखाएँ, {{formattedRemainingCount}} बाकी"
+  },
+  "senseExamples": {
+    "showFewer": "कम उदाहरण दिखाएँ",
+    "showMore_one": "{{formattedCount}} और उदाहरण दिखाएँ",
+    "showMore_other": "{{formattedCount}} और उदाहरण दिखाएँ",
+    "a11yShowFewer": "अर्थ {{formattedSenseNumber}} के कम उदाहरण दिखाएँ",
+    "a11yShowMore_one": "अर्थ {{formattedSenseNumber}} के लिए {{formattedCount}} और उदाहरण दिखाएँ",
+    "a11yShowMore_other": "अर्थ {{formattedSenseNumber}} के लिए {{formattedCount}} और उदाहरण दिखाएँ"
+  },
+  "collocation": {
+    "showExamples": "{{pattern}} के उदाहरण दिखाएँ",
+    "hideExamples": "{{pattern}} के उदाहरण छिपाएँ",
+    "examplesHint_one": "{{formattedCount}} उदाहरण",
+    "examplesHint_other": "{{formattedCount}} उदाहरण"
+  },
+  "media": {
+    "illustrationAlt": "शब्दकोश का चित्र",
+    "visualizationTitle": "AI दृश्य चित्र",
+    "visualizationAlt": "{{term}} के लिए AI दृश्य चित्र"
+  },
+  "sources": {
+    "unknown": "अज्ञात स्रोत",
+    "numbered": "स्रोत {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "प्रयोग ({{formattedCount}})",
+    "history": "इतिहास ({{formattedCount}})"
+  },
+  "context": {
+    "otherUsages": "अन्य प्रयोग",
+    "lookupHistory": "खोज इतिहास",
+    "usageCapacity_one": "{{formattedCount}} / {{formattedMaximum}} संदर्भ",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} संदर्भ",
+    "encounters_one": "{{formattedCount}} बार मिला",
+    "encounters_other": "{{formattedCount}} बार मिले",
+    "sources_one": "स्रोत ({{formattedCount}})",
+    "sources_other": "स्रोत ({{formattedCount}})",
+    "contextCount_one": "({{formattedCount}} संदर्भ)",
+    "contextCount_other": "({{formattedCount}} संदर्भ)",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "तारीख अज्ञात",
+    "new": "नया",
+    "loadingUsages": "अन्य प्रयोग लोड हो रहे हैं…",
+    "loadingHistory": "खोज इतिहास लोड हो रहा है…",
+    "emptyUsages": "अभी कोई अन्य प्रयोग नहीं मिला। अधिक लेख पढ़ते रहें ताकि संदर्भ बढ़ें।",
+    "emptyHistory": "अभी कोई इतिहास नहीं है। पढ़ते समय शब्द या सहप्रयोग चुनें, फिर यह टैब दोबारा खोलें।"
+  },
+  "conversation": {
+    "limitTitle": "फ़ॉलो-अप की सीमा पूरी हुई",
+    "limitMessage": "यह खोज {{maxTurns}} सवालों की सीमा तक पहुँच गई।",
+    "label": "फ़ॉलो-अप बातचीत",
+    "thinking": "सोचा जा रहा है…",
+    "generating": "फ़ॉलो-अप उत्तर बनाया जा रहा है",
+    "answerFailed": "फ़ॉलो-अप उत्तर नहीं बन सका। फिर कोशिश करें।",
+    "startFailed": "यह बातचीत शुरू नहीं हो सकी। फिर कोशिश करें।",
+    "answerFailedAnnouncement": "फ़ॉलो-अप उत्तर विफल रहा।",
+    "answerCompleteAnnouncement": "फ़ॉलो-अप उत्तर पूरा हुआ।",
+    "retry": "फिर कोशिश करें",
+    "retryLabel": "फ़ॉलो-अप उत्तर फिर से बनाएँ",
+    "askLabel": "फ़ॉलो-अप सवाल पूछें",
+    "askPlaceholder": "इस शब्द या वाक्यांश के बारे में पूछें…",
+    "stopVoice": "आवाज़ से इनपुट रोकें",
+    "cancelVoice": "आवाज़ से इनपुट रद्द करें",
+    "finishingVoice": "आवाज़ से इनपुट पूरा हो रहा है",
+    "startVoice": "आवाज़ से इनपुट शुरू करें",
+    "send": "फ़ॉलो-अप सवाल भेजें",
+    "connectingVoice": "आवाज़ इनपुट कनेक्ट हो रहा है…",
+    "listeningVoice": "सुना जा रहा है… पूरा होने पर रोकें।",
+    "finishingTranscription": "ट्रांसक्रिप्शन पूरा हो रहा है…",
+    "voiceError": "आवाज़ इनपुट विफल रहा। फिर कोशिश करें।",
+    "answering": "उत्तर दिया जा रहा है…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "{{word}} के लिए शब्दकोश डेटा लोड हो रहा है…",
+    "lookingUp": "खोजा जा रहा है…",
+    "lookingUpDefinition": "परिभाषा खोजी जा रही है…",
+    "analyzing": "विश्लेषण हो रहा है…",
+    "retrieving": "डेटा लिया जा रहा है…",
+    "preparing": "खोज तैयार हो रही है…",
+    "searching": "खोज हो रही है…",
+    "generatingImage": "चित्र बनाया जा रहा है…",
+    "connectionError": "कनेक्शन त्रुटि"
+  },
+  "unavailable": {
+    "title": "कोई शब्दकोश उपलब्ध नहीं है",
+    "description": "परिभाषाएँ, उदाहरण और उच्चारण खोजने के लिए शब्दकोश सेट करें।"
+  },
+  "notFound": {
+    "title": "शब्द नहीं मिला",
+    "description": "“{{term}}” हमारे शब्दकोशों में नहीं है।",
+    "loadError": "यह परिभाषा लोड नहीं हो सकी। इसे बंद करके फिर कोशिश करें।"
+  },
+  "result": {
+    "title": "शब्दकोश",
+    "searchPlaceholder": "कोई शब्द लिखें…",
+    "clearSearch": "शब्दकोश खोज साफ़ करें",
+    "empty": "सक्रिय शब्दकोशों से परिभाषाएँ देखने के लिए शब्द दर्ज करें।",
+    "contextAnalysis": "AI संदर्भ विश्लेषण",
+    "lookupFallback": "यह खोज"
+  },
+  "readingLookups": {
+    "title": "पढ़ते समय की खोजें",
+    "shortTitle": "खोजें",
+    "description": "इस पढ़ाई के दौरान इकट्ठी हुई खोजें।",
+    "desktopScope": "इस अध्याय में आपके खोजे शब्द और वाक्यांश ही यहाँ दिखाई देते हैं। दूसरी सामग्री के स्वतः सहप्रयोग और हाइलाइट खोज इतिहास नहीं हैं। वाक्य पर लौटने के लिए कार्ड चुनें।",
+    "mobileScope": "इस अध्याय में आपके खोजे शब्द और वाक्यांश ही यहाँ दिखाई देते हैं। दूसरी सामग्री के स्वतः सहप्रयोग और हाइलाइट खोज इतिहास नहीं हैं। जाने के लिए आइटम चुनें।",
+    "expand": "खोज सूची फैलाएँ",
+    "collapse": "खोजें समेटें",
+    "open": "खोजें खोलें",
+    "close": "खोजें बंद करें",
+    "count": "खोजें ({{countLabel}})",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "खोजें: {{countLabel}}",
+    "loadFailed": "खोज इतिहास अभी लोड नहीं हो सका।",
+    "empty": "अभी कोई खोज नहीं है। शब्द या वाक्यांश चुनकर उसे यहाँ जोड़ें।",
+    "loading": "लोड हो रहा है…",
+    "retry": "फिर कोशिश करें",
+    "loadMore": "और लोड करें",
+    "delete": "खोज हटाएँ",
+    "noSentence": "(वाक्य का संदर्भ नहीं है)",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "पढ़ाई में {{term}} पर लौटें",
+    "remove": "खोज इतिहास से {{term}} हटाएँ",
+    "jumpToSentence": "इस वाक्य पर वापस जाएँ।",
+    "loadingA11y": "खोजें लोड हो रही हैं",
+    "loadFailedMobile": "आपकी खोजें लोड नहीं हो सकीं। फिर कोशिश करें।",
+    "emptyArticle": "इस लेख के लिए अभी कोई खोज नहीं है।"
+  }
+}

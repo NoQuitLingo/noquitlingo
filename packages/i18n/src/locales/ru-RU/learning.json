@@ -1,0 +1,597 @@
+{
+  "sentenceAssistance": {
+    "stage": "Этап {{stage}}",
+    "stageProgress": "Этап {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "Анализ ИИ",
+    "processing": "Обработка контекста…",
+    "generating": "Создание объяснения…",
+    "readingStages": {
+      "1": "Простое объяснение",
+      "2": "Подробный разбор",
+      "3": "Глубокое объяснение"
+    },
+    "studyStages": {
+      "1": "Проверка слов",
+      "2": "Проверка структуры",
+      "3": "Анализ на английском",
+      "4": "Глубокое объяснение"
+    },
+    "types": {
+      "vocabulary": "Слова",
+      "grammar": "Структура",
+      "meaning": "Контекст",
+      "both": "Всё",
+      "structure": "Структура",
+      "fundamental": "Всё",
+      "collocation": "Коллокация",
+      "sentence": "Предложение"
+    },
+    "inspector": {
+      "title": "Помощь: {{type}}",
+      "analysisTitle": "Анализ: {{type}}",
+      "sentenceFallback": "Предложение",
+      "close": "Закрыть объяснение предложения",
+      "closeAnalysis": "Закрыть анализ предложения",
+      "detailLabel": "Подробность объяснения",
+      "empty": "Выберите этап для анализа этого предложения.",
+      "goDeeper": "Всё ещё непонятно? Разобрать глубже",
+      "deepestReached": "Достигнут самый глубокий уровень объяснения"
+    },
+    "errors": {
+      "title": "Объяснение недоступно",
+      "message": "Не удалось создать это объяснение. Повторите попытку."
+    }
+  },
+  "sentenceStudy": {
+    "title": "Изучение предложений",
+    "library": {
+      "pageTitle": "Библиотека изучения предложений",
+      "bookshelfTitle": "Моя книжная полка",
+      "description": "Выберите книгу, чтобы начать изучение.",
+      "loading": "Загрузка библиотеки…",
+      "epubFormat": "Формат EPUB",
+      "empty": "Книги в библиотеке не найдены.",
+      "refresh": "Обновить библиотеку",
+      "back": "Назад к предыдущей странице"
+    },
+    "studying": {
+      "exit": "Выйти",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "Предложение {{current}} / {{total}}",
+      "sentenceNumber": "Предложение {{number}}",
+      "simplifying": "Упрощение",
+      "undo": "Отменить",
+      "previousSentenceUndo": "Предыдущее предложение (отменить)",
+      "context": "Контекст",
+      "previousSentence": "Предыдущее предложение",
+      "noSentence": "Нет доступного предложения",
+      "inspected": "Проверено:",
+      "clear": "Понятно",
+      "unclear": "Непонятно"
+    },
+    "completed": {
+      "back": "Назад",
+      "status": "Сеанс завершён",
+      "headline": "Сеанс завершён!",
+      "sentences": "Предложения",
+      "clearRate": "Доля понятного",
+      "lookups": "Поиски",
+      "reviewContent": "Повторить материал",
+      "explanationHint": "Нажмите, чтобы увидеть объяснение",
+      "readFullArticle": "Прочитать всю статью",
+      "backToLibrary": "Назад в библиотеку",
+      "clear": "Понятно",
+      "unclear": "Непонятно",
+      "returnToSources": "Вернуться к источникам"
+    },
+    "actions": {
+      "goToSources": "Перейти к источникам",
+      "tryAgain": "Повторить",
+      "dismiss": "Закрыть"
+    },
+    "success": {
+      "markedKnown": "«{{word}}» отмечено как знакомое"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "Статьи недоступны",
+      "articlesUnavailableMessage": "Не удалось загрузить статьи этой книги. Повторите попытку.",
+      "unavailableTitle": "Изучение предложений недоступно",
+      "unavailableMessage": "Не удалось загрузить изучение предложений. Повторите попытку.",
+      "sessionUnavailableMessage": "Не удалось загрузить этот сеанс изучения предложений. Повторите попытку.",
+      "contentUnavailableMessage": "Этот материал нельзя открыть в режиме изучения предложений.",
+      "notSupportedMessage": "Этот материал недоступен для изучения предложений. Откройте его в режиме чтения.",
+      "articleUnavailableTitle": "Статья недоступна",
+      "articleUnavailableMessage": "Не удалось открыть эту статью для изучения предложений. Повторите попытку.",
+      "audioUnavailableTitle": "Аудио недоступно",
+      "audioUnavailableMessage": "Не удалось воспроизвести произношение. Повторите попытку.",
+      "reviewItemNotSavedTitle": "Элемент повторения не сохранён",
+      "reviewItemNotSavedMessage": "Не удалось сохранить этот элемент повторения. Повторите попытку.",
+      "explanationUnavailableTitle": "Объяснение недоступно",
+      "explanationUnavailableMessage": "Не удалось создать это объяснение. Повторите попытку.",
+      "statusNotSavedTitle": "Статус не сохранён",
+      "statusNotSavedMessage": "Не удалось сохранить это слово как знакомое. Повторите попытку.",
+      "missingArticleTitle": "Отсутствует ID статьи",
+      "missingArticleMessage": "Не удалось загрузить статью. Повторите попытку в разделе «Источники».",
+      "wordNotUpdatedTitle": "Слово не обновлено",
+      "wordNotUpdatedMessage": "Слово не изменено. Повторите попытку.",
+      "wordNotAddedTitle": "Слово не добавлено",
+      "wordNotAddedMessage": "Слово не добавлено к повторению. Повторите попытку.",
+      "responseNotSavedTitle": "Ответ не сохранён",
+      "responseNotSavedMessage": "Ваш ответ не сохранён. Останьтесь здесь и повторите попытку.",
+      "invalidHelpResponse": "Помощь с предложением вернула некорректный ответ. Повторите попытку.",
+      "helpUnavailable": "Не удалось загрузить помощь с предложением. Проверьте подключение и повторите попытку."
+    }
+  },
+  "sentenceReview": {
+    "title": "Повторение предложений",
+    "queueTitle": "Очередь повторения",
+    "loadingQueue": "Загрузка очереди…",
+    "queueSummary": "{{current}} / {{total}} • К повторению: {{due}}",
+    "cardPosition": "Карточка {{current}} / {{total}}",
+    "pendingCount": "Ожидают: {{count}}",
+    "cardLabel": "Карточка",
+    "pendingLabel": "Ожидает",
+    "context": "Контекст",
+    "tapHighlights": "Нажмите выделение, чтобы увидеть определение",
+    "firstReview": "Первое повторение",
+    "scheduledReview": "Запланированное повторение",
+    "helpStage": "Помощь ИИ (этап {{stage}}/{{total}})",
+    "stillUnclear": "Всё ещё непонятно",
+    "nextStage": "Следующий этап",
+    "understandNow": "Теперь понятно",
+    "continue": "Продолжить",
+    "skipForNow": "Пока пропустить",
+    "forgot": "Забыто",
+    "remembered": "Помню",
+    "easy": "Легко",
+    "next": "Далее",
+    "back": "Назад",
+    "backToHub": "Назад в центр повторения",
+    "playSentence": "Воспроизвести аудио предложения",
+    "toggleContext": "Показать или скрыть контекст предложения",
+    "refreshQueue": "Обновить очередь",
+    "emptyTitle": "Всё выполнено",
+    "emptyMessage": "На данный момент очередь повторения завершена. Отличная работа!",
+    "randomReview": "Случайное повторение",
+    "errors": {
+      "audio": "Не удалось воспроизвести аудио. Повторите попытку.",
+      "action": "Ошибка действия повторения. Повторите попытку.",
+      "answerNotSavedTitle": "Ответ не сохранён",
+      "answerNotSavedMessage": "Не удалось сохранить ответ. Повторите попытку.",
+      "audioUnavailableTitle": "Аудио недоступно",
+      "audioUnavailableMessage": "Не удалось воспроизвести это предложение. Повторите попытку.",
+      "audioBlocked": "Браузер заблокировал аудио. Проверьте разрешения и повторите попытку."
+    }
+  },
+  "study": {
+    "understood": "Я понимаю",
+    "gotIt": "Понятно",
+    "stillUnclear": "Всё ещё непонятно",
+    "maxLevel": "Максимальный уровень",
+    "retry": "Повторить"
+  },
+  "performance": {
+    "title": "Статистика обучения",
+    "activityTitle": "Статистика обучения",
+    "granularity": {
+      "day": "День",
+      "week": "Неделя",
+      "month": "Месяц"
+    },
+    "actions": {
+      "refresh": "Обновить статистику обучения",
+      "retry": "Повторить",
+      "events": "События",
+      "openVoicePractice": "Открыть разговорную практику",
+      "voicePractice": "Разговорная практика",
+      "openVoiceLab": "Открыть лабораторию речи",
+      "voiceLab": "Лаборатория речи",
+      "export": "Экспортировать динамику обучения"
+    },
+    "errors": {
+      "detailsTitle": "Некоторые данные динамики недоступны",
+      "detailsMessage": "Не удалось загрузить подробную динамику времени обучения. Сводка по-прежнему доступна.",
+      "unavailableTitle": "Статистика обучения недоступна",
+      "unavailableMessage": "Не удалось загрузить статистику обучения. Проверьте подключение и повторите попытку.",
+      "previousShown": "По-прежнему отображается предыдущая статистика."
+    },
+    "export": {
+      "dialogTitle": "Экспорт динамики обучения",
+      "readyTitle": "Экспорт готов",
+      "readyMessage": "Данные динамики обучения доступны в меню отправки.",
+      "unavailableTitle": "Отправка недоступна",
+      "unavailableMessage": "CSV временно сохранён на этом устройстве, но отправка недоступна.",
+      "failedTitle": "Экспорт не завершён",
+      "failedMessage": "Динамика обучения не экспортирована. Повторите попытку."
+    },
+    "kpis": {
+      "totalTime": "Общее время",
+      "wordsRead": "Прочитано слов",
+      "articles": "Статьи",
+      "clearRate": "Доля понятного"
+    },
+    "sections": {
+      "trends": "Динамика обучения",
+      "activity": "Учебная активность",
+      "podcastRanking": "Рейтинг прослушивания подкастов"
+    },
+    "loading": {
+      "statistics": "Загрузка статистики",
+      "dashboard": "Загрузка панели статистики",
+      "trends": "Загрузка динамики"
+    },
+    "series": {
+      "reading": "Чтение",
+      "sentence": "Предложения",
+      "visual": "Визуальное",
+      "youtube": "YouTube",
+      "voice": "Речь",
+      "review": "Повторение",
+      "podcastNormal": "Обычный подкаст",
+      "podcastIntensive": "Интенсивный подкаст"
+    },
+    "chart": {
+      "noData": ">> НЕТ_ДОСТУПНЫХ_ДАННЫХ",
+      "totalLabel": "ВСЕГО",
+      "total": "ВСЕГО {{duration}}",
+      "viewDetails": "Показать подробности обучения за {{period}}",
+      "showSeries": "Показать {{series}}",
+      "hideSeries": "Скрыть {{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "В сравнении с вашими активными днями",
+      "less": "Меньше",
+      "more": "Больше",
+      "intensity": "Интенсивность учебной активности",
+      "studiedMinutes_one": "{{date}}, занятие: {{formattedCount}} минута",
+      "studiedMinutes_few": "{{date}}, занятие: {{formattedCount}} минуты",
+      "studiedMinutes_many": "{{date}}, занятие: {{formattedCount}} минут",
+      "studiedMinutes_other": "{{date}}, занятие: {{formattedCount}} минуты",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> НЕТ_ДАННЫХ_ПРОСЛУШИВАНИЯ_ПОДКАСТОВ",
+      "topChannels": "Лучшие каналы",
+      "total": "всего {{duration}}",
+      "percentOfTotal": "{{percent}} от общего времени",
+      "coverUnavailable": "Обложка подкаста {{title}} недоступна",
+      "rank": "Место {{rank}}",
+      "rankingA11y": "Рейтинг каналов подкастов"
+    },
+    "memory": {
+      "insufficient": ">> НЕДОСТАТОЧНО_ДАННЫХ",
+      "continueForData": ">> Данных пока недостаточно. Продолжайте заниматься, чтобы увидеть свою кривую.",
+      "index": "Индекс памяти",
+      "better": "лучше на {{percent}}",
+      "below": "ниже на {{percent}}",
+      "onTrack": "По плану",
+      "latest": "Последнее",
+      "actual": "Фактическая",
+      "theoretical": "Теоретическая",
+      "actualCurve": "Ваша кривая памяти",
+      "theoreticalCurve": "Кривая забывания Эббингауза",
+      "today": "Сегодня",
+      "day": "День {{day}}",
+      "shortDay": "{{day}} дн.",
+      "tooltipDay": "День {{day}}",
+      "wordsAnalyzed_one": "Данные повторения для {{formattedCount}} слова",
+      "wordsAnalyzed_few": "Данные повторения для {{formattedCount}} слов",
+      "wordsAnalyzed_many": "Данные повторения для {{formattedCount}} слов",
+      "wordsAnalyzed_other": "Данные повторения для {{formattedCount}} слова"
+    },
+    "csv": {
+      "period": "Период",
+      "totalMinutes": "Всего (мин)",
+      "readingMinutes": "Чтение (мин)",
+      "visualReadingMinutes": "Визуальное чтение (мин)",
+      "youtubeMinutes": "YouTube (мин)",
+      "sentenceMinutes": "Предложения (мин)",
+      "voiceMinutes": "Речь (мин)",
+      "reviewMinutes": "Повторение (мин)",
+      "podcastNormalMinutes": "Обычный подкаст (мин)",
+      "podcastIntensiveMinutes": "Интенсивный подкаст (мин)"
+    }
+  },
+  "practice": {
+    "eyebrow": "Практика",
+    "title": "Разговорная практика",
+    "description": "Сначала естественная речь. Lumora использует ваш контекст, чтобы выбрать следующий полезный шаг.",
+    "tabs": {
+      "conversation": "Диалог",
+      "history": "История",
+      "context": "Контекст",
+      "preferences": "Предпочтения"
+    },
+    "actions": {
+      "retry": "Повторить",
+      "dismiss": "Закрыть"
+    },
+    "loading": "Загрузка практики…",
+    "restoring": "Восстановление сеанса практики…",
+    "settingsUnavailable": "Настройки практики временно недоступны.",
+    "errors": {
+      "unavailableTitle": "Практика недоступна",
+      "unavailableMessage": "Не удалось загрузить практику. Повторите попытку.",
+      "conversationUnavailableTitle": "Диалог недоступен",
+      "conversationUnavailableMessage": "Не удалось восстановить этот учебный диалог. Повторите попытку.",
+      "continueTitle": "Диалог не продолжен",
+      "continueMessage": "Не удалось продолжить этот учебный диалог. Повторите попытку.",
+      "historyContinueMessage": "Не удалось продолжить этот диалог. Повторите попытку.",
+      "preferencesTitle": "Предпочтения не обновлены",
+      "preferencesMessage": "Не удалось обновить ваши предпочтения практики. Повторите попытку.",
+      "contextTitle": "Контекст недоступен",
+      "contextMessage": "Не удалось загрузить этот контекст практики. Повторите попытку.",
+      "historyTitle": "История практики недоступна",
+      "historyMessage": "Не удалось загрузить историю практики. Повторите попытку.",
+      "messageTitle": "Сообщение не отправлено",
+      "messageMessage": "Не удалось отправить сообщение. Черновик восстановлен. Повторите попытку.",
+      "startTitle": "Практика не начата",
+      "startMessage": "Не удалось начать этот учебный диалог. Повторите попытку."
+    },
+    "context": {
+      "eyebrow": "Контекст weAI",
+      "title": "Что сейчас использует Lumora",
+      "description": "Это удобная для чтения сводка добавленного контекста, а не скрытая исходная подсказка.",
+      "loading": "Загрузка контекста…",
+      "summary": "Сводка"
+    },
+    "settings": {
+      "eyebrow": "Предпочтения практики",
+      "title": "Предпочтения",
+      "description": "Настройте обычный стиль обратной связи. При желании можно просто писать.",
+      "feedbackMode": "Режим обратной связи",
+      "feedbackModes": {
+        "explanation": "Вспомогательный язык",
+        "target": "Погружение в английский",
+        "bilingual": "Двуязычный"
+      },
+      "difficulty": "Сложность",
+      "difficulties": {
+        "auto": "Авто",
+        "easy": "Легко",
+        "core": "Основная",
+        "stretch": "С вызовом"
+      },
+      "reflectionPrompt": "Вопрос для размышления",
+      "skeletonHints": "Подсказки-каркасы",
+      "enabled": "Включены",
+      "disabled": "Выключены"
+    },
+    "history": {
+      "eyebrow": "История практики",
+      "title": "Диалоги",
+      "description": "Откройте предыдущий учебный диалог и продолжите общение в том же сеансе.",
+      "loading": "Загрузка истории…",
+      "empty": "Истории практики пока нет.",
+      "dayMeta_one": "{{date}} · {{formattedCount}} диалог · {{duration}}",
+      "dayMeta_few": "{{date}} · {{formattedCount}} диалога · {{duration}}",
+      "dayMeta_many": "{{date}} · {{formattedCount}} диалогов · {{duration}}",
+      "dayMeta_other": "{{date}} · {{formattedCount}} диалога · {{duration}}",
+      "dayFallback": "День практики",
+      "sessionTimeFallback": "Сеанс практики",
+      "sessionTitleFallback": "Учебный диалог",
+      "feedbackFallback": "Сводки обратной связи пока нет.",
+      "continueConversation": "Продолжить диалог",
+      "resumeConversation": "Возобновить диалог",
+      "starting": "Запуск…",
+      "startFromThis": "Начать новый отсюда"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "Вы",
+      "fallback": "Расскажите, что вы хотите сегодня сказать по-английски. Я помогу сосредоточиться и предложу один полезный следующий шаг.",
+      "a11y": "Учебный диалог",
+      "thinking": "Lumora анализирует контекст и выбирает следующий шаг…",
+      "composerA11y": "Поле ввода учебного диалога",
+      "messageLabel": "Сообщение",
+      "placeholder": "Ответьте естественно, попросите помощи или расскажите Lumora, что хотите сказать.",
+      "sending": "Отправка…",
+      "send": "Отправить"
+    },
+    "restore": {
+      "eyebrow": "Сохранённое предложение",
+      "sessionFallback": "Сеанс практики",
+      "task": "Задача",
+      "taskFallback": "Задание не сохранено.",
+      "feedback": "Обратная связь",
+      "feedbackFallback": "Сводки обратной связи пока нет.",
+      "original": "Исходный вариант",
+      "originalFallback": "Исходный ответ не сохранён.",
+      "revision": "Исправление",
+      "revisionFallback": "Исправление пока не сохранено.",
+      "practiceAgain": "Снова практиковаться на этом",
+      "pastPractice": "Прошлая практика"
+    },
+    "today": {
+      "coach": "Тренер практики",
+      "preparing": "Подготовка небольшого задания из недавней практики…"
+    },
+    "coach": {
+      "eyebrow": "Тренер ИИ",
+      "title": "Без лишней нагрузки",
+      "description": "Попросите подсказку, дополнительный вопрос или более глубокое объяснение после того, как составите собственное предложение.",
+      "actions": {
+        "skeleton": "Помоги построить каркас",
+        "followUp": "Задай мне дополнительный вопрос",
+        "deepAnalysis": "Глубокий анализ",
+        "alternatives": "Другие варианты выражения",
+        "recommendNext": "Порекомендуй следующий шаг"
+      },
+      "notConnected": "{{action}} будет использовать вашу текущую попытку после подключения всех действий тренера."
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "Повторение",
+    "reviewModes": "Режимы повторения",
+    "loading": "Загрузка очередей повторения…",
+    "loadingShort": "Загрузка очередей",
+    "unavailableTitle": "Повторения недоступны",
+    "unavailableMessage": "Не удалось загрузить повторения. Повторите попытку.",
+    "mobileUnavailableTitle": "Повторение недоступно",
+    "mobileUnavailableMessage": "Не удалось загрузить очереди повторения. Повторите попытку.",
+    "retry": "Повторить",
+    "coverA11y": "Обложка первого элемента повторения",
+    "mockCover": "Пример обложки повторения",
+    "allCaughtUp": "Всё выполнено",
+    "noItems": "Сейчас нет элементов для повторения",
+    "allDoneDescription": "Вы завершили всё, что сейчас было запланировано. Новые элементы появятся здесь, когда подойдёт их время.",
+    "clear": "Пусто",
+    "statusClear": "Статус: пусто",
+    "nothingDue": "В этом режиме ничего не запланировано",
+    "openLibrary": "Открыть библиотеку",
+    "openPodcasts": "Открыть подкасты",
+    "due_one": "к повторению: {{formattedCount}}",
+    "due_few": "к повторению: {{formattedCount}}",
+    "due_many": "к повторению: {{formattedCount}}",
+    "due_other": "к повторению: {{formattedCount}}",
+    "dueNew": "к повторению: {{due}} · новых: {{newCount}}",
+    "modeSubtitle": "{{title}} · к повторению: {{due}}",
+    "modeSubtitleClear": "{{title}} · пусто",
+    "modes": {
+      "sentence": {
+        "title": "Повторение предложений",
+        "short": "Предложения",
+        "eyebrow": "Активное вспоминание",
+        "description": "Повторяйте запланированные предложения в существующем режиме вспоминания; аудио, контекст и действия помощи не меняются.",
+        "emptyTitle": "Очередь предложений пуста",
+        "emptyDescription": "Сейчас нет запланированных карточек предложений. Переключитесь на другой режим, если там есть задания.",
+        "start": "Продолжить повторение предложений",
+        "fallback": "Открыть повторение предложений"
+      },
+      "reading": {
+        "title": "Повторение статей",
+        "short": "Статья",
+        "eyebrow": "Повторение материала",
+        "description": "Возвращайтесь к запланированным статьям в привычном режиме чтения и собирайте непонятные слова и выражения этого сеанса.",
+        "emptyTitle": "Очередь статей пуста",
+        "emptyDescription": "Нет статей, которые пора повторить. Следующая появится, когда подойдёт её время.",
+        "start": "Продолжить повторение статьи",
+        "fallback": "Остаться в повторении статьи"
+      },
+      "podcast": {
+        "title": "Повторение подкастов",
+        "short": "Подкаст",
+        "eyebrow": "Повторение на слух",
+        "description": "Сначала вспомните короткие фрагменты, а транскрипцию или контекст показывайте только при необходимости.",
+        "mobileDescription": "Повторно слушайте короткие неизменяемые фрагменты интенсивного сеанса и отмечайте, понимаете ли вы их теперь.",
+        "emptyTitle": "Очередь подкастов пуста",
+        "emptyDescription": "Сейчас нет готовых фрагментов подкастов.",
+        "mobileEmptyDescription": "Нет готовых фрагментов подкастов. Завершите сеанс интенсивного прослушивания, чтобы создать их.",
+        "start": "Продолжить повторение подкастов",
+        "fallback": "Остаться в повторении подкастов"
+      }
+    },
+    "podcast": {
+      "partialWarning": "Некоторые очереди повторения не удалось обновить. Существующие элементы всё ещё отображаются.",
+      "syncFailed": "Синхронизация фрагментов не завершена. Сохранённые фрагменты остаются в очереди, чтобы можно было повторить попытку.",
+      "waitingToSync_one": "{{formattedCount}} фрагмент ожидает синхронизации.",
+      "waitingToSync_few": "{{formattedCount}} фрагмента ожидают синхронизации.",
+      "waitingToSync_many": "{{formattedCount}} фрагментов ожидают синхронизации.",
+      "waitingToSync_other": "{{formattedCount}} фрагмента ожидают синхронизации.",
+      "needsSync_one": "{{formattedCount}} фрагмент требует повторной синхронизации.",
+      "needsSync_few": "{{formattedCount}} фрагмента требуют повторной синхронизации.",
+      "needsSync_many": "{{formattedCount}} фрагментов требуют повторной синхронизации.",
+      "needsSync_other": "{{formattedCount}} фрагмента требуют повторной синхронизации.",
+      "waiting": "Ожидает синхронизации",
+      "syncNeeded": "Нужна синхронизация",
+      "reviewDue": "Повторить запланированные фрагменты",
+      "learnNew": "Изучить новые фрагменты",
+      "retrySync": "Повторить синхронизацию фрагментов",
+      "pendingSync_one": "{{formattedCount}} ожидающая синхронизация",
+      "pendingSync_few": "{{formattedCount}} ожидающие синхронизации",
+      "pendingSync_many": "{{formattedCount}} ожидающих синхронизаций",
+      "pendingSync_other": "{{formattedCount}} ожидающей синхронизации",
+      "needSync_one": "{{formattedCount}} требует синхронизации",
+      "needSync_few": "{{formattedCount}} требуют синхронизации",
+      "needSync_many": "{{formattedCount}} требуют синхронизации",
+      "needSync_other": "{{formattedCount}} требуют синхронизации"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "Слабые места",
+    "eyebrow": "Центр личных данных",
+    "title": "Слабые места",
+    "search": "Искать слабые места",
+    "searchMobile": "Поиск слабых мест…",
+    "filterType": "Тип",
+    "filterSort": "Сортировка",
+    "types": {
+      "all": "Все типы",
+      "allShort": "Все",
+      "word": "Слова",
+      "wordShort": "Слово",
+      "phrase": "Выражения",
+      "phraseShort": "Выражение"
+    },
+    "sort": {
+      "recent": "Сначала недавние",
+      "recentShort": "Недавние",
+      "count": "Чаще встречались"
+    },
+    "stats": {
+      "words": "Слова",
+      "phrases": "Выражения",
+      "inQueue": "В очереди"
+    },
+    "loading": "Загрузка…",
+    "building": "Создание карты слабых мест…",
+    "loadedSummary": "загружено {{loaded}} из {{total}} незнакомых элементов",
+    "collapseAll": "Свернуть все",
+    "expandAll": "Развернуть все",
+    "emptyFiltered": "Нет элементов, соответствующих текущим фильтрам.",
+    "empty": "Слабые места не найдены",
+    "loadMore": "Загрузить ещё",
+    "loadMoreProgress": "Загрузить ещё ({{loaded}} / {{total}})",
+    "loadingMore": "Загрузка…",
+    "showing_one": "Показан {{formattedCount}} элемент",
+    "showing_few": "Показано {{formattedCount}} элемента",
+    "showing_many": "Показано {{formattedCount}} элементов",
+    "showing_other": "Показано {{formattedCount}} элемента",
+    "retry": "Повторить",
+    "tryAgain": "Повторить",
+    "errors": {
+      "title": "Слабые места недоступны",
+      "message": "Не удалось загрузить слабые места. Повторите попытку.",
+      "moreTitle": "Другие слабые места недоступны",
+      "moreMessage": "Не удалось загрузить другие слабые места. Повторите попытку.",
+      "mobileMessage": "Не удалось загрузить слабые места."
+    },
+    "item": {
+      "inReviewQueue": "В очереди повторения",
+      "inQueue": "В очереди",
+      "encounters": "{{formattedCount}}×",
+      "seen_one": "Встречалось {{formattedCount}} раз",
+      "seen_few": "Встречалось {{formattedCount}} раза",
+      "seen_many": "Встречалось {{formattedCount}} раз",
+      "seen_other": "Встречалось {{formattedCount}} раза",
+      "last": "Последний раз: {{date}}",
+      "reviews": "Повторений: {{count}}",
+      "reviewsMobile": "Повторения: {{count}}",
+      "next": "Следующее: {{date}}",
+      "nextMobile": "Далее: {{date}}",
+      "details": "Подробнее",
+      "noDate": "Нет даты",
+      "noContexts": "Примеры контекста пока недоступны.",
+      "showLess": "Показать меньше",
+      "showMore": "Показать больше"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "Краткое объяснение",
+      "simple": "Простое объяснение",
+      "deep": "Глубокое объяснение"
+    },
+    "actions": {
+      "close": "Закрыть словарь",
+      "simpler": "Проще",
+      "goDeeper": "Разобрать глубже",
+      "playPronunciation": "Воспроизвести произношение",
+      "markKnown": "Отметить как знакомое",
+      "addToReview": "Добавить к повторению",
+      "generateImage": "Создать наглядное пособие"
+    }
+  }
+}

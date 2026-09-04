@@ -1,0 +1,253 @@
+{
+  "fallback": {
+    "title": "เนื้อหาแบบโต้ตอบ",
+    "loading": "กำลังโหลดเนื้อหาแบบโต้ตอบ…"
+  },
+  "websocket": {
+    "available": "AUI WebSocket พร้อมใช้งาน"
+  },
+  "errors": {
+    "invalidStreamType": "สตรีมแบบโต้ตอบที่ขอไม่พร้อมใช้งาน",
+    "streamFailed": "สตรีมแบบโต้ตอบหยุดลงโดยไม่คาดคิด"
+  },
+  "vocabulary": {
+    "beginner": "คำศัพท์มีดังนี้: {{words}}",
+    "review": "ทบทวนคำเหล่านี้: {{words}}",
+    "advanced": "การทบทวนขั้นสูง: {{words}}"
+  },
+  "story": {
+    "fallback": "เรื่อง: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "กฎสำหรับ {{tense}}: ประธาน + have/has + V3",
+    "timeline": "มาดู {{tense}} บนเส้นเวลากัน"
+  },
+  "correction": {
+    "fallback": "การแก้ไข: {{original}} → {{corrected}}",
+    "hint": "คำใบ้: ตรวจสอบ {{original}}"
+  },
+  "demo": {
+    "title": "การสาธิตสตรีม AUI",
+    "subtitle": "พื้นที่ทดสอบการสตรีมเหตุการณ์พร้อมการเลือกวิธีรับส่งข้อมูล",
+    "transport": "กำลังใช้ WebSocket (สองทิศทาง)",
+    "selectWordBook": "เลือกสมุดคำศัพท์",
+    "selectDemo": "เลือกการสาธิต",
+    "reset": "รีเซ็ตสตรีม",
+    "activeStream": "สตรีมที่ทำงานอยู่",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "ผลลัพธ์สตรีม",
+    "websocket": "WebSocket",
+    "awaitingSignal": "กำลังรอสัญญาณ",
+    "selectToStart": "เลือกการสาธิตเพื่อเริ่มสตรีม",
+    "back": "กลับ",
+    "items": {
+      "bookPractice": {
+        "label": "ฝึกจากหนังสือ",
+        "description": "ฝึกคำศัพท์จากหนังสือที่เลือก"
+      },
+      "story": {
+        "label": "สตรีมเรื่องราว",
+        "description": "สตรีมข้อความทีละส่วน"
+      },
+      "vocabulary": {
+        "label": "คำศัพท์",
+        "description": "บัตรคำศัพท์"
+      },
+      "stateSync": {
+        "label": "ซิงค์สถานะ",
+        "description": "การอัปเดต JSON Patch"
+      },
+      "vocabPatch": {
+        "label": "แพตช์คำศัพท์",
+        "description": "แอนิเมชันพลิกบัตร"
+      },
+      "stateSnapshot": {
+        "label": "สแนปช็อตสถานะ",
+        "description": "รูปแบบสแนปช็อต + เดลตา"
+      },
+      "activity": {
+        "label": "ความคืบหน้ากิจกรรม",
+        "description": "ความคืบหน้าของงานหลายขั้นตอน"
+      },
+      "toolCall": {
+        "label": "การเรียกเครื่องมือ",
+        "description": "วงจรการทำงานของเครื่องมือ"
+      },
+      "agentSuccess": {
+        "label": "การทำงานของเอเจนต์ ✅",
+        "description": "เอเจนต์ทำงานสำเร็จ"
+      },
+      "agentError": {
+        "label": "การทำงานของเอเจนต์ ❌",
+        "description": "เอเจนต์ทำงานล้มเหลว"
+      },
+      "multiMessages": {
+        "label": "หลายข้อความ",
+        "description": "สตรีมข้อความพร้อมกัน"
+      },
+      "interactive": {
+        "label": "วงจรรอผู้ใช้",
+        "description": "หยุดชั่วคราวและรอข้อมูลนำเข้า"
+      },
+      "interrupt": {
+        "label": "แผนการเรียน",
+        "description": "โค้ชขอการยืนยัน"
+      },
+      "contexts": {
+        "label": "ทรัพยากรบริบท",
+        "description": "ตัวอย่างจากพจนานุกรมและเสียงพูด"
+      },
+      "ldoce": {
+        "label": "พจนานุกรม LDOCE",
+        "description": "การแยกข้อมูล LDOCE แบบมีโครงสร้าง"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "ไม่สามารถอัปเดตแบบสดต่อได้ โปรดลองอีกครั้ง",
+    "paused": "หยุดการอัปเดตสดชั่วคราวแล้ว",
+    "retry": "ลองอีกครั้ง",
+    "connecting": "กำลังเชื่อมต่อสตรีม…",
+    "streaming": "● กำลังสตรีม…",
+    "complete": "✓ เสร็จสมบูรณ์",
+    "waitingContent": "กำลังรอเนื้อหา…",
+    "waiting": "กำลังรอ…",
+    "activityStatuses": {
+      "completed": "เสร็จสมบูรณ์",
+      "running": "กำลังทำงาน",
+      "failed": "ล้มเหลว",
+      "pending": "รอดำเนินการ"
+    },
+    "toolCalls": "การเรียกเครื่องมือ",
+    "helperAction": "การทำงานของตัวช่วย",
+    "completed": "เสร็จสมบูรณ์",
+    "stopped": "หยุดแล้ว",
+    "resultReceived": "ได้รับผลลัพธ์แล้ว",
+    "durationMilliseconds": "{{duration}} มิลลิวินาที",
+    "agentRun": "การทำงานของเอเจนต์:",
+    "agentRunning": "🔄 กำลังทำงาน",
+    "agentFinished": "✅ เสร็จแล้ว",
+    "agentFailed": "ไม่สามารถทำให้เสร็จได้",
+    "agentFailedMessage": "ไม่สามารถทำงานนี้ให้เสร็จได้ โปรดลองอีกครั้ง",
+    "interrupt": {
+      "responseSubmitted": "ส่งคำตอบแล้ว",
+      "confirmationRequired": "ต้องยืนยัน",
+      "id": "ID: {{id}}…",
+      "reason": "เหตุผล:",
+      "action": "การดำเนินการ:",
+      "plan": "แผน:",
+      "duration": "ระยะเวลา:",
+      "dailyTime": "เวลาต่อวัน:",
+      "focusAreas": "หัวข้อที่เน้น:",
+      "expectedImprovement": "ผลลัพธ์ที่คาดหวัง:",
+      "selected": "เลือกแล้ว:",
+      "days_other": "{{formattedCount}} วัน",
+      "minutes_other": "{{formattedCount}} นาที",
+      "sessions_other": "{{formattedCount}} เซสชัน",
+      "confirm": "ยืนยัน",
+      "cancel": "ยกเลิก"
+    },
+    "component": {
+      "displayFailed": "ไม่สามารถแสดงเนื้อหานี้ได้",
+      "loading": "กำลังโหลดเนื้อหา…",
+      "rendering": "กำลังแสดงผล {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "แหล่งที่มา",
+      "status": {
+        "unseen": "ยังไม่เคยเห็น",
+        "learning": "กำลังเรียน",
+        "mastered": "เชี่ยวชาญแล้ว"
+      },
+      "changeStatus": "คลิกเพื่อเปลี่ยน (ปัจจุบัน: {{status}})",
+      "hideTranslation": "คลิกเพื่อซ่อน",
+      "showTranslation": "แสดงคำแปล",
+      "stopAudio": "หยุด",
+      "listen": "ฟัง",
+      "dictionary": "พจนานุกรม",
+      "gotIt": "เข้าใจแล้ว",
+      "audioUnavailableTitle": "เสียงไม่พร้อมใช้งาน",
+      "audioFailed": "ไม่สามารถเล่นเสียงนี้ได้ โปรดลองอีกครั้ง",
+      "audioBlocked": "เบราว์เซอร์ของคุณบล็อกเสียง ตรวจสอบสิทธิ์เสียงแล้วลองอีกครั้ง",
+      "selectWord": "เลือกคำเพื่อดูบริบท",
+      "noneForWord": "ไม่มีบริบทสำหรับ “{{word}}”",
+      "forWord": "บริบทของ “{{word}}”",
+      "total_other": "ทั้งหมด {{formattedCount}} รายการ",
+      "masteredCount_other": "เชี่ยวชาญแล้ว {{formattedCount}} รายการ",
+      "learningCount_other": "กำลังเรียน {{formattedCount}} รายการ",
+      "unseenCount_other": "ยังไม่เคยเห็น {{formattedCount}} รายการ"
+    },
+    "diff": {
+      "correction": "การแก้ไข",
+      "youSaid": "คุณพูดว่า",
+      "better": "แบบที่ดีกว่า"
+    },
+    "flashcard": {
+      "definitionA11y": "คำจำกัดความของ {{word}} กด Enter เพื่อพลิกกลับ",
+      "wordA11y": "คำ: {{word}} กด Enter เพื่อแสดงคำจำกัดความ",
+      "position": "คำที่ {{current}} / {{total}}",
+      "tapReveal": "แตะเพื่อแสดง",
+      "translationPlaceholder": "ไม่มีคำแปล",
+      "nextWord": "คำถัดไป"
+    },
+    "sense": {
+      "hideMeaning": "คลิกเพื่อซ่อน",
+      "showMeaning": "แสดงความหมาย",
+      "synonyms": "คำพ้องความหมาย"
+    },
+    "vocab": {
+      "review": "ทบทวนคำศัพท์",
+      "recallChallenge": "แบบฝึกทบทวนความจำ",
+      "learningLanguageOnly": "ภาษาอังกฤษเท่านั้น",
+      "define": "ให้คำจำกัดความ: {{word}}",
+      "translation": "คำแปล",
+      "tapVerify": "แตะเพื่อตรวจสอบ",
+      "hint": "วางเมาส์เหนือบัตรเพื่อตรวจสอบความหมาย"
+    },
+    "task": {
+      "statuses": {
+        "running": "กำลังทำงาน",
+        "completed": "เสร็จสมบูรณ์",
+        "pending": "รอดำเนินการ",
+        "idle": "กำลังรอ"
+      },
+      "systemProgress": "ความคืบหน้าของระบบ",
+      "cpuLoad": "ภาระ CPU",
+      "memory": "หน่วยความจำ",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "งานย่อย",
+      "terminalOutput": "ผลลัพธ์เทอร์มินัล"
+    },
+    "timeline": {
+      "now": "ปัจจุบัน",
+      "past": "อดีต",
+      "future": "อนาคต",
+      "pastAction": "การกระทำในอดีต",
+      "pastActionTooltip": "การกระทำเกิดขึ้นในอดีต",
+      "effectContinues": "ผลยังคงต่อเนื่อง",
+      "effectTooltip": "ยังเกี่ยวข้องมาถึงปัจจุบัน",
+      "presentPerfectDescription": "เชื่อมการกระทำในอดีตกับความเกี่ยวข้องในปัจจุบัน",
+      "earlierPast": "อดีตก่อนหน้า",
+      "earlierPastTooltip": "การกระทำแรกเสร็จสมบูรณ์แล้ว",
+      "laterPast": "อดีตที่ตามมา",
+      "laterPastTooltip": "การกระทำที่สอง (จุดอ้างอิง)",
+      "pastPerfectDescription": "การกระทำที่เสร็จก่อนอีกการกระทำหนึ่งในอดีต",
+      "futurePoint": "จุดในอนาคต",
+      "futurePointTooltip": "เวลาอ้างอิงในอนาคต",
+      "completion": "การเสร็จสมบูรณ์",
+      "completionTooltip": "การกระทำเสร็จก่อนเวลาอ้างอิง",
+      "futurePerfectDescription": "การกระทำจะเสร็จก่อนเวลาหนึ่งในอนาคต",
+      "fallbackDescription": "ภาพแสดงเส้นเวลา",
+      "notApplicable": "ไม่มีข้อมูล",
+      "hoverHint": "วางเมาส์เหนือจุดบนเส้นเวลาเพื่อดูคำอธิบายโดยละเอียด",
+      "simplifiedTitle": "มุมมองระดับ 2 (แบบง่าย)",
+      "simplifiedDescription": "แสดงเฉพาะเหตุการณ์สำคัญ อัปเกรดเป็นระดับ 3 เพื่อดูเส้นเวลาเต็มและคำแนะนำแบบโต้ตอบ"
+    },
+    "interactive": {
+      "initializing": "กำลังเริ่มต้น…",
+      "waitingAgent": "กำลังรอเอเจนต์…"
+    }
+  }
+}

@@ -1,0 +1,587 @@
+{
+  "sentenceAssistance": {
+    "stage": "Etapa {{stage}}",
+    "stageProgress": "Etapa {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "Análise por IA",
+    "processing": "Processando o contexto…",
+    "generating": "Gerando explicação…",
+    "readingStages": {
+      "1": "Explicação simples",
+      "2": "Análise detalhada",
+      "3": "Explicação aprofundada"
+    },
+    "studyStages": {
+      "1": "Verificação de vocabulário",
+      "2": "Verificação da estrutura",
+      "3": "Análise em inglês",
+      "4": "Explicação aprofundada"
+    },
+    "types": {
+      "vocabulary": "Palavras",
+      "grammar": "Estrutura",
+      "meaning": "Contexto",
+      "both": "Tudo",
+      "structure": "Estrutura",
+      "fundamental": "Tudo",
+      "collocation": "Colocação",
+      "sentence": "Frase"
+    },
+    "inspector": {
+      "title": "Ajuda de {{type}}",
+      "analysisTitle": "Análise de {{type}}",
+      "sentenceFallback": "Frase",
+      "close": "Fechar explicação da frase",
+      "closeAnalysis": "Fechar análise da frase",
+      "detailLabel": "Detalhamento da explicação",
+      "empty": "Selecione uma etapa para analisar esta frase.",
+      "goDeeper": "Ainda não entendeu? Aprofunde-se",
+      "deepestReached": "O nível mais profundo de explicação foi alcançado"
+    },
+    "errors": {
+      "title": "Explicação indisponível",
+      "message": "Não foi possível gerar esta explicação. Tente novamente."
+    }
+  },
+  "sentenceStudy": {
+    "title": "Estudo de frases",
+    "library": {
+      "pageTitle": "Biblioteca do Estudo de frases",
+      "bookshelfTitle": "Minha estante",
+      "description": "Selecione um livro para começar a estudar.",
+      "loading": "Carregando biblioteca...",
+      "epubFormat": "Formato EPUB",
+      "empty": "Nenhum livro encontrado na biblioteca.",
+      "refresh": "Atualizar biblioteca",
+      "back": "Voltar à página anterior"
+    },
+    "studying": {
+      "exit": "Sair",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "Frase {{current}} / {{total}}",
+      "sentenceNumber": "Frase {{number}}",
+      "simplifying": "Simplificando",
+      "undo": "Desfazer",
+      "previousSentenceUndo": "Frase anterior (desfazer)",
+      "context": "Contexto",
+      "previousSentence": "Frase anterior",
+      "noSentence": "Nenhuma frase disponível",
+      "inspected": "Analisado:",
+      "clear": "Claro",
+      "unclear": "Pouco claro"
+    },
+    "completed": {
+      "back": "Voltar",
+      "status": "Sessão concluída",
+      "headline": "Sessão concluída!",
+      "sentences": "Frases",
+      "clearRate": "Taxa de compreensão",
+      "lookups": "Consultas",
+      "reviewContent": "Revisar conteúdo",
+      "explanationHint": "Clique para ver a explicação",
+      "readFullArticle": "Ler artigo completo",
+      "backToLibrary": "Voltar à biblioteca",
+      "clear": "Claro",
+      "unclear": "Pouco claro",
+      "returnToSources": "Voltar a Fontes"
+    },
+    "actions": {
+      "goToSources": "Ir para Fontes",
+      "tryAgain": "Tentar novamente",
+      "dismiss": "Dispensar"
+    },
+    "success": {
+      "markedKnown": "“{{word}}” foi marcada como conhecida"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "Artigos indisponíveis",
+      "articlesUnavailableMessage": "Não foi possível carregar os artigos deste livro. Tente novamente.",
+      "unavailableTitle": "Estudo de frases indisponível",
+      "unavailableMessage": "Não foi possível carregar o Estudo de frases. Tente novamente.",
+      "sessionUnavailableMessage": "Não foi possível carregar esta sessão do Estudo de frases. Tente novamente.",
+      "contentUnavailableMessage": "Este conteúdo não pode ser aberto no Estudo de frases.",
+      "notSupportedMessage": "Este conteúdo não está disponível para o Estudo de frases. Abra-o na Leitura.",
+      "articleUnavailableTitle": "Artigo indisponível",
+      "articleUnavailableMessage": "Não foi possível abrir este artigo no Estudo de frases. Tente novamente.",
+      "audioUnavailableTitle": "Áudio indisponível",
+      "audioUnavailableMessage": "Não foi possível reproduzir esta pronúncia. Tente novamente.",
+      "reviewItemNotSavedTitle": "Item de revisão não salvo",
+      "reviewItemNotSavedMessage": "Não foi possível salvar este item de revisão. Tente novamente.",
+      "explanationUnavailableTitle": "Explicação indisponível",
+      "explanationUnavailableMessage": "Não foi possível gerar esta explicação. Tente novamente.",
+      "statusNotSavedTitle": "Status não salvo",
+      "statusNotSavedMessage": "Não foi possível salvar esta palavra como conhecida. Tente novamente.",
+      "missingArticleTitle": "ID do artigo ausente",
+      "missingArticleMessage": "Não foi possível carregar o artigo. Tente novamente em Fontes.",
+      "wordNotUpdatedTitle": "Palavra não atualizada",
+      "wordNotUpdatedMessage": "A palavra não foi alterada. Tente novamente.",
+      "wordNotAddedTitle": "Palavra não adicionada",
+      "wordNotAddedMessage": "A palavra não foi adicionada à revisão. Tente novamente.",
+      "responseNotSavedTitle": "Resposta não salva",
+      "responseNotSavedMessage": "Sua resposta não foi salva. Permaneça aqui e tente novamente.",
+      "invalidHelpResponse": "A ajuda da frase retornou uma resposta inválida. Tente novamente.",
+      "helpUnavailable": "Não foi possível carregar a ajuda da frase. Verifique sua conexão e tente novamente."
+    }
+  },
+  "sentenceReview": {
+    "title": "Revisão de frases",
+    "queueTitle": "Fila de revisão",
+    "loadingQueue": "Carregando fila...",
+    "queueSummary": "{{current}} / {{total}} • Pendentes: {{due}}",
+    "cardPosition": "Cartão {{current}} / {{total}}",
+    "pendingCount": "{{count}} pendentes",
+    "cardLabel": "Cartão",
+    "pendingLabel": "Pendente",
+    "context": "Contexto",
+    "tapHighlights": "Toque nos destaques para ver a definição",
+    "firstReview": "Primeira revisão",
+    "scheduledReview": "Revisão agendada",
+    "helpStage": "Assistência por IA (Etapa {{stage}}/{{total}})",
+    "stillUnclear": "Ainda não está claro",
+    "nextStage": "Próxima etapa",
+    "understandNow": "Agora eu entendo",
+    "continue": "Continuar",
+    "skipForNow": "Ignorar por enquanto",
+    "forgot": "Esqueci",
+    "remembered": "Lembrei",
+    "easy": "Fácil",
+    "next": "Próximo",
+    "back": "Voltar",
+    "backToHub": "Voltar à central de revisão",
+    "playSentence": "Reproduzir áudio da frase",
+    "toggleContext": "Mostrar ou ocultar o contexto da frase",
+    "refreshQueue": "Atualizar fila",
+    "emptyTitle": "Tudo em dia",
+    "emptyMessage": "Você concluiu sua fila de revisão por enquanto. Excelente trabalho!",
+    "randomReview": "Revisão aleatória",
+    "errors": {
+      "audio": "Não foi possível reproduzir o áudio. Tente novamente.",
+      "action": "A ação de revisão falhou. Tente novamente.",
+      "answerNotSavedTitle": "Resposta não salva",
+      "answerNotSavedMessage": "Não foi possível salvar sua resposta. Tente novamente.",
+      "audioUnavailableTitle": "Áudio indisponível",
+      "audioUnavailableMessage": "Não foi possível reproduzir esta frase. Tente novamente.",
+      "audioBlocked": "Seu navegador bloqueou o áudio. Verifique as permissões de áudio e tente novamente."
+    }
+  },
+  "study": {
+    "understood": "Eu entendo",
+    "gotIt": "Entendi",
+    "stillUnclear": "Ainda não está claro",
+    "maxLevel": "Nível máximo",
+    "retry": "Tentar novamente"
+  },
+  "performance": {
+    "title": "Estatísticas de aprendizagem",
+    "activityTitle": "Estatísticas de aprendizagem",
+    "granularity": {
+      "day": "Dia",
+      "week": "Semana",
+      "month": "Mês"
+    },
+    "actions": {
+      "refresh": "Atualizar estatísticas de aprendizagem",
+      "retry": "Tentar novamente",
+      "events": "Eventos",
+      "openVoicePractice": "Abrir prática oral",
+      "voicePractice": "Prática oral",
+      "openVoiceLab": "Abrir laboratório de voz",
+      "voiceLab": "Laboratório de voz",
+      "export": "Exportar tendências de aprendizagem"
+    },
+    "errors": {
+      "detailsTitle": "Algumas tendências estão indisponíveis",
+      "detailsMessage": "Não foi possível carregar as tendências detalhadas do tempo de estudo. Seu resumo continua disponível.",
+      "unavailableTitle": "Estatísticas de aprendizagem indisponíveis",
+      "unavailableMessage": "Não foi possível carregar suas estatísticas de aprendizagem. Verifique sua conexão e tente novamente.",
+      "previousShown": "Suas estatísticas anteriores continuam visíveis."
+    },
+    "export": {
+      "dialogTitle": "Exportar tendências de aprendizagem",
+      "readyTitle": "Exportação pronta",
+      "readyMessage": "As tendências de aprendizagem estão prontas na tela de compartilhamento.",
+      "unavailableTitle": "Compartilhamento indisponível",
+      "unavailableMessage": "O CSV foi salvo temporariamente neste dispositivo, mas o compartilhamento não está disponível.",
+      "failedTitle": "Exportação não concluída",
+      "failedMessage": "As tendências de aprendizagem não foram exportadas. Tente novamente."
+    },
+    "kpis": {
+      "totalTime": "Tempo total",
+      "wordsRead": "Palavras lidas",
+      "articles": "Artigos",
+      "clearRate": "Taxa de compreensão"
+    },
+    "sections": {
+      "trends": "Tendências de aprendizagem",
+      "activity": "Atividade de aprendizagem",
+      "podcastRanking": "Classificação de escuta de podcasts"
+    },
+    "loading": {
+      "statistics": "Carregando estatísticas",
+      "dashboard": "Carregando painel de estatísticas",
+      "trends": "Carregando tendências"
+    },
+    "series": {
+      "reading": "Leitura",
+      "sentence": "Frases",
+      "visual": "Visual",
+      "youtube": "YouTube",
+      "voice": "Voz",
+      "review": "Revisão",
+      "podcastNormal": "Podcast normal",
+      "podcastIntensive": "Podcast intensivo"
+    },
+    "chart": {
+      "noData": ">> SEM_DADOS_DISPONÍVEIS",
+      "totalLabel": "TOTAL",
+      "total": "TOTAL {{duration}}",
+      "viewDetails": "Ver detalhes de estudo de {{period}}",
+      "showSeries": "Mostrar {{series}}",
+      "hideSeries": "Ocultar {{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "Comparado aos seus dias ativos",
+      "less": "Menos",
+      "more": "Mais",
+      "intensity": "Intensidade da atividade de aprendizagem",
+      "studiedMinutes_one": "{{date}}, {{formattedCount}} minuto estudado",
+      "studiedMinutes_many": "{{date}}, {{formattedCount}} minutos estudados",
+      "studiedMinutes_other": "{{date}}, {{formattedCount}} minutos estudados",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> SEM_DADOS_DE_ESCUTA_DE_PODCAST",
+      "topChannels": "Principais canais",
+      "total": "{{duration}} no total",
+      "percentOfTotal": "{{percent}} do total",
+      "coverUnavailable": "Capa do podcast {{title}} indisponível",
+      "rank": "Posição {{rank}}",
+      "rankingA11y": "Classificação dos canais de podcast"
+    },
+    "memory": {
+      "insufficient": ">> DADOS_INSUFICIENTES",
+      "continueForData": ">> Ainda não há dados suficientes. Continue aprendendo para revelar sua curva.",
+      "index": "Índice de memória",
+      "better": "+{{percent}} melhor",
+      "below": "{{percent}} abaixo",
+      "onTrack": "No caminho certo",
+      "latest": "Mais recente",
+      "actual": "Real",
+      "theoretical": "Teórica",
+      "actualCurve": "Sua curva de memória",
+      "theoreticalCurve": "Curva de esquecimento de Ebbinghaus",
+      "today": "Hoje",
+      "day": "Dia {{day}}",
+      "shortDay": "{{day}}d",
+      "tooltipDay": "Dia {{day}}",
+      "wordsAnalyzed_one": "Dados de revisão de {{formattedCount}} palavra",
+      "wordsAnalyzed_many": "Dados de revisão de {{formattedCount}} palavras",
+      "wordsAnalyzed_other": "Dados de revisão de {{formattedCount}} palavras"
+    },
+    "csv": {
+      "period": "Período",
+      "totalMinutes": "Total (min)",
+      "readingMinutes": "Leitura (min)",
+      "visualReadingMinutes": "Leitura visual (min)",
+      "youtubeMinutes": "YouTube (min)",
+      "sentenceMinutes": "Frases (min)",
+      "voiceMinutes": "Voz (min)",
+      "reviewMinutes": "Revisão (min)",
+      "podcastNormalMinutes": "Podcast normal (min)",
+      "podcastIntensiveMinutes": "Podcast intensivo (min)"
+    }
+  },
+  "practice": {
+    "eyebrow": "Prática",
+    "title": "Praticar conversa",
+    "description": "Primeiro, a linguagem natural. A Lumora usa seu contexto para escolher o próximo passo útil.",
+    "tabs": {
+      "conversation": "Conversa",
+      "history": "Histórico",
+      "context": "Contexto",
+      "preferences": "Preferências"
+    },
+    "actions": {
+      "retry": "Tentar novamente",
+      "dismiss": "Dispensar"
+    },
+    "loading": "Carregando prática…",
+    "restoring": "Restaurando sessão de prática…",
+    "settingsUnavailable": "As configurações da prática estão temporariamente indisponíveis.",
+    "errors": {
+      "unavailableTitle": "Prática indisponível",
+      "unavailableMessage": "Não foi possível carregar a Prática. Tente novamente.",
+      "conversationUnavailableTitle": "Conversa indisponível",
+      "conversationUnavailableMessage": "Não foi possível restaurar essa conversa de prática. Tente novamente.",
+      "continueTitle": "A conversa não continuou",
+      "continueMessage": "Não foi possível continuar essa conversa de prática. Tente novamente.",
+      "historyContinueMessage": "Não foi possível continuar essa conversa. Tente novamente.",
+      "preferencesTitle": "Preferências não atualizadas",
+      "preferencesMessage": "Não foi possível atualizar suas preferências de prática. Tente novamente.",
+      "contextTitle": "Contexto indisponível",
+      "contextMessage": "Não foi possível carregar este contexto de prática. Tente novamente.",
+      "historyTitle": "Histórico de prática indisponível",
+      "historyMessage": "Não foi possível carregar seu histórico de prática. Tente novamente.",
+      "messageTitle": "Mensagem não enviada",
+      "messageMessage": "Não foi possível enviar essa mensagem. Seu rascunho foi restaurado; tente novamente.",
+      "startTitle": "Prática não iniciada",
+      "startMessage": "Não foi possível iniciar esta conversa de prática. Tente novamente."
+    },
+    "context": {
+      "eyebrow": "Contexto weAI",
+      "title": "O que a Lumora está usando agora",
+      "description": "Este é um resumo legível do contexto inserido, não o prompt oculto bruto.",
+      "loading": "Carregando contexto…",
+      "summary": "Resumo"
+    },
+    "settings": {
+      "eyebrow": "Preferências da prática",
+      "title": "Preferências",
+      "description": "Defina o estilo padrão do feedback. Você ainda pode simplesmente escrever.",
+      "feedbackMode": "Modo de feedback",
+      "feedbackModes": {
+        "explanation": "Idioma de apoio",
+        "target": "Imersão em inglês",
+        "bilingual": "Bilíngue"
+      },
+      "difficulty": "Dificuldade",
+      "difficulties": {
+        "auto": "Automática",
+        "easy": "Fácil",
+        "core": "Essencial",
+        "stretch": "Desafiadora"
+      },
+      "reflectionPrompt": "Pergunta de reflexão",
+      "skeletonHints": "Dicas de estrutura",
+      "enabled": "Ativadas",
+      "disabled": "Desativadas"
+    },
+    "history": {
+      "eyebrow": "Histórico de prática",
+      "title": "Conversas",
+      "description": "Reabra uma conversa de Prática anterior e continue falando na mesma sessão.",
+      "loading": "Carregando histórico…",
+      "empty": "Ainda não há histórico de prática.",
+      "dayMeta_one": "{{date}} · {{formattedCount}} conversa · {{duration}}",
+      "dayMeta_many": "{{date}} · {{formattedCount}} conversas · {{duration}}",
+      "dayMeta_other": "{{date}} · {{formattedCount}} conversas · {{duration}}",
+      "dayFallback": "Dia de prática",
+      "sessionTimeFallback": "Sessão de prática",
+      "sessionTitleFallback": "Conversa de prática",
+      "feedbackFallback": "Ainda não há resumo de feedback.",
+      "continueConversation": "Continuar conversa",
+      "resumeConversation": "Retomar conversa",
+      "starting": "Iniciando…",
+      "startFromThis": "Iniciar uma nova a partir desta"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "Você",
+      "fallback": "Diga o que você quer falar em inglês hoje. Vou manter a prática focada e ajudar com um próximo passo útil.",
+      "a11y": "Conversa de prática",
+      "thinking": "A Lumora está lendo o contexto e escolhendo o próximo passo…",
+      "composerA11y": "Editor da conversa de prática",
+      "messageLabel": "Mensagem",
+      "placeholder": "Responda naturalmente, peça ajuda ou diga à Lumora o que você quer falar.",
+      "sending": "Enviando…",
+      "send": "Enviar"
+    },
+    "restore": {
+      "eyebrow": "Frase salva",
+      "sessionFallback": "Sessão de prática",
+      "task": "Tarefa",
+      "taskFallback": "Nenhum enunciado de tarefa foi salvo.",
+      "feedback": "Feedback",
+      "feedbackFallback": "Ainda não há resumo de feedback.",
+      "original": "Original",
+      "originalFallback": "Nenhuma resposta original foi salva.",
+      "revision": "Revisão",
+      "revisionFallback": "Ainda não há revisão salva.",
+      "practiceAgain": "Praticar a partir disto novamente",
+      "pastPractice": "Prática anterior"
+    },
+    "today": {
+      "coach": "Orientador de prática",
+      "preparing": "Preparando uma breve pergunta com base na sua prática recente…"
+    },
+    "coach": {
+      "eyebrow": "Orientador de IA",
+      "title": "Mantenha a leveza",
+      "description": "Peça uma dica, uma pergunta adicional ou uma explicação mais aprofundada depois de tentar formular sua própria frase.",
+      "actions": {
+        "skeleton": "Ajude-me a criar uma estrutura",
+        "followUp": "Faça uma pergunta adicional",
+        "deepAnalysis": "Análise aprofundada",
+        "alternatives": "Expressões alternativas",
+        "recommendNext": "Recomende o próximo passo"
+      },
+      "notConnected": "{{action}} usará sua tentativa atual quando todas as ações do orientador estiverem conectadas."
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "Revisão",
+    "reviewModes": "Modos de revisão",
+    "loading": "Carregando filas de revisão…",
+    "loadingShort": "Carregando filas",
+    "unavailableTitle": "Revisões indisponíveis",
+    "unavailableMessage": "Não foi possível carregar suas revisões. Tente novamente.",
+    "mobileUnavailableTitle": "Revisão indisponível",
+    "mobileUnavailableMessage": "Não foi possível carregar suas filas de revisão. Tente novamente.",
+    "retry": "Tentar novamente",
+    "coverA11y": "Capa do primeiro item de revisão",
+    "mockCover": "Capa simulada da revisão",
+    "allCaughtUp": "Tudo em dia",
+    "noItems": "Nenhum item para revisar agora",
+    "allDoneDescription": "Você concluiu tudo o que estava pendente. Novos itens aparecerão aqui quando chegar a data programada.",
+    "clear": "Livre",
+    "statusClear": "Status: livre",
+    "nothingDue": "Nada pendente neste modo",
+    "openLibrary": "Abrir biblioteca",
+    "openPodcasts": "Abrir podcasts",
+    "due_one": "{{formattedCount}} pendente",
+    "due_many": "{{formattedCount}} pendentes",
+    "due_other": "{{formattedCount}} pendentes",
+    "dueNew": "{{due}} pendentes · {{newCount}} novos",
+    "modeSubtitle": "{{title}} · {{due}} pendentes",
+    "modeSubtitleClear": "{{title}} · Livre",
+    "modes": {
+      "sentence": {
+        "title": "Revisão de frases",
+        "short": "Frase",
+        "eyebrow": "Recordação ativa",
+        "description": "Revise as frases pendentes com o fluxo atual de recordação, áudio, contexto e ações de ajuda sem alterações.",
+        "emptyTitle": "A fila de frases está livre",
+        "emptyDescription": "Não há cartões de frases pendentes agora. Mude para outro modo de revisão se houver trabalho disponível.",
+        "start": "Continuar revisão de frases",
+        "fallback": "Abrir revisão de frases"
+      },
+      "reading": {
+        "title": "Revisão de artigos",
+        "short": "Artigo",
+        "eyebrow": "Revisão de conteúdo",
+        "description": "Revisite artigos pendentes na experiência de Leitura e reúna palavras ou expressões pouco claras para esta sessão.",
+        "emptyTitle": "A fila de artigos está livre",
+        "emptyDescription": "Nenhum artigo está pendente para revisão. O próximo aparecerá quando chegar a data programada.",
+        "start": "Continuar revisão de artigos",
+        "fallback": "Permanecer na revisão de artigos"
+      },
+      "podcast": {
+        "title": "Revisão de podcasts",
+        "short": "Podcast",
+        "eyebrow": "Revisão auditiva",
+        "description": "Primeiro, relembre Clips curtos. Revele a transcrição ou o contexto somente quando precisar.",
+        "mobileDescription": "Repita Clips curtos e imutáveis da sua sessão de escuta intensiva e responda se agora consegue entendê-los.",
+        "emptyTitle": "A fila de podcasts está livre",
+        "emptyDescription": "Nenhum Clip de podcast está pronto agora.",
+        "mobileEmptyDescription": "Nenhum Clip de podcast está pronto. Conclua uma sessão de escuta intensiva para criá-los.",
+        "start": "Continuar revisão de podcasts",
+        "fallback": "Permanecer na revisão de podcasts"
+      }
+    },
+    "podcast": {
+      "partialWarning": "Algumas filas de revisão não puderam ser atualizadas. Os itens atuais continuam visíveis.",
+      "syncFailed": "A sincronização dos Clips não foi concluída. Seus Clips salvos continuam na fila para você tentar novamente.",
+      "waitingToSync_one": "{{formattedCount}} Clip está aguardando sincronização.",
+      "waitingToSync_many": "{{formattedCount}} Clips estão aguardando sincronização.",
+      "waitingToSync_other": "{{formattedCount}} Clips estão aguardando sincronização.",
+      "needsSync_one": "{{formattedCount}} Clip precisa de outra tentativa de sincronização.",
+      "needsSync_many": "{{formattedCount}} Clips precisam de outra tentativa de sincronização.",
+      "needsSync_other": "{{formattedCount}} Clips precisam de outra tentativa de sincronização.",
+      "waiting": "Aguardando sincronização",
+      "syncNeeded": "Sincronização necessária",
+      "reviewDue": "Revisar Clips pendentes",
+      "learnNew": "Aprender novos Clips",
+      "retrySync": "Tentar sincronizar os Clips novamente",
+      "pendingSync_one": "{{formattedCount}} sincronização pendente",
+      "pendingSync_many": "{{formattedCount}} sincronizações pendentes",
+      "pendingSync_other": "{{formattedCount}} sincronizações pendentes",
+      "needSync_one": "{{formattedCount}} precisa de sincronização",
+      "needSync_many": "{{formattedCount}} precisam de sincronização",
+      "needSync_other": "{{formattedCount}} precisam de sincronização"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "Pontos fracos",
+    "eyebrow": "Central de dados pessoais",
+    "title": "Pontos fracos",
+    "search": "Pesquisar pontos fracos",
+    "searchMobile": "Pesquisar pontos fracos…",
+    "filterType": "Tipo",
+    "filterSort": "Ordenar",
+    "types": {
+      "all": "Todos os tipos",
+      "allShort": "Todos",
+      "word": "Palavras",
+      "wordShort": "Palavra",
+      "phrase": "Expressões",
+      "phraseShort": "Expressão"
+    },
+    "sort": {
+      "recent": "Mais recentes",
+      "recentShort": "Recentes",
+      "count": "Mais vistos"
+    },
+    "stats": {
+      "words": "Palavras",
+      "phrases": "Expressões",
+      "inQueue": "Na fila"
+    },
+    "loading": "Carregando…",
+    "building": "Criando seu mapa de pontos fracos…",
+    "loadedSummary": "{{loaded}} carregados / {{total}} itens desconhecidos no total",
+    "collapseAll": "Recolher tudo",
+    "expandAll": "Expandir tudo",
+    "emptyFiltered": "Nenhum item encontrado com os filtros atuais.",
+    "empty": "Nenhum ponto fraco encontrado",
+    "loadMore": "Carregar mais",
+    "loadMoreProgress": "Carregar mais ({{loaded}} / {{total}})",
+    "loadingMore": "Carregando mais…",
+    "showing_one": "Mostrando {{formattedCount}} item",
+    "showing_many": "Mostrando {{formattedCount}} itens",
+    "showing_other": "Mostrando {{formattedCount}} itens",
+    "retry": "Tentar novamente",
+    "tryAgain": "Tentar novamente",
+    "errors": {
+      "title": "Pontos fracos indisponíveis",
+      "message": "Não foi possível carregar seus pontos fracos. Tente novamente.",
+      "moreTitle": "Mais pontos fracos indisponíveis",
+      "moreMessage": "Não foi possível carregar mais pontos fracos. Tente novamente.",
+      "mobileMessage": "Falha ao carregar os pontos fracos."
+    },
+    "item": {
+      "inReviewQueue": "Na fila de revisão",
+      "inQueue": "Na fila",
+      "encounters": "{{formattedCount}}×",
+      "seen_one": "Vista {{formattedCount}} vez",
+      "seen_many": "Vista {{formattedCount}} vezes",
+      "seen_other": "Vista {{formattedCount}} vezes",
+      "last": "Última: {{date}}",
+      "reviews": "Revisões: {{count}}",
+      "reviewsMobile": "Revisões {{count}}",
+      "next": "Próxima: {{date}}",
+      "nextMobile": "Próxima {{date}}",
+      "details": "Detalhes",
+      "noDate": "Sem data",
+      "noContexts": "Ainda não há contextos de exemplo disponíveis.",
+      "showLess": "Mostrar menos",
+      "showMore": "Mostrar mais"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "Explicação rápida",
+      "simple": "Explicação simples",
+      "deep": "Explicação aprofundada"
+    },
+    "actions": {
+      "close": "Fechar dicionário",
+      "simpler": "Mais simples",
+      "goDeeper": "Aprofundar",
+      "playPronunciation": "Reproduzir pronúncia",
+      "markKnown": "Marcar como conhecida",
+      "addToReview": "Adicionar à revisão",
+      "generateImage": "Gerar apoio visual"
+    }
+  }
+}

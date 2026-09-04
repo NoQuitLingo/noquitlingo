@@ -1,0 +1,182 @@
+{
+  "embeddedContentTitle": "字典內容",
+  "actions": {
+    "lookUp": "查詢“{{term}}”",
+    "lookupDialog": "查詢“{{term}}”",
+    "translate": "檢視譯文",
+    "hideTranslation": "按一下收起譯文",
+    "playAudio": "播放{{label}}",
+    "playPronunciation": "播放發音",
+    "playPronunciationFor": "播放“{{term}}”的發音",
+    "closeDictionary": "關閉字典",
+    "showMoreCount": "再顯示 {{formattedCount}} 項",
+    "showDetails": "顯示更多字典詳情",
+    "showDetailsFor": "顯示“{{term}}”的更多字典詳情",
+    "generateVisualization": "生成視覺輔助圖",
+    "markKnown": "標記為已掌握",
+    "unmarkKnown": "取消已掌握標記",
+    "addToReview": "加入複習"
+  },
+  "audio": {
+    "uk": "英式發音",
+    "us": "美式發音",
+    "generic": "音訊",
+    "pronunciation": "發音音訊",
+    "example": "例句音訊",
+    "numbered": "音訊 {{formattedNumber}}",
+    "forForm": "“{{form}}”的發音",
+    "playbackError": "無法播放發音音訊。"
+  },
+  "sections": {
+    "crossReferences": "交叉引用",
+    "forms": "詞形",
+    "note": "用法說明",
+    "senseCollocations": "本義項搭配",
+    "phrasalVerbs": "短語動詞",
+    "collocations": "搭配",
+    "wordOrigin": "詞源",
+    "verbTable": "動詞變位",
+    "baseForm": "原形",
+    "simpleForms": "一般時態",
+    "continuousForms": "進行時態",
+    "thesaurus": "近義詞辨析",
+    "wordSets": "詞群",
+    "extraExamples": "更多例句",
+    "phrases": "短語",
+    "idioms": "習語",
+    "relatedTerms": "相關詞"
+  },
+  "entry": {
+    "frequency": "詞頻 {{level}}/5",
+    "origin": "源自 {{origin}}",
+    "collocationFallback": "搭配 {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "（{{formattedCount}}）",
+    "remaining": "（還剩 {{formattedCount}} 項）",
+    "showNextCollocations_other": "再顯示 {{formattedCount}} 個搭配，還剩 {{formattedRemainingCount}} 個",
+    "showNextExtraExamples_other": "再顯示 {{formattedCount}} 個例句，還剩 {{formattedRemainingCount}} 個",
+    "showNextSenses_other": "再顯示 {{formattedCount}} 個義項，還剩 {{formattedRemainingCount}} 個"
+  },
+  "senseExamples": {
+    "showFewer": "收起部分例句",
+    "showMore_other": "再顯示 {{formattedCount}} 個例句",
+    "a11yShowFewer": "收起第 {{formattedSenseNumber}} 個義項的部分例句",
+    "a11yShowMore_other": "再顯示第 {{formattedSenseNumber}} 個義項的 {{formattedCount}} 個例句"
+  },
+  "collocation": {
+    "showExamples": "顯示“{{pattern}}”的例句",
+    "hideExamples": "收起“{{pattern}}”的例句",
+    "examplesHint_other": "{{formattedCount}} 個例句"
+  },
+  "media": {
+    "illustrationAlt": "字典插圖",
+    "visualizationTitle": "AI 視覺輔助",
+    "visualizationAlt": "“{{term}}”的 AI 視覺輔助圖"
+  },
+  "sources": {
+    "unknown": "未知來源",
+    "numbered": "來源 {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "其他用法（{{formattedCount}}）",
+    "history": "查詢歷史（{{formattedCount}}）"
+  },
+  "context": {
+    "otherUsages": "其他用法",
+    "lookupHistory": "查詢歷史",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} 條語境",
+    "encounters_other": "查詢過 {{formattedCount}} 次",
+    "sources_other": "來源（{{formattedCount}}）",
+    "contextCount_other": "（{{formattedCount}} 條語境）",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "日期未知",
+    "new": "新",
+    "loadingUsages": "正在載入其他用法…",
+    "loadingHistory": "正在載入查詢歷史…",
+    "emptyUsages": "尚未找到其他用法。繼續閱讀更多文章，即可積累更豐富的語境。",
+    "emptyHistory": "暫無查詢歷史。閱讀時選擇單字或搭配，然後重新開啟此標簽頁。"
+  },
+  "conversation": {
+    "limitTitle": "已達到追問上限",
+    "limitMessage": "本次查詢已達到 {{maxTurns}} 個問題的上限。",
+    "label": "追問對話",
+    "thinking": "正在思考…",
+    "generating": "正在生成追問回答",
+    "answerFailed": "追問回答失敗，請重試。",
+    "startFailed": "無法開始追問對話，請重試。",
+    "answerFailedAnnouncement": "追問回答失敗。",
+    "answerCompleteAnnouncement": "追問回答已完成。",
+    "retry": "重試",
+    "retryLabel": "重試追問回答",
+    "askLabel": "輸入追問",
+    "askPlaceholder": "繼續詢問這個單字或短語…",
+    "stopVoice": "停止語音輸入",
+    "cancelVoice": "取消語音輸入",
+    "finishingVoice": "正在結束語音輸入",
+    "startVoice": "開始語音輸入",
+    "send": "發送追問",
+    "connectingVoice": "正在連線語音輸入…",
+    "listeningVoice": "正在聆聽…說完後點按停止。",
+    "finishingTranscription": "正在完成轉錄…",
+    "voiceError": "語音輸入失敗，請重試。",
+    "answering": "正在回答…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "正在載入“{{word}}”的字典資料…",
+    "lookingUp": "正在查詢…",
+    "lookingUpDefinition": "正在查詢釋義…",
+    "analyzing": "正在分析…",
+    "retrieving": "正在獲取資料…",
+    "preparing": "正在準備查詢…",
+    "searching": "正在搜尋…",
+    "generatingImage": "正在生成圖片…",
+    "connectionError": "連線出錯"
+  },
+  "unavailable": {
+    "title": "沒有可用的字典",
+    "description": "請先設定字典，以查詢釋義、例句和發音。"
+  },
+  "notFound": {
+    "title": "未找到該單字",
+    "description": "字典中沒有“{{term}}”。",
+    "loadError": "無法載入此釋義。請關閉後重試。"
+  },
+  "result": {
+    "title": "字典",
+    "searchPlaceholder": "輸入單字…",
+    "clearSearch": "清除字典搜尋",
+    "empty": "輸入單字，即可檢視已啟用字典中的釋義。",
+    "contextAnalysis": "AI 語境分析",
+    "lookupFallback": "本次查詢"
+  },
+  "readingLookups": {
+    "title": "閱讀查詢記錄",
+    "shortTitle": "查詢記錄",
+    "description": "本次閱讀中收集的查詢記錄。",
+    "desktopScope": "這裡只顯示你在本章主動查詢的單字和短語；自動識別的搭配及其他材料中的醒目提示不屬于查詢歷史。選擇卡片即可返回原句。",
+    "mobileScope": "這裡只顯示你在本章主動查詢的單字和短語；自動識別的搭配及其他材料中的醒目提示不屬于查詢歷史。選擇一項即可跳轉。",
+    "expand": "展開查詢記錄",
+    "collapse": "收起查詢記錄",
+    "open": "開啟查詢記錄",
+    "close": "關閉查詢記錄",
+    "count": "查詢記錄（{{countLabel}}）",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "查詢記錄：{{countLabel}}",
+    "loadFailed": "暫時無法載入查詢歷史。",
+    "empty": "暫無查詢記錄。選擇單字或短語後會顯示在這裡。",
+    "loading": "正在載入…",
+    "retry": "重試",
+    "loadMore": "載入更多",
+    "delete": "刪除查詢記錄",
+    "noSentence": "（沒有句子語境）",
+    "positionAndCount": "第 {{formattedSentenceNumber}} 句 · ×{{formattedCount}}",
+    "returnTo": "返回閱讀中“{{term}}”所在的位置",
+    "remove": "從查詢歷史中移除“{{term}}”",
+    "jumpToSentence": "返回這個句子。",
+    "loadingA11y": "正在載入查詢記錄",
+    "loadFailedMobile": "無法載入查詢記錄，請重試。",
+    "emptyArticle": "這篇文章還沒有查詢記錄。"
+  }
+}

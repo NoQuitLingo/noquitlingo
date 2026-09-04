@@ -1,0 +1,50 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "Englisch lernen mit Lese-, Hör-, Sprech- und Wortschatzübungen"
+  },
+  "actions": {
+    "back": "Zurück",
+    "cancel": "Abbrechen",
+    "clear": "Leeren",
+    "close": "Schließen",
+    "confirm": "Bestätigen",
+    "continue": "Weiter",
+    "delete": "Löschen",
+    "notNow": "Nicht jetzt",
+    "ok": "OK",
+    "openSettings": "Einstellungen öffnen",
+    "refresh": "Aktualisieren",
+    "retry": "Erneut versuchen",
+    "save": "Speichern",
+    "search": "Suchen"
+  },
+  "status": {
+    "loading": "Wird geladen…",
+    "loadingApp": "LumoraLingo wird geladen…"
+  },
+  "a11y": {
+    "dialog": "Dialogfeld",
+    "closeDialog": "Dialogfeld schließen",
+    "notifications": "Benachrichtigungen",
+    "dismissNotification": "Benachrichtigung schließen"
+  },
+  "recovery": {
+    "title": "LumoraLingo muss neu geladen werden",
+    "message": "Ein unerwartetes Problem ist aufgetreten. Lade die App neu, um beim zuletzt gespeicherten Fortschritt fortzufahren.",
+    "action": "LumoraLingo neu laden"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "Die Desktop-Einrichtung ist noch nicht bereit",
+    "unavailableMessage": "LumoraLingo konnte dein gerätespezifisches Profil nicht öffnen. Öffne die Einstellungen, um die Desktop-Einrichtung zu prüfen oder Diagnosedaten zu exportieren."
+  },
+  "placeholders": {
+    "learn": "Lernansicht (demnächst)",
+    "drill": "Übungsansicht (demnächst)",
+    "apply": "Anwendungsansicht (demnächst)",
+    "stats": "Statistikansicht (demnächst)"
+  },
+  "itemsSelected_one": "{{count}} Element ausgewählt",
+  "itemsSelected_other": "{{count}} Elemente ausgewählt"
+}

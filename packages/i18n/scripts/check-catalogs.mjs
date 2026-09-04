@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import {
   containsHtml,
   flattenCatalog,
@@ -13,6 +15,15 @@ import {
 
 const errors = [];
 const locales = await listLocaleNames();
+const sourceEqualityAllowlist = JSON.parse(
+  await readFile(
+    new URL("./source-equality-allowlist.json", import.meta.url),
+    "utf8",
+  ),
+);
+const observedSourceEqualMessages = new Map(
+  locales.map((locale) => [locale, new Set()]),
+);
 if (!locales.includes(sourceLocale)) {
   errors.push(`Missing source locale directory: ${sourceLocale}`);
 }
@@ -72,6 +83,32 @@ for (const [locale, localeCatalog] of catalogs) {
 
     const sourceGroups = groupEntries(sourceEntries);
     const targetGroups = groupEntries(targetEntries);
+
+    if (locale !== sourceLocale) {
+      for (const [key, value] of targetEntries) {
+        const sourceGroup = sourceGroups.get(semanticKey(key));
+        const variant = pluralVariant(key);
+        const variantKey = variant
+          ? `${variant.ordinal ? "ordinal:" : "cardinal:"}${variant.category}`
+          : "plain";
+        const sourceValue =
+          sourceGroup?.get(variantKey)?.value ??
+          sourceGroup?.get("cardinal:other")?.value ??
+          sourceGroup?.values().next().value?.value;
+        if (sourceValue !== value) continue;
+
+        const qualifiedKey = `${namespace}:${key}`;
+        const allowedValue = sourceEqualityAllowlist[locale]?.[qualifiedKey];
+        if (allowedValue !== value) {
+          errors.push(
+            `${locale}:${qualifiedKey} matches the source locale without a reviewed allowlist entry`,
+          );
+        } else {
+          observedSourceEqualMessages.get(locale)?.add(qualifiedKey);
+        }
+      }
+    }
+
     const sourceKeys = new Set(sourceGroups.keys());
     const targetKeys = new Set(targetGroups.keys());
 
@@ -135,6 +172,30 @@ for (const [locale, localeCatalog] of catalogs) {
           );
         }
       }
+    }
+  }
+}
+
+for (const [locale, entries] of Object.entries(sourceEqualityAllowlist)) {
+  if (!locales.includes(locale) || locale === sourceLocale) {
+    errors.push(`Source-equality allowlist has unsupported locale ${locale}`);
+    continue;
+  }
+  if (!entries || typeof entries !== "object" || Array.isArray(entries)) {
+    errors.push(`Source-equality allowlist for ${locale} must be an object`);
+    continue;
+  }
+
+  const observed = observedSourceEqualMessages.get(locale) ?? new Set();
+  for (const [qualifiedKey, value] of Object.entries(entries)) {
+    if (typeof value !== "string") {
+      errors.push(
+        `Source-equality allowlist entry ${locale}:${qualifiedKey} must be a string`,
+      );
+    } else if (!observed.has(qualifiedKey)) {
+      errors.push(
+        `Source-equality allowlist entry ${locale}:${qualifiedKey} is stale or no longer matches its reviewed value`,
+      );
     }
   }
 }

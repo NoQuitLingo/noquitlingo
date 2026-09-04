@@ -1,0 +1,182 @@
+{
+  "embeddedContentTitle": "Nội dung từ điển",
+  "actions": {
+    "lookUp": "Tra cứu {{term}}",
+    "lookupDialog": "Tra cứu {{term}}",
+    "translate": "Dịch",
+    "hideTranslation": "Nhấp để ẩn",
+    "playAudio": "Phát {{label}}",
+    "playPronunciation": "Phát cách phát âm",
+    "playPronunciationFor": "Phát cách phát âm của {{term}}",
+    "closeDictionary": "Đóng từ điển",
+    "showMoreCount": "Hiện thêm {{formattedCount}}",
+    "showDetails": "Hiện thêm chi tiết từ điển",
+    "showDetailsFor": "Hiện thêm chi tiết từ điển cho {{term}}",
+    "generateVisualization": "Tạo Hình minh họa",
+    "markKnown": "Đánh dấu Đã biết",
+    "unmarkKnown": "Bỏ đánh dấu Đã biết",
+    "addToReview": "Thêm vào Ôn tập"
+  },
+  "audio": {
+    "uk": "Âm thanh Anh-Anh",
+    "us": "Âm thanh Anh-Mỹ",
+    "generic": "Âm thanh",
+    "pronunciation": "âm thanh phát âm",
+    "example": "âm thanh ví dụ",
+    "numbered": "Âm thanh {{formattedNumber}}",
+    "forForm": "âm thanh {{form}}",
+    "playbackError": "Không thể phát âm thanh phát âm."
+  },
+  "sections": {
+    "crossReferences": "Tham chiếu Chéo",
+    "forms": "Các dạng",
+    "note": "Ghi chú",
+    "senseCollocations": "Cụm từ Theo nghĩa",
+    "phrasalVerbs": "Cụm động từ",
+    "collocations": "Cụm từ kết hợp",
+    "wordOrigin": "Nguồn gốc Từ",
+    "verbTable": "Bảng Động từ",
+    "baseForm": "Dạng Nguyên thể",
+    "simpleForms": "Dạng Đơn",
+    "continuousForms": "Dạng Tiếp diễn",
+    "thesaurus": "Từ điển Đồng nghĩa",
+    "wordSets": "Nhóm Từ",
+    "extraExamples": "Ví dụ Bổ sung",
+    "phrases": "Cụm từ",
+    "idioms": "Thành ngữ",
+    "relatedTerms": "Thuật ngữ Liên quan"
+  },
+  "entry": {
+    "frequency": "Tần suất {{level}}/5",
+    "origin": "từ {{origin}}",
+    "collocationFallback": "Cụm từ kết hợp {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "({{formattedCount}})",
+    "remaining": "(còn {{formattedCount}})",
+    "showNextCollocations_other": "Hiện {{formattedCount}} cụm từ kết hợp tiếp theo, còn {{formattedRemainingCount}}",
+    "showNextExtraExamples_other": "Hiện {{formattedCount}} ví dụ bổ sung tiếp theo, còn {{formattedRemainingCount}}",
+    "showNextSenses_other": "Hiện {{formattedCount}} nghĩa tiếp theo, còn {{formattedRemainingCount}}"
+  },
+  "senseExamples": {
+    "showFewer": "Hiện ít ví dụ hơn",
+    "showMore_other": "Hiện thêm {{formattedCount}} ví dụ",
+    "a11yShowFewer": "Hiện ít ví dụ hơn cho nghĩa {{formattedSenseNumber}}",
+    "a11yShowMore_other": "Hiện thêm {{formattedCount}} ví dụ cho nghĩa {{formattedSenseNumber}}"
+  },
+  "collocation": {
+    "showExamples": "Hiện ví dụ cho {{pattern}}",
+    "hideExamples": "Ẩn ví dụ cho {{pattern}}",
+    "examplesHint_other": "{{formattedCount}} ví dụ"
+  },
+  "media": {
+    "illustrationAlt": "Hình minh họa từ điển",
+    "visualizationTitle": "Hình minh họa AI",
+    "visualizationAlt": "Hình minh họa AI cho {{term}}"
+  },
+  "sources": {
+    "unknown": "Nguồn Không xác định",
+    "numbered": "Nguồn {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "Cách dùng ({{formattedCount}})",
+    "history": "Lịch sử ({{formattedCount}})"
+  },
+  "context": {
+    "otherUsages": "Cách dùng Khác",
+    "lookupHistory": "Lịch sử Tra cứu",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} ngữ cảnh",
+    "encounters_other": "{{formattedCount}} lần gặp",
+    "sources_other": "Nguồn ({{formattedCount}})",
+    "contextCount_other": "({{formattedCount}} ngữ cảnh)",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "Không rõ ngày",
+    "new": "Mới",
+    "loadingUsages": "Đang tải các cách dùng khác…",
+    "loadingHistory": "Đang tải lịch sử tra cứu…",
+    "emptyUsages": "Chưa tìm thấy cách dùng khác. Hãy tiếp tục đọc thêm bài viết để mở rộng phạm vi ngữ cảnh.",
+    "emptyHistory": "Chưa có lịch sử. Hãy chọn từ hoặc cụm từ kết hợp khi đọc, rồi mở lại thẻ này."
+  },
+  "conversation": {
+    "limitTitle": "Đã đạt giới hạn câu hỏi tiếp theo",
+    "limitMessage": "Lượt tra cứu này đã đạt giới hạn {{maxTurns}} câu hỏi.",
+    "label": "Cuộc trò chuyện tiếp theo",
+    "thinking": "Đang suy nghĩ…",
+    "generating": "Đang tạo câu trả lời tiếp theo",
+    "answerFailed": "Không tạo được câu trả lời tiếp theo. Hãy thử lại.",
+    "startFailed": "Chúng tôi không thể bắt đầu cuộc trò chuyện này. Hãy thử lại.",
+    "answerFailedAnnouncement": "Không tạo được câu trả lời tiếp theo.",
+    "answerCompleteAnnouncement": "Đã hoàn tất câu trả lời tiếp theo.",
+    "retry": "Thử lại",
+    "retryLabel": "Thử lại câu trả lời tiếp theo",
+    "askLabel": "Đặt câu hỏi tiếp theo",
+    "askPlaceholder": "Hỏi về từ hoặc cụm từ này…",
+    "stopVoice": "Dừng nhập bằng giọng nói",
+    "cancelVoice": "Hủy nhập bằng giọng nói",
+    "finishingVoice": "Đang hoàn tất nhập bằng giọng nói",
+    "startVoice": "Bắt đầu nhập bằng giọng nói",
+    "send": "Gửi câu hỏi tiếp theo",
+    "connectingVoice": "Đang kết nối đầu vào giọng nói…",
+    "listeningVoice": "Đang nghe… Chạm dừng khi nói xong.",
+    "finishingTranscription": "Đang hoàn tất phiên âm…",
+    "voiceError": "Nhập bằng giọng nói thất bại. Hãy thử lại.",
+    "answering": "Đang trả lời…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "Đang tải dữ liệu từ điển cho {{word}}…",
+    "lookingUp": "Đang tra cứu…",
+    "lookingUpDefinition": "Đang tìm định nghĩa…",
+    "analyzing": "Đang phân tích…",
+    "retrieving": "Đang lấy dữ liệu…",
+    "preparing": "Đang chuẩn bị tra cứu…",
+    "searching": "Đang tìm kiếm…",
+    "generatingImage": "Đang tạo hình ảnh…",
+    "connectionError": "Lỗi kết nối"
+  },
+  "unavailable": {
+    "title": "Không có từ điển nào khả dụng",
+    "description": "Hãy cấu hình từ điển để tra cứu định nghĩa, ví dụ và cách phát âm."
+  },
+  "notFound": {
+    "title": "Không tìm thấy từ",
+    "description": "“{{term}}” không có trong từ điển của chúng tôi.",
+    "loadError": "Chúng tôi không thể tải định nghĩa này. Hãy đóng rồi thử lại."
+  },
+  "result": {
+    "title": "Từ điển",
+    "searchPlaceholder": "Nhập một từ…",
+    "clearSearch": "Xóa nội dung tìm kiếm từ điển",
+    "empty": "Nhập một từ để xem định nghĩa từ các từ điển đang bật.",
+    "contextAnalysis": "Phân tích Ngữ cảnh bằng AI",
+    "lookupFallback": "lượt tra cứu này"
+  },
+  "readingLookups": {
+    "title": "Tra cứu Khi đọc",
+    "shortTitle": "Tra cứu",
+    "description": "Các lượt tra cứu được thu thập cho nội dung đọc này.",
+    "desktopScope": "Chỉ những từ và cụm từ bạn tra trong chương này mới xuất hiện ở đây. Cụm từ kết hợp tự động và phần tô sáng từ tài liệu khác không phải lịch sử tra cứu. Chọn một thẻ để quay lại câu.",
+    "mobileScope": "Chỉ những từ và cụm từ bạn tra trong chương này mới xuất hiện ở đây. Cụm từ kết hợp tự động và phần tô sáng từ tài liệu khác không phải lịch sử tra cứu. Chọn một mục để quay lại.",
+    "expand": "Mở rộng danh sách tra cứu",
+    "collapse": "Thu gọn các lượt tra cứu",
+    "open": "Mở các lượt tra cứu",
+    "close": "Đóng các lượt tra cứu",
+    "count": "Tra cứu ({{countLabel}})",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "Tra cứu: {{countLabel}}",
+    "loadFailed": "Hiện không thể tải lịch sử tra cứu.",
+    "empty": "Chưa có lượt tra cứu. Chọn một từ hoặc cụm từ để thêm vào đây.",
+    "loading": "Đang tải…",
+    "retry": "Thử lại",
+    "loadMore": "Tải thêm",
+    "delete": "Xóa lượt tra cứu",
+    "noSentence": "(Không có ngữ cảnh câu)",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "Quay lại {{term}} trong nội dung đọc",
+    "remove": "Xóa {{term}} khỏi lịch sử tra cứu",
+    "jumpToSentence": "Quay lại câu này.",
+    "loadingA11y": "Đang tải các lượt tra cứu",
+    "loadFailedMobile": "Chúng tôi không thể tải các lượt tra cứu của bạn. Hãy thử lại.",
+    "emptyArticle": "Chưa có lượt tra cứu nào cho bài viết này."
+  }
+}

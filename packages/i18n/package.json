@@ -21,8 +21,8 @@
     }
   },
   "scripts": {
-    "generate": "node ./scripts/generate-message-keys.mjs",
-    "check:generated": "node ./scripts/generate-message-keys.mjs --check",
+    "generate": "node ./scripts/generate-message-keys.mjs && node ./scripts/generate-catalog-registry.mjs",
+    "check:generated": "node ./scripts/generate-message-keys.mjs --check && node ./scripts/generate-catalog-registry.mjs --check",
     "inventory:product-copy": "node ./scripts/check-product-copy.mjs --report",
     "lint:catalogs": "node ./scripts/check-catalogs.mjs",
     "lint:product-copy": "node ./scripts/check-product-copy.mjs",

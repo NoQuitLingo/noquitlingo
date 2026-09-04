@@ -45,11 +45,6 @@
     "apply": "Apply View (Coming Soon)",
     "stats": "Stats View (Coming Soon)"
   },
-  "locale": {
-    "system": "System default",
-    "enUS": "English",
-    "zhCN": "Simplified Chinese"
-  },
   "itemsSelected_one": "{{count}} item selected",
   "itemsSelected_other": "{{count}} items selected"
 }

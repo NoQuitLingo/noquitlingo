@@ -15,6 +15,7 @@ import {
 } from "./messageDescriptor";
 import {
   DEFAULT_UI_LOCALE,
+  SUPPORTED_UI_LOCALES,
   getTextDirection,
   isSupportedUiLocale,
   type RuntimeLocale,
@@ -98,7 +99,7 @@ class I18nRuntimeImplementation implements RuntimeImplementation {
 async function createRuntime({
   locale = DEFAULT_UI_LOCALE,
   resources = bundledResources,
-  supportedLocales = ["en-US", "zh-CN"],
+  supportedLocales = SUPPORTED_UI_LOCALES,
   fallbackLocale = DEFAULT_UI_LOCALE,
   onMissingKey,
 }: CreateRuntimeOptions = {}): Promise<RuntimeImplementation> {

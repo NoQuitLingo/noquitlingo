@@ -1,0 +1,275 @@
+{
+  "library": {
+    "title": "Lokale Bibliothek",
+    "subtitle": "Lokale Inhalte durchsuchen.",
+    "activityTitle": "Quellenbibliothek",
+    "generatedCover": {
+      "accessibility": "Erstelltes Cover für {{title}}, {{kind}}",
+      "kinds": {
+        "book": "Buch",
+        "audio": "Audio",
+        "comic": "Comic",
+        "pdf": "PDF",
+        "podcast": "Podcast"
+      }
+    },
+    "shelves": "Regale",
+    "sourceTypes": {
+      "reading": "Bücher",
+      "podcast": "Podcasts",
+      "visualReading": "Comics",
+      "audiobook": "Audio",
+      "other": "Quelle"
+    },
+    "searchNouns": {
+      "reading": "Büchern",
+      "podcast": "Podcasts",
+      "visualReading": "Comics",
+      "audiobook": "Audio",
+      "other": "Elementen"
+    },
+    "itemCount_one": "{{formattedCount}} Element",
+    "itemCount_other": "{{formattedCount}} Elemente",
+    "modeCount_one": "{{formattedCount}} Modus",
+    "modeCount_other": "{{formattedCount}} Modi",
+    "unitCount_one": "{{formattedCount}} Einheit",
+    "unitCount_other": "{{formattedCount}} Einheiten",
+    "availableModeCount_one": "{{formattedCount}} verfügbarer Modus",
+    "availableModeCount_other": "{{formattedCount}} verfügbare Modi",
+    "collections": {
+      "groupLabel": "Bibliothekssammlungen",
+      "all": "Alle Sammlungen"
+    },
+    "modes": {
+      "reading": {
+        "title": "Lesen",
+        "description": "Öffnen Sie den lokalen Lesearbeitsbereich für dieses Buch."
+      },
+      "podcast": {
+        "title": "Podcast",
+        "description": "Öffnen Sie die lokale Podcast-Bibliothek für diesen Feed."
+      },
+      "sentenceStudy": {
+        "title": "Satzübung",
+        "description": "Lernen Sie dieses Buch mit Übungen auf Satzebene."
+      },
+      "visualReading": {
+        "title": "Visuelles Lesen",
+        "description": "Öffnen Sie den visuellen Reader mit gespeichertem Seitenfortschritt."
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "Öffnen Sie den PDF-Reader mit gespeichertem Seitenfortschritt."
+      },
+      "audiobookCasual": {
+        "title": "Entspanntes Hören",
+        "description": "Hören Sie das Hörbuch entspannt im Hörbuch-Player."
+      },
+      "audiobookTimeline": {
+        "title": "Lernen mit Zeitleiste",
+        "description": "Lernen Sie mit dem Hörbuch und Untertiteln auf einer Zeitleiste."
+      },
+      "other": {
+        "title": "Lernmodus",
+        "description": "Öffnen Sie dieses Element im ausgewählten Lernmodus."
+      },
+      "sectionTitle": "Lernmodi",
+      "selectToStart": "Zum Starten auswählen",
+      "none": "Kein Modus verfügbar."
+    },
+    "index": {
+      "indexing": "Indizierung läuft",
+      "indexingShelf": "Regal wird indiziert",
+      "indexingProgress": "Indizierung {{processed}}/{{total}}",
+      "indexingCurrent": "Indizierung · {{title}}",
+      "indexingProgressCurrent": "Indizierung {{processed}}/{{total}} · {{title}}",
+      "indexingDetail": "Leseeinheiten werden erstellt. Dieses Buch ist verfügbar, sobald die Indizierung abgeschlossen ist.",
+      "queued": "Vorgemerkt",
+      "queuedDetail": "Warten auf die Indizierung im Hintergrund, bevor Lesemodi verfügbar werden.",
+      "tooLarge": "Zu groß",
+      "tooLargeDetail": "Lesen ist verfügbar, aber die Indizierung für die Satzübung wurde übersprungen, weil dieses Buch zu viele Leseeinheiten erzeugt hat. Teilen Sie es in kleinere EPUB-Dateien auf oder erhöhen Sie das Indizierungslimit, um es Satz für Satz zu lernen.",
+      "learningMigration": "Lernmigration",
+      "learningMigrationDetail": "Gespeicherte Lese- und Wiederholungspositionen werden migriert. Ihre Lerndaten bleiben erhalten. Versuchen Sie dieses Buch nach Abschluss der Indizierung erneut.",
+      "drmBlocked": "Durch DRM gesperrt",
+      "drmBlockedDetail": "Diese Datei ist durch DRM geschützt. Importieren Sie stattdessen eine DRM-freie EPUB-Datei.",
+      "formatDrmBlockedDetail": "{{format}} ist durch DRM geschützt. Importieren Sie stattdessen eine DRM-freie EPUB-Datei.",
+      "conversionFailed": "Konvertierung fehlgeschlagen",
+      "conversionFailedDetail": "Dieses lokale Buch konnte nicht indiziert werden. Importieren Sie stattdessen eine gültige DRM-freie EPUB-Datei.",
+      "formatConversionFailedDetail": "Die Konvertierung von {{format}} ist fehlgeschlagen. Importieren Sie stattdessen eine DRM-freie EPUB-Datei.",
+      "unsupported": "Nicht unterstützt",
+      "pdfUnsupportedDetail": "Das Lesen von PDF-Dateien wird noch nicht unterstützt.",
+      "formatUnsupportedDetail": "Das Lesen von {{format}} wird noch nicht unterstützt.",
+      "unsupportedDetail": "Dieses lokale Buchformat wird für das Lesen noch nicht unterstützt.",
+      "notReady": "Nicht bereit",
+      "notReadyDetail": "Dieses Buch ist noch nicht für Lesemodi bereit.",
+      "statusA11y": "Indexstatus: {{status}}"
+    },
+    "fallbackSummary": "Lokales Bibliothekselement ist zum Lernen bereit.",
+    "noTimestamp": "Kein lokaler Zeitstempel",
+    "actions": {
+      "back": "Zurück zur Bibliothek",
+      "refresh": "Regal aktualisieren",
+      "refreshing": "Aktualisierung…",
+      "tryAgain": "Erneut versuchen",
+      "dismissMessage": "Nachricht schließen",
+      "clearSearch": "Bibliothekssuche leeren",
+      "clearSearchTitle": "Suche leeren",
+      "showAll": "Alle Elemente anzeigen"
+    },
+    "search": {
+      "label": "Nach {{noun}} suchen",
+      "placeholder": "{{noun}} suchen…",
+      "loading": "Gesamte Bibliothek wird durchsucht…",
+      "loadingMore": "Weitere Treffer werden geladen…",
+      "noneTitle": "Keine passenden {{noun}}",
+      "noneMessage": "Versuchen Sie einen anderen Titel, ein anderes Format oder einen anderen Ordnernamen."
+    },
+    "loading": {
+      "sources": "Quellen werden geladen…",
+      "sourcesDescription": "Lokale Bücher, Comics und Hörbücher werden geladen.",
+      "shelfItems": "Regalelemente werden geladen…"
+    },
+    "empty": {
+      "shelf": "Noch keine Elemente in diesem Quellenregal.",
+      "sourcesTitle": "Keine lokalen Bibliotheksquellen",
+      "sourcesMessage": "Importieren Sie lokalen Text oder fügen Sie Inhalte in den eingerichteten lokalen Bibliotheksordnern hinzu und aktualisieren Sie anschließend das Regal."
+    },
+    "a11y": {
+      "sourceShelves": "Quellenregale",
+      "shelf": "{{type}}-Regal, {{count}}",
+      "collection": "{{label}}, {{count}}",
+      "openItem": "{{title}} öffnen",
+      "openItemDetails": "Details zu {{title}} öffnen",
+      "shelfItems": "Elemente im Regal {{title}}"
+    },
+    "errors": {
+      "sourcesTitle": "Quellen nicht verfügbar",
+      "sourcesMessage": "Ihre Quellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "itemsTitle": "Regalelemente nicht verfügbar",
+      "itemsMessage": "Weitere Regalelemente konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "searchTitle": "Suche nicht verfügbar",
+      "searchMessage": "Ihr Regal konnte nicht durchsucht werden. Versuchen Sie es erneut.",
+      "refreshTitle": "Regal nicht aktualisiert",
+      "refreshMessage": "Ihr Regal konnte nicht aktualisiert werden. Die vorhandenen Elemente sind weiterhin verfügbar.",
+      "modeTitle": "Lernmodus nicht verfügbar",
+      "modeMessage": "Dieser Lernmodus konnte nicht geöffnet werden. Wählen Sie einen anderen Modus oder versuchen Sie es erneut."
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "Thema und Reihe",
+      "topicInstruction": "Nach Thema gruppieren und Bücher derselben Reihe zusammenhalten.",
+      "levelLabel": "Englischniveau",
+      "levelInstruction": "Nach Englischniveau gruppieren: Anfänger, Mittelstufe und Fortgeschrittene.",
+      "typeLabel": "Buchart",
+      "typeInstruction": "Belletristik, Sachbücher, Sprachlern- und Nachschlagewerke voneinander trennen."
+    },
+    "counts": {
+      "book_one": "{{formattedCount}} Buch",
+      "book_other": "{{formattedCount}} Bücher",
+      "collection_one": "{{formattedCount}} Sammlung",
+      "collection_other": "{{formattedCount}} Sammlungen",
+      "categorizedBook_one": "{{formattedCount}} kategorisiertes Buch",
+      "categorizedBook_other": "{{formattedCount}} kategorisierte Bücher",
+      "unclassifiedBook_one": "{{formattedCount}} nicht zugeordnetes Buch",
+      "unclassifiedBook_other": "{{formattedCount}} nicht zugeordnete Bücher",
+      "newBook_one": "{{formattedCount}} neues Buch",
+      "newBook_other": "{{formattedCount}} neue Bücher",
+      "existingCollection_one": "{{formattedCount}} vorhandene Sammlung",
+      "existingCollection_other": "{{formattedCount}} vorhandene Sammlungen",
+      "newCollection_one": "{{formattedCount}} neue Sammlung",
+      "newCollection_other": "{{formattedCount}} neue Sammlungen",
+      "joiningExisting": "{{formattedCount}} werden vorhandenen Sammlungen hinzugefügt",
+      "categorized": "{{formattedCount}} kategorisiert",
+      "unclassified": "{{formattedCount}} nicht zugeordnet"
+    },
+    "bookList": {
+      "empty": "Keine aktuellen Bücher. Diese Sammlung kann weiterhin für zukünftige Bücher verwendet werden.",
+      "keptUnclassified": "Nach KI-Prüfungen nicht zugeordnet belassen"
+    },
+    "quality": {
+      "verifiedTitle": "Prüfung im zweiten Durchgang abgeschlossen",
+      "reviewTitle": "Prüfen Sie diese Vorschläge sorgfältig",
+      "checked_one": "{{formattedCount}} Buch wurde geprüft, bevor diese Vorschau zurückgegeben wurde.",
+      "checked_other": "{{formattedCount}} Bücher wurden geprüft, bevor diese Vorschau zurückgegeben wurde.",
+      "unverified": "Einige Zuordnungen konnten nicht unabhängig überprüft werden."
+    },
+    "initial": {
+      "description": "Prüfen Sie die vorgeschlagene Struktur, bevor die aktuellen automatischen oder KI-Sammlungen ersetzt werden.",
+      "mobileDescription": "Prüfen Sie diese Struktur, bevor Sie sie auf Ihr Regal anwenden.",
+      "title": "Vorgeschlagene Sammlungen"
+    },
+    "pending": {
+      "description": "Vorhandene Buchzuordnungen werden nicht geändert.",
+      "title": "Entscheidungen prüfen"
+    },
+    "rows": {
+      "fallback": "Ersatz",
+      "unclassified": "Nicht zugeordnet",
+      "unclassifiedSummary": "Bücher, die keiner bestätigten Sammlung zuverlässig entsprechen.",
+      "joinExisting": "Vorhandener Sammlung hinzufügen",
+      "createNew": "Neue Sammlung erstellen",
+      "keepUnclassified": "Nicht zugeordnet lassen",
+      "keepUnclassifiedSummary": "Diese Bücher bleiben unter Alle Bücher und Nicht zugeordnet verfügbar."
+    },
+    "errorTitle": "Regal nicht organisiert",
+    "mobileErrorTitle": "KI-Organisation nicht abgeschlossen",
+    "actions": {
+      "openSettings": "Einstellungen öffnen",
+      "cancel": "Abbrechen",
+      "applying": "Wird angewendet…",
+      "changeInstruction": "Anweisung ändern",
+      "editInstruction": "Anweisung bearbeiten",
+      "applyCollections": "Sammlungen anwenden",
+      "applyDecisions": "Entscheidungen anwenden",
+      "tryAgain": "Erneut versuchen",
+      "preview": "Organisation als Vorschau anzeigen"
+    },
+    "loading": {
+      "creating": "Vorschläge werden erstellt und geprüft…",
+      "creatingMessage": "Es wird nichts geändert, bis Sie das Ergebnis geprüft und angewendet haben.",
+      "applying": "Geprüfte Sammlungen werden angewendet…"
+    },
+    "prompt": {
+      "label": "Wie soll dieses Regal organisiert werden?",
+      "placeholder": "Beispiel: Nach Thema gruppieren, Reihen zusammenhalten und Nachschlagewerke trennen.",
+      "hint": "Ein Satz genügt.",
+      "examples": "Beispiele",
+      "privacy": "Die KI erhält Buchmetadaten wie Titel, Autor, Zusammenfassung, Sprache, Format und Ordnerbezeichnung. Buchinhalte und absolute Pfade werden nicht gesendet."
+    },
+    "a11y": {
+      "expand": "Erweitert die Buchliste.",
+      "collapse": "Reduziert die Buchliste.",
+      "row": "{{title}}, {{count}}",
+      "openPreview": "Öffnet eine überprüfbare Vorschau der KI-Sammlungen.",
+      "closeDialog": "Dialog schließen",
+      "send": "Anweisung senden",
+      "sendHint": "Erstellt eine überprüfbare Vorschau der KI-Organisation.",
+      "fill": "Ausfüllen: {{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "{{formattedCount}} neue prüfen",
+      "reorganize": "Mit KI neu organisieren",
+      "organize": "Mit KI organisieren",
+      "pendingTitle": "Neue Bücher prüfen",
+      "reorganizeTitle": "Bücher mit KI neu organisieren",
+      "organizeTitle": "Bücher mit KI organisieren",
+      "limit": "Die KI-Organisation unterstützt bis zu {{formattedCount}} Bücher pro Vorschau."
+    },
+    "errors": {
+      "conflict": "Ihr Regal wurde geändert, während diese Vorschau geöffnet war. Erstellen Sie eine neue Vorschau und versuchen Sie es erneut.",
+      "mobileConflict": "Das Bücherregal oder das Sammlungsschema wurde geändert. Erstellen Sie vor dem Anwenden eine neue Vorschau.",
+      "service": "Die KI-Organisation ist derzeit nicht verfügbar. Prüfen Sie die Einstellungen des KI-Dienstes und versuchen Sie es erneut.",
+      "mobileService": "Die KI-Organisation ist derzeit nicht verfügbar. Prüfen Sie die KI-Einstellungen und versuchen Sie es erneut.",
+      "tooLarge": "Dieses Regal ist zu groß, um es auf einmal zu organisieren. Organisieren Sie stattdessen eine kleinere Sammlung.",
+      "mobileTooLarge": "Dieses Regal ist zu groß für eine einzelne Vorschau der KI-Organisation. Organisieren Sie ein kleineres Regal und versuchen Sie es erneut.",
+      "default": "Dieses Regal konnte nicht organisiert werden. Versuchen Sie es erneut.",
+      "mobileTitle": "Bücher nicht organisiert",
+      "mobileMessage": "Diese Bücher konnten nicht organisiert werden. Es wurden keine Änderungen an Sammlungen angewendet. Versuchen Sie es erneut."
+    },
+    "appliedInitial_one": "{{collections}} angewendet. {{unclassified}} verbleibt unter Nicht zugeordnet.",
+    "appliedInitial_other": "{{collections}} angewendet. {{unclassified}} verbleiben unter Nicht zugeordnet.",
+    "appliedPending_one": "{{reviewed}} geprüft. {{unclassified}} verbleibt unter Nicht zugeordnet.",
+    "appliedPending_other": "{{reviewed}} geprüft. {{unclassified}} verbleiben unter Nicht zugeordnet."
+  }
+}

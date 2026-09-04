@@ -1,0 +1,49 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "เรียนภาษาอังกฤษด้วยการอ่าน การฟัง การพูด และการฝึกคำศัพท์"
+  },
+  "actions": {
+    "back": "ย้อนกลับ",
+    "cancel": "ยกเลิก",
+    "clear": "ล้าง",
+    "close": "ปิด",
+    "confirm": "ยืนยัน",
+    "continue": "ดำเนินการต่อ",
+    "delete": "ลบ",
+    "notNow": "ไว้ภายหลัง",
+    "ok": "ตกลง",
+    "openSettings": "เปิดการตั้งค่า",
+    "refresh": "รีเฟรช",
+    "retry": "ลองอีกครั้ง",
+    "save": "บันทึก",
+    "search": "ค้นหา"
+  },
+  "status": {
+    "loading": "กำลังโหลด…",
+    "loadingApp": "กำลังโหลด LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "กล่องโต้ตอบ",
+    "closeDialog": "ปิดกล่องโต้ตอบ",
+    "notifications": "การแจ้งเตือน",
+    "dismissNotification": "ปิดการแจ้งเตือน"
+  },
+  "recovery": {
+    "title": "ต้องโหลด LumoraLingo ใหม่",
+    "message": "เกิดปัญหาที่ไม่คาดคิด โปรดโหลดแอปใหม่เพื่อดำเนินการต่อจากความคืบหน้าที่บันทึกล่าสุด",
+    "action": "โหลด LumoraLingo ใหม่"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "การตั้งค่าเดสก์ท็อปยังไม่พร้อม",
+    "unavailableMessage": "LumoraLingo ไม่สามารถเปิดโปรไฟล์เฉพาะอุปกรณ์นี้ได้ เปิดการตั้งค่าเพื่อตรวจสอบการตั้งค่าเดสก์ท็อปหรือส่งออกข้อมูลวินิจฉัย"
+  },
+  "placeholders": {
+    "learn": "มุมมองการเรียนรู้ (เร็ว ๆ นี้)",
+    "drill": "มุมมองแบบฝึกหัด (เร็ว ๆ นี้)",
+    "apply": "มุมมองการนำไปใช้ (เร็ว ๆ นี้)",
+    "stats": "มุมมองสถิติ (เร็ว ๆ นี้)"
+  },
+  "itemsSelected_other": "เลือกแล้ว {{count}} รายการ"
+}

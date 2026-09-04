@@ -1,0 +1,182 @@
+{
+  "index": {
+    "backHome": "กลับไปหน้าหลัก",
+    "eyebrow": "เครื่องมือสำหรับการพัฒนา",
+    "title": "พื้นที่ทำงานสำหรับดีบัก",
+    "tools": {
+      "analytics": {
+        "title": "ตัวติดตามการวิเคราะห์",
+        "description": "ตรวจสอบคิวของตัวติดตามฝั่งฟรอนต์เอนด์ เพย์โหลดล่าสุด และความพยายามส่งข้อมูล"
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "สตรีมเสียงไมโครโฟนไปยังปลายทางการถอดเสียง WebSocket แบบเรียลไทม์ของ vLLM"
+      },
+      "voiceLab": {
+        "title": "ห้องทดลองเสียง",
+        "description": "ทดสอบการเชื่อมต่อผู้ให้บริการเสียงสำหรับ TTS, STT, เสียงสด และลูปเอเจนต์"
+      },
+      "practice": {
+        "title": "การฝึกฝน",
+        "description": "ทดสอบขั้นตอนฝึกทีละประโยค ประวัติ การตั้งค่า และ API คำติชม"
+      }
+    }
+  },
+  "common": {
+    "back": "กลับ",
+    "clear": "ล้าง",
+    "apply": "นำไปใช้",
+    "previous": "ก่อนหน้า",
+    "next": "ถัดไป",
+    "yes": "ใช่",
+    "no": "ไม่",
+    "success": "สำเร็จ",
+    "failed": "ล้มเหลว"
+  },
+  "analytics": {
+    "back": "กลับไปการวินิจฉัย",
+    "eyebrow": "การวิเคราะห์ฟรอนต์เอนด์",
+    "inspectorTitle": "ตัวตรวจสอบการติดตาม",
+    "mobileTitle": "ดีบักการวิเคราะห์",
+    "actions": {
+      "sample": "ตัวอย่าง",
+      "sampleEvent": "เหตุการณ์ตัวอย่าง",
+      "flush": "ส่งข้อมูล",
+      "flushNow": "ส่งข้อมูลตอนนี้",
+      "clear": "ล้าง",
+      "clearDebugState": "ล้างสถานะดีบัก"
+    },
+    "state": {
+      "title": "สถานะตัวติดตาม",
+      "initialized": "เริ่มต้นแล้ว",
+      "queueLength": "ความยาวคิว",
+      "flushing": "กำลังส่งข้อมูล"
+    },
+    "history": {
+      "tracked": "ประวัติเหตุการณ์ที่ติดตาม",
+      "recentQueue": "เหตุการณ์ล่าสุดในคิว",
+      "flush": "ประวัติการส่งข้อมูล",
+      "server": "เหตุการณ์จากเซิร์ฟเวอร์",
+      "filterModule": "กรองโมดูล (เช่น reading)",
+      "module": "โมดูล",
+      "filterEventName": "กรองชื่อเหตุการณ์",
+      "eventName": "ชื่อเหตุการณ์",
+      "total": "ทั้งหมด: {{count}}",
+      "page": "หน้า {{page}}",
+      "loading": "กำลังโหลดประวัติเหตุการณ์…",
+      "emptyFiltered": "ไม่มีเหตุการณ์ที่ตรงกับตัวกรองปัจจุบัน",
+      "emptyQueue": "ไม่มีเหตุการณ์ในคิวภายในเครื่อง",
+      "emptyFlush": "ยังไม่มีการบันทึกความพยายามส่งข้อมูล",
+      "emptyServer": "ไม่พบเหตุการณ์จากเซิร์ฟเวอร์",
+      "eventCount_other": "{{formattedCount}} เหตุการณ์",
+      "started": "เริ่ม: {{date}}",
+      "finished": "เสร็จสิ้น: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "กลับไปการวินิจฉัย",
+    "eyebrow": "ดีบัก ASR แบบเรียลไทม์",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "กำลังรอ",
+      "connecting": "กำลังเชื่อมต่อ",
+      "recording": "กำลังบันทึก",
+      "stopping": "กำลังหยุด",
+      "error": "ต้องตรวจสอบ"
+    },
+    "fields": {
+      "websocketUrl": "URL ของ WebSocket",
+      "model": "โมเดล",
+      "token": "ค่าโทเค็น Bearer / คีย์ API สำหรับโปรโตคอล (ไม่บังคับ)",
+      "tokenPlaceholder": "เว้นว่างหาก vLLM ไม่มีคีย์ API"
+    },
+    "actions": {
+      "start": "เริ่มถอดเสียงจากไมโครโฟน",
+      "stop": "หยุด",
+      "clear": "ล้าง"
+    },
+    "transcript": {
+      "partial": "ข้อความบางส่วน",
+      "partialEmpty": "พูดใส่ไมโครโฟนเพื่อดูข้อความสด…",
+      "final": "ข้อความถอดเสียงสุดท้าย",
+      "finalEmpty": "ข้อความถอดเสียงสุดท้ายที่ยืนยันแล้วจะแสดงที่นี่"
+    },
+    "events": {
+      "title": "บันทึกเหตุการณ์",
+      "a11y": "เหตุการณ์การเชื่อมต่อที่จำกัดจำนวน",
+      "empty": "ยังไม่มีเหตุการณ์",
+      "directions": {
+        "client": "ไคลเอนต์",
+        "server": "เซิร์ฟเวอร์",
+        "system": "ระบบ"
+      }
+    },
+    "logs": {
+      "connecting": "กำลังเชื่อมต่ออย่างปลอดภัย",
+      "received": "ได้รับเหตุการณ์ {{event}} แล้ว",
+      "interrupted": "การเชื่อมต่อสดถูกขัดจังหวะ",
+      "closed": "การเชื่อมต่อสดปิดแล้ว",
+      "sessionSettingsSent": "ส่งการตั้งค่าเซสชันแล้ว",
+      "audioPrepared": "เตรียมสตรีมเสียงแล้ว",
+      "chunksSent": "ส่งชิ้นข้อมูลเสียง {{count}} ชิ้นแล้ว",
+      "recordingFormat": "บันทึกที่ {{sampleRate}} Hz → 16 kHz PCM16",
+      "serviceError": "บริการถอดเสียงสดรายงานข้อผิดพลาด",
+      "audioFinished": "สตรีมเสียงเสร็จสิ้นแล้ว",
+      "microphoneStopped": "หยุดไมโครโฟนแล้ว กำลังรอ transcription.done",
+      "timeout": "หมดเวลารอ transcription.done กำลังปิด WebSocket"
+    }
+  },
+  "readingBenchmark": {
+    "title": "การวัดประสิทธิภาพการอ่าน",
+    "back": "กลับ",
+    "resetRun": "รีเซ็ตการทดสอบ",
+    "milliseconds": "{{value}} มิลลิวินาที",
+    "metrics": {
+      "corpus": "คลังข้อความ",
+      "sentences": "ประโยค",
+      "nodes": "โหนด",
+      "lookups": "การค้นหา",
+      "collocations": "คำปรากฏร่วม",
+      "commits": "คอมมิต",
+      "mount": "เมานต์",
+      "last": "ล่าสุด",
+      "max": "สูงสุด",
+      "average": "เฉลี่ย",
+      "base": "ฐาน",
+      "initial": "เริ่มต้น",
+      "stress": "ภาวะหนัก",
+      "visible": "มองเห็น",
+      "items": "รายการ",
+      "capture": "จับข้อมูล",
+      "scrollRun": "รอบเลื่อน",
+      "scrollMax": "การเลื่อนสูงสุด",
+      "layoutShifts": "การเลื่อนเลย์เอาต์",
+      "hydrate": "ไฮเดรต",
+      "tapCommitCancel": "แตะ ค/ย"
+    },
+    "states": {
+      "locked": "ล็อกแล้ว",
+      "capturing": "กำลังจับข้อมูล"
+    },
+    "actions": {
+      "longX4": "ยาว ×4",
+      "baseline": "เส้นฐาน",
+      "static": "คงที่",
+      "asyncBurst": "ชุดอะซิงก์",
+      "scrollDownLoading": "เลื่อนลงขณะโหลด",
+      "scrollUpLoading": "เลื่อนขึ้นขณะโหลด",
+      "tapWhileLoading": "แตะขณะโหลด",
+      "realResume": "กลับมาทำงานจริง",
+      "pinnedChunks": "ตรึงชิ้นข้อมูล",
+      "restoreProbe": "โพรบคืนค่า",
+      "replayProbe": "โพรบเล่นซ้ำ"
+    },
+    "hint": "ปัดหลังการล็อกครั้งแรกเพื่อสร้างรอบการเลื่อน แตะคำเพื่อสร้างโพรบการแตะ",
+    "chunkSummary": "{{label}} · ชิ้นข้อมูล {{current}}/{{total}}",
+    "chunkMarker": "ชิ้นข้อมูล {{current}}/{{total}} · ประโยค {{range}}",
+    "resume": {
+      "title": "ชุดทดสอบการกลับมาทำงานจริง",
+      "bootstrapping": "กำลังตั้งค่าบทความทดสอบ…"
+    }
+  }
+}

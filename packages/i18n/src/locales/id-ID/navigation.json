@@ -1,0 +1,278 @@
+{
+  "tabs": {
+    "home": "Beranda",
+    "sources": "Sumber",
+    "review": "Ulasan",
+    "stats": "Statistik",
+    "settings": "Pengaturan",
+    "dictionary": "Kamus",
+    "podcast": "Podcast",
+    "audiobook": "Buku Audio"
+  },
+  "actions": {
+    "goHome": "Ke beranda",
+    "back": "Kembali",
+    "openAccountMenu": "Buka menu akun",
+    "openAccountMenuFor": "Buka menu akun untuk {{name}}"
+  },
+  "account": {
+    "learnerFallback": "Pelajar"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "Sumber Bacaan",
+        "subtitle": "Buku EPUB dan PDF",
+        "description": "Pilih EPUB atau PDF, lalu buka alur membacanya."
+      },
+      "podcast": {
+        "title": "Sumber Podcast",
+        "subtitle": "Saluran yang dilanggan",
+        "description": "Buka feed saluran dan masuk ke sesi transkrip intensif."
+      },
+      "audiobook": {
+        "title": "Sumber Buku Audio",
+        "subtitle": "Buku bernarasi",
+        "description": "Gunakan satu sumber untuk mendengarkan santai dan belajar dengan garis waktu."
+      },
+      "visualReading": {
+        "title": "Bacaan Visual",
+        "subtitle": "Komik dan cerita bergambar",
+        "description": "Cerita bergambar dan komik dengan progres halaman yang disimpan."
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "Tambahkan EPUB untuk membaca dan studi kalimat, atau PDF untuk bacaan tata letak tetap.",
+        "setup": "Buka Sumber",
+        "browse": "Jelajahi semua Sumber Bacaan",
+        "hero": "Pilih Sumber Bacaan"
+      },
+      "podcast": {
+        "description": "Temukan saluran podcast untuk mendengarkan biasa atau intensif.",
+        "setup": "Temukan Podcast",
+        "browse": "Buka Pusat Podcast",
+        "hero": "Buka Pusat Podcast"
+      },
+      "audiobook": {
+        "description": "Tambahkan buku audio untuk didengarkan santai atau dipelajari dengan subtitel.",
+        "setup": "Buka Sumber",
+        "browse": "Jelajahi semua Buku Audio",
+        "hero": "Pilih Buku Audio"
+      },
+      "visualReading": {
+        "description": "Tambahkan komik atau EPUB halaman gambar untuk bacaan visual.",
+        "setup": "Buka Bacaan Visual",
+        "browse": "Buka Bacaan Visual",
+        "hero": "Buka Bacaan Visual"
+      }
+    },
+    "home": {
+      "continueTitle": "Lanjutkan dari tempat terakhir.",
+      "allEmptyTitle": "Tambahkan sumber untuk mulai belajar",
+      "allEmptyDescription": "Pilih sumber bacaan, podcast, buku audio, atau komik. Sesi Anda akan muncul di sini setelah dimulai.",
+      "firstSessionTitle": "Mulai sesi 5 menit pertama Anda",
+      "firstSessionDescription": "Pilih sumber dan LumoraLingo akan mengingat progres Anda di sini.",
+      "oneTapDescription": "Satu ketukan membuka ruang kerja belajar.",
+      "quickActions": "Tindakan cepat"
+    },
+    "actions": {
+      "findPodcasts": "Temukan Podcast",
+      "openSources": "Buka Sumber",
+      "openVisualReading": "Buka Bacaan Visual",
+      "browse": "Jelajahi",
+      "startSetup": "Mulai penyiapan",
+      "startReading": "Mulai Membaca",
+      "startPodcast": "Mulai Podcast",
+      "startAudiobook": "Mulai Buku Audio",
+      "retrySources": "Coba Lagi Sumber",
+      "loadMoreSources": "Muat lebih banyak sumber",
+      "retryLoadingSources": "Coba lagi memuat sumber"
+    },
+    "a11y": {
+      "openCollection": "Buka {{title}}",
+      "openSource": "Buka {{title}}",
+      "scrollCollectionLeft": "Gulir {{title}} ke kiri",
+      "scrollCollectionRight": "Gulir {{title}} ke kanan",
+      "enterCollection": "Masuk ke {{title}}",
+      "showFailureReason": "Tampilkan alasan kegagalan untuk {{title}}"
+    },
+    "sourceCount_other": "{{formattedCount}} sumber",
+    "sourceAvailable_other": "{{formattedCount}} sumber tersedia.",
+    "modeCount_other": "{{formattedCount}} mode",
+    "episodeCount_other": "{{formattedCount}} episode",
+    "activityProgress": "{{studied}}/{{total}} aktif",
+    "openingPodcast": {
+      "title": "Membuka Sumber Podcast",
+      "message": "Menyiapkan ruang kerja podcast..."
+    },
+    "errors": {
+      "homeTitle": "Beranda tidak tersedia",
+      "homeMessage": "Kami tidak dapat memuat layar beranda Anda. Coba lagi.",
+      "dashboardTitle": "Dasbor tidak tersedia",
+      "dashboardMessage": "Dasbor tidak dapat dimuat. Silakan coba lagi.",
+      "sourcesTitle": "Sumber tidak tersedia",
+      "sourcesMessage": "Kami tidak dapat memuat sumber Anda. Coba lagi.",
+      "sourceNotFoundTitle": "Sumber tidak ditemukan",
+      "sourceNotFoundMessage": "Sumber ini mungkin telah dihapus atau tidak tersedia dalam koleksi saat ini.",
+      "sourceUnavailable": "Sumber tidak tersedia",
+      "unreadableArchive": "Arsip tidak dapat dibaca",
+      "unreadableArchiveMessage": "LumoraLingo menemukan komik ini, tetapi tidak berisi halaman gambar yang dapat dibaca.",
+      "sourceUnavailableMessage": "Sumber ini tidak dapat dibuka saat ini.",
+      "archiveUnreadable": "LumoraLingo menemukan arsip ini tetapi tidak dapat membacanya.",
+      "readingSourceTitle": "Sumber bacaan tidak tersedia",
+      "readingDetailsMessage": "Kami tidak dapat memuat detail buku ini. Coba lagi.",
+      "readingSourcesMessage": "Kami tidak dapat memuat sumber bacaan Anda. Coba lagi.",
+      "readingLoadMoreMessage": "Kami tidak dapat memuat sumber bacaan lainnya. Coba lagi.",
+      "readingSourceMessage": "Kami tidak dapat memuat sumber bacaan ini. Coba lagi.",
+      "audiobooksTitle": "Buku audio tidak tersedia",
+      "audiobooksMessage": "Kami tidak dapat memuat sumber buku audio Anda. Coba lagi."
+    },
+    "source": {
+      "collection": "Koleksi",
+      "backToCollections": "Kembali ke Koleksi",
+      "backToSources": "Kembali ke Sumber",
+      "studyModes": "Mode Belajar",
+      "chooseBookMode": "Pilih jalur belajar untuk buku ini.",
+      "chooseSourceMode": "Pilih jalur belajar untuk sumber ini.",
+      "continueSession": "Lanjutkan sesi",
+      "loadingChapterStatus": "Memuat status bab...",
+      "loadingMore": "Memuat lebih banyak sumber...",
+      "loading": "Memuat sumber",
+      "loadingReading": "Memuat sumber bacaan",
+      "loadingAudiobook": "Memuat sumber buku audio",
+      "loadingVisualReading": "Memuat sumber bacaan visual",
+      "loadingCollections": "Memuat koleksi sumber",
+      "loadingHome": "Memuat dasbor beranda",
+      "noneTitle": "Tidak ada sumber ditemukan",
+      "noneMessage": "Tambahkan atau berlangganan sumber untuk mulai belajar dari koleksi ini.",
+      "ready": "Siap",
+      "subscribed": "Dilanggan",
+      "untitled": "Tanpa judul",
+      "continueLearning": "Lanjutkan belajar",
+      "readingSource": "Sumber bacaan",
+      "podcastChannel": "Saluran podcast",
+      "audiobookSource": "Sumber buku audio",
+      "visualReading": "Bacaan visual",
+      "generic": "Sumber",
+      "learningSource": "Sumber belajar",
+      "pdfDocument": "Dokumen PDF",
+      "epubSource": "Sumber EPUB",
+      "failed": "GAGAL",
+      "sourceFailed": "Sumber gagal",
+      "learningMigration": "Migrasi pembelajaran",
+      "unsupported": "Tidak didukung",
+      "drmBlocked": "Diblokir DRM",
+      "drmMessage": "Berkas ini dilindungi DRM. Tambahkan salinan tanpa DRM untuk melanjutkan.",
+      "conversionFailed": "Konversi gagal",
+      "migrationMessage": "Posisi membaca dan ulasan yang tersimpan sedang dimigrasikan. Coba lagi setelah pengindeksan selesai.",
+      "formatNotReady": "Bacaan {{format}} belum siap.",
+      "formatIndexFailed": "{{format}} tidak dapat diindeks.",
+      "indexing": "Mengindeks",
+      "queued": "Dalam antrean",
+      "tooLarge": "Terlalu besar",
+      "notReady": "Belum siap",
+      "untitledComic": "Komik tanpa judul",
+      "comicFormat": "Komik {{format}}",
+      "comicSummary": "Cerita bergambar dengan progres halaman tersimpan.",
+      "comicUnavailableMessage": "LumoraLingo menemukan berkas ini, tetapi tidak dapat dibuka sebagai cerita visual yang bisa dibaca.",
+      "needsAttention": "Perlu perhatian",
+      "pageCount_other": "{{formattedCount}} halaman",
+      "trackCount_other": "{{formattedCount}} trek",
+      "podcastHubTitle": "Pusat Podcast",
+      "podcastHubSubtitle": "Pustaka / Temukan / Unduhan",
+      "podcastHubSummary": "Buka ruang kerja podcast lengkap dengan semua fitur.",
+      "podcastHubAction": "Buka ruang kerja podcast"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "Membaca Imersif",
+        "description": "Buka daftar bab, lalu masuk ke mode membaca."
+      },
+      "sentenceMastery": {
+        "title": "Penguasaan Kalimat",
+        "description": "Buka daftar bab dan pelajari kalimat demi kalimat."
+      },
+      "resumeChapter": {
+        "title": "Lanjutkan Bab Terakhir",
+        "description": "Langsung menuju bab terbaru yang belum selesai."
+      },
+      "pdfReading": {
+        "title": "Membaca PDF",
+        "description": "Buka pembaca PDF bertata letak tetap dengan progres halaman tersimpan."
+      },
+      "pdfReader": {
+        "title": "Pembaca PDF",
+        "description": "Buka pembaca halaman native dan jaga progres halaman PDF tetap tersinkron."
+      },
+      "channelFeed": {
+        "title": "Feed Saluran",
+        "description": "Masuk ke saluran sumber dan pilih episode."
+      },
+      "interactiveTranscript": {
+        "title": "Transkrip Interaktif",
+        "description": "Gunakan pendengaran intensif dengan alur transkrip."
+      },
+      "visualReader": {
+        "title": "Pembaca Visual",
+        "description": "Buka pembaca halaman gambar dan jaga progres halaman tetap tersinkron."
+      },
+      "casualListening": {
+        "title": "Mendengarkan Santai",
+        "description": "Buka pemutaran buku audio berdasarkan bab."
+      },
+      "timelineStudy": {
+        "title": "Studi Subtitel Garis Waktu",
+        "description": "Buka pemutar subtitel intensif berbasis garis waktu."
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "Membaca",
+        "podcast": "Podcast",
+        "visualReading": "Bacaan Visual",
+        "pdf": "PDF",
+        "audiobook": "Buku Audio"
+      },
+      "badges": {
+        "sentence": "Kalimat",
+        "intensive": "Intensif",
+        "timeline": "Garis Waktu",
+        "casual": "Santai",
+        "comic": "Komik",
+        "playlist": "DAFTAR PUTAR",
+        "channel": "SALURAN",
+        "single": "TUNGGAL"
+      },
+      "actions": {
+        "playlist": "Lanjutkan daftar putar",
+        "channel": "Lanjutkan saluran",
+        "podcast": "Lanjutkan podcast"
+      },
+      "chapter": "Bab {{number}}",
+      "next": "Berikutnya: {{title}}",
+      "handoff": "{{completed}} selesai. {{next}} siap.",
+      "chapterFallback": "Bab",
+      "nextChapterFallback": "Bab berikutnya",
+      "stackA11y_other": "{{title}}, {{formattedCount}} bab belum selesai",
+      "nextBadge": "Berikutnya"
+    },
+    "visualReading": {
+      "emptyTitle": "Tambahkan komik atau EPUB halaman gambar untuk mulai membaca visual.",
+      "emptyMessage": "LumoraLingo memindai pustaka lokal Anda dan menyimpan progres halaman di Web dan Mobile.",
+      "formats": "Format yang didukung: .cbz, .zip, .cbr, .rar, .epub halaman gambar",
+      "unavailableTitle": "Bacaan visual tidak tersedia",
+      "unavailableMessage": "Kami tidak dapat memuat sumber bacaan visual Anda. Coba lagi.",
+      "ocrStartTitle": "OCR tidak dapat dimulai",
+      "ocrStartMessage": "OCR tidak dapat dimulai untuk komik ini. Coba lagi.",
+      "ocrStartA11y": "Mulai OCR untuk {{title}}",
+      "retryOcr": "Coba OCR lagi",
+      "ocrAllPages": "OCR semua halaman",
+      "closeActions": "Tutup tindakan komik",
+      "comicActions": "Tindakan komik",
+      "ocrFailed": "OCR gagal",
+      "ocrReady": "OCR siap",
+      "ocrProgress": "OCR {{percent}}%"
+    }
+  }
+}

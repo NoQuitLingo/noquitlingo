@@ -18,6 +18,9 @@ describe("UI locale bootstrap storage", () => {
     );
 
     storage.getItem.mockReturnValue("zh-TW");
+    expect(readStoredUiLocalePreference(storage)).toBe("zh-TW");
+
+    storage.getItem.mockReturnValue("en-GB");
     expect(readStoredUiLocalePreference(storage)).toBe("system");
   });
 

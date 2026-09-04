@@ -1,0 +1,567 @@
+{
+  "sentenceAssistance": {
+    "stage": "ขั้น {{stage}}",
+    "stageProgress": "ขั้น {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "การวิเคราะห์ด้วย AI",
+    "processing": "กำลังประมวลผลบริบท…",
+    "generating": "กำลังสร้างคำอธิบาย…",
+    "readingStages": {
+      "1": "คำอธิบายแบบง่าย",
+      "2": "การแจกแจงโดยละเอียด",
+      "3": "คำอธิบายเชิงลึก"
+    },
+    "studyStages": {
+      "1": "ตรวจสอบคำศัพท์",
+      "2": "ตรวจสอบโครงสร้าง",
+      "3": "วิเคราะห์ภาษาอังกฤษ",
+      "4": "คำอธิบายเชิงลึก"
+    },
+    "types": {
+      "vocabulary": "คำศัพท์",
+      "grammar": "โครงสร้าง",
+      "meaning": "บริบท",
+      "both": "ทุกอย่าง",
+      "structure": "โครงสร้าง",
+      "fundamental": "ทุกอย่าง",
+      "collocation": "คำปรากฏร่วม",
+      "sentence": "ประโยค"
+    },
+    "inspector": {
+      "title": "ความช่วยเหลือด้าน{{type}}",
+      "analysisTitle": "การวิเคราะห์{{type}}",
+      "sentenceFallback": "ประโยค",
+      "close": "ปิดคำอธิบายประโยค",
+      "closeAnalysis": "ปิดการวิเคราะห์ประโยค",
+      "detailLabel": "รายละเอียดคำอธิบาย",
+      "empty": "เลือกขั้นเพื่อวิเคราะห์ประโยคนี้",
+      "goDeeper": "ยังไม่ชัดเจนใช่ไหม ดูให้ลึกขึ้น",
+      "deepestReached": "ถึงระดับคำอธิบายที่ลึกที่สุดแล้ว"
+    },
+    "errors": {
+      "title": "คำอธิบายไม่พร้อมใช้งาน",
+      "message": "สร้างคำอธิบายนี้ไม่ได้ โปรดลองอีกครั้ง"
+    }
+  },
+  "sentenceStudy": {
+    "title": "เรียนประโยค",
+    "library": {
+      "pageTitle": "คลังเรียนประโยค",
+      "bookshelfTitle": "ชั้นหนังสือของฉัน",
+      "description": "เลือกหนังสือเพื่อเริ่มเรียน",
+      "loading": "กำลังโหลดคลัง...",
+      "epubFormat": "รูปแบบ EPUB",
+      "empty": "ไม่พบหนังสือในคลัง",
+      "refresh": "รีเฟรชคลัง",
+      "back": "กลับไปหน้าก่อนหน้า"
+    },
+    "studying": {
+      "exit": "ออก",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "ประโยค {{current}} / {{total}}",
+      "sentenceNumber": "ประโยค {{number}}",
+      "simplifying": "กำลังทำให้ง่ายขึ้น",
+      "undo": "เลิกทำ",
+      "previousSentenceUndo": "ประโยคก่อนหน้า (เลิกทำ)",
+      "context": "บริบท",
+      "previousSentence": "ประโยคก่อนหน้า",
+      "noSentence": "ไม่มีประโยค",
+      "inspected": "ตรวจสอบแล้ว:",
+      "clear": "ชัดเจน",
+      "unclear": "ไม่ชัดเจน"
+    },
+    "completed": {
+      "back": "กลับ",
+      "status": "เซสชันเสร็จสมบูรณ์",
+      "headline": "เซสชันเสร็จแล้ว!",
+      "sentences": "ประโยค",
+      "clearRate": "อัตราความเข้าใจ",
+      "lookups": "การค้นหา",
+      "reviewContent": "ทบทวนเนื้อหา",
+      "explanationHint": "คลิกเพื่อดูคำอธิบาย",
+      "readFullArticle": "อ่านบทความฉบับเต็ม",
+      "backToLibrary": "กลับไปคลัง",
+      "clear": "ชัดเจน",
+      "unclear": "ไม่ชัดเจน",
+      "returnToSources": "กลับไปแหล่งเนื้อหา"
+    },
+    "actions": {
+      "goToSources": "ไปยังแหล่งเนื้อหา",
+      "tryAgain": "ลองอีกครั้ง",
+      "dismiss": "ปิด"
+    },
+    "success": {
+      "markedKnown": "ทำเครื่องหมายว่า “{{word}}” รู้แล้ว"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "บทความไม่พร้อมใช้งาน",
+      "articlesUnavailableMessage": "โหลดบทความของหนังสือนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "unavailableTitle": "การเรียนประโยคไม่พร้อมใช้งาน",
+      "unavailableMessage": "โหลดการเรียนประโยคไม่ได้ โปรดลองอีกครั้ง",
+      "sessionUnavailableMessage": "โหลดเซสชันเรียนประโยคนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "contentUnavailableMessage": "เปิดเนื้อหานี้ในการเรียนประโยคไม่ได้",
+      "notSupportedMessage": "เนื้อหานี้ไม่พร้อมสำหรับการเรียนประโยค ให้เปิดในโหมดการอ่านแทน",
+      "articleUnavailableTitle": "บทความไม่พร้อมใช้งาน",
+      "articleUnavailableMessage": "เปิดบทความเรียนประโยคนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "audioUnavailableTitle": "เสียงไม่พร้อมใช้งาน",
+      "audioUnavailableMessage": "เล่นเสียงออกคำนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "reviewItemNotSavedTitle": "ไม่ได้บันทึกรายการทบทวน",
+      "reviewItemNotSavedMessage": "บันทึกรายการทบทวนนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "explanationUnavailableTitle": "คำอธิบายไม่พร้อมใช้งาน",
+      "explanationUnavailableMessage": "สร้างคำอธิบายนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "statusNotSavedTitle": "ไม่ได้บันทึกสถานะ",
+      "statusNotSavedMessage": "บันทึกคำนี้ว่ารู้แล้วไม่ได้ โปรดลองอีกครั้ง",
+      "missingArticleTitle": "ไม่มี ID บทความ",
+      "missingArticleMessage": "โหลดบทความไม่ได้ โปรดลองอีกครั้งจากแหล่งเนื้อหา",
+      "wordNotUpdatedTitle": "ไม่ได้อัปเดตคำ",
+      "wordNotUpdatedMessage": "คำยังไม่เปลี่ยนแปลง โปรดลองอีกครั้ง",
+      "wordNotAddedTitle": "ไม่ได้เพิ่มคำ",
+      "wordNotAddedMessage": "ไม่ได้เพิ่มคำไปยังการทบทวน โปรดลองอีกครั้ง",
+      "responseNotSavedTitle": "ไม่ได้บันทึกคำตอบ",
+      "responseNotSavedMessage": "ไม่ได้บันทึกคำตอบของคุณ อยู่ที่นี่แล้วลองอีกครั้ง",
+      "invalidHelpResponse": "ความช่วยเหลือด้านประโยคส่งคืนคำตอบที่ไม่ถูกต้อง โปรดลองอีกครั้ง",
+      "helpUnavailable": "โหลดความช่วยเหลือด้านประโยคไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+    }
+  },
+  "sentenceReview": {
+    "title": "ทบทวนประโยค",
+    "queueTitle": "คิวทบทวน",
+    "loadingQueue": "กำลังโหลดคิว...",
+    "queueSummary": "{{current}} / {{total}} • ถึงกำหนด: {{due}}",
+    "cardPosition": "บัตร {{current}} / {{total}}",
+    "pendingCount": "รอดำเนินการ {{count}}",
+    "cardLabel": "บัตร",
+    "pendingLabel": "รอดำเนินการ",
+    "context": "บริบท",
+    "tapHighlights": "แตะไฮไลต์เพื่อดูคำจำกัดความ",
+    "firstReview": "ทบทวนครั้งแรก",
+    "scheduledReview": "ทบทวนตามกำหนด",
+    "helpStage": "ความช่วยเหลือจาก AI (ขั้น {{stage}}/{{total}})",
+    "stillUnclear": "ยังไม่ชัดเจน",
+    "nextStage": "ขั้นถัดไป",
+    "understandNow": "ตอนนี้ฉันเข้าใจแล้ว",
+    "continue": "ดำเนินการต่อ",
+    "skipForNow": "ข้ามไปก่อน",
+    "forgot": "ลืม",
+    "remembered": "จำได้",
+    "easy": "ง่าย",
+    "next": "ถัดไป",
+    "back": "กลับ",
+    "backToHub": "กลับไปศูนย์ทบทวน",
+    "playSentence": "เล่นเสียงประโยค",
+    "toggleContext": "แสดงหรือซ่อนบริบทประโยค",
+    "refreshQueue": "รีเฟรชคิว",
+    "emptyTitle": "ทบทวนครบแล้ว",
+    "emptyMessage": "ตอนนี้คุณทำคิวทบทวนเสร็จแล้ว ทำได้ยอดเยี่ยมมาก!",
+    "randomReview": "ทบทวนแบบสุ่ม",
+    "errors": {
+      "audio": "เล่นเสียงไม่ได้ โปรดลองอีกครั้ง",
+      "action": "การดำเนินการทบทวนล้มเหลว โปรดลองอีกครั้ง",
+      "answerNotSavedTitle": "ไม่ได้บันทึกคำตอบ",
+      "answerNotSavedMessage": "บันทึกคำตอบของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "audioUnavailableTitle": "เสียงไม่พร้อมใช้งาน",
+      "audioUnavailableMessage": "เล่นประโยคนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "audioBlocked": "เบราว์เซอร์ของคุณบล็อกเสียง ตรวจสอบสิทธิ์เสียงแล้วลองอีกครั้ง"
+    }
+  },
+  "study": {
+    "understood": "ฉันเข้าใจ",
+    "gotIt": "เข้าใจแล้ว",
+    "stillUnclear": "ยังไม่ชัดเจน",
+    "maxLevel": "ระดับสูงสุด",
+    "retry": "ลองอีกครั้ง"
+  },
+  "performance": {
+    "title": "ข้อมูลเชิงลึกด้านการเรียนรู้",
+    "activityTitle": "ข้อมูลเชิงลึกด้านการเรียนรู้",
+    "granularity": {
+      "day": "วัน",
+      "week": "สัปดาห์",
+      "month": "เดือน"
+    },
+    "actions": {
+      "refresh": "รีเฟรชข้อมูลเชิงลึกด้านการเรียนรู้",
+      "retry": "ลองอีกครั้ง",
+      "events": "เหตุการณ์",
+      "openVoicePractice": "เปิดการฝึกพูด",
+      "voicePractice": "ฝึกพูด",
+      "openVoiceLab": "เปิดห้องทดลองเสียง",
+      "voiceLab": "ห้องทดลองเสียง",
+      "export": "ส่งออกแนวโน้มการเรียนรู้"
+    },
+    "errors": {
+      "detailsTitle": "แนวโน้มบางส่วนไม่พร้อมใช้งาน",
+      "detailsMessage": "โหลดแนวโน้มเวลาเรียนโดยละเอียดไม่ได้ แต่ข้อมูลสรุปของคุณยังพร้อมใช้งาน",
+      "unavailableTitle": "ข้อมูลเชิงลึกด้านการเรียนรู้ไม่พร้อมใช้งาน",
+      "unavailableMessage": "โหลดข้อมูลเชิงลึกด้านการเรียนรู้ของคุณไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+      "previousShown": "ข้อมูลเชิงลึกก่อนหน้าของคุณยังแสดงอยู่"
+    },
+    "export": {
+      "dialogTitle": "ส่งออกแนวโน้มการเรียนรู้",
+      "readyTitle": "ข้อมูลส่งออกพร้อมแล้ว",
+      "readyMessage": "แนวโน้มการเรียนรู้พร้อมในแผ่นงานแชร์แล้ว",
+      "unavailableTitle": "การแชร์ไม่พร้อมใช้งาน",
+      "unavailableMessage": "บันทึก CSV ไว้ชั่วคราวบนอุปกรณ์นี้แล้ว แต่การแชร์ไม่พร้อมใช้งาน",
+      "failedTitle": "ส่งออกไม่เสร็จสมบูรณ์",
+      "failedMessage": "ไม่ได้ส่งออกแนวโน้มการเรียนรู้ โปรดลองอีกครั้ง"
+    },
+    "kpis": {
+      "totalTime": "เวลารวม",
+      "wordsRead": "คำที่อ่าน",
+      "articles": "บทความ",
+      "clearRate": "อัตราความเข้าใจ"
+    },
+    "sections": {
+      "trends": "แนวโน้มการเรียนรู้",
+      "activity": "กิจกรรมการเรียนรู้",
+      "podcastRanking": "อันดับการฟังพอดแคสต์"
+    },
+    "loading": {
+      "statistics": "กำลังโหลดสถิติ",
+      "dashboard": "กำลังโหลดแดชบอร์ดสถิติ",
+      "trends": "กำลังโหลดแนวโน้ม"
+    },
+    "series": {
+      "reading": "การอ่าน",
+      "sentence": "ประโยค",
+      "visual": "ภาพ",
+      "youtube": "YouTube",
+      "voice": "เสียง",
+      "review": "ทบทวน",
+      "podcastNormal": "พอดแคสต์ทั่วไป",
+      "podcastIntensive": "พอดแคสต์แบบเข้มข้น"
+    },
+    "chart": {
+      "noData": ">> ไม่มีข้อมูล",
+      "totalLabel": "รวม",
+      "total": "รวม {{duration}}",
+      "viewDetails": "ดูรายละเอียดการเรียนของ {{period}}",
+      "showSeries": "แสดง {{series}}",
+      "hideSeries": "ซ่อน {{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "เทียบกับวันที่คุณเรียน",
+      "less": "น้อย",
+      "more": "มาก",
+      "intensity": "ความเข้มข้นของกิจกรรมการเรียนรู้",
+      "studiedMinutes_other": "{{date}}, เรียน {{formattedCount}} นาที",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> ไม่มีข้อมูลการฟังพอดแคสต์",
+      "topChannels": "ช่องยอดนิยม",
+      "total": "รวม {{duration}}",
+      "percentOfTotal": "{{percent}} ของทั้งหมด",
+      "coverUnavailable": "ปกพอดแคสต์ {{title}} ไม่พร้อมใช้งาน",
+      "rank": "อันดับ {{rank}}",
+      "rankingA11y": "อันดับช่องพอดแคสต์"
+    },
+    "memory": {
+      "insufficient": ">> ข้อมูลไม่เพียงพอ",
+      "continueForData": ">> ข้อมูลยังไม่เพียงพอ เรียนต่อเพื่อดูเส้นโค้งของคุณ",
+      "index": "ดัชนีความจำ",
+      "better": "ดีขึ้น +{{percent}}",
+      "below": "ต่ำกว่า {{percent}}",
+      "onTrack": "เป็นไปตามแผน",
+      "latest": "ล่าสุด",
+      "actual": "จริง",
+      "theoretical": "ตามทฤษฎี",
+      "actualCurve": "เส้นโค้งความจำของคุณ",
+      "theoreticalCurve": "เส้นโค้งการลืมของเอบบิงเฮาส์",
+      "today": "วันนี้",
+      "day": "วันที่ {{day}}",
+      "shortDay": "{{day}} วัน",
+      "tooltipDay": "วันที่ {{day}}",
+      "wordsAnalyzed_other": "ข้อมูลทบทวนสำหรับ {{formattedCount}} คำ"
+    },
+    "csv": {
+      "period": "ช่วงเวลา",
+      "totalMinutes": "รวม (นาที)",
+      "readingMinutes": "การอ่าน (นาที)",
+      "visualReadingMinutes": "การอ่านจากภาพ (นาที)",
+      "youtubeMinutes": "YouTube (นาที)",
+      "sentenceMinutes": "ประโยค (นาที)",
+      "voiceMinutes": "เสียง (นาที)",
+      "reviewMinutes": "ทบทวน (นาที)",
+      "podcastNormalMinutes": "พอดแคสต์ทั่วไป (นาที)",
+      "podcastIntensiveMinutes": "พอดแคสต์แบบเข้มข้น (นาที)"
+    }
+  },
+  "practice": {
+    "eyebrow": "การฝึกฝน",
+    "title": "ฝึกสนทนา",
+    "description": "เริ่มด้วยภาษาธรรมชาติ Lumora ใช้บริบทของคุณเพื่อเลือกก้าวถัดไปที่เป็นประโยชน์",
+    "tabs": {
+      "conversation": "บทสนทนา",
+      "history": "ประวัติ",
+      "context": "บริบท",
+      "preferences": "การกำหนดลักษณะ"
+    },
+    "actions": {
+      "retry": "ลองอีกครั้ง",
+      "dismiss": "ปิด"
+    },
+    "loading": "กำลังโหลดการฝึก…",
+    "restoring": "กำลังกู้คืนเซสชันฝึก…",
+    "settingsUnavailable": "การตั้งค่าการฝึกไม่พร้อมใช้งานชั่วคราว",
+    "errors": {
+      "unavailableTitle": "การฝึกไม่พร้อมใช้งาน",
+      "unavailableMessage": "โหลดการฝึกไม่ได้ โปรดลองอีกครั้ง",
+      "conversationUnavailableTitle": "บทสนทนาไม่พร้อมใช้งาน",
+      "conversationUnavailableMessage": "กู้คืนบทสนทนาฝึกนั้นไม่ได้ โปรดลองอีกครั้ง",
+      "continueTitle": "ไม่ได้ดำเนินบทสนทนาต่อ",
+      "continueMessage": "ดำเนินบทสนทนาฝึกนั้นต่อไม่ได้ โปรดลองอีกครั้ง",
+      "historyContinueMessage": "ดำเนินบทสนทนานั้นต่อไม่ได้ โปรดลองอีกครั้ง",
+      "preferencesTitle": "ไม่ได้อัปเดตการกำหนดลักษณะ",
+      "preferencesMessage": "อัปเดตการกำหนดลักษณะการฝึกของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "contextTitle": "บริบทไม่พร้อมใช้งาน",
+      "contextMessage": "โหลดบริบทการฝึกนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "historyTitle": "ประวัติการฝึกไม่พร้อมใช้งาน",
+      "historyMessage": "โหลดประวัติการฝึกของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "messageTitle": "ไม่ได้ส่งข้อความ",
+      "messageMessage": "ส่งข้อความนั้นไม่ได้ กู้คืนฉบับร่างของคุณแล้ว โปรดลองอีกครั้ง",
+      "startTitle": "ยังไม่ได้เริ่มการฝึก",
+      "startMessage": "เริ่มบทสนทนาฝึกนี้ไม่ได้ โปรดลองอีกครั้ง"
+    },
+    "context": {
+      "eyebrow": "บริบท weAI",
+      "title": "สิ่งที่ Lumora กำลังใช้อยู่",
+      "description": "นี่คือสรุปบริบทที่แทรกไว้ในรูปแบบที่อ่านได้ ไม่ใช่พรอมป์ที่ซ่อนอยู่แบบดิบ",
+      "loading": "กำลังโหลดบริบท…",
+      "summary": "สรุป"
+    },
+    "settings": {
+      "eyebrow": "การกำหนดลักษณะการฝึก",
+      "title": "การกำหนดลักษณะ",
+      "description": "ตั้งค่าลักษณะเริ่มต้นของคำติชม คุณยังสามารถเขียนได้ตามปกติ",
+      "feedbackMode": "โหมดคำติชม",
+      "feedbackModes": {
+        "explanation": "ภาษาช่วยเหลือ",
+        "target": "ดื่มด่ำกับภาษาอังกฤษ",
+        "bilingual": "สองภาษา"
+      },
+      "difficulty": "ความยาก",
+      "difficulties": {
+        "auto": "อัตโนมัติ",
+        "easy": "ง่าย",
+        "core": "แกนหลัก",
+        "stretch": "ท้าทาย"
+      },
+      "reflectionPrompt": "คำถามสะท้อนความคิด",
+      "skeletonHints": "คำใบ้โครงประโยค",
+      "enabled": "เปิดใช้งาน",
+      "disabled": "ปิดใช้งาน"
+    },
+    "history": {
+      "eyebrow": "ประวัติการฝึก",
+      "title": "บทสนทนา",
+      "description": "เปิดบทสนทนาฝึกก่อนหน้าอีกครั้งและคุยต่อในเซสชันเดิม",
+      "loading": "กำลังโหลดประวัติ…",
+      "empty": "ยังไม่มีประวัติการฝึก",
+      "dayMeta_other": "{{date}} · {{formattedCount}} บทสนทนา · {{duration}}",
+      "dayFallback": "วันฝึก",
+      "sessionTimeFallback": "เซสชันฝึก",
+      "sessionTitleFallback": "บทสนทนาฝึก",
+      "feedbackFallback": "ยังไม่มีสรุปคำติชม",
+      "continueConversation": "ดำเนินบทสนทนาต่อ",
+      "resumeConversation": "กลับมาสนทนาต่อ",
+      "starting": "กำลังเริ่ม…",
+      "startFromThis": "เริ่มใหม่จากรายการนี้"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "คุณ",
+      "fallback": "บอกฉันว่าวันนี้คุณอยากพูดอะไรเป็นภาษาอังกฤษ ฉันจะช่วยให้การฝึกตรงประเด็นและแนะนำก้าวถัดไปที่เป็นประโยชน์หนึ่งอย่าง",
+      "a11y": "บทสนทนาฝึก",
+      "thinking": "Lumora กำลังอ่านบริบทและเลือกก้าวถัดไป…",
+      "composerA11y": "ช่องเขียนบทสนทนาฝึก",
+      "messageLabel": "ข้อความ",
+      "placeholder": "ตอบอย่างเป็นธรรมชาติ ขอความช่วยเหลือ หรือบอก Lumora ว่าคุณอยากพูดอะไร",
+      "sending": "กำลังส่ง…",
+      "send": "ส่ง"
+    },
+    "restore": {
+      "eyebrow": "ประโยคที่บันทึกไว้",
+      "sessionFallback": "เซสชันฝึก",
+      "task": "งาน",
+      "taskFallback": "ไม่ได้บันทึกคำสั่งงาน",
+      "feedback": "คำติชม",
+      "feedbackFallback": "ยังไม่มีสรุปคำติชม",
+      "original": "ต้นฉบับ",
+      "originalFallback": "ไม่ได้บันทึกผลลัพธ์ต้นฉบับ",
+      "revision": "ฉบับแก้ไข",
+      "revisionFallback": "ยังไม่ได้บันทึกฉบับแก้ไข",
+      "practiceAgain": "ฝึกจากรายการนี้อีกครั้ง",
+      "pastPractice": "การฝึกที่ผ่านมา"
+    },
+    "today": {
+      "coach": "โค้ชการฝึก",
+      "preparing": "กำลังเตรียมคำถามสั้น ๆ จากการฝึกล่าสุดของคุณ…"
+    },
+    "coach": {
+      "eyebrow": "โค้ช AI",
+      "title": "ฝึกแบบสบาย ๆ",
+      "description": "ขอคำใบ้ คำถามต่อเนื่อง หรือคำอธิบายเชิงลึกหลังจากลองแต่งประโยคด้วยตัวเองแล้ว",
+      "actions": {
+        "skeleton": "ช่วยฉันสร้างโครงประโยค",
+        "followUp": "ถามคำถามต่อเนื่องกับฉัน",
+        "deepAnalysis": "วิเคราะห์เชิงลึก",
+        "alternatives": "สำนวนทางเลือก",
+        "recommendNext": "แนะนำขั้นถัดไป"
+      },
+      "notConnected": "{{action}} จะใช้คำตอบปัจจุบันของคุณเมื่อเชื่อมต่อการดำเนินการทั้งหมดของโค้ชแล้ว"
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "ทบทวน",
+    "reviewModes": "โหมดทบทวน",
+    "loading": "กำลังโหลดคิวทบทวน…",
+    "loadingShort": "กำลังโหลดคิว",
+    "unavailableTitle": "การทบทวนไม่พร้อมใช้งาน",
+    "unavailableMessage": "โหลดการทบทวนของคุณไม่ได้ โปรดลองอีกครั้ง",
+    "mobileUnavailableTitle": "การทบทวนไม่พร้อมใช้งาน",
+    "mobileUnavailableMessage": "โหลดคิวทบทวนของคุณไม่ได้ โปรดลองอีกครั้ง",
+    "retry": "ลองอีกครั้ง",
+    "coverA11y": "ปกรายการทบทวนรายการแรก",
+    "mockCover": "ปกทบทวนจำลอง",
+    "allCaughtUp": "ทบทวนครบแล้ว",
+    "noItems": "ขณะนี้ไม่มีรายการทบทวน",
+    "allDoneDescription": "คุณทำรายการที่ถึงกำหนดทั้งหมดเสร็จแล้ว รายการทบทวนใหม่จะปรากฏที่นี่เมื่อถึงกำหนด",
+    "clear": "ว่าง",
+    "statusClear": "สถานะ: ว่าง",
+    "nothingDue": "โหมดนี้ไม่มีรายการถึงกำหนด",
+    "openLibrary": "เปิดคลัง",
+    "openPodcasts": "เปิดพอดแคสต์",
+    "due_other": "ถึงกำหนด {{formattedCount}} รายการ",
+    "dueNew": "ถึงกำหนด {{due}} · ใหม่ {{newCount}}",
+    "modeSubtitle": "{{title}} · ถึงกำหนด {{due}}",
+    "modeSubtitleClear": "{{title}} · ว่าง",
+    "modes": {
+      "sentence": {
+        "title": "ทบทวนประโยค",
+        "short": "ประโยค",
+        "eyebrow": "ระลึกจากความจำ",
+        "description": "ทบทวนประโยคที่ถึงกำหนดด้วยขั้นตอนระลึก เสียง บริบท และการขอความช่วยเหลือแบบเดิม",
+        "emptyTitle": "คิวประโยคว่างแล้ว",
+        "emptyDescription": "ขณะนี้ไม่มีบัตรประโยคที่ถึงกำหนด สลับไปโหมดทบทวนอื่นหากมีงานพร้อม",
+        "start": "ทบทวนประโยคต่อ",
+        "fallback": "เปิดการทบทวนประโยค"
+      },
+      "reading": {
+        "title": "ทบทวนบทความ",
+        "short": "บทความ",
+        "eyebrow": "ทบทวนเนื้อหา",
+        "description": "กลับไปอ่านบทความที่ถึงกำหนดในประสบการณ์การอ่านเดิม และรวบรวมคำหรือวลีที่ไม่ชัดเจนสำหรับเซสชันนี้",
+        "emptyTitle": "คิวบทความว่างแล้ว",
+        "emptyDescription": "ไม่มีรายการทบทวนบทความที่ถึงกำหนด บทความถัดไปจะปรากฏเมื่อถึงกำหนด",
+        "start": "ทบทวนบทความต่อ",
+        "fallback": "อยู่ในการทบทวนบทความ"
+      },
+      "podcast": {
+        "title": "ทบทวนพอดแคสต์",
+        "short": "พอดแคสต์",
+        "eyebrow": "ทบทวนการฟัง",
+        "description": "ระลึกคลิปสั้นก่อน แล้วจึงแสดงข้อความถอดเสียงหรือบริบทเมื่อจำเป็น",
+        "mobileDescription": "เล่นคลิปสั้นที่เปลี่ยนแปลงไม่ได้จากเซสชันฟังแบบเข้มข้นซ้ำ แล้วตอบว่าตอนนี้คุณเข้าใจหรือไม่",
+        "emptyTitle": "คิวพอดแคสต์ว่างแล้ว",
+        "emptyDescription": "ขณะนี้ไม่มีคลิปพอดแคสต์ที่พร้อม",
+        "mobileEmptyDescription": "ไม่มีคลิปพอดแคสต์พร้อม ทำเซสชันฟังแบบเข้มข้นให้เสร็จเพื่อสร้างคลิป",
+        "start": "ทบทวนพอดแคสต์ต่อ",
+        "fallback": "อยู่ในการทบทวนพอดแคสต์"
+      }
+    },
+    "podcast": {
+      "partialWarning": "รีเฟรชคิวทบทวนบางส่วนไม่ได้ รายการที่มีอยู่ยังแสดงอยู่",
+      "syncFailed": "ซิงค์คลิปไม่เสร็จ คลิปที่บันทึกไว้ยังอยู่ในคิวเพื่อให้คุณลองอีกครั้ง",
+      "waitingToSync_other": "มี {{formattedCount}} คลิปรอซิงค์",
+      "needsSync_other": "มี {{formattedCount}} คลิปที่ต้องลองซิงค์อีกครั้ง",
+      "waiting": "กำลังรอซิงค์",
+      "syncNeeded": "ต้องซิงค์",
+      "reviewDue": "ทบทวนคลิปที่ถึงกำหนด",
+      "learnNew": "เรียนคลิปใหม่",
+      "retrySync": "ลองซิงค์คลิปอีกครั้ง",
+      "pendingSync_other": "รอซิงค์ {{formattedCount}} รายการ",
+      "needSync_other": "ต้องซิงค์ {{formattedCount}} รายการ"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "จุดอ่อน",
+    "eyebrow": "ศูนย์ข้อมูลส่วนบุคคล",
+    "title": "จุดอ่อน",
+    "search": "ค้นหาจุดอ่อน",
+    "searchMobile": "ค้นหาจุดอ่อน…",
+    "filterType": "ประเภท",
+    "filterSort": "เรียงลำดับ",
+    "types": {
+      "all": "ทุกประเภท",
+      "allShort": "ทั้งหมด",
+      "word": "คำ",
+      "wordShort": "คำ",
+      "phrase": "วลี",
+      "phraseShort": "วลี"
+    },
+    "sort": {
+      "recent": "ล่าสุดก่อน",
+      "recentShort": "ล่าสุด",
+      "count": "พบบ่อยที่สุด"
+    },
+    "stats": {
+      "words": "คำ",
+      "phrases": "วลี",
+      "inQueue": "อยู่ในคิว"
+    },
+    "loading": "กำลังโหลด…",
+    "building": "กำลังสร้างแผนที่จุดอ่อนของคุณ…",
+    "loadedSummary": "โหลดแล้ว {{loaded}} / รายการที่ยังไม่คุ้นทั้งหมด {{total}}",
+    "collapseAll": "ยุบทั้งหมด",
+    "expandAll": "ขยายทั้งหมด",
+    "emptyFiltered": "ไม่พบรายการสำหรับตัวกรองปัจจุบัน",
+    "empty": "ไม่พบจุดอ่อน",
+    "loadMore": "โหลดเพิ่มเติม",
+    "loadMoreProgress": "โหลดเพิ่มเติม ({{loaded}} / {{total}})",
+    "loadingMore": "กำลังโหลดเพิ่มเติม…",
+    "showing_other": "กำลังแสดง {{formattedCount}} รายการ",
+    "retry": "ลองอีกครั้ง",
+    "tryAgain": "ลองอีกครั้ง",
+    "errors": {
+      "title": "จุดอ่อนไม่พร้อมใช้งาน",
+      "message": "โหลดจุดอ่อนของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "moreTitle": "จุดอ่อนเพิ่มเติมไม่พร้อมใช้งาน",
+      "moreMessage": "โหลดจุดอ่อนเพิ่มเติมไม่ได้ โปรดลองอีกครั้ง",
+      "mobileMessage": "โหลดจุดอ่อนไม่สำเร็จ"
+    },
+    "item": {
+      "inReviewQueue": "อยู่ในคิวทบทวน",
+      "inQueue": "อยู่ในคิว",
+      "encounters": "{{formattedCount}}×",
+      "seen_other": "พบ {{formattedCount}} ครั้ง",
+      "last": "ล่าสุด: {{date}}",
+      "reviews": "ทบทวน: {{count}}",
+      "reviewsMobile": "ทบทวน {{count}}",
+      "next": "ถัดไป: {{date}}",
+      "nextMobile": "ถัดไป {{date}}",
+      "details": "รายละเอียด",
+      "noDate": "ไม่มีวันที่",
+      "noContexts": "ยังไม่มีบริบทตัวอย่าง",
+      "showLess": "แสดงน้อยลง",
+      "showMore": "แสดงเพิ่มเติม"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "คำอธิบายแบบรวดเร็ว",
+      "simple": "คำอธิบายแบบง่าย",
+      "deep": "คำอธิบายเชิงลึก"
+    },
+    "actions": {
+      "close": "ปิดพจนานุกรม",
+      "simpler": "ง่ายขึ้น",
+      "goDeeper": "เจาะลึก",
+      "playPronunciation": "เล่นเสียงออกคำ",
+      "markKnown": "ทำเครื่องหมายว่ารู้แล้ว",
+      "addToReview": "เพิ่มไปยังการทบทวน",
+      "generateImage": "สร้างภาพช่วยจำ"
+    }
+  }
+}
