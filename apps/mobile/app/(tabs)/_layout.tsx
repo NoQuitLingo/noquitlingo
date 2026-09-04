@@ -33,6 +33,7 @@ export default function TabsLayout() {
         name="nav"
         options={{
           title: t("navigation:tabs.home"),
+          tabBarButtonTestID: "mobile-tab-home",
           tabBarIcon: ({ color }) => (
             <Home size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -42,6 +43,7 @@ export default function TabsLayout() {
         name="sources"
         options={{
           title: t("navigation:tabs.sources"),
+          tabBarButtonTestID: "mobile-tab-sources",
           tabBarIcon: ({ color }) => (
             <BookOpen size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -51,6 +53,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: t("navigation:tabs.review"),
+          tabBarButtonTestID: "mobile-tab-review",
           tabBarIcon: ({ color }) => (
             <ListChecks size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -60,6 +63,7 @@ export default function TabsLayout() {
         name="stats"
         options={{
           title: t("navigation:tabs.stats"),
+          tabBarButtonTestID: "mobile-tab-stats",
           tabBarIcon: ({ color }) => (
             <BarChart2 size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),
@@ -69,6 +73,7 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: t("navigation:tabs.settings"),
+          tabBarButtonTestID: "mobile-tab-settings",
           tabBarIcon: ({ color }) => (
             <Settings size={FLOATING_TAB_ICON_SIZE} color={color} />
           ),

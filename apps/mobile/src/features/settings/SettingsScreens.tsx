@@ -299,6 +299,8 @@ const Item = memo(function SettingsItem({
   segmentedValue,
   segmentedOptions,
   onSegmentedChange,
+  testID,
+  controlTestID,
 }: any) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
@@ -307,7 +309,7 @@ const Item = memo(function SettingsItem({
   );
   if (segmentedOptions) {
     return (
-      <View className="py-4" style={themedStyles.rowShell}>
+      <View className="py-4" style={themedStyles.rowShell} testID={testID}>
         <View className="flex-row items-center pe-3">
           <Icon size={20} color={colors.text.muted} />
           <Text
@@ -321,6 +323,7 @@ const Item = memo(function SettingsItem({
           <ExpoSettingsSegmentedControl
             onValueChange={onSegmentedChange}
             options={segmentedOptions}
+            testID={controlTestID}
             value={segmentedValue}
           />
         </View>
@@ -334,6 +337,7 @@ const Item = memo(function SettingsItem({
       disabled={hasNativeControl}
       className="flex-row items-center justify-between py-4"
       style={themedStyles.rowShell}
+      testID={testID}
     >
       <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
@@ -352,12 +356,14 @@ const Item = memo(function SettingsItem({
         {isSwitch ? (
           <ExpoSettingsSwitch
             onValueChange={onSwitch}
+            testID={controlTestID}
             value={Boolean(switchValue)}
           />
         ) : pickerOptions ? (
           <ExpoSettingsPicker
             onValueChange={onPickerChange}
             options={pickerOptions}
+            testID={controlTestID}
             value={pickerValue}
           />
         ) : (
@@ -383,11 +389,13 @@ const CategoryRow = memo(function CategoryRow({
   label,
   summary,
   onPress,
+  testID,
 }: {
   icon: any;
   label: string;
   summary?: string;
   onPress: () => void;
+  testID?: string;
 }) {
   const { colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
@@ -397,6 +405,7 @@ const CategoryRow = memo(function CategoryRow({
       onPress={onPress}
       className="flex-row items-center justify-between py-4"
       style={themedStyles.categoryRowShell}
+      testID={testID}
     >
       <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
@@ -1303,6 +1312,7 @@ function SettingsScreen({
       className="mb-6"
       onPress={() => router.push("/settings/account" as never)}
       style={themedStyles.accountHero}
+      testID="settings-category-account"
     >
       {renderAvatar("small")}
       <View className="flex-1 pe-3">
@@ -1388,6 +1398,7 @@ function SettingsScreen({
             label={t("settings:screen.categories.preferences")}
             summary={t("settings:screen.categories.preferencesSummary")}
             onPress={() => router.push("/settings/preferences" as never)}
+            testID="settings-category-preferences"
           />
         </CategoryGroup>
         <CategoryGroup title={t("settings:screen.groups.learning")}>
@@ -1396,6 +1407,7 @@ function SettingsScreen({
             label={t("settings:screen.categories.learning")}
             summary={t("settings:screen.categories.learningSummary")}
             onPress={() => router.push("/settings/learning" as never)}
+            testID="settings-category-learning"
           />
           <CategoryRow
             icon={BookOpen}
@@ -1405,6 +1417,7 @@ function SettingsScreen({
               formattedCount: formatter.formatNumber(wordbooks.length),
             })}
             onPress={() => router.push("/settings/wordbooks" as never)}
+            testID="settings-category-wordbooks"
           />
           <CategoryRow
             icon={Database}
@@ -1416,6 +1429,7 @@ function SettingsScreen({
               ),
             })}
             onPress={() => router.push("/settings/dictionaries" as never)}
+            testID="settings-category-dictionaries"
           />
         </CategoryGroup>
         <CategoryGroup title={t("settings:screen.groups.contentPlayback")}>
@@ -1428,6 +1442,7 @@ function SettingsScreen({
               }),
             })}
             onPress={() => router.push("/settings/podcast" as never)}
+            testID="settings-category-podcast"
           />
         </CategoryGroup>
         <CategoryGroup title={t("settings:screen.groups.system")}>
@@ -1443,6 +1458,7 @@ function SettingsScreen({
                 : t("settings:server.default")
             }
             onPress={() => router.push("/settings/backend" as never)}
+            testID="settings-category-backend"
           />
         </CategoryGroup>
       </View>
@@ -1560,6 +1576,8 @@ function SettingsScreen({
           pickerValue={uiLocalePreference}
           pickerOptions={uiLocaleOptions}
           onPickerChange={setUiLocalePreference}
+          testID="settings-ui-locale-row"
+          controlTestID="settings-ui-locale-picker"
         />
         <Item
           icon={Palette}
@@ -1886,6 +1904,7 @@ function SettingsScreen({
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
       style={surfaces.page}
+      testID={`settings-screen-${screen}`}
     >
       <ScrollView ref={settingsScrollViewRef} className="flex-1 px-6 pt-6">
         {renderScreenContent()}

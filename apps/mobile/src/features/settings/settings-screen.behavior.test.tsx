@@ -501,12 +501,14 @@ vi.mock("@expo/ui/community/picker", async () => {
     children,
     onValueChange,
     style,
+    testID,
   }: {
     children?: React.ReactNode;
     onValueChange?: (value: string | number) => void;
     style?: unknown;
+    testID?: string;
   }) => (
-    <View>
+    <View testID={testID}>
       {expoUiMockState.pickerStyles.push(style) ? null : null}
       {ReactModule.Children.map(children, (child) => {
         if (!ReactModule.isValidElement(child)) return child;
@@ -916,6 +918,48 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getByText("Preferences"));
 
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/preferences");
+  });
+
+  it("exposes locale-independent settings category identifiers", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<SettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByTestId("settings-screen-index")).toBeTruthy();
+    });
+    for (const category of [
+      "account",
+      "preferences",
+      "learning",
+      "wordbooks",
+      "dictionaries",
+      "podcast",
+      "backend",
+    ]) {
+      expect(screen.getByTestId(`settings-category-${category}`)).toBeTruthy();
+    }
+  });
+
+  it("exposes a locale-independent app language control", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByTestId("settings-screen-preferences")).toBeTruthy();
+    });
+    expect(screen.getByTestId("settings-ui-locale-picker")).toBeTruthy();
   });
 
   it("summarizes the default ready dictionary selection when no explicit mobile preference is stored", async () => {
