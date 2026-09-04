@@ -525,9 +525,9 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(highlightsRail).not.toHaveClass("hidden");
     expect(highlightsButton).toHaveClass("pointer-events-auto");
     expect(highlightsButton).toHaveAttribute("data-pdf-highlights-tab", "true");
-    expect(highlightsButton).toHaveClass("right-0");
+    expect(highlightsButton).toHaveClass("end-0");
     expect(highlightsButton).toHaveClass("top-1/2");
-    expect(highlightsButton).toHaveClass("rounded-l-md");
+    expect(highlightsButton).toHaveClass("rounded-s-md");
     expect(highlightsButton).not.toHaveTextContent("Highlights");
     expect(
       highlightsButton.querySelector(".lucide-highlighter"),

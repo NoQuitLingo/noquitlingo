@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { memo, useCallback, useMemo } from "react";
 import {
   type LayoutChangeEvent,
@@ -9,38 +10,26 @@ import {
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Reanimated, {
-  useAnimatedProps,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import Svg, { Circle } from "react-native-svg";
 import { LegendList } from "@legendapp/list/react-native";
-import { ArrowRight } from "lucide-react-native";
-
+import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import { CoverCard } from "../../../components/nav/NavCards";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import type { CollectionId, SourceCard } from "../navTypes";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 
 const COLLECTION_PULL_ENTER_THRESHOLD = 56;
 const COLLECTION_PULL_MAX_OFFSET = 72;
-const COLLECTION_PULL_RING_SIZE = 46;
-const COLLECTION_PULL_RING_RADIUS = 19;
-const COLLECTION_PULL_RING_CIRCUMFERENCE =
-  2 * Math.PI * COLLECTION_PULL_RING_RADIUS;
 const HOME_COLLECTION_RAIL_DRAW_DISTANCE = 160;
 const HOME_COLLECTION_RAIL_GAP = 12;
 const HOME_COLLECTION_RAIL_TEXT_HEIGHT = 60;
 const HOME_COLLECTION_SOURCE_CARD_MAX_WIDTH = 132;
 const HOME_COLLECTION_SOURCE_CARD_SCALE = 0.85;
-const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
-
 const homeCollectionRailStyles = StyleSheet.create({
   content: {
-    paddingLeft: 0,
-    paddingRight: 20,
+    paddingStart: 0,
+    paddingEnd: 20,
   },
   list: {
     marginTop: 16,
@@ -49,29 +38,10 @@ const homeCollectionRailStyles = StyleSheet.create({
     width: HOME_COLLECTION_RAIL_GAP,
   },
   pullAffordance: {
-    alignItems: "center",
-    height: COLLECTION_PULL_RING_SIZE,
-    justifyContent: "center",
     position: "absolute",
-    right: 12,
+    end: 12,
     top: 68,
-    width: COLLECTION_PULL_RING_SIZE,
     zIndex: 8,
-  },
-  pullButton: {
-    alignItems: "center",
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    height: 38,
-    justifyContent: "center",
-    width: 38,
-  },
-  pullProgressRing: {
-    height: COLLECTION_PULL_RING_SIZE,
-    position: "absolute",
-    width: COLLECTION_PULL_RING_SIZE,
   },
 });
 
@@ -100,6 +70,8 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
   sourceCardWidth,
   sources,
 }: HomeCollectionRailProps) {
+  const { locale, t } = useI18n();
+  const { colors } = useMobileTheme();
   const railX = useSharedValue(0);
   const railContentWidth = useSharedValue(0);
   const railViewportWidth = useSharedValue(0);
@@ -156,7 +128,9 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
     ({ item: source }: { item: SourceCard }) => (
       <View style={railItemStyle}>
         <TouchableOpacity
-          accessibilityLabel={`Open ${source.title}`}
+          accessibilityLabel={t("navigation:dashboard.a11y.openSource", {
+            title: source.title,
+          })}
           accessibilityRole="button"
           activeOpacity={0.78}
           onPress={() => onOpenSource(source)}
@@ -173,7 +147,11 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
                 ? "EPUB"
                 : source.sourceType.toUpperCase()
             }
-            problemLabel={source.isProblem ? "FAILED" : undefined}
+            problemLabel={
+              source.isProblem
+                ? t("navigation:dashboard.source.failed")
+                : undefined
+            }
             recyclingKey={source.id}
             showBorder={false}
           />
@@ -194,7 +172,14 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
         </TouchableOpacity>
       </View>
     ),
-    [imageAuthToken, onOpenSource, railItemStyle, resolveRenderCoverUri],
+    [
+      imageAuthToken,
+      locale,
+      onOpenSource,
+      railItemStyle,
+      resolveRenderCoverUri,
+      t,
+    ],
   );
 
   const railGesture = useMemo(
@@ -277,31 +262,6 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
     ],
   );
 
-  const pullAffordanceStyle = useAnimatedStyle(() => {
-    const progress = Math.min(
-      1,
-      pullOffset.value / COLLECTION_PULL_ENTER_THRESHOLD,
-    );
-    return {
-      opacity: pullOffset.value > 0 ? 0.35 + progress * 0.65 : 0,
-      transform: [
-        { translateX: -pullOffset.value * 0.18 },
-        { scale: 0.92 + progress * 0.12 },
-      ] as const,
-    };
-  });
-
-  const pullProgressRingProps = useAnimatedProps(() => {
-    const progress = Math.min(
-      1,
-      pullOffset.value / COLLECTION_PULL_ENTER_THRESHOLD,
-    );
-    return {
-      opacity: pullOffset.value > 0 ? 1 : 0,
-      strokeDashoffset: COLLECTION_PULL_RING_CIRCUMFERENCE * (1 - progress),
-    };
-  });
-
   return (
     <View
       className="relative"
@@ -329,44 +289,17 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
           onTouchCancel={resetPull}
         />
       </GestureDetector>
-      <Reanimated.View
-        accessibilityState={{ selected: false }}
+      <PullProgressAffordance
+        direction="right"
+        progressRingTestID={`mobile-home-collection-pull-progress-ring-${collectionId}`}
+        pullValue={pullOffset}
+        style={homeCollectionRailStyles.pullAffordance}
         testID={`mobile-home-collection-pull-affordance-${collectionId}`}
-        style={[homeCollectionRailStyles.pullAffordance, pullAffordanceStyle]}
+        translateDistance={COLLECTION_PULL_ENTER_THRESHOLD * 0.18}
+        triggerValue={COLLECTION_PULL_ENTER_THRESHOLD}
       >
-        <Svg
-          height={COLLECTION_PULL_RING_SIZE}
-          pointerEvents="none"
-          style={homeCollectionRailStyles.pullProgressRing}
-          viewBox={`0 0 ${COLLECTION_PULL_RING_SIZE} ${COLLECTION_PULL_RING_SIZE}`}
-          width={COLLECTION_PULL_RING_SIZE}
-        >
-          <Circle
-            cx={COLLECTION_PULL_RING_SIZE / 2}
-            cy={COLLECTION_PULL_RING_SIZE / 2}
-            fill="none"
-            r={COLLECTION_PULL_RING_RADIUS}
-            stroke={rgbaToken(colorTokens.overlay.scrimRgb, 0.28)}
-            strokeWidth={3}
-          />
-          <AnimatedCircle
-            animatedProps={pullProgressRingProps}
-            cx={COLLECTION_PULL_RING_SIZE / 2}
-            cy={COLLECTION_PULL_RING_SIZE / 2}
-            fill="none"
-            r={COLLECTION_PULL_RING_RADIUS}
-            stroke={colorTokens.action.primaryBg}
-            strokeDasharray={COLLECTION_PULL_RING_CIRCUMFERENCE}
-            strokeLinecap="round"
-            strokeWidth={3}
-            testID={`mobile-home-collection-pull-progress-ring-${collectionId}`}
-            transform={`rotate(-90 ${COLLECTION_PULL_RING_SIZE / 2} ${COLLECTION_PULL_RING_SIZE / 2})`}
-          />
-        </Svg>
-        <View style={homeCollectionRailStyles.pullButton}>
-          <ArrowRight size={20} color={colorTokens.text.inverse} />
-        </View>
-      </Reanimated.View>
+        <ForwardArrowIcon size={20} color={colors.text.inverse} />
+      </PullProgressAffordance>
     </View>
   );
 });

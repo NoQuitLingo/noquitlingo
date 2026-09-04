@@ -1,5 +1,8 @@
 import React from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
+
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface LogErrorBoundaryProps {
   children: ReactNode;
@@ -7,6 +10,34 @@ interface LogErrorBoundaryProps {
 
 interface LogErrorBoundaryState {
   hasError: boolean;
+}
+
+interface ApplicationRecoveryStateProps {
+  onReload: () => void;
+}
+
+export function ApplicationRecoveryState({
+  onReload,
+}: ApplicationRecoveryStateProps) {
+  const { t } = useI18n();
+
+  return (
+    <div className="flex h-screen flex-col items-center justify-center bg-surface-canvas p-8 text-center">
+      <h2 className="mb-4 text-xl font-bold text-text-primary">
+        {t("common:recovery.title")}
+      </h2>
+      <p className="mb-8 max-w-lg text-sm leading-6 text-text-secondary">
+        {t("common:recovery.message")}
+      </p>
+      <button
+        type="button"
+        onClick={onReload}
+        className="rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg transition-colors hover:bg-action-primary-bg/90"
+      >
+        {t("common:recovery.action")}
+      </button>
+    </div>
+  );
 }
 
 class LogErrorBoundary extends React.Component<
@@ -22,32 +53,17 @@ class LogErrorBoundary extends React.Component<
     return { hasError: true };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("React Component Error Caught:", error);
-
-    if (errorInfo.componentStack) {
-      console.error("Component Stack:", errorInfo.componentStack);
-    }
+  componentDidCatch(error: Error, _errorInfo: ErrorInfo) {
+    reportWebActionFailure(error, {
+      operation: "app.render",
+      severity: "error",
+    });
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex flex-col items-center justify-center p-8 h-screen bg-surface-canvas text-center">
-          <h2 className="text-xl font-bold text-status-error-fg mb-4">
-            Application Error
-          </h2>
-          <p className="text-text-muted font-mono text-sm max-w-lg mb-8">
-            The agent has encountered a critical system failure. Logs have been
-            transmitted to headquarters.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 border border-action-info-bg text-action-info-bg hover:bg-action-info-bg/10 font-mono text-sm"
-          >
-            REBOOT SYSTEM
-          </button>
-        </div>
+        <ApplicationRecoveryState onReload={() => window.location.reload()} />
       );
     }
 

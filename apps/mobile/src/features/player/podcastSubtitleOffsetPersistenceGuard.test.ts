@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripDeprecatedPodcastSubtitleOffset } from "@lumoralingo/store";
+import { stripDeprecatedSettings } from "@lumoralingo/store";
 
 import {
   extractSyncableSettings,
@@ -9,7 +9,7 @@ import {
 describe("Podcast subtitle offset persistence guard", () => {
   it("strips the old offset while migrating persisted Settings", () => {
     expect(
-      stripDeprecatedPodcastSubtitleOffset({
+      stripDeprecatedSettings({
         theme: "dark",
         podcastSubtitleOffsetSeconds: 1.2,
         setPodcastSubtitleOffsetSeconds: "legacy-action",

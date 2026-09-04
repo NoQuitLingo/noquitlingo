@@ -21,14 +21,11 @@ export type PodcastIntensiveControlAction =
   | "lookup"
   | "mark_unclear"
   | "save_sentence"
+  | "playback_rate"
   | "subtitle_offset";
 
 export type PodcastIntensiveInputMethod =
-  | "keyboard"
-  | "pointer"
-  | "button"
-  | "touch"
-  | "programmatic";
+  "keyboard" | "pointer" | "button" | "touch" | "programmatic";
 
 type AnalyticsSource = NonNullable<AnalyticsTrackPayload["source"]>;
 

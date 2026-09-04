@@ -75,6 +75,16 @@ describe("NativeDialogHost", () => {
     }
   });
 
+  it("localizes the default confirmation label at presentation time", () => {
+    render(<NativeDialogHost />);
+
+    act(() => {
+      void showNativeAlert({ title: "Default action" });
+    });
+
+    expect(screen.getByText("OK")).toBeTruthy();
+  });
+
   it("waits for foreground before presenting a queued dialog", () => {
     currentAppState = "background";
     render(<NativeDialogHost />);

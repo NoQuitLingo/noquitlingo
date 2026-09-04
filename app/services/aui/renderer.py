@@ -1,6 +1,9 @@
-from typing import List, Dict, Any, Optional, Literal
-from pydantic import BaseModel, Field
+from typing import Any, Dict, List, Literal, Optional
 import uuid
+
+from pydantic import BaseModel, Field
+
+from app.models.core.message_schemas import MessageDescriptor
 
 # --- AUI Protocol Models ---
 
@@ -19,7 +22,8 @@ class AUIRenderPacket(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     intention: str  # e.g. "explain_error", "teach_concept"
     ui: AUIComponent
-    fallback_text: str  # For clients that don't support AUI
+    fallback_text: str  # Safe English compatibility fallback
+    message: Optional[MessageDescriptor] = None
 
     # Metadata for the "i+1" logic
     target_level: Optional[int] = None  # 1=Beginner, 2=Intermediate, 3=Advanced
@@ -118,6 +122,16 @@ class AUIRenderer:
             intention="show_vocabulary",
             ui=AUIComponent(component=component, props=props),
             fallback_text=fallback,
+            message=MessageDescriptor(
+                id=(
+                    "aui:vocabulary.beginner"
+                    if level <= 1
+                    else "aui:vocabulary.review"
+                    if level == 2
+                    else "aui:vocabulary.advanced"
+                ),
+                values={"words": ", ".join(str(word) for word in words)},
+            ),
             target_level=level,
         )
 
@@ -148,6 +162,10 @@ class AUIRenderer:
             intention="present_story",
             ui=AUIComponent(component="MarkdownMessage", props=props),
             fallback_text=f"Story: {title}\n\n{content}",
+            message=MessageDescriptor(
+                id="aui:story.fallback",
+                values={"title": str(title), "content": str(content)},
+            ),
         )
 
     def _render_grammar(self, data: Dict[str, Any], level: int) -> AUIRenderPacket:
@@ -164,6 +182,10 @@ class AUIRenderer:
                     },
                 ),
                 fallback_text=f"Rule for {tense}: Subject + have/has + V3",
+                message=MessageDescriptor(
+                    id="aui:grammar.rule",
+                    values={"tense": str(tense)},
+                ),
             )
         elif level == 2:
             # Level 2: Timeline with moderate complexity
@@ -174,6 +196,10 @@ class AUIRenderer:
                     props={"tense": tense, "complexity": "medium"},
                 ),
                 fallback_text=f"Let's visualize {tense} on the timeline.",
+                message=MessageDescriptor(
+                    id="aui:grammar.timeline",
+                    values={"tense": str(tense)},
+                ),
             )
         else:
             # Level 3: Advanced Timeline with full complexity
@@ -184,6 +210,10 @@ class AUIRenderer:
                     props={"tense": tense, "complexity": "high"},
                 ),
                 fallback_text=f"Let's visualize {tense} on the timeline.",
+                message=MessageDescriptor(
+                    id="aui:grammar.timeline",
+                    values={"tense": str(tense)},
+                ),
             )
 
     def _render_correction(self, data: Dict[str, Any], level: int) -> AUIRenderPacket:
@@ -204,6 +234,10 @@ class AUIRenderer:
                     },
                 ),
                 fallback_text=f"Correction: {original} -> {corrected}",
+                message=MessageDescriptor(
+                    id="aui:correction.fallback",
+                    values={"original": str(original), "corrected": str(corrected)},
+                ),
             )
         elif level == 2:
             # Level 2: Diff + Detailed explanation
@@ -218,6 +252,10 @@ class AUIRenderer:
                     },
                 ),
                 fallback_text=f"Correction: {original} -> {corrected}",
+                message=MessageDescriptor(
+                    id="aui:correction.fallback",
+                    values={"original": str(original), "corrected": str(corrected)},
+                ),
             )
         else:
             # Level 3: Socratic Hint (No direct correction)
@@ -230,6 +268,10 @@ class AUIRenderer:
                     },
                 ),
                 fallback_text=f"Hint: Check {original}",
+                message=MessageDescriptor(
+                    id="aui:correction.hint",
+                    values={"original": str(original)},
+                ),
             )
 
 

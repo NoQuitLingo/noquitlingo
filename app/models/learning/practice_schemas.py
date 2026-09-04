@@ -5,7 +5,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-FeedbackLanguage = Literal["zh", "en", "mixed"]
+from app.models.core.language_schemas import FeedbackMode
+
 DifficultyPreference = Literal["auto", "easy", "core", "stretch"]
 PracticeSessionStatus = Literal["active", "completed", "abandoned"]
 
@@ -27,14 +28,14 @@ def normalize_suggested_review_points(value: Any) -> List[Dict[str, Any]]:
 
 class PracticeSettingsRead(BaseModel):
     user_id: str
-    feedback_language: FeedbackLanguage = "mixed"
+    feedback_mode: FeedbackMode = "bilingual"
     difficulty_preference: DifficultyPreference = "auto"
     reflection_prompt_enabled: bool = True
     skeleton_hints_enabled: bool = True
 
 
 class PracticeSettingsUpdate(BaseModel):
-    feedback_language: Optional[FeedbackLanguage] = None
+    feedback_mode: Optional[FeedbackMode] = None
     difficulty_preference: Optional[DifficultyPreference] = None
     reflection_prompt_enabled: Optional[bool] = None
     skeleton_hints_enabled: Optional[bool] = None
@@ -123,7 +124,9 @@ class PracticeTurnDecision(BaseModel):
 
 
 class PracticeCompleteRequest(BaseModel):
-    user_feedback: PracticeFeedbackRequest = Field(default_factory=PracticeFeedbackRequest)
+    user_feedback: PracticeFeedbackRequest = Field(
+        default_factory=PracticeFeedbackRequest
+    )
 
 
 class PracticeSessionRead(BaseModel):

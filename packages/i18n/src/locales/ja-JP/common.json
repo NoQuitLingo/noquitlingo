@@ -1,0 +1,49 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "リーディング、リスニング、スピーキング、語彙練習をひとつにした英語学習プラットフォーム"
+  },
+  "actions": {
+    "back": "戻る",
+    "cancel": "キャンセル",
+    "clear": "クリア",
+    "close": "閉じる",
+    "confirm": "確認",
+    "continue": "続ける",
+    "delete": "削除",
+    "notNow": "後で",
+    "ok": "OK",
+    "openSettings": "設定を開く",
+    "refresh": "更新",
+    "retry": "もう一度試す",
+    "save": "保存",
+    "search": "検索"
+  },
+  "status": {
+    "loading": "読み込み中…",
+    "loadingApp": "LumoraLingo を読み込み中…"
+  },
+  "a11y": {
+    "dialog": "ダイアログ",
+    "closeDialog": "ダイアログを閉じる",
+    "notifications": "通知",
+    "dismissNotification": "通知を閉じる"
+  },
+  "recovery": {
+    "title": "LumoraLingo の再読み込みが必要です",
+    "message": "予期しない問題が発生しました。アプリを再読み込みすると、最後に保存された進捗から続けられます。",
+    "action": "LumoraLingo を再読み込み"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "デスクトップの設定が完了していません",
+    "unavailableMessage": "LumoraLingo でこの端末専用のプロフィールを開けませんでした。設定でデスクトップの構成を確認するか、診断情報をエクスポートしてください。"
+  },
+  "placeholders": {
+    "learn": "学習ビュー（近日公開）",
+    "drill": "ドリルビュー（近日公開）",
+    "apply": "実践ビュー（近日公開）",
+    "stats": "統計ビュー（近日公開）"
+  },
+  "itemsSelected_other": "{{count}} 件を選択中"
+}

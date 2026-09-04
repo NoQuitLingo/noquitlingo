@@ -1,14 +1,18 @@
-import type { DesktopProviderDomain, DesktopSettingsSnapshot } from "./desktopBridge";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import type {
+  DesktopProviderDomain,
+  DesktopSettingsSnapshot,
+} from "./desktopBridge";
 import {
   getDesktopProviderRuntimeCapabilities,
   type DesktopProviderRuntimeCapability,
 } from "./providerCapabilities";
 
 export type RuntimeDataSource =
-  | "remote-api"
-  | "desktop-local"
-  | "cached-local"
-  | "unavailable";
+  "remote-api" | "desktop-local" | "cached-local" | "unavailable";
 
 export type FeatureCapabilityState =
   | "available_local"
@@ -40,8 +44,8 @@ export interface FeatureCapability {
   providerDomains?: DesktopProviderDomain[];
   providerStatus?: DesktopProviderRuntimeCapability[];
   reason?: CapabilityReason;
-  title?: string;
-  description?: string;
+  titleDescriptor?: MessageDescriptor;
+  descriptionDescriptor?: MessageDescriptor;
 }
 
 type RouteCapabilityRule = {
@@ -68,8 +72,9 @@ const localAvailable = (
 });
 
 const requiresCloudOrSelfHosted = (
-  description =
-    "This route has not been connected to the local backend data source yet. Local-Only mode keeps you in supported local surfaces instead of sending you to cloud login.",
+  descriptionDescriptor: MessageDescriptor = describeMessage(
+    "desktop:offline.defaultDescription",
+  ),
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_cloud_or_self_hosted",
   dataSource: "unavailable",
@@ -81,23 +86,24 @@ const requiresCloudOrSelfHosted = (
   requiresConfiguredProvider: false,
   supportsMobileContract: true,
   reason: "cloud-account-required",
-  title: "This feature needs Cloud or a self-hosted server",
-  description,
+  titleDescriptor: describeMessage("desktop:offline.defaultTitle"),
+  descriptionDescriptor,
 });
 
 const networkBackedLocalAvailable = (
-  description: string,
+  descriptionDescriptor: MessageDescriptor,
 ): Omit<FeatureCapability, "featureId"> =>
   localAvailable({
     canQueueMutation: false,
     requiresNetwork: true,
     reason: "network-required",
-    description,
+    descriptionDescriptor,
   });
 
 const requiresProviderSetup = (
-  description =
-    "AI, voice, OCR, and transcription features are disabled in Local-Only mode until you configure a supported local or remote provider.",
+  descriptionDescriptor: MessageDescriptor = describeMessage(
+    "desktop:offline.setupDescription",
+  ),
   providerDomains: DesktopProviderDomain[] = [],
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "requires_provider_setup",
@@ -111,13 +117,14 @@ const requiresProviderSetup = (
   supportsMobileContract: true,
   providerDomains,
   reason: "provider-required",
-  title: "Provider setup required",
-  description,
+  titleDescriptor: describeMessage("desktop:offline.setupTitle"),
+  descriptionDescriptor,
 });
 
 const providerConfiguredAdapterPending = (
-  description =
-    "A provider is configured, but this feature still needs a local domain adapter before it can run in Local-Only mode.",
+  descriptionDescriptor: MessageDescriptor = describeMessage(
+    "desktop:offline.pendingDescription",
+  ),
 ): Omit<FeatureCapability, "featureId"> => ({
   state: "not_supported_yet",
   dataSource: "unavailable",
@@ -129,8 +136,8 @@ const providerConfiguredAdapterPending = (
   requiresConfiguredProvider: false,
   supportsMobileContract: true,
   reason: "not-implemented",
-  title: "Local adapter not ready yet",
-  description,
+  titleDescriptor: describeMessage("desktop:offline.pendingTitle"),
+  descriptionDescriptor,
 });
 
 const isExact = (target: string) => (pathname: string) => pathname === target;
@@ -167,16 +174,18 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     featureId: "podcast_library",
     match: isExact("/podcast"),
     capability: localAvailable({
-      description:
-        "Local-Only podcast library reads saved feeds and supports OPML import/export through the local backend database. Search, RSS refresh, and new discovery remain available when the device has a network connection.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastLibrary",
+      ),
     }),
   },
   {
     featureId: "podcast_feed_detail",
     match: isPrefix("/podcast/feed"),
     capability: localAvailable({
-      description:
-        "Local-Only podcast feed detail reads saved feed and episode metadata from the local backend database. RSS refresh remains available when the device has a network connection.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastFeed",
+      ),
     }),
   },
   {
@@ -200,15 +209,14 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     featureId: "podcast_discovery",
     match: isExact("/podcast/search"),
     capability: networkBackedLocalAvailable(
-      "Podcast search, preview, and new subscription discovery run through the local backend, but need an internet connection for iTunes and RSS feeds. Imported OPML feeds, local playlists, favorites, and downloaded episodes remain usable without network.",
+      describeMessage("desktop:offline.routes.podcastDiscovery"),
     ),
   },
   {
     featureId: "content_review",
     match: isExact("/review"),
     capability: localAvailable({
-      description:
-        "Local-Only review workspace reads and writes local backend sentence review plus Reading content review queues. Podcast content review still needs the local player/transcript adapter before it is enabled.",
+      descriptionDescriptor: describeMessage("desktop:offline.routes.reviews"),
     }),
   },
   {
@@ -221,64 +229,69 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
       pathname === "/aui-stream-demo",
     providerDomains: ["ai", "voice", "realtime_caption"],
     capability: requiresProviderSetup(
-      "Voice practice, voice labs, and realtime demos are disabled in Local-Only mode until a supported AI, voice, or realtime caption provider is configured.",
+      describeMessage("desktop:offline.routes.voiceSetup"),
       ["ai", "voice", "realtime_caption"],
     ),
     providerConfiguredCapability: providerConfiguredAdapterPending(
-      "A local or remote provider is configured, but voice practice still uses remote API route contracts. Add the voice domain adapter before enabling this route in Local-Only mode.",
+      describeMessage("desktop:offline.routes.voicePending"),
     ),
   },
   {
     featureId: "source_library",
     match: isExact("/sources"),
     capability: localAvailable({
-      description:
-        "Local-Only source library shows imported local reading items and local podcast feeds through the local content API. It can import local text content and queue metadata mutations; cloud/self-hosted catalogs and discovery remain unavailable.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.sourceLibrary",
+      ),
     }),
   },
   {
     featureId: "pdf_visual_reading",
-    match: (pathname) => isPrefix("/pdf")(pathname) || isPrefix("/mobile-pdf")(pathname),
+    match: (pathname) =>
+      isPrefix("/pdf")(pathname) || isPrefix("/mobile-pdf")(pathname),
     capability: requiresCloudOrSelfHosted(
-      "PDF and visual reading still need local file, asset, and OCR/provider adapters before this route is enabled in Local-Only mode. Highlight annotations already use the shared local annotation contract.",
+      describeMessage("desktop:offline.routes.pdf"),
     ),
   },
   {
     featureId: "audiobook",
     match: isPrefix("/audiobook"),
     capability: requiresCloudOrSelfHosted(
-      "Audiobook routes still depend on the remote content catalog. Local audiobook playback needs the shared local content bundle adapter before it is enabled here.",
+      describeMessage("desktop:offline.routes.audiobook"),
     ),
   },
   {
     featureId: "comic",
     match: isPrefix("/comic"),
     capability: requiresCloudOrSelfHosted(
-      "Comic routes still depend on the remote content catalog and asset resolver. Local comic support needs the local bundle and asset contract before it is enabled here.",
+      describeMessage("desktop:offline.routes.comic"),
     ),
   },
   {
     featureId: "podcast_intensive_listening",
     match: (pathname) =>
       pathname.startsWith("/player/podcast/") ||
-      pathname.startsWith("/review/podcast/"),
+      pathname.startsWith("/review/podcast/") ||
+      pathname === "/review/podcast-clips",
     providerDomains: ["transcription"],
     capability: localAvailable({
       providerDomains: ["transcription"],
-      description:
-        "Local-Only podcast intensive listening reads local episode bundles, persists playback/session progress through the local backend, and uses local transcript artifacts when present. Generating new transcripts remains gated by the configured transcription provider.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastTranscript",
+      ),
     }),
     providerConfiguredCapability: localAvailable({
       providerDomains: ["transcription"],
-      description:
-        "Local-Only podcast intensive listening can use the configured transcription provider for transcript generation while keeping playback/session state in the local backend.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.podcastTranscriptConfigured",
+      ),
     }),
   },
   {
     featureId: "unified_player",
     match: isPrefix("/player"),
     capability: requiresCloudOrSelfHosted(
-      "The unified player still needs a local content/player adapter for this source before it can run in Local-Only mode.",
+      describeMessage("desktop:offline.routes.contentSource"),
     ),
   },
   {
@@ -287,23 +300,25 @@ const LOCAL_ONLY_ROUTE_RULES: RouteCapabilityRule[] = [
     capability: localAvailable({
       canWrite: false,
       canQueueMutation: false,
-      description:
-        "Local-Only Stats reads learning activity, review, podcast, and content progress aggregates from the local backend database.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.analytics",
+      ),
     }),
   },
   {
     featureId: "debug",
     match: isPrefix("/debug"),
     capability: requiresCloudOrSelfHosted(
-      "Debug tools are not part of the Local-Only user surface unless the specific tool declares a local capability.",
+      describeMessage("desktop:offline.routes.debug"),
     ),
   },
   {
     featureId: "sentence_study",
     match: isExact("/sentence-study"),
     capability: localAvailable({
-      description:
-        "Local-Only Sentence Study reads local content, stores sentence progress, queues learning records, and can seed local review items. AI overview, simplification, explanations, and collocation detection remain gated by the configured provider contract.",
+      descriptionDescriptor: describeMessage(
+        "desktop:offline.routes.sentenceStudy",
+      ),
     }),
   },
 ];
@@ -314,7 +329,8 @@ export const DEFAULT_LOCAL_ONLY_CAPABILITY: FeatureCapability = {
 };
 
 export type LocalOnlyCapabilityOptions = {
-  settings?: (Partial<DesktopSettingsSnapshot> & Record<string, unknown>) | null;
+  settings?:
+    (Partial<DesktopSettingsSnapshot> & Record<string, unknown>) | null;
 };
 
 export function getLocalOnlyRouteCapability(
@@ -329,7 +345,10 @@ export function getLocalOnlyRouteCapability(
     return DEFAULT_LOCAL_ONLY_CAPABILITY;
   }
   const providerStatus = rule.providerDomains?.length
-    ? getDesktopProviderRuntimeCapabilities(options.settings, rule.providerDomains)
+    ? getDesktopProviderRuntimeCapabilities(
+        options.settings,
+        rule.providerDomains,
+      )
     : undefined;
   if (
     providerStatus?.length &&
@@ -356,5 +375,7 @@ export function canUseLocalOnlyRoute(
   options: LocalOnlyCapabilityOptions = {},
 ): boolean {
   const capability = getLocalOnlyRouteCapability(pathname, options);
-  return capability.canRead || capability.canWrite || capability.canQueueMutation;
+  return (
+    capability.canRead || capability.canWrite || capability.canQueueMutation
+  );
 }

@@ -1,3 +1,4 @@
+import { message } from "@lumoralingo/i18n";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
@@ -10,7 +11,7 @@ describe("MobileReadingLoadState", () => {
 
     render(
       <MobileReadingLoadState
-        error="Your saved reading and review positions are safe."
+        error={message("reading:errors.migrationBlocked")}
         isMigrationBlocked
         onRetry={onRetry}
         onBack={onBack}
@@ -20,7 +21,9 @@ describe("MobileReadingLoadState", () => {
     expect(screen.getByTestId("mobile-reading-load-error")).toBeTruthy();
     expect(screen.getByText("Learning migration")).toBeTruthy();
     expect(
-      screen.getByText("Your saved reading and review positions are safe."),
+      screen.getByText(
+        "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.",
+      ),
     ).toBeTruthy();
     expect(screen.queryByTestId("mobile-reading-loading-indicator")).toBeNull();
 

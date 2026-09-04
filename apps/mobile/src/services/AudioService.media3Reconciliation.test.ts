@@ -93,6 +93,12 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  getActionFailureDiagnostics: vi.fn((_failure, context) => ({
+    category: "unknown",
+    event: "client.action_failure",
+    operation: context.operation,
+    severity: context.severity ?? "error",
+  })),
   notifyContentProgressChanged: vi.fn(),
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
@@ -1645,7 +1651,7 @@ describe("AudioService Media3 reconciliation", () => {
     expect(ackPlaybackLedgerEvents).not.toHaveBeenCalled();
   });
 
-  it("logs selected Media3 ledger diagnostics before source-generation filtering", async () => {
+  it("does not emit routine Media3 ledger payloads to the console", async () => {
     const currentEpisode = {
       id: 43,
       title: "Ledger diagnostic log current",
@@ -1695,14 +1701,7 @@ describe("AudioService Media3 reconciliation", () => {
     try {
       await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);
 
-      expect(logSpy).toHaveBeenCalledWith(
-        "[AudioService] Media3 ledger event:",
-        oldRunDiagnosticEvent,
-      );
-      expect(logSpy).not.toHaveBeenCalledWith(
-        "[AudioService] Media3 ledger event:",
-        progressEvent,
-      );
+      expect(logSpy).not.toHaveBeenCalled();
 
       logSpy.mockClear();
       await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);

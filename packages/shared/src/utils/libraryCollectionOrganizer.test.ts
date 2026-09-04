@@ -75,13 +75,14 @@ describe("library collection organizer state", () => {
         {
           candidate_key: "candidate:fiction",
           title: "Fiction",
+          summary: "Fiction books",
           item_ids: ["book-c", "book-b"],
           item_count: 2,
           items: [],
         },
       ],
       unclassified_items: [{ item_id: "book-d", title: "Book D" }],
-    } as LibraryCollectionAIPendingPreviewResponse;
+    } satisfies LibraryCollectionAIPendingPreviewResponse;
 
     expect(pendingItemIdsFromPreview(preview)).toEqual([
       "book-a",

@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "./AuthContext";
 
@@ -213,8 +219,12 @@ describe("AuthProvider desktop runtime gate", () => {
     expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
     await waitFor(() =>
       expect(warnSpy).toHaveBeenCalledWith(
-        "User profile revalidation failed:",
-        expect.any(Error),
+        "[client.action_failure]",
+        expect.objectContaining({
+          event: "client.action_failure",
+          operation: "auth.profile.revalidate",
+          severity: "warning",
+        }),
       ),
     );
     warnSpy.mockRestore();
@@ -275,7 +285,9 @@ describe("AuthProvider desktop runtime gate", () => {
 
     mocks.activeAccountId = "account-2";
     mocks.authBaseUrl = "https://other-api.example.com";
-    fireEvent.click(screen.getByRole("button", { name: "Use switched account" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Use switched account" }),
+    );
     resolveStaleProfile({
       id: 7,
       email: "ada@example.com",

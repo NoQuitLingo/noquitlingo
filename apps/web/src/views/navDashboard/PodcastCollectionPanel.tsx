@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useMemo } from "react";
 
 import { podcastCollectionRenderer } from "./collectionRenderers";
@@ -18,6 +19,8 @@ export function PodcastCollectionPanel({
   onOpenPodcastHub: () => void;
   onOpenSource: (source: SourceCard) => void;
 }) {
+  const { locale, t } = useI18n();
+
   useEffect(() => {
     onOpenPodcastHub();
   }, [onOpenPodcastHub]);
@@ -29,15 +32,15 @@ export function PodcastCollectionPanel({
         sourceType: "podcast",
         itemId: "hub",
         collectionId: "podcast",
-        title: "Podcast Hub",
-        subtitle: "Library / Discover / Downloads",
-        summary: "Enter the full podcast workspace with all features.",
-        stat: "Open podcast workspace",
+        title: t("navigation:dashboard.source.podcastHubTitle"),
+        subtitle: t("navigation:dashboard.source.podcastHubSubtitle"),
+        summary: t("navigation:dashboard.source.podcastHubSummary"),
+        stat: t("navigation:dashboard.source.podcastHubAction"),
         coverGlyph: "PH",
         coverTone: withTone(0),
       },
     ],
-    [],
+    [locale, t],
   );
 
   return (

@@ -1,16 +1,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { Check, Eye, EyeOff, Loader2, Settings2, X } from "lucide-react";
 import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  Eye,
-  EyeOff,
-  Loader2,
-  Settings2,
-  X,
-} from "lucide-react";
-import { validateBackendOriginInput } from "@lumoralingo/shared";
+  getServerHostLabel,
+  validateBackendOriginInput,
+} from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useModalFocus } from "../../hooks/useModalFocus";
+import {
+  BackChevronIcon,
+  ForwardArrowIcon,
+} from "../../components/ui/DirectionalIcons";
 
 export type LoginSurfaceMode = "normal" | "add-account";
 
@@ -67,18 +67,6 @@ type ServerOptionProps = {
   selected: boolean;
 };
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function getServerHost(value: string): string {
-  const trimmed = value.trim();
-  try {
-    return new URL(trimmed).hostname || trimmed;
-  } catch {
-    return trimmed;
-  }
-}
-
 function ErrorNotice({
   children,
   compact = false,
@@ -88,6 +76,7 @@ function ErrorNotice({
 }) {
   return (
     <div
+      role="alert"
       aria-live="polite"
       className={`flex items-start gap-2.5 border border-status-error-border bg-status-error-bg text-status-error-fg ${
         compact ? "rounded-xl px-3 py-2.5" : "rounded-[14px] px-3.5 py-3"
@@ -117,7 +106,7 @@ function ServerOption({
       aria-label={label}
       aria-checked={selected}
       onClick={onSelect}
-      className="flex min-h-[66px] w-full items-center gap-3.5 border-b border-border-subtle px-4 py-3 text-left last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg"
+      className="flex min-h-[66px] w-full items-center gap-3.5 border-b border-border-subtle px-4 py-3 text-start last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold leading-5 text-text-primary">
@@ -141,70 +130,8 @@ function ServerOption({
   );
 }
 
-function useDialogFocus(open: boolean, onClose: () => void) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-
-  useEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const focusTimer = window.setTimeout(() => {
-      const firstFocusable =
-        dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (firstFocusable ?? dialogRef.current)?.focus();
-    }, 0);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeRef.current();
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-
-      const focusable = Array.from(
-        dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ??
-          [],
-      );
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current?.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.clearTimeout(focusTimer);
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousBodyOverflow;
-      previousFocus?.focus();
-    };
-  }, [open]);
-
-  return dialogRef;
-}
-
 function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const descriptionId = useId();
   const [draftBackendBaseUrl, setDraftBackendBaseUrl] = useState(
@@ -213,7 +140,10 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
   const [draftBackendOverrideEnabled, setDraftBackendOverrideEnabled] =
     useState(state.backendOverrideEnabled);
   const [serverUrlTouched, setServerUrlTouched] = useState(false);
-  const dialogRef = useDialogFocus(state.advancedOpen, actions.closeAdvanced);
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: state.advancedOpen,
+    onClose: actions.closeAdvanced,
+  });
 
   useEffect(() => {
     if (!state.advancedOpen) return;
@@ -231,9 +161,11 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
   const backendOriginResult = validateBackendOriginInput(draftBackendBaseUrl);
   const validationError =
     draftBackendOverrideEnabled && "reason" in backendOriginResult
-      ? backendOriginResult.reason === "empty"
-        ? "Enter the URL for your self-hosted server."
-        : "Enter an origin such as https://learn.example.com — without /api."
+      ? t(
+          backendOriginResult.reason === "empty"
+            ? "auth:login.errors.serverAddressMissing"
+            : "auth:login.errors.serverAddressInvalid",
+        )
       : null;
   const draftError = serverUrlTouched ? validationError : null;
   const visibleConnectionError =
@@ -277,16 +209,15 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
               id={titleId}
               className="font-serif text-[21px] font-bold leading-7 tracking-tight text-text-primary"
             >
-              Sign-in options
+              {t("auth:login.options.title")}
             </h2>
             <p id={descriptionId} className="sr-only">
-              Review saved accounts and choose the server used for email
-              sign-in.
+              {t("auth:login.options.description")}
             </p>
           </div>
           <button
             type="button"
-            aria-label="Close sign-in options"
+            aria-label={t("auth:login.options.close")}
             onClick={actions.closeAdvanced}
             className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-subtle text-text-secondary hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
           >
@@ -305,10 +236,10 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                   id={`${titleId}-accounts`}
                   className="text-[15px] font-bold leading-5 text-text-primary"
                 >
-                  Accounts on this device
+                  {t("auth:login.options.accountsTitle")}
                 </h3>
                 <p className="text-xs leading-[18px] text-text-secondary">
-                  Choose a saved session.
+                  {t("auth:login.options.accountsDescription")}
                 </p>
               </div>
 
@@ -323,27 +254,38 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                     const isSwitching = state.switchingAccountId === account.id;
                     const isDisabled =
                       Boolean(state.switchingAccountId) || state.loading;
-                    const accountHost = getServerHost(account.backendBaseUrl);
+                    const accountHost = getServerHostLabel(
+                      account.backendBaseUrl,
+                      t("auth:login.options.savedServer"),
+                    );
                     const accountAction = isSwitching
-                      ? "Switching to"
+                      ? t("auth:login.options.switchingTo")
                       : isActive
-                        ? "Continue"
-                        : "Use";
+                        ? t("auth:login.options.continue")
+                        : t("auth:login.options.use");
                     const accountStatus = isSwitching
-                      ? "Switching"
+                      ? t("auth:login.options.switching")
                       : isActive
-                        ? "Current account"
-                        : "Saved account";
+                        ? t("auth:login.options.currentAccount")
+                        : t("auth:login.options.savedAccount");
 
                     return (
                       <button
                         type="button"
                         key={account.id}
-                        aria-label={`${accountAction} ${account.email}. Server ${accountHost}. ${accountStatus}.`}
+                        aria-label={t(
+                          "auth:login.options.savedAccountAccessibility",
+                          {
+                            action: accountAction,
+                            email: account.email,
+                            server: accountHost,
+                            status: accountStatus,
+                          },
+                        )}
                         aria-busy={isSwitching}
                         disabled={isDisabled}
                         onClick={() => actions.useSavedAccount(account.id)}
-                        className="flex min-h-[74px] w-full items-center gap-3 border-b border-border-subtle px-4 py-3 text-left last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-55"
+                        className="flex min-h-[74px] w-full items-center gap-3 border-b border-border-subtle px-4 py-3 text-start last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-55"
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-bold leading-[18px] text-text-primary">
@@ -355,7 +297,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                             </span>
                             {isActive ? (
                               <span className="shrink-0 rounded-full bg-action-primary-bg/10 px-2 py-0.5 text-xs font-bold leading-4 text-text-secondary">
-                                Current
+                                {t("auth:login.options.current")}
                               </span>
                             ) : null}
                           </span>
@@ -366,7 +308,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                             className="h-[18px] w-[18px] shrink-0 animate-spin text-text-secondary"
                           />
                         ) : (
-                          <ArrowRight
+                          <ForwardArrowIcon
                             aria-hidden="true"
                             className="h-[18px] w-[18px] shrink-0 text-text-muted"
                           />
@@ -385,21 +327,21 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                 id={`${titleId}-server`}
                 className="text-[15px] font-bold leading-5 text-text-primary"
               >
-                Server for email sign-in
+                {t("auth:login.options.serverTitle")}
               </h3>
               <p className="text-xs leading-[18px] text-text-secondary">
-                Choose where manual email sign-in sends your credentials.
+                {t("auth:login.options.serverDescription")}
               </p>
             </div>
 
             <div
               role="radiogroup"
-              aria-label="Server for email sign-in"
+              aria-label={t("auth:login.options.serverGroupLabel")}
               className="overflow-hidden rounded-[17px] border border-border bg-surface-card"
             >
               <ServerOption
-                description="Recommended for most learners"
-                label="LumoraLingo service"
+                description={t("auth:login.options.lumoraServiceDescription")}
+                label={t("auth:login.options.lumoraService")}
                 onSelect={() => {
                   setDraftBackendOverrideEnabled(false);
                   setServerUrlTouched(false);
@@ -407,8 +349,8 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                 selected={!draftBackendOverrideEnabled}
               />
               <ServerOption
-                description="Connect to a self-hosted server"
-                label="Self-hosted server"
+                description={t("auth:login.options.selfHostedDescription")}
+                label={t("auth:login.options.selfHosted")}
                 onSelect={() => {
                   setDraftBackendOverrideEnabled(true);
                   setServerUrlTouched(false);
@@ -423,7 +365,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                   htmlFor={`${titleId}-server-url`}
                   className="block text-[13px] font-bold leading-[18px] text-text-primary"
                 >
-                  Server URL
+                  {t("auth:login.options.serverAddress")}
                 </label>
                 <div
                   className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised px-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
@@ -432,7 +374,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                 >
                   <input
                     id={`${titleId}-server-url`}
-                    aria-label="Server URL"
+                    aria-label={t("auth:login.options.serverAddress")}
                     aria-invalid={Boolean(draftError)}
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -451,12 +393,12 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                         handleSaveServer();
                       }
                     }}
-                    placeholder="https://your-domain.com"
+                    placeholder={t("auth:login.options.serverPlaceholder")}
                     className="h-[50px] min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled"
                   />
                 </div>
                 <p className="px-0.5 text-xs leading-[18px] text-text-muted">
-                  Enter the origin only — do not include /api.
+                  {t("auth:login.options.serverHelp")}
                 </p>
               </div>
             ) : null}
@@ -471,7 +413,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
               onClick={handleSaveServer}
               className="flex min-h-[50px] w-full items-center justify-center rounded-[13px] border border-transparent bg-action-primary-bg px-4 py-3 text-sm font-bold text-text-inverse hover:bg-action-primary-bg/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-subtle disabled:text-text-disabled"
             >
-              Save server
+              {t("auth:login.options.saveServer")}
             </button>
           </section>
         </div>
@@ -482,6 +424,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
 }
 
 export function LoginSurface({ actions, state }: LoginSurfaceProps) {
+  const { t } = useI18n();
   const emailInputId = useId();
   const passwordInputId = useId();
   const emailErrorId = `${emailInputId}-error`;
@@ -513,7 +456,10 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
   const configuredServerHost =
     state.backendOverrideEnabled && state.backendBaseUrl.trim()
-      ? getServerHost(state.backendBaseUrl)
+      ? getServerHostLabel(
+          state.backendBaseUrl,
+          t("auth:login.options.customServer"),
+        )
       : null;
 
   return (
@@ -523,23 +469,29 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
           <div className="-mb-2 min-h-12">
             <button
               type="button"
-              aria-label="Back to account manager"
+              aria-label={t("auth:login.actions.backToAccounts")}
               onClick={actions.openAccountManager}
-              className="-ml-2.5 flex h-12 w-12 items-center justify-center rounded-full text-text-secondary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+              className="-ms-2.5 flex h-12 w-12 items-center justify-center rounded-full text-text-secondary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
             >
-              <ChevronLeft className="h-[23px] w-[23px]" />
+              <BackChevronIcon className="h-[23px] w-[23px]" />
             </button>
           </div>
         ) : null}
 
         <header className="space-y-1.5 text-center">
           <h1 className="font-serif text-[28px] font-bold leading-[37px] tracking-[-0.5px] text-text-primary">
-            {isAddAccountMode ? "Welcome" : "Welcome back"}
+            {t(
+              isAddAccountMode
+                ? "auth:login.title.addAccount"
+                : "auth:login.title.returning",
+            )}
           </h1>
           <p className="mx-auto max-w-xs text-[13px] leading-5 text-text-secondary">
-            {isAddAccountMode
-              ? "Sign in with another account on this device."
-              : "Continue where you left off."}
+            {t(
+              isAddAccountMode
+                ? "auth:login.subtitle.addAccount"
+                : "auth:login.subtitle.returning",
+            )}
           </p>
         </header>
 
@@ -550,7 +502,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 htmlFor={emailInputId}
                 className="block text-[13px] font-bold leading-[18px] text-text-primary"
               >
-                Email
+                {t("auth:login.email.label")}
               </label>
               <div
                 className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised px-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
@@ -560,7 +512,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 <input
                   ref={emailInputRef}
                   id={emailInputId}
-                  aria-label="Email Address"
+                  aria-label={t("auth:login.email.accessibilityLabel")}
                   aria-invalid={emailMissing}
                   aria-describedby={emailMissing ? emailErrorId : undefined}
                   autoCapitalize="none"
@@ -570,7 +522,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   type="email"
                   value={state.email}
                   onChange={(event) => actions.changeEmail(event.target.value)}
-                  placeholder="name@example.com"
+                  placeholder={t("auth:login.email.placeholder")}
                   className="h-[50px] min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled"
                 />
               </div>
@@ -580,7 +532,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   aria-live="polite"
                   className="px-0.5 text-xs leading-[18px] text-status-error-fg"
                 >
-                  Enter your email.
+                  {t("auth:login.email.required")}
                 </p>
               ) : null}
             </div>
@@ -590,17 +542,17 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 htmlFor={passwordInputId}
                 className="block text-[13px] font-bold leading-[18px] text-text-primary"
               >
-                Password
+                {t("auth:login.password.label")}
               </label>
               <div
-                className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised pl-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
+                className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised ps-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
                   passwordMissing ? "border-status-error-fg" : "border-border"
                 }`}
               >
                 <input
                   ref={passwordInputRef}
                   id={passwordInputId}
-                  aria-label="Password"
+                  aria-label={t("auth:login.password.label")}
                   aria-invalid={passwordMissing}
                   aria-describedby={
                     passwordMissing ? passwordErrorId : undefined
@@ -611,14 +563,16 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   onChange={(event) =>
                     actions.changePassword(event.target.value)
                   }
-                  placeholder="Enter your password"
+                  placeholder={t("auth:login.password.placeholder")}
                   className="h-[50px] min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-disabled"
                 />
                 <button
                   type="button"
-                  aria-label={
-                    passwordVisible ? "Hide password" : "Show password"
-                  }
+                  aria-label={t(
+                    passwordVisible
+                      ? "auth:login.password.hide"
+                      : "auth:login.password.show",
+                  )}
                   onClick={() => setPasswordVisible((visible) => !visible)}
                   className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
                 >
@@ -635,7 +589,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   aria-live="polite"
                   className="px-0.5 text-xs leading-[18px] text-status-error-fg"
                 >
-                  Enter your password.
+                  {t("auth:login.password.required")}
                 </p>
               ) : null}
             </div>
@@ -648,9 +602,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 <button
                   type="button"
                   onClick={actions.openAdvanced}
-                  className="mt-1 min-h-8 text-left text-xs font-bold text-text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+                  className="mt-1 min-h-8 text-start text-xs font-bold text-text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
                 >
-                  Review sign-in options
+                  {t("auth:login.actions.reviewOptions")}
                 </button>
               ) : null}
             </ErrorNotice>
@@ -668,10 +622,10 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   aria-hidden="true"
                   className="h-[18px] w-[18px] animate-spin"
                 />
-                Signing in…
+                {t("auth:login.actions.signingIn")}
               </>
             ) : (
-              "Sign in"
+              t("auth:login.actions.signIn")
             )}
           </button>
         </form>
@@ -683,9 +637,13 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
               onClick={actions.openRegistration}
               className="min-h-12 rounded-lg px-3 text-[13px] text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
             >
-              {isAddAccountMode ? "Need a new account? " : "New here? "}
+              {t(
+                isAddAccountMode
+                  ? "auth:login.newAccount.addAccount"
+                  : "auth:login.newAccount.normal",
+              )}{" "}
               <span className="font-bold text-text-primary">
-                Create account
+                {t("auth:login.actions.createAccount")}
               </span>
             </button>
           ) : null}
@@ -694,16 +652,18 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             type="button"
             aria-label={
               configuredServerHost
-                ? `Open sign-in options. Self-hosted server ${configuredServerHost}.`
-                : "Open sign-in options. LumoraLingo service."
+                ? t("auth:login.options.openSelfHostedAccessibility", {
+                    server: configuredServerHost,
+                  })
+                : t("auth:login.options.openDefaultAccessibility")
             }
             onClick={actions.openAdvanced}
             className="flex min-h-12 max-w-full items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-bold text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
           >
             <Settings2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span>Sign-in options</span>
+            <span>{t("auth:login.actions.openOptions")}</span>
             {configuredServerHost ? (
-              <span className="ml-0.5 flex min-w-0 items-center gap-1.5 font-normal">
+              <span className="ms-0.5 flex min-w-0 items-center gap-1.5 font-normal">
                 <span
                   aria-hidden="true"
                   className="h-[5px] w-[5px] shrink-0 rounded-full bg-status-info-fg"

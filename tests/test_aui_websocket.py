@@ -182,7 +182,9 @@ class TestAUIWebSocketEndpoint:
             data = websocket.receive_json()
 
             assert data["type"] == "aui_error"
-            assert data["error_code"] == "INVALID_STREAM_TYPE"
+            assert data["error_code"] == "aui.stream.invalid_type"
+            assert data["message_descriptor"] == {"id": "aui:errors.invalidStreamType"}
+            assert data["retryable"] is False
 
     def test_websocket_with_params(self):
         """Test WebSocket with initial params message."""
@@ -195,6 +197,11 @@ class TestAUIWebSocketEndpoint:
             websocket.send_json(
                 {
                     "type": "params",
+                    "locale": {
+                        "ui_locale": "zh-CN",
+                        "learning_language": "en",
+                        "explanation_locale": "zh-CN",
+                    },
                     "data": {"words": ["test", "example"], "user_level": 2},
                 }
             )
@@ -211,6 +218,14 @@ class TestAUIWebSocketEndpoint:
                     break
 
             assert len(events) > 0
+            stream_start = next(
+                event for event in events if event["type"] == "aui_stream_start"
+            )
+            assert stream_start["locale"] == {
+                "ui_locale": "zh-CN",
+                "learning_language": "en",
+                "explanation_locale": "zh-CN",
+            }
 
 
 class TestAUIWebSocketEventFormat:

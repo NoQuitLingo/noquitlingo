@@ -1,4 +1,5 @@
 import { BookOpen, Languages } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 type ScaffoldPanelProps = {
   definition: string;
@@ -17,6 +18,7 @@ export function ScaffoldPanel({
   onToggleDefinition,
   onToggleTranslation,
 }: ScaffoldPanelProps) {
+  const { t } = useI18n();
   return (
     <div className="mt-4 space-y-3">
       <div className="flex gap-2">
@@ -29,7 +31,7 @@ export function ScaffoldPanel({
           }`}
         >
           <BookOpen size={14} />
-          Definition
+          {t("voice:legacyPractice.scaffold.definition")}
         </button>
         <button
           onClick={onToggleTranslation}
@@ -40,7 +42,7 @@ export function ScaffoldPanel({
           }`}
         >
           <Languages size={14} />
-          翻译
+          {t("voice:legacyPractice.scaffold.translation")}
         </button>
       </div>
 

@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "Ação não concluída",
+    "message": "Não foi possível concluir esta ação. Tente novamente."
+  },
+  "authentication": {
+    "title": "É necessário entrar",
+    "message": "Sua sessão expirou. Entre novamente e repita esta ação."
+  },
+  "authorization": {
+    "title": "Ação não permitida",
+    "message": "Esta conta não tem permissão para concluir esta ação."
+  },
+  "connection": {
+    "title": "Problema de conexão",
+    "message": "Verifique sua conexão e tente novamente."
+  },
+  "fileTooLarge": {
+    "title": "Arquivo muito grande",
+    "message": "O arquivo selecionado excede o limite de upload do servidor."
+  },
+  "rateLimited": {
+    "title": "Aguarde",
+    "message": "O serviço está ocupado. Aguarde um momento e tente novamente."
+  },
+  "service": {
+    "title": "Serviço indisponível",
+    "message": "O serviço não conseguiu concluir esta ação. Tente novamente mais tarde."
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "Transcrição móvel indisponível",
+    "mobileUnavailableMessage": "Este servidor não está pronto para receber áudio de podcasts pelo celular. Peça ao administrador para ativar a transcrição móvel e tente novamente.",
+    "unavailableTitle": "Transcrição indisponível",
+    "unavailableMessage": "A transcrição não está disponível neste servidor. Peça ao administrador para ativá-la e tente novamente.",
+    "signInTitle": "É necessário entrar",
+    "signInMessage": "Sua sessão expirou. Entre novamente e tente transcrever outra vez.",
+    "notAllowedTitle": "Transcrição não permitida",
+    "notAllowedMessage": "Esta conta não tem acesso para transcrever este áudio. Verifique a conta ativa e tente novamente.",
+    "busyTitle": "Serviço de transcrição ocupado",
+    "busyMessage": "Aguarde outra transcrição terminar e tente novamente.",
+    "episodeTooLargeTitle": "O episódio é muito grande",
+    "audioTooLargeTitle": "O áudio é muito grande",
+    "episodeTooLargeMessage": "Este episódio excede o limite de upload para transcrição do servidor.",
+    "audiobookTooLargeMessage": "Esta faixa de audiolivro excede o limite de transcrição do servidor.",
+    "recordingTooLargeMessage": "Esta gravação excede o limite de transcrição do servidor.",
+    "connectionTitle": "Problema de conexão",
+    "connectionMessage": "Verifique sua conexão com a Internet e tente novamente.",
+    "downloadUnavailableTitle": "Áudio baixado indisponível",
+    "downloadUnavailableMessage": "Exclua e baixe este episódio novamente. Depois, tente transcrevê-lo outra vez.",
+    "formatUnsupportedTitle": "Formato de áudio não compatível",
+    "episodeFormatUnsupportedMessage": "O formato de áudio deste episódio não é compatível com a transcrição.",
+    "audiobookFormatUnsupportedMessage": "O formato de áudio deste audiolivro não é compatível com a transcrição.",
+    "recordingFormatUnsupportedMessage": "Este formato de gravação não é compatível. Grave novamente e tente outra vez.",
+    "notStartedTitle": "A transcrição não foi iniciada",
+    "episodeNotStartedMessage": "Não foi possível iniciar a transcrição deste episódio. Tente novamente.",
+    "audiobookNotStartedMessage": "Não foi possível iniciar a transcrição deste audiolivro. Tente novamente.",
+    "recordingNotStartedMessage": "Não foi possível transcrever esta gravação. Tente novamente."
+  }
+}

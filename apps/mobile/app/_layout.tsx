@@ -19,8 +19,12 @@ import {
 } from "@expo-google-fonts/jetbrains-mono";
 import { Inter_400Regular, Inter_700Bold } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useRef } from "react";
+import { StatusBar } from "expo-status-bar";
+import { useLocales } from "expo-localization";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ActivityIndicator, AppState } from "react-native";
+import type { I18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider, useI18n } from "@lumoralingo/i18n/react";
 import {
   useAuthStore,
   useCurrentUser,
@@ -43,8 +47,9 @@ import {
   getMobileAuthGuardRedirectRequestKey,
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
-import { surfaceStyles } from "../src/styles/surfaces";
-import { colorTokens } from "../src/styles/tokens";
+import { motionTokens } from "../src/styles/tokens";
+import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
+import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
 import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcastActivityBridge";
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
@@ -55,20 +60,36 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  initializeMobileI18n,
+  synchronizeMobileUiLocale,
+} from "../src/i18n/mobileI18n";
 
 // Create a client
 const queryClient = new QueryClient();
 
-// Initialize platform adapters EARLY
+// Initialize platform adapters and the first-paint locale before app content.
 initializePlatformAdapters();
+const mobileI18nBootstrap = initializeMobileI18n();
 // Default to localhost for now, user can change later or we can detect
 // setApiBaseUrl("http://localhost:8000");
 
 // Keep the splash screen visible while we fetch resources
-SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({
+  duration: motionTokens.duration.splash,
+  fade: true,
+});
+void SplashScreen.preventAutoHideAsync().catch((error) => {
+  reportMobileActionFailure(error, {
+    operation: "app.splash_screen.keep_visible",
+    severity: "warning",
+  });
+});
 
 function RootContent() {
   useSemanticBackgroundActivitySources("mobile", "mobile");
+  const { locale } = useI18n();
+  const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const initializeAuth = useAuthStore((state) => state._initialize);
   const user = useCurrentUser();
@@ -102,16 +123,40 @@ function RootContent() {
     void (async () => {
       await initializeAuthRuntimeFromStorage();
       await initializeAuth();
-      void warmAuthenticatedSseHeader();
-    })();
-    audioService.init();
-    downloadService.init();
+      void warmAuthenticatedSseHeader().catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "auth.sse_header.warm",
+          severity: "warning",
+        });
+      });
+    })().catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "auth.runtime.initialize",
+      });
+    });
+    void audioService.init().catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.audio_service.initialize",
+        severity: "warning",
+      });
+    });
+    void downloadService.init().catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.download_service.initialize",
+        severity: "warning",
+      });
+    });
     initAnalyticsTracker();
 
     // Sync podcast progress when app goes to background
     const subscription = AppState.addEventListener("change", (nextAppState) => {
       if (nextAppState.match(/inactive|background/)) {
-        audioService.checkpoint();
+        void audioService.checkpoint().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "podcast.playback.background_checkpoint",
+            severity: "warning",
+          });
+        });
       }
     });
 
@@ -121,11 +166,15 @@ function RootContent() {
   }, [initializeAuth]);
 
   useEffect(() => {
-    void notificationService.syncDailyReminder(
-      reminderTime,
-      notificationsEnabled,
-    );
-  }, [reminderTime, notificationsEnabled]);
+    void notificationService
+      .syncDailyReminder(reminderTime, notificationsEnabled)
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "notifications.daily_reminder.sync",
+          severity: "warning",
+        });
+      });
+  }, [locale, reminderTime, notificationsEnabled]);
 
   useEffect(() => {
     if (!isInitialized) return;
@@ -144,7 +193,10 @@ function RootContent() {
       resetCurrentActivityRuntime();
       queryClient.clear();
       void audioService.unload().catch((error) => {
-        console.warn("Failed to stop account-scoped podcast playback", error);
+        reportMobileActionFailure(error, {
+          operation: "podcast.playback.stop_for_account_change",
+          severity: "warning",
+        });
       });
     }
   }, [
@@ -194,17 +246,17 @@ function RootContent() {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator size="large" color={colorTokens.text.primary} />
+        <ActivityIndicator size="large" color={colors.text.primary} />
       </View>
     );
   }
 
   return (
-    <View style={surfaceStyles.appRoot}>
+    <View style={surfaces.appRoot}>
       <Stack
-        screenOptions={{ headerShown: false, contentStyle: surfaceStyles.page }}
+        screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
       >
         <Stack.Screen name="nav" />
         <Stack.Screen name="(tabs)" dangerouslySingular />
@@ -239,14 +291,78 @@ function RootContent() {
   );
 }
 
-export default function RootLayout() {
+function MobileThemeStatusBar() {
+  const { colorScheme } = useMobileTheme();
+
+  return <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />;
+}
+
+function ThemedRootContent() {
+  const theme = useSettingsStore((state) => state.theme);
+
   return (
-    <GestureHandlerRootView style={surfaceStyles.appRoot}>
-      <QueryClientProvider client={queryClient}>
-        <SafeAreaProvider>
-          <RootContent />
-        </SafeAreaProvider>
-      </QueryClientProvider>
+    <MobileAppThemeScope preference={theme} style={{ flex: 1 }}>
+      <MobileThemeStatusBar />
+      <RootContent />
+    </MobileAppThemeScope>
+  );
+}
+
+function LocaleSynchronizedApp() {
+  const localePreference = useSettingsStore(
+    (state) => state.uiLocalePreference,
+  );
+  const locales = useLocales();
+  const preferredLanguages = useMemo(
+    () => locales.map((locale) => locale.languageTag),
+    [locales],
+  );
+  const preferredLanguagesKey = preferredLanguages.join("\u0000");
+
+  useEffect(() => {
+    void synchronizeMobileUiLocale(localePreference, {
+      preferredLanguages,
+    }).catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "settings.ui_locale.apply",
+        severity: "warning",
+      });
+    });
+  }, [localePreference, preferredLanguages, preferredLanguagesKey]);
+
+  return <ThemedRootContent />;
+}
+
+export default function RootLayout() {
+  const [i18nRuntime, setI18nRuntime] = useState<I18nRuntime | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void mobileI18nBootstrap
+      .then(({ runtime }) => {
+        if (!cancelled) setI18nRuntime(runtime);
+      })
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "app.i18n.initialize",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!i18nRuntime) return null;
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <I18nProvider runtime={i18nRuntime}>
+        <QueryClientProvider client={queryClient}>
+          <SafeAreaProvider>
+            <LocaleSynchronizedApp />
+          </SafeAreaProvider>
+        </QueryClientProvider>
+      </I18nProvider>
     </GestureHandlerRootView>
   );
 }

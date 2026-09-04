@@ -30,9 +30,11 @@ export interface ReadingReviewWorkspaceItem extends ReviewWorkspaceMediaItem {
 }
 
 export interface ContentReviewWorkspaceItem extends ReviewWorkspaceMediaItem {
-  content_scope_id: string;
-  current_stage: number;
-  next_due_at: string;
+  content_scope_id?: string;
+  current_stage?: number;
+  next_due_at?: string;
+  episode_id?: number;
+  asset_url?: string | null;
 }
 
 export interface ContentQueueData<TItem extends ReviewWorkspaceMediaItem> {
@@ -41,10 +43,22 @@ export interface ContentQueueData<TItem extends ReviewWorkspaceMediaItem> {
   items: TItem[];
 }
 
+export interface PodcastReviewQueueData extends ContentQueueData<ContentReviewWorkspaceItem> {
+  newCount: number;
+  pendingSyncCount: number;
+  uploadFailedCount: number;
+}
+
 export interface ReviewWorkspaceData {
   sentence: SentenceQueueData;
   reading: ContentQueueData<ReadingReviewWorkspaceItem>;
-  podcast: ContentQueueData<ContentReviewWorkspaceItem>;
+  podcast: PodcastReviewQueueData;
+}
+
+export interface ReviewWorkspaceInputData {
+  sentence?: Partial<SentenceQueueData>;
+  reading?: Partial<ContentQueueData<ReadingReviewWorkspaceItem>>;
+  podcast?: Partial<PodcastReviewQueueData>;
 }
 
 export const REVIEW_MODE_ORDER: ReviewModeId[] = [
@@ -56,11 +70,18 @@ export const REVIEW_MODE_ORDER: ReviewModeId[] = [
 export const EMPTY_REVIEW_WORKSPACE_DATA: ReviewWorkspaceData = {
   sentence: { dueCount: 0, items: [] },
   reading: { dueCount: 0, totalCount: 0, items: [] },
-  podcast: { dueCount: 0, totalCount: 0, items: [] },
+  podcast: {
+    dueCount: 0,
+    newCount: 0,
+    pendingSyncCount: 0,
+    uploadFailedCount: 0,
+    totalCount: 0,
+    items: [],
+  },
 };
 
 export const mergeReviewWorkspaceData = (
-  data?: Partial<ReviewWorkspaceData>,
+  data?: ReviewWorkspaceInputData,
 ): ReviewWorkspaceData => ({
   sentence: {
     ...EMPTY_REVIEW_WORKSPACE_DATA.sentence,
@@ -88,7 +109,12 @@ export const normalizeReviewTab = (
 export const hasDueReviewMode = (
   data: ReviewWorkspaceData,
   mode: ReviewModeId,
-) => data[mode].dueCount > 0;
+) =>
+  data[mode].dueCount > 0 ||
+  (mode === "podcast" &&
+    (data.podcast.newCount > 0 ||
+      data.podcast.pendingSyncCount > 0 ||
+      data.podcast.uploadFailedCount > 0));
 
 export const getFirstDueMode = (
   data: ReviewWorkspaceData,
@@ -126,8 +152,7 @@ export const buildReviewLaunchHref = (
       ? buildReadingReviewHref(item)
       : buildReviewWorkspaceTabHref("reading");
   }
-  const item = data.podcast.items[0];
-  return data.podcast.dueCount > 0 && item
-    ? `/review/podcast/${item.id}`
-    : buildReviewWorkspaceTabHref("podcast");
+  if (data.podcast.dueCount > 0) return "/review/podcast-clips?queue=due";
+  if (data.podcast.newCount > 0) return "/review/podcast-clips?queue=new";
+  return buildReviewWorkspaceTabHref("podcast");
 };

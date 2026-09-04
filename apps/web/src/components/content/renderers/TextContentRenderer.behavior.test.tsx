@@ -23,6 +23,22 @@ afterEach(() => {
 });
 
 describe("TextContentRenderer lists", () => {
+  it("explains an empty chapter instead of rendering a blank surface", () => {
+    const bundle: ContentBundle = {
+      id: "epub:empty:1",
+      source_type: "epub",
+      title: "Empty chapter",
+      blocks: [],
+    };
+
+    render(<>{new TextContentRenderer().render({ bundle })}</>);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No readable text found",
+    );
+    expect(screen.getByText(/Choose another chapter/i)).toBeVisible();
+  });
+
   it("renders ordered list metadata without losing sentence interactions", () => {
     const bundle: ContentBundle = {
       id: "epub:list-demo:1",

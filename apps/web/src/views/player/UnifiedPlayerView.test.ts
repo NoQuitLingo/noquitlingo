@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,11 +11,11 @@ import {
 } from "./UnifiedPlayerView";
 
 describe("getPlayerCollocationDemandRanges", () => {
-  it("ignores manual transcript scrolling during Podcast Intensive playback", () => {
+  it("ignores manual transcript scrolling while the Podcast transcript is masked", () => {
     expect(
       getPlayerCollocationDemandRanges({
         activeSegmentIndex: 50,
-        focusListening: true,
+        transcriptMasked: true,
         segmentsLength: 100,
         sourceType: "podcast",
         transcriptVisibleRange: { start: 0, end: 10 },
@@ -26,7 +27,7 @@ describe("getPlayerCollocationDemandRanges", () => {
     expect(
       getPlayerCollocationDemandRanges({
         activeSegmentIndex: 50,
-        focusListening: false,
+        transcriptMasked: false,
         segmentsLength: 100,
         sourceType: "audiobook",
         transcriptVisibleRange: { start: 0, end: 10 },
@@ -67,6 +68,20 @@ describe("shouldAutoPlayUnifiedPlayer", () => {
         resume: null,
       }),
     ).toBe(false);
+  });
+});
+
+describe("Podcast Clip Plan presentation", () => {
+  it("opens only from the Study Basket trigger", () => {
+    const source = readFileSync(
+      new URL("./UnifiedPlayerView.tsx", import.meta.url),
+      "utf8",
+    );
+
+    expect(source).toContain("setClipPlanOpenEpisodeId(");
+    expect(source).toContain("nextOpen ? podcastReviewEpisodeId : null");
+    expect(source).not.toContain("isPodcastCompletionState");
+    expect(source).not.toContain("clipPlanPresentedEpisodeIdRef");
   });
 });
 

@@ -5,6 +5,7 @@ import {
   refreshAccessToken,
 } from "../api/auth";
 import { resolveApiUrl } from "./backendEndpoint";
+import { reportWebActionFailure } from "./actionFailureReporting";
 import {
   clearPodcastCache,
   downloadEpisodeForOffline,
@@ -53,6 +54,31 @@ export type PodcastOfflineEpisodeInput = {
 
 const episodeLocks = new Map<number, Promise<void>>();
 
+function createDesktopDownloadFailure(
+  errorCode: SaveFileToPathResult["errorCode"],
+): Error {
+  if (errorCode === "cancelled") {
+    return Object.assign(new Error("Download cancelled."), {
+      code: "download_cancelled",
+      name: "AbortError",
+    });
+  }
+  if (errorCode === "invalid_request") {
+    return Object.assign(
+      new Error(
+        "The download couldn't start. Refresh the podcast and try again.",
+      ),
+      { code: "invalid_download_request" },
+    );
+  }
+  return Object.assign(
+    new Error(
+      "The episode couldn't be saved. Check folder access and available space, then try again.",
+    ),
+    { code: "desktop_download_failed" },
+  );
+}
+
 function getFileNameFromPath(filePath: string): string {
   return filePath.trim().split(/[\\/]/).pop() || filePath.trim();
 }
@@ -61,9 +87,7 @@ async function fetchCurrentBackendEpisodeTitleMap(
   episodeIds: number[],
 ): Promise<Map<number, string> | null> {
   const uniqueIds = Array.from(
-    new Set(
-      episodeIds.filter((id) => Number.isFinite(id) && id > 0),
-    ),
+    new Set(episodeIds.filter((id) => Number.isFinite(id) && id > 0)),
   );
   if (uniqueIds.length === 0) {
     return new Map();
@@ -80,8 +104,7 @@ async function fetchCurrentBackendEpisodeTitleMap(
     }
 
     const payload = (await response.json().catch(() => null)) as
-      | EpisodeBatchResponseItem[]
-      | null;
+      EpisodeBatchResponseItem[] | null;
     if (!Array.isArray(payload)) {
       return null;
     }
@@ -249,12 +272,10 @@ export async function loadOfflineEpisodeIds(
       await removeDesktopRecordsMismatchingCurrentBackend();
     }
 
-    await restoreDesktopExportedAudioPathsFromSearchDirectories(
-      {
-        resolveExpectedTitles: async (episodeIds) =>
-          (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
-      },
-    );
+    await restoreDesktopExportedAudioPathsFromSearchDirectories({
+      resolveExpectedTitles: async (episodeIds) =>
+        (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
+    });
     return listDesktopExportedAudioEpisodeIdsAsync();
   }
   return getOfflineEpisodeIds();
@@ -278,7 +299,6 @@ export async function downloadEpisodeForRuntime(
         episode.file_size || null,
         useBackendAudioProxy,
       );
-      console.info(`[Offline] Cached web episode ${episode.id}`);
       return;
     }
 
@@ -290,9 +310,6 @@ export async function downloadEpisodeForRuntime(
 
     const existingPath = await getValidatedDesktopExportedAudioPath(episode.id);
     if (existingPath) {
-      console.info(
-        `[Offline] Desktop episode ${episode.id} already exists at ${existingPath}`,
-      );
       onProgress?.(100, 100);
       return;
     }
@@ -305,9 +322,6 @@ export async function downloadEpisodeForRuntime(
         mtimeMs: candidateStat.mtimeMs,
         sourceTitle: episode.title,
       });
-      console.info(
-        `[Offline] Re-indexed existing desktop episode ${episode.id} from ${candidatePath}`,
-      );
       onProgress?.(100, 100);
       return;
     }
@@ -317,26 +331,34 @@ export async function downloadEpisodeForRuntime(
       ? resolveDesktopDownloadUrl(proxyDownloadPath)
       : episode.audio_url;
     if (!downloadUrl) {
-      throw new Error("Podcast episode audio URL is missing.");
+      throw Object.assign(
+        new Error("This episode doesn't have downloadable audio."),
+        { code: "audio_source_missing" },
+      );
     }
-    const result: SaveFileToPathResult = await downloadPodcastEpisodeToDesktopPath(
-      {
-        transferId: createDesktopDownloadTransferId(episode.id),
-        url: downloadUrl,
-        directoryPath: desktopDirectoryPath,
-        fileName,
-        headers: useBackendAudioProxy
-          ? await getDesktopDownloadHeaders()
-          : undefined,
-      },
-      onProgress,
-      signal,
-    );
+    const result: SaveFileToPathResult =
+      await downloadPodcastEpisodeToDesktopPath(
+        {
+          transferId: createDesktopDownloadTransferId(episode.id),
+          url: downloadUrl,
+          directoryPath: desktopDirectoryPath,
+          fileName,
+          headers: useBackendAudioProxy
+            ? await getDesktopDownloadHeaders()
+            : undefined,
+        },
+        onProgress,
+        signal,
+      );
 
     if (!result.ok || !result.savedPath) {
-      throw new Error(
-        result.errorMessage || "Unable to save desktop audio file.",
-      );
+      if (result.errorCode !== "cancelled") {
+        reportWebActionFailure(
+          { code: result.errorCode || "desktop_download_failed" },
+          { operation: "podcast.download.desktop" },
+        );
+      }
+      throw createDesktopDownloadFailure(result.errorCode);
     }
 
     const savedStat = await statDesktopPath(result.savedPath);
@@ -345,9 +367,6 @@ export async function downloadEpisodeForRuntime(
       mtimeMs: savedStat?.mtimeMs,
       sourceTitle: episode.title,
     });
-    console.info(
-      `[Offline] Saved desktop episode ${episode.id} to ${result.savedPath}`,
-    );
     onProgress?.(100, 100);
   });
 }
@@ -358,11 +377,7 @@ export async function removeOfflineEpisodeForRuntime(
   audioUrl: string,
 ): Promise<boolean> {
   if (!desktopRuntime) {
-    const removed = await removeOfflineEpisode(episodeId, audioUrl);
-    if (removed) {
-      console.info(`[Offline] Removed cached web episode ${episodeId}`);
-    }
-    return removed;
+    return removeOfflineEpisode(episodeId, audioUrl);
   }
 
   return withEpisodeLock(episodeId, async () => {
@@ -373,7 +388,6 @@ export async function removeOfflineEpisodeForRuntime(
       }
     }
     await removeDesktopExportedAudioPath(episodeId);
-    console.info(`[Offline] Removed desktop episode ${episodeId}`);
     return true;
   });
 }
@@ -382,11 +396,7 @@ export async function clearOfflineForRuntime(
   desktopRuntime: boolean,
 ): Promise<boolean> {
   if (!desktopRuntime) {
-    const cleared = await clearPodcastCache();
-    if (cleared) {
-      console.info("[Offline] Cleared web podcast cache");
-    }
-    return cleared;
+    return clearPodcastCache();
   }
 
   const records = await listDesktopExportedAudioRecordsAsync();
@@ -401,6 +411,5 @@ export async function clearOfflineForRuntime(
   );
 
   await clearDesktopExportedAudioPaths();
-  console.info("[Offline] Cleared desktop podcast files index");
   return true;
 }

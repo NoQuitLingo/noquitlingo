@@ -895,7 +895,16 @@ async def test_apply_rejects_preview_after_bookshelf_changes(
     )
 
     assert response.status_code == 409
-    assert "bookshelf changed" in response.json()["detail"].lower()
+    error = response.json()
+    assert error == {
+        "error": "resource.conflict",
+        "message": "The request conflicts with current state.",
+        "params": {},
+        "retryable": False,
+        "request_id": error["request_id"],
+    }
+    assert error["request_id"]
+    assert "bookshelf changed" not in response.text.lower()
     intent = await db_session.scalar(
         select(LibraryCollectionIntent).where(
             LibraryCollectionIntent.user_id == "default_user"
@@ -943,7 +952,16 @@ async def test_apply_rejects_client_supplied_unknown_book_ids(
     )
 
     assert response.status_code == 400
-    assert "not on the current shelf" in response.json()["detail"].lower()
+    error = response.json()
+    assert error == {
+        "error": "request.invalid",
+        "message": "The request could not be completed.",
+        "params": {},
+        "retryable": False,
+        "request_id": error["request_id"],
+    }
+    assert error["request_id"]
+    assert "not on the current shelf" not in response.text.lower()
     intent = await db_session.scalar(
         select(LibraryCollectionIntent).where(
             LibraryCollectionIntent.user_id == "default_user"
@@ -1256,7 +1274,16 @@ async def test_pending_apply_rejects_preview_after_another_new_book_arrives(
     )
 
     assert response.status_code == 409
-    assert "bookshelf changed" in response.json()["detail"].lower()
+    error = response.json()
+    assert error == {
+        "error": "resource.conflict",
+        "message": "The request conflicts with current state.",
+        "params": {},
+        "retryable": False,
+        "request_id": error["request_id"],
+    }
+    assert error["request_id"]
+    assert "bookshelf changed" not in response.text.lower()
     state = await db_session.scalar(
         select(LibraryCollectionIntent).where(
             LibraryCollectionIntent.user_id == "default_user"

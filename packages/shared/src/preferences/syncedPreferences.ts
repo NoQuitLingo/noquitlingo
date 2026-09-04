@@ -3,9 +3,19 @@ import {
   CONTEXTUAL_LOOKUP_MIN_TURNS,
   DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
 } from "../contextualLookup/limits";
+import {
+  DEFAULT_UI_LOCALE_PREFERENCE,
+  isUiLocalePreference,
+} from "@lumoralingo/i18n";
+import {
+  isExplanationLocale,
+  type ExplanationLocale,
+} from "../language/explanationLanguage";
+import { DEFAULT_THEME_PREFERENCE, isThemePreference } from "../theme";
 
 export type SyncedPreferenceKey =
   | "theme"
+  | "uiLocalePreference"
   | "ttsRate"
   | "podcastSpeed"
   | "podcastLiveCaptionLookaheadSeconds"
@@ -18,10 +28,11 @@ export type SyncedPreferenceKey =
   | "focusListeningTranscriptRevealOnDemand"
   | "audiobookSubtitleOffsetSeconds"
   | "unclearMarkAutoReplayCount"
-  | "realtimeCaptionProvider"
+  | "unclearMarkRevealContextOnFinalReplay"
   | "enabledDictionarySourceIds"
   | "contextualLookupMaxTurns"
-  | "learningLanguage";
+  | "learningLanguage"
+  | "explanationLocale";
 
 export type SyncedPreferencePatch = Partial<
   Record<SyncedPreferenceKey, unknown>
@@ -29,7 +40,8 @@ export type SyncedPreferencePatch = Partial<
 
 export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
   {
-    theme: "dark",
+    theme: DEFAULT_THEME_PREFERENCE,
+    uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
     ttsRate: 1.0,
     podcastSpeed: 1.0,
     podcastLiveCaptionLookaheadSeconds: 4,
@@ -42,10 +54,13 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     focusListeningTranscriptRevealOnDemand: true,
     audiobookSubtitleOffsetSeconds: 0,
     unclearMarkAutoReplayCount: 2,
-    realtimeCaptionProvider: "",
+    unclearMarkRevealContextOnFinalReplay: true,
     enabledDictionarySourceIds: [],
     contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
     learningLanguage: "en",
+    // Null means the account has not chosen its one-time system-derived
+    // support locale yet. Platform bootstraps replace and persist it once.
+    explanationLocale: null,
   };
 
 export const SYNCED_PREFERENCE_KEYS = Object.keys(
@@ -61,7 +76,6 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
   "desktopContentDownloadDir",
   "dictionaryArtifactDir",
   "providerSettings",
-  "realtimeCaptionWsUrl",
   "transcriptionRemoteUrl",
   "notificationsEnabled",
   "reminderTime",
@@ -72,6 +86,7 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
 const syncedKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
 const deprecatedSyncedPreferenceKeys = new Set<string>([
   "podcastSubtitleOffsetSeconds",
+  "realtimeCaptionProvider",
 ]);
 
 function normalizeStringList(value: unknown): string[] {
@@ -129,6 +144,14 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
         throw new Error("Invalid learningLanguage");
       }
       result[key] = "en";
+    } else if (key === "explanationLocale") {
+      if (value === null) {
+        result[key] = null;
+      } else if (!isExplanationLocale(value)) {
+        throw new Error("Invalid explanationLocale");
+      } else {
+        result[key] = value satisfies ExplanationLocale;
+      }
     } else if (key === "collocationDisplayLevel") {
       if (!["basic", "core", "full"].includes(String(value))) {
         throw new Error("Invalid collocationDisplayLevel");
@@ -140,8 +163,13 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
       }
       result[key] = value;
     } else if (key === "theme") {
-      if (!["dark", "light"].includes(String(value))) {
+      if (!isThemePreference(value)) {
         throw new Error("Invalid theme");
+      }
+      result[key] = value;
+    } else if (key === "uiLocalePreference") {
+      if (!isUiLocalePreference(value)) {
+        throw new Error("Invalid uiLocalePreference");
       }
       result[key] = value;
     } else if (

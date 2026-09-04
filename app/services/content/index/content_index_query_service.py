@@ -12,6 +12,7 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_source_id
 from app.services.content_providers.pdf.page_tree_policy import (
     normalize_verified_flat_pdf_load_policy,
@@ -75,26 +76,23 @@ def _normalize_pdf_document_revision(value: object) -> str | None:
     return normalized
 
 
-def _pdf_revision_unavailable(item: SourceItem, reason: str) -> HTTPException:
-    return HTTPException(
+def _pdf_revision_unavailable(item: SourceItem, reason: str) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.revision_unavailable",
         status_code=409,
-        detail={
-            "code": "pdf_revision_unavailable",
-            "message": "PDF index does not match the current document; reindexing is required.",
-            "item_id": item.item_id,
-            "reason": reason,
-        },
+        safe_message="The PDF index no longer matches the document.",
+        diagnostic_fields={"item_id": item.item_id, "reason": reason},
+        retryable=True,
     )
 
 
-def pdf_revision_changed_error(resource: IndexedPdfResource) -> HTTPException:
-    return HTTPException(
+def pdf_revision_changed_error(resource: IndexedPdfResource) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.revision_changed",
         status_code=409,
-        detail={
-            "code": "pdf_revision_changed",
-            "message": "PDF document revision changed; reload the document.",
-            "current_document_revision": resource.document_revision,
-        },
+        safe_message="The PDF changed and must be reloaded.",
+        safe_params={"current_document_revision": resource.document_revision},
+        retryable=True,
     )
 
 
@@ -277,13 +275,11 @@ async def resolve_indexed_epub_filename(
             try:
                 return await materialize_local_book_epub(db, item, user_id=user_id)
             except ValueError as exc:
-                raise HTTPException(
+                raise ApplicationError(
+                    code="content.local_book_conversion_failed",
                     status_code=422,
-                    detail={
-                        "message": "Local book conversion failed",
-                        "item_id": item.item_id,
-                        "error": str(exc),
-                    },
+                    safe_message="The local book could not be converted.",
+                    safe_params={"item_id": item.item_id},
                 ) from exc
         return None
     return _filename(item)
@@ -297,15 +293,17 @@ def _raise_for_failed_local_book(
 ) -> None:
     index_error = detail.get("index_error")
     if detail.get("index_status") == "failed" and not has_active_artifact:
-        raise HTTPException(
+        raise ApplicationError(
+            code="content.local_book_conversion_failed",
             status_code=422,
-            detail={
-                "message": "Local book conversion failed",
+            safe_message="The local book could not be converted.",
+            diagnostic_fields={
                 "item_id": item.item_id,
-                "error": index_error
+                "index_error": index_error
                 if isinstance(index_error, str)
-                else "Local book couldn't be indexed.",
+                else "indexing failed",
             },
+            safe_params={"item_id": item.item_id},
         )
 
 
@@ -836,7 +834,20 @@ async def list_indexed_units(
     if source_type == "epub" and source is not None:
         migration_blocker = _current_epub_migration_blocker(item)
         if migration_blocker is not None:
-            raise HTTPException(status_code=422, detail=migration_blocker)
+            raise ApplicationError(
+                code="epub.migration_blocked",
+                status_code=422,
+                safe_message=(
+                    "Saved reading and review positions are being migrated. "
+                    "Learning data remains preserved."
+                ),
+                safe_params={
+                    "index_status": "migration_blocked",
+                    "policy_version": migration_blocker.get(
+                        "epub_reference_migration_policy_version"
+                    ),
+                },
+            )
         if source.source_id == BUILTIN_READING_SOURCE_ID:
             detail = _detail(item)
             has_active_artifact = bool(item.active_epub_artifact_key)

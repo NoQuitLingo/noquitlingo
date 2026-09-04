@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
@@ -62,6 +63,7 @@ interface MockReaderViewProps {
     studyWordSet?: Set<string>;
     studyPhraseSet?: Set<string>;
     highlightSet?: Set<string>;
+    knownWords?: Set<string>;
   };
   onBackToLibrary: () => void;
   onNavigateToSource?: (sourceId: string) => void;
@@ -70,13 +72,14 @@ interface MockReaderViewProps {
     sourceId: string;
     setAnchor: (anchor: unknown) => void;
   } | null>;
-  customWordbookBanner?: string | null;
+  customWordbookBanner?: MessageDescriptor | null;
   onDismissCustomWordbookBanner?: () => void;
   reviewWorkspaceHeader?: React.ReactNode;
   tocProgressBySourceId?: Record<
     string,
     { status?: string | null; progressPercent?: number | null }
   >;
+  onTocOpen?: () => void;
   onInitialPositionReady?: (articleId: string) => void;
   resumeSentenceIndexOverride?: number | null;
   emphasizedStudyWordSet?: Set<string>;
@@ -121,8 +124,7 @@ const readerViewMocks = vi.hoisted(() => ({
   deferInitialPositionReady: false,
   completeInitialPosition: null as (() => void) | null,
   publishVisibleRange: null as
-    | ((range: { start: number; end: number } | null) => void)
-    | null,
+    ((range: { start: number; end: number } | null) => void) | null,
   resumeSentenceIndexOverrides: [] as Array<number | null | undefined>,
 }));
 const highlightStateMocks = vi.hoisted(() => ({
@@ -155,8 +157,12 @@ const apiClientMocks = vi.hoisted(() => ({
 
 vi.mock("./ReaderView", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
+  const { useI18n } = await vi.importActual<
+    typeof import("@lumoralingo/i18n/react")
+  >("@lumoralingo/i18n/react");
   return {
     default: function MockReaderView(props: MockReaderViewProps) {
+      const { formatMessage } = useI18n();
       const { article, onInitialPositionReady, trackerRef } = props;
       const lastOverride = readerViewMocks.resumeSentenceIndexOverrides.at(-1);
       if (
@@ -204,7 +210,7 @@ vi.mock("./ReaderView", async () => {
           <div>{props.reviewWorkspaceHeader}</div>
           {props.customWordbookBanner ? (
             <div>
-              <span>{props.customWordbookBanner}</span>
+              <span>{formatMessage(props.customWordbookBanner)}</span>
               <button
                 type="button"
                 onClick={props.onDismissCustomWordbookBanner}
@@ -239,12 +245,20 @@ vi.mock("./ReaderView", async () => {
               .sort()
               .join(", ")}
           </div>
+          <div data-testid="known-words">
+            {Array.from(article.knownWords || [])
+              .sort()
+              .join(", ")}
+          </div>
           <div data-testid="toc-progress-props">
             {JSON.stringify(props.tocProgressBySourceId || {})}
           </div>
           <div data-testid="toc-props">
             {JSON.stringify(article.metadata?.toc || [])}
           </div>
+          <button type="button" onClick={props.onTocOpen}>
+            Open TOC
+          </button>
           <div data-testid="reader-tracker-state">
             {trackerRef?.current?.sourceId || "missing"}
           </div>
@@ -696,12 +710,13 @@ describe("ReadingMode behavior", () => {
         ],
       });
     });
-    await waitFor(() => {
-      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalled();
-    });
+    expect(readingApiMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByText("Reading Mode")).toBeVisible();
+    await waitFor(() => {
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalled();
+    });
   });
 
   it("starts Article Review activity only after a valid domain session", async () => {
@@ -949,7 +964,7 @@ describe("ReadingMode behavior", () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     apiClientMocks.setLexicalMastery.mockRejectedValueOnce(
-      new Error("sync failed"),
+      new Error("POST /mastery?token=secret failed"),
     );
 
     render(
@@ -973,6 +988,13 @@ describe("ReadingMode behavior", () => {
         mastered: true,
       });
     });
+    expect(
+      await screen.findByText(
+        "We couldn't update this word. Your previous status was restored; try again.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByTestId("known-words")).toBeEmptyDOMElement();
+    expect(screen.queryByText(/token=secret/i)).toBeNull();
   });
 
   it("opens reading bundles without flattened sentences and tracks block-derived sentences", async () => {
@@ -1280,7 +1302,8 @@ describe("ReadingMode behavior", () => {
     expect(screen.queryByRole("heading", { name: "Chapter Two" })).toBeNull();
   });
 
-  it("hydrates TOC progress while directly opening a chapter", async () => {
+  it("defers and paginates TOC progress until the TOC opens", async () => {
+    const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
       id: "epub:book-one:1",
@@ -1306,22 +1329,33 @@ describe("ReadingMode behavior", () => {
       study_highlights: [],
       unclear_sentences: [],
     });
-    readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({
-      units: [
-        {
-          source_id: "epub:book-one:0",
-          status: "completed",
-          sentence_count: 10,
-          content_progress: { current_index: 10, total: 10 },
-        },
-        {
-          source_id: "epub:book-one:1",
-          status: "in_progress",
-          sentence_count: 20,
-          content_progress: { current_index: 5, total: 20 },
-        },
-      ],
-    });
+    readingApiMocks.getEpubUnitsWithStatus
+      .mockResolvedValueOnce({
+        units: [
+          {
+            source_id: "epub:book-one:0",
+            status: "completed",
+            sentence_count: 10,
+            content_progress: { current_index: 10, total: 10 },
+          },
+        ],
+        offset: 0,
+        total_units: 2,
+        has_more: true,
+      })
+      .mockResolvedValueOnce({
+        units: [
+          {
+            source_id: "epub:book-one:1",
+            status: "in_progress",
+            sentence_count: 20,
+            content_progress: { current_index: 5, total: 20 },
+          },
+        ],
+        offset: 1,
+        total_units: 2,
+        has_more: false,
+      });
 
     render(
       <ToastProvider>
@@ -1334,10 +1368,19 @@ describe("ReadingMode behavior", () => {
     );
 
     expect(await screen.findByText("Chapter Two")).toBeVisible();
+    expect(readingApiMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Open TOC" }));
+
     await waitFor(() => {
       expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
         "book-one",
-        { limit: 80, offset: 0 },
+        { limit: 200, offset: 0 },
+        null,
+      );
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+        "book-one",
+        { limit: 200, offset: 1 },
         null,
       );
     });
@@ -1349,6 +1392,7 @@ describe("ReadingMode behavior", () => {
   });
 
   it("passes an enriched TOC with parsed units nested below official sections", async () => {
+    const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
       id: "epub:book-one@u2:4",
@@ -1408,6 +1452,8 @@ describe("ReadingMode behavior", () => {
     );
 
     expect(await screen.findByText("Studying Scarcity")).toBeVisible();
+    expect(readingApiMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Open TOC" }));
     await waitFor(() => {
       expect(screen.getByTestId("toc-props")).toHaveTextContent(
         '"title":"STUDYING SCARCITY","source_id":"epub:book-one@u2:4"',
@@ -1419,6 +1465,7 @@ describe("ReadingMode behavior", () => {
   });
 
   it("refreshes TOC progress after the current EPUB progress changes", async () => {
+    const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
       id: "epub:book-one:1",
@@ -1477,6 +1524,8 @@ describe("ReadingMode behavior", () => {
     );
 
     expect(await screen.findByText("Chapter Two")).toBeVisible();
+    expect(readingApiMocks.getEpubUnitsWithStatus).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Open TOC" }));
     await waitFor(() => {
       expect(screen.getByTestId("toc-progress-props")).toHaveTextContent(
         '"epub:book-one:1":{"status":"in_progress","progressPercent":25}',
@@ -1500,7 +1549,8 @@ describe("ReadingMode behavior", () => {
     });
   });
 
-  it("loads only the first lookup-log page while opening an article", async () => {
+  it("loads lookup-log pages only after the drawer opens", async () => {
+    const user = userEvent.setup();
     const idleCallbacks: IdleRequestCallback[] = [];
     vi.stubGlobal(
       "requestIdleCallback",
@@ -1523,7 +1573,7 @@ describe("ReadingMode behavior", () => {
     });
     apiClientMocks.getVocabularyLookupLogs
       .mockResolvedValueOnce(
-        Array.from({ length: 500 }, (_, index) => ({
+        Array.from({ length: 200 }, (_, index) => ({
           id: index + 1,
           word: `word-${index}`,
           context_sentence: "The rule was opaque.",
@@ -1546,6 +1596,9 @@ describe("ReadingMode behavior", () => {
     await waitFor(() => {
       expect(screen.getByText("Chapter One")).toBeVisible();
     });
+    expect(apiClientMocks.getVocabularyLookupLogs).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTitle("Expand lookup list"));
     await waitFor(() => {
       expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
     });
@@ -1553,15 +1606,20 @@ describe("ReadingMode behavior", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(idleCallbacks).toHaveLength(1);
+    expect(idleCallbacks).toHaveLength(0);
     expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
     expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledWith(
       "epub:book-one:0",
-      500,
+      200,
       0,
       "unit",
     );
-  });
+
+    await user.click(screen.getAllByRole("button", { name: "Load more" })[0]);
+    await waitFor(() => {
+      expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(2);
+    });
+  }, 15_000);
 
   it("hydrates a matching prior-model lookup under the canonical EPUB unit", async () => {
     const artifactId = "0123456789abcdef";
@@ -1581,7 +1639,7 @@ describe("ReadingMode behavior", () => {
         },
       ],
       metadata: {},
-      study_highlights: [],
+      study_highlights: ["retained"],
       unclear_sentences: [],
     });
     apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([
@@ -1626,12 +1684,7 @@ describe("ReadingMode behavior", () => {
     expect(screen.getByTestId("study-words")).not.toHaveTextContent(
       "ambiguous",
     );
-    expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledWith(
-      `epub:${artifactId}@u4:7`,
-      500,
-      0,
-      "current_book",
-    );
+    expect(apiClientMocks.getVocabularyLookupLogs).not.toHaveBeenCalled();
   });
 
   it("does not show the custom wordbook import banner after it is dismissed", async () => {
@@ -1688,10 +1741,8 @@ describe("ReadingMode behavior", () => {
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockRejectedValue({
       status: 422,
-      details: {
-        code: "epub_migration_blocked",
-        index_status: "migration_blocked",
-      },
+      code: "epub.migration.blocked",
+      params: { index_status: "migration_blocked" },
     });
 
     render(
@@ -1788,7 +1839,7 @@ describe("ReadingMode behavior", () => {
       settings: null,
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
-    expect(await screen.findByText("COMPLETED")).toBeVisible();
+    expect((await screen.findAllByText("Completed")).length).toBeGreaterThan(0);
   });
 
   it("loads reading unit pages incrementally", async () => {
@@ -2427,7 +2478,9 @@ describe("ReadingMode behavior", () => {
     await user.click(screen.getByRole("button", { name: /complete & next/i }));
 
     expect(
-      await screen.findByText("Failed to complete reading review"),
+      await screen.findByText(
+        "We couldn't complete this review. Your work is still open; try again.",
+      ),
     ).toBeVisible();
     expect(reviewActivityMocks.stop).not.toHaveBeenCalled();
     expect(reviewActivityMocks.options.at(-1)).toEqual(

@@ -1,23 +1,21 @@
 import React, { useEffect, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, ListMusic, Plus, X } from "lucide-react-native";
 
-import {
-  STYLE_BORDER_DEFAULT,
-  STYLE_TINT_DANGER,
-  STYLE_TINT_PRIMARY,
-} from "../../components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
-import { colorTokens } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface PodcastPlaylistModalProps {
   visible: boolean;
   episodeId?: number;
   playlists: PodcastPlaylist[];
   isSaving?: boolean;
-  feedbackMessage?: string | null;
+  feedbackMessage?: MessageDescriptor | string | null;
   feedbackTone?: "success" | "error" | "info";
   onClose: () => void;
   onCreatePlaylist: (name: string) => void;
@@ -35,11 +33,18 @@ export function PodcastPlaylistModal({
   onCreatePlaylist,
   onSelectPlaylist,
 }: PodcastPlaylistModalProps) {
+  const { STYLE_TINT_DANGER, STYLE_TINT_PRIMARY, STYLE_BORDER_DEFAULT } =
+    usePodcastStyles();
+  const { colors } = useMobileTheme();
+  const { formatter, formatMessage, t } = useI18n();
   const [name, setName] = useState("");
   const hasPlaylists = playlists.length > 0;
   const shouldShowFeedback = Boolean(
     feedbackMessage && feedbackTone !== "success",
   );
+  const displayFeedback = isMessageDescriptor(feedbackMessage)
+    ? formatMessage(feedbackMessage)
+    : feedbackMessage;
 
   useEffect(() => {
     if (!visible) {
@@ -60,21 +65,23 @@ export function PodcastPlaylistModal({
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
             <Text className="text-text-primary text-lg font-bold">
-              {hasPlaylists ? "Add to playlist" : "Create your first playlist"}
+              {hasPlaylists
+                ? t("podcast:playlists.addTitle")
+                : t("podcast:playlists.firstTitle")}
             </Text>
             <Text className="mt-1 text-text-muted text-sm leading-5">
               {hasPlaylists
-                ? "Choose a playlist, or make a new one for this episode."
-                : "Name a playlist now. This episode will be added automatically."}
+                ? t("podcast:playlists.addDescription")
+                : t("podcast:playlists.firstDescription")}
             </Text>
           </View>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Close playlist chooser"
+            accessibilityLabel={t("podcast:playlists.closeChooser")}
             onPress={onClose}
             className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
           >
-            <X size={18} color={colorTokens.text.muted} />
+            <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
         </View>
 
@@ -86,12 +93,12 @@ export function PodcastPlaylistModal({
             }
           >
             {feedbackTone === "error" ? (
-              <X size={15} color={colorTokens.status.error} />
+              <X size={15} color={colors.status.error} />
             ) : (
-              <ListMusic size={15} color={colorTokens.status.info} />
+              <ListMusic size={15} color={colors.status.info} />
             )}
             <Text className="text-text-primary flex-1 text-sm font-semibold">
-              {feedbackMessage}
+              {displayFeedback}
             </Text>
           </View>
         ) : null}
@@ -123,7 +130,7 @@ export function PodcastPlaylistModal({
                   className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
                   style={STYLE_BORDER_DEFAULT}
                 >
-                  <ListMusic size={17} color={colorTokens.text.muted} />
+                  <ListMusic size={17} color={colors.text.muted} />
                   <View className="ml-3 flex-1">
                     <Text
                       className="text-text-primary text-sm font-semibold"
@@ -132,13 +139,18 @@ export function PodcastPlaylistModal({
                       {playlist.name}
                     </Text>
                     <Text className="text-text-muted mt-0.5 text-xs">
-                      {playlist.items.length} episodes
+                      {t("podcast:counts.episode", {
+                        count: playlist.items.length,
+                        formattedCount: formatter.formatNumber(
+                          playlist.items.length,
+                        ),
+                      })}
                     </Text>
                   </View>
                   {alreadyAdded ? (
-                    <Check size={15} color={colorTokens.status.success} />
+                    <Check size={15} color={colors.status.success} />
                   ) : (
-                    <Plus size={16} color={colorTokens.text.primary} />
+                    <Plus size={16} color={colors.text.primary} />
                   )}
                 </TouchableOpacity>
               );
@@ -150,12 +162,12 @@ export function PodcastPlaylistModal({
             className="mb-4 items-center rounded-2xl border bg-surface-canvas px-4 py-5"
             style={STYLE_BORDER_DEFAULT}
           >
-            <ListMusic size={34} color={colorTokens.text.muted} />
+            <ListMusic size={34} color={colors.text.muted} />
             <Text className="mt-3 text-text-primary text-sm font-bold">
-              Start with this episode
+              {t("podcast:playlists.startWithEpisode")}
             </Text>
             <Text className="mt-1 text-center text-text-muted text-xs leading-5">
-              Create a playlist here instead of leaving the player.
+              {t("podcast:playlists.startWithEpisodeDescription")}
             </Text>
           </View>
         )}
@@ -163,7 +175,7 @@ export function PodcastPlaylistModal({
         <View className="gap-2">
           {hasPlaylists ? (
             <Text className="text-text-muted text-xs font-bold uppercase tracking-widest">
-              New playlist
+              {t("podcast:playlists.newPlaylist")}
             </Text>
           ) : null}
           <PodcastPlaylistCreateForm
@@ -171,8 +183,8 @@ export function PodcastPlaylistModal({
             onNameChange={setName}
             onSubmit={onCreatePlaylist}
             isSaving={isSaving}
-            submitLabel="Create and add"
-            savingLabel="Adding..."
+            submitLabel={t("podcast:playlists.createAndAdd")}
+            savingLabel={t("podcast:playlists.adding")}
           />
         </View>
       </View>

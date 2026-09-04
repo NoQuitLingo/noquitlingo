@@ -5,6 +5,7 @@ import type {
   LocalDictionaryImportPlanSource,
 } from "@lumoralingo/api";
 import { FileUp, FolderOpen, RefreshCw } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { SettingsRow } from "./SettingsControls";
 
@@ -21,31 +22,6 @@ const TERMINAL_DICTIONARY_IMPORT_STATUSES = new Set([
   "cancelled",
 ]);
 
-const formatByteSize = (value?: number | null) => {
-  const bytes = Number(value || 0);
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "0 B";
-  }
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let amount = bytes;
-  let unitIndex = 0;
-  while (amount >= 1024 && unitIndex < units.length - 1) {
-    amount /= 1024;
-    unitIndex += 1;
-  }
-  return `${amount >= 10 ? amount.toFixed(0) : amount.toFixed(1)} ${units[unitIndex]}`;
-};
-
-const getDictionaryImportStatusLabel = (
-  status: LocalDictionaryImportJobResponse["status"],
-) => {
-  if (status === "completed_with_errors") return "Completed With Errors";
-  return status
-    .split("_")
-    .map((piece) => piece.charAt(0).toUpperCase() + piece.slice(1))
-    .join(" ");
-};
-
 const getDictionaryImportStatusClass = (
   status: LocalDictionaryImportJobResponse["status"],
 ) => {
@@ -59,47 +35,6 @@ const getDictionaryImportStatusClass = (
     return "border-status-warning-fg/30 bg-status-warning-fg/10 text-status-warning-fg";
   }
   return "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg";
-};
-
-const describeImportIssue = (issue: Record<string, unknown>) => {
-  const type = String(issue.type || "issue").replace(/_/g, " ");
-  const subject =
-    typeof issue.display_name === "string"
-      ? issue.display_name
-      : typeof issue.source_id === "string"
-        ? issue.source_id
-        : typeof issue.root === "string"
-          ? issue.root
-          : "";
-  return subject ? `${type}: ${subject}` : type;
-};
-
-const getImportJobFailureDetails = (
-  job: LocalDictionaryImportJobResponse,
-): string[] => {
-  const details: string[] = [];
-  if (job.error) {
-    details.push(job.error);
-  }
-  const skipped = Array.isArray(job.report?.skipped_sources)
-    ? job.report?.skipped_sources
-    : [];
-  for (const item of skipped) {
-    if (!item || typeof item !== "object") {
-      continue;
-    }
-    const record = item as Record<string, unknown>;
-    const name =
-      typeof record.display_name === "string"
-        ? record.display_name
-        : typeof record.source_id === "string"
-          ? record.source_id
-          : "source";
-    const reason =
-      typeof record.reason === "string" ? record.reason : "build skipped";
-    details.push(`${name}: ${reason}`);
-  }
-  return details;
 };
 
 type DictionaryImportPanelProps = {
@@ -159,6 +94,70 @@ export const DictionaryImportPanel = ({
   onCancel: handleCancelDictionaryImportJob,
   onRetry: handleRetryDictionaryImportJob,
 }: DictionaryImportPanelProps) => {
+  const { formatter, t } = useI18n();
+  const getDictionaryImportStatusLabel = (
+    status: LocalDictionaryImportJobResponse["status"],
+  ) => {
+    switch (status) {
+      case "queued":
+        return t("settings:web.dictionary.import.statuses.queued");
+      case "running":
+        return t("settings:web.dictionary.import.statuses.running");
+      case "cancelling":
+        return t("settings:web.dictionary.import.statuses.cancelling");
+      case "succeeded":
+        return t("settings:web.dictionary.import.statuses.succeeded");
+      case "completed_with_errors":
+        return t("settings:web.dictionary.import.statuses.completedWithErrors");
+      case "failed":
+        return t("settings:web.dictionary.import.statuses.failed");
+      case "cancelled":
+        return t("settings:web.dictionary.import.statuses.cancelled");
+      default:
+        return t("settings:web.dictionary.import.statuses.unknown");
+    }
+  };
+  const describeImportIssue = (issue: Record<string, unknown>) => {
+    const subject =
+      typeof issue.display_name === "string"
+        ? issue.display_name
+        : typeof issue.source_id === "string"
+          ? issue.source_id
+          : typeof issue.root === "string"
+            ? issue.root
+            : "";
+    return subject
+      ? t("settings:web.dictionary.import.issue", { subject })
+      : t("settings:web.dictionary.import.genericIssue");
+  };
+  const getImportJobFailureDetails = (
+    job: LocalDictionaryImportJobResponse,
+  ): string[] => {
+    const details: string[] = [];
+    if (job.error) {
+      details.push(t("settings:web.dictionary.import.buildFailure"));
+    }
+    const skipped = Array.isArray(job.report?.skipped_sources)
+      ? job.report.skipped_sources
+      : [];
+    for (const item of skipped) {
+      if (!item || typeof item !== "object") continue;
+      const record = item as Record<string, unknown>;
+      const name =
+        typeof record.display_name === "string"
+          ? record.display_name
+          : typeof record.source_id === "string"
+            ? record.source_id
+            : "";
+      details.push(
+        name
+          ? t("settings:web.dictionary.import.skippedSource", { name })
+          : t("settings:web.dictionary.import.buildFailure"),
+      );
+    }
+    return [...new Set(details)];
+  };
+
   const dictionaryImportPlanSources = Array.isArray(
     dictionaryImportPlan?.sources,
   )
@@ -176,9 +175,11 @@ export const DictionaryImportPanel = ({
     : [];
   const hasBlockingDictionaryImportIssues =
     Number(dictionaryImportPlan?.validation?.issue_count || 0) > 0;
-  const sortedDictionaryImportJobs = [...dictionaryImportJobs].sort((a, b) =>
-    String(b.created_at || "").localeCompare(String(a.created_at || "")),
-  );
+  const sortedDictionaryImportJobs = [...dictionaryImportJobs].sort((a, b) => {
+    const left = String(a.created_at || "");
+    const right = String(b.created_at || "");
+    return right < left ? -1 : right > left ? 1 : 0;
+  });
 
   return (
     <SettingsRow
@@ -191,19 +192,14 @@ export const DictionaryImportPanel = ({
           <div className="rounded-lg border border-border bg-surface-raised/30 px-3 py-3 text-sm text-text-muted">
             <div className="text-text-primary">
               {dictionaryImportCapabilityLoading
-                ? "Checking dictionary import capability..."
+                ? t("settings:web.dictionary.import.checkingCapability")
                 : dictionaryImportUnavailableMessage}
             </div>
             <div className="mt-2 leading-relaxed">
               {isDesktopApp && !desktopBackendIsLocal
-                ? "This Desktop session is connected to a remote backend. Local paths on this computer are not readable by that backend. Put dictionary files on the server-side allowed roots, or switch Desktop back to local mode."
-                : "Custom dictionary builds run only in Desktop local mode or on a self-hosted dictionary service with local import enabled. This client can still enable and query registered runtime dictionary sources."}
+                ? t("settings:web.dictionary.import.remoteDesktopHelp")
+                : t("settings:web.dictionary.import.availabilityHelp")}
             </div>
-            {dictionaryImportCapabilities?.reason_code ? (
-              <div className="mt-2 font-mono text-xs text-text-muted">
-                {dictionaryImportCapabilities.reason_code}
-              </div>
-            ) : null}
           </div>
         ) : null}
 
@@ -212,12 +208,10 @@ export const DictionaryImportPanel = ({
             {canUseServerDictionaryImport ? (
               <div className="rounded-lg border border-border bg-surface-raised/30 px-3 py-3 text-xs text-text-muted">
                 <div className="text-sm text-text-primary">
-                  Server-side import is enabled
+                  {t("settings:web.dictionary.import.serverEnabled")}
                 </div>
                 <div className="mt-1 leading-relaxed">
-                  Paths are resolved on the dictionary service host. Leave the
-                  field empty to scan configured server roots, or enter a path
-                  under an allowed root.
+                  {t("settings:web.dictionary.import.serverHelp")}
                 </div>
                 {dictionaryImportCapabilities?.allowed_roots.length ? (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -252,7 +246,7 @@ export const DictionaryImportPanel = ({
                     className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card"
                   >
                     <FolderOpen className="h-4 w-4" />
-                    Choose
+                    {t("settings:web.dictionary.import.choose")}
                   </button>
                 ) : null}
                 <button
@@ -266,7 +260,7 @@ export const DictionaryImportPanel = ({
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-action-primary-bg/30 bg-action-primary-bg px-3 text-sm font-medium text-text-inverse transition hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <FileUp className="h-4 w-4" />
-                  Scan
+                  {t("settings:web.dictionary.import.scan")}
                 </button>
               </div>
             </div>
@@ -275,11 +269,17 @@ export const DictionaryImportPanel = ({
               <div className="rounded-lg border border-border bg-surface-raised/30">
                 <div className="flex flex-col gap-3 border-b border-border px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="text-sm text-text-primary">
-                    {dictionaryImportPlanSources.length} source
-                    {dictionaryImportPlanSources.length === 1 ? "" : "s"} -{" "}
-                    {formatByteSize(
-                      dictionaryImportPlan.summary?.total_size_bytes,
-                    )}
+                    {t("settings:web.dictionary.import.planSummary", {
+                      count: dictionaryImportPlanSources.length,
+                      formattedCount: formatter.formatNumber(
+                        dictionaryImportPlanSources.length,
+                      ),
+                      size: formatter.formatFileSize(
+                        Number(
+                          dictionaryImportPlan.summary?.total_size_bytes || 0,
+                        ),
+                      ),
+                    })}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -294,7 +294,7 @@ export const DictionaryImportPanel = ({
                       disabled={dictionaryImportPlanSources.length === 0}
                       className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Select All
+                      {t("settings:web.dictionary.import.selectAll")}
                     </button>
                     <button
                       type="button"
@@ -302,7 +302,7 @@ export const DictionaryImportPanel = ({
                       disabled={selectedImportSourceIds.length === 0}
                       className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Clear
+                      {t("common:actions.clear")}
                     </button>
                     <button
                       type="button"
@@ -317,7 +317,7 @@ export const DictionaryImportPanel = ({
                       }
                       className="rounded-md border border-action-primary-bg/30 bg-action-primary-bg/10 px-2.5 py-1 text-xs text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Build Selected
+                      {t("settings:web.dictionary.import.buildSelected")}
                     </button>
                   </div>
                 </div>
@@ -348,7 +348,7 @@ export const DictionaryImportPanel = ({
 
                 {dictionaryImportPlanSources.length === 0 ? (
                   <div className="px-3 py-3 text-sm text-text-muted">
-                    No dictionary sources were discovered.
+                    {t("settings:web.dictionary.import.noSources")}
                   </div>
                 ) : (
                   <div className="max-h-64 overflow-y-auto divide-y divide-border">
@@ -377,15 +377,39 @@ export const DictionaryImportPanel = ({
                               <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
                                 <span>{source.source_id}</span>
                                 <span>
-                                  {formatByteSize(source.total_size_bytes)}
+                                  {formatter.formatFileSize(
+                                    Number(source.total_size_bytes || 0),
+                                  )}
                                 </span>
                                 {source.mdd_paths?.length ? (
-                                  <span>{source.mdd_paths.length} MDD</span>
+                                  <span>
+                                    {t(
+                                      "settings:web.dictionary.import.mddCount",
+                                      {
+                                        count: source.mdd_paths.length,
+                                        formattedCount: formatter.formatNumber(
+                                          source.mdd_paths.length,
+                                        ),
+                                      },
+                                    )}
+                                  </span>
                                 ) : (
-                                  <span>No MDD</span>
+                                  <span>
+                                    {t("settings:web.dictionary.import.noMdd")}
+                                  </span>
                                 )}
                                 {source.warnings?.length ? (
-                                  <span>{source.warnings.join(", ")}</span>
+                                  <span>
+                                    {t(
+                                      "settings:web.dictionary.import.warnings",
+                                      {
+                                        count: source.warnings.length,
+                                        formattedCount: formatter.formatNumber(
+                                          source.warnings.length,
+                                        ),
+                                      },
+                                    )}
+                                  </span>
                                 ) : null}
                               </span>
                             </span>
@@ -400,7 +424,9 @@ export const DictionaryImportPanel = ({
 
             <div className="rounded-lg border border-border bg-surface-raised/30">
               <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-3">
-                <div className="text-sm text-text-primary">Build Jobs</div>
+                <div className="text-sm text-text-primary">
+                  {t("settings:web.dictionary.import.buildJobs")}
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -416,13 +442,13 @@ export const DictionaryImportPanel = ({
                       dictionaryImportBusy ? "animate-spin" : ""
                     }`}
                   />
-                  Refresh
+                  {t("common:actions.refresh")}
                 </button>
               </div>
 
               {sortedDictionaryImportJobs.length === 0 ? (
                 <div className="px-3 py-3 text-sm text-text-muted">
-                  No build jobs yet.
+                  {t("settings:web.dictionary.import.noBuildJobs")}
                 </div>
               ) : (
                 <div className="max-h-80 overflow-y-auto divide-y divide-border">
@@ -461,7 +487,12 @@ export const DictionaryImportPanel = ({
                               </span>
                               {job.retry_of_job_id ? (
                                 <span className="text-xs text-text-muted">
-                                  rebuild of {job.retry_of_job_id.slice(0, 8)}
+                                  {t(
+                                    "settings:web.dictionary.import.rebuildOf",
+                                    {
+                                      jobId: job.retry_of_job_id.slice(0, 8),
+                                    },
+                                  )}
                                 </span>
                               ) : null}
                             </div>
@@ -470,26 +501,62 @@ export const DictionaryImportPanel = ({
                                 <span>{job.progress.source_id}</span>
                               ) : null}
                               <span>
-                                {job.progress.entry_count.toLocaleString()}{" "}
-                                entries
+                                {t(
+                                  "settings:web.dictionary.import.progressEntries",
+                                  {
+                                    count: job.progress.entry_count,
+                                    formattedCount: formatter.formatNumber(
+                                      job.progress.entry_count,
+                                    ),
+                                  },
+                                )}
                               </span>
                               <span>
-                                {job.progress.resource_count.toLocaleString()}{" "}
-                                resources
+                                {t(
+                                  "settings:web.dictionary.import.progressResources",
+                                  {
+                                    count: job.progress.resource_count,
+                                    formattedCount: formatter.formatNumber(
+                                      job.progress.resource_count,
+                                    ),
+                                  },
+                                )}
                               </span>
                               <span>
-                                {job.progress.import_error_count.toLocaleString()}{" "}
-                                errors
+                                {t(
+                                  "settings:web.dictionary.import.progressErrors",
+                                  {
+                                    count: job.progress.import_error_count,
+                                    formattedCount: formatter.formatNumber(
+                                      job.progress.import_error_count,
+                                    ),
+                                  },
+                                )}
                               </span>
                               {job.progress.entries_per_second > 0 ? (
                                 <span>
-                                  {job.progress.entries_per_second.toFixed(1)}
-                                  /s
+                                  {t(
+                                    "settings:web.dictionary.import.progressRate",
+                                    {
+                                      rate: formatter.formatNumber(
+                                        job.progress.entries_per_second,
+                                        { maximumFractionDigits: 1 },
+                                      ),
+                                    },
+                                  )}
                                 </span>
                               ) : null}
                               {selectedCount > 0 ? (
                                 <span>
-                                  {compiledCount}/{selectedCount} sources
+                                  {t(
+                                    "settings:web.dictionary.import.progressSources",
+                                    {
+                                      compiled:
+                                        formatter.formatNumber(compiledCount),
+                                      selected:
+                                        formatter.formatNumber(selectedCount),
+                                    },
+                                  )}
                                 </span>
                               ) : null}
                             </div>
@@ -506,7 +573,7 @@ export const DictionaryImportPanel = ({
                                 disabled={dictionaryImportBusy}
                                 className="rounded-md border border-status-error-fg/30 px-2.5 py-1 text-xs text-status-error-fg transition-colors hover:bg-status-error-fg/10 disabled:cursor-not-allowed disabled:opacity-50"
                               >
-                                Cancel
+                                {t("common:actions.cancel")}
                               </button>
                             ) : null}
                             {isTerminal ? (
@@ -520,7 +587,7 @@ export const DictionaryImportPanel = ({
                                 disabled={dictionaryImportBusy}
                                 className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                               >
-                                Rebuild
+                                {t("settings:web.dictionary.import.rebuild")}
                               </button>
                             ) : null}
                           </div>

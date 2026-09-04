@@ -1,0 +1,182 @@
+{
+  "embeddedContentTitle": "辞書コンテンツ",
+  "actions": {
+    "lookUp": "{{term}} を検索",
+    "lookupDialog": "{{term}} を検索",
+    "translate": "翻訳",
+    "hideTranslation": "クリックして隠す",
+    "playAudio": "{{label}} を再生",
+    "playPronunciation": "発音を再生",
+    "playPronunciationFor": "{{term}} の発音を再生",
+    "closeDictionary": "辞書を閉じる",
+    "showMoreCount": "さらに {{formattedCount}} 件表示",
+    "showDetails": "辞書の詳細を表示",
+    "showDetailsFor": "{{term}} の辞書詳細を表示",
+    "generateVisualization": "視覚イメージを生成",
+    "markKnown": "既知にする",
+    "unmarkKnown": "既知を解除",
+    "addToReview": "復習に追加"
+  },
+  "audio": {
+    "uk": "イギリス英語の音声",
+    "us": "アメリカ英語の音声",
+    "generic": "音声",
+    "pronunciation": "発音音声",
+    "example": "例文音声",
+    "numbered": "音声 {{formattedNumber}}",
+    "forForm": "{{form}} の音声",
+    "playbackError": "発音音声を再生できませんでした。"
+  },
+  "sections": {
+    "crossReferences": "相互参照",
+    "forms": "語形",
+    "note": "注記",
+    "senseCollocations": "語義別コロケーション",
+    "phrasalVerbs": "句動詞",
+    "collocations": "コロケーション",
+    "wordOrigin": "語源",
+    "verbTable": "動詞活用表",
+    "baseForm": "基本形",
+    "simpleForms": "単純形",
+    "continuousForms": "進行形",
+    "thesaurus": "類語辞典",
+    "wordSets": "関連語群",
+    "extraExamples": "追加例文",
+    "phrases": "フレーズ",
+    "idioms": "イディオム",
+    "relatedTerms": "関連語"
+  },
+  "entry": {
+    "frequency": "頻度 {{level}}/5",
+    "origin": "{{origin}} に由来",
+    "collocationFallback": "コロケーション {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "（{{formattedCount}}）",
+    "remaining": "（残り {{formattedCount}}）",
+    "showNextCollocations_other": "次のコロケーションを {{formattedCount}} 件表示（残り {{formattedRemainingCount}} 件）",
+    "showNextExtraExamples_other": "次の追加例文を {{formattedCount}} 件表示（残り {{formattedRemainingCount}} 件）",
+    "showNextSenses_other": "次の語義を {{formattedCount}} 件表示（残り {{formattedRemainingCount}} 件）"
+  },
+  "senseExamples": {
+    "showFewer": "例文を減らす",
+    "showMore_other": "例文をさらに {{formattedCount}} 件表示",
+    "a11yShowFewer": "語義 {{formattedSenseNumber}} の例文を減らす",
+    "a11yShowMore_other": "語義 {{formattedSenseNumber}} の例文をさらに {{formattedCount}} 件表示"
+  },
+  "collocation": {
+    "showExamples": "{{pattern}} の例を表示",
+    "hideExamples": "{{pattern}} の例を隠す",
+    "examplesHint_other": "{{formattedCount}} 件の例"
+  },
+  "media": {
+    "illustrationAlt": "辞書のイラスト",
+    "visualizationTitle": "AI 視覚イメージ",
+    "visualizationAlt": "{{term}} の AI 視覚イメージ"
+  },
+  "sources": {
+    "unknown": "不明なソース",
+    "numbered": "ソース {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "用例（{{formattedCount}}）",
+    "history": "履歴（{{formattedCount}}）"
+  },
+  "context": {
+    "otherUsages": "その他の用例",
+    "lookupHistory": "検索履歴",
+    "usageCapacity_other": "文脈 {{formattedCount}} / {{formattedMaximum}} 件",
+    "encounters_other": "{{formattedCount}} 回遭遇",
+    "sources_other": "ソース（{{formattedCount}}）",
+    "contextCount_other": "（文脈 {{formattedCount}} 件）",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "日付不明",
+    "new": "新着",
+    "loadingUsages": "その他の用例を読み込み中…",
+    "loadingHistory": "検索履歴を読み込み中…",
+    "emptyUsages": "その他の用例はまだありません。さらに記事を読んで文脈を増やしましょう。",
+    "emptyHistory": "履歴はまだありません。リーディング中に単語やコロケーションを選択してから、このタブをもう一度開いてください。"
+  },
+  "conversation": {
+    "limitTitle": "追加質問の上限に達しました",
+    "limitMessage": "この検索は質問上限の {{maxTurns}} 件に達しました。",
+    "label": "追加質問の会話",
+    "thinking": "考えています…",
+    "generating": "追加回答を生成中",
+    "answerFailed": "追加回答を生成できませんでした。もう一度お試しください。",
+    "startFailed": "この会話を開始できませんでした。もう一度お試しください。",
+    "answerFailedAnnouncement": "追加回答に失敗しました。",
+    "answerCompleteAnnouncement": "追加回答が完了しました。",
+    "retry": "再試行",
+    "retryLabel": "追加回答を再試行",
+    "askLabel": "追加質問をする",
+    "askPlaceholder": "この単語やフレーズについて質問…",
+    "stopVoice": "音声入力を停止",
+    "cancelVoice": "音声入力をキャンセル",
+    "finishingVoice": "音声入力を終了中",
+    "startVoice": "音声入力を開始",
+    "send": "追加質問を送信",
+    "connectingVoice": "音声入力に接続中…",
+    "listeningVoice": "聞き取り中… 終わったら停止をタップしてください。",
+    "finishingTranscription": "文字起こしを完了中…",
+    "voiceError": "音声入力に失敗しました。もう一度お試しください。",
+    "answering": "回答中…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "{{word}} の辞書データを読み込み中…",
+    "lookingUp": "検索中…",
+    "lookingUpDefinition": "定義を検索中…",
+    "analyzing": "分析中…",
+    "retrieving": "データを取得中…",
+    "preparing": "検索を準備中…",
+    "searching": "検索中…",
+    "generatingImage": "画像を生成中…",
+    "connectionError": "接続エラー"
+  },
+  "unavailable": {
+    "title": "利用できる辞書がありません",
+    "description": "定義、例文、発音を検索するには辞書を設定してください。"
+  },
+  "notFound": {
+    "title": "単語が見つかりません",
+    "description": "「{{term}}」は辞書にありません。",
+    "loadError": "この定義を読み込めませんでした。閉じてからもう一度お試しください。"
+  },
+  "result": {
+    "title": "辞書",
+    "searchPlaceholder": "単語を入力…",
+    "clearSearch": "辞書検索をクリア",
+    "empty": "単語を入力すると、有効な辞書の定義が表示されます。",
+    "contextAnalysis": "AI 文脈分析",
+    "lookupFallback": "この検索"
+  },
+  "readingLookups": {
+    "title": "リーディングの検索",
+    "shortTitle": "検索",
+    "description": "このリーディングで収集した検索です。",
+    "desktopScope": "この章で自分が検索した単語とフレーズだけが表示されます。自動コロケーションや他の教材のハイライトは検索履歴に含まれません。カードを選択すると該当する文へ戻ります。",
+    "mobileScope": "この章で自分が検索した単語とフレーズだけが表示されます。自動コロケーションや他の教材のハイライトは検索履歴に含まれません。項目を選択すると戻ります。",
+    "expand": "検索一覧を展開",
+    "collapse": "検索を折りたたむ",
+    "open": "検索を開く",
+    "close": "検索を閉じる",
+    "count": "検索（{{countLabel}}）",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "検索: {{countLabel}}",
+    "loadFailed": "現在、検索履歴を読み込めません。",
+    "empty": "検索はまだありません。単語またはフレーズを選択すると、ここに追加されます。",
+    "loading": "読み込み中…",
+    "retry": "再試行",
+    "loadMore": "さらに読み込む",
+    "delete": "検索を削除",
+    "noSentence": "（文脈なし）",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "リーディング内の {{term}} に戻る",
+    "remove": "検索履歴から {{term}} を削除",
+    "jumpToSentence": "この文へ戻ります。",
+    "loadingA11y": "検索を読み込み中",
+    "loadFailedMobile": "検索を読み込めませんでした。もう一度お試しください。",
+    "emptyArticle": "この記事にはまだ検索がありません。"
+  }
+}

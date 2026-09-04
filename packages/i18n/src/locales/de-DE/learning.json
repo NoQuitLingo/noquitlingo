@@ -1,0 +1,577 @@
+{
+  "sentenceAssistance": {
+    "stage": "Stufe {{stage}}",
+    "stageProgress": "Stufe {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "KI-Analyse",
+    "processing": "Kontext wird verarbeitet…",
+    "generating": "Erklärung wird erstellt…",
+    "readingStages": {
+      "1": "Einfache Erklärung",
+      "2": "Detaillierte Aufschlüsselung",
+      "3": "Ausführliche Erklärung"
+    },
+    "studyStages": {
+      "1": "Vokabelprüfung",
+      "2": "Strukturprüfung",
+      "3": "Englische Analyse",
+      "4": "Ausführliche Erklärung"
+    },
+    "types": {
+      "vocabulary": "Wörter",
+      "grammar": "Struktur",
+      "meaning": "Kontext",
+      "both": "Alles",
+      "structure": "Struktur",
+      "fundamental": "Alles",
+      "collocation": "Kollokation",
+      "sentence": "Satz"
+    },
+    "inspector": {
+      "title": "Hilfe zu {{type}}",
+      "analysisTitle": "Analyse zu {{type}}",
+      "sentenceFallback": "Satz",
+      "close": "Satzerklärung schließen",
+      "closeAnalysis": "Satzanalyse schließen",
+      "detailLabel": "Erklärungsumfang",
+      "empty": "Wählen Sie eine Stufe aus, um diesen Satz zu analysieren.",
+      "goDeeper": "Noch unklar? Ausführlicher erklären",
+      "deepestReached": "Ausführlichste Erklärungsstufe erreicht"
+    },
+    "errors": {
+      "title": "Erklärung nicht verfügbar",
+      "message": "Diese Erklärung konnte nicht erstellt werden. Versuchen Sie es erneut."
+    }
+  },
+  "sentenceStudy": {
+    "title": "Satzübung",
+    "library": {
+      "pageTitle": "Bibliothek für Satzübungen",
+      "bookshelfTitle": "Mein Bücherregal",
+      "description": "Wählen Sie ein Buch aus, um mit dem Lernen zu beginnen.",
+      "loading": "Bibliothek wird geladen…",
+      "epubFormat": "EPUB-Format",
+      "empty": "Keine Bücher in der Bibliothek gefunden.",
+      "refresh": "Bibliothek aktualisieren",
+      "back": "Zurück zur vorherigen Seite"
+    },
+    "studying": {
+      "exit": "Beenden",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "Satz {{current}} / {{total}}",
+      "sentenceNumber": "Satz {{number}}",
+      "simplifying": "Vereinfachung",
+      "undo": "Rückgängig",
+      "previousSentenceUndo": "Vorheriger Satz (rückgängig)",
+      "context": "Kontext",
+      "previousSentence": "Vorheriger Satz",
+      "noSentence": "Kein Satz verfügbar",
+      "inspected": "Geprüft:",
+      "clear": "Verstanden",
+      "unclear": "Unklar"
+    },
+    "completed": {
+      "back": "Zurück",
+      "status": "Sitzung abgeschlossen",
+      "headline": "Sitzung abgeschlossen!",
+      "sentences": "Sätze",
+      "clearRate": "Verständnisquote",
+      "lookups": "Suchvorgänge",
+      "reviewContent": "Inhalt wiederholen",
+      "explanationHint": "Zum Anzeigen der Erklärung klicken",
+      "readFullArticle": "Vollständigen Artikel lesen",
+      "backToLibrary": "Zurück zur Bibliothek",
+      "clear": "Verstanden",
+      "unclear": "Unklar",
+      "returnToSources": "Zurück zu Quellen"
+    },
+    "actions": {
+      "goToSources": "Zu Quellen",
+      "tryAgain": "Erneut versuchen",
+      "dismiss": "Schließen"
+    },
+    "success": {
+      "markedKnown": "„{{word}}“ als bekannt markiert"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "Artikel nicht verfügbar",
+      "articlesUnavailableMessage": "Die Artikel dieses Buchs konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "unavailableTitle": "Satzübung nicht verfügbar",
+      "unavailableMessage": "Die Satzübung konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "sessionUnavailableMessage": "Diese Satzübungssitzung konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "contentUnavailableMessage": "Dieser Inhalt kann nicht in der Satzübung geöffnet werden.",
+      "notSupportedMessage": "Dieser Inhalt ist für die Satzübung nicht verfügbar. Öffnen Sie ihn stattdessen unter Lesen.",
+      "articleUnavailableTitle": "Artikel nicht verfügbar",
+      "articleUnavailableMessage": "Dieser Artikel für die Satzübung konnte nicht geöffnet werden. Versuchen Sie es erneut.",
+      "audioUnavailableTitle": "Audio nicht verfügbar",
+      "audioUnavailableMessage": "Diese Aussprache konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
+      "reviewItemNotSavedTitle": "Wiederholungselement nicht gespeichert",
+      "reviewItemNotSavedMessage": "Dieses Wiederholungselement konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "explanationUnavailableTitle": "Erklärung nicht verfügbar",
+      "explanationUnavailableMessage": "Diese Erklärung konnte nicht erstellt werden. Versuchen Sie es erneut.",
+      "statusNotSavedTitle": "Status nicht gespeichert",
+      "statusNotSavedMessage": "Dieses Wort konnte nicht als bekannt gespeichert werden. Versuchen Sie es erneut.",
+      "missingArticleTitle": "Artikel-ID fehlt",
+      "missingArticleMessage": "Der Artikel konnte nicht geladen werden. Versuchen Sie es unter Quellen erneut.",
+      "wordNotUpdatedTitle": "Wort nicht aktualisiert",
+      "wordNotUpdatedMessage": "Das Wort wurde nicht geändert. Versuchen Sie es erneut.",
+      "wordNotAddedTitle": "Wort nicht hinzugefügt",
+      "wordNotAddedMessage": "Das Wort wurde nicht zur Wiederholung hinzugefügt. Versuchen Sie es erneut.",
+      "responseNotSavedTitle": "Antwort nicht gespeichert",
+      "responseNotSavedMessage": "Ihre Antwort wurde nicht gespeichert. Bleiben Sie hier und versuchen Sie es erneut.",
+      "invalidHelpResponse": "Die Satzhilfe hat eine ungültige Antwort zurückgegeben. Versuchen Sie es erneut.",
+      "helpUnavailable": "Die Satzhilfe konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+    }
+  },
+  "sentenceReview": {
+    "title": "Satzwiederholung",
+    "queueTitle": "Wiederholungswarteschlange",
+    "loadingQueue": "Warteschlange wird geladen…",
+    "queueSummary": "{{current}} / {{total}} • Fällig: {{due}}",
+    "cardPosition": "Karte {{current}} / {{total}}",
+    "pendingCount": "Ausstehend: {{count}}",
+    "cardLabel": "Karte",
+    "pendingLabel": "Ausstehend",
+    "context": "Kontext",
+    "tapHighlights": "Für Definition auf Hervorhebungen tippen",
+    "firstReview": "Erste Wiederholung",
+    "scheduledReview": "Geplante Wiederholung",
+    "helpStage": "KI-Hilfe (Stufe {{stage}}/{{total}})",
+    "stillUnclear": "Noch unklar",
+    "nextStage": "Nächste Stufe",
+    "understandNow": "Jetzt verstanden",
+    "continue": "Fortsetzen",
+    "skipForNow": "Vorerst überspringen",
+    "forgot": "Vergessen",
+    "remembered": "Erinnert",
+    "easy": "Leicht",
+    "next": "Weiter",
+    "back": "Zurück",
+    "backToHub": "Zurück zur Wiederholungszentrale",
+    "playSentence": "Satzaudio abspielen",
+    "toggleContext": "Satzkontext ein- oder ausblenden",
+    "refreshQueue": "Warteschlange aktualisieren",
+    "emptyTitle": "Alles erledigt",
+    "emptyMessage": "Sie haben Ihre Wiederholungswarteschlange vorerst abgeschlossen. Hervorragende Arbeit!",
+    "randomReview": "Zufällige Wiederholung",
+    "errors": {
+      "audio": "Das Audio konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
+      "action": "Wiederholungsaktion fehlgeschlagen. Versuchen Sie es erneut.",
+      "answerNotSavedTitle": "Antwort nicht gespeichert",
+      "answerNotSavedMessage": "Ihre Antwort konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "audioUnavailableTitle": "Audio nicht verfügbar",
+      "audioUnavailableMessage": "Dieser Satz konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
+      "audioBlocked": "Ihr Browser hat die Audiowiedergabe blockiert. Prüfen Sie die Audioberechtigungen und versuchen Sie es erneut."
+    }
+  },
+  "study": {
+    "understood": "Ich verstehe",
+    "gotIt": "Verstanden",
+    "stillUnclear": "Noch unklar",
+    "maxLevel": "Höchste Stufe",
+    "retry": "Erneut versuchen"
+  },
+  "performance": {
+    "title": "Lernstatistiken",
+    "activityTitle": "Lernstatistiken",
+    "granularity": {
+      "day": "Tag",
+      "week": "Woche",
+      "month": "Monat"
+    },
+    "actions": {
+      "refresh": "Lernstatistiken aktualisieren",
+      "retry": "Erneut versuchen",
+      "events": "Ereignisse",
+      "openVoicePractice": "Sprechübung öffnen",
+      "voicePractice": "Sprechübung",
+      "openVoiceLab": "Sprachlabor öffnen",
+      "voiceLab": "Sprachlabor",
+      "export": "Lerntrends exportieren"
+    },
+    "errors": {
+      "detailsTitle": "Einige Trends sind nicht verfügbar",
+      "detailsMessage": "Die detaillierten Trends zur Lernzeit konnten nicht geladen werden. Ihre Übersicht ist weiterhin verfügbar.",
+      "unavailableTitle": "Lernstatistiken nicht verfügbar",
+      "unavailableMessage": "Ihre Lernstatistiken konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "previousShown": "Ihre vorherigen Statistiken werden weiterhin angezeigt."
+    },
+    "export": {
+      "dialogTitle": "Lerntrends exportieren",
+      "readyTitle": "Export bereit",
+      "readyMessage": "Die Lerntrends stehen im Teilen-Menü bereit.",
+      "unavailableTitle": "Teilen nicht verfügbar",
+      "unavailableMessage": "Die CSV-Datei wurde vorübergehend auf diesem Gerät gespeichert, das Teilen ist jedoch nicht verfügbar.",
+      "failedTitle": "Export nicht abgeschlossen",
+      "failedMessage": "Die Lerntrends wurden nicht exportiert. Versuchen Sie es erneut."
+    },
+    "kpis": {
+      "totalTime": "Gesamtzeit",
+      "wordsRead": "Gelesene Wörter",
+      "articles": "Artikel",
+      "clearRate": "Verständnisquote"
+    },
+    "sections": {
+      "trends": "Lerntrends",
+      "activity": "Lernaktivität",
+      "podcastRanking": "Rangliste der Podcast-Hörzeit"
+    },
+    "loading": {
+      "statistics": "Statistiken werden geladen",
+      "dashboard": "Statistik-Dashboard wird geladen",
+      "trends": "Trends werden geladen"
+    },
+    "series": {
+      "reading": "Lesen",
+      "sentence": "Sätze",
+      "visual": "Visuell",
+      "youtube": "YouTube",
+      "voice": "Sprechen",
+      "review": "Wiederholen",
+      "podcastNormal": "Podcast normal",
+      "podcastIntensive": "Podcast intensiv"
+    },
+    "chart": {
+      "noData": ">> KEINE_DATEN_VERFÜGBAR",
+      "totalLabel": "GESAMT",
+      "total": "GESAMT {{duration}}",
+      "viewDetails": "Lerndetails für {{period}} anzeigen",
+      "showSeries": "{{series}} anzeigen",
+      "hideSeries": "{{series}} ausblenden"
+    },
+    "heatmap": {
+      "comparedActiveDays": "Verglichen mit Ihren aktiven Tagen",
+      "less": "Weniger",
+      "more": "Mehr",
+      "intensity": "Intensität der Lernaktivität",
+      "studiedMinutes_one": "{{date}}, {{formattedCount}} Minute gelernt",
+      "studiedMinutes_other": "{{date}}, {{formattedCount}} Minuten gelernt",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> KEINE_PODCAST_HÖRDATEN",
+      "topChannels": "Top-Kanäle",
+      "total": "insgesamt {{duration}}",
+      "percentOfTotal": "{{percent}} der Gesamtzeit",
+      "coverUnavailable": "Podcast-Cover für {{title}} nicht verfügbar",
+      "rank": "Rang {{rank}}",
+      "rankingA11y": "Rangliste der Podcast-Kanäle"
+    },
+    "memory": {
+      "insufficient": ">> UNZUREICHENDE_DATEN",
+      "continueForData": ">> Noch nicht genügend Daten. Lernen Sie weiter, um Ihre Kurve anzuzeigen.",
+      "index": "Gedächtnisindex",
+      "better": "+{{percent}} besser",
+      "below": "{{percent}} darunter",
+      "onTrack": "Im Soll",
+      "latest": "Neuester Wert",
+      "actual": "Tatsächlich",
+      "theoretical": "Theoretisch",
+      "actualCurve": "Ihre Gedächtniskurve",
+      "theoreticalCurve": "Ebbinghaussche Vergessenskurve",
+      "today": "Heute",
+      "day": "Tag {{day}}",
+      "shortDay": "{{day}} T",
+      "tooltipDay": "Tag {{day}}",
+      "wordsAnalyzed_one": "Wiederholungsdaten für {{formattedCount}} Wort",
+      "wordsAnalyzed_other": "Wiederholungsdaten für {{formattedCount}} Wörter"
+    },
+    "csv": {
+      "period": "Zeitraum",
+      "totalMinutes": "Gesamt (Min.)",
+      "readingMinutes": "Lesen (Min.)",
+      "visualReadingMinutes": "Visuelles Lesen (Min.)",
+      "youtubeMinutes": "YouTube (Min.)",
+      "sentenceMinutes": "Sätze (Min.)",
+      "voiceMinutes": "Sprechen (Min.)",
+      "reviewMinutes": "Wiederholen (Min.)",
+      "podcastNormalMinutes": "Podcast normal (Min.)",
+      "podcastIntensiveMinutes": "Podcast intensiv (Min.)"
+    }
+  },
+  "practice": {
+    "eyebrow": "Übung",
+    "title": "Gespräch üben",
+    "description": "Natürliche Sprache zuerst. Lumora nutzt Ihren Kontext, um den nächsten hilfreichen Schritt auszuwählen.",
+    "tabs": {
+      "conversation": "Gespräch",
+      "history": "Verlauf",
+      "context": "Kontext",
+      "preferences": "Präferenzen"
+    },
+    "actions": {
+      "retry": "Erneut versuchen",
+      "dismiss": "Schließen"
+    },
+    "loading": "Übung wird geladen…",
+    "restoring": "Übungssitzung wird wiederhergestellt…",
+    "settingsUnavailable": "Die Übungseinstellungen sind vorübergehend nicht verfügbar.",
+    "errors": {
+      "unavailableTitle": "Übung nicht verfügbar",
+      "unavailableMessage": "Übung konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "conversationUnavailableTitle": "Gespräch nicht verfügbar",
+      "conversationUnavailableMessage": "Dieses Übungsgespräch konnte nicht wiederhergestellt werden. Versuchen Sie es erneut.",
+      "continueTitle": "Gespräch nicht fortgesetzt",
+      "continueMessage": "Dieses Übungsgespräch konnte nicht fortgesetzt werden. Versuchen Sie es erneut.",
+      "historyContinueMessage": "Dieses Gespräch konnte nicht fortgesetzt werden. Versuchen Sie es erneut.",
+      "preferencesTitle": "Präferenzen nicht aktualisiert",
+      "preferencesMessage": "Ihre Übungspräferenzen konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
+      "contextTitle": "Kontext nicht verfügbar",
+      "contextMessage": "Dieser Übungskontext konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "historyTitle": "Übungsverlauf nicht verfügbar",
+      "historyMessage": "Ihr Übungsverlauf konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "messageTitle": "Nachricht nicht gesendet",
+      "messageMessage": "Diese Nachricht konnte nicht gesendet werden. Ihr Entwurf wurde wiederhergestellt. Versuchen Sie es erneut.",
+      "startTitle": "Übung nicht gestartet",
+      "startMessage": "Dieses Übungsgespräch konnte nicht gestartet werden. Versuchen Sie es erneut."
+    },
+    "context": {
+      "eyebrow": "weAI-Kontext",
+      "title": "Was Lumora derzeit verwendet",
+      "description": "Dies ist eine lesbare Zusammenfassung des eingefügten Kontexts, nicht die verborgene Roh-Eingabeaufforderung.",
+      "loading": "Kontext wird geladen…",
+      "summary": "Zusammenfassung"
+    },
+    "settings": {
+      "eyebrow": "Übungspräferenzen",
+      "title": "Präferenzen",
+      "description": "Legen Sie die Standardart des Feedbacks fest. Sie können weiterhin einfach schreiben.",
+      "feedbackMode": "Feedback-Modus",
+      "feedbackModes": {
+        "explanation": "Unterstützungssprache",
+        "target": "Englische Immersion",
+        "bilingual": "Zweisprachig"
+      },
+      "difficulty": "Schwierigkeit",
+      "difficulties": {
+        "auto": "Automatisch",
+        "easy": "Leicht",
+        "core": "Kern",
+        "stretch": "Anspruchsvoll"
+      },
+      "reflectionPrompt": "Reflexionsfrage",
+      "skeletonHints": "Satzgerüst-Hinweise",
+      "enabled": "Aktiviert",
+      "disabled": "Deaktiviert"
+    },
+    "history": {
+      "eyebrow": "Übungsverlauf",
+      "title": "Gespräche",
+      "description": "Öffnen Sie ein früheres Übungsgespräch erneut und sprechen Sie in derselben Sitzung weiter.",
+      "loading": "Verlauf wird geladen…",
+      "empty": "Noch kein Übungsverlauf.",
+      "dayMeta_one": "{{date}} · {{formattedCount}} Gespräch · {{duration}}",
+      "dayMeta_other": "{{date}} · {{formattedCount}} Gespräche · {{duration}}",
+      "dayFallback": "Übungstag",
+      "sessionTimeFallback": "Übungssitzung",
+      "sessionTitleFallback": "Übungsgespräch",
+      "feedbackFallback": "Noch keine Feedback-Zusammenfassung.",
+      "continueConversation": "Gespräch fortsetzen",
+      "resumeConversation": "Gespräch wiederaufnehmen",
+      "starting": "Wird gestartet…",
+      "startFromThis": "Hieraus neu beginnen"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "Sie",
+      "fallback": "Sagen Sie mir, was Sie heute auf Englisch ausdrücken möchten. Ich halte die Übung fokussiert und helfe Ihnen mit einem sinnvollen nächsten Schritt.",
+      "a11y": "Übungsgespräch",
+      "thinking": "Lumora liest den Kontext und wählt den nächsten Schritt aus…",
+      "composerA11y": "Eingabefeld für das Übungsgespräch",
+      "messageLabel": "Nachricht",
+      "placeholder": "Antworten Sie natürlich, bitten Sie um Hilfe oder sagen Sie Lumora, was Sie ausdrücken möchten.",
+      "sending": "Wird gesendet…",
+      "send": "Senden"
+    },
+    "restore": {
+      "eyebrow": "Gespeicherter Satz",
+      "sessionFallback": "Übungssitzung",
+      "task": "Aufgabe",
+      "taskFallback": "Keine Aufgabenstellung gespeichert.",
+      "feedback": "Feedback",
+      "feedbackFallback": "Noch keine Feedback-Zusammenfassung.",
+      "original": "Original",
+      "originalFallback": "Keine ursprüngliche Ausgabe gespeichert.",
+      "revision": "Überarbeitung",
+      "revisionFallback": "Noch keine Überarbeitung gespeichert.",
+      "practiceAgain": "Hiermit erneut üben",
+      "pastPractice": "Frühere Übung"
+    },
+    "today": {
+      "coach": "Übungscoach",
+      "preparing": "Aus Ihren letzten Übungen wird eine kurze Aufgabe vorbereitet…"
+    },
+    "coach": {
+      "eyebrow": "KI-Coach",
+      "title": "Locker bleiben",
+      "description": "Bitten Sie um einen Hinweis, eine Anschlussfrage oder eine ausführlichere Erklärung, nachdem Sie einen eigenen Satz versucht haben.",
+      "actions": {
+        "skeleton": "Beim Aufbau eines Satzgerüsts helfen",
+        "followUp": "Eine Anschlussfrage stellen",
+        "deepAnalysis": "Ausführliche Analyse",
+        "alternatives": "Alternative Formulierungen",
+        "recommendNext": "Nächsten Schritt empfehlen"
+      },
+      "notConnected": "{{action}} verwendet Ihren aktuellen Versuch, sobald die vollständigen Coach-Aktionen verbunden sind."
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "Wiederholen",
+    "reviewModes": "Wiederholungsmodi",
+    "loading": "Wiederholungswarteschlangen werden geladen…",
+    "loadingShort": "Warteschlangen werden geladen",
+    "unavailableTitle": "Wiederholungen nicht verfügbar",
+    "unavailableMessage": "Ihre Wiederholungen konnten nicht geladen werden. Versuchen Sie es erneut.",
+    "mobileUnavailableTitle": "Wiederholung nicht verfügbar",
+    "mobileUnavailableMessage": "Ihre Wiederholungswarteschlangen konnten nicht geladen werden. Versuchen Sie es erneut.",
+    "retry": "Erneut versuchen",
+    "coverA11y": "Cover des ersten Wiederholungselements",
+    "mockCover": "Beispielcover der Wiederholung",
+    "allCaughtUp": "Alles erledigt",
+    "noItems": "Derzeit keine Wiederholungselemente",
+    "allDoneDescription": "Sie haben alles abgeschlossen, was derzeit fällig ist. Neue Wiederholungselemente erscheinen hier, sobald sie laut Zeitplan bereit sind.",
+    "clear": "Erledigt",
+    "statusClear": "Status: Erledigt",
+    "nothingDue": "Für diesen Modus ist nichts fällig",
+    "openLibrary": "Bibliothek öffnen",
+    "openPodcasts": "Podcasts öffnen",
+    "due_one": "{{formattedCount}} fällig",
+    "due_other": "{{formattedCount}} fällig",
+    "dueNew": "{{due}} fällig · {{newCount}} neu",
+    "modeSubtitle": "{{title}} · {{due}} fällig",
+    "modeSubtitleClear": "{{title}} · Erledigt",
+    "modes": {
+      "sentence": {
+        "title": "Satzwiederholung",
+        "short": "Satz",
+        "eyebrow": "Aktives Erinnern",
+        "description": "Wiederholen Sie fällige Sätze mit dem bestehenden Erinnerungsablauf; Audio, Kontext und Hilfeaktionen bleiben unverändert.",
+        "emptyTitle": "Satzwarteschlange ist leer",
+        "emptyDescription": "Derzeit sind keine Satzkarten fällig. Wechseln Sie zu einem anderen Wiederholungsmodus, falls dort Aufgaben bereitstehen.",
+        "start": "Satzwiederholung fortsetzen",
+        "fallback": "Satzwiederholung öffnen"
+      },
+      "reading": {
+        "title": "Artikelwiederholung",
+        "short": "Artikel",
+        "eyebrow": "Inhaltswiederholung",
+        "description": "Öffnen Sie fällige Artikel erneut in der bestehenden Leseansicht und sammeln Sie für diese Sitzung unklare Wörter oder Ausdrücke.",
+        "emptyTitle": "Artikelwarteschlange ist leer",
+        "emptyDescription": "Kein Artikel ist zur Wiederholung fällig. Der nächste Artikel erscheint, sobald sein Zeitplan bereit ist.",
+        "start": "Artikelwiederholung fortsetzen",
+        "fallback": "In der Artikelwiederholung bleiben"
+      },
+      "podcast": {
+        "title": "Podcast-Wiederholung",
+        "short": "Podcast",
+        "eyebrow": "Hörwiederholung",
+        "description": "Erinnern Sie sich zuerst an kurze Clips und blenden Sie Transkript oder Kontext nur bei Bedarf ein.",
+        "mobileDescription": "Spielen Sie kurze, unveränderliche Clips aus Ihrer intensiven Hörsitzung ab und geben Sie dann an, ob Sie sie jetzt verstehen.",
+        "emptyTitle": "Podcast-Warteschlange ist leer",
+        "emptyDescription": "Derzeit sind keine Podcast-Clips bereit.",
+        "mobileEmptyDescription": "Keine Podcast-Clips bereit. Schließen Sie eine intensive Hörsitzung ab, um welche zu erstellen.",
+        "start": "Podcast-Wiederholung fortsetzen",
+        "fallback": "In der Podcast-Wiederholung bleiben"
+      }
+    },
+    "podcast": {
+      "partialWarning": "Einige Wiederholungswarteschlangen konnten nicht aktualisiert werden. Vorhandene Elemente werden weiterhin angezeigt.",
+      "syncFailed": "Die Clip-Synchronisierung wurde nicht abgeschlossen. Ihre gespeicherten Clips bleiben in der Warteschlange, damit Sie es erneut versuchen können.",
+      "waitingToSync_one": "{{formattedCount}} Clip wartet auf die Synchronisierung.",
+      "waitingToSync_other": "{{formattedCount}} Clips warten auf die Synchronisierung.",
+      "needsSync_one": "{{formattedCount}} Clip benötigt einen weiteren Synchronisierungsversuch.",
+      "needsSync_other": "{{formattedCount}} Clips benötigen einen weiteren Synchronisierungsversuch.",
+      "waiting": "Wartet auf Synchronisierung",
+      "syncNeeded": "Synchronisierung erforderlich",
+      "reviewDue": "Fällige Clips wiederholen",
+      "learnNew": "Neue Clips lernen",
+      "retrySync": "Clip-Synchronisierung erneut versuchen",
+      "pendingSync_one": "{{formattedCount}} ausstehende Synchronisierung",
+      "pendingSync_other": "{{formattedCount}} ausstehende Synchronisierungen",
+      "needSync_one": "{{formattedCount}} benötigt Synchronisierung",
+      "needSync_other": "{{formattedCount}} benötigen Synchronisierung"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "Schwachstellen",
+    "eyebrow": "Persönliche Datenzentrale",
+    "title": "Schwachstellen",
+    "search": "Schwachstellen suchen",
+    "searchMobile": "Schwachstellen suchen…",
+    "filterType": "Typ",
+    "filterSort": "Sortieren",
+    "types": {
+      "all": "Alle Typen",
+      "allShort": "Alle",
+      "word": "Wörter",
+      "wordShort": "Wort",
+      "phrase": "Ausdrücke",
+      "phraseShort": "Ausdruck"
+    },
+    "sort": {
+      "recent": "Neueste zuerst",
+      "recentShort": "Neueste",
+      "count": "Am häufigsten gesehen"
+    },
+    "stats": {
+      "words": "Wörter",
+      "phrases": "Ausdrücke",
+      "inQueue": "In Warteschlange"
+    },
+    "loading": "Wird geladen…",
+    "building": "Ihre Schwachstellenübersicht wird erstellt…",
+    "loadedSummary": "{{loaded}} geladen / insgesamt {{total}} unbekannte Elemente",
+    "collapseAll": "Alle reduzieren",
+    "expandAll": "Alle erweitern",
+    "emptyFiltered": "Keine Elemente für die aktuellen Filter gefunden.",
+    "empty": "Keine Schwachstellen gefunden",
+    "loadMore": "Mehr laden",
+    "loadMoreProgress": "Mehr laden ({{loaded}} / {{total}})",
+    "loadingMore": "Mehr wird geladen…",
+    "showing_one": "{{formattedCount}} Element wird angezeigt",
+    "showing_other": "{{formattedCount}} Elemente werden angezeigt",
+    "retry": "Erneut versuchen",
+    "tryAgain": "Erneut versuchen",
+    "errors": {
+      "title": "Schwachstellen nicht verfügbar",
+      "message": "Ihre Schwachstellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "moreTitle": "Weitere Schwachstellen nicht verfügbar",
+      "moreMessage": "Weitere Schwachstellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "mobileMessage": "Schwachstellen konnten nicht geladen werden."
+    },
+    "item": {
+      "inReviewQueue": "In der Wiederholungswarteschlange",
+      "inQueue": "In Warteschlange",
+      "encounters": "{{formattedCount}}×",
+      "seen_one": "{{formattedCount}}-mal gesehen",
+      "seen_other": "{{formattedCount}}-mal gesehen",
+      "last": "Zuletzt: {{date}}",
+      "reviews": "Wiederholungen: {{count}}",
+      "reviewsMobile": "Wiederholungen {{count}}",
+      "next": "Nächste: {{date}}",
+      "nextMobile": "Nächste {{date}}",
+      "details": "Details",
+      "noDate": "Kein Datum",
+      "noContexts": "Noch keine Beispielkontexte verfügbar.",
+      "showLess": "Weniger anzeigen",
+      "showMore": "Mehr anzeigen"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "Kurze Erklärung",
+      "simple": "Einfache Erklärung",
+      "deep": "Ausführliche Erklärung"
+    },
+    "actions": {
+      "close": "Wörterbuch schließen",
+      "simpler": "Einfacher",
+      "goDeeper": "Vertiefen",
+      "playPronunciation": "Aussprache abspielen",
+      "markKnown": "Als bekannt markieren",
+      "addToReview": "Zur Wiederholung hinzufügen",
+      "generateImage": "Visuelle Hilfe erstellen"
+    }
+  }
+}

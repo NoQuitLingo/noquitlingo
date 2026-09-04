@@ -1,10 +1,11 @@
 import type { ComponentType, ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { groupEpubUnitsByToc } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
 import {
   BookOpen,
-  ChevronLeft,
   Loader2,
   Check,
   Clock,
@@ -16,6 +17,7 @@ import {
 import { useState, useEffect, useMemo, useRef } from "react";
 import { usePodcast } from "../../context/PodcastContext"; // Import Podcast Context
 import { navigateBackOr } from "../../utils/navigation";
+import { BackChevronIcon, ForwardChevronIcon } from "../ui/DirectionalIcons";
 import {
   getUnifiedArticleActivityTimestamp,
   getUnifiedArticleProgressLabel,
@@ -86,14 +88,22 @@ interface UnifiedArticleListViewProps {
 /**
  * Get status styling based on article status
  */
-const getStatusConfig = (status?: ArticleStatus) => {
+const getStatusConfig = (
+  status?: ArticleStatus,
+): {
+  borderClass: string;
+  badgeClass: string | null;
+  badgeKey: MessageKey | null;
+  Icon: typeof Check | null;
+  iconClass: string | null;
+} => {
   switch (status) {
     case "completed":
       return {
         borderClass: "border-action-primary-bg/50",
         badgeClass:
           "bg-action-primary-bg/10 text-action-primary-bg border-action-primary-bg/30",
-        badgeText: "COMPLETED",
+        badgeKey: "reading:library.statuses.completed" satisfies MessageKey,
         Icon: Check,
         iconClass: "text-action-primary-bg",
       };
@@ -102,7 +112,7 @@ const getStatusConfig = (status?: ArticleStatus) => {
         borderClass: "border-status-warning-fg/40",
         badgeClass:
           "bg-status-warning-fg/10 text-status-warning-fg border-status-warning-fg/30",
-        badgeText: "IN PROGRESS",
+        badgeKey: "reading:library.statuses.inProgress" satisfies MessageKey,
         Icon: Clock,
         iconClass: "text-status-warning-fg",
       };
@@ -110,7 +120,7 @@ const getStatusConfig = (status?: ArticleStatus) => {
       return {
         borderClass: "border-border",
         badgeClass: null,
-        badgeText: null,
+        badgeKey: null,
         Icon: null,
         iconClass: null,
       };
@@ -143,12 +153,13 @@ const UnifiedArticleListView = ({
   hasMore = false,
 
   // Configuration
-  title = "Reading Mode",
+  title,
   icon: TitleIcon = BookOpen,
   showSearch = true,
   showStats = true,
 }: UnifiedArticleListViewProps) => {
   const navigate = useNavigate();
+  const { formatter, t } = useI18n();
   const { currentEpisode } = usePodcast() as PodcastContextState; // Get current episode state
   const contentScrollRef = useRef<HTMLElement | null>(null);
   const [isBookMenuOpen, setIsBookMenuOpen] = useState(false);
@@ -164,15 +175,18 @@ const UnifiedArticleListView = ({
   const currentBook = books.find(
     (b) => b.filename === selectedBookId || b.id === selectedBookId,
   );
-  const currentBookTitle = currentBook ? currentBook.title : "Library";
+  const currentBookTitle = currentBook
+    ? currentBook.title
+    : t("reading:library.fallbackTitle");
+  const displayTitle = title || t("reading:library.defaultTitle");
   const displayedArticleTotal =
     typeof totalArticleCount === "number" && totalArticleCount > articles.length
       ? totalArticleCount
       : articles.length;
   const articleCountLabel =
     displayedArticleTotal > articles.length
-      ? `${articles.length}/${displayedArticleTotal}`
-      : String(articles.length);
+      ? `${formatter.formatNumber(articles.length)}/${formatter.formatNumber(displayedArticleTotal)}`
+      : formatter.formatNumber(articles.length);
 
   // Filter articles based on search query
   const filteredArticles = useMemo(() => {
@@ -191,9 +205,10 @@ const UnifiedArticleListView = ({
   );
   const tocArticleGroups = useMemo(() => {
     if (!Array.isArray(toc) || toc.length === 0) return [];
-    return groupEpubUnitsByToc(toc, filteredArticles);
-  }, [filteredArticles, toc]);
-  const shouldGroupByToc = filteredArticles.length > 0 && tocArticleGroups.length > 0;
+    return groupEpubUnitsByToc(toc, filteredArticles, { formatter, t });
+  }, [filteredArticles, formatter, t, toc]);
+  const shouldGroupByToc =
+    filteredArticles.length > 0 && tocArticleGroups.length > 0;
   const [now] = useState(() => Date.now());
 
   const handleBackClick = () => {
@@ -221,54 +236,70 @@ const UnifiedArticleListView = ({
     // Check if recently accessed (within 24 hours)
     const lastActivity = getUnifiedArticleActivityTimestamp(article);
     const isRecent = lastActivity > now - 24 * 60 * 60 * 1000;
-    const progressLabel = getUnifiedArticleProgressLabel(article);
+    const progressLabel = getUnifiedArticleProgressLabel(article, {
+      formatter,
+      t,
+    });
 
     return (
       <div key={article.source_id} className="group relative h-full">
         <button
           onClick={() => onArticleSelect(article.source_id)}
-          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-surface-card/85 p-4 text-left backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-action-primary-bg-rgb),0.1)] md:p-8 ${statusConfig.borderClass}`}
+          className={`relative flex h-full w-full flex-col items-start overflow-hidden rounded-2xl border bg-surface-card/85 p-4 text-start backdrop-blur-sm transition-all duration-500 hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_10px_40px_-10px_rgba(var(--color-action-primary-bg-rgb),0.1)] md:p-8 ${statusConfig.borderClass}`}
         >
           {/* Background Gradient */}
           <div className="absolute inset-0 bg-gradient-to-br from-surface-raised/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
           {/* Corner Index + Status Icon */}
           <div
-            className={`absolute right-0 p-3 md:p-4 flex items-center gap-2 ${canShowMarkRead ? "top-10" : "top-0"}`}
+            className={`absolute end-0 p-3 md:p-4 flex items-center gap-2 ${canShowMarkRead ? "top-10" : "top-0"}`}
           >
             {statusConfig.Icon && (
-              <statusConfig.Icon size={14} className={statusConfig.iconClass} />
+              <statusConfig.Icon
+                size={14}
+                className={statusConfig.iconClass ?? undefined}
+              />
             )}
             <span className="opacity-30 text-[10px] font-mono text-text-muted group-hover:text-action-primary-bg transition-colors">
               {String(unitNumber).padStart(2, "0")}
             </span>
           </div>
 
-          <div className="relative z-10 flex items-center gap-2 mb-3 md:mb-6 w-full pr-20">
+          <div className="relative z-10 flex items-center gap-2 mb-3 w-full pe-20 md:mb-6">
             <span className="px-2 py-1 bg-surface-raised text-action-primary-bg text-[10px] font-bold uppercase tracking-wider border border-border group-hover:border-action-primary-bg/50 rounded transition-colors">
-              Unit {String(unitNumber).padStart(2, "0")}
+              {t("reading:library.labels.unitNumber", {
+                number: formatter
+                  .formatNumber(unitNumber, { minimumIntegerDigits: 2 })
+                  .padStart(2, "0"),
+              })}
             </span>
             {/* Status Badge */}
-            {statusConfig.badgeText && (
+            {statusConfig.badgeKey && (
               <span
                 className={`px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded ${statusConfig.badgeClass}`}
               >
-                {statusConfig.badgeText}
+                {t(statusConfig.badgeKey)}
               </span>
             )}
             {/* Recent Badge */}
             {isRecent && (
               <span className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider border rounded bg-status-warning-fg/10 text-status-warning-fg border-status-warning-fg/30 flex items-center gap-1">
-                <Zap size={8} /> RECENT
+                <Zap size={8} /> {t("reading:library.statuses.recent")}
               </span>
             )}
           </div>
 
-          <h3 className="relative z-10 text-lg md:text-2xl font-serif font-bold text-text-primary group-hover:text-action-primary-bg transition-colors mb-2 md:mb-4 line-clamp-2 md:line-clamp-3 leading-tight md:min-h-[3rem]">
+          <h3
+            dir="auto"
+            className="relative z-10 text-lg md:text-2xl font-serif font-bold text-text-primary group-hover:text-action-primary-bg transition-colors mb-2 md:mb-4 line-clamp-2 md:line-clamp-3 leading-tight md:min-h-[3rem]"
+          >
             {article.title}
           </h3>
 
-          <p className="relative z-10 text-xs md:text-sm text-text-secondary line-clamp-2 md:line-clamp-3 leading-relaxed font-sans mb-4 md:mb-8 flex-grow">
+          <p
+            dir="auto"
+            className="relative z-10 text-xs md:text-sm text-text-secondary line-clamp-2 md:line-clamp-3 leading-relaxed font-sans mb-4 md:mb-8 flex-grow"
+          >
             {article.preview}
           </p>
 
@@ -277,9 +308,13 @@ const UnifiedArticleListView = ({
             <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">
               {progressLabel}
             </span>
-            <span className="text-action-primary-bg text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0 flex items-center gap-1">
-              {article.status === "completed" ? "Review" : "Read Now"}{" "}
-              <ChevronLeft size={12} className="rotate-180" />
+            <span className="text-action-primary-bg text-xs font-bold uppercase tracking-wider opacity-0 group-hover:opacity-100 flex translate-x-2 transform items-center gap-1 transition-all group-hover:translate-x-0 rtl:-translate-x-2">
+              {t(
+                article.status === "completed"
+                  ? "reading:library.actions.review"
+                  : "reading:library.actions.readNow",
+              )}{" "}
+              <ForwardChevronIcon size={12} />
             </span>
           </div>
         </button>
@@ -287,11 +322,12 @@ const UnifiedArticleListView = ({
         {onArticleMarkRead && (
           <button
             type="button"
-            aria-label={
+            aria-label={t(
               isCompleted
-                ? `${article.title} already marked read`
-                : `Mark ${article.title} as read`
-            }
+                ? "reading:library.a11y.alreadyMarkedRead"
+                : "reading:library.a11y.markAsRead",
+              { title: article.title },
+            )}
             onClick={(event) => {
               event.stopPropagation();
               if (!isCompleted && !isMarkingRead) {
@@ -299,7 +335,7 @@ const UnifiedArticleListView = ({
               }
             }}
             disabled={isCompleted || isMarkingRead}
-            className={`absolute right-3 top-3 z-30 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition-all md:right-4 md:top-4 ${
+            className={`absolute end-3 top-3 z-30 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition-all md:end-4 md:top-4 ${
               isCompleted
                 ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg opacity-90"
                 : "border-border bg-surface-raised/95 text-text-secondary shadow-soft hover:border-action-primary-bg/40 hover:text-action-primary-bg"
@@ -311,7 +347,13 @@ const UnifiedArticleListView = ({
               <Check size={12} />
             )}
             <span className="hidden sm:inline">
-              {isCompleted ? "Read" : isMarkingRead ? "Saving" : "Mark Read"}
+              {t(
+                isCompleted
+                  ? "reading:library.actions.read"
+                  : isMarkingRead
+                    ? "reading:library.actions.saving"
+                    : "reading:library.actions.markRead",
+              )}
             </span>
           </button>
         )}
@@ -338,12 +380,12 @@ const UnifiedArticleListView = ({
               onClick={handleBackClick}
               className="w-8 h-8 rounded-full bg-surface-raised flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-card transition-all"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <BackChevronIcon className="w-5 h-5" />
             </button>
             <div className="px-3 py-1 rounded-full bg-action-primary-bg/10 border border-action-primary-bg/20 flex items-center gap-2">
               <TitleIcon size={12} className="text-action-primary-bg" />
               <span className="text-action-primary-bg text-[10px] font-bold tracking-[0.2em] uppercase">
-                {title}
+                {displayTitle}
               </span>
             </div>
           </div>
@@ -352,7 +394,7 @@ const UnifiedArticleListView = ({
           <div className="relative mb-6">
             <button
               onClick={() => setIsBookMenuOpen(!isBookMenuOpen)}
-              className="group flex items-center gap-3 text-3xl md:text-5xl font-serif font-bold text-text-primary tracking-tight hover:text-action-primary-bg transition-colors text-left"
+              className="group flex items-center gap-3 text-3xl md:text-5xl font-serif font-bold text-text-primary tracking-tight hover:text-action-primary-bg transition-colors text-start"
             >
               <span className="line-clamp-1">{currentBookTitle}</span>
               {books.length > 1 && (
@@ -369,7 +411,7 @@ const UnifiedArticleListView = ({
                   className="fixed inset-0 z-[60] bg-text-primary/20 backdrop-blur-sm"
                   onClick={() => setIsBookMenuOpen(false)}
                 ></div>
-                <div className="absolute left-0 top-full mt-4 w-[320px] md:w-[400px] max-w-[90vw] bg-surface-card border border-border shadow-2xl z-[70] animate-in fade-in zoom-in-95 duration-200 backdrop-blur-xl rounded-2xl overflow-hidden">
+                <div className="absolute start-0 top-full mt-4 w-[320px] md:w-[400px] max-w-[90vw] bg-surface-card border border-border shadow-2xl z-[70] animate-in fade-in zoom-in-95 duration-200 backdrop-blur-xl rounded-2xl overflow-hidden">
                   <div className="max-h-[60vh] overflow-y-auto custom-scrollbar p-2">
                     {books.map((book) => (
                       <button
@@ -381,7 +423,7 @@ const UnifiedArticleListView = ({
                           }
                           setIsBookMenuOpen(false);
                         }}
-                        className={`w-full text-left p-4 rounded-xl transition-all flex items-center justify-between group/item ${selectedBookId === book.filename || selectedBookId === book.id ? "bg-action-primary-bg/10 border border-action-primary-bg/20" : "hover:bg-surface-raised border border-transparent"}`}
+                        className={`w-full p-4 text-start rounded-xl transition-all flex items-center justify-between group/item ${selectedBookId === book.filename || selectedBookId === book.id ? "bg-action-primary-bg/10 border border-action-primary-bg/20" : "hover:bg-surface-raised border border-transparent"}`}
                       >
                         <div className="flex flex-col gap-1">
                           <span
@@ -390,14 +432,14 @@ const UnifiedArticleListView = ({
                             {book.title}
                           </span>
                           <span className="text-[10px] font-mono text-text-muted uppercase tracking-wider">
-                            {(book.size_bytes / 1024 / 1024).toFixed(1)} MB
+                            {formatter.formatFileSize(book.size_bytes)}
                           </span>
                         </div>
                         {(selectedBookId === book.filename ||
                           selectedBookId === book.id) && (
                           <Check
                             size={18}
-                            className="text-action-primary-bg flex-shrink-0 ml-4"
+                            className="ms-4 flex-shrink-0 text-action-primary-bg"
                           />
                         )}
                       </button>
@@ -412,20 +454,21 @@ const UnifiedArticleListView = ({
           {showSearch && (
             <div className="flex items-center gap-3">
               <div className="relative flex-1 md:w-96 md:flex-none">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
+                <Search className="absolute start-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Filter articles..."
+                  placeholder={t("reading:library.searchPlaceholder")}
                   value={searchQuery}
                   onChange={(e: ChangeEvent<HTMLInputElement>) =>
                     setSearchQuery(e.target.value)
                   }
-                  className="w-full h-12 bg-surface-card border border-border rounded-xl pl-12 pr-12 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 focus:bg-surface-raised transition-all"
+                  className="w-full h-12 bg-surface-card border border-border rounded-xl ps-12 pe-12 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 focus:bg-surface-raised transition-all"
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raised text-text-muted hover:text-text-primary transition-colors"
+                    aria-label={t("reading:library.actions.clearSearch")}
+                    className="absolute end-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-surface-raised text-text-muted hover:text-text-primary transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -445,7 +488,7 @@ const UnifiedArticleListView = ({
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] text-text-muted uppercase tracking-wider leading-none mb-1">
-                    Completed
+                    {t("reading:library.statuses.completed")}
                   </span>
                   <span className="text-sm font-bold text-action-primary-bg font-mono leading-none">
                     {completedArticles.length}/{articles.length}
@@ -459,7 +502,12 @@ const UnifiedArticleListView = ({
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] text-text-muted uppercase tracking-wider leading-none mb-1">
-                  Articles
+                  {t("reading:library.counts.article", {
+                    count: displayedArticleTotal,
+                    formattedCount: formatter.formatNumber(
+                      displayedArticleTotal,
+                    ),
+                  })}
                 </span>
                 <span className="text-sm font-bold text-text-primary font-mono leading-none">
                   {articleCountLabel}
@@ -482,7 +530,7 @@ const UnifiedArticleListView = ({
           >
             <Loader2 className="animate-spin text-text-secondary" />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              Loading Library...
+              {t("reading:library.loading.library")}
             </span>
           </div>
         ) : (
@@ -500,7 +548,7 @@ const UnifiedArticleListView = ({
                       {group.title}
                       <div className="h-[1px] bg-border flex-grow"></div>
                       <span className="text-text-secondary">
-                        {group.units.length}
+                        {formatter.formatNumber(group.units.length)}
                       </span>
                     </h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6">
@@ -515,10 +563,10 @@ const UnifiedArticleListView = ({
                 {nonCompletedArticles.length > 0 && (
                   <>
                     <h2 className="text-sm font-bold text-text-muted uppercase tracking-[0.2em] mb-4 md:mb-8 flex items-center gap-4">
-                      01. To Read
+                      {t("reading:library.sections.toRead", { order: "01" })}
                       <div className="h-[1px] bg-border flex-grow"></div>
                       <span className="text-text-secondary">
-                        {nonCompletedArticles.length}
+                        {formatter.formatNumber(nonCompletedArticles.length)}
                       </span>
                     </h2>
 
@@ -535,10 +583,10 @@ const UnifiedArticleListView = ({
               <>
                 <h2 className="text-sm font-bold text-action-primary-bg/70 uppercase tracking-[0.2em] mb-4 md:mb-8 flex items-center gap-4">
                   <Check size={14} className="text-action-primary-bg" />
-                  Completed
+                  {t("reading:library.statuses.completed")}
                   <div className="h-[1px] bg-action-primary-bg/20 flex-grow"></div>
                   <span className="text-action-primary-bg">
-                    {completedArticles.length}
+                    {formatter.formatNumber(completedArticles.length)}
                   </span>
                 </h2>
 
@@ -560,10 +608,13 @@ const UnifiedArticleListView = ({
                   {isLoadingMore ? (
                     <>
                       <Loader2 size={16} className="animate-spin" />
-                      Loading more chapters...
+                      {t("reading:library.loading.chapters")}
                     </>
                   ) : (
-                    `Load more chapters (${articles.length}/${displayedArticleTotal})`
+                    t("reading:library.loading.loadMore", {
+                      loaded: formatter.formatNumber(articles.length),
+                      total: formatter.formatNumber(displayedArticleTotal),
+                    })
                   )}
                 </button>
               </div>
@@ -573,7 +624,7 @@ const UnifiedArticleListView = ({
             {articles.length === 0 && (
               <div className="text-center py-20 text-text-muted">
                 <BookOpen size={48} className="mx-auto mb-4 opacity-30" />
-                <p>No articles available</p>
+                <p>{t("reading:library.empty")}</p>
               </div>
             )}
           </>

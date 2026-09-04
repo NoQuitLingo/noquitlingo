@@ -10,6 +10,7 @@ import {
 } from "./podcastOfflineScope";
 import { authFetch } from "../api/auth";
 import { resolveApiUrl } from "./backendEndpoint";
+import { reportWebActionFailure } from "./actionFailureReporting";
 
 const PODCAST_AUDIO_CACHE_BASE = "podcast-audio-cache";
 const OFFLINE_EPISODES_KEY_BASE = "offline_episodes";
@@ -24,16 +25,25 @@ function getScopedOfflineEpisodesStorageKey(): string {
 }
 
 type ProgressCallback = (received: number, total: number) => void;
-type DownloadFetch = (
-  input: string,
-  init?: RequestInit,
-) => Promise<Response>;
+type DownloadFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 interface StorageEstimateResult {
   used: number;
   quota: number;
   usedMB: string;
   quotaMB: string;
+}
+
+type PodcastDownloadFailure = Error & {
+  code: string;
+};
+
+function createPodcastDownloadFailure(
+  message: string,
+  code: string,
+  name = "PodcastDownloadError",
+): PodcastDownloadFailure {
+  return Object.assign(new Error(message), { code, name });
 }
 
 export async function isEpisodeOffline(url: string) {
@@ -49,7 +59,10 @@ export async function isEpisodeOffline(url: string) {
 
     return true;
   } catch (error) {
-    console.error("[Offline] Failed to check cache:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.offline.cache_check",
+      severity: "warning",
+    });
     return false;
   }
 }
@@ -70,20 +83,18 @@ export async function getCachedAudioUrl(url: string) {
       // Service Worker to <audio> elements is unreliable (missing Content-Type,
       // Range request failures). Treat as cache miss so caller falls back to
       // normal network playback which works fine.
-      console.warn(
-        "[Offline] Opaque response found in cache — treating as cache miss (unplayable)",
-      );
       // Clean up the unusable opaque entry
       await cache.delete(scopedKey);
       return null;
     }
 
     const blob = await response.blob();
-    const objectUrl = URL.createObjectURL(blob);
-    console.log("[Offline] Created Object URL from cache:", url);
-    return objectUrl;
+    return URL.createObjectURL(blob);
   } catch (error) {
-    console.error("[Offline] Failed to get cached audio:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.offline.cached_audio_read",
+      severity: "warning",
+    });
     return null;
   }
 }
@@ -109,7 +120,10 @@ export async function cacheAudioBlob(
     await cache.put(key, response);
     return true;
   } catch (error) {
-    console.error("[Offline] Failed to cache provided audio blob:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.offline.audio_cache_write",
+      severity: "warning",
+    });
     return false;
   }
 }
@@ -123,19 +137,19 @@ export async function downloadEpisodeForOffline(
   useBackendAudioProxy = false,
 ) {
   if (!audioUrl) {
-    throw new Error("Audio URL is required for direct download");
+    throw createPodcastDownloadFailure(
+      "This episode doesn't have downloadable audio.",
+      "audio_source_missing",
+    );
   }
 
   if (!useBackendAudioProxy) {
     // Direct mode avoids backend bandwidth. If the CDN cannot be downloaded
-    // directly, the user can enable Podcast Audio Proxy and retry.
+    // directly, the user can enable server-routed podcast audio and retry.
     let corsSucceeded = false;
     let corsVerified = false;
-    let directDownloadError: unknown = null;
 
     try {
-      console.log(`[Offline] Attempting direct CORS download from: ${audioUrl}`);
-
       let totalSize = knownFileSize || 0;
       let contentType = "audio/mpeg";
 
@@ -156,7 +170,6 @@ export async function downloadEpisodeForOffline(
         }
       } catch (headError) {
         if (signal?.aborted) throw headError;
-        console.warn("[Offline] CORS HEAD failed, will try CORS GET probe");
       }
 
       // 1b: CORS GET probe - many CDNs reject HEAD but accept GET with Range
@@ -181,7 +194,6 @@ export async function downloadEpisodeForOffline(
           }
         } catch (probeError) {
           if (signal?.aborted) throw probeError;
-          console.warn("[Offline] CORS GET probe also failed - CDN has no CORS");
         }
       }
 
@@ -196,7 +208,6 @@ export async function downloadEpisodeForOffline(
           signal,
         );
         updateOfflineIndex(episodeId);
-        console.log(`[Offline] Direct CORS download successful for ${episodeId}`);
         corsSucceeded = true;
       } else if (corsVerified) {
         await performStreamDownload(
@@ -207,38 +218,33 @@ export async function downloadEpisodeForOffline(
           signal,
         );
         updateOfflineIndex(episodeId);
-        console.log(
-          `[Offline] Direct CORS stream download successful for ${episodeId}`,
-        );
         corsSucceeded = true;
       }
     } catch (corsError) {
       if (signal?.aborted) {
-        console.log("[Offline] Download cancelled by user");
-        throw corsError;
+        throw createPodcastDownloadFailure(
+          "Download cancelled.",
+          "download_cancelled",
+          "AbortError",
+        );
       }
-      directDownloadError = corsError;
-      console.warn(
-        `[Offline] Direct CDN download failed for ${episodeId}`,
-        corsError,
-      );
+      reportWebActionFailure(corsError, {
+        operation: "podcast.download.direct",
+        severity: "warning",
+      });
     }
 
     if (corsSucceeded) return true;
 
-    throw directDownloadError instanceof Error
-      ? directDownloadError
-      : new Error(
-          "Direct podcast download failed. Enable Podcast Audio Proxy to route downloads through the backend.",
-        );
+    throw createPodcastDownloadFailure(
+      "The episode couldn't be downloaded directly. Turn on Use Server for Podcast Audio in Settings and try again.",
+      "direct_download_failed",
+    );
   }
 
-  // Backend audio proxy: used only when Podcast Audio Proxy is enabled.
+  // Server-routed audio: used only when the matching setting is enabled.
   const proxyPath = `/api/podcast/episode/${episodeId}/download`;
   const proxyUrl = resolveApiUrl(proxyPath);
-  console.warn(
-    `[Offline] Podcast Audio Proxy enabled, using backend proxy: ${proxyUrl}`,
-  );
 
   try {
     const headResponse = await authFetch(proxyUrl, {
@@ -273,15 +279,22 @@ export async function downloadEpisodeForOffline(
     }
 
     updateOfflineIndex(episodeId);
-    console.log(`[Offline] Backend proxy download successful for ${episodeId}`);
     return true;
   } catch (proxyError) {
     if (signal?.aborted) {
-      console.log("[Offline] Download cancelled by user");
-    } else {
-      console.error("[Offline] Backend proxy download failed:", proxyError);
+      throw createPodcastDownloadFailure(
+        "Download cancelled.",
+        "download_cancelled",
+        "AbortError",
+      );
     }
-    throw proxyError;
+    reportWebActionFailure(proxyError, {
+      operation: "podcast.download.server_routed",
+    });
+    throw createPodcastDownloadFailure(
+      "The episode couldn't be downloaded. Check your connection and try again.",
+      "server_routed_download_failed",
+    );
   }
 }
 
@@ -367,10 +380,10 @@ async function performChunkedDownload(
         break;
       } catch (error) {
         if (signal?.aborted) throw error;
-        console.warn(
-          `[Offline] Chunk retry ${4 - retries} for ${range}`,
-          error,
-        );
+        reportWebActionFailure(error, {
+          operation: "podcast.download.chunk_retry",
+          severity: "warning",
+        });
         retries -= 1;
         if (retries === 0) throw error;
         await new Promise((resolve) =>
@@ -429,10 +442,11 @@ export async function removeOfflineEpisode(
     const updated = offlineEpisodes.filter((id) => id !== episodeId);
     localStorage.setItem(storageKey, JSON.stringify(updated));
 
-    console.log(`[Offline] Episode ${episodeId} removed from cache`);
     return true;
   } catch (error) {
-    console.error("[Offline] Remove failed:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.offline.remove",
+    });
     return false;
   }
 }
@@ -441,7 +455,11 @@ export function getOfflineEpisodeIds() {
   try {
     const storageKey = getScopedOfflineEpisodesStorageKey();
     return JSON.parse(localStorage.getItem(storageKey) || "[]") as number[];
-  } catch {
+  } catch (error) {
+    reportWebActionFailure(error, {
+      operation: "podcast.offline.index_read",
+      severity: "warning",
+    });
     return [];
   }
 }
@@ -463,10 +481,11 @@ export async function clearPodcastCache() {
   try {
     await caches.delete(buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE));
     localStorage.removeItem(getScopedOfflineEpisodesStorageKey());
-    console.log("[Offline] Podcast cache cleared");
     return true;
   } catch (error) {
-    console.error("[Offline] Failed to clear cache:", error);
+    reportWebActionFailure(error, {
+      operation: "podcast.offline.cache_clear",
+    });
     return false;
   }
 }

@@ -1,4 +1,4 @@
-import { Search, Sparkles } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { Badge, Button, Input, Select, Tag } from "../../components/ui";
@@ -44,14 +44,21 @@ export const ControlGallery: Story = {
         description="Real Button variants, sizes, loading, and disabled states."
       >
         <div className="flex flex-wrap items-center gap-3">
-          {(["primary", "secondary", "outline", "ghost", "danger", "text"] as const).map(
-            (variant) => (
-              <Button key={variant} variant={variant} onClick={recordAction}>
-                {variant}
-              </Button>
-            ),
-          )}
-          <Button icon={Sparkles} onClick={recordAction}>
+          {(
+            [
+              "primary",
+              "secondary",
+              "outline",
+              "ghost",
+              "danger",
+              "text",
+            ] as const
+          ).map((variant) => (
+            <Button key={variant} variant={variant} onClick={recordAction}>
+              {variant}
+            </Button>
+          ))}
+          <Button icon={Check} onClick={recordAction}>
             With icon
           </Button>
           <Button isLoading onClick={recordAction}>
@@ -65,7 +72,10 @@ export const ControlGallery: Story = {
       <StorySection title="Inputs And Selects">
         <div className="grid gap-6 md:grid-cols-2">
           <Input icon={Search} placeholder="Search saved vocabulary" />
-          <Input placeholder="Example with validation" error="Choose a source first" />
+          <Input
+            placeholder="Example with validation"
+            error="Choose a source first"
+          />
           <Select
             label="Review mode"
             defaultValue="mixed"
@@ -85,13 +95,13 @@ export const ControlGallery: Story = {
       <StorySection title="Badges And Tags">
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            {(["default", "primary", "success", "warning", "danger"] as const).map(
-              (variant) => (
-                <Badge key={variant} variant={variant}>
-                  {variant}
-                </Badge>
-              ),
-            )}
+            {(
+              ["default", "primary", "success", "warning", "danger"] as const
+            ).map((variant) => (
+              <Badge key={variant} variant={variant}>
+                {variant}
+              </Badge>
+            ))}
           </div>
           <div className="flex flex-wrap gap-2">
             {(["green", "pink", "cyan", "amber", "gray"] as const).map(

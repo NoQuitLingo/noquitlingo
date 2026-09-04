@@ -1,99 +1,100 @@
-# Reading Mode ↔ Sentence Study 集成设计
+# Reading Mode and Sentence Study Integration Design
 
-> 日期: 2026-01-04  
-> 状态: ✅ 已实现
+> Date: 2026-01-04
+>
+> Status: Implemented
 
-## 问题分析
+## Problem Analysis
 
-当前 **Reading Mode** (`/reading`) 和 **Sentence Study** (`/sentence-study`) 是两个完全独立的页面，存在以下脱节：
+**Reading Mode** (`/reading`) and **Sentence Study** (`/sentence-study`) were originally independent pages with the following gaps:
 
-| 问题               | 影响                                                 |
-| ------------------ | ---------------------------------------------------- |
-| **无跨模式导航**   | 用户无法在阅读时切换到深度学习，需要手动重新选择文章 |
-| **独立的文章列表** | 两个模式共享文章状态，列表显示综合进度 (Fixed)       |
-| **数据不共享**     | Reading Mode 的词汇点击不计入 SM-2 复习系统          |
-| **进度不互通**     | 已实现统一进度显示                                   |
+| Problem                     | Impact                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| No cross-mode navigation    | Users could not move from reading into deeper study without selecting the article again  |
+| Independent article lists   | Both modes shared article state, but displayed combined progress separately; fixed later |
+| Interaction data not shared | Reading Mode vocabulary clicks did not contribute to the SM-2 review system              |
+| Progress not shared         | A unified progress display has now been implemented                                      |
 
-## 设计目标
+## Design Goals
 
-1. **无缝切换**: 用户可以在两种模式间自由切换，不丢失上下文
-2. **统一进度**: 显示文章的综合学习状态 (已读/已学/进行中)
-3. **数据整合**: 两种模式的交互数据都能驱动 SM-2 复习
-4. **渐进式实现**: 分阶段交付，每阶段都有独立价值
+1. **Seamless switching:** Move freely between the two modes without losing context.
+2. **Unified progress:** Show combined article state such as read, studied, or in progress.
+3. **Integrated data:** Let interactions from both modes contribute to review scheduling.
+4. **Incremental delivery:** Make every phase independently valuable.
 
 ---
 
-## Phase 1: 跨模式导航 (P0 - Quick Win)
+## Phase 1: Cross-Mode Navigation (P0 — Quick Win)
 
-### 1.1 URL 参数支持
+### 1.1 URL Parameters
 
-两个模式都支持通过 URL 直接打开指定文章：
+Both modes support opening a specific article directly:
 
-```
+```text
 /reading?source_id=epub:LumoraLingo-Book4:15
 /sentence-study?source_id=epub:LumoraLingo-Book4:15
-/sentence-study?source_id=epub:LumoraLingo-Book4:15&sentence=5  # 从第5句开始
+/sentence-study?source_id=epub:LumoraLingo-Book4:15&sentence=5  # Start at sentence 5
 ```
 
-### 1.2 跨模式按钮
+### 1.2 Cross-Mode Actions
 
-#### Reading Mode → Sentence Study
+#### Reading Mode -> Sentence Study
 
-在 `ReaderView.jsx` 的文章头部添加按钮：
+Add an action to the article header in `ReaderView.jsx`:
 
-```
+```text
 ┌─────────────────────────────────────────┐
-│  ← Back   │  Chapter 15: The Universe  │
-│───────────────────────────────────────│
-│  [📖 Deep Study]   [Toggle Highlights] │  ← 新增按钮
-│───────────────────────────────────────│
-│  Article content...                    │
+│  Back       Chapter 15: The Universe    │
+│─────────────────────────────────────────│
+│  [ Deep Study ]   [ Toggle Highlights ] │
+│─────────────────────────────────────────│
+│  Article content...                     │
 └─────────────────────────────────────────┘
 ```
 
-点击 "📖 Deep Study" → 跳转到 `/sentence-study?source_id=xxx`
+Selecting Deep Study navigates to `/sentence-study?source_id=xxx`.
 
-#### Sentence Study → Reading Mode
+#### Sentence Study -> Reading Mode
 
-在 `COMPLETED` 视图添加按钮：
+Add an action to the `COMPLETED` view:
 
-```
+```text
 ┌─────────────────────────────────────────┐
-│  ✅ Article Complete!                   │
-│───────────────────────────────────────│
-│  [📚 Read Full Article]  [Back to List] │  ← 新增按钮
+│  Article Complete!                      │
+│─────────────────────────────────────────│
+│  [ Read Full Article ]  [ Back to List ]│
 └─────────────────────────────────────────┘
 ```
 
-点击 "📚 Read Full Article" → 跳转到 `/reading?source_id=xxx`
+Selecting Read Full Article navigates to `/reading?source_id=xxx`.
 
 ### Proposed Changes
 
 #### [MODIFY] [SentenceStudy.jsx](file:///d:/Documents/GitHub/python/lumoralingo-practices/frontend/src/components/sentence-study/SentenceStudy.jsx)
 
-1. 在组件挂载时解析 `window.location.search` 获取 `source_id` 和 `sentence` 参数
-2. 如果有参数，跳过 BookShelf/ArticleList，直接调用 `startStudying(sourceId)`
-3. 在 `COMPLETED` 视图添加 "Read Full Article" 按钮，使用 `window.location.href` 跳转
+1. Parse `source_id` and `sentence` from `window.location.search` when the component mounts.
+2. When parameters exist, skip BookShelf and ArticleList and call `startStudying(sourceId)` directly.
+3. Add a Read Full Article action to the `COMPLETED` view and navigate through `window.location.href`.
 
 #### [MODIFY] [ReadingMode.jsx](file:///d:/Documents/GitHub/python/lumoralingo-practices/frontend/src/components/reading/ReadingMode.jsx)
 
-1. 在组件挂载时解析 URL 参数
-2. 如果有 `source_id`，跳过 ArticleListView，直接调用 `loadArticle(sourceId)`
+1. Parse URL parameters when the component mounts.
+2. When `source_id` exists, skip ArticleListView and call `loadArticle(sourceId)` directly.
 
 #### [MODIFY] [ReaderView.jsx](file:///d:/Documents/GitHub/python/lumoralingo-practices/frontend/src/components/reading/ReaderView.jsx)
 
-1. 在工具栏区域添加 "Deep Study" 按钮
-2. 点击后跳转到 `/sentence-study?source_id=${article.id}`
+1. Add a Deep Study action to the toolbar.
+2. Navigate to `/sentence-study?source_id=${article.id}` when selected.
 
 ---
 
-## Phase 2: 统一文章库 (P1 - Medium Effort)
+## Phase 2: Unified Article Library (P1 — Medium Effort)
 
-### 2.1 文章状态 API
+### 2.1 Article Status API
 
-新增后端端点获取文章综合状态：
+Add a Backend endpoint returning the combined article state:
 
-```
+```http
 GET /api/content/units/epub/{item_id}/with-status
 Response: {
   "units": [
@@ -109,47 +110,47 @@ Response: {
 }
 ```
 
-> **Status**: ✅ implemented in `app/api/routers/content.py`
+> **Status:** Implemented in `app/api/routers/content.py`.
 
-### 2.2 统一文章卡片
+### 2.2 Unified Article Cards
 
-已更新 `ArticleListView.jsx` 以显示综合状态：
+`ArticleListView.jsx` has been updated to show combined state:
 
-- **Completed**: 绿色边框 + 绿色徽章 + 勾选图标
-- **In Progress**: 黄色边框 + 黄色徽章 + 时钟图标
-- **Read**: 灰色边框 + 灰色徽章 + 图书图标
-- **New**: 默认样式
+- **Completed:** green border, green badge, and check icon.
+- **In Progress:** yellow border, yellow badge, and clock icon.
+- **Read:** gray border, gray badge, and book icon.
+- **New:** default styling.
 
-> **Status**: ✅ Implemented in `ArticleListView.jsx`
+> **Status:** Implemented in `ArticleListView.jsx`.
 
-### Proposed Changes (Phase 2)
+### Proposed Changes for Phase 2
 
 #### [NEW] `frontend/src/components/shared/ArticleCard.jsx`
 
-- 统一的文章卡片组件，显示综合状态
-- 提供 Read/Study 双入口按钮
+- Create one article-card component for combined state.
+- Provide both Read and Study entry actions.
 
-#### [NEW] `app/api/routers/content.py` 新增端点
+#### [NEW] endpoint in `app/api/routers/content.py`
 
-- `GET /api/content/units/{source_type}/{item_id}/with-status`: 返回内容单元综合状态
+- `GET /api/content/units/{source_type}/{item_id}/with-status`: return combined content-unit status.
 
 ---
 
-## Phase 3: 深度数据整合 (P2 - Future)
+## Phase 3: Deeper Data Integration (P2 — Future)
 
-### 3.1 Reading Mode 词汇追踪
+### 3.1 Reading Mode Vocabulary Tracking
 
-当用户在 Reading Mode 点击高亮词汇时：
+When a user selects highlighted vocabulary in Reading Mode:
 
-- 记录到 `word_proficiency` 表
-- 如果同一词被点击 2+ 次，自动创建 `ReviewItem`
+- record it in `word_proficiency`;
+- automatically create a `ReviewItem` after the same word is selected at least twice.
 
-### 3.2 学习历史共享
+### 3.2 Shared Learning History
 
-Sentence Study 开始前显示：
+Before Sentence Study starts, show:
 
-- "You read this article 3 times (last: 2 days ago)"
-- 基于阅读历史调整推荐难度
+- “You read this article 3 times (last: 2 days ago).”
+- a recommended difficulty adjusted from reading history.
 
 ---
 
@@ -157,10 +158,9 @@ Sentence Study 开始前显示：
 
 ### Automated Tests
 
-**已有测试**（确保不破坏现有功能）：
+Existing regression tests:
 
 ```bash
-# 后端 API 测试
 uv run pytest tests/test_sentence_study_api.py -v
 uv run pytest tests/test_api_content.py -v
 uv run pytest tests/test_books_api.py -v
@@ -168,34 +168,31 @@ uv run pytest tests/test_books_api.py -v
 
 ### Manual Browser Tests
 
-**Phase 1 验收测试**:
+#### Phase 1 Acceptance
 
-1. **URL 参数 - Sentence Study**
-   - 访问 `https://localhost:5173/sentence-study?source_id=epub:xxxxx:0` (用实际 source_id)
-   - 验证: 应直接进入 Overview/Studying 视图，跳过 BookShelf
-
-2. **URL 参数 - Reading Mode**
-   - 访问 `https://localhost:5173/reading?source_id=epub:xxxxx:0`
-   - 验证: 应直接打开该文章，跳过 ArticleListView
-
-3. **Cross-Mode: Reading → Study**
-   - 进入 Reading Mode，选择任意文章
-   - 点击 "Deep Study" 按钮
-   - 验证: 应跳转到 Sentence Study 的同一文章
-
-4. **Cross-Mode: Study → Reading**
-   - 进入 Sentence Study，完成一篇文章
-   - 在 COMPLETED 视图点击 "Read Full Article"
-   - 验证: 应跳转到 Reading Mode 显示全文
+1. **Sentence Study URL parameter**
+   - Open `https://localhost:5173/sentence-study?source_id=epub:xxxxx:0` with a real source ID.
+   - Verify that Overview or Studying opens directly and BookShelf is skipped.
+2. **Reading Mode URL parameter**
+   - Open `https://localhost:5173/reading?source_id=epub:xxxxx:0`.
+   - Verify that the article opens directly and ArticleListView is skipped.
+3. **Reading -> Study**
+   - Open any article in Reading Mode.
+   - Select Deep Study.
+   - Verify navigation to the same article in Sentence Study.
+4. **Study -> Reading**
+   - Complete an article in Sentence Study.
+   - Select Read Full Article in the `COMPLETED` view.
+   - Verify navigation to the full article in Reading Mode.
 
 ---
 
 ## Implementation Priority
 
-| Phase | 内容                  | 工作量 | 价值     |
-| ----- | --------------------- | ------ | -------- |
-| **1** | URL 参数 + 跨模式按钮 | 2-3h   | ⭐⭐⭐⭐ |
-| **2** | 统一文章库 + 状态 API | 4-6h   | ⭐⭐⭐   |
-| **3** | 深度数据整合          | 8-12h  | ⭐⭐     |
+| Phase | Content                                | Effort | Value       |
+| ----- | -------------------------------------- | ------ | ----------- |
+| **1** | URL parameters and cross-mode actions  | 2-3 h  | High        |
+| **2** | Unified article library and status API | 4-6 h  | Medium-high |
+| **3** | Deeper data integration                | 8-12 h | Medium      |
 
-> **建议**: 先实现 Phase 1，立即提供跨模式导航能力，后续根据使用反馈决定是否实现 Phase 2/3。
+> **Recommendation:** Implement Phase 1 first to provide immediate cross-mode navigation, then decide whether to proceed with Phases 2 and 3 based on usage feedback.

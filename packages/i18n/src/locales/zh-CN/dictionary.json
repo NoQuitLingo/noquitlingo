@@ -1,0 +1,182 @@
+{
+  "embeddedContentTitle": "词典内容",
+  "actions": {
+    "lookUp": "查询“{{term}}”",
+    "lookupDialog": "查询“{{term}}”",
+    "translate": "查看译文",
+    "hideTranslation": "点击收起译文",
+    "playAudio": "播放{{label}}",
+    "playPronunciation": "播放发音",
+    "playPronunciationFor": "播放“{{term}}”的发音",
+    "closeDictionary": "关闭词典",
+    "showMoreCount": "再显示 {{formattedCount}} 项",
+    "showDetails": "显示更多词典详情",
+    "showDetailsFor": "显示“{{term}}”的更多词典详情",
+    "generateVisualization": "生成视觉辅助图",
+    "markKnown": "标记为已掌握",
+    "unmarkKnown": "取消已掌握标记",
+    "addToReview": "加入复习"
+  },
+  "audio": {
+    "uk": "英式发音",
+    "us": "美式发音",
+    "generic": "音频",
+    "pronunciation": "发音音频",
+    "example": "例句音频",
+    "numbered": "音频 {{formattedNumber}}",
+    "forForm": "“{{form}}”的发音",
+    "playbackError": "无法播放发音音频。"
+  },
+  "sections": {
+    "crossReferences": "交叉引用",
+    "forms": "词形",
+    "note": "用法说明",
+    "senseCollocations": "本义项搭配",
+    "phrasalVerbs": "短语动词",
+    "collocations": "搭配",
+    "wordOrigin": "词源",
+    "verbTable": "动词变位",
+    "baseForm": "原形",
+    "simpleForms": "一般时态",
+    "continuousForms": "进行时态",
+    "thesaurus": "近义词辨析",
+    "wordSets": "词群",
+    "extraExamples": "更多例句",
+    "phrases": "短语",
+    "idioms": "习语",
+    "relatedTerms": "相关词"
+  },
+  "entry": {
+    "frequency": "词频 {{level}}/5",
+    "origin": "源自 {{origin}}",
+    "collocationFallback": "搭配 {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "（{{formattedCount}}）",
+    "remaining": "（还剩 {{formattedCount}} 项）",
+    "showNextCollocations_other": "再显示 {{formattedCount}} 个搭配，还剩 {{formattedRemainingCount}} 个",
+    "showNextExtraExamples_other": "再显示 {{formattedCount}} 个例句，还剩 {{formattedRemainingCount}} 个",
+    "showNextSenses_other": "再显示 {{formattedCount}} 个义项，还剩 {{formattedRemainingCount}} 个"
+  },
+  "senseExamples": {
+    "showFewer": "收起部分例句",
+    "showMore_other": "再显示 {{formattedCount}} 个例句",
+    "a11yShowFewer": "收起第 {{formattedSenseNumber}} 个义项的部分例句",
+    "a11yShowMore_other": "再显示第 {{formattedSenseNumber}} 个义项的 {{formattedCount}} 个例句"
+  },
+  "collocation": {
+    "showExamples": "显示“{{pattern}}”的例句",
+    "hideExamples": "收起“{{pattern}}”的例句",
+    "examplesHint_other": "{{formattedCount}} 个例句"
+  },
+  "media": {
+    "illustrationAlt": "词典插图",
+    "visualizationTitle": "AI 视觉辅助",
+    "visualizationAlt": "“{{term}}”的 AI 视觉辅助图"
+  },
+  "sources": {
+    "unknown": "未知来源",
+    "numbered": "来源 {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "其他用法（{{formattedCount}}）",
+    "history": "查询历史（{{formattedCount}}）"
+  },
+  "context": {
+    "otherUsages": "其他用法",
+    "lookupHistory": "查询历史",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} 条语境",
+    "encounters_other": "查询过 {{formattedCount}} 次",
+    "sources_other": "来源（{{formattedCount}}）",
+    "contextCount_other": "（{{formattedCount}} 条语境）",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "日期未知",
+    "new": "新",
+    "loadingUsages": "正在加载其他用法…",
+    "loadingHistory": "正在加载查询历史…",
+    "emptyUsages": "尚未找到其他用法。继续阅读更多文章，即可积累更丰富的语境。",
+    "emptyHistory": "暂无查询历史。阅读时选择单词或搭配，然后重新打开此标签页。"
+  },
+  "conversation": {
+    "limitTitle": "已达到追问上限",
+    "limitMessage": "本次查询已达到 {{maxTurns}} 个问题的上限。",
+    "label": "追问对话",
+    "thinking": "正在思考…",
+    "generating": "正在生成追问回答",
+    "answerFailed": "追问回答失败，请重试。",
+    "startFailed": "无法开始追问对话，请重试。",
+    "answerFailedAnnouncement": "追问回答失败。",
+    "answerCompleteAnnouncement": "追问回答已完成。",
+    "retry": "重试",
+    "retryLabel": "重试追问回答",
+    "askLabel": "输入追问",
+    "askPlaceholder": "继续询问这个单词或短语…",
+    "stopVoice": "停止语音输入",
+    "cancelVoice": "取消语音输入",
+    "finishingVoice": "正在结束语音输入",
+    "startVoice": "开始语音输入",
+    "send": "发送追问",
+    "connectingVoice": "正在连接语音输入…",
+    "listeningVoice": "正在聆听…说完后点按停止。",
+    "finishingTranscription": "正在完成转写…",
+    "voiceError": "语音输入失败，请重试。",
+    "answering": "正在回答…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "正在加载“{{word}}”的词典数据…",
+    "lookingUp": "正在查询…",
+    "lookingUpDefinition": "正在查询释义…",
+    "analyzing": "正在分析…",
+    "retrieving": "正在获取数据…",
+    "preparing": "正在准备查询…",
+    "searching": "正在搜索…",
+    "generatingImage": "正在生成图片…",
+    "connectionError": "连接出错"
+  },
+  "unavailable": {
+    "title": "没有可用的词典",
+    "description": "请先配置词典，以查询释义、例句和发音。"
+  },
+  "notFound": {
+    "title": "未找到该单词",
+    "description": "词典中没有“{{term}}”。",
+    "loadError": "无法加载此释义。请关闭后重试。"
+  },
+  "result": {
+    "title": "词典",
+    "searchPlaceholder": "输入单词…",
+    "clearSearch": "清除词典搜索",
+    "empty": "输入单词，即可查看已启用词典中的释义。",
+    "contextAnalysis": "AI 语境分析",
+    "lookupFallback": "本次查询"
+  },
+  "readingLookups": {
+    "title": "阅读查询记录",
+    "shortTitle": "查询记录",
+    "description": "本次阅读中收集的查询记录。",
+    "desktopScope": "这里只显示你在本章主动查询的单词和短语；自动识别的搭配及其他材料中的高亮不属于查询历史。选择卡片即可返回原句。",
+    "mobileScope": "这里只显示你在本章主动查询的单词和短语；自动识别的搭配及其他材料中的高亮不属于查询历史。选择一项即可跳转。",
+    "expand": "展开查询记录",
+    "collapse": "收起查询记录",
+    "open": "打开查询记录",
+    "close": "关闭查询记录",
+    "count": "查询记录（{{countLabel}}）",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "查询记录：{{countLabel}}",
+    "loadFailed": "暂时无法加载查询历史。",
+    "empty": "暂无查询记录。选择单词或短语后会显示在这里。",
+    "loading": "正在加载…",
+    "retry": "重试",
+    "loadMore": "加载更多",
+    "delete": "删除查询记录",
+    "noSentence": "（没有句子语境）",
+    "positionAndCount": "第 {{formattedSentenceNumber}} 句 · ×{{formattedCount}}",
+    "returnTo": "返回阅读中“{{term}}”所在的位置",
+    "remove": "从查询历史中移除“{{term}}”",
+    "jumpToSentence": "返回这个句子。",
+    "loadingA11y": "正在加载查询记录",
+    "loadFailedMobile": "无法加载查询记录，请重试。",
+    "emptyArticle": "这篇文章还没有查询记录。"
+  }
+}

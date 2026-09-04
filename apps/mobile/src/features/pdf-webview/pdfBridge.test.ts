@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
   getPdfReaderErrorAction,
+  getPdfReaderFailureMessage,
   getPdfReaderShellFailureAction,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
@@ -179,6 +181,24 @@ describe("pdfBridge", () => {
         message: "legacy error",
       }),
     ).toBe("show_error");
+  });
+
+  it("maps reader failures to safe product copy", () => {
+    expect(
+      getPdfReaderFailureMessage({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "network_error",
+        message: "GET https://private.example/pdf?token=secret failed",
+      }),
+    ).toEqual(describeMessage("content:pdf.connectionFailed"));
+    expect(
+      getPdfReaderFailureMessage({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        message: "C:\\private\\document.pdf",
+      }),
+    ).toEqual(describeMessage("content:pdf.openFailed"));
   });
 
   it("falls back only for production reader-shell failures", () => {

@@ -20,8 +20,7 @@ export const PROVIDER_MODES: DesktopProviderMode[] = [
   "remote",
 ];
 
-type ProviderSettingsSource =
-  Partial<DesktopSettingsSnapshot> &
+type ProviderSettingsSource = Partial<DesktopSettingsSnapshot> &
   Record<string, unknown> & {
     providerSettings?: DesktopProviderSettings | null;
   };
@@ -81,16 +80,6 @@ export function isDesktopProviderConfigured(
     return hasConfiguredText(settings.transcriptionRemoteUrl);
   }
 
-  if (domain === "realtime_caption") {
-    const provider = settings.realtimeCaptionProvider;
-    const providerName =
-      typeof provider === "string" ? provider.trim().toLowerCase() : "";
-    return (
-      hasConfiguredText(settings.realtimeCaptionWsUrl) ||
-      (providerName !== "" && providerName !== "backend_default")
-    );
-  }
-
   return false;
 }
 
@@ -98,7 +87,9 @@ export function isAnyDesktopProviderConfigured(
   settings: ProviderSettingsSource | null | undefined,
   domains: DesktopProviderDomain[],
 ): boolean {
-  return domains.some((domain) => isDesktopProviderConfigured(settings, domain));
+  return domains.some((domain) =>
+    isDesktopProviderConfigured(settings, domain),
+  );
 }
 
 export function getDesktopProviderRuntimeCapability(
@@ -112,23 +103,14 @@ export function getDesktopProviderRuntimeCapability(
   let configured = isProviderConfigConfigured(explicitConfig);
 
   if (!configured && settings) {
-    if (domain === "transcription" && hasConfiguredText(settings.transcriptionRemoteUrl)) {
+    if (
+      domain === "transcription" &&
+      hasConfiguredText(settings.transcriptionRemoteUrl)
+    ) {
       mode = "remote";
       provider = provider || "legacy_transcription";
       endpointUrl = readText(settings.transcriptionRemoteUrl);
       configured = true;
-    } else if (domain === "realtime_caption") {
-      const legacyProvider = readText(settings.realtimeCaptionProvider);
-      const legacyWsUrl = readText(settings.realtimeCaptionWsUrl);
-      if (
-        hasConfiguredText(legacyWsUrl) ||
-        (legacyProvider && legacyProvider.toLowerCase() !== "backend_default")
-      ) {
-        mode = "remote";
-        provider = legacyProvider || "legacy_realtime_caption";
-        endpointUrl = legacyWsUrl;
-        configured = true;
-      }
     }
   }
 

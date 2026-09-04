@@ -19,25 +19,25 @@ vi.mock("react-native", async () => {
   };
 });
 
-import {
-  mobileNavBackdropStyles,
-} from "./MobileNavBackdrop";
-import { colorTokens } from "../../styles/tokens";
+import { mobileNavBackdropStyles } from "./MobileNavBackdrop";
+import { colorTokensByTheme } from "../../styles/tokens";
 
 describe("MobileNavBackdrop", () => {
   it("uses the same neutral page foundation as the web nav dashboard", () => {
-    expect(mobileNavBackdropStyles.container).toMatchObject({
-      backgroundColor: colorTokens.surface.canvas,
+    expect(mobileNavBackdropStyles.light.container).toMatchObject({
+      backgroundColor: colorTokensByTheme.light.surface.canvas,
     });
   });
 
   it("does not create fixed vertical wash bands behind scrolling content", () => {
-    expect(mobileNavBackdropStyles).not.toHaveProperty("topSurfaceWash");
-    expect(mobileNavBackdropStyles).not.toHaveProperty("middleSurfaceWash");
+    expect(mobileNavBackdropStyles.light).not.toHaveProperty("topSurfaceWash");
+    expect(mobileNavBackdropStyles.light).not.toHaveProperty(
+      "middleSurfaceWash",
+    );
   });
 
   it("does not add circular decorative glow layers", () => {
-    expect(mobileNavBackdropStyles).not.toHaveProperty("primaryGlow");
-    expect(mobileNavBackdropStyles).not.toHaveProperty("secondaryGlow");
+    expect(mobileNavBackdropStyles.light).not.toHaveProperty("primaryGlow");
+    expect(mobileNavBackdropStyles.light).not.toHaveProperty("secondaryGlow");
   });
 });

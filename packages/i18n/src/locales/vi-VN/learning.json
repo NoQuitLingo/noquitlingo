@@ -1,0 +1,567 @@
+{
+  "sentenceAssistance": {
+    "stage": "Giai đoạn {{stage}}",
+    "stageProgress": "Giai đoạn {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "Phân tích AI",
+    "processing": "Đang xử lý ngữ cảnh…",
+    "generating": "Đang tạo phần giải thích…",
+    "readingStages": {
+      "1": "Giải thích đơn giản",
+      "2": "Phân tích chi tiết",
+      "3": "Giải thích chuyên sâu"
+    },
+    "studyStages": {
+      "1": "Kiểm tra từ vựng",
+      "2": "Kiểm tra cấu trúc",
+      "3": "Phân tích tiếng Anh",
+      "4": "Giải thích chuyên sâu"
+    },
+    "types": {
+      "vocabulary": "Từ",
+      "grammar": "Cấu trúc",
+      "meaning": "Ngữ cảnh",
+      "both": "Mọi thứ",
+      "structure": "Cấu trúc",
+      "fundamental": "Mọi thứ",
+      "collocation": "Cụm từ kết hợp",
+      "sentence": "Câu"
+    },
+    "inspector": {
+      "title": "Trợ giúp {{type}}",
+      "analysisTitle": "Phân tích {{type}}",
+      "sentenceFallback": "Câu",
+      "close": "Đóng phần giải thích câu",
+      "closeAnalysis": "Đóng phần phân tích câu",
+      "detailLabel": "Chi tiết giải thích",
+      "empty": "Chọn một giai đoạn để phân tích câu này.",
+      "goDeeper": "Vẫn chưa rõ? Tìm hiểu sâu hơn",
+      "deepestReached": "Đã đạt mức giải thích sâu nhất"
+    },
+    "errors": {
+      "title": "Phần giải thích không khả dụng",
+      "message": "Chúng tôi không thể tạo phần giải thích này. Hãy thử lại."
+    }
+  },
+  "sentenceStudy": {
+    "title": "Học Câu",
+    "library": {
+      "pageTitle": "Thư viện Học Câu",
+      "bookshelfTitle": "Kệ sách của Tôi",
+      "description": "Chọn một cuốn sách để bắt đầu học.",
+      "loading": "Đang tải Thư viện...",
+      "epubFormat": "Định dạng EPUB",
+      "empty": "Không tìm thấy sách trong thư viện.",
+      "refresh": "Làm mới Thư viện",
+      "back": "Quay lại trang trước"
+    },
+    "studying": {
+      "exit": "Thoát",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "Câu {{current}} / {{total}}",
+      "sentenceNumber": "Câu {{number}}",
+      "simplifying": "Đang đơn giản hóa",
+      "undo": "Hoàn tác",
+      "previousSentenceUndo": "Câu trước (hoàn tác)",
+      "context": "Ngữ cảnh",
+      "previousSentence": "Câu trước",
+      "noSentence": "Không có câu",
+      "inspected": "Đã kiểm tra:",
+      "clear": "Đã rõ",
+      "unclear": "Chưa rõ"
+    },
+    "completed": {
+      "back": "Quay lại",
+      "status": "Đã hoàn tất Buổi học",
+      "headline": "Đã hoàn tất Buổi học!",
+      "sentences": "Câu",
+      "clearRate": "Tỷ lệ Hiểu rõ",
+      "lookups": "Tra cứu",
+      "reviewContent": "Xem lại Nội dung",
+      "explanationHint": "Nhấp để xem giải thích",
+      "readFullArticle": "Đọc Toàn bộ Bài viết",
+      "backToLibrary": "Quay lại Thư viện",
+      "clear": "Đã rõ",
+      "unclear": "Chưa rõ",
+      "returnToSources": "Quay lại Nguồn"
+    },
+    "actions": {
+      "goToSources": "Đi đến nguồn",
+      "tryAgain": "Thử lại",
+      "dismiss": "Đóng"
+    },
+    "success": {
+      "markedKnown": "Đã đánh dấu “{{word}}” là đã biết"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "Bài viết không khả dụng",
+      "articlesUnavailableMessage": "Chúng tôi không thể tải các bài viết của sách này. Hãy thử lại.",
+      "unavailableTitle": "Học Câu không khả dụng",
+      "unavailableMessage": "Chúng tôi không thể tải Học Câu. Hãy thử lại.",
+      "sessionUnavailableMessage": "Chúng tôi không thể tải buổi Học Câu này. Hãy thử lại.",
+      "contentUnavailableMessage": "Không thể mở nội dung này trong Học Câu.",
+      "notSupportedMessage": "Nội dung này không khả dụng cho Học Câu. Hãy mở trong chế độ Đọc thay thế.",
+      "articleUnavailableTitle": "Bài viết không khả dụng",
+      "articleUnavailableMessage": "Chúng tôi không thể mở bài viết Học Câu này. Hãy thử lại.",
+      "audioUnavailableTitle": "Âm thanh không khả dụng",
+      "audioUnavailableMessage": "Chúng tôi không thể phát cách phát âm này. Hãy thử lại.",
+      "reviewItemNotSavedTitle": "Chưa lưu mục ôn tập",
+      "reviewItemNotSavedMessage": "Chúng tôi không thể lưu mục ôn tập này. Hãy thử lại.",
+      "explanationUnavailableTitle": "Phần giải thích không khả dụng",
+      "explanationUnavailableMessage": "Chúng tôi không thể tạo phần giải thích này. Hãy thử lại.",
+      "statusNotSavedTitle": "Chưa lưu trạng thái",
+      "statusNotSavedMessage": "Chúng tôi không thể lưu từ này là đã biết. Hãy thử lại.",
+      "missingArticleTitle": "Thiếu ID bài viết",
+      "missingArticleMessage": "Không thể tải bài viết. Vui lòng thử lại từ Nguồn.",
+      "wordNotUpdatedTitle": "Chưa cập nhật từ",
+      "wordNotUpdatedMessage": "Từ không thay đổi. Hãy thử lại.",
+      "wordNotAddedTitle": "Chưa thêm từ",
+      "wordNotAddedMessage": "Từ chưa được thêm vào ôn tập. Hãy thử lại.",
+      "responseNotSavedTitle": "Chưa lưu câu trả lời",
+      "responseNotSavedMessage": "Câu trả lời của bạn chưa được lưu. Hãy ở lại đây và thử lại.",
+      "invalidHelpResponse": "Trợ giúp câu đã trả về phản hồi không hợp lệ. Hãy thử lại.",
+      "helpUnavailable": "Không thể tải trợ giúp câu. Hãy kiểm tra kết nối rồi thử lại."
+    }
+  },
+  "sentenceReview": {
+    "title": "Ôn tập Câu",
+    "queueTitle": "Hàng đợi Ôn tập",
+    "loadingQueue": "Đang tải Hàng đợi...",
+    "queueSummary": "{{current}} / {{total}} • Đến hạn: {{due}}",
+    "cardPosition": "Thẻ {{current}} / {{total}}",
+    "pendingCount": "{{count}} đang chờ",
+    "cardLabel": "Thẻ",
+    "pendingLabel": "Đang chờ",
+    "context": "Ngữ cảnh",
+    "tapHighlights": "Chạm phần tô sáng để xem định nghĩa",
+    "firstReview": "Lần Ôn tập Đầu",
+    "scheduledReview": "Ôn tập Theo lịch",
+    "helpStage": "Trợ giúp AI (Giai đoạn {{stage}}/{{total}})",
+    "stillUnclear": "Vẫn Chưa rõ",
+    "nextStage": "Giai đoạn Tiếp theo",
+    "understandNow": "Giờ Tôi Đã hiểu",
+    "continue": "Tiếp tục",
+    "skipForNow": "Tạm bỏ qua",
+    "forgot": "Đã quên",
+    "remembered": "Đã nhớ",
+    "easy": "Dễ",
+    "next": "Tiếp theo",
+    "back": "Quay lại",
+    "backToHub": "Quay lại trung tâm ôn tập",
+    "playSentence": "Phát âm thanh câu",
+    "toggleContext": "Hiện hoặc ẩn ngữ cảnh câu",
+    "refreshQueue": "Làm mới hàng đợi",
+    "emptyTitle": "Đã Hoàn tất Tất cả",
+    "emptyMessage": "Bạn đã hoàn tất hàng đợi ôn tập hiện tại. Tuyệt vời!",
+    "randomReview": "Ôn tập Ngẫu nhiên",
+    "errors": {
+      "audio": "Không thể phát âm thanh. Vui lòng thử lại.",
+      "action": "Thao tác ôn tập thất bại. Vui lòng thử lại.",
+      "answerNotSavedTitle": "Chưa lưu câu trả lời",
+      "answerNotSavedMessage": "Chúng tôi không thể lưu câu trả lời của bạn. Hãy thử lại.",
+      "audioUnavailableTitle": "Âm thanh không khả dụng",
+      "audioUnavailableMessage": "Chúng tôi không thể phát câu này. Hãy thử lại.",
+      "audioBlocked": "Trình duyệt đã chặn âm thanh. Hãy kiểm tra quyền âm thanh rồi thử lại."
+    }
+  },
+  "study": {
+    "understood": "Tôi đã hiểu",
+    "gotIt": "Đã hiểu",
+    "stillUnclear": "Vẫn chưa rõ",
+    "maxLevel": "Mức tối đa",
+    "retry": "Thử lại"
+  },
+  "performance": {
+    "title": "Thông tin Học tập",
+    "activityTitle": "Thông tin học tập",
+    "granularity": {
+      "day": "Ngày",
+      "week": "Tuần",
+      "month": "Tháng"
+    },
+    "actions": {
+      "refresh": "Làm mới thông tin học tập",
+      "retry": "Thử lại",
+      "events": "Sự kiện",
+      "openVoicePractice": "Mở Luyện nói",
+      "voicePractice": "Luyện nói",
+      "openVoiceLab": "Mở Phòng thí nghiệm Giọng nói",
+      "voiceLab": "Phòng thí nghiệm Giọng nói",
+      "export": "Xuất Xu hướng Học tập"
+    },
+    "errors": {
+      "detailsTitle": "Một số xu hướng không khả dụng",
+      "detailsMessage": "Chúng tôi không thể tải xu hướng thời gian học chi tiết. Bản tóm tắt của bạn vẫn khả dụng.",
+      "unavailableTitle": "Thông tin học tập không khả dụng",
+      "unavailableMessage": "Chúng tôi không thể tải thông tin học tập của bạn. Hãy kiểm tra kết nối rồi thử lại.",
+      "previousShown": "Thông tin trước đó của bạn vẫn đang hiển thị."
+    },
+    "export": {
+      "dialogTitle": "Xuất Xu hướng Học tập",
+      "readyTitle": "Dữ liệu xuất đã sẵn sàng",
+      "readyMessage": "Xu hướng học tập đã sẵn sàng trong bảng chia sẻ.",
+      "unavailableTitle": "Không thể chia sẻ",
+      "unavailableMessage": "Tệp CSV đã được lưu tạm trên thiết bị này nhưng không thể chia sẻ.",
+      "failedTitle": "Chưa hoàn tất xuất",
+      "failedMessage": "Chưa xuất xu hướng học tập. Hãy thử lại."
+    },
+    "kpis": {
+      "totalTime": "Tổng Thời gian",
+      "wordsRead": "Số Từ Đã đọc",
+      "articles": "Bài viết",
+      "clearRate": "Tỷ lệ Hiểu rõ"
+    },
+    "sections": {
+      "trends": "Xu hướng Học tập",
+      "activity": "Hoạt động Học tập",
+      "podcastRanking": "Xếp hạng Nghe Podcast"
+    },
+    "loading": {
+      "statistics": "Đang tải số liệu",
+      "dashboard": "Đang tải bảng điều khiển số liệu",
+      "trends": "Đang tải xu hướng"
+    },
+    "series": {
+      "reading": "Đọc",
+      "sentence": "Câu",
+      "visual": "Hình ảnh",
+      "youtube": "YouTube",
+      "voice": "Giọng nói",
+      "review": "Ôn tập",
+      "podcastNormal": "Podcast Thông thường",
+      "podcastIntensive": "Podcast Chuyên sâu"
+    },
+    "chart": {
+      "noData": ">> KHÔNG CÓ DỮ LIỆU",
+      "totalLabel": "TỔNG",
+      "total": "TỔNG {{duration}}",
+      "viewDetails": "Xem chi tiết học cho {{period}}",
+      "showSeries": "Hiện {{series}}",
+      "hideSeries": "Ẩn {{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "So với những ngày bạn hoạt động",
+      "less": "Ít hơn",
+      "more": "Nhiều hơn",
+      "intensity": "Mức độ hoạt động học tập",
+      "studiedMinutes_other": "{{date}}, đã học {{formattedCount}} phút",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> KHÔNG CÓ DỮ LIỆU NGHE PODCAST",
+      "topChannels": "Kênh Hàng đầu",
+      "total": "Tổng cộng {{duration}}",
+      "percentOfTotal": "{{percent}} tổng số",
+      "coverUnavailable": "Không có ảnh bìa podcast {{title}}",
+      "rank": "Hạng {{rank}}",
+      "rankingA11y": "Xếp hạng kênh podcast"
+    },
+    "memory": {
+      "insufficient": ">> CHƯA ĐỦ DỮ LIỆU",
+      "continueForData": ">> Chưa có đủ dữ liệu. Hãy tiếp tục học để xem đường cong của bạn.",
+      "index": "Chỉ số Ghi nhớ",
+      "better": "+{{percent}} tốt hơn",
+      "below": "thấp hơn {{percent}}",
+      "onTrack": "Đúng tiến độ",
+      "latest": "Mới nhất",
+      "actual": "Thực tế",
+      "theoretical": "Lý thuyết",
+      "actualCurve": "Đường cong ghi nhớ của bạn",
+      "theoreticalCurve": "Đường cong quên Ebbinghaus",
+      "today": "Hôm nay",
+      "day": "Ngày {{day}}",
+      "shortDay": "{{day}}n",
+      "tooltipDay": "Ngày {{day}}",
+      "wordsAnalyzed_other": "Dữ liệu ôn tập của {{formattedCount}} từ"
+    },
+    "csv": {
+      "period": "Giai đoạn",
+      "totalMinutes": "Tổng (phút)",
+      "readingMinutes": "Đọc (phút)",
+      "visualReadingMinutes": "Đọc Hình ảnh (phút)",
+      "youtubeMinutes": "YouTube (phút)",
+      "sentenceMinutes": "Câu (phút)",
+      "voiceMinutes": "Giọng nói (phút)",
+      "reviewMinutes": "Ôn tập (phút)",
+      "podcastNormalMinutes": "Podcast Thông thường (phút)",
+      "podcastIntensiveMinutes": "Podcast Chuyên sâu (phút)"
+    }
+  },
+  "practice": {
+    "eyebrow": "Luyện tập",
+    "title": "Luyện hội thoại",
+    "description": "Ưu tiên ngôn ngữ tự nhiên. Lumora dùng ngữ cảnh của bạn để chọn bước hữu ích tiếp theo.",
+    "tabs": {
+      "conversation": "Hội thoại",
+      "history": "Lịch sử",
+      "context": "Ngữ cảnh",
+      "preferences": "Tùy chọn"
+    },
+    "actions": {
+      "retry": "Thử lại",
+      "dismiss": "Đóng"
+    },
+    "loading": "Đang tải phần luyện tập…",
+    "restoring": "Đang khôi phục buổi luyện tập…",
+    "settingsUnavailable": "Cài đặt luyện tập tạm thời không khả dụng.",
+    "errors": {
+      "unavailableTitle": "Luyện tập không khả dụng",
+      "unavailableMessage": "Chúng tôi không thể tải phần Luyện tập. Hãy thử lại.",
+      "conversationUnavailableTitle": "Hội thoại không khả dụng",
+      "conversationUnavailableMessage": "Chúng tôi không thể khôi phục cuộc hội thoại luyện tập đó. Hãy thử lại.",
+      "continueTitle": "Chưa tiếp tục hội thoại",
+      "continueMessage": "Chúng tôi không thể tiếp tục cuộc hội thoại luyện tập đó. Hãy thử lại.",
+      "historyContinueMessage": "Chúng tôi không thể tiếp tục cuộc hội thoại đó. Hãy thử lại.",
+      "preferencesTitle": "Chưa cập nhật tùy chọn",
+      "preferencesMessage": "Chúng tôi không thể cập nhật tùy chọn luyện tập của bạn. Hãy thử lại.",
+      "contextTitle": "Ngữ cảnh không khả dụng",
+      "contextMessage": "Chúng tôi không thể tải ngữ cảnh luyện tập này. Hãy thử lại.",
+      "historyTitle": "Lịch sử luyện tập không khả dụng",
+      "historyMessage": "Chúng tôi không thể tải lịch sử luyện tập của bạn. Hãy thử lại.",
+      "messageTitle": "Chưa gửi tin nhắn",
+      "messageMessage": "Chúng tôi không thể gửi tin nhắn đó. Bản nháp đã được khôi phục; hãy thử lại.",
+      "startTitle": "Chưa bắt đầu luyện tập",
+      "startMessage": "Chúng tôi không thể bắt đầu cuộc hội thoại luyện tập này. Hãy thử lại."
+    },
+    "context": {
+      "eyebrow": "Ngữ cảnh weAI",
+      "title": "Thông tin Lumora đang dùng",
+      "description": "Đây là bản tóm tắt dễ đọc của ngữ cảnh được đưa vào, không phải câu lệnh thô bị ẩn.",
+      "loading": "Đang tải ngữ cảnh…",
+      "summary": "Tóm tắt"
+    },
+    "settings": {
+      "eyebrow": "Tùy chọn luyện tập",
+      "title": "Tùy chọn",
+      "description": "Đặt phong cách phản hồi mặc định. Bạn vẫn có thể chỉ cần viết.",
+      "feedbackMode": "Chế độ phản hồi",
+      "feedbackModes": {
+        "explanation": "Ngôn ngữ hỗ trợ",
+        "target": "Đắm mình trong tiếng Anh",
+        "bilingual": "Song ngữ"
+      },
+      "difficulty": "Độ khó",
+      "difficulties": {
+        "auto": "Tự động",
+        "easy": "Dễ",
+        "core": "Cốt lõi",
+        "stretch": "Thử thách"
+      },
+      "reflectionPrompt": "Câu hỏi suy ngẫm",
+      "skeletonHints": "Gợi ý khung câu",
+      "enabled": "Đã bật",
+      "disabled": "Đã tắt"
+    },
+    "history": {
+      "eyebrow": "Lịch sử luyện tập",
+      "title": "Hội thoại",
+      "description": "Mở lại một cuộc hội thoại Luyện tập trước và tiếp tục nói trong cùng buổi.",
+      "loading": "Đang tải lịch sử…",
+      "empty": "Chưa có lịch sử luyện tập.",
+      "dayMeta_other": "{{date}} · {{formattedCount}} cuộc hội thoại · {{duration}}",
+      "dayFallback": "Ngày luyện tập",
+      "sessionTimeFallback": "Buổi luyện tập",
+      "sessionTitleFallback": "Cuộc hội thoại luyện tập",
+      "feedbackFallback": "Chưa có tóm tắt phản hồi.",
+      "continueConversation": "Tiếp tục hội thoại",
+      "resumeConversation": "Tiếp tục lại hội thoại",
+      "starting": "Đang bắt đầu…",
+      "startFromThis": "Bắt đầu cuộc mới từ đây"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "Bạn",
+      "fallback": "Hãy cho tôi biết hôm nay bạn muốn nói gì bằng tiếng Anh. Tôi sẽ giữ vòng luyện tập tập trung và giúp bạn thực hiện một bước hữu ích tiếp theo.",
+      "a11y": "Hội thoại luyện tập",
+      "thinking": "Lumora đang đọc ngữ cảnh và chọn bước tiếp theo…",
+      "composerA11y": "Ô soạn hội thoại luyện tập",
+      "messageLabel": "Tin nhắn",
+      "placeholder": "Trả lời tự nhiên, yêu cầu trợ giúp hoặc cho Lumora biết bạn muốn nói gì.",
+      "sending": "Đang gửi…",
+      "send": "Gửi"
+    },
+    "restore": {
+      "eyebrow": "Câu đã lưu",
+      "sessionFallback": "Buổi luyện tập",
+      "task": "Nhiệm vụ",
+      "taskFallback": "Chưa lưu câu lệnh nhiệm vụ.",
+      "feedback": "Phản hồi",
+      "feedbackFallback": "Chưa có tóm tắt phản hồi.",
+      "original": "Bản gốc",
+      "originalFallback": "Chưa lưu đầu ra ban đầu.",
+      "revision": "Bản chỉnh sửa",
+      "revisionFallback": "Chưa lưu bản chỉnh sửa.",
+      "practiceAgain": "Luyện lại từ đây",
+      "pastPractice": "Lần luyện trước"
+    },
+    "today": {
+      "coach": "Huấn luyện viên luyện tập",
+      "preparing": "Đang chuẩn bị một câu hỏi nhỏ từ lần luyện gần đây…"
+    },
+    "coach": {
+      "eyebrow": "Huấn luyện viên AI",
+      "title": "Hãy giữ nhẹ nhàng",
+      "description": "Yêu cầu gợi ý, câu hỏi tiếp theo hoặc giải thích sâu hơn sau khi bạn đã thử tự đặt câu.",
+      "actions": {
+        "skeleton": "Giúp tôi tạo khung câu",
+        "followUp": "Hỏi tôi một câu tiếp theo",
+        "deepAnalysis": "Phân tích chuyên sâu",
+        "alternatives": "Cách diễn đạt khác",
+        "recommendNext": "Đề xuất bước tiếp theo"
+      },
+      "notConnected": "{{action}} sẽ dùng lần thử hiện tại của bạn sau khi các thao tác huấn luyện viên được kết nối đầy đủ."
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "Ôn tập",
+    "reviewModes": "Chế độ ôn tập",
+    "loading": "Đang tải hàng đợi ôn tập…",
+    "loadingShort": "Đang tải hàng đợi",
+    "unavailableTitle": "Ôn tập không khả dụng",
+    "unavailableMessage": "Chúng tôi không thể tải nội dung ôn tập của bạn. Hãy thử lại.",
+    "mobileUnavailableTitle": "Ôn tập không khả dụng",
+    "mobileUnavailableMessage": "Chúng tôi không thể tải hàng đợi ôn tập của bạn. Hãy thử lại.",
+    "retry": "Thử lại",
+    "coverA11y": "Che mục ôn tập đầu tiên",
+    "mockCover": "Bìa ôn tập mẫu",
+    "allCaughtUp": "Đã hoàn tất tất cả",
+    "noItems": "Hiện không có mục ôn tập",
+    "allDoneDescription": "Bạn đã hoàn tất mọi mục đang đến hạn. Các mục ôn tập mới sẽ xuất hiện khi đến lịch.",
+    "clear": "Đã xong",
+    "statusClear": "Trạng thái: Đã xong",
+    "nothingDue": "Không có mục nào đến hạn trong chế độ này",
+    "openLibrary": "Mở thư viện",
+    "openPodcasts": "Mở podcast",
+    "due_other": "{{formattedCount}} đến hạn",
+    "dueNew": "{{due}} đến hạn · {{newCount}} mới",
+    "modeSubtitle": "{{title}} · {{due}} đến hạn",
+    "modeSubtitleClear": "{{title}} · Đã xong",
+    "modes": {
+      "sentence": {
+        "title": "Ôn tập Câu",
+        "short": "Câu",
+        "eyebrow": "Chủ động Gợi nhớ",
+        "description": "Ôn các câu đến hạn bằng luồng gợi nhớ, âm thanh, ngữ cảnh và thao tác trợ giúp hiện có mà không thay đổi.",
+        "emptyTitle": "Hàng đợi câu đã xong",
+        "emptyDescription": "Hiện không có thẻ câu nào đến hạn. Hãy chuyển sang chế độ ôn tập khác nếu có mục sẵn sàng.",
+        "start": "Tiếp tục ôn tập câu",
+        "fallback": "Mở ôn tập câu"
+      },
+      "reading": {
+        "title": "Ôn tập Bài viết",
+        "short": "Bài viết",
+        "eyebrow": "Ôn tập Nội dung",
+        "description": "Đọc lại các bài viết đến hạn trong trải nghiệm Đọc hiện có và thu thập từ hoặc cụm từ chưa rõ cho buổi này.",
+        "emptyTitle": "Hàng đợi bài viết đã xong",
+        "emptyDescription": "Không có mục ôn tập bài viết nào đến hạn. Bài tiếp theo sẽ xuất hiện khi đến lịch.",
+        "start": "Tiếp tục ôn tập bài viết",
+        "fallback": "Ở lại phần ôn tập Bài viết"
+      },
+      "podcast": {
+        "title": "Ôn tập Podcast",
+        "short": "Podcast",
+        "eyebrow": "Ôn tập Nghe",
+        "description": "Trước tiên hãy gợi nhớ các Đoạn trích ngắn, sau đó chỉ hiện bản chép lời hoặc ngữ cảnh khi cần.",
+        "mobileDescription": "Phát lại các Đoạn trích ngắn, không thay đổi từ buổi nghe chuyên sâu rồi cho biết giờ bạn đã hiểu chưa.",
+        "emptyTitle": "Hàng đợi podcast đã xong",
+        "emptyDescription": "Hiện chưa có Đoạn trích Podcast nào sẵn sàng.",
+        "mobileEmptyDescription": "Chưa có Đoạn trích Podcast nào sẵn sàng. Hãy hoàn tất một buổi nghe chuyên sâu để tạo chúng.",
+        "start": "Tiếp tục Ôn tập Podcast",
+        "fallback": "Ở lại phần ôn tập Podcast"
+      }
+    },
+    "podcast": {
+      "partialWarning": "Không thể làm mới một số hàng đợi ôn tập. Các mục hiện có vẫn hiển thị.",
+      "syncFailed": "Chưa hoàn tất đồng bộ Đoạn trích. Các đoạn trích đã lưu vẫn nằm trong hàng đợi để bạn thử lại.",
+      "waitingToSync_other": "{{formattedCount}} Đoạn trích đang chờ đồng bộ.",
+      "needsSync_other": "{{formattedCount}} Đoạn trích cần thử đồng bộ lại.",
+      "waiting": "Đang chờ đồng bộ",
+      "syncNeeded": "Cần đồng bộ",
+      "reviewDue": "Ôn các Đoạn trích đến hạn",
+      "learnNew": "Học Đoạn trích mới",
+      "retrySync": "Thử đồng bộ Đoạn trích lại",
+      "pendingSync_other": "{{formattedCount}} lượt đồng bộ đang chờ",
+      "needSync_other": "{{formattedCount}} mục cần đồng bộ"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "Điểm yếu",
+    "eyebrow": "Trung tâm Dữ liệu Cá nhân",
+    "title": "Điểm yếu",
+    "search": "Tìm điểm yếu",
+    "searchMobile": "Tìm điểm yếu…",
+    "filterType": "Loại",
+    "filterSort": "Sắp xếp",
+    "types": {
+      "all": "Tất cả Loại",
+      "allShort": "Tất cả",
+      "word": "Từ",
+      "wordShort": "Từ",
+      "phrase": "Cụm từ",
+      "phraseShort": "Cụm từ"
+    },
+    "sort": {
+      "recent": "Gần đây Nhất",
+      "recentShort": "Gần đây",
+      "count": "Gặp Nhiều nhất"
+    },
+    "stats": {
+      "words": "Từ",
+      "phrases": "Cụm từ",
+      "inQueue": "Trong Hàng đợi"
+    },
+    "loading": "Đang tải…",
+    "building": "Đang tạo bản đồ điểm yếu của bạn…",
+    "loadedSummary": "Đã tải {{loaded}} / tổng số {{total}} mục chưa quen",
+    "collapseAll": "Thu gọn Tất cả",
+    "expandAll": "Mở rộng Tất cả",
+    "emptyFiltered": "Không tìm thấy mục nào với bộ lọc hiện tại.",
+    "empty": "Không tìm thấy điểm yếu",
+    "loadMore": "Tải Thêm",
+    "loadMoreProgress": "Tải Thêm ({{loaded}} / {{total}})",
+    "loadingMore": "Đang tải thêm…",
+    "showing_other": "Đang hiển thị {{formattedCount}} mục",
+    "retry": "Thử lại",
+    "tryAgain": "Thử lại",
+    "errors": {
+      "title": "Điểm yếu không khả dụng",
+      "message": "Chúng tôi không thể tải các điểm yếu của bạn. Hãy thử lại.",
+      "moreTitle": "Các điểm yếu khác không khả dụng",
+      "moreMessage": "Chúng tôi không thể tải thêm điểm yếu. Hãy thử lại.",
+      "mobileMessage": "Không tải được điểm yếu."
+    },
+    "item": {
+      "inReviewQueue": "Trong hàng đợi ôn tập",
+      "inQueue": "Trong hàng đợi",
+      "encounters": "{{formattedCount}}×",
+      "seen_other": "Đã gặp {{formattedCount}} lần",
+      "last": "Lần cuối: {{date}}",
+      "reviews": "Ôn tập: {{count}}",
+      "reviewsMobile": "Ôn tập {{count}}",
+      "next": "Tiếp theo: {{date}}",
+      "nextMobile": "Tiếp theo {{date}}",
+      "details": "Chi tiết",
+      "noDate": "Không có ngày",
+      "noContexts": "Chưa có ngữ cảnh mẫu.",
+      "showLess": "Hiện ít hơn",
+      "showMore": "Hiện thêm"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "Giải thích nhanh",
+      "simple": "Giải thích đơn giản",
+      "deep": "Giải thích chuyên sâu"
+    },
+    "actions": {
+      "close": "Đóng từ điển",
+      "simpler": "Đơn giản hơn",
+      "goDeeper": "Tìm hiểu sâu",
+      "playPronunciation": "Phát cách phát âm",
+      "markKnown": "Đánh dấu là đã biết",
+      "addToReview": "Thêm vào ôn tập",
+      "generateImage": "Tạo hình ảnh hỗ trợ"
+    }
+  }
+}

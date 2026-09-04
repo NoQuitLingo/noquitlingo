@@ -11,6 +11,8 @@ if (
 const webBaseUrl = `http://127.0.0.1:${configuredPort}`;
 const isolatedPortConfigured =
   process.env.LUMORALINGO_WEB_E2E_PORT !== undefined;
+const reuseConfiguredServer =
+  process.env.LUMORALINGO_WEB_E2E_REUSE_SERVER === "1";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -24,7 +26,8 @@ export default defineConfig({
   webServer: {
     command: `pnpm exec vite --host 127.0.0.1 --port ${configuredPort} --strictPort`,
     url: `${webBaseUrl}/login`,
-    reuseExistingServer: !process.env.CI && !isolatedPortConfigured,
+    reuseExistingServer:
+      !process.env.CI && (!isolatedPortConfigured || reuseConfiguredServer),
   },
   projects: [
     {

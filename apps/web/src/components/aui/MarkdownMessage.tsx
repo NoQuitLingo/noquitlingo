@@ -15,7 +15,10 @@ const MarkdownMessage = ({ content }: MarkdownMessageProps) => {
 
     // Then apply markdown formatting to the safe text
     return safeText
-      .replace(/\*\*(.*?)\*\*/g, '<strong class="text-status-success-fg">$1</strong>')
+      .replace(
+        /\*\*(.*?)\*\*/g,
+        '<strong class="text-status-success-fg">$1</strong>',
+      )
       .replace(
         /`([^`]+)`/g,
         '<code class="bg-surface-raised border border-border px-1 rounded text-status-error-fg font-mono text-xs">$1</code>',

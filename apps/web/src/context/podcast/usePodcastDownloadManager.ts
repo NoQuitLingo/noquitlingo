@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   podcastActivity,
   podcastTaskActivity,
@@ -21,6 +23,7 @@ import {
 } from "../../utils/podcastOfflineStorage";
 import { getPodcastOfflineScope } from "../../utils/podcastOfflineScope";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 export interface PodcastDownloadEpisode {
   id: number;
@@ -51,11 +54,6 @@ export interface StorageInfo {
   usedMB: string;
   quotaMB: string;
 }
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Unknown error";
-};
 
 const PENDING_DESKTOP_DOWNLOADS_KEY =
   "lumoralingo.podcast.pendingDesktopDownloads.v1";
@@ -96,9 +94,7 @@ function readPendingDesktopDownloads(): Record<
       records[String(episodeId)] = {
         episodeId,
         title:
-          typeof rawRecord.title === "string" && rawRecord.title.trim()
-            ? rawRecord.title.trim()
-            : `Episode ${episodeId}`,
+          typeof rawRecord.title === "string" ? rawRecord.title.trim() : "",
         updatedAt:
           typeof rawRecord.updatedAt === "string" && rawRecord.updatedAt.trim()
             ? rawRecord.updatedAt.trim()
@@ -131,7 +127,7 @@ function rememberPendingDesktopDownload(
   const records = readPendingDesktopDownloads();
   records[String(episode.id)] = {
     episodeId: episode.id,
-    title: episode.title || `Episode ${episode.id}`,
+    title: episode.title.trim(),
     updatedAt,
   };
   writePendingDesktopDownloads(records);
@@ -203,6 +199,7 @@ export const usePodcastDownloadManager = ({
   updateDesktopContentDownloadDir,
   addToast,
 }: UsePodcastDownloadManagerParams) => {
+  const { formatMessage, t } = useI18n();
   const [downloadState, setDownloadState] = useState<
     Record<number, DownloadItemState>
   >({});
@@ -247,10 +244,13 @@ export const usePodcastDownloadManager = ({
         clearCompletedPendingDesktopDownloads(ids);
         const pending = readPendingDesktopDownloads();
         for (const record of Object.values(pending)) {
-          downloadTaskTitlesRef.current[record.episodeId] = record.title;
+          const title =
+            record.title ||
+            t("podcast:labels.episodeFallback", { id: record.episodeId });
+          downloadTaskTitlesRef.current[record.episodeId] = title;
           if (ids.includes(record.episodeId)) continue;
           const activityRef = createDownloadActivityRef(
-            { id: record.episodeId, title: record.title },
+            { id: record.episodeId, title },
             record.updatedAt,
           );
           downloadActivityRefs.current[record.episodeId] = activityRef;
@@ -286,6 +286,7 @@ export const usePodcastDownloadManager = ({
     desktopRuntime,
     offlineScopeHash,
     scopeRefreshKey,
+    t,
   ]);
 
   useEffect(() => {
@@ -313,7 +314,8 @@ export const usePodcastDownloadManager = ({
           }
 
           const title =
-            downloadTaskTitlesRef.current[episodeId] || `Episode ${episodeId}`;
+            downloadTaskTitlesRef.current[episodeId] ||
+            t("podcast:labels.episodeFallback", { id: episodeId });
 
           if (state.status === "downloading") {
             desiredTasks.set(`podcast:dl-${episodeId}`, {
@@ -330,7 +332,7 @@ export const usePodcastDownloadManager = ({
               title,
               category: "download",
               status: "error",
-              detail: state.error || "failed",
+              detail: state.error || t("podcast:player.download.failedTitle"),
             });
           }
         }
@@ -408,7 +410,7 @@ export const usePodcastDownloadManager = ({
       cancelled = true;
       clearTimeout(syncTimer);
     };
-  }, [desktopRuntime, downloadState]);
+  }, [desktopRuntime, downloadState, t]);
 
   useEffect(() => {
     if (!desktopRuntime || !authReady) {
@@ -480,7 +482,9 @@ export const usePodcastDownloadManager = ({
 
     const downloadsPath = await getDesktopSystemPath("downloads");
     if (!downloadsPath) {
-      throw new Error("Desktop download directory is not available.");
+      throw Object.assign(new Error("desktop_download_directory_unavailable"), {
+        code: "desktop_download_directory_unavailable",
+      });
     }
 
     updateDesktopContentDownloadDir(downloadsPath);
@@ -509,7 +513,6 @@ export const usePodcastDownloadManager = ({
       const episodeId = episode.id;
 
       if (offlineEpisodes.has(episodeId)) {
-        console.warn("[Podcast] Episode already downloaded:", episodeId);
         return;
       }
 
@@ -534,7 +537,7 @@ export const usePodcastDownloadManager = ({
         ...prev,
         [episodeId]: { status: "downloading", progress: 0 },
       }));
-      addToast("Downloading in background...", "info");
+      addToast(t("podcast:downloads.started"), "info");
 
       try {
         const desktopDirectoryPath = desktopRuntime
@@ -588,7 +591,10 @@ export const usePodcastDownloadManager = ({
         podcastTaskActivity.downloadCompleted(activityRef);
         delete downloadActivityRefs.current[episodeId];
         delete downloadActivityProgressRef.current[episodeId];
-        addToast(`Downloaded "${episode.title}"`, "success");
+        addToast(
+          t("podcast:downloads.downloaded", { title: episode.title }),
+          "success",
+        );
       } catch (error) {
         if (controller.signal.aborted) {
           setDownloadState((prev) => {
@@ -605,14 +611,27 @@ export const usePodcastDownloadManager = ({
           return;
         }
 
-        let errorMsg = getErrorMessage(error);
-        if (
+        const rawErrorMessage =
+          error instanceof Error ? error.message.toLowerCase() : "";
+        const storageFull =
           error instanceof Error &&
           (error.name === "QuotaExceededError" ||
-            errorMsg.toLowerCase().includes("quota"))
-        ) {
-          errorMsg = "Storage full. Please free up space.";
-        }
+            rawErrorMessage.includes("quota"));
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:player.download.failedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:player.download.failedMessage",
+            ),
+          },
+          { operation: "podcast.download.save" },
+        );
+        const errorMsg = storageFull
+          ? t("podcast:downloads.storageFull")
+          : formatMessage(feedback.messageDescriptor);
 
         setDownloadState((prev) => ({
           ...prev,
@@ -623,15 +642,11 @@ export const usePodcastDownloadManager = ({
         }
         podcastTaskActivity.downloadFailed({
           ...activityRef,
-          errorCode:
-            errorMsg === "Storage full. Please free up space."
-              ? "storage_quota_exceeded"
-              : "download_failed",
+          errorCode: storageFull ? "storage_quota_exceeded" : "download_failed",
         });
         delete downloadActivityRefs.current[episodeId];
         delete downloadActivityProgressRef.current[episodeId];
-        addToast(`Download failed: ${errorMsg}`, "error");
-        console.error("[Download] Failed:", error);
+        addToast(errorMsg, "error");
       } finally {
         delete abortControllersRef.current[episodeId];
       }
@@ -640,7 +655,9 @@ export const usePodcastDownloadManager = ({
       offlineEpisodes,
       addToast,
       desktopRuntime,
+      formatMessage,
       resolveDesktopDownloadDir,
+      t,
       useBackendAudioProxy,
     ],
   );
@@ -705,7 +722,6 @@ export const usePodcastDownloadManager = ({
         resource: {
           type: "podcast_download_collection",
           id: offlineScopeHash,
-          title: "Podcast downloads",
         },
         removedCount,
       });

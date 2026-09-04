@@ -9,6 +9,10 @@ import {
   useCallback,
   useRef,
 } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import type { ReactNode } from "react";
 import {
   getCurrentUser,
@@ -18,6 +22,10 @@ import {
 } from "../api/auth";
 import { readAccountRegistry } from "../auth/accountProfiles";
 import { useDesktopRuntime } from "./DesktopRuntimeContext";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../utils/actionFailureReporting";
 
 interface AuthUser {
   id?: number | string;
@@ -31,7 +39,7 @@ interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  error: string | null;
+  error: MessageDescriptor | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -40,11 +48,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  return "Authentication failed";
-};
 
 const getActiveAuthScope = () => ({
   accountId: readAccountRegistry().activeAccountId,
@@ -55,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const desktopRuntime = useDesktopRuntime();
   const [user, setUserState] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const userStateVersionRef = useRef(0);
   const setUser = useCallback((nextUser: AuthUser | null) => {
     userStateVersionRef.current += 1;
@@ -109,8 +112,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) {
           return;
         }
-        console.error("Auth check failed:", err);
-        setError(getErrorMessage(err));
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            titleDescriptor: describeMessage(
+              "auth:session.checkUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "auth:session.checkUnavailableMessage",
+            ),
+          },
+          { operation: "auth.session.check" },
+        );
+        setError(feedback.messageDescriptor);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -162,7 +176,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUserState(nextUser);
       setError(null);
     } catch (err: unknown) {
-      console.warn("User profile revalidation failed:", err);
+      reportWebActionFailure(err, {
+        operation: "auth.profile.revalidate",
+        severity: "warning",
+      });
     }
   }, [
     desktopRuntime.desktopRuntimeMode,
@@ -173,9 +190,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Listen for session expiration events from axios client
   useEffect(() => {
     const handleSessionExpired = () => {
-      console.warn("Session expired, logging out...");
       setUser(null);
-      setError("Your session has expired. Please log in again.");
+      setError(describeMessage("auth:session.expired"));
     };
 
     window.addEventListener("auth:session-expired", handleSessionExpired);
@@ -192,7 +208,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userData = await getCurrentUser();
         setUser(userData as AuthUser | null);
       } catch (err: unknown) {
-        setError(getErrorMessage(err));
+        reportWebActionFailure(err, { operation: "auth.login" });
+        setError(describeMessage("auth:session.signInFailed"));
         throw err;
       }
     },
@@ -210,6 +227,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       await apiLogout();
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "auth.logout.remote",
+        severity: "warning",
+      });
     } finally {
       setUser(null);
     }

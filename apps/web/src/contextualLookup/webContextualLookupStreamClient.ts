@@ -87,27 +87,23 @@ function httpError(status: number): ContextualLookupTransportError {
   if (status === 404) {
     return {
       code: "feature_unavailable",
-      message: "AI follow-up is not supported by this server.",
       retryable: false,
     };
   }
   if (status === 401 || status === 403) {
     return {
       code: "invalid_request",
-      message: "Sign in again to ask an AI follow-up question.",
       retryable: false,
     };
   }
   if (status === 400 || status === 422) {
     return {
       code: "invalid_request",
-      message: "The AI follow-up request was rejected.",
       retryable: false,
     };
   }
   return {
     code: "upstream_error",
-    message: "AI follow-up is temporarily unavailable.",
     retryable: true,
   };
 }
@@ -165,7 +161,6 @@ export function createWebContextualLookupStreamClient(
             closed = true;
             handlers.onTransportError({
               code: "protocol_error",
-              message: "AI follow-up stream ended before completion.",
               retryable: true,
             });
           }
@@ -176,12 +171,10 @@ export function createWebContextualLookupStreamClient(
             error instanceof ContextualLookupSseProtocolError
               ? {
                   code: "protocol_error",
-                  message: "AI follow-up returned an invalid stream.",
                   retryable: true,
                 }
               : {
                   code: "network_error",
-                  message: "Unable to reach the AI follow-up service.",
                   retryable: true,
                 },
           );

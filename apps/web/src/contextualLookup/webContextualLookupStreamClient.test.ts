@@ -7,6 +7,8 @@ import type {
 import { createWebContextualLookupStreamClient } from "./webContextualLookupStreamClient";
 
 const request = {
+  learning_language: "en",
+  explanation_locale: "zh-CN",
   context: {
     version: 1,
     target: { text: "opaque" },
@@ -162,7 +164,6 @@ describe("webContextualLookupStreamClient", () => {
     await vi.waitFor(() =>
       expect(streamHandlers.onTransportError).toHaveBeenCalledWith({
         code: "network_error",
-        message: "Unable to reach the AI follow-up service.",
         retryable: true,
       }),
     );

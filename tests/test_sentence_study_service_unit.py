@@ -12,6 +12,10 @@ from app.config import settings
 from app.services.learning import sentence_study_service as ss_mod
 
 
+LEARNING_LANGUAGE = "en"
+EXPLANATION_LOCALE = "zh-CN"
+
+
 class _ScalarList:
     def __init__(self, values):
         self._values = values
@@ -415,6 +419,51 @@ async def test_collocation_cached_results_drop_dangling_to_modifier():
     assert db.commits == 1
 
 
+@pytest.mark.asyncio
+async def test_load_cached_collocations_batch_preserves_hit_empty_and_miss(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    generate_collocations = AsyncMock()
+    monkeypatch.setattr(service, "generate_collocations", generate_collocations)
+    memory_sentence = "We look forward to weekends."
+    empty_sentence = "This sentence has no cached phrase."
+    missing_sentence = "This sentence was never detected."
+    memory_key = service.get_collocation_cache_key(memory_sentence)
+    empty_key = service.get_collocation_cache_key(empty_sentence)
+    ss_mod._collocation_cache[memory_key] = [
+        {
+            "text": "look forward to",
+            "start_word_idx": 1,
+            "end_word_idx": 3,
+            "difficulty": 2,
+        }
+    ]
+    db = _FakeDB(
+        [
+            _ExecResult(
+                scalars_all=[
+                    SimpleNamespace(
+                        sentence_hash=empty_key,
+                        collocations=[],
+                    )
+                ]
+            )
+        ]
+    )
+
+    result = await service.load_cached_collocations_batch(
+        db,
+        [memory_sentence, empty_sentence, missing_sentence, empty_sentence],
+    )
+
+    assert result[0] and result[0][0]["text"] == "look forward to"
+    assert result[1] == []
+    assert result[2] is None
+    assert result[3] == []
+    assert db.commits == 0
+    assert db._results == []
+    generate_collocations.assert_not_awaited()
+
+
 def test_collocation_normalization_realigns_shifted_word_indices():
     service = ss_mod.SentenceStudyService()
     sentence = (
@@ -646,6 +695,8 @@ def test_collocation_prompts_define_visibility_layer_contract():
     for prompt in (COLLOCATION_PROMPT, COLLOCATION_RETRY_PROMPT):
         lowered = prompt.lower()
         assert "exact contiguous" in lowered
+        assert "at least two listed tokens" in lowered
+        assert "never return a single word" in lowered
         assert '"doomed to never enjoy" -> "doomed to"' in lowered
         assert 'ordinary verb + "to" grammar' in lowered
 
@@ -678,11 +729,25 @@ def test_default_collocation_prompt_encodes_calibrated_selection_before_target()
 async def test_stream_simplification_cached_and_error_paths(monkeypatch):
     service = ss_mod.SentenceStudyService()
 
-    key = service.get_simplify_cache_key("Sentence", "vocab", 2)
+    key = service.get_simplify_cache_key(
+        "Sentence",
+        "vocab",
+        "sentence_study",
+        2,
+        LEARNING_LANGUAGE,
+        EXPLANATION_LOCALE,
+    )
     ss_mod._simplify_cache[key] = "cached text"
     cached_events = [
         json.loads(x)
-        async for x in service.stream_simplification("Sentence", "vocab", 2)
+        async for x in service.stream_simplification(
+            "Sentence",
+            "vocab",
+            "sentence_study",
+            2,
+            LEARNING_LANGUAGE,
+            EXPLANATION_LOCALE,
+        )
     ]
     assert cached_events[0]["content"] == "cached text"
     assert cached_events[-1]["cached"] is True
@@ -694,10 +759,56 @@ async def test_stream_simplification_cached_and_error_paths(monkeypatch):
     events = [
         json.loads(x)
         async for x in service.stream_simplification(
-            "S", "vocab", 4, prev_sentence="P", next_sentence="N"
+            "S",
+            "vocab",
+            "sentence_study",
+            4,
+            LEARNING_LANGUAGE,
+            EXPLANATION_LOCALE,
+            prev_sentence="P",
+            next_sentence="N",
         )
     ]
     assert events[-1]["type"] == "error"
+
+
+@pytest.mark.asyncio
+async def test_sentence_assistance_stage_language_contracts():
+    service = ss_mod.SentenceStudyService()
+    captured_prompts: list[str] = []
+
+    async def create_completion(**kwargs):
+        captured_prompts.append(kwargs["messages"][0]["content"])
+        return _AsyncStream([_chunk("ok")])
+
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(side_effect=create_completion),
+    )
+    ss_mod._simplify_cache.clear()
+
+    async for _ in service.stream_simplification(
+        "A complex sentence.",
+        "normal",
+        "sentence_study",
+        3,
+        LEARNING_LANGUAGE,
+        EXPLANATION_LOCALE,
+    ):
+        pass
+    async for _ in service.stream_simplification(
+        "Another complex sentence.",
+        "normal",
+        "reading",
+        3,
+        LEARNING_LANGUAGE,
+        EXPLANATION_LOCALE,
+    ):
+        pass
+
+    assert "in English" in captured_prompts[0]
+    assert "American English" not in captured_prompts[0]
+    assert "Simplified Chinese (zh-CN)" in captured_prompts[1]
 
 
 @pytest.mark.asyncio
@@ -725,7 +836,9 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
         async for x in service.stream_word_explanation(
             "run",
             "I run daily.",
-            style="english_structure",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
             prev_sentence="before",
             next_sentence="after",
         )
@@ -740,7 +853,9 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
         async for x in service.stream_word_explanation(
             "run",
             "I run daily.",
-            style="english_structure",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
             prev_sentence="before",
             next_sentence="after",
         )
@@ -749,7 +864,11 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
     assert sum(event["type"] == "done" for event in cached) == 1
 
     text = await service.explain_word_sync(
-        "look up", "Please look up this word.", style="brief"
+        "look up",
+        "Please look up this word.",
+        style="brief",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
     )
     assert text == "full response"
 
@@ -776,6 +895,9 @@ async def test_stream_word_explanation_includes_lookup_origin(monkeypatch):
         async for x in service.stream_word_explanation(
             "bulk up",
             "Use extra vegetables to bulk up the omelette.",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
             lookup_origin={"source_term": "bulk", "relation": "phrasal_verb"},
         )
     ]
@@ -786,6 +908,28 @@ async def test_stream_word_explanation_includes_lookup_origin(monkeypatch):
     assert "Do not force the target entry into the sentence context" in captured_prompt
 
 
+def test_word_explanation_style_selects_target_or_support_language():
+    service = ss_mod.SentenceStudyService()
+
+    default_prompt, _ = service._build_explain_prompt(
+        text="opaque",
+        context='Current: "It is opaque."',
+        style="default",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
+    )
+    deep_prompt, _ = service._build_explain_prompt(
+        text="opaque",
+        context='Current: "It is opaque."',
+        style="deep",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
+    )
+
+    assert "simple, colloquial English" in default_prompt
+    assert "Simplified Chinese (zh-CN)" in deep_prompt
+
+
 def test_explain_cache_key_includes_adjacent_prompt_context():
     service = ss_mod.SentenceStudyService()
     common = {
@@ -794,6 +938,8 @@ def test_explain_cache_key_includes_adjacent_prompt_context():
         "style": "default",
         "model_signature": "m",
         "prompt_version": ss_mod.EXPLAIN_PROMPT_VERSION,
+        "learning_language": LEARNING_LANGUAGE,
+        "explanation_locale": EXPLANATION_LOCALE,
     }
 
     first = service.get_explain_cache_key(
@@ -820,7 +966,7 @@ def test_explain_cache_key_includes_adjacent_prompt_context():
     assert first == same
     assert first != changed_prev
     assert first != changed_next
-    assert ss_mod.EXPLAIN_PROMPT_VERSION == 5
+    assert ss_mod.EXPLAIN_PROMPT_VERSION == 6
 
 
 @pytest.mark.asyncio
@@ -835,6 +981,8 @@ async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch
         text="run",
         sentence="I run daily.",
         style="default",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
         prev_sentence="Before.",
         next_sentence="After.",
     )
@@ -845,6 +993,9 @@ async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch
         async for item in service.stream_word_explanation(
             "run",
             "I run daily.",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
             prev_sentence="Before.",
             next_sentence="After.",
             identity=identity,
@@ -881,7 +1032,13 @@ async def test_stream_word_explanation_close_cancels_image_task(monkeypatch):
         model_name="m",
         create_primary_chat_completion=AsyncMock(return_value=upstream()),
     )
-    stream = service.stream_word_explanation("run", "I run daily.")
+    stream = service.stream_word_explanation(
+        "run",
+        "I run daily.",
+        style="default",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
+    )
 
     first = json.loads(await anext(stream))
     await image_started.wait()
@@ -924,6 +1081,9 @@ async def test_stream_word_explanation_retries_empty_stream_before_caching(monke
         async for x in service.stream_word_explanation(
             "make a killing",
             "They make a killing.",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
             persist_complete=persist,
         )
     ]
@@ -952,7 +1112,13 @@ async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
     )
     error_events = [
         json.loads(item)
-        async for item in error_service.stream_word_explanation("run", "I run daily.")
+        async for item in error_service.stream_word_explanation(
+            "run",
+            "I run daily.",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
+        )
     ]
     assert any(event["type"] == "error" for event in error_events)
     assert sum(event["type"] == "done" for event in error_events) == 1
@@ -966,7 +1132,13 @@ async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
     )
     empty_events = [
         json.loads(item)
-        async for item in empty_service.stream_word_explanation("jump", "They jump.")
+        async for item in empty_service.stream_word_explanation(
+            "jump",
+            "They jump.",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
+        )
     ]
     assert any(event["type"] == "error" for event in empty_events)
     assert sum(event["type"] == "done" for event in empty_events) == 1
@@ -991,6 +1163,9 @@ async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
         async for x in service.stream_word_explanation(
             "fair",
             "This is fair.",
+            style="default",
+            learning_language=LEARNING_LANGUAGE,
+            explanation_locale=EXPLANATION_LOCALE,
         )
     ]
 
@@ -1010,6 +1185,8 @@ async def test_explain_word_sync_db_cache_and_persist():
         style="default",
         model_signature="m",
         prompt_version=ss_mod.EXPLAIN_PROMPT_VERSION,
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
     )
 
     db_cache = _FakeDB(
@@ -1024,13 +1201,19 @@ async def test_explain_word_sync_db_cache_and_persist():
     )
     service.llm = SimpleNamespace(model_name="m")
     identity = service.build_explanation_cache_identity(
-        text="run", sentence="I run daily.", style="default"
+        text="run",
+        sentence="I run daily.",
+        style="default",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
     )
     cached = await service.load_explanation_from_db(db_cache, identity.cache_key)
     from_db = await service.explain_word_sync(
         "run",
         "I run daily.",
         style="default",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
         identity=identity,
         cached_explanation=cached,
     )
@@ -1061,6 +1244,8 @@ async def test_explain_word_sync_db_cache_and_persist():
         "jump",
         "They jump high.",
         style="simple",
+        learning_language=LEARNING_LANGUAGE,
+        explanation_locale=EXPLANATION_LOCALE,
         persist_complete=persist,
     )
     assert generated == "fresh explanation"
@@ -1205,6 +1390,37 @@ async def test_collocation_generation_retries_malformed_or_unmatched_text():
     ]
     assert await service.generate_collocations("They end up at home.") == []
     assert completion.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_collocation_generation_retries_single_word_with_specific_guidance():
+    service = ss_mod.SentenceStudyService()
+    sentence = (
+        "After a half-hour massage, my clothes, down to my underwear, are soaked."
+    )
+    completion = AsyncMock(
+        side_effect=[
+            _chat_response("soaked,soaked,1"),
+            _chat_response("soaked,soaked,3"),
+        ]
+    )
+    service.llm = SimpleNamespace(
+        provider="deepseek",
+        model_name="m",
+        create_primary_chat_completion=completion,
+    )
+
+    with pytest.raises(ss_mod.CollocationGenerationError) as exc:
+        await service.generate_collocations(sentence)
+
+    assert exc.value.reason == ss_mod.CollocationFailureReason.SINGLE_TOKEN_OUTPUT
+    assert exc.value.diagnostic_fields["initial_failure_reason"] == (
+        "single_token_output"
+    )
+    retry_prompt = completion.await_args_list[1].kwargs["messages"][0]["content"]
+    assert "previous output" in retry_prompt.casefold()
+    assert "single word" in retry_prompt.casefold()
+    assert "at least two" in retry_prompt.casefold()
 
 
 @pytest.mark.asyncio

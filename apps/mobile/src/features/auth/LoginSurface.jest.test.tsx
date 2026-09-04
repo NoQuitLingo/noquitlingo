@@ -112,7 +112,7 @@ describe("LoginSurface", () => {
     fireEvent.press(screen.getByRole("radio", { name: "Self-hosted server" }));
     expect(actions.selectBackendMode).not.toHaveBeenCalled();
     fireEvent.changeText(
-      screen.getByLabelText("Server URL"),
+      screen.getByLabelText("Server address"),
       "https://learn.example.com",
     );
     fireEvent.press(screen.getByRole("button", { name: "Save server" }));
@@ -222,23 +222,23 @@ describe("LoginSurface", () => {
     );
 
     fireEvent.press(screen.getByRole("radio", { name: "Self-hosted server" }));
-    const serverUrlInput = screen.getByLabelText("Server URL");
+    const serverUrlInput = screen.getByLabelText("Server address");
     fireEvent(serverUrlInput, "focus");
     fireEvent(serverUrlInput, "blur");
     expect(
-      screen.getByText("Enter the URL for your self-hosted server."),
+      screen.getByText("Enter the address for your self-hosted server."),
     ).toBeTruthy();
 
     fireEvent.changeText(serverUrlInput, "https://learn.example.com/api");
     expect(
       screen.queryByText(
-        "Enter an origin such as https://learn.example.com — without /api.",
+        "Enter a server address such as https://learn.example.com, without /api.",
       ),
     ).toBeNull();
     fireEvent(serverUrlInput, "blur");
     expect(
       screen.getByText(
-        "Enter an origin such as https://learn.example.com — without /api.",
+        "Enter a server address such as https://learn.example.com, without /api.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save server" })).toBeDisabled();

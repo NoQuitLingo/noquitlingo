@@ -1,15 +1,17 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useI18n } from "@lumoralingo/i18n/react";
 import UnifiedArticleListMobile from "../src/components/UnifiedArticleListMobile";
 import { mobileRoutes } from "../src/navigation/routes";
 
 export default function SentenceStudyEntryScreen() {
   const router = useRouter();
+  const { t } = useI18n();
   const { book_id } = useLocalSearchParams<{ book_id?: string }>();
 
   return (
     <UnifiedArticleListMobile
-      title="Sentence Study"
-      emptyText="No study articles available"
+      title={t("learning:sentenceStudy.title")}
+      emptyText={t("reading:library.emptyStudy")}
       metricType="sentences"
       initialBookId={book_id ?? null}
       onBackPress={() => {

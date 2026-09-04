@@ -21,37 +21,116 @@ const REFRESH_TOKEN_KEY = "refresh_token";
 type RequestHeadersProvider = () => HeadersInit | Promise<HeadersInit>;
 export type AccessTokenListener = (token: string | null) => void;
 
-const getErrorMessageFromPayload = (
+export interface ApiRequestObservation {
+  method: string;
+  path: string;
+  durationMs: number;
+  status: number | null;
+  responseBytes: number | null;
+  retryCount: number;
+  errorName: string | null;
+}
+
+export type ApiRequestObserver = (observation: ApiRequestObservation) => void;
+const apiRequestObservers = new Set<ApiRequestObserver>();
+
+export function subscribeApiRequestObserver(observer: ApiRequestObserver) {
+  apiRequestObservers.add(observer);
+  return () => apiRequestObservers.delete(observer);
+}
+
+function getObservedRequestPath(url: string): string {
+  try {
+    return new URL(url, "http://lumoralingo.local").pathname;
+  } catch {
+    return "/api/unknown";
+  }
+}
+
+function notifyApiRequestObservers(observation: ApiRequestObservation) {
+  apiRequestObservers.forEach((observer) => {
+    try {
+      observer(observation);
+    } catch {
+      // Instrumentation must never affect the product request.
+    }
+  });
+}
+
+export interface ApiErrorMetadata {
+  code: string;
+  params: Readonly<Record<string, unknown>>;
+  retryable: boolean;
+  requestId?: string;
+}
+
+const EMPTY_ERROR_PARAMS: Readonly<Record<string, unknown>> = Object.freeze({});
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const normalizeApiErrorCode = (value: unknown): string => {
+  if (typeof value !== "string") return "request.failed";
+  const code = value.trim();
+  return /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(code)
+    ? code
+    : "request.failed";
+};
+
+const parseApiErrorPayload = (
   payload: unknown,
   fallback: string,
-): { message: string; details?: unknown } => {
-  if (!payload || typeof payload !== "object") {
-    return { message: fallback };
+): { message: string; metadata: ApiErrorMetadata } => {
+  if (!isRecord(payload)) {
+    return {
+      message: fallback,
+      metadata: {
+        code: "request.failed",
+        params: EMPTY_ERROR_PARAMS,
+        retryable: false,
+      },
+    };
   }
 
-  const errorPayload = payload as Record<string, unknown>;
-  const detail = errorPayload.detail;
-  const message = errorPayload.message;
+  const message =
+    typeof payload.message === "string" && payload.message.trim()
+      ? payload.message.trim()
+      : fallback;
+  const requestId =
+    typeof payload.request_id === "string" && payload.request_id.trim()
+      ? payload.request_id.trim()
+      : undefined;
 
-  if (typeof detail === "string" && detail.trim()) {
-    return { message: detail, details: detail };
-  }
-
-  if (detail && typeof detail === "object") {
-    const detailRecord = detail as Record<string, unknown>;
-    const detailMessage = detailRecord.message;
-    if (typeof detailMessage === "string" && detailMessage.trim()) {
-      return { message: detailMessage, details: detail };
-    }
-    return { message: fallback, details: detail };
-  }
-
-  if (typeof message === "string" && message.trim()) {
-    return { message, details: payload };
-  }
-
-  return { message: fallback, details: payload };
+  return {
+    message,
+    metadata: {
+      code: normalizeApiErrorCode(payload.error),
+      params: isRecord(payload.params) ? payload.params : EMPTY_ERROR_PARAMS,
+      retryable: payload.retryable === true,
+      ...(requestId ? { requestId } : {}),
+    },
+  };
 };
+
+async function apiErrorFromResponse(
+  response: Response,
+  fallback: string,
+): Promise<ApiError> {
+  let parsed = parseApiErrorPayload(undefined, fallback);
+  if (response.headers.get("content-type")?.includes("application/json")) {
+    try {
+      parsed = parseApiErrorPayload(await response.json(), fallback);
+    } catch {
+      // A malformed error body is classified by status and the local fallback.
+    }
+  }
+  const headerRequestId = response.headers.get("X-Request-ID")?.trim();
+  const metadata =
+    parsed.metadata.requestId || !headerRequestId
+      ? parsed.metadata
+      : { ...parsed.metadata, requestId: headerRequestId };
+  return new ApiError(response.status, parsed.message, response, metadata);
+}
 
 function toRequestHeaders(headers?: HeadersInit): Headers {
   return new Headers(headers || {});
@@ -132,6 +211,53 @@ export class AuthService {
     return headers;
   }
 
+  private async requestFetch(
+    fullUrl: string,
+    options: RequestInit = {},
+  ): Promise<Response> {
+    const headers = await this.applyRequestHeadersProvider(
+      toRequestHeaders(options.headers),
+    );
+    return fetch(fullUrl, { ...options, headers });
+  }
+
+  private async observedFetch(
+    fetchImplementation: FetchImplementation,
+    fullUrl: string,
+    options: RequestInit,
+    retryCount: number,
+  ): Promise<Response> {
+    const startedAt = Date.now();
+    const method = String(options.method || "GET").toUpperCase();
+    const path = getObservedRequestPath(fullUrl);
+    try {
+      const response = await fetchImplementation(fullUrl, options);
+      const rawLength = response.headers.get("content-length");
+      const responseBytes = rawLength === null ? null : Number(rawLength);
+      notifyApiRequestObservers({
+        method,
+        path,
+        durationMs: Date.now() - startedAt,
+        status: response.status,
+        responseBytes: Number.isFinite(responseBytes) ? responseBytes : null,
+        retryCount,
+        errorName: null,
+      });
+      return response;
+    } catch (error) {
+      notifyApiRequestObservers({
+        method,
+        path,
+        durationMs: Date.now() - startedAt,
+        status: null,
+        responseBytes: null,
+        retryCount,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+      throw error;
+    }
+  }
+
   private getFullUrl(path: string): string {
     if (path.startsWith("http")) return path;
     return `${this.baseUrl}${path}`;
@@ -142,7 +268,7 @@ export class AuthService {
    */
   async checkRegistrationStatus() {
     try {
-      const response = await fetch(
+      const response = await this.requestFetch(
         this.getFullUrl(`${API_BASE}/registration-status`),
       );
       if (!response.ok) return { registration_allowed: true };
@@ -212,15 +338,17 @@ export class AuthService {
     password: string,
     username: string | null = null,
   ) {
-    const response = await fetch(this.getFullUrl(`${API_BASE}/register`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, username }),
-    });
+    const response = await this.requestFetch(
+      this.getFullUrl(`${API_BASE}/register`),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, username }),
+      },
+    );
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || "Registration failed");
+      throw await apiErrorFromResponse(response, "Registration failed.");
     }
 
     return await response.json();
@@ -230,16 +358,18 @@ export class AuthService {
    * Login with email and password
    */
   async login(email: string, password: string) {
-    const response = await fetch(this.getFullUrl(`${API_BASE}/login`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include", // Include cookies for refresh token
-      body: JSON.stringify({ email, password }),
-    });
+    const response = await this.requestFetch(
+      this.getFullUrl(`${API_BASE}/login`),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include", // Include cookies for refresh token
+        body: JSON.stringify({ email, password }),
+      },
+    );
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || "Login failed");
+      throw await apiErrorFromResponse(response, "Login failed.");
     }
 
     const data = await response.json();
@@ -287,12 +417,15 @@ export class AuthService {
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const response = await fetch(this.getFullUrl(`${API_BASE}/refresh`), {
-          method: "POST",
-          credentials: "include", // Include cookies for refresh token
-          headers: refreshHeaders,
-          body: refreshBody,
-        });
+        const response = await this.requestFetch(
+          this.getFullUrl(`${API_BASE}/refresh`),
+          {
+            method: "POST",
+            credentials: "include", // Include cookies for refresh token
+            headers: refreshHeaders,
+            body: refreshBody,
+          },
+        );
 
         if (response.ok) {
           const data = await response.json();
@@ -338,7 +471,7 @@ export class AuthService {
    */
   async logout() {
     try {
-      await fetch(this.getFullUrl(`${API_BASE}/logout`), {
+      await this.requestFetch(this.getFullUrl(`${API_BASE}/logout`), {
         method: "POST",
         credentials: "include",
       });
@@ -367,11 +500,14 @@ export class AuthService {
     }
 
     // 3. Make the request
-    const response = await fetch(this.getFullUrl(`${API_BASE}/me`), {
-      headers: {
-        Authorization: `Bearer ${token}`,
+    const response = await this.requestFetch(
+      this.getFullUrl(`${API_BASE}/me`),
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
 
     if (!response.ok) {
       if (response.status === 401) {
@@ -406,8 +542,7 @@ export class AuthService {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.detail || "Password change failed");
+      throw await apiErrorFromResponse(response, "Password change failed.");
     }
 
     const data = await response.json();
@@ -455,10 +590,15 @@ export class AuthService {
     }
 
     const fullUrl = this.getFullUrl(url);
-    const response = await fetchImplementation(fullUrl, {
-      ...options,
-      headers,
-    });
+    const response = await this.observedFetch(
+      fetchImplementation,
+      fullUrl,
+      {
+        ...options,
+        headers,
+      },
+      0,
+    );
 
     // If 401 and we have a token, try refresh once
     if (response.status === 401 && token) {
@@ -470,7 +610,12 @@ export class AuthService {
         } else {
           headers.delete("Authorization");
         }
-        return await fetchImplementation(fullUrl, { ...options, headers });
+        return await this.observedFetch(
+          fetchImplementation,
+          fullUrl,
+          { ...options, headers },
+          1,
+        );
       } catch {
         // Refresh failed
       }
@@ -484,22 +629,10 @@ export class AuthService {
    */
   private async handleResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {
-      const contentType = response.headers.get("content-type");
-      let errorMessage = `Request failed with status ${response.status}`;
-      let errorDetails: unknown;
-
-      if (contentType?.includes("application/json")) {
-        try {
-          const error = await response.json();
-          const parsed = getErrorMessageFromPayload(error, errorMessage);
-          errorMessage = parsed.message;
-          errorDetails = parsed.details;
-        } catch {
-          // Failed to parse error JSON
-        }
-      }
-
-      throw new ApiError(response.status, errorMessage, response, errorDetails);
+      throw await apiErrorFromResponse(
+        response,
+        `Request failed with status ${response.status}.`,
+      );
     }
 
     const contentType = response.headers.get("content-type");
@@ -566,6 +699,19 @@ export class AuthService {
     return this.handleResponse<T>(response);
   }
 
+  async putForm<T = any>(
+    url: string,
+    formData: FormData,
+    options?: RequestInit,
+  ): Promise<T> {
+    const response = await this.authFetch(url, {
+      ...options,
+      method: "PUT",
+      body: formData,
+    });
+    return this.handleResponse<T>(response);
+  }
+
   /**
    * DELETE request with automatic JSON parsing
    */
@@ -617,7 +763,11 @@ export class AuthService {
       });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
-        throw new ApiError(408, `Request timeout after ${timeoutMs}ms`);
+        throw new ApiError(408, "The request timed out.", undefined, {
+          code: "network.timeout",
+          params: { timeoutMs },
+          retryable: true,
+        });
       }
       throw error;
     } finally {
@@ -644,7 +794,11 @@ export class AuthService {
       });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
-        throw new ApiError(408, `Request timeout after ${timeoutMs}ms`);
+        throw new ApiError(408, "The request timed out.", undefined, {
+          code: "network.timeout",
+          params: { timeoutMs },
+          retryable: true,
+        });
       }
       throw error;
     } finally {
@@ -659,19 +813,32 @@ export class AuthService {
 export class ApiError extends Error {
   public readonly status: number;
   public readonly response?: Response;
-  public readonly details?: unknown;
+  public readonly code: string;
+  public readonly params: Readonly<Record<string, unknown>>;
+  public readonly retryable: boolean;
+  public readonly requestId?: string;
+  /** @deprecated Use params. */
+  public readonly details: Readonly<Record<string, unknown>>;
 
   constructor(
     status: number,
     message: string,
     response?: Response,
-    details?: unknown,
+    metadata: ApiErrorMetadata = {
+      code: "request.failed",
+      params: EMPTY_ERROR_PARAMS,
+      retryable: false,
+    },
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.response = response;
-    this.details = details;
+    this.code = normalizeApiErrorCode(metadata.code);
+    this.params = metadata.params;
+    this.retryable = metadata.retryable;
+    this.requestId = metadata.requestId;
+    this.details = metadata.params;
 
     // Maintains proper stack trace for where our error was thrown (only available on V8)
     if (Error.captureStackTrace) {
@@ -709,5 +876,6 @@ export const authFetch = authService.authFetch.bind(authService);
 export const apiGet = authService.get.bind(authService);
 export const apiPost = authService.post.bind(authService);
 export const apiPut = authService.put.bind(authService);
+export const apiPutForm = authService.putForm.bind(authService);
 export const apiDelete = authService.delete.bind(authService);
 export const apiPatch = authService.patch.bind(authService);

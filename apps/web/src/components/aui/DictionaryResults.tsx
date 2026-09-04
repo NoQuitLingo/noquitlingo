@@ -13,7 +13,9 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Languages, Volume2 } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { ForwardChevronIcon } from "../ui/DirectionalIcons";
+import { ChevronDown, Languages, Volume2 } from "lucide-react";
 import type {
   DictionaryDisplayAsset,
   DictionaryDisplayAudio,
@@ -123,6 +125,14 @@ type DictionaryCollocation = DictionaryPhrase & {
 };
 
 const DICTIONARY_LIST_BATCH_SIZE = 10;
+
+type DictionaryListType = "collocations" | "extraExamples";
+
+type DictionaryAudioLabels = {
+  uk: string;
+  us: string;
+  numbered: (number: number) => string;
+};
 
 type DictionaryEntry = Partial<
   Omit<
@@ -261,6 +271,7 @@ const LookupTermButton = ({
   className?: string;
   onLookupTerm?: LookupTermHandler;
 }) => {
+  const { t } = useI18n();
   const lookupTerm = getLookupTerm(term);
   if (!lookupTerm || !onLookupTerm) {
     return <span className={className}>{children}</span>;
@@ -269,8 +280,8 @@ const LookupTermButton = ({
   return (
     <button
       type="button"
-      className={`${className || ""} cursor-pointer rounded-sm text-left underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-action-primary-bg/40`}
-      aria-label={`Look up ${lookupTerm}`}
+      className={`${className || ""} cursor-pointer rounded-sm text-start underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-action-primary-bg/40`}
+      aria-label={t("dictionary:actions.lookUp", { term: lookupTerm })}
       onClick={() => onLookupTerm(lookupTerm, origin)}
     >
       {children}
@@ -400,18 +411,20 @@ const inferAudioRegion = (audio: DictionaryAudio): AudioRegion | undefined => {
 const withRegionalAudioLabel = (
   audio: DictionaryAudio,
   region: AudioRegion,
+  labels: DictionaryAudioLabels,
 ): DictionaryAudio => {
   const label = (audio.label || "").trim();
   return {
     ...audio,
     label:
-      !label || genericAudioLabelPattern.test(label)
-        ? `${region.toUpperCase()} audio`
-        : label,
+      !label || genericAudioLabelPattern.test(label) ? labels[region] : label,
   };
 };
 
-const getEntryAudio = (entry: DictionaryEntry): DictionaryAudio[] => {
+const getEntryAudio = (
+  entry: DictionaryEntry,
+  labels: DictionaryAudioLabels,
+): DictionaryAudio[] => {
   const explicitAudio: DictionaryAudio[] = [];
   const addAudio = (
     audio: DictionaryAudio | undefined,
@@ -421,18 +434,18 @@ const getEntryAudio = (entry: DictionaryEntry): DictionaryAudio[] => {
     explicitAudio.push({ ...audio, label: audio.label || fallbackLabel });
   };
 
-  addAudio(entry.audio_uk, "UK audio");
-  addAudio(entry.audio_us, "US audio");
+  addAudio(entry.audio_uk, labels.uk);
+  addAudio(entry.audio_us, labels.us);
 
   const entryAudio = entry.audio as unknown;
   if (Array.isArray(entryAudio)) {
     entryAudio.forEach((audio, index) =>
-      addAudio(audio as DictionaryAudio, `Audio ${index + 1}`),
+      addAudio(audio as DictionaryAudio, labels.numbered(index + 1)),
     );
   } else if (entryAudio && typeof entryAudio === "object") {
     const ldoceAudio = entryAudio as { bre_url?: string; ame_url?: string };
-    addAudio({ api_url: ldoceAudio.bre_url }, "UK audio");
-    addAudio({ api_url: ldoceAudio.ame_url }, "US audio");
+    addAudio({ api_url: ldoceAudio.bre_url }, labels.uk);
+    addAudio({ api_url: ldoceAudio.ame_url }, labels.us);
   }
 
   const seen = new Set<string>();
@@ -444,14 +457,17 @@ const getEntryAudio = (entry: DictionaryEntry): DictionaryAudio[] => {
   });
 };
 
-const getRegionalEntryAudio = (entry: DictionaryEntry) => {
+const getRegionalEntryAudio = (
+  entry: DictionaryEntry,
+  labels: DictionaryAudioLabels,
+) => {
   const grouped: {
     uk?: DictionaryAudio;
     us?: DictionaryAudio;
     other: DictionaryAudio[];
   } = { other: [] };
 
-  for (const audio of getEntryAudio(entry)) {
+  for (const audio of getEntryAudio(entry, labels)) {
     const region = audioMatches(audio, entry.audio_uk)
       ? "uk"
       : audioMatches(audio, entry.audio_us)
@@ -459,12 +475,12 @@ const getRegionalEntryAudio = (entry: DictionaryEntry) => {
         : inferAudioRegion(audio);
 
     if (region === "uk" && !grouped.uk) {
-      grouped.uk = withRegionalAudioLabel(audio, "uk");
+      grouped.uk = withRegionalAudioLabel(audio, "uk", labels);
       continue;
     }
 
     if (region === "us" && !grouped.us) {
-      grouped.us = withRegionalAudioLabel(audio, "us");
+      grouped.us = withRegionalAudioLabel(audio, "us", labels);
       continue;
     }
 
@@ -511,6 +527,7 @@ const AudioIconButton = ({
   label: string;
   className?: string;
 }) => {
+  const { t } = useI18n();
   const url = audio ? playableAudioUrl(audio) : undefined;
   if (!url) return null;
 
@@ -521,7 +538,7 @@ const AudioIconButton = ({
         event.stopPropagation();
         playAudioUrl(url);
       }}
-      aria-label={`Play ${label}`}
+      aria-label={t("dictionary:actions.playAudio", { label })}
       className={`inline-flex h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10 text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-default disabled:opacity-60 ${className}`}
       title={[label, audio?.original_path || audio?.media_type]
         .filter(Boolean)
@@ -560,7 +577,15 @@ const PronunciationLine = ({
 };
 
 const EntryPronunciations = ({ entry }: { entry: DictionaryEntry }) => {
-  const audio = getRegionalEntryAudio(entry);
+  const { t, formatter } = useI18n();
+  const audio = getRegionalEntryAudio(entry, {
+    uk: t("dictionary:audio.uk"),
+    us: t("dictionary:audio.us"),
+    numbered: (number) =>
+      t("dictionary:audio.numbered", {
+        formattedNumber: formatter.formatNumber(number),
+      }),
+  });
   const standalonePronunciation = getStandalonePronunciation(entry);
   const hasRegionalPronunciation = Boolean(
     entry.pronunciation_uk || entry.pronunciation_us || audio.uk || audio.us,
@@ -590,20 +615,20 @@ const EntryPronunciations = ({ entry }: { entry: DictionaryEntry }) => {
             marker="UK"
             pronunciation={entry.pronunciation_uk}
             audio={audio.uk}
-            audioLabel="UK audio"
+            audioLabel={t("dictionary:audio.uk")}
           />
           <PronunciationLine
             marker="US"
             pronunciation={entry.pronunciation_us}
             audio={audio.us}
-            audioLabel="US audio"
+            audioLabel={t("dictionary:audio.us")}
           />
           {primaryPronunciation && (
             <PronunciationLine
               marker="IPA"
               pronunciation={primaryPronunciation}
               audio={undefined}
-              audioLabel="pronunciation audio"
+              audioLabel={t("dictionary:audio.pronunciation")}
             />
           )}
         </>
@@ -611,20 +636,25 @@ const EntryPronunciations = ({ entry }: { entry: DictionaryEntry }) => {
         <PronunciationLine
           pronunciation={primaryPronunciation}
           audio={genericAudio}
-          audioLabel={genericAudio?.label || "Audio"}
+          audioLabel={genericAudio?.label || t("dictionary:audio.generic")}
         />
       )}
 
       {extraAudio.length > 0 && (
         <span className="inline-flex items-center gap-1.5">
           <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-            Audio
+            {t("dictionary:audio.generic")}
           </span>
           {extraAudio.map((item, idx) => (
             <AudioIconButton
               key={`${audioKey(item)}-${idx}`}
               audio={item}
-              label={item.label || `Audio ${idx + 1}`}
+              label={
+                item.label ||
+                t("dictionary:audio.numbered", {
+                  formattedNumber: formatter.formatNumber(idx + 1),
+                })
+              }
             />
           ))}
         </span>
@@ -635,10 +665,11 @@ const EntryPronunciations = ({ entry }: { entry: DictionaryEntry }) => {
 
 const getExampleAudio = (
   example: DictionaryExample,
+  fallbackLabel: string,
 ): DictionaryAudio | undefined =>
   example.audio ||
   (example.audio_url
-    ? { api_url: example.audio_url, label: "Example audio" }
+    ? { api_url: example.audio_url, label: fallbackLabel }
     : undefined);
 
 const ExampleLine = ({
@@ -650,6 +681,7 @@ const ExampleLine = ({
   className?: string;
   separateEmbeddedTranslation?: boolean;
 }) => {
+  const { t } = useI18n();
   const display = separateEmbeddedTranslation
     ? getExampleDisplay(example)
     : { text: example.text, translation: example.translation };
@@ -668,8 +700,8 @@ const ExampleLine = ({
           </p>
         )}
         <AudioIconButton
-          audio={getExampleAudio(example)}
-          label="example audio"
+          audio={getExampleAudio(example, t("dictionary:audio.example"))}
+          label={t("dictionary:audio.example")}
           className="mt-0.5 h-5 w-5 flex-none"
         />
       </div>
@@ -772,12 +804,12 @@ const PhraseList = ({
                 </LookupTermButton>
               )}
               {definition && (
-                <span className="ml-2 text-text-primary">{definition}</span>
+                <span className="ms-2 text-text-primary">{definition}</span>
               )}
               <RevealableTranslation text={translation} />
               <FieldChips values={phrase.labels || []} />
               {(phrase.examples?.length || 0) > 0 && (
-                <div className="mt-2 space-y-1 border-l border-border pl-3">
+                <div className="mt-2 space-y-1 border-s border-border ps-3">
                   {(phrase.examples || []).slice(0, 3).map((example, exIdx) => (
                     <ExampleLine key={exIdx} example={example} />
                   ))}
@@ -800,11 +832,12 @@ const LinksSection = ({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) => {
+  const { t } = useI18n();
   if (!links || links.length === 0) return null;
   return (
     <div className="mt-4 border-t border-border pt-4">
       <span className="text-xs uppercase tracking-wider text-text-muted">
-        Cross References
+        {t("dictionary:sections.crossReferences")}
       </span>
       <div className="mt-2 flex flex-wrap gap-2">
         {links.slice(0, 20).map((link, idx) => {
@@ -834,6 +867,7 @@ const LinksSection = ({
 };
 
 const MediaSection = ({ assets }: { assets?: DictionaryAsset[] }) => {
+  const { t } = useI18n();
   const mediaAssets = (assets || []).filter((asset) => isImageAsset(asset));
   if (mediaAssets.length === 0) return null;
   return (
@@ -849,7 +883,7 @@ const MediaSection = ({ assets }: { assets?: DictionaryAsset[] }) => {
               {asset.api_url ? (
                 <img
                   src={resolveBackendResourceUrl(asset.api_url)}
-                  alt="Dictionary illustration"
+                  alt={t("dictionary:media.illustrationAlt")}
                   className="max-h-40 rounded object-contain"
                 />
               ) : null}
@@ -866,6 +900,7 @@ const EntryInflections = ({
 }: {
   inflections?: DictionaryInflection[] | string;
 }) => {
+  const { t } = useI18n();
   if (!inflections) return null;
 
   if (!Array.isArray(inflections)) {
@@ -884,7 +919,7 @@ const EntryInflections = ({
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">
       <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-        Forms
+        {t("dictionary:sections.forms")}
       </span>
       {items.map((inflection, idx) => (
         <span
@@ -908,7 +943,9 @@ const EntryInflections = ({
           )}
           <AudioIconButton
             audio={inflection.audio}
-            label={`${inflection.form || inflection.label || "form"} audio`}
+            label={t("dictionary:audio.forForm", {
+              form: inflection.form || inflection.label || "—",
+            })}
             className="h-5 w-5"
           />
         </span>
@@ -917,37 +954,45 @@ const EntryInflections = ({
   );
 };
 
-const EntryHeader = ({ entry }: { entry: DictionaryEntry }) => (
-  <div className="px-4 py-3 bg-surface-raised border-b border-border">
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="font-bold text-text-primary">{entry.headword}</span>
-      {entry.homnum && (
-        <span className="text-xs text-text-muted">#{entry.homnum}</span>
-      )}
-      {entry.frequency && (
-        <span className="px-2 py-0.5 text-xs bg-status-warning-fg/20 text-status-warning-fg rounded">
-          Frequency {entry.frequency}/5
-        </span>
-      )}
-      {entry.part_of_speech && (
-        <span className="px-2 py-0.5 text-xs bg-category-review-bg/20 text-category-review-bg rounded">
-          {entry.part_of_speech}
-        </span>
-      )}
-      <FieldChips
-        values={[...(entry.labels || []), ...(entry.tags || [])]}
-        className=""
-      />
+const EntryHeader = ({ entry }: { entry: DictionaryEntry }) => {
+  const { t, formatter } = useI18n();
+  return (
+    <div className="px-4 py-3 bg-surface-raised border-b border-border">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-bold text-text-primary">{entry.headword}</span>
+        {entry.homnum && (
+          <span className="text-xs text-text-muted">#{entry.homnum}</span>
+        )}
+        {entry.frequency && (
+          <span className="px-2 py-0.5 text-xs bg-status-warning-fg/20 text-status-warning-fg rounded">
+            {t("dictionary:entry.frequency", {
+              level:
+                formatter.formatNumber(Number(entry.frequency)) ||
+                String(entry.frequency),
+            })}
+          </span>
+        )}
+        {entry.part_of_speech && (
+          <span className="px-2 py-0.5 text-xs bg-category-review-bg/20 text-category-review-bg rounded">
+            {entry.part_of_speech}
+          </span>
+        )}
+        <FieldChips
+          values={[...(entry.labels || []), ...(entry.tags || [])]}
+          className=""
+        />
+      </div>
+      <EntryPronunciations entry={entry} />
+      <EntryInflections inflections={entry.inflections} />
     </div>
-    <EntryPronunciations entry={entry} />
-    <EntryInflections inflections={entry.inflections} />
-  </div>
-);
+  );
+};
 
 function RevealableTranslation({
   text,
   className = "mt-1",
 }: RevealableTranslationProps) {
+  const { t } = useI18n();
   const [isVisible, setIsVisible] = useState(false);
 
   if (!text) return null;
@@ -960,7 +1005,7 @@ function RevealableTranslation({
           event.stopPropagation();
           setIsVisible(false);
         }}
-        title="Click to hide"
+        title={t("dictionary:actions.hideTranslation")}
       >
         {text}
       </p>
@@ -977,40 +1022,56 @@ function RevealableTranslation({
       className={`${className} flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-action-primary-bg`}
     >
       <Languages size={12} aria-hidden="true" />
-      <span>Translate</span>
+      <span>{t("dictionary:actions.translate")}</span>
     </button>
   );
 }
 
 const IncrementalListButton = ({
-  itemLabel,
+  itemType,
   totalCount,
   visibleCount,
   onShowMore,
   testId,
 }: {
-  itemLabel: string;
+  itemType: DictionaryListType;
   totalCount: number;
   visibleCount: number;
   onShowMore: () => void;
   testId: string;
 }) => {
+  const { t, formatter } = useI18n();
   const remainingCount = Math.max(0, totalCount - visibleCount);
   if (remainingCount === 0) return null;
 
   const nextBatchSize = Math.min(DICTIONARY_LIST_BATCH_SIZE, remainingCount);
+  const messageValues = {
+    count: nextBatchSize,
+    formattedCount: formatter.formatNumber(nextBatchSize),
+    formattedRemainingCount: formatter.formatNumber(remainingCount),
+  };
+  const accessibilityLabel =
+    itemType === "collocations"
+      ? t("dictionary:lists.showNextCollocations", messageValues)
+      : t("dictionary:lists.showNextExtraExamples", messageValues);
 
   return (
     <button
       type="button"
-      aria-label={`Show next ${nextBatchSize} ${itemLabel}, ${remainingCount} remaining`}
+      aria-label={accessibilityLabel}
       data-testid={testId}
       onClick={onShowMore}
       className="flex w-full items-center justify-center gap-1.5 border-t border-border-subtle px-2 py-2.5 text-xs font-medium text-action-primary-bg transition-colors hover:bg-action-primary-bg/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/40"
     >
-      <span>Show {nextBatchSize} more</span>
+      <span>
+        {t("dictionary:actions.showMoreCount", {
+          formattedCount: formatter.formatNumber(nextBatchSize),
+        })}
+      </span>
       <span className="font-normal text-text-muted">
-        ({remainingCount} remaining)
+        {t("dictionary:lists.remaining", {
+          formattedCount: formatter.formatNumber(remainingCount),
+        })}
       </span>
     </button>
   );
@@ -1021,6 +1082,7 @@ const Collocations = ({
 }: {
   collocations: DictionaryCollocation[];
 }) => {
+  const { t, formatter } = useI18n();
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
@@ -1028,10 +1090,12 @@ const Collocations = ({
     <div className="mt-4 border-t border-border pt-4">
       <div className="mb-1.5 flex items-center gap-1.5">
         <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-          Collocations
+          {t("dictionary:sections.collocations")}
         </span>
         <span className="text-xs text-text-secondary">
-          ({collocations.length})
+          {t("dictionary:lists.count", {
+            formattedCount: formatter.formatNumber(collocations.length),
+          })}
         </span>
       </div>
 
@@ -1044,13 +1108,16 @@ const Collocations = ({
           .map((collocation, collocationIndex) => {
             const display = getCollocationDisplay(collocation);
             const pattern =
-              display.pattern || `Collocation ${collocationIndex + 1}`;
+              display.pattern ||
+              t("dictionary:entry.collocationFallback", {
+                formattedNumber: formatter.formatNumber(collocationIndex + 1),
+              });
             const examples = Array.isArray(collocation.examples)
               ? collocation.examples
               : [];
             const hasExamples = examples.length > 0;
             const isExpanded = hasExamples && expandedIdx === collocationIndex;
-            const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-left ${
+            const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-start ${
               display.translation ? "pb-0 pt-1.5" : "py-2.5"
             }`;
             const summaryContent = (
@@ -1063,7 +1130,10 @@ const Collocations = ({
                     {isExpanded ? (
                       <ChevronDown className="h-4 w-4" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      <ForwardChevronIcon
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      />
                     )}
                   </span>
                 ) : null}
@@ -1079,7 +1149,12 @@ const Collocations = ({
                   <button
                     type="button"
                     aria-expanded={isExpanded}
-                    aria-label={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
+                    aria-label={t(
+                      isExpanded
+                        ? "dictionary:collocation.hideExamples"
+                        : "dictionary:collocation.showExamples",
+                      { pattern },
+                    )}
                     onClick={() =>
                       setExpandedIdx((currentIndex) =>
                         currentIndex === collocationIndex
@@ -1109,7 +1184,7 @@ const Collocations = ({
 
                 {isExpanded ? (
                   <div
-                    className="mb-2 ml-1 border-l border-action-primary-bg/25 pl-3 pr-1"
+                    className="mb-2 ms-1 border-s border-action-primary-bg/25 ps-3 pe-1"
                     data-testid={`dictionary-collocation-examples-${collocationIndex}`}
                   >
                     {examples.map((example, exampleIndex) => (
@@ -1130,7 +1205,7 @@ const Collocations = ({
             );
           })}
         <IncrementalListButton
-          itemLabel="collocations"
+          itemType="collocations"
           totalCount={collocations.length}
           visibleCount={visibleCount}
           testId="dictionary-collocation-show-more"
@@ -1153,6 +1228,7 @@ const ExtraExamplesSection = ({
 }: {
   examples: DictionaryExample[];
 }) => {
+  const { t, formatter } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
@@ -1172,8 +1248,13 @@ const ExtraExamplesSection = ({
         className="flex items-center gap-2 text-xs uppercase tracking-wider text-text-muted transition-colors hover:text-text-primary"
       >
         <span>{expanded ? "▼" : "▶"}</span>
-        <span>💬 Extra Examples</span>
-        <span className="text-text-secondary">({examples.length})</span>
+        <span aria-hidden="true">💬</span>
+        <span>{t("dictionary:sections.extraExamples")}</span>
+        <span className="text-text-secondary">
+          {t("dictionary:lists.count", {
+            formattedCount: formatter.formatNumber(examples.length),
+          })}
+        </span>
       </button>
 
       {expanded ? (
@@ -1197,7 +1278,7 @@ const ExtraExamplesSection = ({
             </div>
           ))}
           <IncrementalListButton
-            itemLabel="extra examples"
+            itemType="extraExamples"
             totalCount={examples.length}
             visibleCount={visibleCount}
             testId="dictionary-extra-example-show-more"
@@ -1222,6 +1303,7 @@ const DictionaryResults = ({
   entries = [],
   onLookupTerm,
 }: DictionaryResultsProps) => {
+  const { t } = useI18n();
   const [expandedSections, setExpandedSections] = useState<
     Record<string, boolean>
   >({});
@@ -1242,8 +1324,7 @@ const DictionaryResults = ({
     return (
       <div className="p-4 bg-surface-raised border border-border rounded">
         <p className="text-text-muted">
-          Loading dictionary data for{" "}
-          <span className="text-text-primary font-bold">{word}</span>...
+          {t("dictionary:status.loadingFor", { word })}
         </p>
       </div>
     );
@@ -1287,12 +1368,12 @@ const DictionaryResults = ({
                     </span>
                     <div className="flex-1">
                       {(sense.part_of_speech || sense.grammar) && (
-                        <span className="text-xs text-text-secondary mr-2">
+                        <span className="text-xs text-text-secondary me-2">
                           {sense.part_of_speech || sense.grammar}
                         </span>
                       )}
                       {sense.domain && (
-                        <span className="text-xs text-text-muted mr-2">
+                        <span className="text-xs text-text-muted me-2">
                           {sense.domain}
                         </span>
                       )}
@@ -1348,22 +1429,22 @@ const DictionaryResults = ({
 
                   {/* Examples */}
                   {(sense.examples?.length || 0) > 0 && (
-                    <div className="ml-8 space-y-2">
+                    <div className="ms-8 space-y-2">
                       {(sense.examples || []).map(
                         (ex: DictionaryExample, exIdx: number) => (
                           <ExampleLine
                             key={exIdx}
                             example={ex}
-                            className="border-l-2 border-border pl-3"
+                            className="border-s-2 border-border ps-3"
                           />
                         ),
                       )}
                     </div>
                   )}
                   {sense.note && (
-                    <div className="ml-8 p-3 rounded bg-surface-raised text-sm">
+                    <div className="ms-8 p-3 rounded bg-surface-raised text-sm">
                       <span className="text-xs uppercase tracking-wider text-text-muted">
-                        Note
+                        {t("dictionary:sections.note")}
                       </span>
                       <p className="text-text-secondary mt-1">{sense.note}</p>
                       <RevealableTranslation text={sense.note_translation} />
@@ -1373,7 +1454,7 @@ const DictionaryResults = ({
                             <ExampleLine
                               key={exIdx}
                               example={ex}
-                              className="border-l-2 border-border pl-3"
+                              className="border-s-2 border-border ps-3"
                             />
                           ))}
                         </div>
@@ -1381,9 +1462,9 @@ const DictionaryResults = ({
                     </div>
                   )}
                   {(sense.collocations?.length || 0) > 0 && (
-                    <div className="ml-8 rounded bg-surface-raised/70 p-3">
+                    <div className="ms-8 rounded bg-surface-raised/70 p-3">
                       <span className="text-xs uppercase tracking-wider text-text-muted">
-                        Sense Collocations
+                        {t("dictionary:sections.senseCollocations")}
                       </span>
                       <div className="mt-2 flex flex-wrap gap-2">
                         {(sense.collocations || [])
@@ -1406,7 +1487,7 @@ const DictionaryResults = ({
               {(entry.phrasal_verbs?.length || 0) > 0 && (
                 <div className="mt-4 pt-4 border-t border-border">
                   <span className="text-xs uppercase text-text-muted tracking-wider">
-                    Phrasal Verbs
+                    {t("dictionary:sections.phrasalVerbs")}
                   </span>
                   <div className="mt-2 space-y-2">
                     {(entry.phrasal_verbs || []).map(
@@ -1446,13 +1527,13 @@ const DictionaryResults = ({
                               </LookupTermButton>
                             )}
                             {definition && (
-                              <span className="ml-2 text-text-primary">
+                              <span className="ms-2 text-text-primary">
                                 {definition}
                               </span>
                             )}
                             <RevealableTranslation text={definitionCn} />
                             {examples.length > 0 && (
-                              <div className="mt-2 space-y-1 border-l border-border pl-3">
+                              <div className="mt-2 space-y-1 border-s border-border ps-3">
                                 {examples.slice(0, 3).map((example, exIdx) => (
                                   <ExampleLine key={exIdx} example={example} />
                                 ))}
@@ -1467,14 +1548,14 @@ const DictionaryResults = ({
               )}
 
               <PhraseList
-                title="Phrases"
+                title={t("dictionary:sections.phrases")}
                 phrases={entry.phrases}
                 sourceTerm={sourceTerm}
                 relation="phrase"
                 onLookupTerm={onLookupTerm}
               />
               <PhraseList
-                title="Idioms"
+                title={t("dictionary:sections.idioms")}
                 phrases={entry.idioms}
                 sourceTerm={sourceTerm}
                 relation="idiom"
@@ -1484,7 +1565,7 @@ const DictionaryResults = ({
               {(entry.related_terms?.length || 0) > 0 && (
                 <div className="mt-4 border-t border-border pt-4">
                   <span className="text-xs uppercase tracking-wider text-text-muted">
-                    Related Terms
+                    {t("dictionary:sections.relatedTerms")}
                   </span>
                   <RelatedTerms
                     terms={entry.related_terms}
@@ -1512,7 +1593,8 @@ const DictionaryResults = ({
                     <span>
                       {isSectionExpanded(idx, "etymology") ? "▼" : "▶"}
                     </span>
-                    <span>📜 Word Origin</span>
+                    <span aria-hidden="true">📜</span>
+                    <span>{t("dictionary:sections.wordOrigin")}</span>
                   </button>
                   {isSectionExpanded(idx, "etymology") && (
                     <div className="mt-2 p-3 bg-surface-raised rounded text-sm">
@@ -1524,10 +1606,9 @@ const DictionaryResults = ({
                         )}
                         {entry.etymology.origin && (
                           <span className="text-text-primary">
-                            from{" "}
-                            <span className="font-italic text-status-info-fg">
-                              {entry.etymology.origin}
-                            </span>
+                            {t("dictionary:entry.origin", {
+                              origin: entry.etymology.origin,
+                            })}
                           </span>
                         )}
                         {entry.etymology.meaning && (
@@ -1556,13 +1637,14 @@ const DictionaryResults = ({
                     <span>
                       {isSectionExpanded(idx, "verb_table") ? "▼" : "▶"}
                     </span>
-                    <span>📝 Verb Table</span>
+                    <span aria-hidden="true">📝</span>
+                    <span>{t("dictionary:sections.verbTable")}</span>
                   </button>
                   {isSectionExpanded(idx, "verb_table") && (
                     <div className="mt-2 p-3 bg-surface-raised rounded">
                       <div className="mb-3 pb-2 border-b border-border/50">
-                        <span className="text-xs text-text-muted mr-2">
-                          Base Form (Prototype):
+                        <span className="text-xs text-text-muted me-2">
+                          {t("dictionary:sections.baseForm")}:
                         </span>
                         <span className="text-sm font-bold text-action-primary-bg font-serif">
                           {entry.verb_table.lemma}
@@ -1572,7 +1654,7 @@ const DictionaryResults = ({
                         {(entry.verb_table.simple_forms?.length || 0) > 0 && (
                           <div className="mb-3">
                             <span className="text-text-secondary block mb-1">
-                              Simple Forms
+                              {t("dictionary:sections.simpleForms")}
                             </span>
                             <div className="grid grid-cols-2 gap-1">
                               {(entry.verb_table.simple_forms || [])
@@ -1599,7 +1681,7 @@ const DictionaryResults = ({
                           0 && (
                           <div>
                             <span className="text-text-secondary block mb-1">
-                              Continuous Forms
+                              {t("dictionary:sections.continuousForms")}
                             </span>
                             <div className="grid grid-cols-2 gap-1">
                               {(entry.verb_table.continuous_forms || [])
@@ -1640,7 +1722,8 @@ const DictionaryResults = ({
                       <span>
                         {isSectionExpanded(idx, "thesaurus") ? "▼" : "▶"}
                       </span>
-                      <span>📚 Thesaurus</span>
+                      <span aria-hidden="true">📚</span>
+                      <span>{t("dictionary:sections.thesaurus")}</span>
                       {entry.thesaurus.topic && (
                         <span className="text-text-secondary normal-case">
                           ({entry.thesaurus.topic})
@@ -1660,13 +1743,13 @@ const DictionaryResults = ({
                                 ) => (
                                   <div
                                     key={teIdx}
-                                    className="border-l-2 border-border pl-3"
+                                    className="border-s-2 border-border ps-3"
                                   >
                                     <button
                                       onClick={() =>
                                         toggleSection(idx, `thes_${teIdx}`)
                                       }
-                                      className="flex items-start gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
+                                      className="flex items-start gap-2 w-full text-start hover:bg-surface-raisedHover p-1 -ms-1 rounded transition-colors"
                                     >
                                       <span className="text-text-muted text-xs mt-0.5">
                                         {isSectionExpanded(idx, `thes_${teIdx}`)
@@ -1684,7 +1767,7 @@ const DictionaryResults = ({
                                     </button>
                                     {isSectionExpanded(idx, `thes_${teIdx}`) &&
                                       (te.examples?.length || 0) > 0 && (
-                                        <div className="ml-6 mt-1 space-y-1">
+                                        <div className="ms-6 mt-1 space-y-1">
                                           {(te.examples || []).map(
                                             (ex: string, exIdx: number) => (
                                               <p
@@ -1705,7 +1788,7 @@ const DictionaryResults = ({
                         {(entry.thesaurus.word_sets?.length || 0) > 0 && (
                           <div>
                             <span className="text-text-muted text-xs block mb-2">
-                              Word Sets:
+                              {t("dictionary:sections.wordSets")}:
                             </span>
                             <div className="flex flex-wrap gap-1">
                               {(entry.thesaurus.word_sets || [])

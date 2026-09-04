@@ -1,0 +1,51 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "Aprenda inglês com leitura, compreensão auditiva, conversação e prática de vocabulário"
+  },
+  "actions": {
+    "back": "Voltar",
+    "cancel": "Cancelar",
+    "clear": "Limpar",
+    "close": "Fechar",
+    "confirm": "Confirmar",
+    "continue": "Continuar",
+    "delete": "Excluir",
+    "notNow": "Agora não",
+    "ok": "OK",
+    "openSettings": "Abrir configurações",
+    "refresh": "Atualizar",
+    "retry": "Tentar novamente",
+    "save": "Salvar",
+    "search": "Pesquisar"
+  },
+  "status": {
+    "loading": "Carregando…",
+    "loadingApp": "Carregando o LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "Caixa de diálogo",
+    "closeDialog": "Fechar caixa de diálogo",
+    "notifications": "Notificações",
+    "dismissNotification": "Dispensar notificação"
+  },
+  "recovery": {
+    "title": "O LumoraLingo precisa ser recarregado",
+    "message": "Ocorreu um problema inesperado. Recarregue o aplicativo para continuar do progresso salvo mais recentemente.",
+    "action": "Recarregar o LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "A configuração do desktop não está pronta",
+    "unavailableMessage": "O LumoraLingo não conseguiu abrir seu perfil exclusivo deste dispositivo. Abra as Configurações para revisar a configuração do desktop ou exportar os diagnósticos."
+  },
+  "placeholders": {
+    "learn": "Tela de aprendizagem (em breve)",
+    "drill": "Tela de exercícios (em breve)",
+    "apply": "Tela de aplicação (em breve)",
+    "stats": "Tela de estatísticas (em breve)"
+  },
+  "itemsSelected_one": "{{count}} item selecionado",
+  "itemsSelected_many": "{{count}} itens selecionados",
+  "itemsSelected_other": "{{count}} itens selecionados"
+}

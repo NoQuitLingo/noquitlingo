@@ -1,0 +1,457 @@
+{
+  "notifications": {
+    "dailyReminder": "Tägliche Erinnerung",
+    "channelName": "Tägliche Erinnerung",
+    "title": "Zeit zum Üben! 🧠",
+    "body": "Halten Sie Ihre Serie aufrecht. Schon fünfzehn Minuten Übung bringen Sie voran.",
+    "unavailableTitle": "Benachrichtigungen nicht verfügbar",
+    "unavailableMessage": "Benachrichtigungen sind auf diesem Gerät nicht verfügbar. Prüfen Sie die Benachrichtigungsberechtigungen in den Systemeinstellungen und versuchen Sie es erneut."
+  },
+  "screen": {
+    "title": "Einstellungen",
+    "groups": {
+      "appUi": "App und Oberfläche",
+      "learning": "Lernen",
+      "contentPlayback": "Inhalt und Wiedergabe",
+      "system": "System"
+    },
+    "categories": {
+      "preferences": "Präferenzen",
+      "preferencesSummary": "Design, Aussprache, Sprache und Erinnerungen",
+      "learning": "Lernen und Intensiv-Player",
+      "learningSummary": "Kollokationen, Wiederholungserfassung und Wiedergabeverhalten",
+      "wordbooks": "Geteilte Vokabelhefte",
+      "dictionaries": "Wörterbücher",
+      "podcast": "Podcast",
+      "server": "Serververbindung"
+    },
+    "version": "Lumora Lingo v1.0.0 (Mobil)"
+  },
+  "theme": {
+    "title": "Erscheinungsbild",
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "preferences": {
+    "autoPronounce": "Automatische Aussprache",
+    "speechSpeed": "Sprechgeschwindigkeit",
+    "speedValue": "{{speed}}×"
+  },
+  "learning": {
+    "sectionTitle": "Lernen und Intensiv-Player",
+    "markerPrefetch": "Erklärung im Markierungsmodus vorladen",
+    "collocationLevel": "Anzeigestufe für Kollokationen",
+    "lookupLimit": "Limit für Anschlussfragen beim Nachschlagen",
+    "podcastShortcutMode": "Tastenkürzelmodus für Podcasts",
+    "replayAfterMark": "Nach dem Markieren wiederholen",
+    "revealContext": "Kontext bei der letzten Wiederholung einblenden",
+    "levelHelp": "Basis zeigt nur schwierige Kollokationen, Kern ergänzt mittelschwere Ausdrücke und Vollständig zeigt alle Ausdrücke. Die Stufe gilt in allen Lernmodi und wird mit der Web-Version synchronisiert.",
+    "collocation": {
+      "basic": "Basis",
+      "core": "Kern",
+      "full": "Vollständig"
+    },
+    "shortcut": {
+      "standard": "Standard",
+      "vim": "Vim"
+    },
+    "questions_one": "{{count}} Frage",
+    "questions_other": "{{count}} Fragen",
+    "replayOff": "Aus",
+    "totalPlays_one": "insgesamt {{count}} Wiedergabe",
+    "totalPlays_other": "insgesamt {{count}} Wiedergaben"
+  },
+  "account": {
+    "title": "Konto",
+    "actionsTitle": "Kontoaktionen",
+    "savedTitle": "Gespeicherte Konten",
+    "switching": "Wechsel läuft…",
+    "tapToSwitch": "Zum Kontowechsel tippen",
+    "switchTo": "Zu {{email}} wechseln",
+    "deleteNamed": "{{email}} löschen",
+    "password": {
+      "current": "Aktuelles Passwort",
+      "new": "Neues Passwort",
+      "changedTitle": "Passwort nicht geändert",
+      "changedMessage": "Ihr Passwort konnte nicht aktualisiert werden. Prüfen Sie Ihr aktuelles Passwort und versuchen Sie es erneut."
+    }
+  },
+  "wordbooks": {
+    "title": "Geteilte Vokabelhefte",
+    "count_one": "{{formattedCount}} Vokabelheft",
+    "count_other": "{{formattedCount}} Vokabelhefte",
+    "entries_one": "{{formattedCount}} Eintrag",
+    "entries_other": "{{formattedCount}} Einträge",
+    "working": "Verarbeitung…",
+    "importFile": "Datei importieren",
+    "empty": "Noch keine Vokabelhefte. Importieren Sie eine Datei, um eines zu erstellen.",
+    "importedFileName": "Importiertes Vokabelheft.txt",
+    "importSummary": "Import von „{{name}}“ abgeschlossen: {{importedCount}} hinzugefügt; {{duplicateCount}} Duplikate übersprungen; {{skippedCount}} ungültige Zeilen übersprungen.",
+    "deleteTitle": "„{{name}}“ löschen?",
+    "deleteNamed": "{{name}} löschen",
+    "label": "Vokabelheft {{name}}",
+    "refresh": "Vokabelhefte aktualisieren",
+    "deleteMessage": "Dadurch werden das Vokabelheft und seine Hervorhebungen aus Ihrem Konto entfernt. Dies kann nicht rückgängig gemacht werden.",
+    "unavailableTitle": "Vokabelhefte nicht verfügbar",
+    "refreshError": "Ihre Vokabelhefte konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
+    "loadError": "Ihre Vokabelhefte konnten nicht geladen werden. Versuchen Sie, sie zu aktualisieren.",
+    "importErrorTitle": "Vokabelheft nicht importiert",
+    "importErrorMessage": "Dieses Vokabelheft konnte nicht importiert werden. Ihre vorhandenen Vokabelhefte wurden nicht geändert.",
+    "updateErrorTitle": "Vokabelheft nicht aktualisiert",
+    "updateErrorMessage": "Diese Änderung konnte nicht gespeichert werden. Die vorherige Einstellung wurde wiederhergestellt.",
+    "deleteErrorTitle": "Vokabelheft nicht gelöscht",
+    "deleteErrorMessage": "Dieses Vokabelheft konnte nicht gelöscht werden. Es ist weiterhin verfügbar."
+  },
+  "dictionaries": {
+    "title": "Wörterbücher",
+    "enabled": "{{formattedCount}} aktiviert",
+    "unavailableTitle": "Kein Wörterbuch verfügbar",
+    "unavailableDescription": "Richten Sie ein Wörterbuch ein, um Definitionen, Beispiele und Aussprache nachzuschlagen.",
+    "source": {
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "reorder": "Wörterbuchquelle {{name}} neu anordnen",
+      "label": "Wörterbuchquelle {{name}}",
+      "entries_one": "{{formattedCount}} Eintrag",
+      "entries_other": "{{formattedCount}} Einträge",
+      "summaryWithEntries_one": "{{kind}} — {{formattedCount}} Eintrag",
+      "summaryWithEntries_other": "{{kind}} — {{formattedCount}} Einträge",
+      "saveError": "Änderungen an Wörterbuchquellen wurden nicht gespeichert. Ihre Auswahl bleibt erhalten, damit Sie es erneut versuchen können."
+    }
+  },
+  "server": {
+    "title": "Serververbindung",
+    "sectionTitle": "Server",
+    "customToggle": "Eigenen Server verwenden",
+    "address": "Serveradresse",
+    "addressPlaceholder": "https://ihre-domain.de",
+    "addressHelp": "Geben Sie den Ursprung des Servers ein, zum Beispiel https://ihre-domain.de. Fügen Sie am Ende nicht /api hinzu.",
+    "customEnabled": "Eigener Server aktiviert",
+    "default": "Standardserver"
+  },
+  "podcast": {
+    "title": "Podcast",
+    "speed": "Standardgeschwindigkeit für Podcasts",
+    "speedSummary": "Wiedergabe mit {{speed}}×",
+    "proxyAudio": "Server für Podcast-Audio verwenden",
+    "cache": {
+      "title": "Wiedergabecache",
+      "description": "Vorübergehend gespeichertes Podcast-Audio für eine flüssigere Wiedergabe. Heruntergeladene Folgen werden separat verwaltet.",
+      "checking": "Prüfung…",
+      "unavailable": "Nicht verfügbar",
+      "usage": "{{used}} / {{maximum}}",
+      "controlsUnavailable": "Die Steuerung des Wiedergabecaches ist auf diesem Gerät nicht verfügbar.",
+      "unavailableTitle": "Wiedergabecache nicht verfügbar",
+      "unavailableMessage": "Die Details des Wiedergabecaches konnten nicht gelesen werden. Versuchen Sie es erneut.",
+      "clearTitle": "Wiedergabecache leeren?",
+      "clearMessage": "Vorübergehend für die Wiedergabe gespeichertes Podcast-Audio entfernen? Heruntergeladene Folgen bleiben auf diesem Gerät.",
+      "cleared": "Wiedergabecache geleert. Podcast-Downloads wurden nicht geändert.",
+      "clearErrorTitle": "Wiedergabecache nicht geleert",
+      "clearErrorMessage": "Der Wiedergabecache konnte nicht geleert werden. Podcast-Downloads wurden nicht geändert. Versuchen Sie es erneut."
+    }
+  },
+  "story": {
+    "learningHelp": "Diese Steuerelemente gleichen den mobilen Lernablauf an die Web-Standards für Kollokationsfilterung, Vorladen im Markierungsmodus und intensives Hören an.",
+    "accountManager": "Kontoverwaltung",
+    "primaryLearner": "Hauptlernende Person",
+    "user": "Benutzer",
+    "secure": "Sicher",
+    "active": "Aktiv",
+    "switch": "Wechseln",
+    "deleting": "Wird gelöscht",
+    "connection": "Verbindung",
+    "podcastCache": "Podcast-Cache",
+    "wordbooksDescription": "Importieren Sie eine Wortliste im TXT- oder CSV-Format. Aktive Hefte heben passende Wörter beim mobilen Lesen und im Intensiv-Player hervor.",
+    "activeWordbooks_one": "{{formattedCount}} aktives Vokabelheft: {{names}}",
+    "activeWordbooks_other": "{{formattedCount}} aktive Vokabelhefte: {{names}}",
+    "wordSummary_one": "{{formattedCount}} Wort",
+    "wordSummary_other": "{{formattedCount}} Wörter",
+    "wordSummaryActive_one": "{{formattedCount}} Wort — in Hervorhebungen aktiv",
+    "wordSummaryActive_other": "{{formattedCount}} Wörter — in Hervorhebungen aktiv",
+    "enabled": "Aktiviert",
+    "enable": "Aktivieren",
+    "activeHighlightedWords": "Aktiv hervorgehobene Wörter: {{formattedCount}}"
+  },
+  "developer": {
+    "designSystemTitle": "Designsystem",
+    "designSystemDescription": "Natives Storybook in diesem Entwicklungsclient öffnen."
+  },
+  "web": {
+    "actionFailure": {
+      "title": "Einstellungsaktion nicht abgeschlossen"
+    },
+    "accountSettings": "Kontoeinstellungen",
+    "preferences": {
+      "themeDescription": "Folgen Sie dem Erscheinungsbild dieses Geräts oder wählen Sie für Web, Desktop und Mobilgeräte ein festes helles oder dunkles Design.",
+      "autoPronounceDescription": "Ausspracheaudio beim Anklicken von Wörtern im Lesemodus oder in der Satzübung automatisch abspielen."
+    },
+    "learning": {
+      "markerPrefetchDescription": "Im Lesemarkierungsmodus wird die Kontexterklärung der Stufe 1 für markierte Wörter und Kollokationen vorgeladen, damit das Lernen per Klick schneller geöffnet wird.",
+      "collocationDescription": "Wählen Sie, wie viele erkannte Kollokationen beim Lesen, in Satzübungen, beim intensiven Podcast-Hören, in Hörbüchern und in Wiederholungen angezeigt werden. Basis zeigt nur schwierige Ausdrücke, Kern ergänzt mittelschwere und Vollständig zeigt alle. Synchronisiert zwischen Web und Mobilgeräten.",
+      "lookupDescription": "Maximale Anzahl von Anschlussfragen bei jedem kontextbezogenen Nachschlagen im Wörterbuch. Synchronisiert zwischen Web und Mobilgeräten.",
+      "shortcutTitle": "Tastenkürzelmodus für intensives Lernen",
+      "shortcutDescription": "Wählen Sie das Tastaturverhalten beim intensiven Podcast-Hören. Standard verwendet übliche Tasten; Vim aktiviert die Navigation mit j/k und den Schnellsprungablauf.",
+      "replayDescription": "Wählen Sie die Gesamtzahl der Wiedergaben nach dem Drücken von M oder Markieren. Aus erfasst die unklare Stelle, ohne sie erneut abzuspielen.",
+      "revealDescription": "Blenden Sie im Modus Ausblenden bei der letzten Wiedergabe nur Untertitel ein, die das Wiederholungsfenster überlappen. Der eingeblendete Kontext wird beim Start einer neuen ausgeblendeten Sitzung zurückgesetzt.",
+      "transcriptOnDemandTitle": "Transkript bei Bedarf in der Wiederholung",
+      "transcriptOnDemandDescription": "Lassen Sie das Transkript bei der Wiederholung unklarer Markierungen standardmäßig ausgeblendet und zeigen Sie es nur bei Bedarf an."
+    },
+    "wordbooks": {
+      "importErrorMessage": "Dieses Vokabelheft konnte nicht importiert werden. Prüfen Sie die Datei und versuchen Sie es erneut.",
+      "updateErrorMessage": "Ihre aktiven Vokabelhefte konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
+      "deleteConfirmTitle": "Vokabelheft löschen?",
+      "deleteConfirmMessage": "{{name}} wird dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden.",
+      "deleting": "Wird gelöscht…",
+      "deleteAction": "Vokabelheft löschen"
+    },
+    "dictionary": {
+      "unavailableTitle": "Kein Wörterbuch verfügbar",
+      "unavailableDescription": "Richten Sie ein Wörterbuch ein, um Definitionen, Beispiele und Aussprache nachzuschlagen.",
+      "activeTitle": "Aktive Wörterbücher",
+      "activeDescription": "Aktivieren oder deaktivieren Sie einsatzbereite Wörterbuchquellen für die Suche. Änderungen werden automatisch gespeichert; mindestens eine einsatzbereite Quelle bleibt aktiv.",
+      "filesTitle": "Ordner für Wörterbuchdateien",
+      "filesDescription": "Laden Sie vorbereitete LumoraLingo-Wörterbuchdateien aus diesem Ordner. Wörterbuchquelldateien müssen vor der Verwendung vorbereitet werden.",
+      "defaultFilesFolder": "Standardordner für Wörterbuchdateien",
+      "choose": "Auswählen",
+      "chooseProcessedFolder": "Ordner mit verarbeiteten Wörterbüchern auswählen",
+      "folderLocalOnly": "Ein Ordner mit verarbeiteten Wörterbüchern ist nur verfügbar, wenn LumoraLingo Desktop seinen lokalen Wörterbuchdienst verwendet.",
+      "folderSaved": "Wörterbuchordner gespeichert. Neue Suchvorgänge verwenden verarbeitete Wörterbücher aus diesem Ordner.",
+      "folderNotSaved": "Der Wörterbuchordner konnte nicht gespeichert werden.",
+      "folderSaveError": "Der Wörterbuchordner konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "source": {
+        "reorder": "Wörterbuchquelle {{name}} neu anordnen",
+        "dragToReorder": "Zum Neuanordnen ziehen",
+        "label": "Wörterbuchquelle {{name}}",
+        "entries_one": "{{formattedCount}} Eintrag",
+        "entries_other": "{{formattedCount}} Einträge",
+        "mustStayActive": "Mindestens eine Wörterbuchquelle muss aktiv bleiben.",
+        "turnOff": "Wörterbuchquelle deaktivieren",
+        "turnOn": "Wörterbuchquelle aktivieren",
+        "notReady": "Die Wörterbuchquelle ist noch nicht für die Suche bereit."
+      },
+      "import": {
+        "localRootPlaceholder": "Optionaler lokaler Wörterbuchordner",
+        "serverRootPlaceholder": "Optionaler Server-Wörterbuchordner",
+        "localTitle": "Importieren und erstellen",
+        "serverTitle": "Auf dem Server importieren und erstellen",
+        "customTitle": "Eigene Wörterbücher",
+        "localDescription": "Durchsuchen Sie lokale Wörterbuchordner, bereiten Sie sie für die Suche vor und prüfen Sie jeden Build, bevor Sie eine Quelle aktivieren.",
+        "serverDescription": "Erstellen Sie Wörterbücher aus Quelldateien, die bereits in den eingerichteten serverseitigen Wörterbuchstammordnern verfügbar sind.",
+        "customDescription": "Eigene Wörterbuch-Builds erfordern den lokalen Desktop-Modus oder eine serverseitige Wörterbuchimport-Einrichtung auf einem selbst gehosteten Server.",
+        "unavailable": "Der Wörterbuchimport ist in dieser Einrichtung nicht verfügbar.",
+        "notChecked": "Die Verfügbarkeit des Wörterbuchimports wurde noch nicht geprüft.",
+        "capabilityError": "Die Verfügbarkeit des Wörterbuchimports konnte nicht geprüft werden. Versuchen Sie es erneut.",
+        "jobsLoaded_one": "{{count}} Aufgabe zum Erstellen eines Wörterbuchs geladen.",
+        "jobsLoaded_other": "{{count}} Aufgaben zum Erstellen von Wörterbüchern geladen.",
+        "noJobs": "Noch keine Aufgaben zum Erstellen von Wörterbüchern.",
+        "jobsLoadError": "Aufgaben zum Erstellen von Wörterbüchern konnten nicht geladen werden. Versuchen Sie es erneut.",
+        "localFolderOnly": "Die Auswahl eines lokalen Ordners ist nur im lokalen Desktop-Wörterbuchmodus verfügbar.",
+        "chooseFolder": "Wörterbuchordner auswählen",
+        "folderSelected": "Wörterbuchordner ausgewählt.",
+        "blockingIssues_one": "Die Erfassung hat {{count}} blockierendes Problem gefunden.",
+        "blockingIssues_other": "Die Erfassung hat {{count}} blockierende Probleme gefunden.",
+        "sourcesFound_one": "Die Erfassung hat {{count}} Wörterbuchquelle gefunden.",
+        "sourcesFound_other": "Die Erfassung hat {{count}} Wörterbuchquellen gefunden.",
+        "scanError": "Dieser Wörterbuchordner konnte nicht erfasst werden. Prüfen Sie den Ordner und versuchen Sie es erneut.",
+        "selectSource": "Wählen Sie mindestens eine Wörterbuchquelle aus.",
+        "buildStarted": "Aufgabe zum Erstellen des Wörterbuchs gestartet.",
+        "startError": "Das Erstellen des Wörterbuchs konnte nicht gestartet werden. Versuchen Sie es erneut.",
+        "cancelRequested": "Abbruch des Wörterbuch-Builds angefordert.",
+        "cancelError": "Dieser Build konnte nicht abgebrochen werden. Prüfen Sie seinen Status und versuchen Sie es erneut.",
+        "rebuildStarted": "Aufgabe zum erneuten Erstellen des Wörterbuchs gestartet.",
+        "retryError": "Dieser Wörterbuch-Build konnte nicht neu gestartet werden. Versuchen Sie es erneut.",
+        "checkingCapability": "Verfügbarkeit des Wörterbuchimports wird geprüft…",
+        "remoteDesktopHelp": "Diese Desktop-Sitzung ist mit einem anderen Server verbunden, der Ordner auf diesem Computer nicht lesen kann. Fügen Sie Wörterbuchdateien einem von diesem Server zugelassenen Ordner hinzu oder wechseln Sie auf dem Desktop in den Modus nur für dieses Gerät.",
+        "availabilityHelp": "Eigene Wörterbuch-Builds sind im Desktop-Modus nur für dieses Gerät oder auf einem selbst gehosteten Server mit aktiviertem lokalem Import verfügbar. Sie können weiterhin Wörterbücher aktivieren und verwenden, die bereits auf diesem Server registriert sind.",
+        "serverEnabled": "Serverseitiger Import aktiviert",
+        "serverHelp": "Pfade werden auf dem Host des Wörterbuchdienstes aufgelöst. Lassen Sie das Feld leer, um eingerichtete Serverstammordner zu erfassen, oder geben Sie einen Pfad innerhalb eines zulässigen Stammordners ein.",
+        "choose": "Auswählen",
+        "scan": "Erfassen",
+        "planSummary_one": "{{formattedCount}} Quelle — {{size}}",
+        "planSummary_other": "{{formattedCount}} Quellen — {{size}}",
+        "selectAll": "Alle auswählen",
+        "buildSelected": "Auswahl erstellen",
+        "noSources": "Keine Wörterbuchquellen gefunden.",
+        "mddCount": "{{formattedCount}} MDD",
+        "noMdd": "Keine MDD",
+        "buildJobs": "Build-Aufgaben",
+        "noBuildJobs": "Noch keine Build-Aufgaben.",
+        "rebuildOf": "erneuter Build von {{jobId}}",
+        "progressEntries": "{{formattedCount}} Einträge",
+        "progressResources": "{{formattedCount}} Ressourcen",
+        "progressErrors": "{{formattedCount}} Fehler",
+        "progressRate": "{{rate}}/s",
+        "progressSources": "{{compiled}}/{{selected}} Quellen",
+        "warnings_one": "{{formattedCount}} Warnung",
+        "warnings_other": "{{formattedCount}} Warnungen",
+        "rebuild": "Erneut erstellen",
+        "issue": "Eingriff erforderlich: {{subject}}",
+        "genericIssue": "Eine Wörterbuchquelle benötigt Ihre Aufmerksamkeit.",
+        "buildFailure": "Dieser Wörterbuch-Build wurde nicht abgeschlossen. Prüfen Sie die Protokolle des lokalen Dienstes auf Details.",
+        "skippedSource": "{{name}} wurde bei diesem Build übersprungen.",
+        "statuses": {
+          "queued": "Vorgemerkt",
+          "running": "Wird ausgeführt",
+          "cancelling": "Wird abgebrochen",
+          "succeeded": "Erfolgreich",
+          "completedWithErrors": "Mit Fehlern abgeschlossen",
+          "failed": "Fehlgeschlagen",
+          "cancelled": "Abgebrochen",
+          "unknown": "Unbekannt"
+        }
+      }
+    },
+    "podcast": {
+      "sectionTitle": "Inhalt und Wiedergabe",
+      "defaultSpeedTitle": "Standard-Wiedergabegeschwindigkeit",
+      "defaultSpeedDescription": "Legen Sie die bevorzugte Wiedergabegeschwindigkeit für alle Podcast-Folgen fest. Sie wird beim Start einer neuen Folge angewendet.",
+      "proxyDescription": "Podcast-Audio über Ihren aktuellen Server abspielen und herunterladen. Deaktivieren Sie dies, wenn direkte Podcast-Downloads besser funktionieren.",
+      "transcriptionTitle": "Adresse des Transkriptionsservers",
+      "transcriptionDescription": "Optionale Adresse für einen separaten Transkriptionsdienst. Lassen Sie das Feld leer, um Ihren aktuellen Server zu verwenden.",
+      "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
+    },
+    "server": {
+      "sectionTitle": "System",
+      "customDescription": "Verbinden Sie LumoraLingo mit einem anderen Server statt mit dem Standardserver dieser Installation.",
+      "designSystemTitle": "Designsystem",
+      "designSystemDescription": "Öffnen Sie die lokale Storybook-Prüfansicht. Führen Sie zuerst pnpm --filter @lumoralingo/web storybook aus.",
+      "openDesignSystem": "Designsystem öffnen"
+    },
+    "desktop": {
+      "loading": "Desktop-Details werden geladen…",
+      "appVersionTitle": "App-Version",
+      "appVersionDescription": "Die installierte Desktop-Version von LumoraLingo.",
+      "operatingSystemTitle": "Betriebssystem",
+      "operatingSystemDescription": "Das Betriebssystem, auf dem LumoraLingo ausgeführt wird.",
+      "serviceModeTitle": "Dienstmodus",
+      "serviceModeDescription": "Wie diese Desktop-Installation eine Verbindung zu App-Diensten herstellt.",
+      "serviceModes": {
+        "sidecar": "Integrierter lokaler Dienst",
+        "managed": "Verwalteter lokaler Dienst",
+        "external": "Verbundener Server",
+        "off": "Nicht aktiv",
+        "unknown": "Unbekannt"
+      },
+      "logs": {
+        "title": "Protokollordner öffnen",
+        "description": "Öffnen Sie lokale Desktop-Protokolle für Fehlerbehebung und Support.",
+        "opening": "Wird geöffnet…",
+        "open": "Protokolle öffnen",
+        "opened": "Lokale Protokolle geöffnet. Es wurde nichts hochgeladen.",
+        "openError": "Der Protokollordner konnte nicht geöffnet werden. Exportieren Sie stattdessen die Diagnosen."
+      },
+      "diagnostics": {
+        "title": "Diagnosen exportieren",
+        "description": "Erstellen Sie ein lokales Supportpaket mit Desktop-Details und Protokollen. Es wird nichts automatisch hochgeladen.",
+        "copied": "Kopiert",
+        "copyFailed": "Kopieren fehlgeschlagen",
+        "copyDetails": "Desktop-Details kopieren",
+        "exportBundle": "Paket exportieren",
+        "infoCopied": "Umgebungsinformationen kopiert.",
+        "copyError": "Umgebungsinformationen wurden nicht kopiert. Versuchen Sie es erneut.",
+        "exported": "Diagnosen exportiert.",
+        "notExported": "Es wurde kein Diagnosepaket exportiert. Versuchen Sie es bei Bedarf erneut.",
+        "exportError": "Die Diagnosen konnten nicht exportiert werden. Versuchen Sie es erneut."
+      },
+      "backup": {
+        "title": "Lokale Sicherung",
+        "description": "Exportieren Sie Lerndaten, Einstellungen, Metadaten, Offline-Änderungen und Konfliktstatus des lokalen Modus als JSON.",
+        "mediaNotice": "Mediendateien sind in dieser JSON-Sicherung nicht enthalten. Importierte und heruntergeladene Dateien bleiben auf diesem Gerät, sofern keine separate Medienarchiv-Aktion hinzugefügt wird.",
+        "loadingPreview": "Vorschau wird geladen…",
+        "noPreview": "Keine Vorschau der lokalen Sicherung verfügbar.",
+        "exporting": "Export läuft…",
+        "export": "Lokale Sicherung exportieren",
+        "refreshPreview": "Vorschau aktualisieren",
+        "pendingChanges": "Ausstehende Änderungen",
+        "mergeableMetadata": "Zusammenführbare Metadaten",
+        "localOnlyMedia": "Nur lokale Medien",
+        "conflicts": "Konflikte",
+        "mediaExcluded": "Medien ausgeschlossen",
+        "mediaValue": "{{count}} Dateien / {{size}}",
+        "onlyLocalMode": "Der Export einer lokalen Sicherung ist nur im lokalen Desktop-Modus verfügbar.",
+        "dialogTitle": "Lokale Sicherung exportieren",
+        "jsonFiles": "JSON-Dateien",
+        "exported": "Lokale Sicherung exportiert. Mediendateien wurden nicht einbezogen.",
+        "canceled": "Sicherungsexport abgebrochen.",
+        "exportError": "Die Sicherung konnte nicht exportiert werden. Versuchen Sie es erneut.",
+        "previewError": "Die Sicherungsübersicht konnte nicht aktualisiert werden. Versuchen Sie es erneut."
+      },
+      "providers": {
+        "title": "KI- und Sprachdienste",
+        "description": "Diese Einstellungen gelten nur für den Desktop-Modus ausschließlich auf diesem Gerät und haben Vorrang vor Systemeinstellungen. Passwörter und Zugriffsschlüssel werden hier nicht gespeichert. Starten Sie Desktop nach dem Speichern neu. Verbundene Dienste können ausgewählte Inhalte erhalten, wenn Sie sie verwenden.",
+        "unavailable": "Einstellungen für lokale Dienste sind nur verfügbar, wenn LumoraLingo Desktop im Modus ausschließlich auf diesem Gerät arbeitet.",
+        "saved": "Einstellungen für lokale Dienste gespeichert. Starten Sie LumoraLingo Desktop neu, um sie anzuwenden.",
+        "notSaved": "Einstellungen für lokale Dienste konnten nicht gespeichert werden.",
+        "saveError": "Die Einstellungen für lokale Dienste konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+        "saving": "Diensteinstellungen werden gespeichert…",
+        "mode": "Modus",
+        "serviceName": "Dienstname",
+        "serviceAddress": "Dienstadresse",
+        "optional": "optional",
+        "modeA11y": "Dienstmodus für {{service}}",
+        "nameA11y": "Dienstname für {{service}}",
+        "addressA11y": "Dienstadresse für {{service}}",
+        "modes": {
+          "disabled": "Deaktiviert",
+          "local": "Dienst auf dem Gerät",
+          "remote": "Verbundener Dienst"
+        },
+        "domains": {
+          "ai": {
+            "label": "KI",
+            "description": "KI-Erklärungen, Coaching und erstellte Lerninhalte."
+          },
+          "voice": {
+            "label": "Sprache",
+            "description": "Transkription, Sprachausgabe und Sprechübungen."
+          },
+          "ocr": {
+            "label": "Bildtext",
+            "description": "Text beim visuellen Lesen und in bildbasierten Inhalten erkennen."
+          },
+          "transcription": {
+            "label": "Transkription",
+            "description": "Transkripte für Podcasts und Hörbücher erstellen."
+          },
+          "realtimeCaption": {
+            "label": "Live-Untertitel",
+            "description": "Echtzeituntertitel für unterstützte Wiedergabeansichten."
+          }
+        }
+      },
+      "contentFolder": {
+        "title": "Ordner für Lerninhalte",
+        "description": "Wählen Sie aus, wo LumoraLingo heruntergeladene Lerninhalte auf diesem Gerät speichert. Bibliothek, Cache und temporäre Dateien werden automatisch organisiert.",
+        "chooseDialog": "Ordner für Lerninhalte auswählen",
+        "choose": "Ordner auswählen",
+        "updated": "Ordner für Lerninhalte aktualisiert."
+      }
+    }
+  },
+  "language": {
+    "sectionTitle": "Sprache",
+    "uiTitle": "App-Sprache",
+    "uiDescription": "Wählen Sie die Sprache für Menüs, Steuerelemente und Nachrichten.",
+    "explanationTitle": "Erklärungssprache",
+    "explanationDescription": "Wählen Sie die Unterstützungssprache für die ausführlichste Stufe der Lernhilfe.",
+    "options": {
+      "system": "Systemsprache verwenden",
+      "enUS": "English (United States)",
+      "zhCN": "简体中文",
+      "zhTW": "繁體中文",
+      "jaJP": "日本語",
+      "koKR": "한국어",
+      "es419": "Español (Latinoamérica)",
+      "ptBR": "Português (Brasil)",
+      "frFR": "Français",
+      "deDE": "Deutsch",
+      "ruRU": "Русский",
+      "arSA": "العربية",
+      "hiIN": "हिन्दी",
+      "idID": "Bahasa Indonesia",
+      "viVN": "Tiếng Việt",
+      "thTH": "ไทย"
+    }
+  }
+}

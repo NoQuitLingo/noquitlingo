@@ -178,6 +178,47 @@ describe("RealtimeConversationClient", () => {
     expect(mediaTrack.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps provider error details behind the transport boundary", async () => {
+    const client = new RealtimeConversationClient();
+    const onError = vi.fn();
+    client.onError = onError;
+    const connecting = client.connect({ systemInstruction: "Be helpful." });
+    await vi.waitFor(() => expect(FakeWebSocket.latest).not.toBeNull());
+    const socket = FakeWebSocket.latest!;
+    socket.open();
+    socket.receive(
+      JSON.stringify({
+        type: "session.ready",
+        output_audio: {
+          encoding: "pcm_s16le",
+          sample_rate_hz: 24_000,
+          channels: 1,
+        },
+      }),
+    );
+    await connecting;
+
+    socket.receive(
+      JSON.stringify({
+        type: "error",
+        code: "provider_timeout",
+        message: "https://private.test?token=secret C:/private/audio.wav",
+        provider_payload: { token: "secret" },
+      }),
+    );
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toMatchObject({
+      message: "realtime_conversation_error",
+      code: "provider_timeout",
+    });
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("audio.wav");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("secret");
+
+    client.disconnect();
+  });
+
   it("stops local audio before sending response.interrupt", async () => {
     const client = new RealtimeConversationClient();
     const connecting = client.connect({ systemInstruction: "Be helpful." });

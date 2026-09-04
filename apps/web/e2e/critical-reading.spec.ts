@@ -609,8 +609,11 @@ test("source library blocks failed indexed books and refreshes the reading shelf
   await expect(
     page.getByRole("heading", { name: "Blocked Reading Book" }),
   ).toBeVisible();
+  await expect(page.getByText("DRM blocked", { exact: true })).toBeVisible();
   await expect(
-    page.getByText("DRM blocked. Import a DRM-free EPUB instead."),
+    page.getByText(
+      "This file is protected by DRM. Import a DRM-free EPUB instead.",
+    ),
   ).toBeVisible();
 
   await expect(page.locator("button", { hasText: "Reading" })).toBeDisabled();
@@ -635,8 +638,7 @@ test("sentence study completes an article through unclear scaffolding", async ({
     records,
     reviewEvidenceRequests,
     simplifyRequests,
-  } =
-    await mockSentenceStudyApis(page);
+  } = await mockSentenceStudyApis(page);
 
   await page.goto(
     `/sentence-study?source_id=${encodeURIComponent(sentenceStudySourceId)}`,
@@ -673,7 +675,10 @@ test("sentence study completes an article through unclear scaffolding", async ({
       {
         sentence: sentenceStudySentences[0],
         simplify_type: "meaning",
+        workflow: "sentence_study",
         stage: 1,
+        learning_language: "en",
+        explanation_locale: "en-US",
         prev_sentence: null,
         next_sentence: sentenceStudySentences[1],
       },

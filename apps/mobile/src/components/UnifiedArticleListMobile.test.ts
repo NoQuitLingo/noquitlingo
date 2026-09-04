@@ -1,6 +1,8 @@
 import React from "react";
 import { render, waitFor } from "@testing-library/react-native/pure";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { I18nRuntime } from "@lumoralingo/i18n";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
 
 const { sentenceStudyApi, contentProgressApi, flatListState } = vi.hoisted(
   () => ({
@@ -84,6 +86,12 @@ import {
 } from "./UnifiedArticleListMobile";
 import UnifiedArticleListMobile from "./UnifiedArticleListMobile";
 
+let localization: I18nRuntime;
+
+beforeAll(async () => {
+  localization = await createTestI18nRuntime("en-US");
+});
+
 const getMainArticleFlatListProps = () =>
   flatListState.props.find(
     (props) => props.showsVerticalScrollIndicator === false,
@@ -146,6 +154,7 @@ describe("getMobileArticleMetricLabel", () => {
       getMobileArticleMetricLabel(
         { title: "Image-heavy chapter", content_profile: "image_pages" },
         "words",
+        localization,
       ),
     ).toBe("Image pages");
 
@@ -153,6 +162,7 @@ describe("getMobileArticleMetricLabel", () => {
       getMobileArticleMetricLabel(
         { title: "Fixed-layout chapter", content_profile: "fixed_layout" },
         "words",
+        localization,
       ),
     ).toBe("Fixed layout");
 
@@ -164,6 +174,7 @@ describe("getMobileArticleMetricLabel", () => {
           sentence_count: 4,
         },
         "words",
+        localization,
       ),
     ).toBe("Mixed · 4 sentences");
   });
@@ -171,11 +182,15 @@ describe("getMobileArticleMetricLabel", () => {
 
 describe("getMobileArticleStatusLabel", () => {
   it("only renders unified content progress statuses", () => {
-    expect(getMobileArticleStatusLabel("completed")).toBe("COMPLETED");
-    expect(getMobileArticleStatusLabel("in_progress")).toBe("IN PROGRESS");
-    expect(getMobileArticleStatusLabel("not_started")).toBeNull();
-    expect(getMobileArticleStatusLabel("read" as any)).toBeNull();
-    expect(getMobileArticleStatusLabel("new" as any)).toBeNull();
+    expect(getMobileArticleStatusLabel("completed", localization)).toBe(
+      "Completed",
+    );
+    expect(getMobileArticleStatusLabel("in_progress", localization)).toBe(
+      "In progress",
+    );
+    expect(getMobileArticleStatusLabel("not_started", localization)).toBeNull();
+    expect(getMobileArticleStatusLabel("read" as any, localization)).toBeNull();
+    expect(getMobileArticleStatusLabel("new" as any, localization)).toBeNull();
   });
 });
 
@@ -226,6 +241,8 @@ describe("getMobileBookArticleCountLabel", () => {
       getMobileBookArticleCountLabel(
         { id: "book-b", filename: "local/book-b.epub", title: "Book B" },
         { "local/book-b.epub": 18 },
+        "words",
+        localization,
       ),
     ).toBe("18 articles");
   });
@@ -235,6 +252,8 @@ describe("getMobileBookArticleCountLabel", () => {
       getMobileBookArticleCountLabel(
         { id: "book-b", filename: "local/book-b.epub", title: "Book B" },
         {},
+        "words",
+        localization,
       ),
     ).toBe("Articles loading");
   });
@@ -244,6 +263,8 @@ describe("getMobileBookArticleCountLabel", () => {
       getMobileBookArticleCountLabel(
         { id: "local-book-drm", title: "DRM Book", index_status: "failed" },
         {},
+        "words",
+        localization,
       ),
     ).toBe("Conversion failed");
   });
@@ -259,12 +280,11 @@ describe("mobile book availability", () => {
     };
 
     expect(isMobileBookUnavailable(book)).toBe(true);
-    expect(getMobileUnavailableBookMessage(book)).toContain(
-      "AZW3 conversion failed",
+    const message = localization.formatMessage(
+      getMobileUnavailableBookMessage(book),
     );
-    expect(getMobileUnavailableBookMessage(book)).toContain(
-      "Import a DRM-free EPUB instead.",
-    );
+    expect(message).toContain("AZW3 conversion failed");
+    expect(message).toContain("Import a DRM-free EPUB instead.");
   });
 });
 

@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+
 export type ActivityPlatform = "web" | "mobile" | "desktop";
 
 export type ActivitySceneKind =
@@ -189,11 +191,7 @@ export interface PodcastPlaybackActivityState {
 }
 
 export type PodcastBackgroundTaskStage =
-  | "queued"
-  | "downloading"
-  | "paused"
-  | "transcribing"
-  | "saving";
+  "queued" | "downloading" | "paused" | "transcribing" | "saving";
 
 export interface PodcastBackgroundTaskActivity {
   id: string;
@@ -369,8 +367,7 @@ export interface RecentActivityPatternV1 extends RecentActivityItemBaseV1 {
 }
 
 export type RecentActivityItemV1 =
-  | RecentActivityActionV1
-  | RecentActivityPatternV1;
+  RecentActivityActionV1 | RecentActivityPatternV1;
 
 export interface OngoingActivityV1 {
   primary?: ActivitySnapshotV1;
@@ -522,7 +519,8 @@ export interface ActivityHubSnapshotV1 {
 export interface ActivityNarrationItemV1 {
   id: string;
   kind: "ongoing_activity" | "recent_activity" | "diagnostic";
-  text: string;
+  /** Locale-neutral presentation contract resolved by the consuming surface. */
+  message: MessageDescriptor;
   priority: number;
   createdAt: string;
   expiresAt: string;

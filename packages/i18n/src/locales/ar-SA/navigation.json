@@ -1,0 +1,313 @@
+{
+  "tabs": {
+    "home": "الرئيسية",
+    "sources": "المصادر",
+    "review": "المراجعة",
+    "stats": "الإحصاءات",
+    "settings": "الإعدادات",
+    "dictionary": "القاموس",
+    "podcast": "البودكاست",
+    "audiobook": "الكتب الصوتية"
+  },
+  "actions": {
+    "goHome": "الانتقال إلى الرئيسية",
+    "back": "رجوع",
+    "openAccountMenu": "فتح قائمة الحساب",
+    "openAccountMenuFor": "فتح قائمة حساب {{name}}"
+  },
+  "account": {
+    "learnerFallback": "متعلّم"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "مصادر القراءة",
+        "subtitle": "كتب EPUB وPDF",
+        "description": "اختر ملف EPUB أو PDF، ثم افتح مسار القراءة الخاص به."
+      },
+      "podcast": {
+        "title": "مصادر البودكاست",
+        "subtitle": "القنوات المشترك فيها",
+        "description": "افتح خلاصات القنوات وابدأ جلسات مكثفة مع النص."
+      },
+      "audiobook": {
+        "title": "مصادر الكتب الصوتية",
+        "subtitle": "كتب مسموعة",
+        "description": "استخدم المصدر نفسه للاستماع العادي والدراسة عبر الخط الزمني."
+      },
+      "visualReading": {
+        "title": "القراءة المرئية",
+        "subtitle": "قصص مصوّرة وقصص بالصور",
+        "description": "قصص قائمة على الصور وقصص مصوّرة مع حفظ تقدم الصفحات."
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "أضف ملف EPUB للقراءة ودراسة الجمل، أو ملف PDF للقراءة ذات التخطيط الثابت.",
+        "setup": "فتح المصادر",
+        "browse": "تصفّح جميع مصادر القراءة",
+        "hero": "اختيار مصدر قراءة"
+      },
+      "podcast": {
+        "description": "ابحث عن قناة بودكاست للاستماع العادي أو المكثف.",
+        "setup": "البحث عن بودكاست",
+        "browse": "فتح مركز البودكاست",
+        "hero": "فتح مركز البودكاست"
+      },
+      "audiobook": {
+        "description": "أضف كتابًا صوتيًا للاستماع العادي أو الدراسة باستخدام الترجمة النصية.",
+        "setup": "فتح المصادر",
+        "browse": "تصفّح جميع الكتب الصوتية",
+        "hero": "اختيار كتاب صوتي"
+      },
+      "visualReading": {
+        "description": "أضف قصصًا مصوّرة أو ملفات EPUB بصفحات صور للقراءة المرئية.",
+        "setup": "فتح القراءة المرئية",
+        "browse": "فتح القراءة المرئية",
+        "hero": "فتح القراءة المرئية"
+      }
+    },
+    "home": {
+      "continueTitle": "تابع من حيث توقفت.",
+      "allEmptyTitle": "أضف مصدرًا لبدء التعلّم",
+      "allEmptyDescription": "اختر مصدر قراءة أو بودكاست أو كتابًا صوتيًا أو قصة مصوّرة. ستظهر جلساتك هنا بعد البدء.",
+      "firstSessionTitle": "ابدأ جلستك الأولى لمدة 5 دقائق",
+      "firstSessionDescription": "اختر مصدرًا وسيتذكر LumoraLingo تقدمك هنا.",
+      "oneTapDescription": "نقرة واحدة تفتح مساحة عمل التعلّم.",
+      "quickActions": "إجراءات سريعة"
+    },
+    "actions": {
+      "findPodcasts": "البحث عن بودكاست",
+      "openSources": "فتح المصادر",
+      "openVisualReading": "فتح القراءة المرئية",
+      "browse": "تصفّح",
+      "startSetup": "بدء الإعداد",
+      "startReading": "بدء القراءة",
+      "startPodcast": "بدء البودكاست",
+      "startAudiobook": "بدء الكتاب الصوتي",
+      "retrySources": "إعادة محاولة تحميل المصادر",
+      "loadMoreSources": "تحميل مزيد من المصادر",
+      "retryLoadingSources": "إعادة محاولة تحميل المصادر"
+    },
+    "a11y": {
+      "openCollection": "فتح {{title}}",
+      "openSource": "فتح {{title}}",
+      "scrollCollectionLeft": "تمرير {{title}} إلى اليسار",
+      "scrollCollectionRight": "تمرير {{title}} إلى اليمين",
+      "enterCollection": "الدخول إلى {{title}}",
+      "showFailureReason": "إظهار سبب فشل {{title}}"
+    },
+    "sourceCount_zero": "{{formattedCount}} مصدر",
+    "sourceCount_one": "{{formattedCount}} مصدر",
+    "sourceCount_two": "{{formattedCount}} مصدران",
+    "sourceCount_few": "{{formattedCount}} مصادر",
+    "sourceCount_many": "{{formattedCount}} مصدرًا",
+    "sourceCount_other": "{{formattedCount}} مصدر",
+    "sourceAvailable_zero": "يتوفر {{formattedCount}} مصدر.",
+    "sourceAvailable_one": "يتوفر {{formattedCount}} مصدر.",
+    "sourceAvailable_two": "يتوفر {{formattedCount}} مصدران.",
+    "sourceAvailable_few": "تتوفر {{formattedCount}} مصادر.",
+    "sourceAvailable_many": "يتوفر {{formattedCount}} مصدرًا.",
+    "sourceAvailable_other": "يتوفر {{formattedCount}} مصدر.",
+    "modeCount_zero": "{{formattedCount}} وضع",
+    "modeCount_one": "{{formattedCount}} وضع",
+    "modeCount_two": "{{formattedCount}} وضعان",
+    "modeCount_few": "{{formattedCount}} أوضاع",
+    "modeCount_many": "{{formattedCount}} وضعًا",
+    "modeCount_other": "{{formattedCount}} وضع",
+    "episodeCount_zero": "{{formattedCount}} حلقة",
+    "episodeCount_one": "{{formattedCount}} حلقة",
+    "episodeCount_two": "{{formattedCount}} حلقتان",
+    "episodeCount_few": "{{formattedCount}} حلقات",
+    "episodeCount_many": "{{formattedCount}} حلقة",
+    "episodeCount_other": "{{formattedCount}} حلقة",
+    "activityProgress": "النشط: {{studied}}/{{total}}",
+    "openingPodcast": {
+      "title": "فتح مصادر البودكاست",
+      "message": "جارٍ تجهيز مساحة عمل البودكاست..."
+    },
+    "errors": {
+      "homeTitle": "الصفحة الرئيسية غير متاحة",
+      "homeMessage": "تعذّر تحميل الصفحة الرئيسية. حاول مرة أخرى.",
+      "dashboardTitle": "لوحة المعلومات غير متاحة",
+      "dashboardMessage": "تعذّر تحميل لوحة المعلومات. حاول مرة أخرى.",
+      "sourcesTitle": "المصادر غير متاحة",
+      "sourcesMessage": "تعذّر تحميل مصادرك. حاول مرة أخرى.",
+      "sourceNotFoundTitle": "لم يُعثر على المصدر",
+      "sourceNotFoundMessage": "ربما أزيل هذا المصدر أو لم يعد متاحًا في المجموعة الحالية.",
+      "sourceUnavailable": "المصدر غير متاح",
+      "unreadableArchive": "أرشيف غير قابل للقراءة",
+      "unreadableArchiveMessage": "عثر LumoraLingo على هذه القصة المصوّرة، لكنها لا تحتوي على صفحات صور قابلة للقراءة.",
+      "sourceUnavailableMessage": "لا يمكن فتح هذا المصدر الآن.",
+      "archiveUnreadable": "عثر LumoraLingo على هذا الأرشيف، لكنه لا يستطيع قراءته.",
+      "readingSourceTitle": "مصدر القراءة غير متاح",
+      "readingDetailsMessage": "تعذّر تحميل تفاصيل هذا الكتاب. حاول مرة أخرى.",
+      "readingSourcesMessage": "تعذّر تحميل مصادر القراءة. حاول مرة أخرى.",
+      "readingLoadMoreMessage": "تعذّر تحميل المزيد من مصادر القراءة. حاول مرة أخرى.",
+      "readingSourceMessage": "تعذّر تحميل مصدر القراءة هذا. حاول مرة أخرى.",
+      "audiobooksTitle": "الكتب الصوتية غير متاحة",
+      "audiobooksMessage": "تعذّر تحميل مصادر الكتب الصوتية. حاول مرة أخرى."
+    },
+    "source": {
+      "collection": "المجموعة",
+      "backToCollections": "العودة إلى المجموعات",
+      "backToSources": "العودة إلى المصادر",
+      "studyModes": "أوضاع الدراسة",
+      "chooseBookMode": "اختر مسار دراسة لهذا الكتاب.",
+      "chooseSourceMode": "اختر مسار دراسة لهذا المصدر.",
+      "continueSession": "متابعة الجلسة",
+      "loadingChapterStatus": "جارٍ تحميل حالة الفصل...",
+      "loadingMore": "جارٍ تحميل مزيد من المصادر...",
+      "loading": "جارٍ تحميل المصادر",
+      "loadingReading": "جارٍ تحميل مصادر القراءة",
+      "loadingAudiobook": "جارٍ تحميل مصادر الكتب الصوتية",
+      "loadingVisualReading": "جارٍ تحميل مصادر القراءة المرئية",
+      "loadingCollections": "جارٍ تحميل مجموعات المصادر",
+      "loadingHome": "جارٍ تحميل لوحة الصفحة الرئيسية",
+      "noneTitle": "لم يُعثر على مصادر",
+      "noneMessage": "أضف مصدرًا أو اشترك فيه لبدء التعلّم من هذه المجموعة.",
+      "ready": "جاهز",
+      "subscribed": "مشترك",
+      "untitled": "بلا عنوان",
+      "continueLearning": "متابعة التعلّم",
+      "readingSource": "مصدر قراءة",
+      "podcastChannel": "قناة بودكاست",
+      "audiobookSource": "مصدر كتاب صوتي",
+      "visualReading": "قراءة مرئية",
+      "generic": "مصدر",
+      "learningSource": "مصدر تعلّم",
+      "pdfDocument": "مستند PDF",
+      "epubSource": "مصدر EPUB",
+      "failed": "فشل",
+      "sourceFailed": "فشل المصدر",
+      "learningMigration": "ترحيل بيانات التعلّم",
+      "unsupported": "غير مدعوم",
+      "drmBlocked": "محظور بواسطة DRM",
+      "drmMessage": "هذا الملف محمي بواسطة DRM. أضف نسخة خالية من DRM للمتابعة.",
+      "conversionFailed": "فشل التحويل",
+      "migrationMessage": "يجري ترحيل مواضع القراءة والمراجعة المحفوظة. حاول مرة أخرى بعد اكتمال الفهرسة.",
+      "formatNotReady": "قراءة {{format}} غير جاهزة بعد.",
+      "formatIndexFailed": "تعذّرت فهرسة {{format}}.",
+      "indexing": "جارٍ الفهرسة",
+      "queued": "في قائمة الانتظار",
+      "tooLarge": "كبير جدًا",
+      "notReady": "غير جاهز",
+      "untitledComic": "قصة مصوّرة بلا عنوان",
+      "comicFormat": "قصة مصوّرة بتنسيق {{format}}",
+      "comicSummary": "قصة قائمة على الصور مع حفظ تقدم الصفحات.",
+      "comicUnavailableMessage": "عثر LumoraLingo على هذا الملف، لكن لا يمكن فتحه كقصة مرئية قابلة للقراءة.",
+      "needsAttention": "يتطلب الانتباه",
+      "pageCount_zero": "{{formattedCount}} صفحة",
+      "pageCount_one": "{{formattedCount}} صفحة",
+      "pageCount_two": "{{formattedCount}} صفحتان",
+      "pageCount_few": "{{formattedCount}} صفحات",
+      "pageCount_many": "{{formattedCount}} صفحة",
+      "pageCount_other": "{{formattedCount}} صفحة",
+      "trackCount_zero": "{{formattedCount}} مسار",
+      "trackCount_one": "{{formattedCount}} مسار",
+      "trackCount_two": "{{formattedCount}} مساران",
+      "trackCount_few": "{{formattedCount}} مسارات",
+      "trackCount_many": "{{formattedCount}} مسارًا",
+      "trackCount_other": "{{formattedCount}} مسار",
+      "podcastHubTitle": "مركز البودكاست",
+      "podcastHubSubtitle": "المكتبة / الاستكشاف / التنزيلات",
+      "podcastHubSummary": "افتح مساحة عمل البودكاست الكاملة بكل الميزات.",
+      "podcastHubAction": "فتح مساحة عمل البودكاست"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "القراءة الغامرة",
+        "description": "افتح قائمة الفصول، ثم ادخل وضع القراءة."
+      },
+      "sentenceMastery": {
+        "title": "إتقان الجمل",
+        "description": "افتح قائمة الفصول وادرس جملة تلو الأخرى."
+      },
+      "resumeChapter": {
+        "title": "استئناف الفصل الأخير",
+        "description": "انتقل مباشرة إلى أحدث فصل لم تكمله."
+      },
+      "pdfReading": {
+        "title": "قراءة PDF",
+        "description": "افتح قارئ PDF ذي التخطيط الثابت مع حفظ تقدم الصفحات."
+      },
+      "pdfReader": {
+        "title": "قارئ PDF",
+        "description": "افتح قارئ الصفحات الأصلي وحافظ على مزامنة تقدم صفحات PDF."
+      },
+      "channelFeed": {
+        "title": "خلاصة القناة",
+        "description": "ادخل قناة المصدر واختر الحلقات."
+      },
+      "interactiveTranscript": {
+        "title": "نص تفاعلي",
+        "description": "استخدم الاستماع المكثف مع مسار عمل النص."
+      },
+      "visualReader": {
+        "title": "القارئ المرئي",
+        "description": "افتح قارئ صفحات الصور وحافظ على مزامنة تقدم الصفحات."
+      },
+      "casualListening": {
+        "title": "الاستماع العادي",
+        "description": "افتح تشغيل الكتاب الصوتي حسب الفصل."
+      },
+      "timelineStudy": {
+        "title": "دراسة الترجمة النصية عبر الخط الزمني",
+        "description": "افتح مشغّل الترجمة النصية المكثفة عبر الخط الزمني."
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "القراءة",
+        "podcast": "البودكاست",
+        "visualReading": "القراءة المرئية",
+        "pdf": "PDF",
+        "audiobook": "كتاب صوتي"
+      },
+      "badges": {
+        "sentence": "جملة",
+        "intensive": "مكثف",
+        "timeline": "خط زمني",
+        "casual": "عادي",
+        "comic": "قصة مصوّرة",
+        "playlist": "قائمة تشغيل",
+        "channel": "قناة",
+        "single": "مفرد"
+      },
+      "actions": {
+        "playlist": "متابعة قائمة التشغيل",
+        "channel": "متابعة القناة",
+        "podcast": "متابعة البودكاست"
+      },
+      "chapter": "الفصل {{number}}",
+      "next": "التالي: {{title}}",
+      "handoff": "اكتمل {{completed}}. ‏{{next}} جاهز.",
+      "chapterFallback": "الفصل",
+      "nextChapterFallback": "الفصل التالي",
+      "stackA11y_zero": "{{title}}، {{formattedCount}} فصل غير مكتمل",
+      "stackA11y_one": "{{title}}، {{formattedCount}} فصل غير مكتمل",
+      "stackA11y_two": "{{title}}، {{formattedCount}} فصلان غير مكتملين",
+      "stackA11y_few": "{{title}}، {{formattedCount}} فصول غير مكتملة",
+      "stackA11y_many": "{{title}}، {{formattedCount}} فصلًا غير مكتمل",
+      "stackA11y_other": "{{title}}، {{formattedCount}} فصل غير مكتمل",
+      "nextBadge": "التالي"
+    },
+    "visualReading": {
+      "emptyTitle": "أضف قصصًا مصوّرة أو ملفات EPUB بصفحات صور لبدء القراءة المرئية.",
+      "emptyMessage": "يفحص LumoraLingo مكتباتك المحلية ويحفظ تقدم الصفحات عبر الويب والجوال.",
+      "formats": "التنسيقات المدعومة: ‎.cbz و‎.zip و‎.cbr و‎.rar وملفات ‎.epub ذات صفحات الصور",
+      "unavailableTitle": "القراءة المرئية غير متاحة",
+      "unavailableMessage": "تعذّر تحميل مصادر القراءة المرئية. حاول مرة أخرى.",
+      "ocrStartTitle": "تعذّر بدء التعرّف على النص",
+      "ocrStartMessage": "تعذّر بدء التعرّف على النص لهذه القصة المصوّرة. حاول مرة أخرى.",
+      "ocrStartA11y": "بدء التعرّف على النص لـ {{title}}",
+      "retryOcr": "إعادة محاولة التعرّف على النص",
+      "ocrAllPages": "التعرّف على النص في كل الصفحات",
+      "closeActions": "إغلاق إجراءات القصة المصوّرة",
+      "comicActions": "إجراءات القصة المصوّرة",
+      "ocrFailed": "فشل التعرّف على النص",
+      "ocrReady": "النص جاهز",
+      "ocrProgress": "التعرّف على النص {{percent}}%"
+    }
+  }
+}

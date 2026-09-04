@@ -103,7 +103,7 @@ describe("ReadingBenchmarkScreen profiling", () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Async Burst"));
+    fireEvent.press(screen.getByText("Async burst"));
 
     expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
       "reading:benchmark:run:start",
@@ -201,10 +201,10 @@ describe("ReadingBenchmarkScreen profiling", () => {
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Pinned Chunks"));
+    fireEvent.press(screen.getByText("Pinned chunks"));
 
     expect(screen.getByText("Pinned Chunks Renderer")).toBeTruthy();
-    expect(screen.getByText("pinned-chunks")).toBeTruthy();
+    expect(screen.getAllByText("Pinned chunks")).toHaveLength(2);
     expect(benchmarkScreenMocks.pinnedRendererRenderCount).toHaveBeenCalled();
     expect(
       consoleInfo.mock.calls.some(
@@ -253,12 +253,14 @@ describe("ReadingBenchmarkScreen profiling", () => {
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Long x4"));
+    fireEvent.press(screen.getByText("Long ×4"));
 
     const dataLogs = consoleInfo.mock.calls.filter(
       ([label]) => label === "[ReadingBenchmark] data",
     );
-    const latestReport = JSON.parse(dataLogs[dataLogs.length - 1]?.[1] as string);
+    const latestReport = JSON.parse(
+      dataLogs[dataLogs.length - 1]?.[1] as string,
+    );
 
     expect(latestReport).toMatchObject({
       corpusVariant: "repeat-4x",
@@ -273,7 +275,7 @@ describe("ReadingBenchmarkScreen profiling", () => {
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Replay Probe"));
+    fireEvent.press(screen.getByText("Replay probe"));
 
     expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledWith(0, {
       animated: false,
@@ -308,7 +310,7 @@ describe("ReadingBenchmarkScreen profiling", () => {
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Async Burst"));
+    fireEvent.press(screen.getByText("Async burst"));
 
     const startCall = consoleInfo.mock.calls.find(
       ([label]) => label === "[ReadingBenchmark] event",
@@ -345,7 +347,7 @@ describe("ReadingBenchmarkScreen profiling", () => {
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Scroll Down Loading"));
+    fireEvent.press(screen.getByText("Scroll down loading"));
 
     expect(benchmarkScreenMocks.jumpToSentence).toHaveBeenCalledWith(0, {
       animated: false,
@@ -374,7 +376,7 @@ describe("ReadingBenchmarkScreen profiling", () => {
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Tap While Loading"));
+    fireEvent.press(screen.getByText("Tap while loading"));
 
     expect(
       consoleInfo.mock.calls.some(
@@ -383,7 +385,7 @@ describe("ReadingBenchmarkScreen profiling", () => {
           JSON.parse(String(payload)).reason === "tap-while-loading",
       ),
     ).toBe(true);
-    expect(screen.getByText("tap-while-loading")).toBeTruthy();
+    expect(screen.getAllByText("Tap while loading")).toHaveLength(2);
   });
 
   it("runs the fixture-only real resume harness", () => {
@@ -391,9 +393,9 @@ describe("ReadingBenchmarkScreen profiling", () => {
     const consoleInfo = vi.spyOn(console, "info").mockImplementation(() => {});
 
     renderWithProviders(<ReadingBenchmarkScreen />);
-    fireEvent.press(screen.getByText("Real Resume"));
+    fireEvent.press(screen.getByText("Real resume"));
 
-    expect(screen.getByText("Real Resume Harness")).toBeTruthy();
+    expect(screen.getByText("Real resume harness")).toBeTruthy();
     expect(
       consoleInfo.mock.calls.some(
         ([label]) => label === "[ReadingBenchmark] real-resume-bootstrap",

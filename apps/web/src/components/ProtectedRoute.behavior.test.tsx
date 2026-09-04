@@ -93,7 +93,7 @@ describe("ProtectedRoute Local-Only behavior", () => {
     expect(screen.queryByText("Analytics Debug")).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: "This feature needs Cloud or a self-hosted server",
+        name: "Connect to a server to use this feature",
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute(

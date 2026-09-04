@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
 import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type {
   LumoraMedia3AudioAppendQueueResult,
   LumoraMedia3AudioChunkEvent,
@@ -19,6 +20,8 @@ import type {
   LumoraMedia3PodcastProgressAckResult,
   LumoraMedia3PodcastProgressFact,
   LumoraMedia3PodcastProgressSnapshot,
+  LumoraPodcastClipExportOptions,
+  LumoraPodcastClipExportResult,
 } from "../../../modules/lumora-media3-audio";
 
 const NATIVE_MODULE_NAME = "LumoraMedia3Audio";
@@ -64,6 +67,8 @@ export type NativePodcastProgressAckResult =
 export type Media3PodcastPlaybackCacheInfo = LumoraMedia3AudioPlaybackCacheInfo;
 
 export type Media3AudioOptions = LumoraMedia3AudioStartOptions;
+export type PodcastClipExportOptions = LumoraPodcastClipExportOptions;
+export type PodcastClipExportResult = LumoraPodcastClipExportResult;
 
 export type Media3AudioListeners = {
   onChunk?: (chunk: Media3PcmChunk) => void;
@@ -123,8 +128,7 @@ const nativeModule =
 
 const unavailablePlaybackCacheInfo: Media3PodcastPlaybackCacheInfo = {
   available: false,
-  error:
-    "Android Media3 playback cache controls are unavailable in this build.",
+  error: "Playback cache controls aren't available on this device.",
   maxSizeBytes: 0,
   sizeBytes: 0,
 };
@@ -159,10 +163,6 @@ function normalizePlaybackCacheInfo(
     maxSizeBytes: normalizeCacheBytes(payload.maxSizeBytes),
     sizeBytes: normalizeCacheBytes(payload.sizeBytes),
   };
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
 }
 
 function normalizeCurrentMetadataUpdateResult(
@@ -202,9 +202,13 @@ export async function getMedia3PodcastPlaybackCacheInfo(): Promise<Media3Podcast
     const info = await nativeModule.getPlaybackCacheInfo();
     return normalizePlaybackCacheInfo(info, unavailablePlaybackCacheInfo);
   } catch (error) {
+    reportMobileActionFailure(error, {
+      operation: "podcast.playback_cache.read",
+      severity: "warning",
+    });
     return {
       ...unavailablePlaybackCacheInfo,
-      error: errorMessage(error, "Failed to read playback cache info."),
+      error: "Playback cache details are unavailable.",
     };
   }
 }
@@ -224,12 +228,26 @@ export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPl
       cleared: false,
     });
   } catch (error) {
+    reportMobileActionFailure(error, {
+      operation: "podcast.playback_cache.clear",
+    });
     return {
       ...unavailablePlaybackCacheInfo,
       cleared: false,
-      error: errorMessage(error, "Failed to clear playback cache."),
+      error: "Playback cache could not be cleared.",
     };
   }
+}
+
+export async function exportDownloadedPodcastClip(
+  options: PodcastClipExportOptions,
+): Promise<PodcastClipExportResult> {
+  if (Platform.OS !== "android" || !nativeModule?.exportPodcastClip) {
+    throw new Error(
+      "Downloaded Podcast Clip export is unavailable in this build.",
+    );
+  }
+  return nativeModule.exportPodcastClip(options);
 }
 
 export async function getPendingMedia3PodcastProgressSnapshots(): Promise<
@@ -254,7 +272,7 @@ export async function ackMedia3PodcastProgressSnapshots(
     return acks.map((ack) => ({
       ...ack,
       status: "failed" as const,
-      error: "Android Media3 podcast progress snapshots are unavailable.",
+      error: "Podcast progress recovery isn't available on this device.",
     }));
   }
   return nativeModule.ackMedia3PodcastProgressSnapshots({ acks });
@@ -285,17 +303,11 @@ export async function startMedia3Audio(
   try {
     await nativeModule.start(options);
   } catch (error) {
-    const message = errorMessage(
-      error,
-      "Failed to start Android Media3 playback.",
-    );
-    console.error("[Media3Audio] Native start failed", {
-      episodeId: options.queue?.[0]?.episodeId,
-      message,
-      queueLength: options.queue?.length ?? 0,
+    reportMobileActionFailure(error, {
+      operation: "podcast.media3_playback.start",
     });
     listeners.onEvent?.({
-      message,
+      message: "start_failed",
       timestampMs: Date.now(),
       type: "start_failed",
     });
@@ -350,9 +362,9 @@ export async function startMedia3Audio(
           await nativeModule.updateCurrentMetadata(metadata),
         );
       } catch (error) {
-        console.warn("[Media3Audio] Native metadata update failed", {
-          episodeId: metadata.episodeId,
-          message: errorMessage(error, "Unknown metadata update error."),
+        reportMobileActionFailure(error, {
+          operation: "podcast.media3_playback.metadata.update",
+          severity: "warning",
         });
         return { updated: false, reason: "player_missing" };
       }

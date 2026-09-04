@@ -1,5 +1,4 @@
 import * as React from "react";
-// @ts-expect-error react-test-renderer types are not installed in this workspace.
 import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -373,9 +372,10 @@ describe("useSentenceStudy content progress", () => {
     });
 
     expect(sentenceStudyApi.simplify).not.toHaveBeenCalled();
-    expect(study.simplifiedText).toBe(
-      "Could not save this review item. Please try again.",
-    );
+    expect(study.simplifiedText).toBeNull();
+    expect(study.simplificationErrorDescriptor).toEqual({
+      id: "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+    });
   });
 
   it("records an assisted got-it response without misclassifying it as clear", async () => {

@@ -1,0 +1,49 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "Belajar bahasa Inggris dengan latihan membaca, menyimak, berbicara, dan kosakata"
+  },
+  "actions": {
+    "back": "Kembali",
+    "cancel": "Batal",
+    "clear": "Bersihkan",
+    "close": "Tutup",
+    "confirm": "Konfirmasi",
+    "continue": "Lanjutkan",
+    "delete": "Hapus",
+    "notNow": "Nanti saja",
+    "ok": "Oke",
+    "openSettings": "Buka Pengaturan",
+    "refresh": "Muat ulang",
+    "retry": "Coba lagi",
+    "save": "Simpan",
+    "search": "Cari"
+  },
+  "status": {
+    "loading": "Memuat…",
+    "loadingApp": "Memuat LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "Dialog",
+    "closeDialog": "Tutup dialog",
+    "notifications": "Notifikasi",
+    "dismissNotification": "Tutup notifikasi"
+  },
+  "recovery": {
+    "title": "LumoraLingo perlu dimuat ulang",
+    "message": "Terjadi masalah tak terduga. Muat ulang aplikasi untuk melanjutkan dari progres terakhir yang tersimpan.",
+    "action": "Muat ulang LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "Penyiapan desktop belum siap",
+    "unavailableMessage": "LumoraLingo tidak dapat membuka profil khusus perangkat ini. Buka Pengaturan untuk memeriksa penyiapan Desktop atau mengekspor diagnostik."
+  },
+  "placeholders": {
+    "learn": "Tampilan Belajar (Segera Hadir)",
+    "drill": "Tampilan Latihan (Segera Hadir)",
+    "apply": "Tampilan Penerapan (Segera Hadir)",
+    "stats": "Tampilan Statistik (Segera Hadir)"
+  },
+  "itemsSelected_other": "{{count}} item dipilih"
+}

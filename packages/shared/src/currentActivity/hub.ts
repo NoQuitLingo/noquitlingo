@@ -215,7 +215,7 @@ export function createActivityHub(
       .sort(
         (left, right) =>
           Date.parse(right.updatedAt) - Date.parse(left.updatedAt) ||
-          left.id.localeCompare(right.id),
+          (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
       )
       .slice(0, DEFAULT_CURRENT_ACTIVITY_LIMITS.recentItems);
     const staleSourceIds = Array.from(producers.values())
@@ -313,7 +313,9 @@ export function createActivityHub(
           droppedFrameCount: producer.droppedFrameCount,
           sanitizerDroppedFieldCount: producer.sanitizerDroppedFieldCount,
         }))
-        .sort((left, right) => left.id.localeCompare(right.id)),
+        .sort((left, right) =>
+          left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+        ),
       diagnostics: { ...diagnostics },
       coverageGap: {
         active: coverageActive,

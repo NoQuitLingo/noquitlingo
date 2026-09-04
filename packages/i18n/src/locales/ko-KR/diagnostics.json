@@ -1,0 +1,179 @@
+{
+  "index": {
+    "backHome": "홈으로 돌아가기",
+    "eyebrow": "개발 도구",
+    "title": "디버그 작업 공간",
+    "tools": {
+      "analytics": {
+        "title": "분석 추적기",
+        "description": "프런트엔드 추적기 대기열, 최근 페이로드, 전송 시도를 검사합니다."
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "마이크 오디오를 vLLM의 실시간 WebSocket 전사 엔드포인트로 스트리밍합니다."
+      },
+      "voiceLab": {
+        "title": "Voice Lab",
+        "description": "TTS, STT, 실시간 오디오, 에이전트 루프용 음성 공급자 통합을 테스트합니다."
+      },
+      "practice": {
+        "title": "연습",
+        "description": "한 문장 연습 흐름, 기록, 설정, 피드백 API를 테스트합니다."
+      }
+    }
+  },
+  "common": {
+    "back": "뒤로",
+    "clear": "지우기",
+    "apply": "적용",
+    "previous": "이전",
+    "next": "다음",
+    "yes": "예",
+    "no": "아니요",
+    "success": "성공",
+    "failed": "실패"
+  },
+  "analytics": {
+    "back": "진단으로 돌아가기",
+    "eyebrow": "프런트엔드 분석",
+    "inspectorTitle": "추적기 검사기",
+    "mobileTitle": "분석 디버그",
+    "actions": {
+      "sample": "샘플",
+      "sampleEvent": "샘플 이벤트",
+      "flush": "전송",
+      "flushNow": "지금 전송",
+      "clear": "지우기",
+      "clearDebugState": "디버그 상태 지우기"
+    },
+    "state": {
+      "title": "추적기 상태",
+      "initialized": "초기화됨",
+      "queueLength": "대기열 길이",
+      "flushing": "전송 중"
+    },
+    "history": {
+      "tracked": "추적된 이벤트 기록",
+      "recentQueue": "최근 대기열 이벤트",
+      "flush": "전송 기록",
+      "server": "서버 이벤트",
+      "filterModule": "모듈 필터(예: reading)",
+      "module": "모듈",
+      "filterEventName": "이벤트 이름 필터",
+      "eventName": "이벤트 이름",
+      "total": "합계: {{count}}",
+      "page": "{{page}}페이지",
+      "loading": "이벤트 기록 불러오는 중…",
+      "emptyFiltered": "현재 필터와 일치하는 이벤트가 없습니다.",
+      "emptyQueue": "로컬 대기열에 이벤트가 없습니다.",
+      "emptyFlush": "아직 기록된 전송 시도가 없습니다.",
+      "emptyServer": "서버 이벤트가 없습니다.",
+      "eventCount_other": "이벤트 {{formattedCount}}개",
+      "started": "시작: {{date}}",
+      "finished": "완료: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "진단으로 돌아가기",
+    "eyebrow": "실시간 ASR 디버그",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "대기",
+      "connecting": "연결 중",
+      "recording": "녹음 중",
+      "stopping": "중지 중",
+      "error": "확인 필요"
+    },
+    "fields": {
+      "websocketUrl": "WebSocket URL",
+      "model": "모델",
+      "token": "Bearer 토큰 / API 키 프로토콜 값(선택 사항)",
+      "tokenPlaceholder": "vLLM에 API 키가 없으면 비워 두세요"
+    },
+    "actions": {
+      "start": "마이크 전사 시작",
+      "stop": "중지",
+      "clear": "지우기"
+    },
+    "transcript": {
+      "partial": "중간 결과",
+      "partialEmpty": "마이크에 말하면 실시간 텍스트가 표시됩니다…",
+      "final": "최종 전사",
+      "finalEmpty": "최종 확정된 전사가 여기에 표시됩니다."
+    },
+    "events": {
+      "title": "이벤트 로그",
+      "a11y": "제한된 연결 이벤트",
+      "empty": "아직 이벤트가 없습니다.",
+      "directions": {
+        "client": "클라이언트",
+        "server": "서버",
+        "system": "시스템"
+      }
+    },
+    "logs": {
+      "connecting": "안전하게 연결 중입니다.",
+      "received": "{{event}} 이벤트를 받았습니다.",
+      "interrupted": "실시간 연결이 중단되었습니다.",
+      "closed": "실시간 연결이 종료되었습니다.",
+      "sessionSettingsSent": "세션 설정을 보냈습니다.",
+      "audioPrepared": "오디오 스트림이 준비되었습니다.",
+      "chunksSent": "오디오 청크 {{count}}개를 보냈습니다.",
+      "recordingFormat": "{{sampleRate}}Hz로 녹음 → 16kHz PCM16.",
+      "serviceError": "실시간 전사 서비스에서 오류를 보고했습니다.",
+      "audioFinished": "오디오 스트림이 끝났습니다.",
+      "microphoneStopped": "마이크가 중지되었습니다. transcription.done을 기다리는 중입니다.",
+      "timeout": "transcription.done 대기 시간이 초과되어 WebSocket을 닫습니다."
+    }
+  },
+  "readingBenchmark": {
+    "title": "읽기 벤치마크",
+    "back": "뒤로",
+    "resetRun": "실행 초기화",
+    "milliseconds": "{{value}}ms",
+    "metrics": {
+      "corpus": "말뭉치",
+      "sentences": "문장",
+      "nodes": "노드",
+      "lookups": "조회",
+      "collocations": "연어",
+      "commits": "커밋",
+      "mount": "마운트",
+      "last": "최근",
+      "max": "최대",
+      "average": "평균",
+      "base": "기준",
+      "initial": "초기",
+      "stress": "부하",
+      "visible": "표시",
+      "items": "항목",
+      "capture": "캡처",
+      "scrollRun": "스크롤 실행",
+      "scrollMax": "스크롤 최대",
+      "layoutShifts": "레이아웃 이동",
+      "hydrate": "하이드레이트",
+      "tapCommitCancel": "탭 c/c"
+    },
+    "states": { "locked": "잠김", "capturing": "캡처 중" },
+    "actions": {
+      "longX4": "긴 글 ×4",
+      "baseline": "기준선",
+      "static": "정적",
+      "asyncBurst": "비동기 버스트",
+      "scrollDownLoading": "아래로 스크롤하며 로드",
+      "scrollUpLoading": "위로 스크롤하며 로드",
+      "tapWhileLoading": "로드 중 탭",
+      "realResume": "실제 재개",
+      "pinnedChunks": "고정 청크",
+      "restoreProbe": "복원 프로브",
+      "replayProbe": "재생 프로브"
+    },
+    "hint": "초기 잠금 후 스와이프하면 스크롤 실행이 기록되고, 단어를 탭하면 탭 프로브가 기록됩니다.",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} 청크",
+    "chunkMarker": "청크 {{current}}/{{total}} · 문장 {{range}}",
+    "resume": {
+      "title": "실제 재개 테스트",
+      "bootstrapping": "테스트 문서를 초기화하는 중…"
+    }
+  }
+}

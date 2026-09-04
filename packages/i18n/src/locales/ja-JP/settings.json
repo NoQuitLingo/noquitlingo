@@ -1,0 +1,457 @@
+{
+  "notifications": {
+    "dailyReminder": "毎日のリマインダー",
+    "channelName": "毎日のリマインダー",
+    "title": "練習の時間です！🧠",
+    "body": "連続学習を続けましょう。15分の練習でも前進できます。",
+    "unavailableTitle": "通知を利用できません",
+    "unavailableMessage": "この端末では通知を利用できません。システム設定で通知の権限を確認し、もう一度お試しください。"
+  },
+  "screen": {
+    "title": "設定",
+    "groups": {
+      "appUi": "アプリとUI",
+      "learning": "学習",
+      "contentPlayback": "コンテンツと再生",
+      "system": "システム"
+    },
+    "categories": {
+      "preferences": "環境設定",
+      "preferencesSummary": "テーマ、発音、音声、リマインダー",
+      "learning": "学習と集中プレーヤー",
+      "learningSummary": "コロケーション、復習への保存、リプレイ動作",
+      "wordbooks": "共有単語帳",
+      "dictionaries": "辞書",
+      "podcast": "ポッドキャスト",
+      "server": "サーバー接続"
+    },
+    "version": "Lumora Lingo v1.0.0（モバイル）"
+  },
+  "theme": {
+    "title": "外観",
+    "system": "システム",
+    "light": "ライト",
+    "dark": "ダーク"
+  },
+  "preferences": {
+    "autoPronounce": "自動発音",
+    "speechSpeed": "読み上げ速度",
+    "speedValue": "{{speed}}倍"
+  },
+  "learning": {
+    "sectionTitle": "学習と集中プレーヤー",
+    "markerPrefetch": "マーカーモードで解説を先読み",
+    "collocationLevel": "コロケーション表示レベル",
+    "lookupLimit": "検索の追加質問上限",
+    "podcastShortcutMode": "ポッドキャストのショートカットモード",
+    "replayAfterMark": "マーク後にリプレイ",
+    "revealContext": "最後のリプレイで文脈を表示",
+    "levelHelp": "「基本」は難しいコロケーションのみ、「標準」は中程度のフレーズも、「すべて」は全フレーズを表示します。このレベルはすべての学習モードに適用され、Webと同期されます。",
+    "collocation": {
+      "basic": "基本",
+      "core": "標準",
+      "full": "すべて"
+    },
+    "shortcut": {
+      "standard": "標準",
+      "vim": "Vim"
+    },
+    "questions_one": "質問{{count}}件",
+    "questions_other": "質問{{count}}件",
+    "replayOff": "オフ",
+    "totalPlays_one": "合計{{count}}回再生",
+    "totalPlays_other": "合計{{count}}回再生"
+  },
+  "account": {
+    "title": "アカウント",
+    "actionsTitle": "アカウント操作",
+    "savedTitle": "保存済みアカウント",
+    "switching": "切り替え中…",
+    "tapToSwitch": "タップしてアカウントを切り替え",
+    "switchTo": "{{email}}に切り替え",
+    "deleteNamed": "{{email}}を削除",
+    "password": {
+      "current": "現在のパスワード",
+      "new": "新しいパスワード",
+      "changedTitle": "パスワードを変更できませんでした",
+      "changedMessage": "パスワードを更新できませんでした。現在のパスワードを確認して、もう一度お試しください。"
+    }
+  },
+  "wordbooks": {
+    "title": "共有単語帳",
+    "count_one": "単語帳{{formattedCount}}冊",
+    "count_other": "単語帳{{formattedCount}}冊",
+    "entries_one": "{{formattedCount}}項目",
+    "entries_other": "{{formattedCount}}項目",
+    "working": "処理中…",
+    "importFile": "ファイルをインポート",
+    "empty": "単語帳はまだありません。ファイルをインポートして作成してください。",
+    "importedFileName": "インポートした単語帳.txt",
+    "importSummary": "「{{name}}」のインポートが完了しました：{{importedCount}}件追加、重複{{duplicateCount}}件と無効な行{{skippedCount}}件をスキップしました。",
+    "deleteTitle": "「{{name}}」を削除しますか？",
+    "deleteNamed": "{{name}}を削除",
+    "label": "単語帳「{{name}}」",
+    "refresh": "単語帳を更新",
+    "deleteMessage": "この単語帳と、そのハイライトをアカウントから削除します。この操作は取り消せません。",
+    "unavailableTitle": "単語帳を利用できません",
+    "refreshError": "単語帳を更新できませんでした。もう一度お試しください。",
+    "loadError": "単語帳を読み込めませんでした。更新してみてください。",
+    "importErrorTitle": "単語帳をインポートできませんでした",
+    "importErrorMessage": "この単語帳をインポートできませんでした。既存の単語帳は変更されていません。",
+    "updateErrorTitle": "単語帳を更新できませんでした",
+    "updateErrorMessage": "変更を保存できませんでした。以前の設定に戻しました。",
+    "deleteErrorTitle": "単語帳を削除できませんでした",
+    "deleteErrorMessage": "この単語帳を削除できませんでした。引き続き利用できます。"
+  },
+  "dictionaries": {
+    "title": "辞書",
+    "enabled": "{{formattedCount}}件有効",
+    "unavailableTitle": "利用できる辞書がありません",
+    "unavailableDescription": "定義、例文、発音を検索する辞書を設定してください。",
+    "source": {
+      "moveUp": "上へ移動",
+      "moveDown": "下へ移動",
+      "reorder": "辞書ソース「{{name}}」を並べ替え",
+      "label": "辞書ソース「{{name}}」",
+      "entries_one": "{{formattedCount}}項目",
+      "entries_other": "{{formattedCount}}項目",
+      "summaryWithEntries_one": "{{kind}} — {{formattedCount}}項目",
+      "summaryWithEntries_other": "{{kind}} — {{formattedCount}}項目",
+      "saveError": "辞書ソースの変更を保存できませんでした。選択内容は残っているため、もう一度試せます。"
+    }
+  },
+  "server": {
+    "title": "サーバー接続",
+    "sectionTitle": "サーバー",
+    "customToggle": "カスタムサーバーを使用",
+    "address": "サーバーアドレス",
+    "addressPlaceholder": "https://your-domain.com",
+    "addressHelp": "https://your-domain.com のようにサーバーのオリジンを入力してください。末尾に /api を追加しないでください。",
+    "customEnabled": "カスタムサーバーが有効です",
+    "default": "既定のサーバー"
+  },
+  "podcast": {
+    "title": "ポッドキャスト",
+    "speed": "既定のポッドキャスト速度",
+    "speedSummary": "{{speed}}倍速で再生",
+    "proxyAudio": "ポッドキャスト音声にサーバーを使用",
+    "cache": {
+      "title": "再生キャッシュ",
+      "description": "スムーズな再生のため、一時保存されたポッドキャスト音声です。ダウンロード済みエピソードは別に管理されます。",
+      "checking": "確認中…",
+      "unavailable": "利用不可",
+      "usage": "{{used}} / {{maximum}}",
+      "controlsUnavailable": "この端末では再生キャッシュの操作を利用できません。",
+      "unavailableTitle": "再生キャッシュを利用できません",
+      "unavailableMessage": "再生キャッシュの詳細を読み取れませんでした。もう一度お試しください。",
+      "clearTitle": "再生キャッシュを消去しますか？",
+      "clearMessage": "一時保存されたポッドキャスト音声を削除しますか？ダウンロード済みエピソードは端末に残ります。",
+      "cleared": "再生キャッシュを消去しました。ポッドキャストのダウンロードは変更されていません。",
+      "clearErrorTitle": "再生キャッシュを消去できませんでした",
+      "clearErrorMessage": "再生キャッシュを消去できませんでした。ポッドキャストのダウンロードは変更されていません。もう一度お試しください。"
+    }
+  },
+  "story": {
+    "learningHelp": "これらの操作は、コロケーションの絞り込み、マーカーの先読み、集中リスニングの動作について、モバイルの学習フローをWebの既定値に合わせます。",
+    "accountManager": "アカウント管理",
+    "primaryLearner": "メイン学習者",
+    "user": "ユーザー",
+    "secure": "安全",
+    "active": "有効",
+    "switch": "切り替え",
+    "deleting": "削除中",
+    "connection": "接続",
+    "podcastCache": "ポッドキャストキャッシュ",
+    "wordbooksDescription": "TXTまたはCSVの単語リストをインポートします。有効な単語帳の一致語は、モバイルのリーディングと集中プレーヤーでハイライトされます。",
+    "activeWordbooks_one": "有効な単語帳{{formattedCount}}冊：{{names}}",
+    "activeWordbooks_other": "有効な単語帳{{formattedCount}}冊：{{names}}",
+    "wordSummary_one": "{{formattedCount}}語",
+    "wordSummary_other": "{{formattedCount}}語",
+    "wordSummaryActive_one": "{{formattedCount}}語 — ハイライトで有効",
+    "wordSummaryActive_other": "{{formattedCount}}語 — ハイライトで有効",
+    "enabled": "有効",
+    "enable": "有効にする",
+    "activeHighlightedWords": "有効なハイライト単語：{{formattedCount}}語"
+  },
+  "developer": {
+    "designSystemTitle": "デザインシステム",
+    "designSystemDescription": "この開発クライアント内でネイティブStorybookを開きます。"
+  },
+  "web": {
+    "actionFailure": {
+      "title": "設定操作を完了できませんでした"
+    },
+    "accountSettings": "アカウント設定",
+    "preferences": {
+      "themeDescription": "この端末の外観に合わせるか、Web、デスクトップ、モバイルで固定のライトまたはダークテーマを選択します。",
+      "autoPronounceDescription": "リーディングモードまたはセンテンス学習で単語をクリックしたとき、自動的に発音音声を再生します。"
+    },
+    "learning": {
+      "markerPrefetchDescription": "リーディングのマーカーモードで、マークした単語やコロケーションのステージ1の文脈解説を先読みし、クリック学習を素早く開けるようにします。",
+      "collocationDescription": "リーディング、センテンス学習、ポッドキャスト集中リスニング、オーディオブック、復習で表示するコロケーションの量を選択します。「基本」は難しいフレーズのみ、「標準」は中程度も、「すべて」は全フレーズを表示します。Webとモバイルで同期されます。",
+      "lookupDescription": "文脈辞書の各検索で利用できる追加質問の最大数です。Webとモバイルで同期されます。",
+      "shortcutTitle": "集中モードのショートカット",
+      "shortcutDescription": "ポッドキャスト集中リスニングのキーボード操作を選択します。「標準」は一般的なキーを使用し、「Vim」はj/k移動とクイックジャンプを有効にします。",
+      "replayDescription": "Mまたはマークを押した後の合計再生回数を選択します。「オフ」は再生せず、不明だった時点だけを記録します。",
+      "revealDescription": "マスク中、最後の再生時にリプレイ範囲と重なる字幕だけを表示します。新しいマスクセッションを始めると表示した文脈はリセットされます。",
+      "transcriptOnDemandTitle": "復習時に必要なときだけ文字起こしを表示",
+      "transcriptOnDemandDescription": "不明マークの復習では文字起こしを既定で隠し、必要な場合だけ表示します。"
+    },
+    "wordbooks": {
+      "importErrorMessage": "この単語帳をインポートできませんでした。ファイルを確認して、もう一度お試しください。",
+      "updateErrorMessage": "有効な単語帳を更新できませんでした。もう一度お試しください。",
+      "deleteConfirmTitle": "単語帳を削除しますか？",
+      "deleteConfirmMessage": "{{name}}は完全に削除されます。この操作は取り消せません。",
+      "deleting": "削除中…",
+      "deleteAction": "単語帳を削除"
+    },
+    "dictionary": {
+      "unavailableTitle": "利用できる辞書がありません",
+      "unavailableDescription": "定義、例文、発音を検索する辞書を設定してください。",
+      "activeTitle": "有効な辞書",
+      "activeDescription": "準備済みの辞書ソースを検索で使用するか切り替えます。変更は自動保存され、少なくとも1つの準備済みソースが有効なままになります。",
+      "filesTitle": "辞書ファイルのフォルダー",
+      "filesDescription": "このフォルダーから準備済みのLumoraLingo辞書ファイルを読み込みます。辞書ソースファイルは使用前に準備が必要です。",
+      "defaultFilesFolder": "既定の辞書ファイルフォルダー",
+      "choose": "選択",
+      "chooseProcessedFolder": "処理済み辞書フォルダーを選択",
+      "folderLocalOnly": "処理済み辞書フォルダーは、LumoraLingoデスクトップがローカル辞書サービスを使用している場合のみ利用できます。",
+      "folderSaved": "辞書フォルダーを保存しました。今後の検索では、このフォルダーの処理済み辞書を使用します。",
+      "folderNotSaved": "辞書フォルダーを保存できませんでした。",
+      "folderSaveError": "辞書フォルダーを保存できませんでした。もう一度お試しください。",
+      "source": {
+        "reorder": "辞書ソース「{{name}}」を並べ替え",
+        "dragToReorder": "ドラッグして並べ替え",
+        "label": "辞書ソース「{{name}}」",
+        "entries_one": "{{formattedCount}}項目",
+        "entries_other": "{{formattedCount}}項目",
+        "mustStayActive": "少なくとも1つの辞書ソースを有効にしておく必要があります。",
+        "turnOff": "辞書ソースを無効にする",
+        "turnOn": "辞書ソースを有効にする",
+        "notReady": "辞書ソースは検索の準備ができていません。"
+      },
+      "import": {
+        "localRootPlaceholder": "任意のローカル辞書フォルダー",
+        "serverRootPlaceholder": "任意のサーバー辞書フォルダー",
+        "localTitle": "インポートして構築",
+        "serverTitle": "サーバーでインポートして構築",
+        "customTitle": "カスタム辞書",
+        "localDescription": "ローカル辞書フォルダーをスキャンして検索用に準備し、各ビルドを確認してからソースを有効にします。",
+        "serverDescription": "設定済みのサーバー側辞書ルートにあるソースファイルから辞書を構築します。",
+        "customDescription": "カスタム辞書の構築には、デスクトップのローカルモードまたはセルフホストのサーバー側辞書インポート設定が必要です。",
+        "unavailable": "この設定では辞書のインポートを利用できません。",
+        "notChecked": "辞書インポートを利用できるか、まだ確認されていません。",
+        "capabilityError": "辞書インポートを利用できるか確認できませんでした。もう一度お試しください。",
+        "jobsLoaded_one": "辞書構築ジョブを{{count}}件読み込みました。",
+        "jobsLoaded_other": "辞書構築ジョブを{{count}}件読み込みました。",
+        "noJobs": "辞書構築ジョブはまだありません。",
+        "jobsLoadError": "辞書構築ジョブを読み込めませんでした。もう一度お試しください。",
+        "localFolderOnly": "ローカルフォルダーの選択は、デスクトップのローカル辞書モードでのみ利用できます。",
+        "chooseFolder": "辞書フォルダーを選択",
+        "folderSelected": "辞書フォルダーを選択しました。",
+        "blockingIssues_one": "スキャンで妨げとなる問題が{{count}}件見つかりました。",
+        "blockingIssues_other": "スキャンで妨げとなる問題が{{count}}件見つかりました。",
+        "sourcesFound_one": "スキャンで辞書ソースが{{count}}件見つかりました。",
+        "sourcesFound_other": "スキャンで辞書ソースが{{count}}件見つかりました。",
+        "scanError": "その辞書フォルダーをスキャンできませんでした。フォルダーを確認して、もう一度お試しください。",
+        "selectSource": "辞書ソースを1つ以上選択してください。",
+        "buildStarted": "辞書構築ジョブを開始しました。",
+        "startError": "辞書の構築を開始できませんでした。もう一度お試しください。",
+        "cancelRequested": "辞書構築のキャンセルを要求しました。",
+        "cancelError": "この構築をキャンセルできませんでした。状態を確認して、もう一度お試しください。",
+        "rebuildStarted": "辞書の再構築ジョブを開始しました。",
+        "retryError": "この辞書の構築を再開できませんでした。もう一度お試しください。",
+        "checkingCapability": "辞書インポート機能を確認中…",
+        "remoteDesktopHelp": "このデスクトップセッションは別のサーバーに接続されているため、このコンピューターのフォルダーを読み取れません。そのサーバーで許可されたフォルダーに辞書ファイルを追加するか、デスクトップを端末専用モードに切り替えてください。",
+        "availabilityHelp": "カスタム辞書の構築は、デスクトップの端末専用モード、またはローカルインポートを有効にしたセルフホストサーバーで利用できます。このサーバーに登録済みの辞書は引き続き有効にして使用できます。",
+        "serverEnabled": "サーバー側インポートが有効です",
+        "serverHelp": "パスは辞書サービスのホスト上で解決されます。設定済みのサーバールートをスキャンする場合は空欄のままにするか、許可されたルート内のパスを入力してください。",
+        "choose": "選択",
+        "scan": "スキャン",
+        "planSummary_one": "{{formattedCount}}ソース — {{size}}",
+        "planSummary_other": "{{formattedCount}}ソース — {{size}}",
+        "selectAll": "すべて選択",
+        "buildSelected": "選択項目を構築",
+        "noSources": "辞書ソースが見つかりませんでした。",
+        "mddCount": "MDD {{formattedCount}}件",
+        "noMdd": "MDDなし",
+        "buildJobs": "構築ジョブ",
+        "noBuildJobs": "構築ジョブはまだありません。",
+        "rebuildOf": "{{jobId}}の再構築",
+        "progressEntries": "{{formattedCount}}項目",
+        "progressResources": "{{formattedCount}}リソース",
+        "progressErrors": "{{formattedCount}}件のエラー",
+        "progressRate": "{{rate}}/秒",
+        "progressSources": "{{compiled}}/{{selected}}ソース",
+        "warnings_one": "警告{{formattedCount}}件",
+        "warnings_other": "警告{{formattedCount}}件",
+        "rebuild": "再構築",
+        "issue": "確認が必要：{{subject}}",
+        "genericIssue": "辞書ソースに確認が必要です。",
+        "buildFailure": "この辞書の構築は完了しませんでした。詳しくはローカルサービスのログを確認してください。",
+        "skippedSource": "この構築では{{name}}をスキップしました。",
+        "statuses": {
+          "queued": "待機中",
+          "running": "実行中",
+          "cancelling": "キャンセル中",
+          "succeeded": "成功",
+          "completedWithErrors": "エラーありで完了",
+          "failed": "失敗",
+          "cancelled": "キャンセル済み",
+          "unknown": "不明"
+        }
+      }
+    },
+    "podcast": {
+      "sectionTitle": "コンテンツと再生",
+      "defaultSpeedTitle": "既定の再生速度",
+      "defaultSpeedDescription": "すべてのポッドキャストエピソードで使う再生速度を設定します。新しいエピソードの開始時に適用されます。",
+      "proxyDescription": "現在のサーバー経由でポッドキャスト音声を再生・ダウンロードします。直接ダウンロードの方が適している場合はオフにしてください。",
+      "transcriptionTitle": "文字起こしサーバーのアドレス",
+      "transcriptionDescription": "別の文字起こしサービス用の任意のアドレスです。現在のサーバーを使用する場合は空欄にします。",
+      "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
+    },
+    "server": {
+      "sectionTitle": "システム",
+      "customDescription": "このインストールの既定サーバーではなく、別のサーバーにLumoraLingoを接続します。",
+      "designSystemTitle": "デザインシステム",
+      "designSystemDescription": "ローカルのStorybook確認画面を開きます。先に pnpm --filter @lumoralingo/web storybook を実行してください。",
+      "openDesignSystem": "デザインシステムを開く"
+    },
+    "desktop": {
+      "loading": "デスクトップの詳細を読み込み中…",
+      "appVersionTitle": "アプリのバージョン",
+      "appVersionDescription": "インストール済みのLumoraLingoデスクトップのバージョンです。",
+      "operatingSystemTitle": "オペレーティングシステム",
+      "operatingSystemDescription": "LumoraLingoを実行しているオペレーティングシステムです。",
+      "serviceModeTitle": "サービスモード",
+      "serviceModeDescription": "このデスクトップ環境がアプリサービスへ接続する方法です。",
+      "serviceModes": {
+        "sidecar": "内蔵ローカルサービス",
+        "managed": "管理対象ローカルサービス",
+        "external": "接続先サーバー",
+        "off": "停止中",
+        "unknown": "不明"
+      },
+      "logs": {
+        "title": "ログフォルダーを開く",
+        "description": "トラブルシューティングやサポート用にローカルのデスクトップログを開きます。",
+        "opening": "開いています…",
+        "open": "ログを開く",
+        "opened": "ローカルログを開きました。アップロードは行われていません。",
+        "openError": "ログフォルダーを開けませんでした。代わりに診断情報をエクスポートしてください。"
+      },
+      "diagnostics": {
+        "title": "診断情報をエクスポート",
+        "description": "デスクトップの詳細とログを含むローカルのサポート用バンドルを作成します。自動的にアップロードされることはありません。",
+        "copied": "コピーしました",
+        "copyFailed": "コピーに失敗しました",
+        "copyDetails": "デスクトップの詳細をコピー",
+        "exportBundle": "バンドルをエクスポート",
+        "infoCopied": "環境情報をコピーしました。",
+        "copyError": "環境情報をコピーできませんでした。もう一度お試しください。",
+        "exported": "診断情報をエクスポートしました。",
+        "notExported": "診断バンドルはエクスポートされませんでした。必要であれば、もう一度お試しください。",
+        "exportError": "診断情報をエクスポートできませんでした。もう一度お試しください。"
+      },
+      "backup": {
+        "title": "ローカルバックアップ",
+        "description": "ローカル専用の学習データ、設定、メタデータ、オフライン変更、競合状態をJSONとしてエクスポートします。",
+        "mediaNotice": "メディアファイルはこのJSONバックアップに含まれません。別のメディアアーカイブ機能が追加されない限り、インポート・ダウンロードしたファイルはこの端末に残ります。",
+        "loadingPreview": "プレビューを読み込み中…",
+        "noPreview": "ローカルバックアップのプレビューはありません。",
+        "exporting": "エクスポート中…",
+        "export": "ローカルバックアップをエクスポート",
+        "refreshPreview": "プレビューを更新",
+        "pendingChanges": "保留中の変更",
+        "mergeableMetadata": "統合可能なメタデータ",
+        "localOnlyMedia": "ローカル専用メディア",
+        "conflicts": "競合",
+        "mediaExcluded": "対象外のメディア",
+        "mediaValue": "{{count}}ファイル / {{size}}",
+        "onlyLocalMode": "ローカルバックアップのエクスポートは、デスクトップのローカル専用モードでのみ利用できます。",
+        "dialogTitle": "ローカルバックアップをエクスポート",
+        "jsonFiles": "JSONファイル",
+        "exported": "ローカルバックアップをエクスポートしました。メディアファイルは含まれていません。",
+        "canceled": "バックアップのエクスポートをキャンセルしました。",
+        "exportError": "バックアップをエクスポートできませんでした。もう一度お試しください。",
+        "previewError": "バックアップの概要を更新できませんでした。もう一度お試しください。"
+      },
+      "providers": {
+        "title": "AIと音声サービス",
+        "description": "これらの設定はデスクトップの端末専用モードにのみ適用され、システム設定より優先されます。パスワードとアクセスキーはここに保存されません。保存後にデスクトップを再起動してください。機能の利用時、選択したコンテンツが接続先サービスへ送信される場合があります。",
+        "unavailable": "ローカルサービス設定は、LumoraLingoデスクトップが端末専用モードの場合のみ利用できます。",
+        "saved": "ローカルサービス設定を保存しました。適用するにはLumoraLingoデスクトップを再起動してください。",
+        "notSaved": "ローカルサービス設定を保存できませんでした。",
+        "saveError": "ローカルサービス設定を保存できませんでした。もう一度お試しください。",
+        "saving": "サービス設定を保存中…",
+        "mode": "モード",
+        "serviceName": "サービス名",
+        "serviceAddress": "サービスアドレス",
+        "optional": "任意",
+        "modeA11y": "{{service}}サービスのモード",
+        "nameA11y": "{{service}}サービスの名前",
+        "addressA11y": "{{service}}サービスのアドレス",
+        "modes": {
+          "disabled": "無効",
+          "local": "端末内サービス",
+          "remote": "接続先サービス"
+        },
+        "domains": {
+          "ai": {
+            "label": "AI",
+            "description": "AIによる解説、コーチング、学習コンテンツの生成。"
+          },
+          "voice": {
+            "label": "音声",
+            "description": "文字起こし、音声再生、音声練習。"
+          },
+          "ocr": {
+            "label": "画像内テキスト",
+            "description": "ビジュアルリーディングや画像ベースのコンテンツにある文字を認識します。"
+          },
+          "transcription": {
+            "label": "文字起こし",
+            "description": "ポッドキャストやオーディオブックの文字起こしを生成します。"
+          },
+          "realtimeCaption": {
+            "label": "ライブ字幕",
+            "description": "対応する再生画面でリアルタイム字幕を表示します。"
+          }
+        }
+      },
+      "contentFolder": {
+        "title": "学習コンテンツフォルダー",
+        "description": "LumoraLingoがダウンロードした学習コンテンツをこの端末で保存する場所を選択します。ライブラリ、キャッシュ、一時ファイルは自動的に整理されます。",
+        "chooseDialog": "学習コンテンツフォルダーを選択",
+        "choose": "フォルダーを選択",
+        "updated": "学習コンテンツフォルダーを更新しました。"
+      }
+    }
+  },
+  "language": {
+    "sectionTitle": "言語",
+    "uiTitle": "アプリの言語",
+    "uiDescription": "メニュー、操作、メッセージに使用する言語を選択します。",
+    "explanationTitle": "解説の言語",
+    "explanationDescription": "最も深い学習アシストの段階で使用するサポート言語を選択します。",
+    "options": {
+      "system": "システム設定に従う",
+      "enUS": "English (United States)",
+      "zhCN": "简体中文",
+      "zhTW": "繁體中文",
+      "jaJP": "日本語",
+      "koKR": "한국어",
+      "es419": "Español (Latinoamérica)",
+      "ptBR": "Português (Brasil)",
+      "frFR": "Français",
+      "deDE": "Deutsch",
+      "ruRU": "Русский",
+      "arSA": "العربية",
+      "hiIN": "हिन्दी",
+      "idID": "Bahasa Indonesia",
+      "viVN": "Tiếng Việt",
+      "thTH": "ไทย"
+    }
+  }
+}

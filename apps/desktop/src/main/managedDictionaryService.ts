@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { translateDesktopMessage } from "./i18n";
 import type { StartupIssue } from "./managedBackend";
 
 const DEFAULT_DICTIONARY_HEALTH_URL = "http://127.0.0.1:8011/readyz";
@@ -175,9 +176,10 @@ export function createManagedDictionaryServiceController({
     const command = getDictionaryCommandForMode(mode);
     if (!command) {
       return {
-        title: "Dictionary launcher missing",
-        message: `Dictionary mode '${mode}' is enabled, but no launcher command was resolved.`,
-        detail:
+        code: "dictionary_launcher_missing",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceMissing"),
+        diagnosticDetail:
           "Provide a dictionary sidecar binary/script in resources/backend or set LUMORALINGO_DESKTOP_DICTIONARY_SIDECAR_CMD.",
       };
     }
@@ -203,10 +205,10 @@ export function createManagedDictionaryServiceController({
     if (!ready) {
       await stop();
       return {
-        title: "Dictionary startup timeout",
-        message:
-          "Dictionary process started but readiness probe did not pass in time.",
-        detail: `Probe URL: ${getDictionaryHealthUrl()}`,
+        code: "dictionary_start_timeout",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceTimeout"),
+        diagnosticDetail: `Probe URL: ${getDictionaryHealthUrl()}`,
       };
     }
 

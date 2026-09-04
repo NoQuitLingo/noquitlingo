@@ -1,11 +1,16 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
 
 export type PodcastTranscriptActionKind = "open" | "start" | "wait" | "retry";
 
 export interface PodcastTranscriptAction {
   kind: PodcastTranscriptActionKind;
-  label: string;
-  description: string;
+  labelDescriptor: MessageDescriptor;
+  descriptionDescriptor: MessageDescriptor;
   disabled: boolean;
   force: boolean;
 }
@@ -18,11 +23,7 @@ export interface ResolveCanonicalPodcastTranscriptActionOptions {
 }
 
 export type PodcastTranscriptStartRequirement =
-  | "open"
-  | "wait"
-  | "download-first"
-  | "wait-for-download"
-  | "upload-and-start";
+  "open" | "wait" | "download-first" | "wait-for-download" | "upload-and-start";
 
 export function getPodcastTranscriptAction(
   status?: string,
@@ -32,8 +33,10 @@ export function getPodcastTranscriptAction(
   if (resolved === "completed") {
     return {
       kind: "open",
-      label: "Transcript",
-      description: "Open Intensive Listening",
+      labelDescriptor: describeMessage("podcast:transcription.action.label"),
+      descriptionDescriptor: describeMessage(
+        "podcast:transcription.action.open",
+      ),
       disabled: false,
       force: false,
     };
@@ -42,8 +45,10 @@ export function getPodcastTranscriptAction(
   if (resolved === "pending" || resolved === "processing") {
     return {
       kind: "wait",
-      label: "Transcript",
-      description: "Generating transcript",
+      labelDescriptor: describeMessage("podcast:transcription.action.label"),
+      descriptionDescriptor: describeMessage(
+        "podcast:transcription.action.wait",
+      ),
       disabled: true,
       force: false,
     };
@@ -52,8 +57,10 @@ export function getPodcastTranscriptAction(
   if (resolved === "failed") {
     return {
       kind: "retry",
-      label: "Transcript",
-      description: "Retry generation",
+      labelDescriptor: describeMessage("podcast:transcription.action.label"),
+      descriptionDescriptor: describeMessage(
+        "podcast:transcription.action.retry",
+      ),
       disabled: false,
       force: true,
     };
@@ -61,8 +68,10 @@ export function getPodcastTranscriptAction(
 
   return {
     kind: "start",
-    label: "Transcript",
-    description: "Generate for Intensive Listening",
+    labelDescriptor: describeMessage("podcast:transcription.action.label"),
+    descriptionDescriptor: describeMessage(
+      "podcast:transcription.action.start",
+    ),
     disabled: false,
     force: false,
   };

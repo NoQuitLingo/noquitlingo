@@ -198,6 +198,22 @@ export type LumoraMedia3AudioStartOptions = {
   uri: string;
 };
 
+export type LumoraPodcastClipExportOptions = {
+  clipId: number;
+  endSeconds: number;
+  sourceUri: string;
+  startSeconds: number;
+};
+
+export type LumoraPodcastClipExportResult = {
+  byteSize: number;
+  fileName: string;
+  mimeType: "audio/mp4";
+  reused: boolean;
+  sourceSha256: string;
+  uri: string;
+};
+
 export type LumoraMedia3AudioNativeModuleContract = {
   ackMedia3PodcastProgressSnapshots: (options: {
     acks: LumoraMedia3PodcastProgressAck[];
@@ -215,6 +231,9 @@ export type LumoraMedia3AudioNativeModuleContract = {
     lastSeq: number,
   ) => Promise<LumoraMedia3PlaybackLedgerEvent[]>;
   getStats: () => LumoraMedia3AudioStats;
+  exportPodcastClip: (
+    options: LumoraPodcastClipExportOptions,
+  ) => Promise<LumoraPodcastClipExportResult>;
   isAvailable: () => boolean;
   pause: () => void;
   resume: () => void;

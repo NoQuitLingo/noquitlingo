@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -170,6 +176,14 @@ async function run() {
   const server = await startFixtureServer();
   const userDataDir = mkdtempSync(
     join(tmpdir(), "lumoralingo-context-inspector-e2e-"),
+  );
+  writeFileSync(
+    join(userDataDir, "desktop-settings.json"),
+    JSON.stringify({
+      uiLocalePreference: "zh-CN",
+      resolvedUiLocale: "zh-CN",
+    }),
+    "utf8",
   );
   let electronApp;
   let activityContract;
@@ -696,7 +710,9 @@ async function run() {
           state.context.recent.find(
             (item) => item.type === "media.segment_repeated.v1",
           )?.payload?.count === 3 &&
-          state.narration?.text === "40 秒内重复回听同一片段 3 次"
+          state.uiLocale === "zh-CN" &&
+          state.narration?.message?.id ===
+            "activity:recent.media.segmentRepeated"
         );
       },
       undefined,
@@ -710,6 +726,11 @@ async function run() {
       Object.hasOwn(derivedState, "narrationHistory"),
       false,
       "Inspector state must not retain a duplicate narration history",
+    );
+    assert.equal(
+      Object.hasOwn(derivedState.narration ?? {}, "text"),
+      false,
+      "Inspector narration must remain locale-neutral until rendering",
     );
     assert.equal(
       Object.hasOwn(derivedState.context, "recentBehaviors"),

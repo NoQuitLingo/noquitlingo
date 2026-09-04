@@ -40,6 +40,7 @@ from app.models.learning.sentence_study_schemas import (
     DetectCollocationsResponse,
     DetectCollocationsBatchRequest,
     DetectCollocationsBatchResponse,
+    CollocationBatchFailure,
     PrefetchCollocationsRequest,
     ProfileResponse,
     CollocationItem,
@@ -176,6 +177,17 @@ def _collocation_application_error(
             "batch_size": batch_size,
         },
         headers={"Retry-After": str(settings.COLLOCATION_RETRY_AFTER_SECONDS)},
+    )
+
+
+def _collocation_batch_failure(
+    exc: CollocationGenerationError,
+) -> CollocationBatchFailure:
+    application_error = _collocation_application_error(exc, batch_size=1)
+    return CollocationBatchFailure(
+        code=application_error.code,
+        retryable=application_error.retryable,
+        retry_after_seconds=settings.COLLOCATION_RETRY_AFTER_SECONDS,
     )
 
 
@@ -365,7 +377,10 @@ async def simplify_sentence(
         async for chunk_json in sentence_study_service.stream_simplification(
             sentence=req.sentence,
             simplify_type=req.simplify_type,
+            workflow=req.workflow,
             stage=req.stage,
+            learning_language=req.learning_language,
+            explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
         ):
@@ -392,14 +407,18 @@ async def explain_word_in_context(
     _ = user_id
     text_to_explain = req.text or req.word
     if not text_to_explain:
-        raise HTTPException(
-            status_code=400, detail="Either 'text' or 'word' must be provided"
+        raise ApplicationError(
+            code="WORD_EXPLANATION_TARGET_REQUIRED",
+            status_code=400,
+            safe_message="A word or phrase is required for explanation.",
         )
 
     identity = sentence_study_service.build_explanation_cache_identity(
         text=text_to_explain,
         sentence=req.sentence,
         style=req.style,
+        learning_language=req.learning_language,
+        explanation_locale=req.explanation_locale,
         prev_sentence=req.prev_sentence,
         next_sentence=req.next_sentence,
         lookup_origin=req.lookup_origin,
@@ -432,6 +451,8 @@ async def explain_word_in_context(
             text=text_to_explain,
             sentence=req.sentence,
             style=req.style,
+            learning_language=req.learning_language,
+            explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
             lookup_origin=req.lookup_origin,
@@ -466,14 +487,18 @@ async def explain_word_sync(
 
     text_to_explain = req.text or req.word
     if not text_to_explain:
-        raise HTTPException(
-            status_code=400, detail="Either 'text' or 'word' must be provided"
+        raise ApplicationError(
+            code="WORD_EXPLANATION_TARGET_REQUIRED",
+            status_code=400,
+            safe_message="A word or phrase is required for explanation.",
         )
 
     identity = sentence_study_service.build_explanation_cache_identity(
         text=text_to_explain,
         sentence=req.sentence,
         style=req.style,
+        learning_language=req.learning_language,
+        explanation_locale=req.explanation_locale,
         prev_sentence=req.prev_sentence,
         next_sentence=req.next_sentence,
         lookup_origin=req.lookup_origin,
@@ -506,6 +531,8 @@ async def explain_word_sync(
             text=text_to_explain,
             sentence=req.sentence,
             style=req.style,
+            learning_language=req.learning_language,
+            explanation_locale=req.explanation_locale,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
             lookup_origin=req.lookup_origin,
@@ -522,12 +549,17 @@ async def explain_word_sync(
             "type": "complete",
             "content": explanation,
         }
-    except Exception as e:
+    except Exception as exc:
         logger.error(
             "[explain-word-sync] error_type=%s",
-            type(e).__name__,
+            type(exc).__name__,
         )
-        raise HTTPException(status_code=500, detail="Explanation generation failed")
+        raise ApplicationError(
+            code="WORD_EXPLANATION_GENERATION_FAILED",
+            status_code=500,
+            safe_message="The explanation could not be generated. Try again later.",
+            retryable=True,
+        ) from exc
 
 
 # ============================================================
@@ -627,17 +659,34 @@ async def detect_collocations_batch(
     resolved_session_factory = _resolve_session_factory(session_factory)
 
     async def detect_one(sentence: str):
-        collocations = await _get_or_detect_collocations_bounded(
-            sentence,
-            resolved_session_factory,
-        )
-        return sentence, [CollocationItem(**c) for c in collocations]
+        try:
+            collocations = await _get_or_detect_collocations_bounded(
+                sentence,
+                resolved_session_factory,
+            )
+            return sentence, [CollocationItem(**c) for c in collocations], None
+        except CollocationGenerationError as exc:
+            failure = _collocation_batch_failure(exc)
+            report_exception(
+                logger,
+                "collocation.batch_sentence.failed",
+                exc,
+                fields={
+                    **exc.diagnostic_fields,
+                    "sentence_hash": fingerprint_text(sentence),
+                    "batch_size": len(sentences),
+                    "error_code": failure.code,
+                },
+            )
+            if not req.allow_partial_results:
+                raise
+            return sentence, None, failure
 
     # Run foreground detections in parallel; actual detection work is bounded and
     # duplicate sentences share the same in-flight task.
     tasks = [asyncio.create_task(detect_one(sentence)) for sentence in sentences]
     try:
-        results = await asyncio.gather(*tasks)
+        outcomes = await asyncio.gather(*tasks)
     except (CollocationOverloadedError, CollocationGenerationError) as exc:
         for task in tasks:
             if not task.done():
@@ -654,7 +703,15 @@ async def detect_collocations_batch(
         await asyncio.gather(*tasks, return_exceptions=True)
         raise
 
-    return DetectCollocationsBatchResponse(results=dict(results))
+    results: Dict[str, List[CollocationItem]] = {}
+    failures: Dict[str, CollocationBatchFailure] = {}
+    for sentence, collocations, failure in outcomes:
+        if failure is not None:
+            failures[sentence] = failure
+        elif collocations is not None:
+            results[sentence] = collocations
+
+    return DetectCollocationsBatchResponse(results=results, failures=failures)
 
 
 @router.get("/profile", response_model=ProfileResponse)

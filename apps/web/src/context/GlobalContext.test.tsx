@@ -17,6 +17,8 @@ const contextMocks = vi.hoisted(() => ({
   },
   syncedData: {
     preferences: {
+      theme: "dark",
+      uiLocalePreference: "en-US",
       autoPronounce: false,
       contextualLookupMaxTurns: 4,
     },
@@ -84,6 +86,8 @@ describe("GlobalContext synced preferences", () => {
     localStorage.clear();
     vi.clearAllMocks();
     contextMocks.syncedData.preferences = {
+      theme: "dark",
+      uiLocalePreference: "en-US",
       autoPronounce: false,
       contextualLookupMaxTurns: 4,
     };
@@ -106,9 +110,41 @@ describe("GlobalContext synced preferences", () => {
     const { result } = renderHook(() => useGlobalState(), { wrapper });
 
     await waitFor(() => {
+      expect(result.current.state.settings.theme).toBe("dark");
+      expect(result.current.state.settings.uiLocalePreference).toBe("en-US");
       expect(result.current.state.settings.autoPronounce).toBe(false);
       expect(result.current.state.settings.contextualLookupMaxTurns).toBe(4);
+      expect(document.documentElement.dataset.theme).toBe("dark");
     });
+  });
+
+  it("routes system theme updates while applying the resolved theme", async () => {
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    await act(async () => {
+      result.current.actions.updateSetting("theme", "system");
+    });
+
+    expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+      "theme",
+      "system",
+    );
+    expect(result.current.state.settings.theme).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("routes UI locale updates to synced preferences", async () => {
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    await act(async () => {
+      result.current.actions.updateSetting("uiLocalePreference", "zh-CN");
+    });
+
+    expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+      "uiLocalePreference",
+      "zh-CN",
+    );
+    expect(result.current.state.settings.uiLocalePreference).toBe("zh-CN");
   });
 
   it("routes syncable setting updates to synced preferences", async () => {
@@ -153,6 +189,25 @@ describe("GlobalContext synced preferences", () => {
     expect(
       contextMocks.syncedActions.updatePreference,
     ).not.toHaveBeenCalledWith("backendBaseUrl", expect.anything());
+  });
+
+  it("keeps a locally persisted system preference", () => {
+    contextMocks.syncedData.hydrated = false;
+    localStorage.setItem("user_settings", JSON.stringify({ theme: "system" }));
+
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    expect(result.current.state.settings.theme).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("uses the system default for unsupported locally persisted values", () => {
+    contextMocks.syncedData.hydrated = false;
+    localStorage.setItem("user_settings", JSON.stringify({ theme: "auto" }));
+
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    expect(result.current.state.settings.theme).toBe("system");
   });
 
   it("repairs unsupported locally persisted learning languages", () => {

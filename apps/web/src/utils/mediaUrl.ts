@@ -158,7 +158,8 @@ const shouldAppendAssetToken = (
   }
   return (
     pathName.endsWith("/api/content/asset") ||
-    /^\/api\/podcast\/episode\/\d+\/download$/.test(pathName)
+    /^\/api\/podcast\/episode\/\d+\/download$/.test(pathName) ||
+    /^\/api\/podcast-review\/assets\/\d+$/.test(pathName)
   );
 };
 

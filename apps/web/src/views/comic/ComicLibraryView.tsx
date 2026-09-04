@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, Images, Loader2, RefreshCw } from "lucide-react";
+import { Images, Loader2, RefreshCw } from "lucide-react";
+import {
+  message as describeMessage,
+  type LocaleFormatter,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import {
   deriveVisualReadingCardState,
-  getVisualReadingProblemText,
+  getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
   sortVisualReadingItems,
   type VisualReadingCardState,
+  type VisualReadingProblemReason,
 } from "@lumoralingo/shared";
 
 import {
@@ -26,73 +35,53 @@ import {
 } from "../navDashboard/coverCard";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import { libraryActivity } from "@lumoralingo/shared/current-activity";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 const getComicItemId = (item: ComicCatalogItem, index: number) =>
   String(item.id || item.filename || `comic-${index}`).trim();
 
-const formatLastRead = (value?: string | null) => {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+const formatLastRead = (
+  value: string | null | undefined,
+  formatter: LocaleFormatter,
+) =>
+  value
+    ? formatter.formatInstant(value, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }) || null
+    : null;
+
+const PROBLEM_MESSAGE_KEYS: Record<VisualReadingProblemReason, MessageKey> = {
+  missing_file: "content:comic.problems.missingFile",
+  no_readable_pages: "content:comic.problems.noReadablePages",
+  unsupported_format: "content:comic.problems.unsupportedFormat",
+  unreadable_archive: "content:comic.problems.unreadableArchive",
+  generic_unreadable: "content:comic.problems.genericUnreadable",
+  empty_archive: "content:comic.problems.emptyArchive",
 };
 
-const getProblemCopy = (item: ComicCatalogItem) => {
-  const metadata =
-    item.metadata && typeof item.metadata === "object" ? item.metadata : {};
-  const parts = [
-    getVisualReadingProblemText(item),
-    typeof metadata.problem_detail === "string"
-      ? metadata.problem_detail
-      : null,
-    typeof metadata.recommended_action === "string"
-      ? metadata.recommended_action
-      : null,
-  ];
-  return [
-    ...new Set(parts.filter((part): part is string => Boolean(part?.trim()))),
-  ].join(" · ");
+const STATE_MESSAGE_KEYS: Record<VisualReadingCardState, MessageKey> = {
+  continue: "content:comic.states.continue",
+  new: "content:comic.states.new",
+  completed: "content:comic.states.completed",
+  unreadable: "content:comic.states.unreadable",
 };
 
-const stateLabel: Record<VisualReadingCardState, string> = {
-  continue: "Continue",
-  new: "New",
-  completed: "Completed",
-  unreadable: "Unreadable",
-};
-
-const sectionCopy: Record<
-  VisualReadingCardState,
-  { title: string; empty: string }
-> = {
-  continue: {
-    title: "Recently read",
-    empty: "No in-progress comics yet.",
-  },
-  new: {
-    title: "New",
-    empty: "No unread comics right now.",
-  },
-  completed: {
-    title: "Completed",
-    empty: "Completed comics will stay discoverable here.",
-  },
-  unreadable: {
-    title: "Problem files",
-    empty: "No problem archives found.",
-  },
+const SECTION_MESSAGE_KEYS: Record<VisualReadingCardState, MessageKey> = {
+  continue: "content:comic.sections.recent",
+  new: "content:comic.sections.new",
+  completed: "content:comic.sections.completed",
+  unreadable: "content:comic.sections.problems",
 };
 
 export default function ComicLibraryView() {
+  const { formatMessage, formatter, t } = useI18n();
   const navigate = useNavigate();
   const [items, setItems] = useState<ComicCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
 
   const loadComics = useCallback(
     async (reason: "initial" | "retry" = "initial") => {
@@ -114,7 +103,17 @@ export default function ComicLibraryView() {
         const payload = await listComics();
         setItems(Array.isArray(payload.items) ? payload.items : []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load comics");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            titleDescriptor: describeMessage(
+              "content:comic.libraryUnavailable",
+            ),
+            messageDescriptor: describeMessage("content:comic.libraryFailed"),
+          },
+          { operation: "comic.library.load" },
+        );
+        setError(feedback.messageDescriptor);
       } finally {
         setLoading(false);
       }
@@ -133,13 +132,15 @@ export default function ComicLibraryView() {
     void loadComics();
   }, [loadComics]);
 
-  const sortedItems = useMemo(() => sortVisualReadingItems(items), [items]);
+  const sortedItems = useMemo(
+    () => sortVisualReadingItems(items, formatter.compare),
+    [formatter, items],
+  );
   const sections = useMemo(
     () =>
       (["continue", "new", "completed", "unreadable"] as const).map(
         (state) => ({
           state,
-          ...sectionCopy[state],
           items: sortedItems.filter(
             (item) => deriveVisualReadingCardState(item) === state,
           ),
@@ -179,21 +180,21 @@ export default function ComicLibraryView() {
         },
         librarySource: {
           id: "visual-reading",
-          title: "Comics",
+          title: t("content:comic.title"),
           type: "comic",
         },
         mode: state === "continue" ? "resume" : "read",
       });
       navigate(`/comic/${encodeURIComponent(id)}`);
     },
-    [navigate],
+    [navigate, t],
   );
 
   useDetailedActivitySource({
     ownerId: "web:comic-library",
     domain: "comic",
     activity: "browsing",
-    title: "Comics",
+    title: t("content:comic.title"),
     data: {
       loading,
       error: Boolean(error),
@@ -228,8 +229,8 @@ export default function ComicLibraryView() {
               }
               className={backButtonClass}
             >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Back</span>
+              <BackChevronIcon className="h-4 w-4" />
+              <span>{t("common:actions.back")}</span>
             </button>
             <button
               type="button"
@@ -239,42 +240,43 @@ export default function ComicLibraryView() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              Refresh library
+              {t("content:comic.refreshLibrary")}
             </button>
           </div>
 
           <div className="mb-8">
             <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
               <Images className="h-3.5 w-3.5" />
-              Visual Reading
+              {t("content:comic.visualReading")}
             </p>
             <h1 className="text-3xl font-bold tracking-tight text-text-primary lg:text-5xl">
-              Local comics
+              {t("content:comic.localComics")}
             </h1>
             <p className="mt-2 max-w-2xl text-text-muted">
-              Resume recent comics, revisit completed stories, and spot local
-              archive problems.
+              {t("content:comic.libraryDescription")}
             </p>
           </div>
 
           {loading ? (
             <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft backdrop-blur-xl">
               <Loader2 className="h-4 w-4 animate-spin text-action-primary-bg" />
-              Loading comics...
+              {t("content:comic.loading")}
             </div>
           ) : error ? (
             <div className={`${elevatedCardClass} max-w-lg p-5`}>
               <p className="text-sm font-semibold text-text-primary">
-                Comic catalog unavailable
+                {t("content:comic.catalogUnavailable")}
               </p>
-              <p className="mt-1 text-sm text-text-muted">{error}</p>
+              <p className="mt-1 text-sm text-text-muted">
+                {formatMessage(error)}
+              </p>
               <button
                 type="button"
                 onClick={() => void loadComics("retry")}
                 className="mt-4 inline-flex items-center gap-2 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
               >
                 <RefreshCw className="h-4 w-4" />
-                Retry catalog load
+                {t("common:actions.retry")}
               </button>
             </div>
           ) : items.length === 0 ? (
@@ -283,18 +285,22 @@ export default function ComicLibraryView() {
                 <Images className="h-6 w-6" />
               </div>
               <p className="text-base font-bold text-text-primary">
-                Add comics or image-page EPUBs to start visual reading.
+                {t("content:comic.emptyWeb")}
               </p>
               <p className="mt-2 text-sm leading-relaxed text-text-muted">
-                Put CBZ, ZIP, CBR, RAR, or image-page EPUB files in the local
-                Visual Reading library, then refresh to scan them.
+                {t("content:comic.addHint")}
               </p>
             </div>
           ) : (
             <div className="space-y-9">
               <p className="text-sm font-semibold text-text-muted">
-                {readableCount} readable, {completedCount} completed,{" "}
-                {items.length - readableCount} needing attention
+                {t("content:comic.summary", {
+                  readable: formatter.formatNumber(readableCount),
+                  completed: formatter.formatNumber(completedCount),
+                  attention: formatter.formatNumber(
+                    items.length - readableCount,
+                  ),
+                })}
               </p>
               {sections.map((section) =>
                 section.items.length > 0 ? (
@@ -302,11 +308,15 @@ export default function ComicLibraryView() {
                     <div className="mb-4 flex items-end justify-between gap-3">
                       <div>
                         <h2 className="text-lg font-bold text-text-primary">
-                          {section.title}
+                          {t(SECTION_MESSAGE_KEYS[section.state])}
                         </h2>
                         <p className="text-xs text-text-muted">
-                          {section.items.length}{" "}
-                          {section.items.length === 1 ? "item" : "items"}
+                          {t("content:comic.itemCount", {
+                            count: section.items.length,
+                            formattedCount: formatter.formatNumber(
+                              section.items.length,
+                            ),
+                          })}
                         </p>
                       </div>
                     </div>
@@ -314,15 +324,28 @@ export default function ComicLibraryView() {
                       {section.items.map((item, index) => {
                         const id = getComicItemId(item, index);
                         const title =
-                          item.title || item.filename || "Untitled comic";
+                          item.title ||
+                          item.filename ||
+                          t("content:comic.untitled");
                         const state = deriveVisualReadingCardState(item);
-                        const problemText = getProblemCopy(item);
+                        const problemReason =
+                          getVisualReadingProblemReason(item);
+                        const problemText = problemReason
+                          ? t(PROBLEM_MESSAGE_KEYS[problemReason])
+                          : null;
                         const progress = getVisualReadingProgressInfo(item);
+                        const progressLabel = progress
+                          ? t("content:comic.pagePosition", {
+                              page: formatter.formatNumber(progress.index + 1),
+                              total: formatter.formatNumber(progress.pageCount),
+                            })
+                          : null;
                         const coverUrl = resolveCoverImageUrl(
                           item.thumbnail_url,
                         );
                         const lastRead = formatLastRead(
                           item.last_read_at || item.progress?.updated_at,
+                          formatter,
                         );
                         const canOpen = state !== "unreadable";
                         const content = (
@@ -339,16 +362,22 @@ export default function ComicLibraryView() {
                                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
                               )}
                               <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/30 via-transparent to-surface-raised/35" />
-                              <div className="absolute left-2 top-2 rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
-                                {stateLabel[state]}
+                              <div className="absolute start-2 top-2 rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+                                {t(STATE_MESSAGE_KEYS[state])}
                               </div>
-                              <div className="absolute right-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
-                                {item.format || "Comic"}
+                              <div className="absolute end-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
+                                {item.format ||
+                                  t("content:comic.defaultFormat")}
                               </div>
                               {item.page_count && item.page_count > 0 ? (
                                 <div className="absolute inset-x-3 bottom-3 flex justify-end text-text-inverse">
                                   <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
-                                    {item.page_count} pages
+                                    {t("content:comic.pageCount", {
+                                      count: item.page_count,
+                                      formattedCount: formatter.formatNumber(
+                                        item.page_count,
+                                      ),
+                                    })}
                                   </span>
                                 </div>
                               ) : null}
@@ -359,12 +388,19 @@ export default function ComicLibraryView() {
                               </p>
                               <p className="mt-1 line-clamp-2 text-[11px] text-text-muted sm:text-xs">
                                 {problemText ||
-                                  progress?.label ||
-                                  `${(item.format || "comic").toUpperCase()} comic`}
+                                  progressLabel ||
+                                  t("content:comic.formatDescription", {
+                                    format: (
+                                      item.format ||
+                                      t("content:comic.defaultFormat")
+                                    ).toUpperCase(),
+                                  })}
                               </p>
                               {lastRead ? (
                                 <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-text-muted">
-                                  Last read {lastRead}
+                                  {t("content:comic.lastReadAt", {
+                                    date: lastRead,
+                                  })}
                                 </p>
                               ) : null}
                               {progress && state === "continue" ? (
@@ -379,11 +415,13 @@ export default function ComicLibraryView() {
                               ) : null}
                               {canOpen ? (
                                 <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-action-primary-bg">
-                                  {state === "completed"
-                                    ? "Reread"
-                                    : state === "continue"
-                                      ? "Resume"
-                                      : "Start"}
+                                  {t(
+                                    state === "completed"
+                                      ? "content:comic.actions.reread"
+                                      : state === "continue"
+                                        ? "content:comic.actions.resume"
+                                        : "content:comic.actions.start",
+                                  )}
                                 </p>
                               ) : null}
                             </div>
@@ -395,12 +433,12 @@ export default function ComicLibraryView() {
                             key={id}
                             type="button"
                             onClick={() => openComic(item, index)}
-                            className="group text-left"
+                            className="group text-start"
                           >
                             {content}
                           </button>
                         ) : (
-                          <div key={id} className="group text-left opacity-90">
+                          <div key={id} className="group text-start opacity-90">
                             {content}
                           </div>
                         );

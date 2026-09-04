@@ -23,6 +23,24 @@ describe("emphasizeVocabularyTermInMarkdown", () => {
       ),
     ).toBe("Please **take care** when crossing the road.");
   });
+
+  it("matches a selected phrase across equivalent Unicode whitespace", () => {
+    expect(
+      emphasizeVocabularyTermInMarkdown(
+        "Please take\u00a0care when crossing the road.",
+        "take care",
+      ),
+    ).toBe("Please **take\u00a0care** when crossing the road.");
+  });
+
+  it("matches canonical apostrophes against typographic sentence text", () => {
+    expect(
+      emphasizeVocabularyTermInMarkdown(
+        "You don’t have to decide today.",
+        "don't have to",
+      ),
+    ).toBe("You **don’t have to** decide today.");
+  });
 });
 
 describe("groupVocabularyUsagesBySource", () => {

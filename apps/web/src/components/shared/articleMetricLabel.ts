@@ -1,3 +1,4 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
 import { getEpubUnitMetricLabel } from "@lumoralingo/shared";
 
 type ArticleProgress = {
@@ -7,6 +8,8 @@ type ArticleProgress = {
   total?: number | null;
   updated_at?: string | null;
 };
+
+export type ArticleMetricLocalization = Pick<I18nRuntime, "formatter" | "t">;
 
 export type UnifiedArticleMetricItem = {
   content_profile?: string | null;
@@ -28,24 +31,34 @@ function shouldUseProfileLabel(article: UnifiedArticleMetricItem): boolean {
 
 export function getUnifiedArticleMetricLabel(
   article: UnifiedArticleMetricItem,
+  localization: ArticleMetricLocalization,
 ): string {
   if (shouldUseProfileLabel(article)) {
-    return getEpubUnitMetricLabel(article);
+    return getEpubUnitMetricLabel(article, localization);
   }
 
   if (article.sentence_count) {
-    return `${article.sentence_count} sentences`;
+    return localization.t("reading:library.counts.sentence", {
+      count: article.sentence_count,
+      formattedCount: localization.formatter.formatNumber(
+        article.sentence_count,
+      ),
+    });
   }
 
   if (article.word_count) {
-    return `${article.word_count} words`;
+    return localization.t("reading:library.counts.word", {
+      count: article.word_count,
+      formattedCount: localization.formatter.formatNumber(article.word_count),
+    });
   }
 
-  return "Read Article";
+  return localization.t("reading:library.metrics.readArticle");
 }
 
 export function getUnifiedArticleProgressLabel(
   article: UnifiedArticleMetricItem,
+  localization: ArticleMetricLocalization,
 ): string {
   const progressCount = article.content_progress?.current_index || 0;
   const progressTotal = article.content_progress?.total || 0;
@@ -56,21 +69,25 @@ export function getUnifiedArticleProgressLabel(
     article.content_profile === "fixed_layout"
       ? "page"
       : "sentence");
-  const unitLabel = progressUnit === "page" ? "pages" : "sentences";
-
   if (progressCount > 0 && progressTotal) {
-    return `${progressCount}/${progressTotal} progress`;
+    return localization.t("reading:library.counts.progress", {
+      current: localization.formatter.formatNumber(progressCount),
+      total: localization.formatter.formatNumber(progressTotal),
+    });
   }
 
   if (progressTotal) {
-    return `${progressTotal} ${unitLabel}`;
+    const countKey =
+      progressUnit === "page"
+        ? "reading:library.counts.page"
+        : "reading:library.counts.sentence";
+    return localization.t(countKey, {
+      count: progressTotal,
+      formattedCount: localization.formatter.formatNumber(progressTotal),
+    });
   }
 
-  if (shouldUseProfileLabel(article)) {
-    return getUnifiedArticleMetricLabel(article);
-  }
-
-  return getUnifiedArticleMetricLabel(article);
+  return getUnifiedArticleMetricLabel(article, localization);
 }
 
 export function getUnifiedArticleActivityTimestamp(

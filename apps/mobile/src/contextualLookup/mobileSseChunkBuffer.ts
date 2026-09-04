@@ -1,5 +1,4 @@
 export const MOBILE_SSE_CHUNK_FLUSH_MS = 30;
-export const MOBILE_SSE_MAX_CHARS_PER_FLUSH = 64;
 
 export interface MobileSseChunkBufferHandlers {
   isCurrent(): boolean;
@@ -7,8 +6,10 @@ export interface MobileSseChunkBufferHandlers {
 }
 
 /**
- * Coalesces tiny native SSE events while still draining fast completed
- * responses progressively. The caller owns completion and transport state.
+ * Coalesces tiny native SSE events into at most one UI update per flush window.
+ * Draining the whole window avoids building a timer-driven render backlog when
+ * a provider or cache delivers text faster than React Native can commit it.
+ * The caller owns completion and transport state.
  */
 export function createBufferedMobileChunkDispatcher(
   handlers: MobileSseChunkBufferHandlers,
@@ -53,15 +54,7 @@ export function createBufferedMobileChunkDispatcher(
     }
     flushTimer = setTimeout(() => {
       flushTimer = null;
-      if (!pendingText) {
-        finishDrain();
-        return;
-      }
-      const text = pendingText.slice(0, MOBILE_SSE_MAX_CHARS_PER_FLUSH);
-      pendingText = pendingText.slice(MOBILE_SSE_MAX_CHARS_PER_FLUSH);
-      if (handlers.isCurrent()) handlers.onChunk(text);
-      if (pendingText) scheduleFlush();
-      else finishDrain();
+      flushAllPending();
     }, flushMs);
   };
 

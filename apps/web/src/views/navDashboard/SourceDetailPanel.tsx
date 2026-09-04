@@ -1,7 +1,9 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useState, type ComponentType } from "react";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { BackIconButton } from "../../components/ui";
+import { ForwardArrowIcon } from "../../components/ui/DirectionalIcons";
 import { CoverCard, elevatedCardClass } from "./coverCard";
 import type { LearningMode, SourceCard } from "./types";
 
@@ -14,6 +16,7 @@ function SourceResumeFloatingDock({
   mode: LearningMode;
   onNavigate: (path: string) => void;
 }) {
+  const { t } = useI18n();
   const [autoCollapsed, setAutoCollapsed] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -43,7 +46,7 @@ function SourceResumeFloatingDock({
         onFocus={() => setFocused(true)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={`pointer-events-auto ml-auto flex h-12 items-center overflow-hidden rounded-full border border-border-strong bg-surface-inverse p-1.5 text-left text-text-inverse shadow-float transition-[width] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${
+        className={`pointer-events-auto ms-auto flex h-12 items-center overflow-hidden rounded-full border border-border-strong bg-surface-inverse p-1.5 text-start text-text-inverse shadow-float transition-[width] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${
           expanded ? "w-[260px] max-w-full" : "w-12"
         }`}
       >
@@ -54,12 +57,12 @@ function SourceResumeFloatingDock({
           aria-hidden={!expanded}
           className={`min-w-0 overflow-hidden transition-[max-width,margin,opacity,transform] duration-300 ease-out ${
             expanded
-              ? "ml-3 max-w-[250px] translate-x-0 opacity-100"
-              : "ml-0 max-w-0 translate-x-2 opacity-0"
+              ? "ms-3 max-w-[250px] translate-x-0 opacity-100"
+              : "ms-0 max-w-0 opacity-0 ltr:translate-x-2 rtl:-translate-x-2"
           }`}
         >
           <span className="block whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.13em] text-text-inverse/65">
-            Continue session
+            {t("navigation:dashboard.source.continueSession")}
           </span>
           <span className="mt-0.5 block truncate whitespace-nowrap text-sm font-bold">
             {mode.title}
@@ -95,14 +98,18 @@ export function SourceDetailPanel({
   sourceModes: LearningMode[];
   sourcesLoaded: boolean;
 }) {
+  const { t, formatter } = useI18n();
   if (!activeSource) {
     return (
       <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
         <header className="mb-6 grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 sm:gap-4">
-          <BackIconButton label="Back to Sources" onClick={onBack} />
+          <BackIconButton
+            label={t("navigation:dashboard.source.backToSources")}
+            onClick={onBack}
+          />
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
-              Collection
+              {t("navigation:dashboard.source.collection")}
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
               {collectionTitle}
@@ -115,7 +122,7 @@ export function SourceDetailPanel({
         ) : error && !sourcesLoaded ? (
           <div className="max-w-md rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
             <p className="text-sm font-semibold text-text-primary">
-              Sources unavailable
+              {t("navigation:dashboard.errors.sourcesTitle")}
             </p>
             <p className="mt-1 text-sm text-text-muted">{error}</p>
             <button
@@ -123,17 +130,16 @@ export function SourceDetailPanel({
               onClick={onRetry}
               className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
             >
-              Retry Sources
+              {t("navigation:dashboard.actions.retrySources")}
             </button>
           </div>
         ) : (
           <div className={`${elevatedCardClass} max-w-xl rounded-[2rem] p-6`}>
             <p className="text-base font-bold text-text-primary">
-              Source not found
+              {t("navigation:dashboard.errors.sourceNotFoundTitle")}
             </p>
             <p className="mt-2 text-sm leading-relaxed text-text-muted">
-              This source may have been removed or is not available in the
-              current collection.
+              {t("navigation:dashboard.errors.sourceNotFoundMessage")}
             </p>
           </div>
         )}
@@ -148,14 +154,17 @@ export function SourceDetailPanel({
   const studyModes = sourceModes.filter((mode) => mode.id !== "resume-last");
   const modePickerDescription =
     activeSource.sourceType === "epub"
-      ? "Choose a study path for this book."
-      : "Choose a study path for this source.";
+      ? t("navigation:dashboard.source.chooseBookMode")
+      : t("navigation:dashboard.source.chooseSourceMode");
 
   return (
     <>
       <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-32 pt-8 lg:px-10">
         <div className="mb-3 sm:mb-4">
-          <BackIconButton label="Back to Sources" onClick={onBack} />
+          <BackIconButton
+            label={t("navigation:dashboard.source.backToSources")}
+            onClick={onBack}
+          />
         </div>
         <section className="mx-auto max-w-4xl" data-testid="source-detail-hero">
           <div className="grid items-center gap-6 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-8 md:grid-cols-[240px_minmax(0,1fr)] md:gap-10">
@@ -171,7 +180,7 @@ export function SourceDetailPanel({
 
             <div className="min-w-0" data-testid="source-detail-copy">
               <header>
-                <div className="min-w-0 text-left">
+                <div className="min-w-0 text-start">
                   <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
                     {collectionTitle} · {activeSource.sourceType} ·{" "}
                     {activeSource.stat}
@@ -181,7 +190,7 @@ export function SourceDetailPanel({
                   </h1>
                 </div>
                 <div
-                  className="mt-2 text-left"
+                  className="mt-2 text-start"
                   data-testid="source-detail-secondary"
                 >
                   <p className="text-sm font-semibold leading-6 text-text-secondary sm:text-base">
@@ -199,7 +208,7 @@ export function SourceDetailPanel({
         {sourceProblemDetail ? (
           <div className="mx-auto mt-5 max-w-2xl rounded-2xl border border-status-warning-fg/40 bg-status-warning-fg/10 p-4 shadow-soft backdrop-blur-xl">
             <p className="text-sm font-bold text-text-primary">
-              Source unavailable
+              {t("navigation:dashboard.errors.sourceUnavailable")}
             </p>
             <p className="mt-1 text-sm leading-relaxed text-text-secondary">
               {sourceProblemDetail}
@@ -210,14 +219,17 @@ export function SourceDetailPanel({
             <div className="flex items-end justify-between gap-4 border-b border-border-strong pb-4">
               <div>
                 <h2 className="text-lg font-bold text-text-primary sm:text-xl">
-                  Study Modes
+                  {t("navigation:dashboard.source.studyModes")}
                 </h2>
                 <p className="mt-1 text-xs text-text-muted sm:text-sm">
                   {modePickerDescription}
                 </p>
               </div>
               <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
-                {studyModes.length} {studyModes.length === 1 ? "mode" : "modes"}
+                {t("navigation:dashboard.modeCount", {
+                  count: studyModes.length,
+                  formattedCount: formatter.formatNumber(studyModes.length),
+                })}
               </span>
             </div>
 
@@ -230,9 +242,9 @@ export function SourceDetailPanel({
                     type="button"
                     aria-label={mode.title}
                     onClick={() => onNavigateMode(mode.path)}
-                    className={`group flex min-h-[148px] flex-col items-start px-5 py-6 text-left transition-colors hover:bg-surface-card/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 sm:px-6 ${
+                    className={`group flex min-h-[148px] flex-col items-start px-5 py-6 text-start transition-colors hover:bg-surface-card/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 sm:px-6 ${
                       index > 0
-                        ? "border-t border-border-default sm:border-l sm:border-t-0"
+                        ? "border-t border-border-default sm:border-s sm:border-t-0"
                         : ""
                     }`}
                   >
@@ -243,7 +255,7 @@ export function SourceDetailPanel({
                         </span>
                         <ModeIcon className="h-5 w-5 text-action-primary-bg" />
                       </span>
-                      <ArrowRight className="h-4 w-4 text-text-muted transition-transform group-hover:translate-x-1 group-hover:text-action-primary-bg" />
+                      <ForwardArrowIcon className="h-4 w-4 text-text-muted transition-transform ltr:group-hover:translate-x-1 rtl:group-hover:-translate-x-1 group-hover:text-action-primary-bg" />
                     </span>
                     <span className="mt-5 block text-base font-bold text-text-primary transition-colors group-hover:text-action-primary-bg">
                       {mode.title}
@@ -263,7 +275,7 @@ export function SourceDetailPanel({
         !sourceProblemDetail ? (
           <div className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-text-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Loading chapter status...
+            {t("navigation:dashboard.source.loadingChapterStatus")}
           </div>
         ) : null}
       </main>

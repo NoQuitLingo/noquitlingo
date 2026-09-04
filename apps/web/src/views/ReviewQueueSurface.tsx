@@ -8,9 +8,10 @@ import {
 } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import type { SentenceReviewAction } from "@lumoralingo/api";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { normalizeStudyHighlights } from "@lumoralingo/shared";
 import {
-  ArrowLeft,
   BookOpen,
   Brain,
   CheckCircle,
@@ -25,6 +26,7 @@ import {
 import ExplanationCard from "../components/sentence-study/views/ExplanationCard";
 import { SentenceBlock } from "../components/content/shared";
 import type { Collocation } from "../components/content/types";
+import { BackArrowIcon } from "../components/ui/DirectionalIcons";
 
 export interface ReviewQueueItem {
   id: number;
@@ -86,17 +88,17 @@ interface HighlightedSentenceProps {
 const RATING_OPTIONS = [
   {
     action: "forgot",
-    label: "Forgot",
+    labelKey: "learning:sentenceReview.forgot" satisfies MessageKey,
     icon: RotateCcw,
   },
   {
     action: "remembered",
-    label: "Remembered",
+    labelKey: "learning:sentenceReview.remembered" satisfies MessageKey,
     icon: CheckCircle,
   },
   {
     action: "easy",
-    label: "Easy",
+    labelKey: "learning:sentenceReview.easy" satisfies MessageKey,
     icon: Zap,
   },
 ] as const;
@@ -197,6 +199,7 @@ export function ReviewQueueSurface({
   onRetryHelp,
   onSkipHelp,
 }: ReviewQueueSurfaceProps) {
+  const { formatter, t } = useI18n();
   const [isSentenceOverflowing, setIsSentenceOverflowing] = useState(false);
   const sentenceViewportRef = useRef<HTMLDivElement | null>(null);
   const sentenceContentRef = useRef<HTMLDivElement | null>(null);
@@ -312,10 +315,10 @@ export function ReviewQueueSurface({
         <CheckCircle className="w-12 h-12 text-action-primary-bg" />
       </div>
       <h2 className="text-3xl font-serif text-text-primary font-bold mb-3 tracking-tight">
-        All Caught Up
+        {t("learning:sentenceReview.emptyTitle")}
       </h2>
       <p className="text-text-secondary text-base text-center max-w-sm mb-10 leading-relaxed">
-        You've completed your review queue for now. Outstanding effort!
+        {t("learning:sentenceReview.emptyMessage")}
       </p>
 
       <div className="flex flex-col sm:flex-row gap-4">
@@ -325,7 +328,9 @@ export function ReviewQueueSurface({
         >
           <div className="absolute inset-0 bg-surface-card/30 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
           <Zap className="w-4 h-4 relative z-10" />
-          <span className="relative z-10">Random Review</span>
+          <span className="relative z-10">
+            {t("learning:sentenceReview.randomReview")}
+          </span>
         </button>
 
         <button
@@ -333,7 +338,7 @@ export function ReviewQueueSurface({
           className="flex items-center gap-2 px-8 py-4 bg-surface-card text-text-primary rounded-xl border border-border font-bold uppercase tracking-wider text-sm hover:bg-surface-raised hover:border-border-hover transition-all duration-300"
         >
           <RefreshCw className="w-4 h-4 text-text-secondary" />
-          <span>Refresh Queue</span>
+          <span>{t("learning:sentenceReview.refreshQueue")}</span>
         </button>
       </div>
     </div>
@@ -342,15 +347,25 @@ export function ReviewQueueSurface({
   const renderStats = () => (
     <div className="inline-flex items-center gap-2 px-2 py-1 bg-surface-card/90 rounded-full border border-border backdrop-blur-md max-w-full">
       <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
-        <span className="text-text-muted mr-1">CARD</span>
-        <strong className="text-text-primary">{currentIndex + 1}</strong>
+        <span className="text-text-muted me-1">
+          {t("learning:sentenceReview.cardLabel")}
+        </span>
+        <strong className="text-text-primary">
+          {formatter.formatNumber(currentIndex + 1)}
+        </strong>
         <span className="text-text-muted mx-1">/</span>
-        <span className="text-text-muted">{queueLength}</span>
+        <span className="text-text-muted">
+          {formatter.formatNumber(queueLength)}
+        </span>
       </span>
       <span className="w-px h-3 bg-border" />
       <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
-        <span className="text-text-muted mr-1">PENDING</span>
-        <strong className="text-text-primary">{queueLength}</strong>
+        <span className="text-text-muted me-1">
+          {t("learning:sentenceReview.pendingLabel")}
+        </span>
+        <strong className="text-text-primary">
+          {formatter.formatNumber(queueLength)}
+        </strong>
       </span>
     </div>
   );
@@ -369,13 +384,14 @@ export function ReviewQueueSurface({
               <button
                 onClick={() => onPlayAudio(currentItem.sentence_text)}
                 className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
-                title="Play Audio"
+                title={t("learning:sentenceReview.playSentence")}
               >
                 <Volume2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
               </button>
               <button
                 onClick={onToggleContext}
                 disabled={loadingContext}
+                title={t("learning:sentenceReview.toggleContext")}
                 className={`
                   w-7 h-7 md:h-8 md:w-auto md:px-3 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
                   ${
@@ -390,13 +406,15 @@ export function ReviewQueueSurface({
                 ) : (
                   <BookOpen className="w-3 h-3" />
                 )}
-                <span className="hidden md:inline">Context</span>
+                <span className="hidden md:inline">
+                  {t("learning:sentenceReview.context")}
+                </span>
               </button>
 
               <button
                 onClick={onRefreshQueue}
                 className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised hover:rotate-180 transition-all duration-500"
-                title="Reload Queue"
+                title={t("learning:sentenceReview.refreshQueue")}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -409,19 +427,19 @@ export function ReviewQueueSurface({
             {contextData && (
               <div className="bg-surface-canvas p-6 text-sm font-serif leading-relaxed text-text-secondary md:text-base">
                 {contextData.previous_sentence && (
-                  <p className="mb-4 opacity-50 pl-4 border-l-2 border-transparent">
+                  <p className="mb-4 opacity-50 ps-4 border-s-2 border-transparent">
                     {contextData.previous_sentence}
                   </p>
                 )}
-                <div className="pl-4 border-l-2 border-status-info-fg text-text-primary my-4 py-1 relative">
-                  <div className="absolute inset-0 bg-status-info-fg/5 -z-10 blur-sm rounded-r-lg" />
+                <div className="ps-4 border-s-2 border-status-info-fg text-text-primary my-4 py-1 relative">
+                  <div className="absolute inset-0 bg-status-info-fg/5 -z-10 blur-sm rounded-e-lg" />
                   <HighlightedSentence
                     text={contextData.target_sentence}
                     highlights={currentItem.highlighted_items || []}
                   />
                 </div>
                 {contextData.next_sentence && (
-                  <p className="mt-4 opacity-50 pl-4 border-l-2 border-transparent">
+                  <p className="mt-4 opacity-50 ps-4 border-s-2 border-transparent">
                     {contextData.next_sentence}
                   </p>
                 )}
@@ -444,7 +462,7 @@ export function ReviewQueueSurface({
               className="w-full max-w-3xl relative z-10"
             >
               <div
-                className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-left transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
+                className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-start transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
                 style={{ hyphens: "auto", overflowWrap: "break-word" }}
                 onClick={(e: MouseEvent<HTMLElement>) => {
                   const target = e.target as HTMLElement;
@@ -473,8 +491,8 @@ export function ReviewQueueSurface({
             <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono uppercase tracking-widest text-text-muted">
               <span>
                 {currentItem.is_first_review
-                  ? "First Review"
-                  : "Scheduled Review"}
+                  ? t("learning:sentenceReview.firstReview")
+                  : t("learning:sentenceReview.scheduledReview")}
               </span>
             </div>
           </div>
@@ -482,7 +500,7 @@ export function ReviewQueueSurface({
 
         {showHelpPanel ? (
           <div className="mt-2 md:mt-6 animate-in slide-in-from-bottom-5 duration-500 pb-1 md:pb-3 flex shrink-0 min-h-0 flex-col">
-            <div className="max-h-[34vh] md:max-h-[36vh] overflow-y-auto custom-scrollbar pr-1">
+            <div className="max-h-[34vh] md:max-h-[36vh] overflow-y-auto custom-scrollbar pe-1">
               <ExplanationCard
                 simplifiedText={helpContent}
                 simplifyStage={helpStage}
@@ -498,8 +516,8 @@ export function ReviewQueueSurface({
                 disabled={isSubmitting}
                 className="flex items-center gap-2 px-4 py-2 text-text-muted hover:text-text-secondary transition-colors text-xs font-mono uppercase tracking-widest group"
               >
-                <SkipForward className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
-                <span>Continue</span>
+                <SkipForward className="w-3 h-3 transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" />
+                <span>{t("learning:sentenceReview.continue")}</span>
               </button>
             </div>
           </div>
@@ -547,7 +565,7 @@ export function ReviewQueueSurface({
                     ) : (
                       <>
                         <Icon className="h-3.5 w-3.5 md:h-4 md:w-4" />
-                        <span className="truncate">{option.label}</span>
+                        <span className="truncate">{t(option.labelKey)}</span>
                       </>
                     )}
                   </button>
@@ -561,8 +579,8 @@ export function ReviewQueueSurface({
                 disabled={isSubmitting}
                 className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-bold uppercase tracking-wide text-text-inverse transition hover:bg-action-primary-bg/90 disabled:opacity-50"
               >
-                <span>Next</span>
-                <SkipForward className="h-4 w-4" />
+                <span>{t("learning:sentenceReview.next")}</span>
+                <SkipForward className="h-4 w-4 rtl:-scale-x-100" />
               </button>
             ) : null}
           </div>
@@ -603,13 +621,13 @@ export function ReviewQueueSurface({
                 onClick={onBack}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back</span>
+                <BackArrowIcon className="h-3.5 w-3.5" />
+                <span>{t("learning:sentenceReview.back")}</span>
               </button>
               <div className="hidden sm:flex flex-col">
                 <h1 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-text-primary">
                   <Brain className="w-3 h-3 text-action-primary-bg" />
-                  Review Queue
+                  {t("learning:sentenceReview.queueTitle")}
                 </h1>
               </div>
             </div>
@@ -634,7 +652,7 @@ export function ReviewQueueSurface({
                   <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg relative z-10" />
                 </div>
                 <span className="mt-4 text-xs font-mono uppercase tracking-widest text-text-muted">
-                  Loading Queue...
+                  {t("learning:sentenceReview.loadingQueue")}
                 </span>
               </div>
             ) : queueLength === 0 ? (

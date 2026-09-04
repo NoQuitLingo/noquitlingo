@@ -1,7 +1,23 @@
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { BookOpen, FileText, Headphones, Images, Radio } from "lucide-react-native";
+import type { I18nRuntime, MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
+import {
+  BookOpen,
+  FileText,
+  Headphones,
+  Images,
+  Radio,
+} from "lucide-react-native";
 
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken, type ColorTokens } from "../styles/tokens";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 export type GeneratedCoverKind = "book" | "audio" | "comic" | "pdf" | "podcast";
 
@@ -14,22 +30,30 @@ type GeneratedCoverProps = {
   title: string;
 };
 
-export const getGeneratedCoverKind = (value?: string | null): GeneratedCoverKind => {
+export const getGeneratedCoverKind = (
+  value?: string | null,
+): GeneratedCoverKind => {
   const normalized = value?.trim().toLowerCase() ?? "";
   if (normalized.includes("audio")) return "audio";
   if (normalized.includes("podcast")) return "podcast";
-  if (normalized.includes("comic") || normalized.includes("visual")) return "comic";
+  if (normalized.includes("comic") || normalized.includes("visual"))
+    return "comic";
   if (normalized.includes("pdf")) return "pdf";
   return "book";
 };
 
-export const getGeneratedCoverLabel = (kind: GeneratedCoverKind) => {
-  if (kind === "audio") return "Audio";
-  if (kind === "podcast") return "Podcast";
-  if (kind === "comic") return "Comic";
-  if (kind === "pdf") return "PDF";
-  return "Book";
+const GENERATED_COVER_LABEL_KEYS: Record<GeneratedCoverKind, MessageKey> = {
+  book: "sources:library.generatedCover.kinds.book",
+  audio: "sources:library.generatedCover.kinds.audio",
+  comic: "sources:library.generatedCover.kinds.comic",
+  pdf: "sources:library.generatedCover.kinds.pdf",
+  podcast: "sources:library.generatedCover.kinds.podcast",
 };
+
+export const getGeneratedCoverLabel = (
+  kind: GeneratedCoverKind,
+  t: I18nRuntime["t"],
+) => t(GENERATED_COVER_LABEL_KEYS[kind]);
 
 const getKindIcon = (kind: GeneratedCoverKind) => {
   if (kind === "audio") return Headphones;
@@ -39,39 +63,39 @@ const getKindIcon = (kind: GeneratedCoverKind) => {
   return BookOpen;
 };
 
-const getKindStyles = (kind: GeneratedCoverKind) => {
+const getKindStyles = (kind: GeneratedCoverKind, colors: ColorTokens) => {
   if (kind === "audio") {
     return {
-      backgroundColor: rgbaToken(colorTokens.surface.subtleRgb, 0.42),
-      spineColor: rgbaToken(colorTokens.surface.inverseRgb, 0.18),
-      washColor: rgbaToken(colorTokens.surface.cardRgb, 0.22),
+      backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.42),
+      spineColor: rgbaToken(colors.surface.inverseRgb, 0.18),
+      washColor: rgbaToken(colors.surface.cardRgb, 0.22),
     };
   }
   if (kind === "podcast") {
     return {
-      backgroundColor: rgbaToken(colorTokens.action.secondaryBgRgb, 0.18),
-      spineColor: rgbaToken(colorTokens.surface.inverseRgb, 0.28),
-      washColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.15),
+      backgroundColor: rgbaToken(colors.action.secondaryBgRgb, 0.18),
+      spineColor: rgbaToken(colors.surface.inverseRgb, 0.28),
+      washColor: rgbaToken(colors.overlay.whiteRgb, 0.15),
     };
   }
   if (kind === "comic") {
     return {
-      backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.2),
-      spineColor: rgbaToken(colorTokens.surface.inverseRgb, 0.3),
-      washColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.14),
+      backgroundColor: rgbaToken(colors.status.warningRgb, 0.2),
+      spineColor: rgbaToken(colors.surface.inverseRgb, 0.3),
+      washColor: rgbaToken(colors.overlay.whiteRgb, 0.14),
     };
   }
   if (kind === "pdf") {
     return {
-      backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.13),
-      spineColor: rgbaToken(colorTokens.surface.inverseRgb, 0.28),
-      washColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.16),
+      backgroundColor: rgbaToken(colors.status.errorRgb, 0.13),
+      spineColor: rgbaToken(colors.surface.inverseRgb, 0.28),
+      washColor: rgbaToken(colors.overlay.whiteRgb, 0.16),
     };
   }
   return {
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.16),
-    spineColor: rgbaToken(colorTokens.surface.inverseRgb, 0.3),
-    washColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.14),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.16),
+    spineColor: rgbaToken(colors.surface.inverseRgb, 0.3),
+    washColor: rgbaToken(colors.overlay.whiteRgb, 0.14),
   };
 };
 
@@ -82,51 +106,63 @@ export function GeneratedCover({
   style,
   title,
 }: GeneratedCoverProps) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedGeneratedCoverStyles = useThemedStyles(generatedCoverStyles);
   const Icon = getKindIcon(kind);
-  const displayLabel = label ?? getGeneratedCoverLabel(kind);
-  const kindStyles = getKindStyles(kind);
-  const textColor = colorTokens.text.primary;
+  const displayLabel = label ?? getGeneratedCoverLabel(kind, t);
+  const kindStyles = getKindStyles(kind, colors);
+  const textColor = colors.text.primary;
 
   return (
     <View
-      accessibilityLabel={`Generated cover for ${title}, ${displayLabel}`}
+      accessibilityLabel={t("sources:library.generatedCover.accessibility", {
+        title,
+        kind: displayLabel,
+      })}
       style={[
-        generatedCoverStyles.root,
+        themedGeneratedCoverStyles.root,
         { backgroundColor: kindStyles.backgroundColor },
-        compact ? generatedCoverStyles.rootCompact : null,
+        compact ? themedGeneratedCoverStyles.rootCompact : null,
         style,
       ]}
     >
       <View
         style={[
-          generatedCoverStyles.wash,
+          themedGeneratedCoverStyles.wash,
           { backgroundColor: kindStyles.washColor },
         ]}
       />
       <View
         style={[
-          generatedCoverStyles.spine,
+          themedGeneratedCoverStyles.spine,
           { backgroundColor: kindStyles.spineColor },
         ]}
       >
-        <View style={generatedCoverStyles.spineRule} />
+        <View style={themedGeneratedCoverStyles.spineRule} />
       </View>
       <View
         style={
-          compact ? generatedCoverStyles.headerCompact : generatedCoverStyles.header
+          compact
+            ? themedGeneratedCoverStyles.headerCompact
+            : themedGeneratedCoverStyles.header
         }
       >
         <Icon size={compact ? 10 : 16} color={textColor} />
         <Text
-          style={compact ? generatedCoverStyles.typeCompact : generatedCoverStyles.type}
+          style={
+            compact
+              ? themedGeneratedCoverStyles.typeCompact
+              : themedGeneratedCoverStyles.type
+          }
           numberOfLines={1}
         >
           {displayLabel}
         </Text>
       </View>
       {compact ? null : (
-        <View style={generatedCoverStyles.titleBlock}>
-          <Text style={generatedCoverStyles.title} numberOfLines={4}>
+        <View style={themedGeneratedCoverStyles.titleBlock}>
+          <Text style={themedGeneratedCoverStyles.title} numberOfLines={4}>
             {title}
           </Text>
         </View>
@@ -135,7 +171,7 @@ export function GeneratedCover({
   );
 }
 
-const generatedCoverStyles = StyleSheet.create({
+const generatedCoverStyles = createThemedStyles(({ colors }) => ({
   header: {
     alignItems: "center",
     flexDirection: "row",
@@ -156,7 +192,7 @@ const generatedCoverStyles = StyleSheet.create({
   },
   root: {
     ...StyleSheet.absoluteFill,
-    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.3),
+    borderColor: rgbaToken(colors.overlay.whiteRgb, 0.3),
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -171,7 +207,7 @@ const generatedCoverStyles = StyleSheet.create({
     width: 18,
   },
   spineRule: {
-    backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.28),
+    backgroundColor: rgbaToken(colors.overlay.whiteRgb, 0.28),
     bottom: 12,
     position: "absolute",
     right: 4,
@@ -179,7 +215,7 @@ const generatedCoverStyles = StyleSheet.create({
     width: 1,
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "serif",
     fontSize: 15,
     fontWeight: "800",
@@ -192,14 +228,14 @@ const generatedCoverStyles = StyleSheet.create({
     top: "28%",
   },
   type: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
   typeCompact: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 7,
     fontWeight: "900",
     letterSpacing: 0.4,
@@ -208,4 +244,4 @@ const generatedCoverStyles = StyleSheet.create({
   wash: {
     ...StyleSheet.absoluteFill,
   },
-});
+}));

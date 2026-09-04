@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   ComicReaderShell,
@@ -98,7 +99,7 @@ describe("ComicReaderView OCR behavior", () => {
     render(
       <ComicReaderShell
         {...baseProps}
-        error="The comic archive is missing."
+        error={describeMessage("content:comic.openFailed")}
         onBack={onBack}
         onBackToLibrary={onBackToLibrary}
       />,
@@ -117,7 +118,10 @@ describe("ComicReaderView OCR behavior", () => {
     expect(
       screen.queryByRole("button", { name: /^Back$/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Comic could not be opened")).toBeVisible();
+    expect(screen.getByText("Comic unavailable")).toBeVisible();
+    expect(
+      screen.getByText("We couldn't open this comic. Try again."),
+    ).toBeVisible();
 
     await user.click(backButton);
 
@@ -150,15 +154,17 @@ describe("ComicReaderView OCR behavior", () => {
       <ComicReaderShell
         {...baseProps}
         ocrStatus="scanning"
-        ocrStatusMessage="Scanning current page with OCR..."
+        ocrStatusMessage={describeMessage("content:comic.ocrScanningCurrent")}
         onRequestOcrScan={onRequestOcrScan}
       />,
     );
 
-    const button = screen.getByRole("button", { name: /ocr scanning/i });
+    const button = screen.getByRole("button", {
+      name: /scanning current page with ocr/i,
+    });
     expect(button).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Scanning current page with OCR...",
+      "Scanning current page with OCR…",
     );
 
     await user.click(button);

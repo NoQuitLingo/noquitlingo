@@ -1,3 +1,5 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type {
   LibraryCollectionAIBook,
   LibraryCollectionAIPendingPreviewResponse,
@@ -5,23 +7,16 @@ import type {
   LibraryCollectionAIPreviewResponse,
 } from "../../api/libraryCollectionAI";
 import { pendingItemIdsFromPreview } from "@lumoralingo/shared";
-import {
-  Check,
-  ChevronDown,
-  Info,
-  Loader2,
-  Settings,
-  WandSparkles,
-} from "lucide-react";
+import { Bot, Check, ChevronDown, Info, Loader2, Settings } from "lucide-react";
 
 import { Dialog, DialogButton } from "../../components/ui";
 
 const INSTRUCTION_MAX_LENGTH = 1000;
 
-const INSTRUCTION_EXAMPLES = [
-  "Group by topic, and keep books from the same series together.",
-  "Group by English level: beginner, intermediate, and advanced.",
-  "Separate fiction, nonfiction, language learning, and reference books.",
+const getInstructionExamples = (t: I18nRuntime["t"]) => [
+  t("sources:organizer.examples.topicInstruction"),
+  t("sources:organizer.examples.levelInstruction"),
+  t("sources:organizer.examples.typeInstruction"),
 ];
 
 export type LibraryCollectionOrganizerError = {
@@ -80,9 +75,6 @@ export type LibraryCollectionOrganizerSurfaceProps = {
   trigger: LibraryCollectionOrganizerTrigger;
 };
 
-const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
-  `${count} ${count === 1 ? singular : plural}`;
-
 const bookMeta = (book: LibraryCollectionAIBook) =>
   [book.author, book.language, book.source_format?.toUpperCase()]
     .filter((value): value is string => Boolean(value?.trim()))
@@ -95,10 +87,11 @@ function PreviewBookList({
   books: LibraryCollectionAIBook[];
   fallbackItemIds: Set<string>;
 }) {
+  const { t } = useI18n();
   if (books.length === 0) {
     return (
       <p className="border-t border-border-default px-4 py-3 text-sm text-text-muted">
-        No current books. This collection can still be used for future books.
+        {t("sources:organizer.bookList.empty")}
       </p>
     );
   }
@@ -117,7 +110,9 @@ function PreviewBookList({
               <p className="mt-1 text-xs text-text-muted">
                 {[
                   metadata,
-                  needsReview ? "Kept unclassified after AI checks" : "",
+                  needsReview
+                    ? t("sources:organizer.bookList.keptUnclassified")
+                    : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -145,6 +140,7 @@ function PreviewCollectionRow({
   summary?: string | null;
   title: string;
 }) {
+  const { formatter, t } = useI18n();
   return (
     <details className="group border-b border-border-default last:border-b-0">
       <summary className="flex cursor-pointer list-none items-start justify-between gap-4 px-4 py-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg">
@@ -162,7 +158,10 @@ function PreviewCollectionRow({
           ) : null}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-text-muted">
-          {pluralize(itemCount, "book")}
+          {t("sources:organizer.counts.book", {
+            count: itemCount,
+            formattedCount: formatter.formatNumber(itemCount),
+          })}
           <ChevronDown
             className="h-4 w-4 transition-transform group-open:rotate-180"
             aria-hidden="true"
@@ -179,7 +178,7 @@ const fallbackQuality = (): LibraryCollectionAIPreviewQuality => ({
   checked_item_count: 0,
   fallback_item_count: 0,
   fallback_item_ids: [],
-  warnings: ["No independent quality result was returned."],
+  warnings: [],
 });
 
 function PreviewQuality({
@@ -187,8 +186,8 @@ function PreviewQuality({
 }: {
   quality: LibraryCollectionAIPreviewQuality;
 }) {
+  const { formatter, t } = useI18n();
   const verified = quality.status === "verified";
-  const warnings = quality.warnings ?? [];
 
   return (
     <div className="flex items-start gap-3 border-y border-border-default py-3 text-sm text-text-secondary">
@@ -206,23 +205,21 @@ function PreviewQuality({
       <div>
         <p className="font-semibold text-text-primary">
           {verified
-            ? "Second-pass check completed"
-            : "Review these suggestions carefully"}
+            ? t("sources:organizer.quality.verifiedTitle")
+            : t("sources:organizer.quality.reviewTitle")}
         </p>
         {verified ? (
           <p className="mt-1 text-text-muted">
-            {pluralize(quality.checked_item_count, "book")} checked before this
-            preview was returned.
+            {t("sources:organizer.quality.checked", {
+              count: quality.checked_item_count,
+              formattedCount: formatter.formatNumber(
+                quality.checked_item_count,
+              ),
+            })}
           </p>
-        ) : warnings.length > 0 ? (
-          <ul className="mt-1 space-y-1 text-text-muted">
-            {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
         ) : (
           <p className="mt-1 text-text-muted">
-            Some assignments could not be independently verified.
+            {t("sources:organizer.quality.unverified")}
           </p>
         )}
       </div>
@@ -235,6 +232,7 @@ function InitialPreview({
 }: {
   preview: LibraryCollectionAIPreviewResponse;
 }) {
+  const { formatter, t } = useI18n();
   const collections = preview.collections ?? [];
   const unclassifiedItems = preview.unclassified_items ?? [];
   const quality = preview.quality ?? fallbackQuality();
@@ -247,13 +245,23 @@ function InitialPreview({
     <div className="space-y-5">
       <div>
         <p className="text-sm text-text-muted">
-          {pluralize(collections.length, "collection")} ·{" "}
-          {pluralize(assignedItemIds.size, "categorized book")} ·{" "}
-          {pluralize(unclassifiedItems.length, "unclassified book")}
+          {t("sources:organizer.counts.collection", {
+            count: collections.length,
+            formattedCount: formatter.formatNumber(collections.length),
+          })}{" "}
+          ·{" "}
+          {t("sources:organizer.counts.categorizedBook", {
+            count: assignedItemIds.size,
+            formattedCount: formatter.formatNumber(assignedItemIds.size),
+          })}{" "}
+          ·{" "}
+          {t("sources:organizer.counts.unclassifiedBook", {
+            count: unclassifiedItems.length,
+            formattedCount: formatter.formatNumber(unclassifiedItems.length),
+          })}
         </p>
         <p className="mt-1 text-sm text-text-secondary">
-          Review the proposed structure before replacing the current automatic
-          or AI collections.
+          {t("sources:organizer.initial.description")}
         </p>
       </div>
 
@@ -271,12 +279,12 @@ function InitialPreview({
           />
         ))}
         <PreviewCollectionRow
-          eyebrow="Fallback"
+          eyebrow={t("sources:organizer.rows.fallback")}
           fallbackItemIds={fallbackItemIds}
           itemCount={unclassifiedItems.length}
           items={unclassifiedItems}
-          summary="Books that do not safely match a confirmed collection."
-          title="Unclassified"
+          summary={t("sources:organizer.rows.unclassifiedSummary")}
+          title={t("sources:organizer.rows.unclassified")}
         />
       </div>
     </div>
@@ -288,6 +296,7 @@ function PendingPreview({
 }: {
   preview: LibraryCollectionAIPendingPreviewResponse;
 }) {
+  const { formatter, t } = useI18n();
   const existing = (preview.existing_collections ?? []).filter(
     (collection) => collection.item_count > 0,
   );
@@ -300,13 +309,28 @@ function PendingPreview({
     <div className="space-y-5">
       <div>
         <p className="text-sm text-text-muted">
-          {pluralize(preview.pending_item_count, "new book")} ·{" "}
-          {pluralize(existing.length, "existing collection")} ·{" "}
-          {pluralize(proposed.length, "new collection")} ·{" "}
-          {pluralize(unclassifiedItems.length, "unclassified book")}
+          {t("sources:organizer.counts.newBook", {
+            count: preview.pending_item_count,
+            formattedCount: formatter.formatNumber(preview.pending_item_count),
+          })}{" "}
+          ·{" "}
+          {t("sources:organizer.counts.existingCollection", {
+            count: existing.length,
+            formattedCount: formatter.formatNumber(existing.length),
+          })}{" "}
+          ·{" "}
+          {t("sources:organizer.counts.newCollection", {
+            count: proposed.length,
+            formattedCount: formatter.formatNumber(proposed.length),
+          })}{" "}
+          ·{" "}
+          {t("sources:organizer.counts.unclassifiedBook", {
+            count: unclassifiedItems.length,
+            formattedCount: formatter.formatNumber(unclassifiedItems.length),
+          })}
         </p>
         <p className="mt-1 text-sm text-text-secondary">
-          Existing book memberships will not change.
+          {t("sources:organizer.pending.description")}
         </p>
       </div>
 
@@ -316,7 +340,7 @@ function PendingPreview({
         {existing.map((collection) => (
           <PreviewCollectionRow
             key={collection.collection_key}
-            eyebrow="Join existing collection"
+            eyebrow={t("sources:organizer.rows.joinExisting")}
             fallbackItemIds={fallbackItemIds}
             itemCount={collection.item_count}
             items={collection.items ?? []}
@@ -327,7 +351,7 @@ function PendingPreview({
         {proposed.map((collection) => (
           <PreviewCollectionRow
             key={collection.candidate_key}
-            eyebrow="Create new collection"
+            eyebrow={t("sources:organizer.rows.createNew")}
             fallbackItemIds={fallbackItemIds}
             itemCount={collection.item_count}
             items={collection.items ?? []}
@@ -337,12 +361,12 @@ function PendingPreview({
         ))}
         {unclassifiedItems.length > 0 ? (
           <PreviewCollectionRow
-            eyebrow="Keep unclassified"
+            eyebrow={t("sources:organizer.rows.keepUnclassified")}
             fallbackItemIds={fallbackItemIds}
             itemCount={unclassifiedItems.length}
             items={unclassifiedItems}
-            summary="These books will remain available from All books and Unclassified."
-            title="Unclassified"
+            summary={t("sources:organizer.rows.keepUnclassifiedSummary")}
+            title={t("sources:organizer.rows.unclassified")}
           />
         ) : null}
       </div>
@@ -357,10 +381,11 @@ function ErrorMessage({
   error: LibraryCollectionOrganizerError;
   onOpenSettings: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="mb-5 border-y border-border-default py-3" role="alert">
       <p className="text-sm font-semibold text-text-primary">
-        AI organization was not completed
+        {t("sources:organizer.errorTitle")}
       </p>
       <p className="mt-1 text-sm text-text-muted">{error.message}</p>
       {error.openSettings ? (
@@ -370,7 +395,7 @@ function ErrorMessage({
           className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-action-primary-bg hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
         >
           <Settings className="h-4 w-4" aria-hidden="true" />
-          Open Settings
+          {t("sources:organizer.actions.openSettings")}
         </button>
       ) : null}
     </div>
@@ -382,32 +407,34 @@ export function LibraryCollectionOrganizerSurface({
   state,
   trigger,
 }: LibraryCollectionOrganizerSurfaceProps) {
+  const { formatter, t } = useI18n();
+  const instructionExamples = getInstructionExamples(t);
   const footer = (() => {
     switch (state.phase) {
       case "loading":
         return (
           <DialogButton variant="ghost" onClick={actions.close}>
-            Cancel
+            {t("sources:organizer.actions.cancel")}
           </DialogButton>
         );
       case "applying":
         return (
           <DialogButton disabled>
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Applying…
+            {t("sources:organizer.actions.applying")}
           </DialogButton>
         );
       case "initial-preview":
         return (
           <>
             <DialogButton variant="ghost" onClick={actions.editInstruction}>
-              Change instruction
+              {t("sources:organizer.actions.changeInstruction")}
             </DialogButton>
             <DialogButton
               disabled={(state.preview.collections ?? []).length === 0}
               onClick={actions.applyInitialPreview}
             >
-              Apply collections
+              {t("sources:organizer.actions.applyCollections")}
             </DialogButton>
           </>
         );
@@ -415,13 +442,13 @@ export function LibraryCollectionOrganizerSurface({
         return (
           <>
             <DialogButton variant="ghost" onClick={actions.close}>
-              Cancel
+              {t("sources:organizer.actions.cancel")}
             </DialogButton>
             <DialogButton
               disabled={pendingItemIdsFromPreview(state.preview).length === 0}
               onClick={actions.applyPendingPreview}
             >
-              Apply decisions
+              {t("sources:organizer.actions.applyDecisions")}
             </DialogButton>
           </>
         );
@@ -429,10 +456,10 @@ export function LibraryCollectionOrganizerSurface({
         return (
           <>
             <DialogButton variant="ghost" onClick={actions.close}>
-              Cancel
+              {t("sources:organizer.actions.cancel")}
             </DialogButton>
             <DialogButton onClick={actions.retryPendingPreview}>
-              Try again
+              {t("sources:organizer.actions.tryAgain")}
             </DialogButton>
           </>
         );
@@ -440,13 +467,13 @@ export function LibraryCollectionOrganizerSurface({
         return (
           <>
             <DialogButton variant="ghost" onClick={actions.close}>
-              Cancel
+              {t("sources:organizer.actions.cancel")}
             </DialogButton>
             <DialogButton
               disabled={state.previewDisabled}
               onClick={actions.previewInitial}
             >
-              Preview organization
+              {t("sources:organizer.actions.preview")}
             </DialogButton>
           </>
         );
@@ -469,8 +496,8 @@ export function LibraryCollectionOrganizerSurface({
         className="inline-flex items-center justify-center p-1.5 text-text-secondary transition-colors hover:text-action-primary-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/25 disabled:cursor-not-allowed disabled:opacity-55"
       >
         <span className="relative inline-flex h-4 w-4" aria-hidden="true">
-          <WandSparkles className="absolute inset-0 h-4 w-4" />
-          <WandSparkles className="animate-ai-icon-sheen absolute inset-0 h-4 w-4 brightness-200" />
+          <Bot className="absolute inset-0 h-4 w-4" />
+          <Bot className="animate-ai-icon-sheen absolute inset-0 h-4 w-4 brightness-200" />
         </span>
       </button>
 
@@ -491,10 +518,10 @@ export function LibraryCollectionOrganizerSurface({
               aria-hidden="true"
             />
             <p className="font-semibold text-text-primary">
-              Creating and checking suggestions…
+              {t("sources:organizer.loading.creating")}
             </p>
             <p className="mt-2 max-w-md text-sm text-text-muted">
-              Nothing changes until you review and apply the result.
+              {t("sources:organizer.loading.creatingMessage")}
             </p>
           </div>
         ) : state.phase === "applying" ? (
@@ -507,7 +534,7 @@ export function LibraryCollectionOrganizerSurface({
               aria-hidden="true"
             />
             <p className="font-semibold text-text-primary">
-              Applying the reviewed collections…
+              {t("sources:organizer.loading.applying")}
             </p>
           </div>
         ) : state.phase === "initial-preview" ? (
@@ -532,7 +559,7 @@ export function LibraryCollectionOrganizerSurface({
               htmlFor="library-collection-instruction"
               className="text-sm font-semibold text-text-primary"
             >
-              How should this shelf be organized?
+              {t("sources:organizer.prompt.label")}
             </label>
             <textarea
               id="library-collection-instruction"
@@ -541,27 +568,28 @@ export function LibraryCollectionOrganizerSurface({
               onChange={(event) =>
                 actions.changeInstruction(event.target.value)
               }
-              placeholder="For example: group by topic, keep series together, and separate reference books."
+              placeholder={t("sources:organizer.prompt.placeholder")}
               className="mt-2 min-h-32 w-full resize-y rounded-xl border border-border-default bg-surface-canvas px-4 py-3 text-sm leading-relaxed text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/45 focus:ring-2 focus:ring-action-primary-bg/10"
             />
             <div className="mt-2 flex items-center justify-between gap-4 text-xs text-text-muted">
-              <span>One sentence is enough.</span>
+              <span>{t("sources:organizer.prompt.hint")}</span>
               <span>
-                {state.instruction.length}/{INSTRUCTION_MAX_LENGTH}
+                {formatter.formatNumber(state.instruction.length)}/
+                {formatter.formatNumber(INSTRUCTION_MAX_LENGTH)}
               </span>
             </div>
 
             <div className="mt-5">
               <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                Examples
+                {t("sources:organizer.prompt.examples")}
               </p>
               <div className="flex flex-wrap gap-2">
-                {INSTRUCTION_EXAMPLES.map((example) => (
+                {instructionExamples.map((example) => (
                   <button
                     key={example}
                     type="button"
                     onClick={() => actions.changeInstruction(example)}
-                    className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-left text-xs text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/25"
+                    className="rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-start text-xs text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/25"
                   >
                     {example}
                   </button>
@@ -571,11 +599,7 @@ export function LibraryCollectionOrganizerSurface({
 
             <div className="mt-6 flex items-start gap-2 border-t border-border-default pt-4 text-xs leading-relaxed text-text-muted">
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <p>
-                AI receives book metadata such as title, author, summary,
-                language, format, and folder label. Book contents and absolute
-                paths are not sent.
-              </p>
+              <p>{t("sources:organizer.prompt.privacy")}</p>
             </div>
           </div>
         ) : null}

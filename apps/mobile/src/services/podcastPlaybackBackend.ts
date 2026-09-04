@@ -20,7 +20,6 @@ import {
   type Media3CurrentMetadataUpdateResult,
   type Media3PcmPlaybackStatus,
 } from "../features/podcast/media3Audio";
-import { getPodcastArtworkLogFields } from "../features/podcast/podcastArtworkMetadata";
 import {
   buildMedia3PodcastMetadata,
   getDurationMillis,
@@ -33,9 +32,7 @@ export type PodcastPlaybackBackendId = Extract<
 >;
 
 export type PodcastLiveCaptionSource =
-  | "expo-audio-sample"
-  | "media3-pcm-tap"
-  | null;
+  "expo-audio-sample" | "media3-pcm-tap" | null;
 
 export type PodcastPlaybackBackendCapabilities = AudioBackendCapabilities & {
   podcastLiveCaptionSource: PodcastLiveCaptionSource;
@@ -298,9 +295,12 @@ export class ExpoAudioPodcastBackend {
       { updateInterval: PODCAST_AUDIO_UPDATE_INTERVAL_MS },
     );
     onAudioPlayerCreated?.(player);
-    const subscription = player.addListener("playbackStatusUpdate", (status) => {
-      onStatus(normalizeExpoAudioPlaybackStatus(status));
-    });
+    const subscription = player.addListener(
+      "playbackStatusUpdate",
+      (status) => {
+        onStatus(normalizeExpoAudioPlaybackStatus(status));
+      },
+    );
 
     try {
       player.shouldCorrectPitch = true;
@@ -381,7 +381,9 @@ export class Media3PodcastBackend {
         queue: queue?.map((item) => ({
           ...buildMedia3PodcastMetadata(item.episode),
           episodeId: String(item.episode.id),
-          startPositionSeconds: getQueuedEpisodeStartPositionSeconds(item.episode),
+          startPositionSeconds: getQueuedEpisodeStartPositionSeconds(
+            item.episode,
+          ),
           uri: item.uri,
         })),
         replayRunId,
@@ -402,10 +404,6 @@ export class Media3PodcastBackend {
       return null;
     }
 
-    console.info("[PodcastPlaybackBackend] Media3 artwork metadata", {
-      episodeId: episode.id,
-      ...getPodcastArtworkLogFields(episode),
-    });
     let positionSeconds = Math.max(0, startPositionSeconds);
     let durationSeconds = positiveFiniteSeconds(episode.duration_seconds);
     return {
@@ -414,7 +412,9 @@ export class Media3PodcastBackend {
           items.map((item) => ({
             ...buildMedia3PodcastMetadata(item.episode),
             episodeId: String(item.episode.id),
-            startPositionSeconds: getQueuedEpisodeStartPositionSeconds(item.episode),
+            startPositionSeconds: getQueuedEpisodeStartPositionSeconds(
+              item.episode,
+            ),
             uri: item.uri,
           })),
         ),

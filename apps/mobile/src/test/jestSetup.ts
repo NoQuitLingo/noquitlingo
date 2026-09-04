@@ -1,4 +1,16 @@
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { installDefaultReactI18nRuntime } from "@lumoralingo/i18n/react";
 import React from "react";
+
+const defaultTestI18nRuntime = createI18nRuntime({ locale: "en-US" });
+
+beforeAll(async () => {
+  installDefaultReactI18nRuntime(await defaultTestI18nRuntime);
+});
+
+beforeEach(async () => {
+  await (await defaultTestI18nRuntime).changeLocale("en-US");
+});
 
 jest.mock("react-native-worklets", () => {
   const id = <T>(value: T) => value;
@@ -84,13 +96,25 @@ jest.mock("expo-audio", () => ({
     seekTo: jest.fn(),
     setPlaybackRate: jest.fn(),
   })),
+  requestRecordingPermissionsAsync: jest
+    .fn()
+    .mockResolvedValue({ granted: true }),
   setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+  useAudioStream: jest.fn(() => ({
+    stream: {
+      start: jest.fn().mockResolvedValue(undefined),
+      stop: jest.fn(),
+    },
+  })),
   useAudioPlayer: jest.fn(() => null),
   useAudioPlayerStatus: jest.fn(() => ({ isLoaded: false, playing: false })),
 }));
 
 jest.mock("lucide-react-native", () => ({
+  ArrowLeft: () => null,
   ArrowRight: () => null,
+  ChevronLeft: () => null,
+  ChevronRight: () => null,
   Compass: () => null,
   Download: () => null,
   ListMusic: () => null,

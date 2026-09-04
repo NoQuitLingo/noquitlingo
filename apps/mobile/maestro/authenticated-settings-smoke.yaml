@@ -52,7 +52,7 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Auto-Pronounce"
 - assertVisible:
-    text: "TTS Speed"
+    text: "Speech Speed"
 - assertVisible:
     text: "Daily Reminder"
 
@@ -68,7 +68,9 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Podcast Shortcut Mode"
 - assertVisible:
-    text: "Focus Listening Quick Mark"
+    text: "Replay After Mark"
+- assertVisible:
+    text: "Reveal Context On Final Replay"
 
 - scrollUntilVisible:
     element:
@@ -89,7 +91,7 @@ appId: com.lumoralingo.practice
 - swipe:
     direction: UP
 - assertVisible:
-    text: "Backend Override"
+    text: "Use a Custom Server"
 
 - scrollUntilVisible:
     element:
@@ -98,11 +100,11 @@ appId: com.lumoralingo.practice
     timeout: 30000
 - scrollUntilVisible:
     element:
-      text: "Podcast Audio Proxy"
+      text: "Use Server for Podcast Audio"
     direction: DOWN
     timeout: 30000
 - assertVisible:
-    text: "Podcast Audio Proxy"
+    text: "Use Server for Podcast Audio"
 - scrollUntilVisible:
     element:
       text: "Playback Cache"

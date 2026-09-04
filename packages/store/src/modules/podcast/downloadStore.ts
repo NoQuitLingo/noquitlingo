@@ -148,16 +148,23 @@ export const useDownloadStore = create<DownloadState>()(
             episodeId,
             nextScopeId,
           );
+          const current = state.activeDownloads[key];
+          const episode = update.episode ?? current?.episode;
+          if (!episode) {
+            return state;
+          }
+
+          const merged = { ...current, ...update };
           return {
             activeDownloads: {
               ...state.activeDownloads,
               [key]: {
-                episodeId,
-                progress: 0,
-                status: "pending",
-                ...state.activeDownloads[key],
-                ...update,
-                scopeId: nextScopeId ?? state.activeDownloads[key]?.scopeId,
+                ...merged,
+                episodeId: merged.episodeId ?? episodeId,
+                episode,
+                progress: merged.progress ?? 0,
+                status: merged.status ?? "pending",
+                scopeId: nextScopeId ?? current?.scopeId,
               },
             },
           };
@@ -182,17 +189,6 @@ export const useDownloadStore = create<DownloadState>()(
         downloads: state.downloads,
         activeDownloads: state.activeDownloads,
       }),
-      onRehydrateStorage: () => (state) => {
-        console.log(
-          "[DownloadStore] Hydrated with",
-          state?.downloads ? Object.keys(state.downloads).length : 0,
-          "downloads,",
-          state?.activeDownloads
-            ? Object.keys(state.activeDownloads).length
-            : 0,
-          "active",
-        );
-      },
     },
   ),
 );

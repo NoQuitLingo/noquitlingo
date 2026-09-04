@@ -1,0 +1,183 @@
+{
+  "index": {
+    "backHome": "मुख्य पेज पर वापस जाएँ",
+    "eyebrow": "डेवलपमेंट टूल",
+    "title": "डीबग वर्कस्पेस",
+    "tools": {
+      "analytics": {
+        "title": "एनालिटिक्स ट्रैकर",
+        "description": "फ़्रंटएंड ट्रैकर की कतार, हाल के पेलोड और भेजने की कोशिशें जाँचें।"
+      },
+      "voxtral": {
+        "title": "Voxtral रीयलटाइम",
+        "description": "माइक्रोफ़ोन ऑडियो को vLLM के रीयलटाइम WebSocket ट्रांसक्रिप्शन एंडपॉइंट पर स्ट्रीम करें।"
+      },
+      "voiceLab": {
+        "title": "वॉइस लैब",
+        "description": "TTS, STT, लाइव ऑडियो और एजेंट लूप के लिए वॉइस प्रोवाइडर इंटीग्रेशन जाँचें।"
+      },
+      "practice": {
+        "title": "अभ्यास",
+        "description": "एक-वाक्य अभ्यास फ़्लो, इतिहास, सेटिंग और फ़ीडबैक API जाँचें।"
+      }
+    }
+  },
+  "common": {
+    "back": "वापस",
+    "clear": "साफ़ करें",
+    "apply": "लागू करें",
+    "previous": "पिछला",
+    "next": "अगला",
+    "yes": "हाँ",
+    "no": "नहीं",
+    "success": "सफल",
+    "failed": "विफल"
+  },
+  "analytics": {
+    "back": "निदान पर वापस जाएँ",
+    "eyebrow": "फ़्रंटएंड एनालिटिक्स",
+    "inspectorTitle": "ट्रैकर निरीक्षक",
+    "mobileTitle": "एनालिटिक्स डीबग",
+    "actions": {
+      "sample": "नमूना",
+      "sampleEvent": "नमूना इवेंट",
+      "flush": "भेजें",
+      "flushNow": "अभी भेजें",
+      "clear": "साफ़ करें",
+      "clearDebugState": "डीबग स्थिति साफ़ करें"
+    },
+    "state": {
+      "title": "ट्रैकर स्थिति",
+      "initialized": "शुरू किया गया",
+      "queueLength": "कतार की लंबाई",
+      "flushing": "भेजा जा रहा है"
+    },
+    "history": {
+      "tracked": "ट्रैक किए गए इवेंट का इतिहास",
+      "recentQueue": "कतार के हाल के इवेंट",
+      "flush": "भेजने का इतिहास",
+      "server": "सर्वर इवेंट",
+      "filterModule": "मॉड्यूल फ़िल्टर करें (जैसे reading)",
+      "module": "मॉड्यूल",
+      "filterEventName": "इवेंट का नाम फ़िल्टर करें",
+      "eventName": "इवेंट का नाम",
+      "total": "कुल: {{count}}",
+      "page": "पेज {{page}}",
+      "loading": "इवेंट इतिहास लोड हो रहा है…",
+      "emptyFiltered": "मौजूदा फ़िल्टर से मेल खाने वाला कोई इवेंट नहीं है।",
+      "emptyQueue": "स्थानीय कतार में कोई इवेंट नहीं है।",
+      "emptyFlush": "भेजने की कोई कोशिश अभी दर्ज नहीं हुई है।",
+      "emptyServer": "कोई सर्वर इवेंट नहीं मिला।",
+      "eventCount_one": "{{formattedCount}} इवेंट",
+      "eventCount_other": "{{formattedCount}} इवेंट",
+      "started": "शुरू: {{date}}",
+      "finished": "समाप्त: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "निदान पर वापस जाएँ",
+    "eyebrow": "रीयलटाइम ASR डीबग",
+    "title": "Voxtral रीयलटाइम",
+    "status": {
+      "idle": "निष्क्रिय",
+      "connecting": "कनेक्ट हो रहा है",
+      "recording": "रिकॉर्ड हो रहा है",
+      "stopping": "रुक रहा है",
+      "error": "ध्यान चाहिए"
+    },
+    "fields": {
+      "websocketUrl": "WebSocket URL",
+      "model": "मॉडल",
+      "token": "Bearer टोकन / API कुंजी प्रोटोकॉल मान (वैकल्पिक)",
+      "tokenPlaceholder": "अगर vLLM की API कुंजी नहीं है तो खाली छोड़ें"
+    },
+    "actions": {
+      "start": "माइक्रोफ़ोन ट्रांसक्रिप्शन शुरू करें",
+      "stop": "रोकें",
+      "clear": "साफ़ करें"
+    },
+    "transcript": {
+      "partial": "आंशिक",
+      "partialEmpty": "लाइव टेक्स्ट देखने के लिए माइक्रोफ़ोन में बोलें…",
+      "final": "अंतिम ट्रांसक्रिप्ट",
+      "finalEmpty": "अंतिम स्वीकृत ट्रांसक्रिप्ट यहाँ दिखाई देगा।"
+    },
+    "events": {
+      "title": "इवेंट लॉग",
+      "a11y": "सीमित कनेक्शन इवेंट",
+      "empty": "अभी कोई इवेंट नहीं है।",
+      "directions": {
+        "client": "क्लाइंट",
+        "server": "सर्वर",
+        "system": "सिस्टम"
+      }
+    },
+    "logs": {
+      "connecting": "सुरक्षित कनेक्शन बनाया जा रहा है।",
+      "received": "{{event}} इवेंट मिला।",
+      "interrupted": "लाइव कनेक्शन टूट गया।",
+      "closed": "लाइव कनेक्शन बंद हो गया।",
+      "sessionSettingsSent": "सत्र सेटिंग भेजी गईं।",
+      "audioPrepared": "ऑडियो स्ट्रीम तैयार है।",
+      "chunksSent": "{{count}} ऑडियो खंड भेजे गए।",
+      "recordingFormat": "{{sampleRate}} Hz पर रिकॉर्डिंग → 16 kHz PCM16।",
+      "serviceError": "लाइव ट्रांसक्रिप्शन सेवा ने त्रुटि बताई।",
+      "audioFinished": "ऑडियो स्ट्रीम पूरी हुई।",
+      "microphoneStopped": "माइक्रोफ़ोन रुक गया; transcription.done की प्रतीक्षा है।",
+      "timeout": "transcription.done की प्रतीक्षा का समय समाप्त हुआ; WebSocket बंद हो रहा है।"
+    }
+  },
+  "readingBenchmark": {
+    "title": "रीडिंग बेंचमार्क",
+    "back": "वापस",
+    "resetRun": "रन रीसेट करें",
+    "milliseconds": "{{value}} मि॰से॰",
+    "metrics": {
+      "corpus": "कॉर्पस",
+      "sentences": "वाक्य",
+      "nodes": "नोड",
+      "lookups": "खोज",
+      "collocations": "सहप्रयोग",
+      "commits": "कमिट",
+      "mount": "माउंट",
+      "last": "अंतिम",
+      "max": "अधिकतम",
+      "average": "औसत",
+      "base": "आधार",
+      "initial": "शुरुआती",
+      "stress": "तनाव",
+      "visible": "दिखाई दे रहे",
+      "items": "आइटम",
+      "capture": "कैप्चर",
+      "scrollRun": "स्क्रॉल रन",
+      "scrollMax": "अधिकतम स्क्रॉल",
+      "layoutShifts": "लेआउट बदलाव",
+      "hydrate": "हाइड्रेट",
+      "tapCommitCancel": "टैप कमिट/रद्द"
+    },
+    "states": {
+      "locked": "लॉक",
+      "capturing": "कैप्चर हो रहा है"
+    },
+    "actions": {
+      "longX4": "लंबा ×4",
+      "baseline": "बेसलाइन",
+      "static": "स्थिर",
+      "asyncBurst": "एसिंक बर्स्ट",
+      "scrollDownLoading": "लोड होते समय नीचे स्क्रॉल",
+      "scrollUpLoading": "लोड होते समय ऊपर स्क्रॉल",
+      "tapWhileLoading": "लोड होते समय टैप",
+      "realResume": "वास्तविक रिज़्यूम",
+      "pinnedChunks": "पिन किए खंड",
+      "restoreProbe": "रीस्टोर जाँच",
+      "replayProbe": "रीप्ले जाँच"
+    },
+    "hint": "शुरुआती लॉक के बाद स्क्रॉल रन भेजने के लिए स्वाइप करें; टैप जाँच भेजने के लिए शब्दों पर टैप करें।",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} खंड",
+    "chunkMarker": "खंड {{current}}/{{total}} · वाक्य {{range}}",
+    "resume": {
+      "title": "वास्तविक रिज़्यूम हार्नेस",
+      "bootstrapping": "नमूना लेख तैयार हो रहा है…"
+    }
+  }
+}

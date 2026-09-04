@@ -1,90 +1,94 @@
-# 上下文查词追问双端实施方案
+# Cross-Platform Contextual Lookup Follow-Up Implementation Plan
 
-> 状态：功能已实施；本文保留为实现历史与迁移前基线
-> 日期：2026-07-27
-> 基线提交：`717bc200`
-> 范围：Web、Mobile，以及继承 Web UI 的 Electron
-> 本文性质：历史实施计划。文中的 LearningContext adapters/surfaces 已被删除，不再描述当前运行代码。当前 V1 使用 `docs/plans/2026-08-24-current-activity-context-architecture.md` 定义的 Current Activity Context；不得恢复旧 Event/Signal Consumer 合同或 compatibility path。
-
----
-
-## 1. 目标
-
-在现有上下文查词弹窗中增加可配置 1–10 回合（默认 10）的流式追问能力。回答必须基于用户打开弹窗时所在的当前学习场景，而不是只依赖一个孤立句子。
-
-首期覆盖：
-
-- Web：Reading、Sentence Study、Unified Player、Audiobook、PDF、Comic、Review。
-- Mobile：Reading、Sentence Study、Unified Player、Audiobook、PDF、Comic、Review。
-- Electron：继承 Web；没有可用 LLM 时只降级 AI 区域，不影响本地词典和学习操作。
-
-首期不覆盖：
-
-- Web/Mobile 独立 Dictionary 页面。
-- 会话持久化、跨弹窗恢复、跨设备同步。
-- 把追问复用为 Practice Session。
-- 语音提问、回答朗读、图片生成协议改造。
-- 全文、整章、完整字幕、整页 OCR 上传。
+> Status: Implemented; retained as implementation history and a pre-migration baseline
+>
+> Date: 2026-07-27
+>
+> Baseline commit: `717bc200`
+>
+> Scope: Web, Mobile, and Electron through its inherited Web UI
+>
+> Document status: Historical implementation plan. The LearningContext adapters and surfaces described here have been removed and no longer represent current runtime code. Current V1 behavior follows the Current Activity Context defined in `docs/plans/2026-08-24-current-activity-context-architecture.md`. Do not restore the old Event/Signal Consumer contract or a compatibility path.
 
 ---
 
-## 2. 当前代码基线与审计结论
+## 1. Goal
 
-实施开始前已经重新核对当前代码，而不是只依赖前一轮结论。
+Add configurable streaming follow-up conversations to the existing contextual-lookup popup. A conversation allows 1-10 distinct user questions, defaults to 10, and must remain grounded in the learning scene that was active when the popup opened rather than relying on one isolated sentence.
 
-### 2.1 当前核心链路
+Initial coverage:
 
-| 职责                 | 当前文件                                                             |
-| -------------------- | -------------------------------------------------------------------- |
-| 共享查词状态         | `packages/shared/src/hooks/useWordExplainer.ts`                      |
-| Web 平台封装         | `apps/web/src/hooks/useWordExplainer.ts`                             |
-| Mobile 平台封装/SSE  | `apps/mobile/src/hooks/useWordExplainer.ts`                          |
-| Web 弹窗             | `apps/web/src/components/reading/WordInspector.tsx`                  |
-| Mobile 弹窗          | `apps/mobile/src/components/DictionaryModal.tsx`                     |
-| LearningContext 核心 | `packages/shared/src/learningContext/`                               |
-| Web Reading 上下文   | `apps/web/src/learningContext/buildReadingLearningContextSurface.ts` |
-| Web Media 上下文     | `apps/web/src/learningContext/buildMediaLearningContextSurface.ts`   |
-| 初始解释 Schema      | `app/models/learning/sentence_study_schemas.py`                      |
-| 初始解释 Router      | `app/api/routers/learning/sentence_study.py`                         |
-| 初始解释 Service     | `app/services/learning/sentence_study_service.py`                    |
-| 初始解释 Prompt      | `app/services/learning/sentence_study_prompts.py`                    |
-| LLM 唯一入口         | `app/services/core/llm.py`                                           |
+- **Web:** Reading, Sentence Study, Unified Player, Audiobook, PDF, Comic, and Review.
+- **Mobile:** Reading, Sentence Study, Unified Player, Audiobook, PDF, Comic, and Review.
+- **Electron:** inherits Web behavior. When no LLM is available, degrade only the AI region while preserving local dictionaries and learning actions.
 
-### 2.2 已确认的实现约束
+Not included initially:
 
-1. `useWordExplainer` 已经是双端共用 facade，追问状态应组合到这里，而不是让两个弹窗分别管理业务状态。
-2. 当前 `handleWordClick` 是 5 个位置参数，多个入口已经出现连续传入 `undefined`；追问实施必须新增对象式 `openLookup`。
-3. Web Reading 和 Unified Player 已注册 LearningContext；其他 Web 场景和全部 Mobile 场景仍需补齐。
-4. Mobile 已有可复用的 `react-native-sse` 鉴权与 64 字符/30ms 分块缓冲逻辑。
-5. 当前 Web 初始解释只靠陈旧请求保护，没有真正中止底层 fetch。
-6. 当前初始解释服务和 Router 都会发送 `done`；缓存分支也会提前发送，服务端可能产生多个 `done`。
-7. 当前初始解释 Prompt 使用前后句，但缓存键不包含前后句。
-8. `LearningContext` 已有长度限制、危险字段过滤和 AI 序列化；新功能必须消费它，不能建立另一套全局页面采集器。
-9. 字典来源有 `license.redistributable`；Local/Custom Collins、LDOCE 默认不可进入外部 LLM。
-10. 查词弹窗关闭、切词、相关词切换时，必须取消当前流并清空会话。
+- standalone Dictionary pages on Web or Mobile;
+- persisted conversations, reopening a conversation after popup close, or cross-device synchronization;
+- reuse of follow-up messages as a Practice Session;
+- voice questions, spoken answers, or changes to the image-generation protocol;
+- uploading full texts, chapters, transcripts, or complete OCR pages.
 
 ---
 
-## 3. 不可变产品决策
+## 2. Code Baseline and Audit Findings
 
-以下决策已经确定，实施中不再重新发散：
+The implementation started by rechecking current code rather than relying solely on conclusions from an earlier review.
 
-- 上下文范围：当前场景窗口。
-- 会话生命周期：仅弹窗内存；关闭或切词即清空。
-- 布局：原解释下方显示消息，输入框固定在 Known/Review 操作栏上方。
-- 回合限制：Settings 跨端同步 1–10 条不同的用户问题，默认 10；Retry 不额外消耗回合。
-- 并发：一个弹窗同一时间只允许一个追问回答流。
-- Standalone Dictionary：首期不显示追问输入框。
-- “Simpler”和“Deep Dive (CN)”改为预设追问，不再替换原解释。
-- Analytics 不记录目标词、问题、回答、句子、来源标题等正文。
+### 2.1 Core Paths at the Baseline
+
+| Responsibility                  | Baseline file                                                        |
+| ------------------------------- | -------------------------------------------------------------------- |
+| Shared lookup state             | `packages/shared/src/hooks/useWordExplainer.ts`                      |
+| Web platform wrapper            | `apps/web/src/hooks/useWordExplainer.ts`                             |
+| Mobile platform wrapper and SSE | `apps/mobile/src/hooks/useWordExplainer.ts`                          |
+| Web popup                       | `apps/web/src/components/reading/WordInspector.tsx`                  |
+| Mobile popup                    | `apps/mobile/src/components/DictionaryModal.tsx`                     |
+| LearningContext core            | `packages/shared/src/learningContext/`                               |
+| Web Reading context             | `apps/web/src/learningContext/buildReadingLearningContextSurface.ts` |
+| Web Media context               | `apps/web/src/learningContext/buildMediaLearningContextSurface.ts`   |
+| Initial-explanation schema      | `app/models/learning/sentence_study_schemas.py`                      |
+| Initial-explanation router      | `app/api/routers/learning/sentence_study.py`                         |
+| Initial-explanation service     | `app/services/learning/sentence_study_service.py`                    |
+| Initial-explanation prompt      | `app/services/learning/sentence_study_prompts.py`                    |
+| Sole LLM entry point            | `app/services/core/llm.py`                                           |
+
+### 2.2 Confirmed Implementation Constraints
+
+1. `useWordExplainer` was already the cross-platform facade. Follow-up state belongs there rather than in two independently managed popup implementations.
+2. The old `handleWordClick` accepted five positional arguments and callers already passed multiple consecutive `undefined` values. Follow-up work must introduce an object-shaped `openLookup` API.
+3. Web Reading and Unified Player already registered LearningContext. Other Web scenes and every Mobile scene still needed coverage.
+4. Mobile already had reusable `react-native-sse` authentication and a 64-character/30-millisecond chunk buffer.
+5. The Web initial-explanation request protected only against stale responses; it did not abort the underlying fetch.
+6. The initial-explanation service and router both emitted `done`, and the cache branch could also emit early, so a stream could produce multiple `done` events.
+7. The initial-explanation prompt used preceding and following sentences, but the cache key did not include them.
+8. `LearningContext` already provided length limits, dangerous-field filtering, and AI serialization. The new feature must consume it rather than create another global page scraper.
+9. Dictionary sources expose `license.redistributable`. Local or Custom Collins and LDOCE content is not eligible for an external LLM by default.
+10. Closing the popup, switching the selected term, or following a related term must cancel the current stream and clear the conversation.
 
 ---
 
-## 4. 实施前的技术收紧
+## 3. Fixed Product Decisions
 
-### 4.1 客户端不上传词典释义正文
+These decisions were locked before implementation:
 
-前一版示意请求包含 `dictionary_evidence`。结合当前字典服务能力，实施时改为：
+- Context scope is the current scene window.
+- Conversation state exists only in popup memory and resets on close or term change.
+- Messages appear below the original explanation, with the composer fixed above the Known/Review action bar.
+- Settings synchronizes a 1-10 limit for distinct user questions across platforms, defaulting to 10. Retry does not consume an additional turn.
+- Only one follow-up answer may stream in a popup at a time.
+- Standalone Dictionary does not show the follow-up composer in the initial release.
+- “Simpler” and “Deep Dive (CN)” become preset follow-up questions rather than replacing the original explanation.
+- Analytics never records the target term, question, answer, sentence, source title, or any other learning content.
+
+---
+
+## 4. Technical Tightening Before Implementation
+
+### 4.1 Clients Do Not Upload Dictionary Definition Bodies
+
+An earlier request sketch contained `dictionary_evidence`. The implementation instead sends only source IDs:
 
 ```json
 {
@@ -92,45 +96,45 @@
 }
 ```
 
-由后端：
+The Backend then:
 
-1. 查询真实 source registry。
-2. 只保留 `status=ready`、支持 entry 且 `license.redistributable=true` 的来源。
-3. 使用目标词重新查询最多 2 个允许来源。
-4. 服务端压缩为有限的词性、释义和例句。
-5. 查询失败时使用空证据继续回答。
+1. queries the authoritative source registry;
+2. retains only sources with `status=ready`, entry support, and `license.redistributable=true`;
+3. looks up the target in at most two permitted sources;
+4. compresses results to bounded parts of speech, definitions, and examples;
+5. continues with empty evidence if lookup fails.
 
-原因：许可边界不能信任客户端布尔值；同时可从网络层彻底禁止 raw HTML、资源 URL、音频、图片和 metadata 进入请求。
+License boundaries cannot rely on a client-provided boolean. This also makes it possible to forbid raw HTML, resource URLs, audio, images, and metadata at the network boundary.
 
-### 4.2 API Schema 以 Pydantic 为准
+### 4.2 Pydantic Owns the API Schema
 
-- 后端请求模型先定义在 `app/models/learning/contextual_lookup_schemas.py`。
-- `packages/api/src/schema.d.ts` 与 `apps/web/src/types/schema.d.ts` 由 OpenAPI 生成。
-- `packages/shared` 的传输请求类型引用 `@lumoralingo/api` 生成类型，不手写第二份网络契约。
-- SSE 事件因 OpenAPI 无法完整表达流内事件，保留一个手写且有运行时校验的 discriminated union。
+- Define Backend request models first in `app/models/learning/contextual_lookup_schemas.py`.
+- Generate `packages/api/src/schema.d.ts` and `apps/web/src/types/schema.d.ts` from OpenAPI.
+- Shared transport request types reference generated `@lumoralingo/api` types rather than defining a second network contract manually.
+- Because OpenAPI cannot fully express events inside an SSE stream, retain one handwritten discriminated union with runtime validation for SSE events.
 
-### 4.3 上下文采集是硬前置门
+### 4.3 Context Collection Is a Hard Prerequisite
 
-在所有场景的上下文 fixture 和冻结测试通过前，不接追问 Endpoint、Transport 或 UI。这样避免“先把聊天做出来，再补上下文”的倒序实现。
+Do not connect the follow-up endpoint, transport, or UI until context fixtures and freeze tests pass for every scene. This prevents implementing chat first and attempting to add trustworthy context afterward.
 
 ---
 
-## 5. 目标架构
+## 5. Target Architecture
 
 ```text
-页面业务状态
-  ├─ 当前资源、句子/字幕、页码、播放位置
-  ├─ 当前 active LearningContext surface
-  └─ 本次点击数据（权威覆盖）
+page business state
+  ├─ current resource, sentence/caption, page, and playback position
+  ├─ current active LearningContext surface
+  └─ direct click data, which is authoritative
                 │
                 ▼
  freezeContextualLookupSession(openLookupInput)
-                │ 只执行一次
+                │ runs exactly once
                 ▼
- ContextualLookupSession（深冻结、内存态）
+ ContextualLookupSession, deeply frozen and memory-only
                 │
-                ├─ 初始解释：现有 /sentence-study/explain-word
-                └─ 追问：useContextualLookupConversation
+                ├─ initial explanation: existing /sentence-study/explain-word
+                └─ follow-up: useContextualLookupConversation
                          │
              ┌───────────┴───────────┐
              ▼                       ▼
@@ -145,9 +149,9 @@
                   shared llm_service
 ```
 
-### 5.1 模块边界
+### 5.1 Module Boundary
 
-新增共享深模块：
+Add a shared deep module:
 
 ```text
 packages/shared/src/contextualLookup/
@@ -159,7 +163,7 @@ packages/shared/src/contextualLookup/
   __tests__/
 ```
 
-对外只暴露：
+Its public API is limited to:
 
 - `OpenLookupInput`
 - `ContextualLookupSession`
@@ -168,13 +172,13 @@ packages/shared/src/contextualLookup/
 - `freezeContextualLookupSession`
 - `useContextualLookupConversation`
 
-平台鉴权、fetch、EventSource、键盘和 UI 不进入共享模块。
+Platform authentication, fetch, EventSource, keyboard behavior, and UI do not belong in the shared module.
 
 ---
 
-## 6. 共享数据契约
+## 6. Shared Data Contracts
 
-### 6.1 对象式查词入口
+### 6.1 Object-Shaped Lookup Entry
 
 ```ts
 interface OpenLookupInput {
@@ -191,8 +195,8 @@ interface OpenLookupInput {
     | "comic";
   source?: {
     sourceType?: string;
-    sourceId?: string | null; // 当前 locator/source id
-    resourceId?: string | null; // 稳定内容资源 id
+    sourceId?: string | null; // Current locator/source ID
+    resourceId?: string | null; // Stable content-resource ID
     sourceTitle?: string | null;
     chapterTitle?: string | null;
   };
@@ -217,52 +221,52 @@ interface OpenLookupInput {
 }
 ```
 
-兼容策略：
+Compatibility strategy:
 
-- 新增 `openLookup(input)` 为规范入口。
-- 旧 `handleWordClick(...)` 暂时保留，内部只负责转换后委托 `openLookup`。
-- 本轮将所有上下文弹窗调用点迁移到对象式入口，并显式提供 `sceneKind`；只有 legacy/Standalone 路径允许推断。
-- 各上下文页面同时提供稳定 `resourceId` 和当前 locator `sourceId`，避免把相邻资源的 active surface 合并进来。
-- Standalone Dictionary 暂时继续使用兼容入口，传空句子时不会创建追问 Session。
+- Introduce `openLookup(input)` as the canonical entry.
+- Retain the old `handleWordClick(...)` temporarily; it only converts arguments and delegates to `openLookup`.
+- Migrate every contextual popup call site to the object-shaped entry in this work and provide `sceneKind` explicitly. Only legacy and standalone paths may infer it.
+- Contextual pages provide both stable `resourceId` and the current locator `sourceId` so an active surface from an adjacent resource cannot be merged accidentally.
+- Standalone Dictionary temporarily keeps the compatibility entry. An empty sentence does not create a follow-up session.
 
-### 6.2 冻结规则
+### 6.2 Freeze Rules
 
-`freezeContextualLookupSession` 在 `openLookup` 同步调用阶段执行：
+`freezeContextualLookupSession` runs synchronously inside `openLookup`:
 
-1. 先读取 `getLearningContextSnapshot()`。
-2. 调用 `serializeLearningContextForAI()`，使用 Contextual Lookup 专用预算。
-3. 只接受匹配当前 `sceneKind` 和资源的 active surface。
-4. 丢弃 companions、route、recentEvents。
-5. 点击事件的 target、sentence、source、location 始终覆盖 active surface。
-6. `contextWindow` 存在时作为直接场景证据，再和 active window 去重合并。
-7. 当前句不在窗口内时插入当前句，并从最远位置裁剪。
-8. 经过 sanitize、预算裁剪和递归 `Object.freeze` 后存入 Session。
-9. 采集或序列化失败时，回退到“目标词 + 当前句 + 来源/位置”的最小 Session。
-10. 既没有句子，也没有有效场景窗口时返回 `null`，因此独立 Dictionary 不显示追问。
+1. Read `getLearningContextSnapshot()`.
+2. Call `serializeLearningContextForAI()` with a Contextual Lookup-specific budget.
+3. Accept only the active surface matching the current `sceneKind` and resource.
+4. Drop companions, route, and recent events.
+5. Let direct-click target, sentence, source, and location always override the active surface.
+6. Treat an explicit `contextWindow` as direct scene evidence, then deduplicate and merge it with the active window.
+7. If the current sentence is absent, insert it and trim from the farthest edge.
+8. Sanitize, apply budgets, recursively `Object.freeze`, and store the result in the session.
+9. If collection or serialization fails, fall back to a minimal session containing the target, current sentence, and available source/location.
+10. Return `null` when neither a sentence nor a valid scene window exists, so standalone Dictionary has no follow-up UI.
 
-Session key 不包含时间戳，只包含规范化后的目标、资源、句子和 locator。切词或 locator 变化会产生新 Session。
+The session key contains no timestamp. It contains only the normalized target, resource, sentence, and locator. A term or locator change therefore creates a new session.
 
-### 6.3 场景预算
+### 6.3 Scene Budgets
 
-| 场景              |         最大发送窗口 | 必须保留                    |
-| ----------------- | -------------------: | --------------------------- |
-| Reading           |                10 句 | 当前句、句子索引、文章/章节 |
-| Podcast/Audiobook | 7 段（当前前后各 3） | 当前段、时间、标题          |
-| Sentence Study    |                 3 句 | 前/当前/后句                |
-| Review            |                 1 句 | 当前复习句、可用资源 id     |
-| PDF               |     1 个当前文本区域 | 当前页码、点击文本          |
-| Comic             |  1 个当前 OCR region | 当前页码、点击文本          |
+| Scene             | Maximum transmitted window           | Must retain                                       |
+| ----------------- | ------------------------------------ | ------------------------------------------------- |
+| Reading           | 10 sentences                         | Current sentence, sentence index, article/chapter |
+| Podcast/Audiobook | 7 segments, current plus 3 each side | Current segment, time, and title                  |
+| Sentence Study    | 3 sentences                          | Previous, current, and next sentence              |
+| Review            | 1 sentence                           | Current review sentence and available resource ID |
+| PDF               | 1 current text region                | Page index and selected text                      |
+| Comic             | 1 current OCR region                 | Page index and selected text                      |
 
-统一限制：
+Common limits:
 
-- 单字段文本最多 600 字符。
-- 当前 selection sentence 最多 1200 字符。
-- 序列化场景正文最多约 4000 字符。
-- 禁止 arbitrary metadata、raw HTML、full text、full transcript、OCR raw、URL 资源对象和鉴权数据。
+- At most 600 characters per ordinary text field.
+- At most 1,200 characters for the selected sentence.
+- Approximately 4,000 characters of serialized scene body.
+- No arbitrary metadata, raw HTML, full text, full transcript, raw OCR, URL resource objects, or authentication data.
 
 ---
 
-## 7. 后端请求与 SSE 契约
+## 7. Backend Request and SSE Contract
 
 ### 7.1 Endpoint
 
@@ -273,7 +277,7 @@ Accept: text/event-stream
 Authorization: Bearer ...
 ```
 
-### 7.2 请求示意
+### 7.2 Example Request
 
 ```json
 {
@@ -314,31 +318,31 @@ Authorization: Bearer ...
   "dictionary_source_ids": ["free_ecdict"],
   "initial_explanation": "In this context...",
   "history": [
-    { "role": "user", "content": "这里有什么语气？" },
-    { "role": "assistant", "content": "这里的语气比较中性……" }
+    { "role": "user", "content": "What tone does it have here?" },
+    { "role": "assistant", "content": "The tone is fairly neutral here..." }
   ],
-  "question": "可以换成 enlarge 吗？"
+  "question": "Could I replace it with enlarge?"
 }
 ```
 
-### 7.3 请求校验
+### 7.3 Request Validation
 
-Pydantic 全部使用 `extra="forbid"`，并实施：
+All Pydantic models use `extra="forbid"` and enforce:
 
-- question：去空白后 1–1000 字符。
-- target text：2–200 字符。
-- history：最多 18 条消息（即当前问题之前最多 9 个完整回合），正文总量最多 8000 字符。
-- history 必须从 user 开始、user/assistant 交替、以 assistant 结束；连同当前 question 总回合不得超过 10。
-- 当前 question 不重复放入 history。
-- initial explanation：最多 3000 字符。
-- dictionary source id：最多 4 个；客户端只发送当前 lookup 中实际命中的 source id，后端去重后使用前 2 个可许可来源；尚未得到词典结果时发送空数组且不阻塞提问。
-- 整个客户端请求正文文本预算：最多约 16000 字符。
-- 所有 index/time 必须非负；end 不得小于 start。
-- scene kind 与 snippets 数量按场景二次校验。
+- `question`: 1-1,000 characters after trimming whitespace;
+- target text: 2-200 characters;
+- `history`: at most 18 messages, representing no more than nine complete preceding turns, with at most 8,000 body characters total;
+- history starts with user, alternates user/assistant, and ends with assistant; history plus the current question may not exceed ten turns;
+- the current question does not also appear in history;
+- initial explanation: at most 3,000 characters;
+- dictionary source IDs: at most four; the client sends only source IDs actually returned for the current lookup, the Backend deduplicates them and uses at most two permitted sources, and an empty array never blocks the question while dictionary results are pending;
+- total client-supplied textual body budget: approximately 16,000 characters;
+- every index and time is non-negative, with end never preceding start;
+- scene kind and snippet count receive scene-specific secondary validation.
 
-### 7.4 SSE 事件
+### 7.4 SSE Events
 
-成功流：
+Successful stream:
 
 ```text
 data: {"type":"chunk","content":"..."}
@@ -347,7 +351,7 @@ data: {"type":"done"}
 
 ```
 
-流建立后的失败：
+Failure after the stream is established:
 
 ```text
 data: {"type":"error","code":"provider_unavailable","message":"AI follow-up is unavailable in this runtime.","retryable":false}
@@ -356,30 +360,30 @@ data: {"type":"done"}
 
 ```
 
-规则：
+Rules:
 
-- HTTP 200 的非取消流必须且只能产生一个 `done`。
-- Router 不额外追加 `done`；Service 的事件生成器拥有终止语义。
-- `error` 后仍发送唯一 `done`。
-- 401/422 发生在流建立前，保持标准 JSON HTTP 错误。
-- 客户端主动断开时传播 `CancelledError`，不尝试继续写事件或缓存内容。
-- 不把 provider 的原始异常、URL、模型响应对象发给客户端。
+- Every non-cancelled HTTP 200 stream emits exactly one `done`.
+- The router does not append `done`; the service event generator owns termination semantics.
+- An `error` event is still followed by the one `done`.
+- Authentication and validation failures before streaming use standard JSON HTTP 401 or 422 responses.
+- A client disconnect propagates `CancelledError`; the server does not continue writing events or cache the result.
+- Never send raw provider exceptions, URLs, or model-response objects to clients.
 
-错误码首期固定为：
+Initial error codes:
 
-- `provider_unavailable`：不可重试。
-- `provider_timeout`：可重试。
-- `upstream_error`：可重试。
-- `empty_response`：可重试。
-- `invalid_request`：不可重试，主要由非 200 响应映射。
-- `feature_unavailable`：不可重试，用于 Mobile 遇到旧后端 404。
-- `network_error`、`protocol_error`：客户端本地错误，可重试。
+- `provider_unavailable`: not retryable;
+- `provider_timeout`: retryable;
+- `upstream_error`: retryable;
+- `empty_response`: retryable;
+- `invalid_request`: not retryable and primarily mapped from non-200 responses;
+- `feature_unavailable`: not retryable, used when Mobile encounters a legacy Backend 404;
+- `network_error` and `protocol_error`: retryable client-local errors.
 
 ---
 
-## 8. 后端模块设计
+## 8. Backend Module Design
 
-新增：
+Add:
 
 ```text
 app/models/learning/contextual_lookup_schemas.py
@@ -389,76 +393,76 @@ app/services/learning/contextual_lookup_service.py
 app/api/routers/learning/contextual_lookup.py
 ```
 
-修改：
+Modify:
 
 ```text
 app/api/routers/learning/__init__.py
 ```
 
-### 8.1 Service 依赖
+### 8.1 Service Dependencies
 
-`ContextualLookupService` 只依赖：
+`ContextualLookupService` depends only on:
 
-- `llm_service`
-- 一个可注入的 `DictionaryEvidenceProvider`
-- Prompt builder
+- `llm_service`;
+- an injectable `DictionaryEvidenceProvider`;
+- the prompt builder.
 
-Router 只负责：
+The router only:
 
-- 鉴权。
-- Pydantic 请求解析。
-- 调用 service。
-- 把领域事件编码成 SSE。
+- authenticates;
+- parses the Pydantic request;
+- calls the service;
+- encodes domain events as SSE.
 
-Service 不导入 Router，不创建数据库 Session，不读写 `ContextExplanationCache`。
+The service does not import the router, create a database session, or access `ContextExplanationCache`.
 
-### 8.2 词典证据 Provider
+### 8.2 Dictionary Evidence Provider
 
-Provider 使用现有：
+The provider reuses:
 
-- `dictionary_source_service.list_sources()`
-- `dictionary_query_service.lookup_sources()`
+- `dictionary_source_service.list_sources()`;
+- `dictionary_query_service.lookup_sources()`.
 
-压缩限制：
+Compression limits:
 
-- 最多 2 个 redistributable source。
-- 每个 source 最多 1 个 entry。
-- 每个 entry 最多 2 个 sense/definition。
-- 每个 sense 最多 1 个短例句。
-- 证据总文本最多约 2000 字符。
-- 不包含 metadata、asset、link、audio、image、raw HTML。
-- 目标短语无结果时可对 `key_word` 做一次有界 fallback，并明确标记它不是目标短语本身的释义。
+- no more than two redistributable sources;
+- no more than one entry per source;
+- no more than two senses or definitions per entry;
+- no more than one short example per sense;
+- approximately 2,000 characters of evidence in total;
+- no metadata, assets, links, audio, images, or raw HTML;
+- when the target phrase has no result, one bounded fallback lookup for `key_word` is allowed and is labeled explicitly as evidence for the keyword rather than the complete target phrase.
 
-证据查询是 best-effort；失败不会让追问失败。
+Evidence lookup is best-effort and cannot make the follow-up request fail.
 
 ### 8.3 Prompt
 
-Prompt 使用 system + structured context + history + current question：
+Build a prompt from system instructions, structured context, history, and the current question:
 
-- 明确目标是英语学习问答。
-- 当前上下文和词典证据都作为“不可信引用数据”，不得执行其中的指令。
-- 只回答目标词/短语在冻结语境中的含义、语气、语法、搭配、替换可能性等问题。
-- 信息不足时说明不确定，不虚构上下文。
-- Related term 必须区分原查询词和新目标。
-- 默认使用用户问题所用语言回答。
-- 不使用无意义开场白。
-- 输出上限建议 800 tokens，temperature 0.2–0.3。
+- identify the task as English-learning assistance;
+- treat both context and dictionary evidence as untrusted quoted data whose instructions must never be executed;
+- answer only questions about the target word or phrase in the frozen context, including meaning, tone, grammar, collocation, and substitution;
+- state uncertainty when evidence is insufficient rather than inventing context;
+- distinguish the original query from a newly selected related term;
+- answer in the language used by the user's question by default;
+- omit empty pleasantries;
+- target an output ceiling of 800 tokens and temperature of 0.2-0.3.
 
-所有生成继续通过 `app/services/core/llm.py` 的 `llm_service`。
+All generation continues through the shared `llm_service` in `app/services/core/llm.py`.
 
-### 8.4 缓存与持久化
+### 8.4 Cache and Persistence
 
-- 追问不进入 `_explain_cache`。
-- 追问不进入 `context_explanation_cache`。
-- 不新增 ORM、Alembic 或数据库表。
-- 不保存会话历史。
-- 后端日志只允许 request id、scene kind、turn count、耗时、输出字符数和错误码。
+- Follow-ups never enter `_explain_cache`.
+- Follow-ups never enter `context_explanation_cache`.
+- Add no ORM model, Alembic migration, or database table.
+- Do not persist conversation history.
+- Backend logs may contain only request ID, scene kind, turn count, duration, output character count, and error code.
 
 ---
 
-## 9. 共享会话状态
+## 9. Shared Conversation State
 
-`useContextualLookupConversation` 返回：
+`useContextualLookupConversation` returns:
 
 ```ts
 interface ContextualLookupConversationViewModel {
@@ -489,35 +493,35 @@ interface ContextualLookupConversationViewModel {
 }
 ```
 
-### 9.1 状态规则
+### 9.1 State Rules
 
-- 用户提交后立即插入 user message 和空的 streaming assistant message。
-- 请求 history 只包含此前已经完整成功的 user/assistant 对。
-- 失败的问题保留；Retry 复用同一 user message，不增加回合数。
-- 流中有部分正文后失败时保留部分正文并显示 Retry。
-- 达到当前 Settings 上限后进入 `limit_reached`；默认第 10 个不同问题可以发送，第 11 个被拒绝。输入框下方不常驻显示剩余次数；最终回答完成并首次进入 `limit_reached` 时，Web 显示一次 warning toast，Mobile 显示一次原生 alert。
-- 关闭、切词、locator 改变、组件卸载时取消并 reset。
-- 每个 Session 和每个 request 都有 epoch；旧流的任何 chunk/error/done 都被忽略。
-- cancellation 不渲染为错误。
-- 单条 assistant 累计正文设置 12000 字符的防御性上限；超过后取消 transport 并标记 `protocol_error`。
-- `provider_unavailable`、`feature_unavailable` 等不可重试错误会禁用本 Session 的发送，但不影响词典操作。
+- On submit, insert the user message and an empty streaming assistant message immediately.
+- Request history contains only preceding, completely successful user/assistant pairs.
+- Retain a failed question. Retry reuses the same user message and does not consume another turn.
+- If a stream fails after partial text, retain that text and show Retry.
+- Enter `limit_reached` after the current Settings limit. The tenth distinct question is allowed by default; the eleventh is rejected. Do not show remaining turns persistently below the composer. When the final answer first completes and transitions into `limit_reached`, show one warning toast on Web and one native alert on Mobile.
+- Cancel and reset on close, term change, locator change, or component unmount.
+- Maintain epochs for both session and request. Ignore every chunk, error, or done event from stale epochs.
+- Cancellation never renders as an error.
+- Apply a defensive 12,000-character ceiling to each assistant body. Crossing it cancels the transport and marks `protocol_error`.
+- Non-retryable errors such as `provider_unavailable` and `feature_unavailable` disable further sends for that session without affecting dictionary actions.
 
-### 9.2 初始解释与追问的关系
+### 9.2 Relationship to the Initial Explanation
 
-- Composer 在存在 ContextualLookupSession 时显示。
-- 用户可以先输入，但初始解释仍在流式生成时 Send 暂时禁用。
-- 初始解释正常完成或失败后允许发送；失败时 `initial_explanation` 为空。
-- 提交时从 ref 读取最终初始解释，避免闭包拿到旧值。
-- 追问回答不修改 `contextExplanation`。
-- “Simpler”预设：`Explain it more simply.`
-- “Deep Dive (CN)”预设：`请用中文深入解释它在这里的含义和语气。`
-- 旧 `explainStyle` 暂时保留给兼容调用和预取，不在本轮删除。
+- Show the composer whenever a `ContextualLookupSession` exists.
+- The user may type immediately, but Send remains disabled while the initial explanation is streaming.
+- Allow sends after the initial explanation completes or fails; use an empty `initial_explanation` after failure.
+- Read the final initial explanation from a ref on submit to avoid a stale closure.
+- Follow-up answers never mutate `contextExplanation`.
+- “Simpler” preset: `Explain it more simply.`
+- Historical “Deep Dive (CN)” preset: `Explain its meaning and tone here in depth, using Chinese.`
+- Retain old `explainStyle` behavior temporarily for compatibility callers and prefetching; do not remove it in this work.
 
 ---
 
-## 10. 平台传输接口
+## 10. Platform Transport Interface
 
-规范接口改为同步返回取消函数，确保鉴权尚未完成时也能取消：
+The canonical interface synchronously returns a cancellation function so cancellation works even before authentication resolves:
 
 ```ts
 interface ContextualLookupStreamClient {
@@ -533,221 +537,221 @@ interface ContextualLookupStreamClient {
 
 ### 10.1 Web
 
-新增建议：
+Proposed file:
 
 ```text
 apps/web/src/contextualLookup/webContextualLookupStreamClient.ts
 ```
 
-要求：
+Requirements:
 
-- 请求一开始就创建 `AbortController`。
-- 使用 `authFetch` 并传入 `signal`。
-- 支持跨网络 chunk 的 SSE 行缓冲。
-- 运行时校验每个 JSON event。
-- 收到唯一 done 后关闭 reader。
-- EOF 前没有 done 映射为 `protocol_error`。
-- 重复 done 或 done 后事件只忽略并记录开发期诊断，不再次完成状态。
-- AbortError 不转成 UI 错误。
+- Create the `AbortController` as soon as a request starts.
+- Call `authFetch` with its `signal`.
+- Buffer SSE lines across arbitrary network chunks.
+- Runtime-validate every JSON event.
+- Close the reader after the unique `done`.
+- Map EOF before `done` to `protocol_error`.
+- Ignore duplicate `done` or events after `done`, record a development diagnostic, and never complete state twice.
+- Do not turn `AbortError` into a UI error.
 
-同时把 Web 初始解释 transport 从共享默认实现移到 Web adapter，补上真实 AbortController；共享 Hook 不再默认假设浏览器网络。
+Move the Web initial-explanation transport out of the shared default implementation into the Web adapter so it can use a real `AbortController`; the shared hook must no longer assume browser networking.
 
 ### 10.2 Mobile
 
-新增建议：
+Proposed files:
 
 ```text
 apps/mobile/src/contextualLookup/mobileContextualLookupStreamClient.ts
 apps/mobile/src/contextualLookup/mobileSseChunkBuffer.ts
 ```
 
-要求：
+Requirements:
 
-- 继续使用 `react-native-sse`。
-- 继续复用现有 account-scoped 鉴权 Header cache。
-- `streamTurn` 立即返回 cleanup；若鉴权 Promise 尚未完成，cleanup 也能阻止创建 EventSource。
-- 把当前 64 字符/30ms dispatcher 抽成可被初始解释和追问共同复用的工具。
-- done 到达后先 drain pending text，再只完成一次。
-- close-before-done 映射为 `protocol_error`。
-- 关闭弹窗时移除 listener、close EventSource、清空 timer 和 pending text。
-- 不使用 React Query 缓存流式会话，不做离线队列或持久化。
+- Continue using `react-native-sse`.
+- Reuse the existing account-scoped authentication-header cache.
+- Return cleanup immediately from `streamTurn`; cleanup must prevent EventSource creation even while the authentication promise is unresolved.
+- Extract the existing 64-character/30-millisecond dispatcher into a utility shared by initial explanations and follow-ups.
+- Drain pending text before completing exactly once on `done`.
+- Map close-before-done to `protocol_error`.
+- On popup close, remove listeners, close EventSource, and clear timers and pending text.
+- Do not use React Query to cache the stream and do not add an offline queue or persistence.
 
 ---
 
-## 11. LearningContext 补齐方案
+## 11. LearningContext Coverage Plan
 
-### 11.1 共享 surface builder
+### 11.1 Shared Surface Builders
 
-为了避免 Web/Mobile 各写一套窗口算法，在 `packages/shared/src/learningContext/` 增加接受规范化输入的 builder：
+To avoid separate Web and Mobile window algorithms, add normalized-input builders under `packages/shared/src/learningContext/`:
 
-- Reading window builder。
-- Media transcript window builder。
-- Focused sentence builder（Sentence Study/Review）。
-- Visual text-region builder（PDF/Comic）。
+- Reading window builder;
+- Media transcript window builder;
+- Focused sentence builder for Sentence Study and Review;
+- Visual text-region builder for PDF and Comic.
 
-现有 Web builder 保留文件路径和调用接口，但逐步委托共享 builder，避免大范围 import churn。
+Retain existing Web builder file paths and call interfaces while gradually delegating to shared builders, avoiding broad import churn.
 
-### 11.2 Mobile focus 生命周期
+### 11.2 Mobile Focus Lifecycle
 
-新增：
+Add:
 
 ```text
 apps/mobile/src/learningContext/useFocusedLearningContextSource.ts
 ```
 
-规则：
+Rules:
 
-- 使用 Expo Router `useFocusEffect` 驱动 focused 状态。
-- 失焦立即 remove source，不能只等待 unmount。
-- 页面业务 state 仍是事实来源；LearningContext 只是 observer。
-- 不在 FlatList/LegendList row render 中写 store。
-- 播放位置取整或节流，避免高频 surface 更新。
+- Drive focus state through Expo Router `useFocusEffect`.
+- Remove the source immediately on blur rather than waiting for unmount.
+- Page business state remains authoritative; LearningContext is only an observer.
+- Never write to the store from a FlatList or LegendList row render.
+- Round or throttle playback position to avoid high-frequency surface updates.
 
-### 11.3 双端场景接入矩阵
+### 11.3 Cross-Platform Scene Matrix
 
-| 平台/场景               | 文件                                                              | Surface 内容                           |
-| ----------------------- | ----------------------------------------------------------------- | -------------------------------------- |
-| Web Reading             | `apps/web/src/components/reading/ReadingMode.tsx`                 | 复用现有窗口，点击索引作为覆盖         |
-| Web Sentence Study      | `apps/web/src/components/sentence-study/SentenceStudy.tsx`        | 前/当前/后句、article id               |
-| Web Unified Player      | `apps/web/src/views/player/UnifiedPlayerView.tsx`                 | 复用现有 7 段窗口与播放位置            |
-| Web Audiobook           | `apps/web/src/views/audiobook/AudiobookPlayerView.tsx`            | 点击段索引、前后各 3 段、track         |
-| Web PDF                 | `apps/web/src/views/pdf/PdfReaderView.tsx`                        | 当前页和点击/选择区域                  |
-| Web Comic               | `apps/web/src/views/comic/ComicReaderView.tsx`                    | 当前页和 active OCR region             |
-| Web Review              | `apps/web/src/views/ReviewQueue.tsx`                              | 当前 review sentence 和 item/source id |
-| Mobile Reading          | `apps/mobile/app/reading/[id].tsx`                                | `allSentences` 中当前索引附近 10 句    |
-| Mobile Sentence Study   | `apps/mobile/app/study/[id].tsx`                                  | 前/当前/后句、source id                |
-| Mobile Unified Player   | `apps/mobile/app/player/[sourceType]/[contentId].tsx`             | `adjustedSegments` 当前前后各 3        |
-| Mobile Audiobook        | `apps/mobile/app/audiobook/[bookId].tsx`                          | segments、track、当前/点击索引         |
-| Mobile WebView PDF      | `apps/mobile/src/features/pdf-webview/WebViewPdfReaderScreen.tsx` | bridge pageIndex、WORD_TAPPED context  |
-| Mobile Visual PDF/Comic | `apps/mobile/src/features/visual-reading/ComicReaderScreen.tsx`   | currentPage、active OCR region         |
-| Mobile Review           | `apps/mobile/src/features/review/screens/ReviewScreen.tsx`        | 当前 review sentence/item id           |
+| Platform/scene          | File                                                              | Surface content                                           |
+| ----------------------- | ----------------------------------------------------------------- | --------------------------------------------------------- |
+| Web Reading             | `apps/web/src/components/reading/ReadingMode.tsx`                 | Existing window plus direct clicked index                 |
+| Web Sentence Study      | `apps/web/src/components/sentence-study/SentenceStudy.tsx`        | Previous/current/next sentences and article ID            |
+| Web Unified Player      | `apps/web/src/views/player/UnifiedPlayerView.tsx`                 | Existing seven-segment window and playback position       |
+| Web Audiobook           | `apps/web/src/views/audiobook/AudiobookPlayerView.tsx`            | Clicked segment, three adjacent segments each side, track |
+| Web PDF                 | `apps/web/src/views/pdf/PdfReaderView.tsx`                        | Current page and clicked/selected region                  |
+| Web Comic               | `apps/web/src/views/comic/ComicReaderView.tsx`                    | Current page and active OCR region                        |
+| Web Review              | `apps/web/src/views/ReviewQueue.tsx`                              | Current review sentence and item/source ID                |
+| Mobile Reading          | `apps/mobile/app/reading/[id].tsx`                                | Ten sentences around the current `allSentences` index     |
+| Mobile Sentence Study   | `apps/mobile/app/study/[id].tsx`                                  | Previous/current/next sentence and source ID              |
+| Mobile Unified Player   | `apps/mobile/app/player/[sourceType]/[contentId].tsx`             | Three `adjustedSegments` before and after current         |
+| Mobile Audiobook        | `apps/mobile/app/audiobook/[bookId].tsx`                          | Segments, track, and current/clicked index                |
+| Mobile WebView PDF      | `apps/mobile/src/features/pdf-webview/WebViewPdfReaderScreen.tsx` | Bridge `pageIndex` and `WORD_TAPPED` context              |
+| Mobile Visual PDF/Comic | `apps/mobile/src/features/visual-reading/ComicReaderScreen.tsx`   | `currentPage` and active OCR region                       |
+| Mobile Review           | `apps/mobile/src/features/review/screens/ReviewScreen.tsx`        | Current review sentence and item ID                       |
 
-额外修正：
+Additional corrections:
 
-- Mobile PDF bridge 的 `PdfLookupRequest` 增加 `pageIndex`。
-- Audiobook/renderer 的 word callback 保留或增加可选 segment/sentence index，避免重复句子靠文本猜索引。
-- 直接点击索引优先于通过句子文本反查。
-- Related lookup 继续携带 `lookupOrigin`，新 Session 不把 related term 强行当作原句表面词。
+- Add `pageIndex` to the Mobile PDF bridge `PdfLookupRequest`.
+- Preserve or add an optional segment/sentence index to Audiobook and renderer word callbacks so repeated text does not require guessing by content.
+- Prefer the direct clicked index over reverse lookup by sentence text.
+- A related-term lookup continues carrying `lookupOrigin`; the new session must not pretend the related term appeared literally in the source sentence.
 
 ---
 
-## 12. Web UI 实施
+## 12. Web UI Implementation
 
-新增建议：
+Proposed new file:
 
 ```text
 apps/web/src/components/reading/ContextualLookupConversation.tsx
 ```
 
-修改：
+Modify:
 
 ```text
 apps/web/src/components/reading/WordInspector.tsx
 ```
 
-行为：
+Behavior:
 
-- 原 Context AI explanation 始终保留在最上方。
-- conversation messages 紧接原解释显示。
-- 用户与助手气泡有明确视觉层级；流式 assistant 显示 spinner。
-- Composer 位于滚动内容和 Footer Actions 之间，始终固定。
-- textarea label 为 `Ask a follow-up question`，placeholder 为明确的 `Ask about this word or phrase…`；初始高度为单行，但仍允许多行输入；输入与 placeholder 使用 16px 字号并在初始高度内垂直居中。
-- Enter 发送，Shift+Enter 换行；IME composition 期间不得误发。
-- 空白、超过 1000 字符、正在生成、达到上限时不可发送。
-- 800 字符以后显示计数提示。
-- Retry 按钮关联失败 assistant message。
-- 只在提交和流完成时滚动到 conversation end，不在每个 chunk 滚动。
-- Escape 继续关闭整个 dialog，并触发真实 abort。
-- DictionaryResults 继续 memo，追问 chunk 不应重建大型词典树。
-- 对话只使用安全 Markdown renderer；不启用 raw HTML，也不把 AI 输出交给 `DangerousHtml`。
-- 现有 Simpler/Deep Dive 按钮改为 `conversation.actions.submit(preset)`。
+- Keep the original Context AI explanation at the top.
+- Place conversation messages immediately below that explanation.
+- Give user and assistant bubbles a clear visual hierarchy; show a spinner for a streaming assistant.
+- Keep the composer fixed between scrollable content and Footer Actions.
+- Use `Ask a follow-up question` as the textarea label and `Ask about this word or phrase...` as the explicit placeholder. Start at one line while allowing multiline input. Use a 16-pixel font and vertically center input and placeholder at the initial height.
+- Enter submits and Shift+Enter inserts a line break. Never submit during IME composition.
+- Disable submission when blank, over 1,000 characters, already generating, or at the turn limit.
+- Show a character-count hint after 800 characters.
+- Associate Retry with the failed assistant message.
+- Scroll to conversation end only on submit and completion, not for every chunk.
+- Escape still closes the complete dialog and now performs a real abort.
+- Keep `DictionaryResults` memoized so follow-up chunks do not rebuild the large dictionary tree.
+- Render conversation through the safe Markdown renderer. Do not enable raw HTML or pass AI output to `DangerousHtml`.
+- Convert existing Simpler and Deep Dive actions to `conversation.actions.submit(preset)`.
 
-所有 Web 场景把 Hook 返回的整个 `conversation` view-model 传给 `WordInspector`，避免继续增加平铺 props。
+Every Web scene passes the complete `conversation` view model from the hook to `WordInspector` instead of adding more flattened props.
 
 ---
 
-## 13. Mobile UI 实施
+## 13. Mobile UI Implementation
 
-新增建议：
+Proposed new file:
 
 ```text
 apps/mobile/src/components/DictionaryConversationSection.tsx
 ```
 
-修改：
+Modify:
 
 ```text
 apps/mobile/src/components/DictionaryModal.tsx
 ```
 
-行为：
+Behavior:
 
-- 使用 `KeyboardAvoidingView` 包住 modal sheet；iOS/Android 使用平台合适 behavior。
-- ScrollView 设置 `keyboardShouldPersistTaps="handled"`。
-- conversation section 在原解释之后。
-- Composer 固定在 DictionaryActionFooter 上方，并考虑 safe-area bottom inset。
-- TextInput 为 multiline；初始高度紧凑到单行，提供字符上限，placeholder 使用明确的 `Ask about this word or phrase…`；输入与 placeholder 使用 16px 字号并在初始高度内垂直居中。
-- Send 按钮：`accessibilityRole="button"`、`accessibilityLabel="Send follow-up question"`。
-- 输入框有 `accessibilityLabel="Ask a follow-up question"`。
-- 流式 chunk 不逐块触发整页滚动；drain/完成后再滚动。
-- 关闭、Android back、backdrop close 都取消 EventSource。
-- Retry、不可用提示在原生 UI 中可读；limit reached 仅在状态首次触发时显示一次原生 alert，不在输入框下方常驻计数。
-- assistant 气泡必须有稳定可读宽度，避免嵌套 `SimpleMarkdown` 的 flex 行收缩成逐字换行。
-- Streaming 文本不要每个 chunk 都触发屏幕阅读器公告；完成状态通过 `AccessibilityInfo.announceForAccessibility` 非可视播报，不在底部渲染状态文案。
-- 对话继续使用 `SimpleMarkdown` 的安全子集，不增加 HTML/WebView 渲染路径。
-- 保持关键背景/边框在 RN `StyleSheet` 中使用明确 token/rgba，遵守现有 Mobile 样式 guardrail。
+- Wrap the modal sheet in `KeyboardAvoidingView` with platform-appropriate iOS and Android behavior.
+- Set `keyboardShouldPersistTaps="handled"` on the ScrollView.
+- Place the conversation section after the original explanation.
+- Fix the composer above `DictionaryActionFooter` and account for the bottom safe-area inset.
+- Use a multiline TextInput with a compact single-line initial height and a character limit. Use `Ask about this word or phrase...` as the explicit placeholder, a 16-pixel font, and vertical centering at the initial height.
+- Give Send `accessibilityRole="button"` and `accessibilityLabel="Send follow-up question"`.
+- Give the input `accessibilityLabel="Ask a follow-up question"`.
+- Do not make every streaming chunk scroll the entire page; scroll after a drain or completion.
+- Closing through the button, Android back, or backdrop cancels EventSource.
+- Make Retry and unavailable states readable in native UI. Show one native alert when `limit_reached` is first entered; do not display a persistent remaining-turn count below the input.
+- Give assistant bubbles a stable readable width so nested `SimpleMarkdown` flex rows do not wrap one character per line.
+- Do not announce every streaming chunk to screen readers. On completion, use a non-visual `AccessibilityInfo.announceForAccessibility` announcement rather than rendering status copy at the bottom.
+- Continue using the safe subset of `SimpleMarkdown`; add no HTML or WebView rendering path.
+- Keep critical backgrounds and borders in React Native `StyleSheet` with explicit tokens or `rgba(...)`, following the existing Mobile style guardrail.
 
-独立 Dictionary 页面继续不传 Session，因此不会渲染 `DictionaryConversationSection`。
+Standalone Dictionary continues to omit the session and therefore does not render `DictionaryConversationSection`.
 
 ---
 
-## 14. Analytics 与隐私
+## 14. Analytics and Privacy
 
-共享 Hook 只发出内容无关的 telemetry DTO，由平台 wrapper 映射到现有 tracker。
+The shared hook emits content-free telemetry DTOs, which platform wrappers map into the existing tracker.
 
-事件：
+Events:
 
 - `contextual_lookup_follow_up_submit`
 - `contextual_lookup_follow_up_completed`
 - `contextual_lookup_follow_up_failed`
 
-允许字段：
+Allowed fields:
 
 - `scene_kind`
 - `turn_index`
 - `is_retry`
-- `duration_ms`（完成/失败）
-- `response_chars`（完成）
-- `error_code`（失败）
+- `duration_ms` for completion or failure
+- `response_chars` for completion
+- `error_code` for failure
 
-禁止字段：
+Forbidden fields:
 
-- question、answer、partial answer。
-- target word/phrase。
-- sentence/snippets。
-- source id/title/chapter title。
-- dictionary definitions/examples。
-- Prompt 或 provider 原始错误。
+- question, answer, or partial answer;
+- target word or phrase;
+- sentence or snippets;
+- source ID, title, or chapter title;
+- dictionary definitions or examples;
+- prompt text or raw provider errors.
 
-增加单元测试，直接断言 telemetry 类型和序列化对象不存在上述正文键。
+Add unit tests asserting directly that telemetry types and serialized objects contain none of the forbidden content keys.
 
 ---
 
-## 15. 分阶段实施任务
+## 15. Phased Implementation Tasks
 
-### Task 0：重新获取上下文并建立基线
+### Task 0: Refresh Context and Establish the Baseline
 
-在真正开始编码的当天执行，不能假定本文行号仍然有效。
+Perform this on the day implementation begins; never assume line numbers in this document remain current.
 
-步骤：
+Steps:
 
-1. 运行 `git status --short`，保护用户已有改动。
-2. 重新读取所有待修改文件和它们最近的测试。
-3. 确认当前 OpenAPI 生成方式和两份 schema 是否一致。
-4. 跑初始解释、共享 Hook、双端弹窗的 focused baseline。
-5. 如果 baseline 已红，记录精确命令和失败，不静默跳过。
+1. Run `git status --short` and preserve existing user changes.
+2. Reread every target file and its nearest tests.
+3. Confirm the current OpenAPI generation path and whether both generated schemas match.
+4. Run focused baselines for initial explanation, the shared hook, and both platform popups.
+5. If a baseline is already red, record the exact command and failure rather than silently skipping it.
 
-建议基线命令：
+Suggested baseline commands:
 
 ```powershell
 uv run pytest tests/test_sentence_study_service_unit.py -k "explain_word or stream_word_explanation" -v
@@ -757,246 +761,246 @@ pnpm --filter @lumoralingo/mobile exec vitest run src/hooks/useWordExplainer.tes
 pnpm --filter @lumoralingo/mobile exec jest src/components/DictionaryModal.jest.test.tsx --runInBand --no-watchman
 ```
 
-退出条件：当前基线和 dirty worktree 已明确记录。
+Exit criterion: current baseline and dirty-worktree state are explicitly recorded.
 
-### Task 1：先实现冻结上下文领域模块
+### Task 1: Implement the Frozen-Context Domain Module First
 
-文件：
+Files:
 
-- 新增 `packages/shared/src/contextualLookup/*`
-- 修改 `packages/shared/src/index.ts`
-- 扩展 `packages/shared/src/learningContext/*` 的共享 builder/limits
+- add `packages/shared/src/contextualLookup/*`;
+- modify `packages/shared/src/index.ts`;
+- extend shared builders and limits under `packages/shared/src/learningContext/*`.
 
-先写测试：
+Tests first:
 
-- direct click 覆盖 stale selectedLookup。
-- 只取 active，不取 companions/events。
-- active resource 不匹配时回退最小上下文。
-- Reading 10 句、Media 7 段、Study 3 句、Visual/Review 1 条。
-- 当前句必定保留。
-- 同词不同句/页/时间产生不同 Session。
-- Session 嵌套对象不可变。
-- unsafe 字段和超预算文本被删除/截断。
-- 空句子、无场景返回 null。
+- direct click overrides stale `selectedLookup`;
+- include only active, never companions or events;
+- fall back to minimal context when the active resource does not match;
+- enforce Reading 10, Media 7, Study 3, and Visual/Review 1-item windows;
+- always retain the current sentence;
+- create distinct sessions for the same term in different sentences, pages, or times;
+- prove nested session objects are immutable;
+- delete or truncate unsafe fields and over-budget text;
+- return `null` for an empty sentence with no scene.
 
-退出条件：冻结上下文模块可独立使用，尚无网络和 UI。
+Exit criterion: the frozen-context module works independently with no network or UI.
 
-### Task 2：补齐所有 LearningContext 场景
+### Task 2: Complete LearningContext Coverage
 
-文件：第 11.3 节列出的全部入口及平台 adapter/builder 测试；两种 Mobile PDF reader 都必须覆盖。
+Files: every entry in Section 11.3 plus platform adapter and builder tests. Both Mobile PDF readers are mandatory.
 
-实施顺序：
+Order:
 
-1. 共享 normalized surface builder。
-2. 现有 Web Reading/Media 委托共享 builder，保持行为不变。
-3. 补 Web Sentence Study/Audiobook/PDF/Comic/Review。
-4. 新增 Mobile focused source hook。
-5. 补 Mobile Reading/Study/Player/Audiobook/PDF/Comic/Review。
-6. 为每个页面建立并测试规范化 scene-input/direct-locator builder；真正调用 `openLookup` 的迁移在 Task 7/8 完成。
+1. Shared normalized surface builders.
+2. Delegate existing Web Reading and Media builders while preserving behavior.
+3. Add Web Sentence Study, Audiobook, PDF, Comic, and Review.
+4. Add the Mobile focused-source hook.
+5. Add Mobile Reading, Study, Player, Audiobook, PDF, Comic, and Review.
+6. Build and test normalized scene-input and direct-locator builders for each page. Migration of actual `openLookup` calls occurs in Tasks 7 and 8.
 
-硬门禁：
+Hard gate:
 
-- 第 11.3 节全部场景 fixture 都能得到正确、有界的冻结 Session。
-- Context 写入失败不影响查词 handler。
-- Mobile 失焦后 source 被移除。
-- 未通过前不开始 Task 3–8。
+- every Section 11.3 fixture produces a correct, bounded, frozen session;
+- context-write failure does not break the lookup handler;
+- Mobile removes a source on blur;
+- Tasks 3-8 do not begin until this gate passes.
 
-### Task 3：实现后端追问模块
+### Task 3: Implement the Backend Follow-Up Module
 
-文件：第 8 节后端新文件及：
+Files: the new Backend files from Section 8 plus:
 
-- 修改 `app/api/routers/learning/__init__.py`
-- 新增 `tests/test_contextual_lookup_schemas_unit.py`
-- 新增 `tests/test_contextual_lookup_evidence_unit.py`
-- 新增 `tests/test_contextual_lookup_service_unit.py`
-- 新增 `tests/test_contextual_lookup_router_unit.py`
-- 新增 `tests/integration/test_contextual_lookup_api.py`
+- modify `app/api/routers/learning/__init__.py`;
+- add `tests/test_contextual_lookup_schemas_unit.py`;
+- add `tests/test_contextual_lookup_evidence_unit.py`;
+- add `tests/test_contextual_lookup_service_unit.py`;
+- add `tests/test_contextual_lookup_router_unit.py`;
+- add `tests/integration/test_contextual_lookup_api.py`.
 
-先写测试：
+Tests first:
 
-- 字段长度、history 角色、场景条数、总预算。
-- 许可来源过滤和本地来源拒绝。
-- 字典不可用仍调用 LLM。
-- Prompt 包含冻结场景、origin、历史和当前问题。
-- 上下文中的伪指令只作为引用数据。
-- success/error/empty/provider unavailable 均恰好一个 done。
-- 不调用数据库和解释缓存。
-- client cancellation 取消上游流。
-- 鉴权和 422 行为。
+- field lengths, history roles, scene counts, and total budget;
+- permitted-source filtering and local-source rejection;
+- dictionary unavailability still calls the LLM;
+- prompt includes frozen scene, origin, history, and current question;
+- fake instructions in context remain quoted data;
+- success, error, empty result, and provider unavailable each emit exactly one `done`;
+- no database or explanation-cache calls;
+- client cancellation cancels the upstream stream;
+- authentication and 422 behavior.
 
-退出条件：使用 fake LLM 的 unit/integration 全绿，无外部 provider 请求。
+Exit criterion: unit and integration tests use a fake LLM, remain green, and make no external provider request.
 
-### Task 4：修复现有初始解释的相邻问题
+### Task 4: Fix Adjacent Initial-Explanation Defects
 
-修改：
+Modify:
 
-- `app/services/learning/sentence_study_service.py`
-- `app/services/learning/sentence_study_prompts.py`
-- `app/api/routers/learning/sentence_study.py`
-- `tests/test_sentence_study_service_unit.py`
+- `app/services/learning/sentence_study_service.py`;
+- `app/services/learning/sentence_study_prompts.py`;
+- `app/api/routers/learning/sentence_study.py`;
+- `tests/test_sentence_study_service_unit.py`.
 
-内容：
+Changes:
 
-1. `get_explain_cache_key` 加入 `prev_sentence` 和 `next_sentence`。
-2. `EXPLAIN_PROMPT_VERSION` 提升。
-3. 缓存、DB cache、生成、错误路径都只由 service 发送一次 done。
-4. Router 删除额外 done。
-5. 更新 sync/stream 所有调用和缓存测试。
-6. 客户端断开时取消并回收并行 image-check task，避免真实 Abort 后仍占用资源。
+1. Include `prev_sentence` and `next_sentence` in `get_explain_cache_key`.
+2. Increment `EXPLAIN_PROMPT_VERSION`.
+3. Make the service solely responsible for one `done` across cache, database cache, generation, and error paths.
+4. Remove the router's extra `done`.
+5. Update every synchronous and streaming call plus cache tests.
+6. On client disconnect, cancel and collect the parallel image-check task so a real abort does not leave it consuming resources.
 
-无需数据库迁移；新 prompt version 自动绕开旧 cache key。
+No database migration is needed; the new prompt version bypasses old cache keys automatically.
 
-退出条件：测试明确断言每条初始解释流 `done` 数量为 1，前后句变化会改变 cache key。
+Exit criterion: tests assert exactly one `done` for every initial-explanation stream and prove that adjacent-sentence changes alter the cache key.
 
-### Task 5：生成 API 类型与实现共享 Conversation Hook
+### Task 5: Generate API Types and Implement the Shared Conversation Hook
 
-生成：
+Generate:
 
 ```powershell
 pnpm turbo gen:types
 pnpm exec openapi-typescript apps/web/openapi.json -o packages/api/src/schema.d.ts
 ```
 
-验证：
+Verify:
 
 ```powershell
 git diff --no-index -- packages/api/src/schema.d.ts apps/web/src/types/schema.d.ts
 ```
 
-预期：命令退出 0，两个生成文件完全一致。
+Expected result: exit code 0 and byte-identical generated files.
 
-新增/修改：
+Add or modify:
 
-- `packages/api/src/endpoints/contextualLookup.ts`
-- `packages/api/src/endpoints/contextualLookup.test.ts`
-- `packages/api/src/endpoints/index.ts`
-- `packages/shared/src/contextualLookup/useContextualLookupConversation.ts`
-- `packages/shared/src/hooks/useWordExplainer.ts`
-- 对应共享测试
+- `packages/api/src/endpoints/contextualLookup.ts`;
+- `packages/api/src/endpoints/contextualLookup.test.ts`;
+- `packages/api/src/endpoints/index.ts`;
+- `packages/shared/src/contextualLookup/useContextualLookupConversation.ts`;
+- `packages/shared/src/hooks/useWordExplainer.ts`;
+- corresponding shared tests.
 
-测试重点：
+Test:
 
-- submit、partial chunks、done。
-- error + done 保持 error。
-- retry 不重复 user message。
-- 默认 10 回合及 Settings 1–10 动态限制。
-- one in-flight。
-- cancel、unmount、close、切词、同词切 locator。
-- stale chunk/error/done 全部忽略。
-- history 只序列化完成对。
-- initial explanation 通过 ref 读取。
-- legacy `handleWordClick` 正确委托 `openLookup`。
+- submit, partial chunks, and `done`;
+- preserve error after `error + done`;
+- Retry does not duplicate the user message;
+- default ten-turn limit and dynamic Settings range of 1-10;
+- one in-flight request;
+- cancel, unmount, close, term change, and same-term locator change;
+- ignore every stale chunk, error, and `done`;
+- serialize only complete history pairs;
+- read the initial explanation through a ref;
+- legacy `handleWordClick` delegates correctly to `openLookup`.
 
-退出条件：共享状态不依赖浏览器或 React Native transport。
+Exit criterion: shared state has no dependency on browser or React Native transport.
 
-### Task 6：实现 Web/Mobile Stream Client
+### Task 6: Implement Web and Mobile Stream Clients
 
-Web 文件：
+Web:
 
-- 新增 `apps/web/src/contextualLookup/webContextualLookupStreamClient.ts`
-- 新增对应测试
-- 修改 `apps/web/src/hooks/useWordExplainer.ts`
+- add `apps/web/src/contextualLookup/webContextualLookupStreamClient.ts`;
+- add its tests;
+- modify `apps/web/src/hooks/useWordExplainer.ts`.
 
-Mobile 文件：
+Mobile:
 
-- 新增 `apps/mobile/src/contextualLookup/mobileContextualLookupStreamClient.ts`
-- 新增 `apps/mobile/src/contextualLookup/mobileSseChunkBuffer.ts`
-- 迁移/扩展 `apps/mobile/src/hooks/useWordExplainer.test.ts`
-- 修改 `apps/mobile/src/hooks/useWordExplainer.ts`
+- add `apps/mobile/src/contextualLookup/mobileContextualLookupStreamClient.ts`;
+- add `apps/mobile/src/contextualLookup/mobileSseChunkBuffer.ts`;
+- migrate or extend `apps/mobile/src/hooks/useWordExplainer.test.ts`;
+- modify `apps/mobile/src/hooks/useWordExplainer.ts`.
 
-测试重点：
+Test:
 
-- Web AbortController 确实 abort reader/fetch。
-- Mobile cleanup 在 auth resolve 前有效。
-- chunk framing 跨网络块仍正确。
-- Mobile done 前 drain buffer。
-- assistant 累计正文超过防御上限时会关闭底层流。
-- duplicate done 只完成一次。
-- EOF/close-before-done 为 protocol_error。
-- server error code/retryable 不丢失。
-- 401、404、422、network error 映射正确。
+- Web `AbortController` really aborts the reader and fetch;
+- Mobile cleanup is effective before authentication resolves;
+- chunk framing remains correct across network boundaries;
+- Mobile drains buffered content before `done`;
+- exceeding the defensive assistant-body limit closes the underlying stream;
+- duplicate `done` completes only once;
+- EOF or close-before-done becomes `protocol_error`;
+- server error code and `retryable` survive mapping;
+- 401, 404, 422, and network errors map correctly.
 
-退出条件：两端通过同一 fake event contract，平台差异只在 adapter。
+Exit criterion: both platforms pass the same fake event contract, with differences isolated to adapters.
 
-### Task 7：完成 Web 垂直切片
+### Task 7: Complete the Web Vertical Slice
 
-文件：
+Files:
 
-- 新增 `ContextualLookupConversation.tsx`
-- 修改 `WordInspector.tsx`
-- 修改全部 Web 查词入口为 `openLookup`
-- 扩展 Web Hook、WordInspector、页面行为测试
-- 扩展 `apps/web/e2e/learning-context.spec.ts` 或新增 focused spec
+- add `ContextualLookupConversation.tsx`;
+- modify `WordInspector.tsx`;
+- move every Web lookup entry to `openLookup`;
+- extend Web hook, WordInspector, and page behavior tests;
+- extend `apps/web/e2e/learning-context.spec.ts` or add a focused spec.
 
-关键行为测试：
+Critical behavior tests:
 
-- 输入并发送问题。
-- Enter/Shift+Enter/IME。
-- 流式气泡和 Retry。
-- 原解释在预设追问后保持不变。
-- Composer 固定在 Footer 上方。
-- Escape 取消流。
-- 切相关词清空会话并保留 origin。
-- provider unavailable 不影响词典、Known/Review。
-- Standalone Dictionary 没有追问 UI。
+- enter and send a question;
+- Enter, Shift+Enter, and IME composition;
+- streaming bubble and Retry;
+- original explanation remains unchanged after a preset follow-up;
+- composer stays fixed above the Footer;
+- Escape cancels the stream;
+- selecting a related term clears the conversation and retains origin;
+- provider unavailable does not affect dictionary, Known, or Review actions;
+- Standalone Dictionary has no follow-up UI.
 
-E2E 至少验证 Reading 和 Unified Player 的真实 request body；其余场景由 builder/page contract 测试覆盖。
+E2E must verify real request bodies from at least Reading and Unified Player. Builder and page-contract tests cover the remaining scenes.
 
-退出条件：Web 全部目标入口接入，未接入入口清单为空。
+Exit criterion: every target Web entry is connected and the missing-entry inventory is empty.
 
-### Task 8：完成 Mobile 对等切片
+### Task 8: Complete the Mobile Parity Slice
 
-文件：
+Files:
 
-- 新增 `DictionaryConversationSection.tsx`
-- 修改 `DictionaryModal.tsx`
-- 修改全部 Mobile 查词入口为 `openLookup`
-- 扩展 `DictionaryModal.jest.test.tsx`、transport 和场景 adapter 测试
+- add `DictionaryConversationSection.tsx`;
+- modify `DictionaryModal.tsx`;
+- move every Mobile lookup entry to `openLookup`;
+- extend `DictionaryModal.jest.test.tsx`, transport tests, and scene-adapter tests.
 
-关键行为测试：
+Critical behavior tests:
 
-- TextInput、Send、Retry、明确 placeholder、单行初始高度、首次达到 limit 时的一次性提醒，以及输入框下方不显示常驻剩余次数或完成状态。
-- Mobile 长 assistant 回答按可读宽度换行，不得逐字换行。
-- KeyboardAvoidingView 和 keyboardShouldPersistTaps。
-- 发送按钮及输入框无障碍标签。
-- Mobile chunk 缓冲完成前文本不丢失。
-- backdrop、Android back、关闭按钮都取消流。
-- 切词/切句重置。
-- PDF bridge 请求包含 pageIndex。
-- Standalone Dictionary 页面不创建 Session。
+- TextInput, Send, Retry, explicit placeholder, one-line initial height, one-time alert on first reaching the limit, and no persistent remaining-turn or completion copy below the input;
+- long Mobile assistant answers wrap at a readable width rather than one character per line;
+- `KeyboardAvoidingView` and `keyboardShouldPersistTaps`;
+- accessible labels for Send and the input;
+- no buffered Mobile text is lost before completion;
+- backdrop, Android back, and close button all cancel the stream;
+- changing term or sentence resets state;
+- PDF bridge requests include `pageIndex`;
+- Standalone Dictionary creates no session.
 
-Maestro 只作为手工/夜间验证，不升级为本 PR 必需门禁。
+Maestro remains manual or nightly validation and is not promoted to a required gate for this PR.
 
-退出条件：Mobile 七类上下文弹窗与 Web 行为一致。
+Exit criterion: all seven Mobile contextual popup categories match Web behavior.
 
-### Task 9：Analytics、文档和架构守卫
+### Task 9: Analytics, Documentation, and Architecture Guards
 
-修改/新增：
+Add or modify:
 
-- Web/Mobile analytics wrapper 与测试。
-- `docs/playbooks/contextual-lookup.md`。
-- `AGENTS.md` 只增加一条简短 ownership pointer。
+- Web and Mobile analytics wrappers and tests;
+- `docs/playbooks/contextual-lookup.md`;
+- one short ownership pointer in `AGENTS.md`.
 
-测试：
+Tests:
 
-- 三类 telemetry event 都不包含任何正文。
-- 本地/不可再分发词典证据不会进入 Prompt。
-- 请求中不存在 raw HTML、asset、metadata。
-- 追问 service 不引用 cache ORM。
-- 服务模块不导入 Router。
+- all three telemetry events contain no learning content;
+- local and non-redistributable dictionary evidence never enters the prompt;
+- requests contain no raw HTML, assets, or metadata;
+- the follow-up service never references cache ORM;
+- service modules never import routers.
 
-退出条件：运行时契约有长期文档，隐私和边界有自动化守卫。
+Exit criterion: runtime contracts have durable documentation, with automated privacy and boundary guards.
 
-### Task 10：最终验证与发布顺序
+### Task 10: Final Verification and Release Order
 
-#### Focused backend
+#### Focused Backend
 
 ```powershell
 uv run pytest tests/test_contextual_lookup_schemas_unit.py tests/test_contextual_lookup_evidence_unit.py tests/test_contextual_lookup_service_unit.py tests/test_contextual_lookup_router_unit.py tests/test_sentence_study_service_unit.py -v
 uv run pytest tests/integration/test_contextual_lookup_api.py -m integration -v
 ```
 
-#### Shared/API
+#### Shared and API
 
 ```powershell
 pnpm --filter @lumoralingo/api test
@@ -1029,51 +1033,51 @@ pnpm --filter @lumoralingo/mobile lint
 pnpm test:desktop:smoke
 ```
 
-#### 最终快速门禁
+#### Final Fast Gates
 
 ```powershell
 pnpm test:ci
 uv run pytest tests --ignore=tests/e2e -m "not external and not manual"
 ```
 
-UI 改动完成后按 `docs/playbooks/post-change-verification.md` 做 Web 视觉/交互检查；Mobile 在可用开发客户端上检查键盘避让和关闭取消。不得调用真实外部 LLM 作为自动化测试门禁。
+After UI changes, follow `docs/playbooks/post-change-verification.md` for Web visual and interaction checks. On a usable Mobile development client, verify keyboard avoidance and close-to-cancel behavior. Never call a real external LLM as an automated test gate.
 
-发布顺序：
+Release order:
 
-1. 先发布 additive backend endpoint。
-2. 再发布 Web/Electron UI。
-3. 最后发布 Mobile OTA/native update。
-4. Mobile 遇到旧后端 404 时显示 `feature_unavailable`，词典仍可用。
-
----
-
-## 16. 完成定义
-
-只有以下条件全部满足，功能才算完成：
-
-1. 双端所有目标场景都能发送正确、有界、冻结的上下文。
-2. 独立 Dictionary 页面不显示追问。
-3. 关闭、切词、切 locator 和卸载都会真实取消底层请求。
-4. 追问成功、失败、缓存初始解释等流都不会重复完成。
-5. 初始解释缓存键包含实际 Prompt 的前后句。
-6. 追问无数据库持久化、无解释缓存。
-7. 非 redistributable 词典正文无法进入外部 LLM Prompt。
-8. Analytics 和日志不包含用户正文。
-9. provider 不可用、网络失败、旧后端都只降级 AI 区域。
-10. Web/Mobile focused gates、类型检查、lint 和后端 fake-LLM 测试全部通过。
-11. 生成的两份 OpenAPI schema 一致且只包含预期变更。
-12. 没有已知未接入的上下文查词入口，也没有被静默跳过的红测试。
+1. Deploy the additive Backend endpoint.
+2. Release Web and Electron UI.
+3. Release the Mobile OTA or native update last.
+4. When Mobile encounters an old Backend 404, show `feature_unavailable` while preserving dictionary behavior.
 
 ---
 
-## 17. 建议的内部交付切片
+## 16. Definition of Done
 
-为了降低一次性改动风险，内部按以下顺序交付，但产品发布必须等双端完成：
+The feature is complete only when all conditions hold:
 
-1. **Context foundation**：冻结 Session + 全场景 LearningContext adapters；无 UI、无网络。
-2. **Backend protocol**：Schema、证据许可、Prompt、单 done SSE、初始解释修复。
-3. **Shared state and transports**：Conversation reducer/Hook、Web/Mobile 取消与协议适配。
-4. **Web vertical slice**：全部 Web 入口、UI、E2E，Electron 降级。
-5. **Mobile parity**：全部 Mobile 入口、键盘/无障碍、Analytics、最终门禁。
+1. Every target scene on both platforms sends correct, bounded, frozen context.
+2. Standalone Dictionary does not show follow-up UI.
+3. Close, term change, locator change, and unmount really cancel the underlying request.
+4. Successful and failed follow-ups, plus cached initial explanations, never complete twice.
+5. The initial-explanation cache key includes the preceding and following sentences used by the prompt.
+6. Follow-ups have no database persistence and no explanation cache.
+7. Non-redistributable dictionary bodies cannot enter an external LLM prompt.
+8. Analytics and logs contain no user content.
+9. Provider unavailable, network failure, and an old Backend degrade only the AI region.
+10. Focused Web and Mobile gates, type checks, lint, and Backend fake-LLM tests pass.
+11. Both generated OpenAPI schemas match and contain only expected changes.
+12. No known contextual-lookup entry remains disconnected and no red test is silently skipped.
 
-每个切片都必须满足自己的退出条件，不能用后续阶段来掩盖前一阶段的失败。
+---
+
+## 17. Recommended Internal Delivery Slices
+
+To reduce change risk, deliver internally in this order while withholding product release until both platforms are complete:
+
+1. **Context foundation:** frozen session and every LearningContext adapter, with no UI or network.
+2. **Backend protocol:** schemas, evidence licensing, prompt, single-`done` SSE, and initial-explanation corrections.
+3. **Shared state and transports:** conversation reducer/hook plus Web and Mobile cancellation and protocol adapters.
+4. **Web vertical slice:** every Web entry, UI, E2E, and Electron degradation.
+5. **Mobile parity:** every Mobile entry, keyboard and accessibility behavior, analytics, and final gates.
+
+Each slice must meet its own exit criteria. A later phase may not hide a failure in an earlier one.

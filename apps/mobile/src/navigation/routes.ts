@@ -40,6 +40,8 @@ export const mobileRoutes = Object.freeze({
   authRegister: () => "/auth/register",
   nav: () => "/nav",
   reviewQueue: () => "/review-queue",
+  podcastClipReview: (queue: "due" | "new") =>
+    withQuery("/review/podcast-clips", { queue }),
   sources: (query?: Record<string, RouteQueryValue>) =>
     withQuery("/sources", query),
   readingIndex: (query?: Record<string, RouteQueryValue>) =>

@@ -1,9 +1,15 @@
 import { getContinueDisplayText } from "@lumoralingo/shared";
 
+const getDisplayText = (record: Parameters<typeof getContinueDisplayText>[0]) =>
+  getContinueDisplayText(record, {
+    continueLearning: "Continue learning",
+    untitled: "Untitled",
+  });
+
 describe("getContinueDisplayText under Jest", () => {
   it("promotes an EPUB chapter title from continue payload", () => {
     expect(
-      getContinueDisplayText({
+      getDisplayText({
         source_type: "epub",
         title: "The Source Book",
         chapter_title: "A Night at Sea",
@@ -14,7 +20,7 @@ describe("getContinueDisplayText under Jest", () => {
 
   it("promotes an EPUB chapter title from legacy subtitle when available", () => {
     expect(
-      getContinueDisplayText({
+      getDisplayText({
         source_type: "epub",
         title: "The Source Book",
         subtitle: "Continue in Reading - Chapter 12: A Night at Sea",
@@ -24,7 +30,7 @@ describe("getContinueDisplayText under Jest", () => {
 
   it("does not promote a bare EPUB chapter number as the title", () => {
     expect(
-      getContinueDisplayText({
+      getDisplayText({
         source_type: "epub",
         title: "The Source Book",
         subtitle: "Continue in Reading - Chapter 12",
@@ -37,7 +43,7 @@ describe("getContinueDisplayText under Jest", () => {
 
   it("leaves non-EPUB continue items unchanged", () => {
     expect(
-      getContinueDisplayText({
+      getDisplayText({
         source_type: "podcast",
         title: "Episode Title",
         subtitle: "Resume in Podcast",

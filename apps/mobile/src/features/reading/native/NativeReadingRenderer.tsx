@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   forwardRef,
   useCallback,
@@ -15,7 +16,7 @@ import {
   markMobilePerformance,
   measureMobilePerformance,
 } from "../../../utils/mobilePerformanceMarks";
-import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
+import { rgbaToken } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
@@ -45,6 +46,11 @@ import type {
   SentenceAnchorRegistry,
   SentenceIndexRange,
 } from "./types";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 interface NativeReadingRendererProps {
   nodes: NativeReadingNode[];
@@ -250,7 +256,7 @@ const getNodeSentenceRange = (node: NativeReadingNode | undefined) => {
   };
 };
 
-export const NativeReadingRenderer = forwardRef<
+const NativeReadingRendererBase = forwardRef<
   NativeReadingRendererHandle,
   NativeReadingRendererProps
 >(function NativeReadingRenderer(
@@ -290,6 +296,9 @@ export const NativeReadingRenderer = forwardRef<
   },
   ref,
 ) {
+  const { colors, themeId } = useMobileTheme();
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const [scrollRenderEpoch, setScrollRenderEpoch] = useState(0);
   const listRef = useRef<any>(null);
   const registryRef = useRef<SentenceAnchorRegistry>(
@@ -1697,14 +1706,11 @@ export const NativeReadingRenderer = forwardRef<
             >
               <Text
                 style={{
-                  backgroundColor: rgbaToken(
-                    colorTokens.status.warningRgb,
-                    0.12,
-                  ),
-                  borderColor: rgbaToken(colorTokens.status.warningRgb, 0.28),
+                  backgroundColor: rgbaToken(colors.status.warningRgb, 0.12),
+                  borderColor: rgbaToken(colors.status.warningRgb, 0.28),
                   borderRadius: 4,
                   borderWidth: 1,
-                  color: colorTokens.status.warning,
+                  color: colors.status.warning,
                   fontSize: 10,
                   fontWeight: "700",
                   letterSpacing: 1.2,
@@ -1713,14 +1719,11 @@ export const NativeReadingRenderer = forwardRef<
                   textTransform: "uppercase",
                 }}
               >
-                Reading Mode
+                {t("reading:modeTitle")}
               </Text>
               <View
                 style={{
-                  backgroundColor: rgbaToken(
-                    colorTokens.status.warningRgb,
-                    0.25,
-                  ),
+                  backgroundColor: rgbaToken(colors.status.warningRgb, 0.25),
                   flex: 1,
                   height: 1,
                 }}
@@ -1729,7 +1732,7 @@ export const NativeReadingRenderer = forwardRef<
 
             <Text
               style={{
-                color: colorTokens.text.primary,
+                color: colors.text.primary,
                 fontFamily: "Merriweather",
                 fontSize: 32,
                 fontWeight: "700",
@@ -1744,12 +1747,9 @@ export const NativeReadingRenderer = forwardRef<
             {item.metaLine ? (
               <Text
                 style={{
-                  borderTopColor: rgbaToken(
-                    colorTokens.action.primaryBgRgb,
-                    0.12,
-                  ),
+                  borderTopColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
                   borderTopWidth: 1,
-                  color: colorTokens.text.muted,
+                  color: colors.text.muted,
                   fontFamily: "monospace",
                   fontSize: 11,
                   letterSpacing: 0.8,
@@ -1814,7 +1814,7 @@ export const NativeReadingRenderer = forwardRef<
             key={item.nodeId}
             testID={item.nodeId}
             style={{
-              backgroundColor: colorTokens.border.subtle,
+              backgroundColor: colors.border.subtle,
               height: StyleSheet.hairlineWidth,
               marginHorizontal: 20,
               marginVertical: 16,
@@ -1837,7 +1837,7 @@ export const NativeReadingRenderer = forwardRef<
             style={{
               borderLeftColor:
                 item.semanticRole === "blockquote"
-                  ? colorTokens.border.default
+                  ? colors.border.default
                   : "transparent",
               borderLeftWidth: item.semanticRole === "blockquote" ? 3 : 0,
               marginHorizontal: 20,
@@ -1845,13 +1845,13 @@ export const NativeReadingRenderer = forwardRef<
               paddingHorizontal: isPreformatted ? 12 : 0,
               paddingVertical: isPreformatted ? 10 : 0,
               backgroundColor: isPreformatted
-                ? rgbaToken(colorTokens.overlay.scrimRgb, 0.06)
+                ? rgbaToken(colors.overlay.scrimRgb, 0.06)
                 : "transparent",
             }}
           >
             <Text
               style={{
-                color: colorTokens.text.primary,
+                color: colors.text.primary,
                 fontFamily: isPreformatted ? "monospace" : "Merriweather",
                 fontSize: isPreformatted ? 14 : 18,
                 fontStyle:
@@ -1862,7 +1862,10 @@ export const NativeReadingRenderer = forwardRef<
               {runs.map((run) => (
                 <Text
                   key={run.key}
-                  style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+                  style={getNativeInlineSemanticStyle(
+                    run.inlineSemantics,
+                    themeId,
+                  )}
                 >
                   {run.hardBreak ? "\n" : run.text}
                 </Text>
@@ -1900,8 +1903,8 @@ export const NativeReadingRenderer = forwardRef<
             style={{
               color:
                 item.kind === "subtitle"
-                  ? colorTokens.text.secondary
-                  : colorTokens.text.primary,
+                  ? colors.text.secondary
+                  : colors.text.primary,
               fontSize: item.kind === "subtitle" ? 18 : 26,
               lineHeight: item.kind === "subtitle" ? 28 : 34,
               fontWeight: item.kind === "subtitle" ? "400" : "700",
@@ -1915,7 +1918,10 @@ export const NativeReadingRenderer = forwardRef<
             ).map((run) => (
               <Text
                 key={run.key}
-                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+                style={getNativeInlineSemanticStyle(
+                  run.inlineSemantics,
+                  themeId,
+                )}
               >
                 {run.hardBreak ? "\n" : run.text}
               </Text>
@@ -1928,6 +1934,7 @@ export const NativeReadingRenderer = forwardRef<
       accessToken,
       baseUrl,
       collocationStore,
+      colors,
       criticalSentenceRange,
       handleSentenceLayout,
       intersectsSentenceRange,
@@ -1946,6 +1953,8 @@ export const NativeReadingRenderer = forwardRef<
       sourceId,
       restoreLayoutLockRange,
       subscribeCollocationUpdates,
+      t,
+      themeId,
     ],
   );
 
@@ -2135,19 +2144,21 @@ export const NativeReadingRenderer = forwardRef<
         onViewableItemsChanged={onFlatListViewableItemsChanged}
         onTouchCancel={continuation.resetPullProgress}
         viewabilityConfig={viewabilityConfigRef.current}
-        style={styles.list}
-        contentContainerStyle={styles.contentContainer}
+        style={themedStyles.list}
+        contentContainerStyle={themedStyles.contentContainer}
       />
     </GestureDetector>
   );
 });
 
-const styles = StyleSheet.create({
+export const NativeReadingRenderer = React.memo(NativeReadingRendererBase);
+
+const styles = createThemedStyles(({ surfaces }) => ({
   list: {
-    ...surfaceStyles.pageBackground,
+    ...surfaces.pageBackground,
   },
   contentContainer: {
-    ...surfaceStyles.pageBackground,
+    ...surfaces.pageBackground,
     paddingBottom: 72,
   },
-});
+}));

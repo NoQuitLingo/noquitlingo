@@ -190,9 +190,9 @@ describe("ReadingVirtualizedRenderer layout", () => {
     const scrollerClass =
       html.match(/data-testid="virtuoso-scroller" class="([^"]*)"/)?.[1] || "";
 
-    expect(html).toContain("lg:pl-[20rem]");
-    expect(html).not.toContain("lg:pr-[21rem]");
-    expect(html).not.toContain("xl:pr-[23rem]");
-    expect(scrollerClass).not.toContain("lg:pl-[20rem]");
+    expect(html).toContain("lg:ps-[20rem]");
+    expect(html).not.toContain("lg:pe-[21rem]");
+    expect(html).not.toContain("xl:pe-[23rem]");
+    expect(scrollerClass).not.toContain("lg:ps-[20rem]");
   });
 });

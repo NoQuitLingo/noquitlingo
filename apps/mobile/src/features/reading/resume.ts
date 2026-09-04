@@ -1,14 +1,10 @@
 import { parseResumeAnchor, type ArticleDetail } from "@lumoralingo/shared";
 
 export type ReaderResumeAnchor =
-  | { kind: "sentence"; index: number }
-  | { kind: "page"; index: number };
+  { kind: "sentence"; index: number } | { kind: "page"; index: number };
 
 export type ReaderRestorePhase =
-  | "idle"
-  | "restorePending"
-  | "restoring"
-  | "restored";
+  "idle" | "restorePending" | "restoring" | "restored";
 
 type ReaderRestoreSettleTimer = ReturnType<typeof setTimeout> | number;
 
@@ -239,6 +235,12 @@ export const canStartReaderCollocationLoading = ({
 export const shouldSuppressAnchorReportForRestore = (
   phase: ReaderRestorePhase,
 ): boolean => phase === "restorePending" || phase === "restoring";
+
+export const canLoadReaderNearCollocations = (
+  options: ReaderCollocationLoadingOptions,
+): boolean =>
+  canStartReaderCollocationLoading(options) &&
+  !shouldSuppressAnchorReportForRestore(options.restorePhase);
 
 export const shouldSuppressReaderProgressReport = ({
   hasPendingInitialRestore,

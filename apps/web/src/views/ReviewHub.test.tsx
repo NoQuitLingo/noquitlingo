@@ -312,7 +312,7 @@ describe("ReviewHub", () => {
     );
 
     expect(html).toContain("No review items right now");
-    expect(html).toContain("ALL CAUGHT UP");
+    expect(html).toContain("All caught up");
     expect(html).toContain("data-review-cover");
     expect(html).toContain("Mock review cover");
     expect(html).not.toContain("Keep learning");
@@ -375,7 +375,7 @@ describe("ReviewHub", () => {
     );
 
     expect(html).toContain("Podcast queue is clear");
-    expect(html).toContain("No podcast episode is due");
+    expect(html).toContain("No Podcast Clips are ready right now.");
     expect(html).toContain("Open podcasts");
     expect(html).toContain('href="/podcast"');
     expect(html).toContain("Nothing due for this mode");

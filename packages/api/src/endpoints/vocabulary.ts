@@ -1,4 +1,4 @@
-import { apiGet, apiPost, authFetch } from "../auth";
+import { ApiError, apiGet, apiPost, authFetch } from "../auth";
 
 export interface VocabularyLogRequest {
   word: string;
@@ -142,12 +142,15 @@ export const vocabularyApi = {
     // The new `TextContentRenderer` uses `highlightSet` passed from props.
     // `useVocabularyHighlight` is a hook to fetch this set if we are rendering something else?
 
-    // Let's implement a safe fetch that returns empty if 404
+    // An unsupported list remains an expected empty state. Connection and
+    // service failures propagate so query consumers can offer recovery.
     try {
       return await apiGet(url);
-    } catch (e) {
-      console.warn("Failed to fetch vocabulary list", e);
-      return { words: [] };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        return { words: [] };
+      }
+      throw error;
     }
   },
 };

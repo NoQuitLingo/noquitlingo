@@ -1,8 +1,5 @@
 export type VisualReadingCardState =
-  | "continue"
-  | "new"
-  | "completed"
-  | "unreadable";
+  "continue" | "new" | "completed" | "unreadable";
 
 export interface VisualReadingProgressLike {
   anchor?: { kind?: string; index?: number } | null;
@@ -25,15 +22,23 @@ export interface VisualReadingItemLike {
 }
 
 export interface VisualReadingProgressInfo {
-  label: string;
   percent: number;
   index: number;
   pageCount: number;
 }
 
+export type VisualReadingProblemReason =
+  | "missing_file"
+  | "no_readable_pages"
+  | "unsupported_format"
+  | "unreadable_archive"
+  | "generic_unreadable"
+  | "empty_archive";
+
 export interface VisualPageRefLike {
   index?: number | null;
   asset_path?: string | null;
+  thumbnail_asset_path?: string | null;
   width?: number | null;
   height?: number | null;
 }
@@ -57,6 +62,7 @@ export interface VisualPageBundleLike {
 export interface NormalizedVisualPage {
   index: number;
   assetPath: string;
+  thumbnailAssetPath?: string;
   width?: number | null;
   height?: number | null;
   alt?: string | null;
@@ -76,7 +82,9 @@ const STATE_RANK: Record<VisualReadingCardState, number> = {
   unreadable: 3,
 };
 
-const isVisualReadingCardState = (value: unknown): value is VisualReadingCardState =>
+const isVisualReadingCardState = (
+  value: unknown,
+): value is VisualReadingCardState =>
   value === "continue" ||
   value === "new" ||
   value === "completed" ||
@@ -106,9 +114,12 @@ export const normalizeVisualPages = (
     .map((page, fallbackIndex) => ({
       index: getVisualPageIndex(page.index, fallbackIndex),
       assetPath: String(page.asset_path),
+      ...(hasUsableAssetPath(page.thumbnail_asset_path)
+        ? { thumbnailAssetPath: page.thumbnail_asset_path }
+        : {}),
       width: page.width,
       height: page.height,
-      alt: `Page ${fallbackIndex + 1}`,
+      alt: null,
     }));
 
   if (pageRefs.length > 0) {
@@ -117,8 +128,7 @@ export const normalizeVisualPages = (
 
   return (bundle.blocks ?? [])
     .filter(
-      (block) =>
-        block.type === "image" && hasUsableAssetPath(block.image_path),
+      (block) => block.type === "image" && hasUsableAssetPath(block.image_path),
     )
     .map((block, fallbackIndex) => ({
       index: getVisualPageIndex(block.page_index, fallbackIndex),
@@ -143,25 +153,29 @@ export const buildVisualReadingActivityRequest = ({
   active_seconds_delta: activeSecondsDelta,
 });
 
-export const getVisualReadingProblemText = (
+export const getVisualReadingProblemReason = (
   item: VisualReadingItemLike,
-): string | null => {
-  const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
-  const problemLabel = metadata.problem_label;
-  if (typeof problemLabel === "string" && problemLabel.trim()) {
-    return problemLabel.trim();
-  }
+): VisualReadingProblemReason | null => {
+  const metadata =
+    item.metadata && typeof item.metadata === "object" ? item.metadata : {};
   const problemReason = metadata.problem_reason;
-  if (problemReason === "missing_file") return "Missing file";
-  if (problemReason === "no_readable_pages") return "No readable image pages";
-  if (problemReason === "unsupported_format") return "Unsupported format";
-  if (problemReason === "unreadable_archive") return "Unreadable archive";
-  const error = metadata.error;
-  if (typeof error === "string" && error.trim()) return error.trim();
-  if (getPageCount(item) <= 0) {
-    return "No readable image pages were found in this archive.";
+  if (
+    problemReason === "missing_file" ||
+    problemReason === "no_readable_pages" ||
+    problemReason === "unsupported_format" ||
+    problemReason === "unreadable_archive"
+  ) {
+    return problemReason;
   }
-  return null;
+  const problemLabel = metadata.problem_label;
+  const error = metadata.error;
+  if (
+    (typeof problemLabel === "string" && problemLabel.trim()) ||
+    (typeof error === "string" && error.trim())
+  ) {
+    return "generic_unreadable";
+  }
+  return getPageCount(item) <= 0 ? "empty_archive" : null;
 };
 
 export const getVisualReadingProgressInfo = (
@@ -172,8 +186,10 @@ export const getVisualReadingProgressInfo = (
   if (pageCount <= 0 || anchor?.kind !== "page") return null;
   const index = getBoundedPageIndex(Number(anchor.index ?? 0), pageCount);
   return {
-    label: `Page ${index + 1}/${pageCount}`,
-    percent: Math.max(0, Math.min(100, Math.round(((index + 1) / pageCount) * 100))),
+    percent: Math.max(
+      0,
+      Math.min(100, Math.round(((index + 1) / pageCount) * 100)),
+    ),
     index,
     pageCount,
   };
@@ -182,7 +198,7 @@ export const getVisualReadingProgressInfo = (
 export const deriveVisualReadingCardState = (
   item: VisualReadingItemLike,
 ): VisualReadingCardState => {
-  if (getVisualReadingProblemText(item)) return "unreadable";
+  if (getVisualReadingProblemReason(item)) return "unreadable";
   if (isVisualReadingCardState(item.card_state)) return item.card_state;
 
   const pageCount = getPageCount(item);
@@ -199,17 +215,27 @@ export const deriveVisualReadingCardState = (
 
 const getSortTime = (item: VisualReadingItemLike) => {
   const value =
-    item.last_read_at || item.progress?.updated_at || item.completed_at || item.progress?.completed_at;
+    item.last_read_at ||
+    item.progress?.updated_at ||
+    item.completed_at ||
+    item.progress?.completed_at;
   if (!value) return 0;
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? timestamp : 0;
 };
 
 const getTitle = (item: VisualReadingItemLike) =>
-  String(item.title || item.filename || item.id || "").toLocaleLowerCase();
+  String(item.title || item.filename || item.id || "").toLowerCase();
+
+const compareTitlesByCodePoint = (left: string, right: string) =>
+  left < right ? -1 : left > right ? 1 : 0;
 
 export const sortVisualReadingItems = <T extends VisualReadingItemLike>(
   items: T[],
+  compareTitles: (
+    left: string,
+    right: string,
+  ) => number = compareTitlesByCodePoint,
 ): T[] =>
   [...items].sort((a, b) => {
     const stateA = deriveVisualReadingCardState(a);
@@ -219,5 +245,5 @@ export const sortVisualReadingItems = <T extends VisualReadingItemLike>(
     if (stateA === "continue" || stateA === "completed") {
       return getSortTime(b) - getSortTime(a);
     }
-    return getTitle(a).localeCompare(getTitle(b));
+    return compareTitles(getTitle(a), getTitle(b));
   });

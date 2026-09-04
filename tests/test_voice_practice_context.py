@@ -35,7 +35,12 @@ async def test_voice_practice_context_injection():
 
         # 5. Call generation
         # We test the internal method _generate_explanation directly since it's what we changed
-        await service._generate_explanation("bank", "en", context_data=context)
+        await service._generate_explanation(
+            "bank",
+            output_language="en-US",
+            learning_language="en",
+            context_data=context,
+        )
 
         # 6. Verify Prompt Construction
         calls = mock_llm.chat_complete.call_args_list
@@ -64,10 +69,15 @@ async def test_voice_practice_context_fallback():
     with pytest.MonkeyPatch.context() as m:
         m.setattr(ns_module.llm_service, "chat_complete", mock_llm.chat_complete)
 
-        await service._generate_explanation("run", "en", context_data=context)
+        await service._generate_explanation(
+            "run",
+            output_language="en-US",
+            learning_language="en",
+            context_data=context,
+        )
 
         calls = mock_llm.chat_complete.call_args_list
         prompt = calls[0][0][0][0]["content"]
 
-        # Should NOT contain "Context:" block if no extra fields
-        assert "Context:" not in prompt
+        # No reference block is emitted when optional context is absent.
+        assert "Reference context:" not in prompt

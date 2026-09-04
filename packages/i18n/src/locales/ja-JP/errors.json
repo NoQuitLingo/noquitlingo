@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "操作を完了できませんでした",
+    "message": "この操作を完了できませんでした。もう一度お試しください。"
+  },
+  "authentication": {
+    "title": "ログインが必要です",
+    "message": "セッションの有効期限が切れました。もう一度ログインしてから再試行してください。"
+  },
+  "authorization": {
+    "title": "許可されていない操作です",
+    "message": "このアカウントには、この操作を完了する権限がありません。"
+  },
+  "connection": {
+    "title": "接続の問題",
+    "message": "接続を確認して、もう一度お試しください。"
+  },
+  "fileTooLarge": {
+    "title": "ファイルが大きすぎます",
+    "message": "選択したファイルはサーバーのアップロード上限を超えています。"
+  },
+  "rateLimited": {
+    "title": "しばらくお待ちください",
+    "message": "サービスが混み合っています。少し待ってからもう一度お試しください。"
+  },
+  "service": {
+    "title": "サービスを利用できません",
+    "message": "サービスでこの操作を完了できませんでした。後でもう一度お試しください。"
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "モバイル文字起こしを利用できません",
+    "mobileUnavailableMessage": "このサーバーはモバイルから Podcast 音声を受信する準備ができていません。管理者にモバイル文字起こしを有効にするよう依頼してから、もう一度お試しください。",
+    "unavailableTitle": "文字起こしを利用できません",
+    "unavailableMessage": "このサーバーでは文字起こしを利用できません。管理者に文字起こしを有効にするよう依頼してから、もう一度お試しください。",
+    "signInTitle": "ログインが必要です",
+    "signInMessage": "セッションの有効期限が切れました。もう一度ログインしてから文字起こしを再試行してください。",
+    "notAllowedTitle": "文字起こしは許可されていません",
+    "notAllowedMessage": "このアカウントには、この音声を文字起こしする権限がありません。使用中のアカウントを確認して再試行してください。",
+    "busyTitle": "文字起こしサービスが混み合っています",
+    "busyMessage": "別の文字起こしが完了するまで少し待ってから再試行してください。",
+    "episodeTooLargeTitle": "エピソードが大きすぎます",
+    "audioTooLargeTitle": "音声が大きすぎます",
+    "episodeTooLargeMessage": "このエピソードはサーバーの文字起こしアップロード上限を超えています。",
+    "audiobookTooLargeMessage": "このオーディオブックのトラックはサーバーの文字起こし上限を超えています。",
+    "recordingTooLargeMessage": "この録音はサーバーの文字起こし上限を超えています。",
+    "connectionTitle": "接続の問題",
+    "connectionMessage": "インターネット接続を確認して、もう一度お試しください。",
+    "downloadUnavailableTitle": "ダウンロードした音声を利用できません",
+    "downloadUnavailableMessage": "このエピソードを削除して再度ダウンロードしてから、文字起こしを再試行してください。",
+    "formatUnsupportedTitle": "対応していない音声形式です",
+    "episodeFormatUnsupportedMessage": "このエピソードの音声形式は文字起こしに対応していません。",
+    "audiobookFormatUnsupportedMessage": "このオーディオブックの音声形式は文字起こしに対応していません。",
+    "recordingFormatUnsupportedMessage": "この録音形式には対応していません。録音し直して、もう一度お試しください。",
+    "notStartedTitle": "文字起こしを開始できませんでした",
+    "episodeNotStartedMessage": "このエピソードの文字起こしを開始できませんでした。もう一度お試しください。",
+    "audiobookNotStartedMessage": "このオーディオブックの文字起こしを開始できませんでした。もう一度お試しください。",
+    "recordingNotStartedMessage": "この録音を文字起こしできませんでした。もう一度お試しください。"
+  }
+}

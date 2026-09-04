@@ -1,8 +1,12 @@
 import BottomSheet from "@expo/ui/community/bottom-sheet";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 
-import { colorTokens } from "../../styles/tokens";
 import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 const resolveContentHeight = (point: string | number, windowHeight: number) => {
   const requestedHeight =
@@ -32,9 +36,12 @@ export function NativeBottomSheet({
   dismissible = true,
   maxDynamicHeightRatio,
   showDragIndicator = true,
-  backgroundColor = colorTokens.surface.card,
+  backgroundColor,
   testID,
 }: NativeBottomSheetProps) {
+  const { colors } = useMobileTheme();
+  const resolvedBackgroundColor = backgroundColor ?? colors.surface.card;
+  const themedStyles = useThemedStyles(styles);
   const { height: windowHeight } = useWindowDimensions();
   const maximumContentHeight =
     maxDynamicHeightRatio == null
@@ -52,12 +59,15 @@ export function NativeBottomSheet({
       enableDynamicSizing
       enablePanDownToClose={dismissible}
       handleComponent={showDragIndicator ? undefined : null}
-      backgroundStyle={[styles.background, { backgroundColor }]}
+      backgroundStyle={[
+        themedStyles.background,
+        { backgroundColor: resolvedBackgroundColor },
+      ]}
       onClose={onDismiss}
     >
       <View
         style={[
-          styles.content,
+          themedStyles.content,
           requestedPoint == null
             ? maximumContentHeight == null
               ? null
@@ -72,11 +82,11 @@ export function NativeBottomSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   background: {
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
   },
   content: {
     width: "100%",
   },
-});
+}));

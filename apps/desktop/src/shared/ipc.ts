@@ -1,3 +1,5 @@
+import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
+import type { ThemePreference } from "@lumoralingo/shared/theme";
 import type {
   ActivityHubSnapshotV1,
   ActivityNarrationItemV1,
@@ -11,8 +13,12 @@ export const IPC_CHANNELS = {
   ...CONTEXT_INSPECTOR_IPC_CHANNELS,
 } as const;
 
-export type CurrentActivityInspectorStateV1 = ActivityHubSnapshotV1 & {
+export type CurrentActivityHubStateV1 = ActivityHubSnapshotV1 & {
   narration?: ActivityNarrationItemV1;
+};
+
+export type CurrentActivityInspectorStateV1 = CurrentActivityHubStateV1 & {
+  uiLocale: SupportedUiLocale;
 };
 
 export type ContextInspectorPointerMode = "interactive" | "passthrough";
@@ -31,11 +37,7 @@ export type LumoraContextInspectorApi = {
 };
 
 export type DesktopRendererLogLevel =
-  | "log"
-  | "warn"
-  | "error"
-  | "info"
-  | "debug";
+  "log" | "warn" | "error" | "info" | "debug";
 
 export type DesktopRendererLogCategory =
   | "user_input"
@@ -55,17 +57,10 @@ export type DesktopRendererLogPayload = {
 };
 
 export type DesktopRuntimeMode =
-  | "unset"
-  | "cloud"
-  | "local-only"
-  | "self-hosted";
+  "unset" | "cloud" | "local-only" | "self-hosted";
 
 export type DesktopProviderDomain =
-  | "ai"
-  | "voice"
-  | "ocr"
-  | "transcription"
-  | "realtime_caption";
+  "ai" | "voice" | "ocr" | "transcription" | "realtime_caption";
 
 export type DesktopProviderMode = "disabled" | "local" | "remote";
 
@@ -86,6 +81,8 @@ export type DesktopProviderSettingsPatch = Partial<
 
 export type DesktopSettingsPatch = Record<string, unknown> & {
   desktopRuntimeMode?: DesktopRuntimeMode;
+  uiLocalePreference?: UiLocalePreference;
+  resolvedUiLocale?: SupportedUiLocale;
   backendBaseUrl?: string;
   backendOverrideEnabled?: boolean;
   cloudSyncEnabled?: boolean;
@@ -97,6 +94,8 @@ export type DesktopSettingsPatch = Record<string, unknown> & {
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode: DesktopRuntimeMode;
+  uiLocalePreference: UiLocalePreference;
+  resolvedUiLocale: SupportedUiLocale;
   backendBaseUrl: string;
   backendOverrideEnabled?: boolean;
   cloudSyncEnabled: boolean;
@@ -127,10 +126,7 @@ export type RuntimeInfo = {
 };
 
 export type LocalProfileBindingState =
-  | "local_only"
-  | "cloud_login_no_merge"
-  | "merge_pending"
-  | "merged";
+  "local_only" | "cloud_login_no_merge" | "merge_pending" | "merged";
 
 export type DesktopLocalProfile = {
   localProfileId: string;
@@ -181,12 +177,7 @@ export type DesktopTaskInput = {
 };
 
 export type NativePathName =
-  | "home"
-  | "downloads"
-  | "documents"
-  | "desktop"
-  | "temp"
-  | "appData";
+  "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DialogFileFilter = {
   name: string;
@@ -258,8 +249,7 @@ export type PodcastDownloadProgressPayload = {
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed";
-  errorMessage?: string;
+  errorCode?: "invalid_request" | "write_failed" | "cancelled";
 };
 
 export type DesktopNotificationRequest = {
@@ -343,6 +333,7 @@ export type LumoraDesktopApi = {
   minimizeWindow: () => Promise<boolean>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<boolean>;
+  setNativeTheme: (theme: ThemePreference) => Promise<boolean>;
   getActivityCaptureEnabled: () => Promise<boolean>;
   publishActivityFrame: (frame: ActivityProducerFrameV1) => void;
   subscribeActivityCaptureEnabled: (

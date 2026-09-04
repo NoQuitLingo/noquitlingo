@@ -1,12 +1,6 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type LayoutChangeEvent,
-} from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   countNavigableEpubTocItems,
@@ -14,8 +8,13 @@ import {
   flattenEpubToc,
   type EpubTocItem,
 } from "@lumoralingo/shared";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 export type ReadingTocItemAction =
   | { type: "current"; sourceId: string }
@@ -31,6 +30,9 @@ interface ReadingTocSheetProps {
   toc: EpubTocItem[];
   currentSourceId: string;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
+  isLoadingMore?: boolean;
+  hasMore?: boolean;
+  onLoadMore?: () => void;
   onClose: () => void;
   onSelectSourceId: (
     sourceId: string,
@@ -41,12 +43,26 @@ interface ReadingTocSheetProps {
 // Keep a little context above the current chapter when auto-scrolling.
 const AUTO_SCROLL_TOP_OFFSET = 96;
 
-function getTocProgressLabel(progress?: ReadingTocProgress | null) {
+function scheduleFrame(callback: FrameRequestCallback): () => void {
+  if (typeof requestAnimationFrame === "function") {
+    const frame = requestAnimationFrame(callback);
+    return () => cancelAnimationFrame(frame);
+  }
+
+  const timeout = setTimeout(() => callback(Date.now()), 0);
+  return () => clearTimeout(timeout);
+}
+
+function getTocProgressLabel(
+  progress: ReadingTocProgress | null | undefined,
+  doneLabel: string,
+  formatPercent: (value: number) => string,
+) {
   if (!progress) return null;
-  if (progress.status === "completed") return "Done";
+  if (progress.status === "completed") return doneLabel;
   const percent = Math.round(Number(progress.progressPercent) || 0);
   if (progress.status === "in_progress" || percent > 0) {
-    return `${Math.max(1, Math.min(99, percent))}%`;
+    return formatPercent(Math.max(1, Math.min(99, percent)) / 100);
   }
   return null;
 }
@@ -68,9 +84,15 @@ export function ReadingTocSheet({
   toc,
   currentSourceId,
   tocProgressBySourceId = {},
+  isLoadingMore = false,
+  hasMore = false,
+  onLoadMore,
   onClose,
   onSelectSourceId,
 }: ReadingTocSheetProps) {
+  const { colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const flatItems = useMemo(() => flattenEpubToc(toc), [toc]);
   const activeItem = useMemo(
@@ -78,31 +100,103 @@ export function ReadingTocSheet({
     [currentSourceId, toc],
   );
   const navigableCount = useMemo(() => countNavigableEpubTocItems(toc), [toc]);
-  const scrollViewRef = useRef<ScrollView>(null);
-  const hasAutoScrolledRef = useRef(false);
+  const activeFlatIndex = useMemo(
+    () => flatItems.findIndex(({ item }) => item.id === activeItem?.id),
+    [activeItem?.id, flatItems],
+  );
+  const listRef = useRef<FlatList<(typeof flatItems)[number]>>(null);
 
   useEffect(() => {
-    if (visible) {
-      hasAutoScrolledRef.current = false;
-    }
-  }, [visible]);
-
-  const handleCurrentRowLayout = useCallback((event: LayoutChangeEvent) => {
-    if (hasAutoScrolledRef.current) {
-      return;
-    }
-    hasAutoScrolledRef.current = true;
-    const targetY = Math.max(
-      0,
-      event.nativeEvent.layout.y - AUTO_SCROLL_TOP_OFFSET,
-    );
-    if (targetY <= 0) {
-      return;
-    }
-    requestAnimationFrame(() => {
-      scrollViewRef.current?.scrollTo({ y: targetY, animated: false });
+    if (!visible || activeFlatIndex <= 0) return;
+    return scheduleFrame(() => {
+      listRef.current?.scrollToIndex({
+        index: activeFlatIndex,
+        viewOffset: AUTO_SCROLL_TOP_OFFSET,
+        animated: false,
+      });
     });
-  }, []);
+  }, [activeFlatIndex, flatItems.length, visible]);
+
+  const renderTocItem = useCallback(
+    ({ item: { item, depth } }: { item: (typeof flatItems)[number] }) => {
+      const action = resolveReadingTocItemAction(item, currentSourceId);
+      const isCurrent = activeItem?.id === item.id;
+      const progressLabel = item.source_id
+        ? getTocProgressLabel(
+            tocProgressBySourceId[item.source_id],
+            t("reading:toc.done"),
+            (value) =>
+              formatter.formatNumber(value, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              }),
+          )
+        : null;
+      return (
+        <Pressable
+          testID={`toc-press-${item.id}`}
+          disabled={!action}
+          onPress={() => {
+            if (action) {
+              onSelectSourceId(action.sourceId, action.type);
+            }
+          }}
+        >
+          <View
+            testID={`toc-row-${item.id}`}
+            style={[
+              themedStyles.row,
+              { paddingStart: 14 + depth * 18 },
+              isCurrent ? themedStyles.currentRow : null,
+              !action ? themedStyles.disabledRow : null,
+            ]}
+          >
+            <Text
+              style={[
+                themedStyles.rowTitle,
+                isCurrent ? themedStyles.currentText : null,
+                !action ? themedStyles.disabledText : null,
+              ]}
+              numberOfLines={2}
+            >
+              {item.title}
+            </Text>
+            {isCurrent ? (
+              <Text
+                testID={`toc-current-${item.id}`}
+                style={themedStyles.badge}
+              >
+                {t("reading:toc.current")}
+              </Text>
+            ) : progressLabel ? (
+              <Text
+                testID={`toc-progress-${item.id}`}
+                style={themedStyles.progressBadge}
+              >
+                {progressLabel}
+              </Text>
+            ) : !action ? (
+              <Text
+                testID={`toc-unavailable-${item.id}`}
+                style={themedStyles.mutedBadge}
+              >
+                {t("reading:toc.unavailable")}
+              </Text>
+            ) : null}
+          </View>
+        </Pressable>
+      );
+    },
+    [
+      activeItem?.id,
+      currentSourceId,
+      formatter,
+      onSelectSourceId,
+      t,
+      themedStyles,
+      tocProgressBySourceId,
+    ],
+  );
 
   if (!visible) {
     return null;
@@ -115,105 +209,82 @@ export function ReadingTocSheet({
       visible
       onDismiss={onClose}
       snapPoints={["65%", "100%"]}
-      backgroundColor={colorTokens.surface.raised}
+      backgroundColor={colors.surface.raised}
     >
-      <View style={styles.sheet}>
-        <View style={styles.header}>
-          <View style={styles.headerTextBlock}>
-            <Text style={styles.eyebrow}>Contents</Text>
-            <Text style={styles.title}>{navigableCount} navigable entries</Text>
+      <View style={themedStyles.sheet}>
+        <View style={themedStyles.header}>
+          <View style={themedStyles.headerTextBlock}>
+            <Text style={themedStyles.eyebrow}>
+              {t("reading:toc.contents")}
+            </Text>
+            <Text style={themedStyles.title}>
+              {t("reading:toc.entryCount", {
+                count: navigableCount,
+                formattedCount: formatter.formatNumber(navigableCount),
+              })}
+            </Text>
           </View>
         </View>
 
-        <ScrollView
-          ref={scrollViewRef}
-          style={styles.list}
+        <FlatList
+          ref={listRef}
+          data={flatItems}
+          keyExtractor={({ item }, index) =>
+            `${item.id}:${item.source_id || index}`
+          }
+          renderItem={renderTocItem}
+          style={themedStyles.list}
           contentContainerStyle={{
             paddingBottom: Math.max(insets.bottom + 18, 32),
           }}
-        >
-          {flatItems.length === 0 ? (
-            <View testID="toc-empty-state" style={styles.emptyState}>
-              <Text style={styles.emptyText}>
-                No table of contents available.
+          initialNumToRender={20}
+          maxToRenderPerBatch={20}
+          windowSize={7}
+          onEndReachedThreshold={0.4}
+          onEndReached={hasMore && !isLoadingMore ? onLoadMore : undefined}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            listRef.current?.scrollToOffset({
+              offset: Math.max(0, index * averageItemLength),
+              animated: false,
+            });
+          }}
+          ListEmptyComponent={
+            <View testID="toc-empty-state" style={themedStyles.emptyState}>
+              <Text style={themedStyles.emptyText}>
+                {t("reading:toc.empty")}
               </Text>
             </View>
-          ) : (
-            flatItems.map(({ item, depth }) => {
-              const action = resolveReadingTocItemAction(item, currentSourceId);
-              const isCurrent = activeItem?.id === item.id;
-              const progressLabel = item.source_id
-                ? getTocProgressLabel(tocProgressBySourceId[item.source_id])
-                : null;
-              return (
-                <Pressable
-                  key={item.id}
-                  testID={`toc-press-${item.id}`}
-                  disabled={!action}
-                  onLayout={isCurrent ? handleCurrentRowLayout : undefined}
-                  onPress={() => {
-                    if (action) {
-                      onSelectSourceId(action.sourceId, action.type);
-                    }
-                  }}
-                >
-                  <View
-                    testID={`toc-row-${item.id}`}
-                    style={[
-                      styles.row,
-                      { paddingLeft: 14 + depth * 18 },
-                      isCurrent ? styles.currentRow : null,
-                      !action ? styles.disabledRow : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.rowTitle,
-                        isCurrent ? styles.currentText : null,
-                        !action ? styles.disabledText : null,
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {item.title}
-                    </Text>
-                    {isCurrent ? (
-                      <Text
-                        testID={`toc-current-${item.id}`}
-                        style={styles.badge}
-                      >
-                        Current
-                      </Text>
-                    ) : progressLabel ? (
-                      <Text
-                        testID={`toc-progress-${item.id}`}
-                        style={styles.progressBadge}
-                      >
-                        {progressLabel}
-                      </Text>
-                    ) : !action ? (
-                      <Text
-                        testID={`toc-unavailable-${item.id}`}
-                        style={styles.mutedBadge}
-                      >
-                        Unavailable
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })
-          )}
-        </ScrollView>
+          }
+          ListFooterComponent={
+            hasMore || isLoadingMore ? (
+              <Pressable
+                testID="toc-load-more"
+                accessibilityRole="button"
+                disabled={isLoadingMore}
+                onPress={onLoadMore}
+                style={themedStyles.loadMore}
+              >
+                <Text style={themedStyles.loadMoreText}>
+                  {t(
+                    isLoadingMore
+                      ? "reading:toc.loadingMore"
+                      : "reading:toc.loadMore",
+                  )}
+                </Text>
+              </Pressable>
+            ) : null
+          }
+        />
       </View>
     </NativeBottomSheet>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   sheet: {
     flex: 1,
     overflow: "hidden",
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   header: {
     flexDirection: "row",
@@ -221,7 +292,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: colorTokens.border.default,
+    borderBottomColor: colors.border.default,
     paddingHorizontal: 20,
     paddingBottom: 16,
     paddingTop: 8,
@@ -230,7 +301,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   eyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.8,
@@ -238,7 +309,7 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 4,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 18,
     fontWeight: "700",
   },
@@ -257,38 +328,38 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "transparent",
-    paddingRight: 12,
+    paddingEnd: 12,
     paddingVertical: 10,
   },
   currentRow: {
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.42),
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.12),
+    borderColor: rgbaToken(colors.status.warningRgb, 0.42),
+    backgroundColor: rgbaToken(colors.status.warningRgb, 0.12),
   },
   disabledRow: {
     opacity: 0.62,
   },
   rowTitle: {
     flex: 1,
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "600",
   },
   currentText: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
   },
   disabledText: {
-    color: colorTokens.action.secondaryBg,
+    color: colors.action.secondaryBg,
   },
   badge: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.8,
     textTransform: "uppercase",
   },
   mutedBadge: {
-    color: colorTokens.action.secondaryBg,
+    color: colors.action.secondaryBg,
     fontSize: 10,
     letterSpacing: 0.7,
     textTransform: "uppercase",
@@ -297,11 +368,11 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 0.7,
@@ -310,15 +381,29 @@ const styles = StyleSheet.create({
   emptyState: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.card,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.card,
     paddingHorizontal: 16,
     paddingVertical: 18,
   },
   emptyText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 14,
     lineHeight: 20,
     textAlign: "center",
   },
-});
+  loadMore: {
+    alignItems: "center",
+    marginBottom: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border.default,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  loadMoreText: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+}));

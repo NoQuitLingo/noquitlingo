@@ -1,0 +1,274 @@
+{
+  "narration": {
+    "updated": "当前活动已更新",
+    "combined": "{{primary}}，{{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "Live CC 空闲",
+      "connecting": "Live CC 连接中",
+      "listening": "Live CC 收听中",
+      "synced": "Live CC 已同步",
+      "paused": "Live CC 已暂停",
+      "stopping": "Live CC 停止中",
+      "error": "Live CC 不可用"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "当前词条",
+      "term": "“{{term}}”"
+    },
+    "podcast": {
+      "current": "当前 Podcast",
+      "titled": "Podcast《{{title}}》"
+    },
+    "podcastChannel": {
+      "current": "当前 Podcast 频道",
+      "titled": "Podcast 频道《{{title}}》"
+    },
+    "playlist": {
+      "current": "当前 Playlist",
+      "titled": "Playlist《{{title}}》"
+    },
+    "episode": {
+      "current": "当前 Episode",
+      "titled": "《{{title}}》"
+    },
+    "visual": {
+      "content": "当前内容",
+      "comic": "当前漫画",
+      "pdf": "当前 PDF",
+      "titled": "《{{title}}》"
+    },
+    "library": {
+      "content": "学习内容",
+      "titled": "《{{title}}》"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "词典解释",
+      "usages": "其他语境",
+      "history": "查询历史",
+      "conversation": "追问记录",
+      "content": "查词内容"
+    },
+    "styles": {
+      "default": "默认解释",
+      "simple": "简明解释",
+      "deep": "深度解释",
+      "explanation": "解释"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "正在搜索 Podcast",
+      "browsingView": "正在浏览 Podcast {{view}}",
+      "browsingSource": "正在浏览 {{source}}",
+      "browsing": "正在浏览 Podcast"
+    },
+    "lookup": {
+      "active": "正在查询{{target}}",
+      "activeWithDetails": "正在查询{{target}}（{{details}}）"
+    },
+    "reading": {
+      "active": "正在阅读",
+      "withTitle": "正在阅读《{{title}}》"
+    },
+    "review": {
+      "choosing": "正在选择复习模式",
+      "active": "正在复习"
+    },
+    "sentenceStudy": "正在逐句学习",
+    "audiobook": {
+      "browsing": "正在浏览有声书",
+      "listening": "正在收听有声书",
+      "withTitle": "正在收听《{{title}}》"
+    },
+    "comic": {
+      "browsing": "正在浏览漫画",
+      "reading": "正在阅读漫画",
+      "withTitle": "正在阅读《{{title}}》"
+    },
+    "pdf": {
+      "reading": "正在阅读 PDF",
+      "withTitle": "正在阅读《{{title}}》"
+    },
+    "media": {
+      "listening": "正在收听",
+      "listeningWithTitle": "正在收听《{{title}}》",
+      "watching": "正在观看",
+      "watchingWithTitle": "正在观看《{{title}}》",
+      "learning": "正在使用媒体播放器学习",
+      "learningWithTitle": "正在学习《{{title}}》"
+    },
+    "library": {
+      "browsing": "正在浏览内容库",
+      "withTitle": "正在浏览《{{title}}》"
+    },
+    "settings": "正在调整学习设置",
+    "insights": "正在查看学习表现",
+    "account": "正在管理账号",
+    "navigation": "正在浏览 LumoraLingo",
+    "voice": "正在进行语音练习",
+    "generic": "正在进行学习活动",
+    "genericWithTitle": "正在使用《{{title}}》"
+  },
+  "companion": {
+    "generic": "同时进行：{{activity}}",
+    "podcast": {
+      "playing": "同时播放{{episode}}",
+      "playingWithDetails": "同时播放{{episode}}，{{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "播放速度调整为 {{rate}}×",
+      "liveCaptionsActivated": "开启了 Live CC",
+      "playbackStarted": "Podcast 开始播放",
+      "playbackPaused": "Podcast 已暂停",
+      "playbackCompleted": "Podcast 播放完成",
+      "liveCaptionsPaused": "Live CC 已暂停",
+      "liveCaptionsDeactivated": "关闭了 Live CC",
+      "favoriteAdded": "收藏了 {{target}}",
+      "favoriteRemoved": "取消收藏 {{target}}",
+      "episodeAddedToPlaylist": "将 {{target}}添加到了 {{playlist}}",
+      "episodeRemovedFromPlaylist": "将 {{target}}从 {{playlist}}中移除",
+      "playlistCreated": "创建了 {{playlist}}",
+      "playlistRenamed": "重命名了 Playlist",
+      "playlistRenamedTo": "将 Playlist 重命名为《{{name}}》",
+      "playlistRenamedFromTo": "将 Playlist《{{previousName}}》重命名为《{{name}}》",
+      "playlistDeleted": "删除了 {{playlist}}",
+      "playlistReordered": "调整了 {{playlist}}中的 Episode 顺序",
+      "playlistReorderedPositions": "将 {{playlist}}中的 Episode 从第 {{from}} 位移到了第 {{to}} 位",
+      "feedSubscribed": "订阅了 {{channel}}",
+      "feedUnsubscribed": "取消订阅 {{channel}}",
+      "subscriptionsImported_other": "导入了 {{count}} 个 Podcast 订阅",
+      "subscriptionsImportedUnknown": "导入了 Podcast 订阅",
+      "downloadStarted": "开始下载 {{target}}",
+      "downloadCompleted": "完成下载 {{target}}",
+      "downloadCancelled": "取消下载 {{target}}",
+      "downloadFailed": "{{target}}下载失败",
+      "downloadRemoved": "删除了 {{target}}的离线文件",
+      "downloadsCleared_other": "清除了 {{count}} 个 Podcast 离线下载",
+      "downloadsClearedUnknown": "清除了 Podcast 离线下载",
+      "transcriptionStarted": "开始转写 {{target}}",
+      "retranscriptionStarted": "开始重新转写 {{target}}",
+      "transcriptionCompleted": "完成了 {{target}}的转写",
+      "transcriptionFailed": "{{target}}转写失败"
+    },
+    "pdf": {
+      "highlightCreated": "在{{target}}创建了高亮",
+      "highlightCreatedOnPage": "在{{target}}第 {{page}} 页创建了高亮",
+      "highlightRemoved": "移除了{{target}}的高亮",
+      "highlightRemovedOnPage": "移除了{{target}}第 {{page}} 页的高亮"
+    },
+    "visual": {
+      "ocrStarted": "开始识别{{target}}中的文字",
+      "ocrCompleted": "完成了{{target}}的文字识别",
+      "ocrCompletedWithProgress": "完成了{{target}}的文字识别（{{processed}}/{{total}} 项）",
+      "ocrFailed": "{{target}}的文字识别失败"
+    },
+    "library": {
+      "indexRefreshStarted": "开始更新内容库索引",
+      "indexRefreshStartedFor": "开始更新 {{title}}",
+      "indexRefreshCompleted": "完成了内容库索引更新",
+      "indexRefreshCompletedFor": "完成了 {{title}} 更新",
+      "indexRefreshCompletedWithCount": "完成了内容库索引更新（{{count}} 项）",
+      "indexRefreshCompletedForWithCount": "完成了 {{title}} 更新（{{count}} 项）",
+      "indexRefreshFailed": "内容库索引更新失败",
+      "indexRefreshFailedFor": "{{title}} 更新失败",
+      "itemOpened": "打开了学习内容",
+      "itemOpenedWithTitle": "打开了《{{title}}》"
+    },
+    "media": {
+      "segmentReplayed": "回听了一个片段",
+      "segmentReplayedNumbered": "回听了第 {{segment}} 个片段",
+      "segmentRepeated": "{{window}} 秒内重复回听同一片段 {{count}} 次",
+      "rangeRepeated": "{{window}} 秒内反复回听 {{start}} 秒附近 {{count}} 次",
+      "playbackRewound": "从 {{from}} 秒回听到 {{to}} 秒",
+      "sentenceBookmarked": "收藏了一个句子",
+      "unclearMarked": "标记了不清楚的内容"
+    },
+    "lookup": {
+      "pronunciationRequested": "播放了查词发音",
+      "pronunciationRequestedFor": "播放了{{target}}的发音",
+      "opened": "打开了上下文查词",
+      "openedFor": "查询了{{target}}",
+      "sectionViewed": "查看了查词内容",
+      "sectionViewedNamed": "查看了查词{{section}}",
+      "sectionViewedFor": "查看了{{target}}的查词内容",
+      "sectionViewedNamedFor": "查看了{{target}}的{{section}}",
+      "styleSelected": "切换了查词解释方式",
+      "styleSelectedNamed": "将查词解释切换为{{style}}",
+      "styleSelectedFor": "切换了{{target}}的解释方式",
+      "styleSelectedNamedFor": "将{{target}}的解释切换为{{style}}",
+      "relatedTermSelected": "查看了相关词条",
+      "relatedTermSelectedNamed": "查看了相关词{{selected}}",
+      "relatedTermSelectedFrom": "从{{target}}切换到相关词{{selected}}",
+      "visualizationRequested": "请求生成查词可视化",
+      "visualizationRequestedFor": "请求生成{{target}}的可视化",
+      "visualizationCompleted": "生成了查词可视化",
+      "visualizationCompletedFor": "生成了{{target}}的可视化",
+      "followUpSubmitted": "提交了上下文查词追问",
+      "followUpSubmittedFor": "围绕{{target}}提交了追问",
+      "followUpCompleted": "完成了上下文查词追问",
+      "followUpCompletedFor": "完成了围绕{{target}}的追问"
+    },
+    "review": {
+      "helpRequested": "请求了复习帮助",
+      "stillUnclear": "使用帮助后仍不清楚",
+      "continuedAfterHelp": "使用帮助后继续复习",
+      "helpSkipped": "跳过了复习帮助",
+      "contextRevealed": "查看了更多上下文",
+      "audioPlayed": "播放了复习音频",
+      "responseRecorded": "记录了复习回答",
+      "itemAdvanced": "进入了下一项学习内容",
+      "sessionStarted": "开始了复习",
+      "sessionCompleted": "完成了复习",
+      "sessionExited": "离开了复习"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "记录了逐句学习回答",
+      "itemAdvanced": "进入了下一项学习内容",
+      "itemRevisited": "返回查看上一项学习内容",
+      "sessionStarted": "开始了逐句学习",
+      "sessionCompleted": "完成了逐句学习",
+      "sessionExited": "离开了逐句学习",
+      "assistanceRequested": "请求了进一步解释"
+    },
+    "reading": {
+      "assistanceRequested": "请求了进一步解释"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "加入了词汇复习",
+      "masteryChanged": "更新了词汇掌握状态"
+    },
+    "voice": {
+      "practiceResponseRecorded": "完成了一次语音练习回答"
+    },
+    "fallback": {
+      "pattern": "检测到一项近期活动模式",
+      "action": "完成了一项近期活动"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "当前页面尚未上报领域活动",
+    "producerStale": "Activity Producer {{producer}} 已过期",
+    "producerDisconnected": "Activity Producer {{producer}} 已断开",
+    "sequenceGap_other": "Activity 序列缺失 {{count}} 帧"
+  },
+  "inspector": {
+    "current": "当前",
+    "background": "后台",
+    "noOngoing": "暂时没有正在进行的学习活动",
+    "noRecent": "最近没有新的学习活动",
+    "justNow": "刚刚"
+  }
+}

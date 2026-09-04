@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import expo.modules.core.arguments.ReadableArguments
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.concurrent.CountDownLatch
@@ -164,6 +165,21 @@ class LumoraMedia3AudioModule : Module() {
 
     AsyncFunction("clearPlaybackCache") {
       Media3PodcastPlaybackCache.clear(resolveContext().applicationContext)
+    }
+
+    AsyncFunction("exportPodcastClip") { options: ReadableArguments, promise: Promise ->
+      val clipId = options.getDouble("clipId", 0.0).toLong()
+      val sourceUri = options.getString("sourceUri", "") ?: ""
+      val startSeconds = options.getDouble("startSeconds", -1.0)
+      val endSeconds = options.getDouble("endSeconds", -1.0)
+      PodcastClipExporter.export(
+        context = resolveContext().applicationContext,
+        clipId = clipId,
+        sourceUri = sourceUri,
+        startSeconds = startSeconds,
+        endSeconds = endSeconds,
+        promise = promise,
+      )
     }
 
     AsyncFunction("stop") {

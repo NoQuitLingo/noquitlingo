@@ -39,9 +39,10 @@ def test_request_context_correlates_application_error_and_duration(caplog):
     assert len(request_id) == 16
     assert response.status_code == 503
     assert response.json()["request_id"] == request_id
-    assert response.json()["error"] == "PROVIDER_OUTPUT_INVALID"
+    assert response.json()["error"] == "provider.output.invalid"
     assert response.json()["message"] == "The provider returned an invalid response."
-    assert response.json()["detail"] == {"retryable": True}
+    assert response.json()["params"] == {}
+    assert response.json()["retryable"] is True
 
     application_errors = [
         record
@@ -76,8 +77,13 @@ def test_handled_http_500_hides_internal_detail_and_logs_traceback(caplog):
     response = TestClient(app, raise_server_exceptions=False).get("/api/http-500")
 
     assert response.status_code == 500
-    assert response.json()["message"] == "The service could not complete the request."
-    assert response.json()["detail"] is None
+    assert response.json()["message"] == (
+        "The service could not complete this request. Try again later."
+    )
+    assert response.json()["params"] == {}
+    assert response.json()["retryable"] is True
+    assert "database password" not in response.text
+    assert "secret" not in response.text
     records = [
         record
         for record in caplog.records
@@ -106,7 +112,7 @@ def test_unhandled_500_rebinds_request_context_for_response_and_log(caplog):
     assert response.status_code == 500
     assert response.json()["request_id"] == request_id
     assert response.json()["message"] == (
-        "An internal error occurred. Please check server logs."
+        "The service could not complete this request. Try again later."
     )
 
     records = [

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   ComicReaderShell,
@@ -189,7 +190,7 @@ export const ErrorShell: Story = {
       readerMode="paged"
       fitMode="page"
       loading={false}
-      error="The comic manifest could not be parsed."
+      error={describeMessage("content:comic.openFailed")}
       imageError={false}
       getPageImageUrl={(page) => page.imageUrl || ""}
       onBack={noop}

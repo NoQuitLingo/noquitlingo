@@ -20,6 +20,7 @@ class ContentResourcePaths:
     comic_page_cache: Path
     manifest_cache: Path
     transcription_staging: Path
+    podcast_review_assets: Path
 
     @classmethod
     def from_root(cls, root: Path | str) -> "ContentResourcePaths":
@@ -37,6 +38,7 @@ class ContentResourcePaths:
             comic_page_cache=root_path / "cache" / "comic-pages",
             manifest_cache=root_path / "cache" / "manifests",
             transcription_staging=root_path / "staging" / "transcription",
+            podcast_review_assets=root_path / "review" / "podcast-clips",
         )
         for path in paths.all_dirs():
             path.mkdir(parents=True, exist_ok=True)
@@ -56,6 +58,7 @@ class ContentResourcePaths:
             self.comic_page_cache,
             self.manifest_cache,
             self.transcription_staging,
+            self.podcast_review_assets,
         )
 
 

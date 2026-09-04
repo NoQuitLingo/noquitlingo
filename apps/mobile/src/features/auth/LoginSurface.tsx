@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
-import { validateBackendOriginInput } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  getServerHostLabel,
+  validateBackendOriginInput,
+} from "@lumoralingo/shared";
 import {
   ActivityIndicator,
   AccessibilityInfo,
@@ -18,18 +22,18 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  Eye,
-  EyeOff,
-  Settings2,
-  X,
-} from "lucide-react-native";
+import { Check, Eye, EyeOff, Settings2, X } from "lucide-react-native";
 
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  BackChevronIcon,
+  ForwardArrowIcon,
+} from "../../components/ui/DirectionalIcons";
 
 export type LoginSurfaceMode = "normal" | "add-account";
 
@@ -100,15 +104,6 @@ function usePoliteAnnouncement(message: string | null) {
   }, [message]);
 }
 
-function getServerHost(value: string): string {
-  const trimmed = value.trim();
-  try {
-    return new URL(trimmed).hostname || trimmed;
-  } catch {
-    return trimmed;
-  }
-}
-
 function ServerOption({
   description,
   isLast = false,
@@ -116,32 +111,40 @@ function ServerOption({
   onPress,
   selected,
 }: ServerOptionProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      android_ripple={{ color: colorTokens.surface.subtle }}
+      android_ripple={{ color: colors.surface.subtle }}
       onPress={onPress}
-      style={[styles.optionRow, isLast ? styles.optionRowLast : null]}
+      style={[
+        themedStyles.optionRow,
+        isLast ? themedStyles.optionRowLast : null,
+      ]}
     >
-      <View style={styles.optionCopy}>
-        <Text style={styles.optionTitle}>{label}</Text>
-        <Text style={styles.optionDescription}>{description}</Text>
+      <View style={themedStyles.optionCopy}>
+        <Text style={themedStyles.optionTitle}>{label}</Text>
+        <Text style={themedStyles.optionDescription}>{description}</Text>
       </View>
       <View
         style={[
-          styles.radioIndicator,
-          selected ? styles.radioIndicatorSelected : null,
+          themedStyles.radioIndicator,
+          selected ? themedStyles.radioIndicatorSelected : null,
         ]}
       >
-        {selected ? <Check color={colorTokens.text.inverse} size={14} /> : null}
+        {selected ? <Check color={colors.text.inverse} size={14} /> : null}
       </View>
     </Pressable>
   );
 }
 
 function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [draftBackendBaseUrl, setDraftBackendBaseUrl] = useState(
     state.backendBaseUrl,
   );
@@ -165,9 +168,11 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
   const backendOriginResult = validateBackendOriginInput(draftBackendBaseUrl);
   const draftValidationError =
     draftBackendOverrideEnabled && "reason" in backendOriginResult
-      ? backendOriginResult.reason === "empty"
-        ? "Enter the URL for your self-hosted server."
-        : "Enter an origin such as https://learn.example.com — without /api."
+      ? t(
+          backendOriginResult.reason === "empty"
+            ? "auth:login.errors.serverAddressMissing"
+            : "auth:login.errors.serverAddressInvalid",
+        )
       : null;
   const draftError = serverUrlTouched ? draftValidationError : null;
   const canSaveServer =
@@ -201,70 +206,72 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
       transparent
       visible={state.advancedOpen}
     >
-      <View style={styles.modalRoot}>
+      <View style={themedStyles.modalRoot}>
         <Pressable
           accessible={false}
           onPress={actions.closeAdvanced}
-          style={styles.modalBackdrop}
+          style={themedStyles.modalBackdrop}
           testID="advanced-sign-in-backdrop"
         />
         <KeyboardAvoidingView
           behavior="padding"
           pointerEvents="box-none"
-          style={styles.modalKeyboardAvoider}
+          style={themedStyles.modalKeyboardAvoider}
         >
           <SafeAreaView
             accessibilityViewIsModal
             edges={["bottom"]}
-            style={styles.modalSheet}
+            style={themedStyles.modalSheet}
           >
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Sign-in options</Text>
+            <View style={themedStyles.modalHeader}>
+              <Text style={themedStyles.modalTitle}>
+                {t("auth:login.options.title")}
+              </Text>
               <Pressable
-                accessibilityLabel="Close sign-in options"
+                accessibilityLabel={t("auth:login.options.close")}
                 accessibilityRole="button"
-                android_ripple={{ color: colorTokens.border.default }}
+                android_ripple={{ color: colors.border.default }}
                 hitSlop={8}
                 onPress={actions.closeAdvanced}
-                style={styles.iconButton}
+                style={themedStyles.iconButton}
               >
-                <X color={colorTokens.text.secondary} size={21} />
+                <X color={colors.text.secondary} size={21} />
               </Pressable>
             </View>
 
             <ScrollView
               automaticallyAdjustKeyboardInsets
-              contentContainerStyle={styles.modalContent}
+              contentContainerStyle={themedStyles.modalContent}
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              style={styles.modalScroll}
+              style={themedStyles.modalScroll}
             >
               {state.savedAccounts.length > 0 || state.savedAccountError ? (
-                <View style={styles.modalSection}>
-                  <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionTitle}>
-                      Accounts on this device
+                <View style={themedStyles.modalSection}>
+                  <View style={themedStyles.sectionHeader}>
+                    <Text style={themedStyles.sectionTitle}>
+                      {t("auth:login.options.accountsTitle")}
                     </Text>
-                    <Text style={styles.sectionDescription}>
-                      Choose a saved session.
+                    <Text style={themedStyles.sectionDescription}>
+                      {t("auth:login.options.accountsDescription")}
                     </Text>
                   </View>
                   {state.savedAccountError ? (
                     <View
                       accessibilityLiveRegion="polite"
-                      style={styles.errorBox}
+                      style={themedStyles.errorBox}
                     >
-                      <View style={styles.errorDot} />
-                      <View style={styles.errorCopy}>
-                        <Text style={styles.errorText}>
+                      <View style={themedStyles.errorDot} />
+                      <View style={themedStyles.errorCopy}>
+                        <Text style={themedStyles.errorText}>
                           {state.savedAccountError}
                         </Text>
                       </View>
                     </View>
                   ) : null}
                   {state.savedAccounts.length > 0 ? (
-                    <View style={styles.optionGroup}>
+                    <View style={themedStyles.optionGroup}>
                       {state.savedAccounts.map((account, index) => {
                         const isActive =
                           account.id === state.activeSavedAccountId;
@@ -273,81 +280,94 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                         const isLast = index === state.savedAccounts.length - 1;
                         const isDisabled =
                           Boolean(state.switchingAccountId) || state.loading;
-                        const accountHost = getServerHost(
+                        const accountHost = getServerHostLabel(
                           account.backendBaseUrl,
+                          t("auth:login.options.savedServer"),
                         );
                         const accountAction = isSwitching
-                          ? "Switching to"
+                          ? t("auth:login.options.switchingTo")
                           : isActive
-                            ? "Continue"
-                            : "Use";
+                            ? t("auth:login.options.continue")
+                            : t("auth:login.options.use");
                         const accountStatus = isSwitching
-                          ? "Switching"
+                          ? t("auth:login.options.switching")
                           : isActive
-                            ? "Current account"
-                            : "Saved account";
+                            ? t("auth:login.options.currentAccount")
+                            : t("auth:login.options.savedAccount");
 
                         return (
                           <Pressable
-                            accessibilityLabel={`${accountAction} ${account.email}. Server ${accountHost}. ${accountStatus}.`}
+                            accessibilityLabel={t(
+                              "auth:login.options.savedAccountAccessibility",
+                              {
+                                action: accountAction,
+                                email: account.email,
+                                server: accountHost,
+                                status: accountStatus,
+                              },
+                            )}
                             accessibilityRole="button"
                             accessibilityState={{
                               busy: isSwitching,
                               disabled: isDisabled,
                             }}
                             android_ripple={{
-                              color: colorTokens.surface.subtle,
+                              color: colors.surface.subtle,
                             }}
                             disabled={isDisabled}
                             key={account.id}
                             onPress={() => actions.useSavedAccount(account.id)}
                             style={[
-                              styles.savedAccountRow,
-                              isLast ? styles.optionRowLast : null,
-                              isDisabled ? styles.disabled : null,
+                              themedStyles.savedAccountRow,
+                              isLast ? themedStyles.optionRowLast : null,
+                              isDisabled ? themedStyles.disabled : null,
                             ]}
                             testID={`login-saved-account-row-${account.id}`}
                           >
                             <View
-                              style={styles.savedAccountIdentity}
+                              style={themedStyles.savedAccountIdentity}
                               testID={`login-saved-account-identity-${account.id}`}
                             >
                               <Text
                                 numberOfLines={1}
-                                style={styles.savedAccountEmail}
+                                style={themedStyles.savedAccountEmail}
                               >
                                 {account.email}
                               </Text>
-                              <View style={styles.savedAccountMetaRow}>
+                              <View style={themedStyles.savedAccountMetaRow}>
                                 <Text
                                   numberOfLines={1}
-                                  style={styles.savedAccountBackend}
+                                  style={themedStyles.savedAccountBackend}
                                 >
                                   {accountHost}
                                 </Text>
                                 {isActive ? (
-                                  <View style={styles.currentAccountBadge}>
+                                  <View
+                                    style={themedStyles.currentAccountBadge}
+                                  >
                                     <Text
-                                      style={styles.currentAccountBadgeText}
+                                      style={
+                                        themedStyles.currentAccountBadgeText
+                                      }
                                     >
-                                      Current
+                                      {t("auth:login.options.current")}
                                     </Text>
                                   </View>
                                 ) : null}
                               </View>
                             </View>
                             <View
-                              style={styles.savedAccountAction}
+                              style={themedStyles.savedAccountAction}
                               testID={`login-saved-account-actions-${account.id}`}
                             >
                               {isSwitching ? (
                                 <ActivityIndicator
-                                  color={colorTokens.text.secondary}
+                                  color={colors.text.secondary}
                                   size="small"
                                 />
                               ) : (
-                                <ArrowRight
-                                  color={colorTokens.text.muted}
+                                <ForwardArrowIcon
+                                  color={colors.text.muted}
                                   size={18}
                                 />
                               )}
@@ -360,19 +380,21 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                 </View>
               ) : null}
 
-              <View style={styles.modalSection}>
-                <View style={styles.sectionHeader}>
-                  <Text style={styles.sectionTitle}>
-                    Server for email sign-in
+              <View style={themedStyles.modalSection}>
+                <View style={themedStyles.sectionHeader}>
+                  <Text style={themedStyles.sectionTitle}>
+                    {t("auth:login.options.serverTitle")}
                   </Text>
-                  <Text style={styles.sectionDescription}>
-                    Choose where manual email sign-in sends your credentials.
+                  <Text style={themedStyles.sectionDescription}>
+                    {t("auth:login.options.serverDescription")}
                   </Text>
                 </View>
-                <View style={styles.optionGroup}>
+                <View style={themedStyles.optionGroup}>
                   <ServerOption
-                    description="Recommended for most learners"
-                    label="LumoraLingo service"
+                    description={t(
+                      "auth:login.options.lumoraServiceDescription",
+                    )}
+                    label={t("auth:login.options.lumoraService")}
                     onPress={() => {
                       setDraftBackendOverrideEnabled(false);
                       setServerUrlTouched(false);
@@ -380,9 +402,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                     selected={!draftBackendOverrideEnabled}
                   />
                   <ServerOption
-                    description="Connect to a self-hosted server"
+                    description={t("auth:login.options.selfHostedDescription")}
                     isLast
-                    label="Self-hosted server"
+                    label={t("auth:login.options.selfHosted")}
                     onPress={() => {
                       setDraftBackendOverrideEnabled(true);
                       setServerUrlTouched(false);
@@ -392,17 +414,23 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                 </View>
 
                 {draftBackendOverrideEnabled ? (
-                  <View style={styles.backendInputBlock}>
-                    <Text style={styles.fieldLabel}>Server URL</Text>
+                  <View style={themedStyles.backendInputBlock}>
+                    <Text style={themedStyles.fieldLabel}>
+                      {t("auth:login.options.serverAddress")}
+                    </Text>
                     <View
                       style={[
-                        styles.inputShell,
-                        serverUrlFocused ? styles.inputShellFocused : null,
-                        draftError ? styles.inputShellError : null,
+                        themedStyles.inputShell,
+                        serverUrlFocused
+                          ? themedStyles.inputShellFocused
+                          : null,
+                        draftError ? themedStyles.inputShellError : null,
                       ]}
                     >
                       <TextInput
-                        accessibilityLabel="Server URL"
+                        accessibilityLabel={t(
+                          "auth:login.options.serverAddress",
+                        )}
                         autoCapitalize="none"
                         autoCorrect={false}
                         keyboardType="url"
@@ -415,15 +443,15 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                           setServerUrlTouched(true);
                         }}
                         onFocus={() => setServerUrlFocused(true)}
-                        placeholder="https://your-domain.com"
-                        placeholderTextColor={colorTokens.text.disabled}
+                        placeholder={t("auth:login.options.serverPlaceholder")}
+                        placeholderTextColor={colors.text.disabled}
                         returnKeyType="done"
-                        style={styles.textInput}
+                        style={themedStyles.textInput}
                         value={draftBackendBaseUrl}
                       />
                     </View>
-                    <Text style={styles.helperText}>
-                      Enter the origin only — do not include /api.
+                    <Text style={themedStyles.helperText}>
+                      {t("auth:login.options.serverHelp")}
                     </Text>
                   </View>
                 ) : null}
@@ -431,11 +459,11 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                 {visibleConnectionError ? (
                   <View
                     accessibilityLiveRegion="polite"
-                    style={styles.inlineError}
+                    style={themedStyles.inlineError}
                   >
-                    <View style={styles.errorDot} />
-                    <View style={styles.errorCopy}>
-                      <Text style={styles.errorText}>
+                    <View style={themedStyles.errorDot} />
+                    <View style={themedStyles.errorCopy}>
+                      <Text style={themedStyles.errorText}>
                         {visibleConnectionError}
                       </Text>
                     </View>
@@ -448,22 +476,26 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                     disabled: !canSaveServer,
                   }}
                   android_ripple={{
-                    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.14),
+                    color: rgbaToken(colors.overlay.whiteRgb, 0.14),
                   }}
                   disabled={!canSaveServer}
                   onPress={handleSaveServer}
                   style={[
-                    styles.saveServerButton,
-                    !canSaveServer ? styles.saveServerButtonDisabled : null,
+                    themedStyles.saveServerButton,
+                    !canSaveServer
+                      ? themedStyles.saveServerButtonDisabled
+                      : null,
                   ]}
                 >
                   <Text
                     style={[
-                      styles.saveServerButtonText,
-                      !canSaveServer ? styles.submitButtonTextDisabled : null,
+                      themedStyles.saveServerButtonText,
+                      !canSaveServer
+                        ? themedStyles.submitButtonTextDisabled
+                        : null,
                     ]}
                   >
-                    Save server
+                    {t("auth:login.options.saveServer")}
                   </Text>
                 </Pressable>
               </View>
@@ -476,6 +508,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
 }
 
 export function LoginSurface({ actions, state }: LoginSurfaceProps) {
+  const { t } = useI18n();
+  const { surfaces, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const safeAreaInsets = useSafeAreaInsets();
   const emailInputRef = useRef<TextInput>(null);
   const passwordInputRef = useRef<TextInput>(null);
@@ -487,8 +522,8 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   const emailMissing = validationAttempted && !state.email.trim();
   const passwordMissing = validationAttempted && !state.password;
   const validationAnnouncement = [
-    emailMissing ? "Enter your email." : null,
-    passwordMissing ? "Enter your password." : null,
+    emailMissing ? t("auth:login.email.required") : null,
+    passwordMissing ? t("auth:login.password.required") : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -525,19 +560,25 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
 
   let configuredServerHost: string | null = null;
   if (state.backendOverrideEnabled && state.backendBaseUrl.trim()) {
-    configuredServerHost = getServerHost(state.backendBaseUrl);
+    configuredServerHost = getServerHostLabel(
+      state.backendBaseUrl,
+      t("auth:login.options.customServer"),
+    );
   }
 
   return (
-    <View style={[surfaceStyles.page, styles.page]}>
+    <View style={[surfaces.page, themedStyles.page]}>
       <StatusBar style={state.advancedOpen ? "light" : "dark"} />
-      <KeyboardAvoidingView behavior="padding" style={styles.keyboardAvoider}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={themedStyles.keyboardAvoider}
+      >
         <ScrollView
           contentContainerStyle={[
-            styles.scrollContent,
+            themedStyles.scrollContent,
             isAddAccountMode
-              ? styles.scrollContentTopAligned
-              : styles.scrollContentCentered,
+              ? themedStyles.scrollContentTopAligned
+              : themedStyles.scrollContentCentered,
             androidSafeAreaContentStyle,
           ]}
           contentInset={
@@ -564,47 +605,57 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 }
               : undefined
           }
-          style={styles.scrollView}
+          style={themedStyles.scrollView}
         >
-          <View style={styles.contentWrap}>
+          <View style={themedStyles.contentWrap}>
             {isAddAccountMode ? (
-              <View style={styles.navigationRow}>
+              <View style={themedStyles.navigationRow}>
                 <Pressable
-                  accessibilityLabel="Back to account manager"
+                  accessibilityLabel={t("auth:login.actions.backToAccounts")}
                   accessibilityRole="button"
-                  android_ripple={{ color: colorTokens.border.default }}
+                  android_ripple={{ color: colors.border.default }}
                   onPress={actions.openAccountManager}
-                  style={styles.backButton}
+                  style={themedStyles.backButton}
                 >
-                  <ChevronLeft color={colorTokens.text.secondary} size={23} />
+                  <BackChevronIcon color={colors.text.secondary} size={23} />
                 </Pressable>
               </View>
             ) : null}
 
-            <View style={styles.header}>
-              <Text style={styles.titleText}>
-                {isAddAccountMode ? "Welcome" : "Welcome back"}
+            <View style={themedStyles.header}>
+              <Text style={themedStyles.titleText}>
+                {t(
+                  isAddAccountMode
+                    ? "auth:login.title.addAccount"
+                    : "auth:login.title.returning",
+                )}
               </Text>
-              <Text style={styles.subtitleText}>
-                {isAddAccountMode
-                  ? "Sign in with another account on this device."
-                  : "Continue where you left off."}
+              <Text style={themedStyles.subtitleText}>
+                {t(
+                  isAddAccountMode
+                    ? "auth:login.subtitle.addAccount"
+                    : "auth:login.subtitle.returning",
+                )}
               </Text>
             </View>
 
-            <View style={styles.formStack}>
-              <View style={styles.formFields}>
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Email</Text>
+            <View style={themedStyles.formStack}>
+              <View style={themedStyles.formFields}>
+                <View style={themedStyles.fieldGroup}>
+                  <Text style={themedStyles.fieldLabel}>
+                    {t("auth:login.email.label")}
+                  </Text>
                   <View
                     style={[
-                      styles.inputShell,
-                      emailFocused ? styles.inputShellFocused : null,
-                      emailMissing ? styles.inputShellError : null,
+                      themedStyles.inputShell,
+                      emailFocused ? themedStyles.inputShellFocused : null,
+                      emailMissing ? themedStyles.inputShellError : null,
                     ]}
                   >
                     <TextInput
-                      accessibilityLabel="Email Address"
+                      accessibilityLabel={t(
+                        "auth:login.email.accessibilityLabel",
+                      )}
                       autoCapitalize="none"
                       autoComplete="email"
                       autoCorrect={false}
@@ -613,11 +664,11 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                       onChangeText={actions.changeEmail}
                       onFocus={() => setEmailFocused(true)}
                       onSubmitEditing={() => passwordInputRef.current?.focus()}
-                      placeholder="name@example.com"
-                      placeholderTextColor={colorTokens.text.disabled}
+                      placeholder={t("auth:login.email.placeholder")}
+                      placeholderTextColor={colors.text.disabled}
                       ref={emailInputRef}
                       returnKeyType="next"
-                      style={styles.textInput}
+                      style={themedStyles.textInput}
                       testID="login-email-input"
                       value={state.email}
                     />
@@ -625,80 +676,87 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   {emailMissing ? (
                     <Text
                       accessibilityLiveRegion="polite"
-                      style={styles.fieldErrorText}
+                      style={themedStyles.fieldErrorText}
                     >
-                      Enter your email.
+                      {t("auth:login.email.required")}
                     </Text>
                   ) : null}
                 </View>
 
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Password</Text>
+                <View style={themedStyles.fieldGroup}>
+                  <Text style={themedStyles.fieldLabel}>
+                    {t("auth:login.password.label")}
+                  </Text>
                   <View
                     style={[
-                      styles.inputShell,
-                      passwordFocused ? styles.inputShellFocused : null,
-                      passwordMissing ? styles.inputShellError : null,
+                      themedStyles.inputShell,
+                      passwordFocused ? themedStyles.inputShellFocused : null,
+                      passwordMissing ? themedStyles.inputShellError : null,
                     ]}
                   >
                     <TextInput
-                      accessibilityLabel="Password"
+                      accessibilityLabel={t("auth:login.password.label")}
                       autoComplete="current-password"
                       onBlur={() => setPasswordFocused(false)}
                       onChangeText={actions.changePassword}
                       onFocus={() => setPasswordFocused(true)}
                       onSubmitEditing={handleSubmit}
-                      placeholder="Enter your password"
-                      placeholderTextColor={colorTokens.text.disabled}
+                      placeholder={t("auth:login.password.placeholder")}
+                      placeholderTextColor={colors.text.disabled}
                       ref={passwordInputRef}
                       returnKeyType="go"
                       secureTextEntry={!passwordVisible}
-                      style={styles.textInput}
+                      style={themedStyles.textInput}
                       testID="login-password-input"
                       value={state.password}
                     />
                     <Pressable
-                      accessibilityLabel={
-                        passwordVisible ? "Hide password" : "Show password"
-                      }
+                      accessibilityLabel={t(
+                        passwordVisible
+                          ? "auth:login.password.hide"
+                          : "auth:login.password.show",
+                      )}
                       accessibilityRole="button"
-                      android_ripple={{ color: colorTokens.border.default }}
+                      android_ripple={{ color: colors.border.default }}
                       hitSlop={6}
                       onPress={() => setPasswordVisible((visible) => !visible)}
-                      style={styles.passwordVisibilityButton}
+                      style={themedStyles.passwordVisibilityButton}
                     >
                       {passwordVisible ? (
-                        <EyeOff color={colorTokens.text.muted} size={19} />
+                        <EyeOff color={colors.text.muted} size={19} />
                       ) : (
-                        <Eye color={colorTokens.text.muted} size={19} />
+                        <Eye color={colors.text.muted} size={19} />
                       )}
                     </Pressable>
                   </View>
                   {passwordMissing ? (
                     <Text
                       accessibilityLiveRegion="polite"
-                      style={styles.fieldErrorText}
+                      style={themedStyles.fieldErrorText}
                     >
-                      Enter your password.
+                      {t("auth:login.password.required")}
                     </Text>
                   ) : null}
                 </View>
               </View>
 
               {state.error ? (
-                <View accessibilityLiveRegion="polite" style={styles.errorBox}>
-                  <View style={styles.errorDot} />
-                  <View style={styles.errorCopy}>
-                    <Text style={styles.errorText}>{state.error}</Text>
+                <View
+                  accessibilityLiveRegion="polite"
+                  style={themedStyles.errorBox}
+                >
+                  <View style={themedStyles.errorDot} />
+                  <View style={themedStyles.errorCopy}>
+                    <Text style={themedStyles.errorText}>{state.error}</Text>
                     {state.reviewOptionsForError ? (
                       <Pressable
                         accessibilityRole="button"
-                        android_ripple={{ color: colorTokens.border.default }}
+                        android_ripple={{ color: colors.border.default }}
                         onPress={actions.openAdvanced}
-                        style={styles.errorAction}
+                        style={themedStyles.errorAction}
                       >
-                        <Text style={styles.errorActionText}>
-                          Review sign-in options
+                        <Text style={themedStyles.errorActionText}>
+                          {t("auth:login.actions.reviewOptions")}
                         </Text>
                       </Pressable>
                     ) : null}
@@ -713,55 +771,69 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   disabled: state.loading,
                 }}
                 android_ripple={{
-                  color: rgbaToken(colorTokens.overlay.whiteRgb, 0.14),
+                  color: rgbaToken(colors.overlay.whiteRgb, 0.14),
                 }}
                 disabled={state.loading}
                 onPress={handleSubmit}
-                style={styles.submitButton}
+                style={themedStyles.submitButton}
                 testID="login-submit-button"
               >
                 {state.loading ? (
                   <>
-                    <ActivityIndicator color={colorTokens.text.inverse} />
-                    <Text style={styles.submitButtonText}>Signing in…</Text>
+                    <ActivityIndicator color={colors.text.inverse} />
+                    <Text style={themedStyles.submitButtonText}>
+                      {t("auth:login.actions.signingIn")}
+                    </Text>
                   </>
                 ) : (
-                  <Text style={styles.submitButtonText}>Sign in</Text>
+                  <Text style={themedStyles.submitButtonText}>
+                    {t("auth:login.actions.signIn")}
+                  </Text>
                 )}
               </Pressable>
             </View>
 
-            <View style={styles.secondaryActions}>
+            <View style={themedStyles.secondaryActions}>
               <Pressable
                 accessibilityRole="button"
-                android_ripple={{ color: colorTokens.border.default }}
+                android_ripple={{ color: colors.border.default }}
                 onPress={actions.openRegistration}
-                style={styles.registerLink}
+                style={themedStyles.registerLink}
               >
-                <Text style={styles.registerText}>
-                  {isAddAccountMode ? "Need a new account? " : "New here? "}
-                  <Text style={styles.registerAction}>Create account</Text>
+                <Text style={themedStyles.registerText}>
+                  {t(
+                    isAddAccountMode
+                      ? "auth:login.newAccount.addAccount"
+                      : "auth:login.newAccount.normal",
+                  )}{" "}
+                  <Text style={themedStyles.registerAction}>
+                    {t("auth:login.actions.createAccount")}
+                  </Text>
                 </Text>
               </Pressable>
 
               <Pressable
-                accessibilityHint="Review saved accounts and choose the server used for email sign-in."
+                accessibilityHint={t("auth:login.options.description")}
                 accessibilityLabel={
                   configuredServerHost
-                    ? `Open sign-in options. Self-hosted server ${configuredServerHost}.`
-                    : "Open sign-in options. LumoraLingo service."
+                    ? t("auth:login.options.openSelfHostedAccessibility", {
+                        server: configuredServerHost,
+                      })
+                    : t("auth:login.options.openDefaultAccessibility")
                 }
                 accessibilityRole="button"
-                android_ripple={{ color: colorTokens.border.default }}
+                android_ripple={{ color: colors.border.default }}
                 onPress={actions.openAdvanced}
-                style={styles.advancedLink}
+                style={themedStyles.advancedLink}
               >
-                <Settings2 color={colorTokens.text.muted} size={16} />
-                <Text style={styles.advancedLinkText}>Sign-in options</Text>
+                <Settings2 color={colors.text.muted} size={16} />
+                <Text style={themedStyles.advancedLinkText}>
+                  {t("auth:login.actions.openOptions")}
+                </Text>
                 {configuredServerHost ? (
-                  <View style={styles.customServerStatus}>
-                    <View style={styles.customServerDot} />
-                    <Text style={styles.customServerStatusText}>
+                  <View style={themedStyles.customServerStatus}>
+                    <View style={themedStyles.customServerDot} />
+                    <Text style={themedStyles.customServerStatusText}>
                       {configuredServerHost}
                     </Text>
                   </View>
@@ -776,7 +848,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   page: {
     overflow: "hidden",
   },
@@ -824,7 +896,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   titleText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Merriweather-Bold",
     fontSize: 28,
     letterSpacing: -0.5,
@@ -832,7 +904,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   subtitleText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontFamily: "Inter",
     fontSize: 13,
     lineHeight: 20,
@@ -849,15 +921,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fieldLabel: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Inter-Bold",
     fontSize: 13,
     lineHeight: 18,
   },
   inputShell: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.default,
     borderCurve: "continuous",
     borderRadius: 13,
     borderWidth: 1,
@@ -866,14 +938,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   inputShellError: {
-    borderColor: colorTokens.status.error,
+    borderColor: colors.status.error,
   },
   inputShellFocused: {
-    borderColor: colorTokens.focus.ring,
+    borderColor: colors.focus.ring,
     borderWidth: 1.5,
   },
   textInput: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flex: 1,
     fontFamily: "Inter",
     fontSize: 15,
@@ -890,7 +962,7 @@ const styles = StyleSheet.create({
     width: 48,
   },
   fieldErrorText: {
-    color: colorTokens.status.error,
+    color: colors.status.error,
     fontFamily: "Inter",
     fontSize: 12,
     lineHeight: 18,
@@ -898,8 +970,8 @@ const styles = StyleSheet.create({
   },
   errorBox: {
     alignItems: "flex-start",
-    backgroundColor: colorTokens.status.errorContainer,
-    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.2),
+    backgroundColor: colors.status.errorContainer,
+    borderColor: rgbaToken(colors.status.errorRgb, 0.2),
     borderCurve: "continuous",
     borderRadius: 14,
     borderWidth: 1,
@@ -910,7 +982,7 @@ const styles = StyleSheet.create({
   },
   inlineError: {
     alignItems: "flex-start",
-    backgroundColor: colorTokens.status.errorContainer,
+    backgroundColor: colors.status.errorContainer,
     borderCurve: "continuous",
     borderRadius: 12,
     flexDirection: "row",
@@ -920,7 +992,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   errorDot: {
-    backgroundColor: colorTokens.status.error,
+    backgroundColor: colors.status.error,
     borderCurve: "continuous",
     borderRadius: 999,
     height: 7,
@@ -931,7 +1003,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   errorText: {
-    color: colorTokens.status.error,
+    color: colors.status.error,
     fontFamily: "Inter-Bold",
     fontSize: 12,
     lineHeight: 18,
@@ -946,14 +1018,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   errorActionText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Inter-Bold",
     fontSize: 12,
     textDecorationLine: "underline",
   },
   submitButton: {
     alignItems: "center",
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     borderCurve: "continuous",
     borderRadius: 15,
     flexDirection: "row",
@@ -964,12 +1036,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   submitButtonText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontFamily: "Inter-Bold",
     fontSize: 14,
   },
   submitButtonTextDisabled: {
-    color: colorTokens.text.disabled,
+    color: colors.text.disabled,
   },
   disabled: {
     opacity: 0.56,
@@ -982,13 +1054,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   registerText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "Inter",
     fontSize: 13,
     textAlign: "center",
   },
   registerAction: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Inter-Bold",
   },
   secondaryActions: {
@@ -1004,7 +1076,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   advancedLinkText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "Inter-Bold",
     fontSize: 12,
   },
@@ -1015,14 +1087,14 @@ const styles = StyleSheet.create({
     marginLeft: 3,
   },
   customServerDot: {
-    backgroundColor: colorTokens.status.info,
+    backgroundColor: colors.status.info,
     borderCurve: "continuous",
     borderRadius: 999,
     height: 5,
     width: 5,
   },
   customServerStatusText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "Inter",
     fontSize: 12,
   },
@@ -1031,7 +1103,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalBackdrop: {
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.62),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.62),
     bottom: 0,
     left: 0,
     position: "absolute",
@@ -1045,8 +1117,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   modalSheet: {
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
     borderCurve: "continuous",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -1058,7 +1130,7 @@ const styles = StyleSheet.create({
   },
   modalHeader: {
     alignItems: "center",
-    borderBottomColor: colorTokens.border.subtle,
+    borderBottomColor: colors.border.subtle,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     paddingBottom: 16,
@@ -1066,7 +1138,7 @@ const styles = StyleSheet.create({
     paddingTop: 20,
   },
   modalTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flex: 1,
     fontFamily: "Merriweather-Bold",
     fontSize: 21,
@@ -1075,7 +1147,7 @@ const styles = StyleSheet.create({
   },
   iconButton: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.subtle,
+    backgroundColor: colors.surface.subtle,
     borderCurve: "continuous",
     borderRadius: 24,
     height: 48,
@@ -1099,20 +1171,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   sectionTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Inter-Bold",
     fontSize: 15,
     lineHeight: 20,
   },
   sectionDescription: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontFamily: "Inter",
     fontSize: 12,
     lineHeight: 18,
   },
   optionGroup: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderCurve: "continuous",
     borderRadius: 17,
     borderWidth: 1,
@@ -1120,7 +1192,7 @@ const styles = StyleSheet.create({
   },
   optionRow: {
     alignItems: "center",
-    borderBottomColor: colorTokens.border.subtle,
+    borderBottomColor: colors.border.subtle,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 14,
@@ -1136,20 +1208,20 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   optionTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "Inter-Bold",
     fontSize: 14,
     lineHeight: 19,
   },
   optionDescription: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "Inter",
     fontSize: 12,
     lineHeight: 18,
   },
   radioIndicator: {
     alignItems: "center",
-    borderColor: colorTokens.border.strong,
+    borderColor: colors.border.strong,
     borderCurve: "continuous",
     borderRadius: 11,
     borderWidth: 1.5,
@@ -1158,12 +1230,12 @@ const styles = StyleSheet.create({
     width: 22,
   },
   radioIndicatorSelected: {
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
   },
   savedAccountRow: {
     alignItems: "center",
-    borderBottomColor: colorTokens.border.subtle,
+    borderBottomColor: colors.border.subtle,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 12,
@@ -1182,28 +1254,28 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   savedAccountEmail: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flexShrink: 1,
     fontFamily: "Inter-Bold",
     fontSize: 13,
     lineHeight: 18,
   },
   savedAccountBackend: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     flexShrink: 1,
     fontFamily: "Inter",
     fontSize: 12,
     lineHeight: 18,
   },
   currentAccountBadge: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.08),
     borderCurve: "continuous",
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
   currentAccountBadgeText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontFamily: "Inter-Bold",
     fontSize: 12,
     lineHeight: 16,
@@ -1219,7 +1291,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   helperText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "Inter",
     fontSize: 12,
     lineHeight: 18,
@@ -1227,7 +1299,7 @@ const styles = StyleSheet.create({
   },
   saveServerButton: {
     alignItems: "center",
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     borderCurve: "continuous",
     borderRadius: 13,
     justifyContent: "center",
@@ -1236,13 +1308,13 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
   },
   saveServerButtonDisabled: {
-    backgroundColor: colorTokens.surface.subtle,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.subtle,
+    borderColor: colors.border.default,
     borderWidth: 1,
   },
   saveServerButtonText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontFamily: "Inter-Bold",
     fontSize: 14,
   },
-});
+}));

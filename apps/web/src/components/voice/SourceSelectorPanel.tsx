@@ -1,3 +1,5 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 type BookOption = {
   code: string;
   name: string;
@@ -11,6 +13,7 @@ type BookRange = {
 type SourceSelectorPanelProps = {
   bookRange: BookRange;
   books: BookOption[];
+  epubFilename?: string;
   isEpubMode: boolean;
   isRssMode: boolean;
   rssUrl: string;
@@ -23,6 +26,7 @@ type SourceSelectorPanelProps = {
 
 export function SourceSelectorPanel({
   books,
+  epubFilename,
   isEpubMode,
   isRssMode,
   rssUrl,
@@ -32,51 +36,52 @@ export function SourceSelectorPanel({
   onRssUrlChange,
   onSelectedBookChange,
 }: SourceSelectorPanelProps) {
+  const { formatter, t } = useI18n();
   return (
     <div className="mb-6 w-full max-w-xs space-y-4">
       <div>
         <label className="block text-xs uppercase text-text-muted mb-2 text-center font-bold">
-          Content Source
+          {t("voice:legacyPractice.source.contentSource")}
         </label>
 
         <div
           className="flex rounded-lg bg-surface-card p-1 mb-4"
           role="group"
-          aria-label="Content Source"
+          aria-label={t("voice:legacyPractice.source.contentSource")}
         >
           <button
             onClick={() => onModeChange("dictionary")}
             aria-pressed={!isRssMode && !isEpubMode}
             className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${!isRssMode && !isEpubMode ? "bg-surface-raised text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
           >
-            📖 Dictionary
+            📖 {t("voice:legacyPractice.source.dictionary")}
           </button>
           <button
             onClick={() => onModeChange("epub")}
             aria-pressed={isEpubMode}
             className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isEpubMode ? "bg-action-info-bg/20 text-action-info-bg shadow" : "text-text-muted hover:text-text-secondary"}`}
           >
-            📰 EPUB
+            📰 {t("voice:legacyPractice.source.epub")}
           </button>
           <button
             onClick={() => onModeChange("rss")}
             aria-pressed={isRssMode}
             className={`flex-1 py-1.5 px-2 rounded text-xs font-medium transition-colors ${isRssMode ? "bg-surface-raised text-text-primary shadow" : "text-text-muted hover:text-text-secondary"}`}
           >
-            🌐 RSS
+            🌐 {t("voice:legacyPractice.source.feedLink")}
           </button>
         </div>
 
         {isEpubMode ? (
           <div className="animate-in fade-in slide-in-from-top-2 mb-4 p-3 rounded-lg bg-action-info-bg/5 border border-action-info-bg/20">
             <div className="text-xs text-action-info-bg mb-1 font-mono">
-              📰 Economist EPUB
+              📰 {t("voice:legacyPractice.source.economistEpub")}
             </div>
-            <div className="text-xs text-text-muted">
-              TheEconomist.2025.12.27.epub
-            </div>
+            <div className="text-xs text-text-muted">{epubFilename}</div>
             <div className="text-xs text-text-muted mt-1">
-              73 articles • Full content
+              {t("voice:legacyPractice.source.articleCountFull", {
+                count: formatter.formatNumber(73),
+              })}
             </div>
           </div>
         ) : null}
@@ -87,7 +92,7 @@ export function SourceSelectorPanel({
               htmlFor="rss-url-input"
               className="block text-xs text-text-muted mb-1"
             >
-              RSS URL
+              {t("voice:legacyPractice.source.feedLink")}
             </label>
             <input
               id="rss-url-input"
@@ -106,7 +111,7 @@ export function SourceSelectorPanel({
                 }
                 className="text-xs text-action-info-bg hover:underline"
               >
-                📰 Economist (全文)
+                📰 {t("voice:legacyPractice.source.economistFull")}
               </button>
               <button
                 onClick={() =>
@@ -116,7 +121,7 @@ export function SourceSelectorPanel({
                 }
                 className="text-xs text-action-info-bg hover:underline"
               >
-                🗽 NYT (全文)
+                🗽 {t("voice:legacyPractice.source.nytFull")}
               </button>
               <button
                 onClick={() =>
@@ -126,7 +131,7 @@ export function SourceSelectorPanel({
                 }
                 className="text-xs text-text-muted hover:underline"
               >
-                备用: Economist
+                {t("voice:legacyPractice.source.backupEconomist")}
               </button>
               <button
                 onClick={() =>
@@ -136,7 +141,7 @@ export function SourceSelectorPanel({
                 }
                 className="text-xs text-text-muted hover:underline"
               >
-                旧: Economist
+                {t("voice:legacyPractice.source.legacyEconomist")}
               </button>
             </div>
           </div>
@@ -145,7 +150,11 @@ export function SourceSelectorPanel({
         {books.length > 0 ? (
           <>
             <label className="block text-xs uppercase text-text-muted mb-2 text-center mt-4">
-              {isRssMode ? "Identify Vocabulary From" : "Vocabulary Source"}
+              {t(
+                isRssMode
+                  ? "voice:legacyPractice.source.identifyVocabulary"
+                  : "voice:legacyPractice.source.vocabularySource",
+              )}
             </label>
             <select
               value={selectedBook}
@@ -155,7 +164,9 @@ export function SourceSelectorPanel({
               }}
               className="w-full bg-surface-card border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-status-success-fg/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
             >
-              <option value="">Random Mix</option>
+              <option value="">
+                {t("voice:legacyPractice.source.randomMix")}
+              </option>
               {books.map((book) => (
                 <option key={book.code} value={book.code}>
                   {book.name}

@@ -1,5 +1,10 @@
+import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type { ExplanationLocale } from "@lumoralingo/shared/language";
+import type { ThemePreference } from "@lumoralingo/shared/theme";
+
 export interface SettingsState {
-  theme: "dark" | "light";
+  theme: ThemePreference;
+  uiLocalePreference: UiLocalePreference;
   ttsRate: number;
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
@@ -17,16 +22,18 @@ export interface SettingsState {
   activeWordbookPhrases: string[];
   audiobookSubtitleOffsetSeconds: number;
   unclearMarkAutoReplayCount: number;
+  unclearMarkRevealContextOnFinalReplay: boolean;
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
-  realtimeCaptionProvider: string;
   enabledDictionarySourceIds: string[];
   contextualLookupMaxTurns: number;
   learningLanguage: string;
+  explanationLocale: ExplanationLocale | null;
   // Most recently active review workspace mode, used to restore the hub's
   // active mode on entry. Null until a mode has been opened.
   lastReviewMode: "sentence" | "reading" | "podcast" | null;
-  setTheme: (theme: "dark" | "light") => void;
+  setTheme: (theme: ThemePreference) => void;
+  setUiLocalePreference: (preference: UiLocalePreference) => void;
   setTtsRate: (rate: number) => void;
   setPodcastSpeed: (rate: number) => void;
   setPodcastProxyPlaybackEnabled: (enabled: boolean) => void;
@@ -44,11 +51,12 @@ export interface SettingsState {
   setActiveWordbookPhrases: (phrases: string[]) => void;
   setAudiobookSubtitleOffsetSeconds: (seconds: number) => void;
   setUnclearMarkAutoReplayCount: (count: number) => void;
+  setUnclearMarkRevealContextOnFinalReplay: (enabled: boolean) => void;
   setBackendOverrideEnabled: (enabled: boolean) => void;
   setBackendBaseUrl: (url: string) => void;
-  setRealtimeCaptionProvider: (provider: string) => void;
   setEnabledDictionarySourceIds: (sourceIds: string[]) => void;
   setContextualLookupMaxTurns: (maxTurns: number) => void;
   setLearningLanguage: (language: string) => void;
+  setExplanationLocale: (locale: ExplanationLocale) => void;
   setLastReviewMode: (mode: "sentence" | "reading" | "podcast" | null) => void;
 }

@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -10,12 +11,16 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { ArrowRight } from "lucide-react-native";
-
 import { CoverCard } from "../../../components/nav/NavCards";
 import { FLOATING_TAB_BAR_HEIGHT } from "../../../navigation/tabBarStyle";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import type { LearningMode, SourceCard } from "../navTypes";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 
 interface NavSourceDetailProps {
   collectionTitle: string;
@@ -40,6 +45,9 @@ export function NavSourceResumeDock({
   onOpenMode,
   resumeMode,
 }: NavSourceResumeDockProps) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [collapsed, setCollapsed] = useState(false);
   const collapseProgress = useRef(new Animated.Value(0)).current;
   const { width: viewportWidth } = useWindowDimensions();
@@ -80,7 +88,7 @@ export function NavSourceResumeDock({
 
   return (
     <Animated.View
-      style={[styles.resumeDockMotion, { width: dockWidth }]}
+      style={[themedStyles.resumeDockMotion, { width: dockWidth }]}
       testID="nav-source-resume-dock-motion"
     >
       <Pressable
@@ -88,29 +96,29 @@ export function NavSourceResumeDock({
         accessibilityLabel={resumeMode.title}
         accessibilityRole="button"
         onPress={() => onOpenMode(resumeMode)}
-        style={styles.resumeDock}
+        style={themedStyles.resumeDock}
         testID={
           collapsed
             ? "nav-source-resume-dock-collapsed"
             : "nav-source-resume-dock"
         }
       >
-        <View style={styles.resumeDockIcon}>
-          <ResumeIcon color={colorTokens.text.inverse} size={17} />
+        <View style={themedStyles.resumeDockIcon}>
+          <ResumeIcon color={colors.text.inverse} size={17} />
         </View>
         <Animated.View
           style={[
-            styles.resumeDockCopy,
+            themedStyles.resumeDockCopy,
             {
               opacity: copyOpacity,
               transform: [{ translateX: copyTranslateX }],
             },
           ]}
         >
-          <Text numberOfLines={1} style={styles.resumeDockEyebrow}>
-            Continue session
+          <Text numberOfLines={1} style={themedStyles.resumeDockEyebrow}>
+            {t("navigation:dashboard.source.continueSession")}
           </Text>
-          <Text numberOfLines={1} style={styles.resumeDockTitle}>
+          <Text numberOfLines={1} style={themedStyles.resumeDockTitle}>
             {resumeMode.title}
           </Text>
         </Animated.View>
@@ -128,21 +136,24 @@ export function NavSourceDetail({
   source,
   sourceModes,
 }: NavSourceDetailProps) {
+  const { formatter, t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const problemTitle =
     source.problemTitle ||
     (source.sourceType === "comic"
-      ? "Unreadable archive"
-      : "Source unavailable");
+      ? t("navigation:dashboard.errors.unreadableArchive")
+      : t("navigation:dashboard.errors.sourceUnavailable"));
   const problemText =
     source.problemText ||
     (source.sourceType === "comic"
-      ? "LumoraLingo found this comic, but it does not contain readable image pages."
-      : "This source cannot be opened right now.");
+      ? t("navigation:dashboard.errors.unreadableArchiveMessage")
+      : t("navigation:dashboard.errors.sourceUnavailableMessage"));
   const studyModes = sourceModes.filter((mode) => mode.id !== "resume-last");
   const modePickerDescription =
     source.sourceType === "epub"
-      ? "Choose a study path for this book."
-      : "Choose a study path for this source.";
+      ? t("navigation:dashboard.source.chooseBookMode")
+      : t("navigation:dashboard.source.chooseSourceMode");
   const normalizedStat = source.stat.trim();
   const compactMetadata = [
     source.subtitle,
@@ -156,16 +167,26 @@ export function NavSourceDetail({
 
   return (
     <>
-      <View style={styles.hero} testID="nav-source-detail-hero">
-        <Text style={styles.heroCollection}>{collectionTitle}</Text>
+      <View style={themedStyles.hero} testID="nav-source-detail-hero">
+        <Text style={themedStyles.heroCollection}>{collectionTitle}</Text>
 
-        <View style={styles.heroStack} testID="nav-source-detail-hero-stack">
-          <View style={styles.coverFrame} testID="nav-source-detail-cover">
+        <View
+          style={themedStyles.heroStack}
+          testID="nav-source-detail-hero-stack"
+        >
+          <View
+            style={themedStyles.coverFrame}
+            testID="nav-source-detail-cover"
+          >
             <CoverCard
               coverGlyph={source.coverGlyph}
               coverImage={resolveCoverUri(source.coverImage)}
               imageAuthToken={imageAuthToken}
-              problemLabel={source.isProblem ? "FAILED" : undefined}
+              problemLabel={
+                source.isProblem
+                  ? t("navigation:dashboard.source.failed")
+                  : undefined
+              }
               recyclingKey={source.id}
               showBorder={false}
               subtitle={source.subtitle}
@@ -179,17 +200,17 @@ export function NavSourceDetail({
             />
           </View>
 
-          <View style={styles.heroCopy} testID="nav-source-detail-copy">
+          <View style={themedStyles.heroCopy} testID="nav-source-detail-copy">
             <Text
               numberOfLines={4}
-              style={styles.heroTitle}
+              style={themedStyles.heroTitle}
               testID="nav-source-detail-title"
             >
               {source.title}
             </Text>
             <Text
               numberOfLines={1}
-              style={styles.heroMetadata}
+              style={themedStyles.heroMetadata}
               testID="nav-source-detail-metadata"
             >
               {compactMetadata}
@@ -198,14 +219,14 @@ export function NavSourceDetail({
         </View>
 
         {source.sourceType !== "epub" ? (
-          <Text numberOfLines={1} style={styles.heroSummary}>
+          <Text numberOfLines={1} style={themedStyles.heroSummary}>
             {source.summary}
           </Text>
         ) : null}
       </View>
 
       {source.isProblem ? (
-        <View style={styles.problemCard}>
+        <View style={themedStyles.problemCard}>
           <Text className="text-sm font-bold text-text-primary">
             {problemTitle}
           </Text>
@@ -214,14 +235,17 @@ export function NavSourceDetail({
           </Text>
         </View>
       ) : (
-        <View style={styles.modeSection} testID="nav-source-mode-picker">
-          <View style={styles.modeHeader}>
-            <View style={styles.modeTitleRow}>
+        <View style={themedStyles.modeSection} testID="nav-source-mode-picker">
+          <View style={themedStyles.modeHeader}>
+            <View style={themedStyles.modeTitleRow}>
               <Text className="font-serif text-xl font-bold text-text-primary">
-                Study Modes
+                {t("navigation:dashboard.source.studyModes")}
               </Text>
               <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                {studyModes.length} {studyModes.length === 1 ? "mode" : "modes"}
+                {t("navigation:dashboard.modeCount", {
+                  count: studyModes.length,
+                  formattedCount: formatter.formatNumber(studyModes.length),
+                })}
               </Text>
             </View>
             <Text className="mt-1 text-xs text-text-muted">
@@ -229,7 +253,7 @@ export function NavSourceDetail({
             </Text>
           </View>
 
-          <View style={styles.primaryModeGrid}>
+          <View style={themedStyles.primaryModeGrid}>
             {studyModes.map((mode, index) => {
               const ModeIcon = mode.icon;
               return (
@@ -241,14 +265,14 @@ export function NavSourceDetail({
                   key={mode.id}
                   onPress={() => onOpenMode(mode)}
                   style={[
-                    styles.primaryModeTile,
-                    index > 0 ? styles.primaryModeTileDivider : null,
+                    themedStyles.primaryModeTile,
+                    index > 0 ? themedStyles.primaryModeTileDivider : null,
                   ]}
                   testID={`nav-source-mode-${mode.id}`}
                 >
-                  <View style={styles.primaryModeTopRow}>
-                    <ModeIcon color={colorTokens.action.primaryBg} size={22} />
-                    <ArrowRight color={colorTokens.text.muted} size={16} />
+                  <View style={themedStyles.primaryModeTopRow}>
+                    <ModeIcon color={colors.action.primaryBg} size={22} />
+                    <ForwardArrowIcon color={colors.text.muted} size={16} />
                   </View>
                   <Text
                     className="mt-4 font-serif text-base font-bold leading-5 text-text-primary"
@@ -262,13 +286,10 @@ export function NavSourceDetail({
           </View>
 
           {source.sourceType === "epub" && epubDetailLoading ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator
-                color={colorTokens.text.primary}
-                size="small"
-              />
+            <View style={themedStyles.loadingRow}>
+              <ActivityIndicator color={colors.text.primary} size="small" />
               <Text className="ml-2 text-xs text-text-muted">
-                Loading chapter status...
+                {t("navigation:dashboard.source.loadingChapterStatus")}
               </Text>
             </View>
           ) : null}
@@ -278,7 +299,7 @@ export function NavSourceDetail({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   coverFrame: {
     borderCurve: "continuous",
     borderRadius: 12,
@@ -289,7 +310,7 @@ const styles = StyleSheet.create({
     alignItems: "stretch",
   },
   heroCollection: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 1.5,
@@ -302,7 +323,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   heroMetadata: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 11,
     fontWeight: "700",
     lineHeight: 16,
@@ -314,14 +335,14 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   heroSummary: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 14,
     lineHeight: 22,
     marginTop: 16,
     textAlign: "center",
   },
   heroTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontFamily: "serif",
     fontSize: 22,
     fontWeight: "800",
@@ -334,12 +355,12 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   modeHeader: {
-    borderBottomColor: colorTokens.border.strong,
+    borderBottomColor: colors.border.strong,
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingBottom: 14,
   },
   modeSection: {
-    borderBottomColor: colorTokens.border.strong,
+    borderBottomColor: colors.border.strong,
     borderBottomWidth: StyleSheet.hairlineWidth,
     marginTop: 24,
   },
@@ -362,7 +383,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   primaryModeTileDivider: {
-    borderLeftColor: colorTokens.border.default,
+    borderLeftColor: colors.border.default,
     borderLeftWidth: StyleSheet.hairlineWidth,
   },
   primaryModeTopRow: {
@@ -371,8 +392,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   problemCard: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     marginTop: 16,
@@ -380,8 +401,8 @@ const styles = StyleSheet.create({
   },
   resumeDock: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.inverse,
-    borderColor: colorTokens.border.strong,
+    backgroundColor: colors.surface.inverse,
+    borderColor: colors.border.strong,
     borderCurve: "continuous",
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
@@ -396,8 +417,8 @@ const styles = StyleSheet.create({
     elevation: 12,
     height: 48,
     position: "absolute",
-    right: 20,
-    shadowColor: colorTokens.surface.inverse,
+    end: 20,
+    shadowColor: colors.surface.inverse,
     shadowOffset: { height: 6, width: 0 },
     shadowOpacity: 0.22,
     shadowRadius: 12,
@@ -405,11 +426,11 @@ const styles = StyleSheet.create({
   },
   resumeDockCopy: {
     flex: 1,
-    marginLeft: 12,
+    marginStart: 12,
     minWidth: 0,
   },
   resumeDockEyebrow: {
-    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.65),
+    color: rgbaToken(colors.overlay.whiteRgb, 0.65),
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 1,
@@ -417,16 +438,16 @@ const styles = StyleSheet.create({
   },
   resumeDockIcon: {
     alignItems: "center",
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
     borderRadius: 999,
     height: 36,
     justifyContent: "center",
     width: 36,
   },
   resumeDockTitle: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 14,
     fontWeight: "800",
     marginTop: 2,
   },
-});
+}));

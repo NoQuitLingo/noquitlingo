@@ -190,7 +190,12 @@ describe("ReadingCollectionPanel pagination", () => {
     await user.click(
       await screen.findByRole("button", { name: "Load more sources" }),
     );
-    expect(await screen.findByText("Page request failed")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "We couldn't load more reading sources. Try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Page request failed")).toBeNull();
 
     await user.click(
       screen.getByRole("button", { name: "Retry loading sources" }),
@@ -198,7 +203,9 @@ describe("ReadingCollectionPanel pagination", () => {
     expect(
       await screen.findByRole("button", { name: /Book 2/i }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Page request failed")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("We couldn't load more reading sources. Try again."),
+    ).not.toBeInTheDocument();
     expect(apiMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
       3,
       expect.objectContaining({ itemsOffset: 1 }),

@@ -1,5 +1,5 @@
 from enum import Enum
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from datetime import date, datetime
 from typing import Literal, Optional, List, Dict, Any
 
@@ -413,3 +413,111 @@ class ContentBundle(BaseModel):
     source_url: Optional[str] = None  # 原始内容链接 (RSS Link / YT URL)
     metadata: Dict[str, Any] = {}  # 扩展元数据 (作者, 时长, tag等)
     images: List[ContentImage] = []  # 内容中的图片列表 (legacy, deprecated)
+
+
+class CollocationBootstrapCollocation(BaseModel):
+    """A normalized cached collocation included in a Reading bundle snapshot."""
+
+    model_config = ConfigDict(extra="allow")
+
+    text: str
+    start_word_idx: int = Field(ge=0)
+    end_word_idx: int = Field(ge=0)
+    reasoning: Optional[str] = None
+    key_word: Optional[str] = None
+    difficulty: Literal[1, 2, 3] = 2
+    confidence: Optional[float] = Field(
+        default=None,
+        ge=0,
+        le=1,
+    )
+
+
+class CollocationBootstrapEntry(BaseModel):
+    sentence_index: int = Field(ge=0)
+    collocations: List[CollocationBootstrapCollocation] = Field(default_factory=list)
+
+
+class CollocationBootstrapSnapshot(BaseModel):
+    anchor_index: int = Field(ge=0)
+    anchor_source: Literal["client_hint", "server_resume", "start"]
+    start_index: int = Field(ge=0)
+    end_index: int = Field(ge=0)
+    requested_sentence_count: int = Field(ge=0)
+    cache_hit_count: int = Field(ge=0)
+    cache_miss_count: int = Field(ge=0)
+    entries: List[CollocationBootstrapEntry] = Field(default_factory=list)
+
+
+class ReaderBootstrapNavigationItem(BaseModel):
+    source_id: str
+    title: str
+
+
+class ReaderBootstrapNavigation(BaseModel):
+    previous: Optional[ReaderBootstrapNavigationItem] = None
+    next: Optional[ReaderBootstrapNavigationItem] = None
+
+
+class ReaderBootstrapLookupSummary(BaseModel):
+    count: int = Field(ge=0)
+    capped: bool = False
+
+
+class ReaderBootstrapRevisions(BaseModel):
+    core: str
+    study: str
+
+
+class ReaderBootstrap(BaseModel):
+    schema_version: Literal[1] = 1
+    navigation: ReaderBootstrapNavigation
+    lookup: ReaderBootstrapLookupSummary
+    revisions: ReaderBootstrapRevisions
+
+
+class ContentBundleResponseSentence(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    text: Optional[str] = None
+
+
+class ContentBundleResponseBlock(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    type: Optional[str] = None
+    sentences: Optional[List[str]] = None
+
+
+class ContentBundleResponseCapabilities(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    supports_sentence_study: Optional[bool] = None
+
+
+class ContentBundleResponseMetadata(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    capabilities: Optional[ContentBundleResponseCapabilities] = None
+
+
+class ContentBundleResponse(BaseModel):
+    """Extensible bundle envelope with typed per-request decorations."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str | int] = None
+    source_id: Optional[str] = None
+    source_type: Optional[str] = None
+    title: Optional[str] = None
+    full_text: Optional[str] = None
+    sentence_count: Optional[int] = Field(
+        default=None,
+        ge=0,
+    )
+    sentences: Optional[List[str | ContentBundleResponseSentence]] = None
+    blocks: Optional[List[ContentBundleResponseBlock]] = None
+    capabilities: Optional[ContentBundleResponseCapabilities] = None
+    metadata: Optional[ContentBundleResponseMetadata] = None
+    collocation_bootstrap: Optional[CollocationBootstrapSnapshot] = None
+    reader_bootstrap: Optional[ReaderBootstrap] = None

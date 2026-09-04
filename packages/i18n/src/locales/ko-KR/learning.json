@@ -1,0 +1,564 @@
+{
+  "sentenceAssistance": {
+    "stage": "{{stage}}단계",
+    "stageProgress": "{{stage}}/{{total}}단계",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "AI 분석",
+    "processing": "문맥 처리 중…",
+    "generating": "설명 생성 중…",
+    "readingStages": {
+      "1": "간단한 설명",
+      "2": "자세한 분석",
+      "3": "심층 설명"
+    },
+    "studyStages": {
+      "1": "어휘 확인",
+      "2": "구조 확인",
+      "3": "영어 분석",
+      "4": "심층 설명"
+    },
+    "types": {
+      "vocabulary": "단어",
+      "grammar": "구조",
+      "meaning": "문맥",
+      "both": "전체",
+      "structure": "구조",
+      "fundamental": "전체",
+      "collocation": "연어",
+      "sentence": "문장"
+    },
+    "inspector": {
+      "title": "{{type}} 도움말",
+      "analysisTitle": "{{type}} 분석",
+      "sentenceFallback": "문장",
+      "close": "문장 설명 닫기",
+      "closeAnalysis": "문장 분석 닫기",
+      "detailLabel": "설명 상세도",
+      "empty": "이 문장을 분석할 단계를 선택하세요.",
+      "goDeeper": "아직 어렵나요? 더 자세히 보기",
+      "deepestReached": "가장 깊은 설명 단계에 도달했습니다"
+    },
+    "errors": {
+      "title": "설명을 사용할 수 없음",
+      "message": "이 설명을 생성하지 못했습니다. 다시 시도하세요."
+    }
+  },
+  "sentenceStudy": {
+    "title": "문장 학습",
+    "library": {
+      "pageTitle": "문장 학습 라이브러리",
+      "bookshelfTitle": "내 서가",
+      "description": "학습을 시작할 책을 선택하세요.",
+      "loading": "라이브러리 불러오는 중...",
+      "epubFormat": "EPUB 형식",
+      "empty": "라이브러리에 책이 없습니다.",
+      "refresh": "라이브러리 새로 고침",
+      "back": "이전 페이지로 돌아가기"
+    },
+    "studying": {
+      "exit": "나가기",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "문장 {{current}} / {{total}}",
+      "sentenceNumber": "문장 {{number}}",
+      "simplifying": "쉽게 바꾸는 중",
+      "undo": "실행 취소",
+      "previousSentenceUndo": "이전 문장(실행 취소)",
+      "context": "문맥",
+      "previousSentence": "이전 문장",
+      "noSentence": "사용 가능한 문장이 없습니다",
+      "inspected": "확인함:",
+      "clear": "이해함",
+      "unclear": "이해 안 됨"
+    },
+    "completed": {
+      "back": "뒤로",
+      "status": "세션 완료",
+      "headline": "세션을 완료했습니다!",
+      "sentences": "문장",
+      "clearRate": "이해율",
+      "lookups": "검색",
+      "reviewContent": "콘텐츠 복습",
+      "explanationHint": "클릭하여 설명 보기",
+      "readFullArticle": "전체 글 읽기",
+      "backToLibrary": "라이브러리로 돌아가기",
+      "clear": "이해함",
+      "unclear": "이해 안 됨",
+      "returnToSources": "소스로 돌아가기"
+    },
+    "actions": {
+      "goToSources": "소스로 이동",
+      "tryAgain": "다시 시도",
+      "dismiss": "닫기"
+    },
+    "success": { "markedKnown": "‘{{word}}’을(를) 아는 단어로 표시했습니다" },
+    "errors": {
+      "articlesUnavailableTitle": "글을 사용할 수 없음",
+      "articlesUnavailableMessage": "이 책의 글을 불러오지 못했습니다. 다시 시도하세요.",
+      "unavailableTitle": "문장 학습을 사용할 수 없음",
+      "unavailableMessage": "문장 학습을 불러오지 못했습니다. 다시 시도하세요.",
+      "sessionUnavailableMessage": "이 문장 학습 세션을 불러오지 못했습니다. 다시 시도하세요.",
+      "contentUnavailableMessage": "이 콘텐츠는 문장 학습에서 열 수 없습니다.",
+      "notSupportedMessage": "이 콘텐츠는 문장 학습에서 사용할 수 없습니다. 대신 읽기에서 여세요.",
+      "articleUnavailableTitle": "글을 사용할 수 없음",
+      "articleUnavailableMessage": "이 문장 학습 글을 열지 못했습니다. 다시 시도하세요.",
+      "audioUnavailableTitle": "오디오를 사용할 수 없음",
+      "audioUnavailableMessage": "이 발음을 재생하지 못했습니다. 다시 시도하세요.",
+      "reviewItemNotSavedTitle": "복습 항목이 저장되지 않음",
+      "reviewItemNotSavedMessage": "이 복습 항목을 저장하지 못했습니다. 다시 시도하세요.",
+      "explanationUnavailableTitle": "설명을 사용할 수 없음",
+      "explanationUnavailableMessage": "이 설명을 생성하지 못했습니다. 다시 시도하세요.",
+      "statusNotSavedTitle": "상태가 저장되지 않음",
+      "statusNotSavedMessage": "이 단어를 아는 단어로 저장하지 못했습니다. 다시 시도하세요.",
+      "missingArticleTitle": "글 ID가 없음",
+      "missingArticleMessage": "글을 불러올 수 없습니다. 소스에서 다시 시도하세요.",
+      "wordNotUpdatedTitle": "단어가 업데이트되지 않음",
+      "wordNotUpdatedMessage": "단어가 변경되지 않았습니다. 다시 시도하세요.",
+      "wordNotAddedTitle": "단어가 추가되지 않음",
+      "wordNotAddedMessage": "단어를 복습에 추가하지 못했습니다. 다시 시도하세요.",
+      "responseNotSavedTitle": "응답이 저장되지 않음",
+      "responseNotSavedMessage": "응답을 저장하지 못했습니다. 이 화면에서 다시 시도하세요.",
+      "invalidHelpResponse": "문장 도움말에서 잘못된 응답을 반환했습니다. 다시 시도하세요.",
+      "helpUnavailable": "문장 도움말을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
+    }
+  },
+  "sentenceReview": {
+    "title": "문장 복습",
+    "queueTitle": "복습 대기열",
+    "loadingQueue": "대기열 불러오는 중...",
+    "queueSummary": "{{current}} / {{total}} · 기한: {{due}}",
+    "cardPosition": "카드 {{current}} / {{total}}",
+    "pendingCount": "대기 {{count}}개",
+    "cardLabel": "카드",
+    "pendingLabel": "대기",
+    "context": "문맥",
+    "tapHighlights": "강조 표시를 탭하여 정의 보기",
+    "firstReview": "첫 복습",
+    "scheduledReview": "예정된 복습",
+    "helpStage": "AI 도움({{stage}}/{{total}}단계)",
+    "stillUnclear": "아직 이해 안 됨",
+    "nextStage": "다음 단계",
+    "understandNow": "이제 이해했어요",
+    "continue": "계속",
+    "skipForNow": "지금은 건너뛰기",
+    "forgot": "잊음",
+    "remembered": "기억함",
+    "easy": "쉬움",
+    "next": "다음",
+    "back": "뒤로",
+    "backToHub": "복습 허브로 돌아가기",
+    "playSentence": "문장 오디오 재생",
+    "toggleContext": "문장 문맥 표시 또는 숨기기",
+    "refreshQueue": "대기열 새로 고침",
+    "emptyTitle": "모두 완료했습니다",
+    "emptyMessage": "현재 복습 대기열을 완료했습니다. 정말 잘했어요!",
+    "randomReview": "무작위 복습",
+    "errors": {
+      "audio": "오디오를 재생하지 못했습니다. 다시 시도하세요.",
+      "action": "복습 작업에 실패했습니다. 다시 시도하세요.",
+      "answerNotSavedTitle": "답변이 저장되지 않음",
+      "answerNotSavedMessage": "답변을 저장하지 못했습니다. 다시 시도하세요.",
+      "audioUnavailableTitle": "오디오를 사용할 수 없음",
+      "audioUnavailableMessage": "이 문장을 재생하지 못했습니다. 다시 시도하세요.",
+      "audioBlocked": "브라우저에서 오디오를 차단했습니다. 오디오 권한을 확인하고 다시 시도하세요."
+    }
+  },
+  "study": {
+    "understood": "이해했어요",
+    "gotIt": "알겠어요",
+    "stillUnclear": "아직 이해 안 됨",
+    "maxLevel": "최대 단계",
+    "retry": "다시 시도"
+  },
+  "performance": {
+    "title": "학습 인사이트",
+    "activityTitle": "학습 인사이트",
+    "granularity": { "day": "일", "week": "주", "month": "월" },
+    "actions": {
+      "refresh": "학습 인사이트 새로 고침",
+      "retry": "다시 시도",
+      "events": "이벤트",
+      "openVoicePractice": "음성 연습 열기",
+      "voicePractice": "음성 연습",
+      "openVoiceLab": "음성 랩 열기",
+      "voiceLab": "음성 랩",
+      "export": "학습 추세 내보내기"
+    },
+    "errors": {
+      "detailsTitle": "일부 추세를 사용할 수 없음",
+      "detailsMessage": "자세한 학습 시간 추세를 불러오지 못했습니다. 요약은 계속 볼 수 있습니다.",
+      "unavailableTitle": "학습 인사이트를 사용할 수 없음",
+      "unavailableMessage": "학습 인사이트를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+      "previousShown": "이전 인사이트를 계속 표시하고 있습니다."
+    },
+    "export": {
+      "dialogTitle": "학습 추세 내보내기",
+      "readyTitle": "내보내기 준비됨",
+      "readyMessage": "공유 시트에 학습 추세를 준비했습니다.",
+      "unavailableTitle": "공유를 사용할 수 없음",
+      "unavailableMessage": "CSV가 이 기기에 임시로 저장되었지만 공유 기능을 사용할 수 없습니다.",
+      "failedTitle": "내보내기를 완료하지 못함",
+      "failedMessage": "학습 추세를 내보내지 못했습니다. 다시 시도하세요."
+    },
+    "kpis": {
+      "totalTime": "총 시간",
+      "wordsRead": "읽은 단어",
+      "articles": "글",
+      "clearRate": "이해율"
+    },
+    "sections": {
+      "trends": "학습 추세",
+      "activity": "학습 활동",
+      "podcastRanking": "팟캐스트 듣기 순위"
+    },
+    "loading": {
+      "statistics": "통계 불러오는 중",
+      "dashboard": "통계 대시보드 불러오는 중",
+      "trends": "추세 불러오는 중"
+    },
+    "series": {
+      "reading": "읽기",
+      "sentence": "문장",
+      "visual": "시각",
+      "youtube": "YouTube",
+      "voice": "음성",
+      "review": "복습",
+      "podcastNormal": "팟캐스트 일반",
+      "podcastIntensive": "팟캐스트 집중"
+    },
+    "chart": {
+      "noData": ">> 사용 가능한 데이터 없음",
+      "totalLabel": "합계",
+      "total": "합계 {{duration}}",
+      "viewDetails": "{{period}}의 학습 세부 정보 보기",
+      "showSeries": "{{series}} 표시",
+      "hideSeries": "{{series}} 숨기기"
+    },
+    "heatmap": {
+      "comparedActiveDays": "학습한 날과 비교",
+      "less": "적음",
+      "more": "많음",
+      "intensity": "학습 활동 강도",
+      "studiedMinutes_one": "{{date}}, {{formattedCount}}분 학습",
+      "studiedMinutes_other": "{{date}}, {{formattedCount}}분 학습",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> 팟캐스트 듣기 데이터 없음",
+      "topChannels": "상위 채널",
+      "total": "총 {{duration}}",
+      "percentOfTotal": "전체의 {{percent}}",
+      "coverUnavailable": "{{title}} 팟캐스트 표지를 사용할 수 없음",
+      "rank": "{{rank}}위",
+      "rankingA11y": "팟캐스트 채널 순위"
+    },
+    "memory": {
+      "insufficient": ">> 데이터 부족",
+      "continueForData": ">> 아직 데이터가 부족합니다. 계속 학습하면 곡선을 확인할 수 있습니다.",
+      "index": "기억 지수",
+      "better": "+{{percent}} 향상",
+      "below": "{{percent}} 낮음",
+      "onTrack": "순조로움",
+      "latest": "최신",
+      "actual": "실제",
+      "theoretical": "이론",
+      "actualCurve": "내 기억 곡선",
+      "theoreticalCurve": "에빙하우스 망각 곡선",
+      "today": "오늘",
+      "day": "{{day}}일째",
+      "shortDay": "{{day}}일",
+      "tooltipDay": "{{day}}일째",
+      "wordsAnalyzed_one": "단어 {{formattedCount}}개의 복습 데이터",
+      "wordsAnalyzed_other": "단어 {{formattedCount}}개의 복습 데이터"
+    },
+    "csv": {
+      "period": "기간",
+      "totalMinutes": "합계(분)",
+      "readingMinutes": "읽기(분)",
+      "visualReadingMinutes": "시각 읽기(분)",
+      "youtubeMinutes": "YouTube(분)",
+      "sentenceMinutes": "문장(분)",
+      "voiceMinutes": "음성(분)",
+      "reviewMinutes": "복습(분)",
+      "podcastNormalMinutes": "팟캐스트 일반(분)",
+      "podcastIntensiveMinutes": "팟캐스트 집중(분)"
+    }
+  },
+  "practice": {
+    "eyebrow": "연습",
+    "title": "대화 연습",
+    "description": "먼저 자연스럽게 말하세요. Lumora가 문맥을 바탕으로 다음에 유용한 단계를 선택합니다.",
+    "tabs": {
+      "conversation": "대화",
+      "history": "기록",
+      "context": "문맥",
+      "preferences": "환경 설정"
+    },
+    "actions": { "retry": "다시 시도", "dismiss": "닫기" },
+    "loading": "연습 불러오는 중…",
+    "restoring": "연습 세션 복원 중…",
+    "settingsUnavailable": "연습 설정을 일시적으로 사용할 수 없습니다.",
+    "errors": {
+      "unavailableTitle": "연습을 사용할 수 없음",
+      "unavailableMessage": "연습을 불러오지 못했습니다. 다시 시도하세요.",
+      "conversationUnavailableTitle": "대화를 사용할 수 없음",
+      "conversationUnavailableMessage": "해당 연습 대화를 복원하지 못했습니다. 다시 시도하세요.",
+      "continueTitle": "대화를 계속하지 못함",
+      "continueMessage": "해당 연습 대화를 계속하지 못했습니다. 다시 시도하세요.",
+      "historyContinueMessage": "해당 대화를 계속하지 못했습니다. 다시 시도하세요.",
+      "preferencesTitle": "환경 설정이 업데이트되지 않음",
+      "preferencesMessage": "연습 환경 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
+      "contextTitle": "문맥을 사용할 수 없음",
+      "contextMessage": "이 연습 문맥을 불러오지 못했습니다. 다시 시도하세요.",
+      "historyTitle": "연습 기록을 사용할 수 없음",
+      "historyMessage": "연습 기록을 불러오지 못했습니다. 다시 시도하세요.",
+      "messageTitle": "메시지가 전송되지 않음",
+      "messageMessage": "메시지를 보내지 못했습니다. 초안을 복원했습니다. 다시 시도하세요.",
+      "startTitle": "연습을 시작하지 못함",
+      "startMessage": "이 연습 대화를 시작하지 못했습니다. 다시 시도하세요."
+    },
+    "context": {
+      "eyebrow": "weAI 문맥",
+      "title": "Lumora가 현재 사용하는 정보",
+      "description": "숨겨진 원본 프롬프트가 아니라, 주입된 문맥을 읽기 쉽게 요약한 내용입니다.",
+      "loading": "문맥 불러오는 중…",
+      "summary": "요약"
+    },
+    "settings": {
+      "eyebrow": "연습 환경 설정",
+      "title": "환경 설정",
+      "description": "피드백의 기본 느낌을 설정하세요. 언제든 자유롭게 작성할 수 있습니다.",
+      "feedbackMode": "피드백 모드",
+      "feedbackModes": {
+        "explanation": "지원 언어",
+        "target": "영어 몰입",
+        "bilingual": "이중 언어"
+      },
+      "difficulty": "난이도",
+      "difficulties": {
+        "auto": "자동",
+        "easy": "쉬움",
+        "core": "핵심",
+        "stretch": "도전"
+      },
+      "reflectionPrompt": "성찰 프롬프트",
+      "skeletonHints": "문장 뼈대 힌트",
+      "enabled": "사용",
+      "disabled": "사용 안 함"
+    },
+    "history": {
+      "eyebrow": "연습 기록",
+      "title": "대화",
+      "description": "이전 연습 대화를 다시 열고 같은 세션에서 계속 이야기하세요.",
+      "loading": "기록 불러오는 중…",
+      "empty": "연습 기록이 아직 없습니다.",
+      "dayMeta_one": "{{date}} · 대화 {{formattedCount}}개 · {{duration}}",
+      "dayMeta_other": "{{date}} · 대화 {{formattedCount}}개 · {{duration}}",
+      "dayFallback": "연습일",
+      "sessionTimeFallback": "연습 세션",
+      "sessionTitleFallback": "연습 대화",
+      "feedbackFallback": "피드백 요약이 아직 없습니다.",
+      "continueConversation": "대화 계속",
+      "resumeConversation": "대화 재개",
+      "starting": "시작 중…",
+      "startFromThis": "여기서 새로 시작"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "나",
+      "fallback": "오늘 영어로 말하고 싶은 내용을 알려 주세요. 연습에 집중하도록 돕고 다음에 유용한 한 단계를 안내할게요.",
+      "a11y": "연습 대화",
+      "thinking": "Lumora가 문맥을 읽고 다음 단계를 선택하고 있습니다…",
+      "composerA11y": "연습 대화 입력란",
+      "messageLabel": "메시지",
+      "placeholder": "자연스럽게 답하거나, 도움을 요청하거나, 말하고 싶은 내용을 Lumora에게 알려 주세요.",
+      "sending": "보내는 중…",
+      "send": "보내기"
+    },
+    "restore": {
+      "eyebrow": "저장한 문장",
+      "sessionFallback": "연습 세션",
+      "task": "과제",
+      "taskFallback": "저장된 과제 프롬프트가 없습니다.",
+      "feedback": "피드백",
+      "feedbackFallback": "피드백 요약이 아직 없습니다.",
+      "original": "원문",
+      "originalFallback": "저장된 원래 출력이 없습니다.",
+      "revision": "수정문",
+      "revisionFallback": "저장된 수정문이 아직 없습니다.",
+      "practiceAgain": "이 내용으로 다시 연습",
+      "pastPractice": "지난 연습"
+    },
+    "today": {
+      "coach": "연습 코치",
+      "preparing": "최근 연습에서 짧은 프롬프트를 준비하는 중…"
+    },
+    "coach": {
+      "eyebrow": "AI 코치",
+      "title": "가볍게 계속하세요",
+      "description": "직접 문장을 만들어 본 뒤 힌트, 후속 질문 또는 더 자세한 설명을 요청하세요.",
+      "actions": {
+        "skeleton": "문장 뼈대를 만들어 줘",
+        "followUp": "후속 질문을 해 줘",
+        "deepAnalysis": "심층 분석",
+        "alternatives": "다른 표현",
+        "recommendNext": "다음 단계 추천"
+      },
+      "notConnected": "전체 코치 작업이 연결되면 {{action}}에서 현재 시도를 사용합니다."
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "복습",
+    "reviewModes": "복습 모드",
+    "loading": "복습 대기열 불러오는 중…",
+    "loadingShort": "대기열 불러오는 중",
+    "unavailableTitle": "복습을 사용할 수 없음",
+    "unavailableMessage": "복습을 불러오지 못했습니다. 다시 시도하세요.",
+    "mobileUnavailableTitle": "복습을 사용할 수 없음",
+    "mobileUnavailableMessage": "복습 대기열을 불러오지 못했습니다. 다시 시도하세요.",
+    "retry": "다시 시도",
+    "coverA11y": "첫 복습 항목 표지",
+    "mockCover": "복습용 임시 표지",
+    "allCaughtUp": "모두 완료",
+    "noItems": "지금은 복습 항목이 없습니다",
+    "allDoneDescription": "현재 기한인 항목을 모두 마쳤습니다. 다음 복습 시간이 되면 새 항목이 여기에 나타납니다.",
+    "clear": "완료",
+    "statusClear": "상태: 완료",
+    "nothingDue": "이 모드에 기한인 항목이 없습니다",
+    "openLibrary": "라이브러리 열기",
+    "openPodcasts": "팟캐스트 열기",
+    "due_one": "기한 {{formattedCount}}개",
+    "due_other": "기한 {{formattedCount}}개",
+    "dueNew": "기한 {{due}}개 · 새 항목 {{newCount}}개",
+    "modeSubtitle": "{{title}} · 기한 {{due}}개",
+    "modeSubtitleClear": "{{title}} · 완료",
+    "modes": {
+      "sentence": {
+        "title": "문장 복습",
+        "short": "문장",
+        "eyebrow": "능동 회상",
+        "description": "기존 회상 흐름, 오디오, 문맥 및 도움말 작업을 그대로 사용하여 기한이 된 문장을 복습합니다.",
+        "emptyTitle": "문장 대기열 완료",
+        "emptyDescription": "현재 기한이 된 문장 카드가 없습니다. 다른 복습 모드에 준비된 항목이 있으면 전환하세요.",
+        "start": "문장 복습 계속",
+        "fallback": "문장 복습 열기"
+      },
+      "reading": {
+        "title": "글 복습",
+        "short": "글",
+        "eyebrow": "콘텐츠 복습",
+        "description": "기존 읽기 환경에서 기한이 된 글을 다시 보고 이번 세션에서 이해 안 된 단어나 구문을 수집합니다.",
+        "emptyTitle": "글 대기열 완료",
+        "emptyDescription": "기한이 된 글 복습 항목이 없습니다. 다음 일정이 되면 글이 나타납니다.",
+        "start": "글 복습 계속",
+        "fallback": "글 복습에 머무르기"
+      },
+      "podcast": {
+        "title": "팟캐스트 복습",
+        "short": "팟캐스트",
+        "eyebrow": "듣기 복습",
+        "description": "짧은 클립을 먼저 떠올린 뒤 필요할 때만 받아쓰기나 문맥을 표시합니다.",
+        "mobileDescription": "집중 듣기 세션의 짧고 고정된 클립을 다시 재생한 뒤 지금 이해하는지 답하세요.",
+        "emptyTitle": "팟캐스트 대기열 완료",
+        "emptyDescription": "현재 준비된 팟캐스트 클립이 없습니다.",
+        "mobileEmptyDescription": "준비된 팟캐스트 클립이 없습니다. 집중 듣기 세션을 마치면 생성됩니다.",
+        "start": "팟캐스트 복습 계속",
+        "fallback": "팟캐스트 복습에 머무르기"
+      }
+    },
+    "podcast": {
+      "partialWarning": "일부 복습 대기열을 새로 고치지 못했습니다. 기존 항목은 계속 표시됩니다.",
+      "syncFailed": "클립 동기화를 완료하지 못했습니다. 저장한 클립은 대기열에 남아 있어 다시 시도할 수 있습니다.",
+      "waitingToSync_one": "클립 {{formattedCount}}개가 동기화를 기다리고 있습니다.",
+      "waitingToSync_other": "클립 {{formattedCount}}개가 동기화를 기다리고 있습니다.",
+      "needsSync_one": "클립 {{formattedCount}}개를 다시 동기화해야 합니다.",
+      "needsSync_other": "클립 {{formattedCount}}개를 다시 동기화해야 합니다.",
+      "waiting": "동기화 대기",
+      "syncNeeded": "동기화 필요",
+      "reviewDue": "기한인 클립 복습",
+      "learnNew": "새 클립 학습",
+      "retrySync": "클립 동기화 다시 시도",
+      "pendingSync_one": "동기화 대기 {{formattedCount}}개",
+      "pendingSync_other": "동기화 대기 {{formattedCount}}개",
+      "needSync_one": "동기화 필요 {{formattedCount}}개",
+      "needSync_other": "동기화 필요 {{formattedCount}}개"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "취약점",
+    "eyebrow": "개인 데이터 허브",
+    "title": "취약점",
+    "search": "취약점 검색",
+    "searchMobile": "취약점 검색…",
+    "filterType": "유형",
+    "filterSort": "정렬",
+    "types": {
+      "all": "모든 유형",
+      "allShort": "전체",
+      "word": "단어",
+      "wordShort": "단어",
+      "phrase": "구문",
+      "phraseShort": "구문"
+    },
+    "sort": {
+      "recent": "최근 순",
+      "recentShort": "최근",
+      "count": "자주 본 순"
+    },
+    "stats": { "words": "단어", "phrases": "구문", "inQueue": "대기열" },
+    "loading": "불러오는 중…",
+    "building": "취약점 지도 만드는 중…",
+    "loadedSummary": "익숙하지 않은 항목 총 {{total}}개 중 {{loaded}}개 불러옴",
+    "collapseAll": "모두 접기",
+    "expandAll": "모두 펼치기",
+    "emptyFiltered": "현재 필터에 맞는 항목이 없습니다.",
+    "empty": "취약점을 찾지 못했습니다",
+    "loadMore": "더 불러오기",
+    "loadMoreProgress": "더 불러오기({{loaded}} / {{total}})",
+    "loadingMore": "더 불러오는 중…",
+    "showing_one": "{{formattedCount}}개 표시",
+    "showing_other": "{{formattedCount}}개 표시",
+    "retry": "다시 시도",
+    "tryAgain": "다시 시도",
+    "errors": {
+      "title": "취약점을 사용할 수 없음",
+      "message": "취약점을 불러오지 못했습니다. 다시 시도하세요.",
+      "moreTitle": "추가 취약점을 사용할 수 없음",
+      "moreMessage": "취약점을 더 불러오지 못했습니다. 다시 시도하세요.",
+      "mobileMessage": "취약점을 불러오지 못했습니다."
+    },
+    "item": {
+      "inReviewQueue": "복습 대기열",
+      "inQueue": "대기열",
+      "encounters": "{{formattedCount}}회",
+      "seen_one": "{{formattedCount}}번 봄",
+      "seen_other": "{{formattedCount}}번 봄",
+      "last": "최근: {{date}}",
+      "reviews": "복습: {{count}}회",
+      "reviewsMobile": "복습 {{count}}회",
+      "next": "다음: {{date}}",
+      "nextMobile": "다음 {{date}}",
+      "details": "세부 정보",
+      "noDate": "날짜 없음",
+      "noContexts": "사용 가능한 예시 문맥이 아직 없습니다.",
+      "showLess": "적게 보기",
+      "showMore": "더 보기"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "빠른 설명",
+      "simple": "쉬운 설명",
+      "deep": "심층 설명"
+    },
+    "actions": {
+      "close": "사전 닫기",
+      "simpler": "더 쉽게",
+      "goDeeper": "자세히 보기",
+      "playPronunciation": "발음 재생",
+      "markKnown": "아는 단어로 표시",
+      "addToReview": "복습에 추가",
+      "generateImage": "시각 자료 생성"
+    }
+  }
+}

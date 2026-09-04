@@ -1,7 +1,12 @@
 import {
-  formatCompanionActivityText,
-  formatOngoingActivityText,
-  formatRecentActivityItemText,
+  createI18nRuntime,
+  type I18nRuntime,
+  type SupportedUiLocale,
+} from "@lumoralingo/i18n";
+import {
+  formatCompanionActivityMessage,
+  formatOngoingActivityMessage,
+  formatRecentActivityItemMessage,
   type ActivitySnapshotV1,
   type RecentActivityItemV1,
 } from "@lumoralingo/shared/current-activity";
@@ -47,6 +52,8 @@ let expanded = false;
 let lastActivityKey: string | undefined;
 let lastNarrationKey: string | undefined;
 let bubbleHideTimer: number | undefined;
+let i18nRuntimeTask: Promise<I18nRuntime> | undefined;
+let renderToken = 0;
 type WindowDragState = {
   surface: HTMLElement;
   moved: boolean;
@@ -76,20 +83,69 @@ function shortJson(value: unknown): string {
   }
 }
 
-function timeLabel(value: string): string {
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "刚刚";
-  return date.toLocaleTimeString("zh-CN", {
+function getI18nRuntime(locale: SupportedUiLocale): Promise<I18nRuntime> {
+  i18nRuntimeTask = i18nRuntimeTask
+    ? i18nRuntimeTask.then(async (runtime) => {
+        if (runtime.locale !== locale) await runtime.changeLocale(locale);
+        return runtime;
+      })
+    : createI18nRuntime({ locale });
+  return i18nRuntimeTask;
+}
+
+function applyStaticCopy(runtime: I18nRuntime): void {
+  document.documentElement.lang = runtime.locale;
+  document.documentElement.dir = runtime.direction;
+  document.title = runtime.t("desktop:inspector.documentTitle");
+  panel.setAttribute("aria-label", runtime.t("desktop:inspector.panelLabel"));
+  byId("close").setAttribute(
+    "aria-label",
+    runtime.t("desktop:inspector.close"),
+  );
+  byId("summary-grid").setAttribute(
+    "aria-label",
+    runtime.t("desktop:inspector.summaryLabel"),
+  );
+  lumen.setAttribute("aria-label", runtime.t("desktop:inspector.toggle"));
+  lumen
+    .querySelector("svg")
+    ?.setAttribute("aria-label", runtime.t("desktop:inspector.lumenLabel"));
+
+  const labels = {
+    "inspector-eyebrow": "desktop:inspector.eyebrow",
+    "inspector-title": "desktop:inspector.title",
+    "ongoing-label": "desktop:inspector.ongoing",
+    "recent-label": "desktop:inspector.recent",
+    "advanced-label": "desktop:inspector.advanced",
+    "sources-count-label": "desktop:inspector.sources",
+    "background-count-label": "desktop:inspector.background",
+    "recent-count-label": "desktop:inspector.recentCount",
+    "facts-count-label": "desktop:inspector.facts",
+    "producers-label": "desktop:inspector.producers",
+    "registered-sources-label": "desktop:inspector.registeredSources",
+    "recent-items-label": "desktop:inspector.recentItems",
+    "confirmed-facts-label": "desktop:inspector.confirmedFacts",
+    "runtime-diagnostics-label": "desktop:inspector.runtimeDiagnostics",
+  } as const;
+  for (const [id, messageId] of Object.entries(labels)) {
+    setText(id, runtime.t(messageId));
+  }
+  document.documentElement.dataset.i18nReady = "true";
+}
+
+function timeLabel(value: string, runtime: I18nRuntime): string {
+  const formatted = runtime.formatter.formatInstant(value, {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
     hour12: false,
   });
+  return formatted || runtime.t("activity:inspector.justNow");
 }
 
 function setTimeline(
   container: HTMLElement,
-  rows: Array<{ title: string; detail: string; emphasis?: boolean }>,
+  rows: Array<{ heading: string; detail: string; emphasis?: boolean }>,
   emptyLabel: string,
 ): void {
   container.replaceChildren();
@@ -101,11 +157,11 @@ function setTimeline(
   for (const row of rows) {
     const item = document.createElement("div");
     item.className = `timeline-item${row.emphasis ? " emphasis" : ""}`;
-    const title = document.createElement("strong");
-    title.textContent = row.title;
+    const heading = document.createElement("strong");
+    heading.textContent = row.heading;
     const detail = document.createElement("span");
     detail.textContent = row.detail;
-    item.append(title, detail);
+    item.append(heading, detail);
     container.append(item);
   }
 }
@@ -197,42 +253,49 @@ function recentItemsForDefaultView(
 function ongoingRows(
   primary: ActivitySnapshotV1 | undefined,
   companions: ActivitySnapshotV1[],
+  runtime: I18nRuntime,
 ) {
   return [
     ...(primary
       ? [
           {
-            title: formatOngoingActivityText(primary),
-            detail: "当前",
+            heading: runtime.formatMessage(
+              formatOngoingActivityMessage(primary),
+            ),
+            detail: runtime.t("activity:inspector.current"),
           },
         ]
       : []),
     ...companions.map((activity) => ({
-      title: formatCompanionActivityText(activity),
-      detail: "后台",
+      heading: runtime.formatMessage(formatCompanionActivityMessage(activity)),
+      detail: runtime.t("activity:inspector.background"),
       emphasis: activity.state?.type === "podcast_playback",
     })),
   ];
 }
 
-function render(state: CurrentActivityInspectorStateV1): void {
+async function render(state: CurrentActivityInspectorStateV1): Promise<void> {
+  const token = ++renderToken;
+  const runtime = await getI18nRuntime(state.uiLocale);
+  if (token !== renderToken) return;
+  applyStaticCopy(runtime);
   const primary = state.context.ongoing.primary;
   const companions = state.context.ongoing.companions;
   const visibleRecent = recentItemsForDefaultView(state.context.recent);
 
   setTimeline(
     ongoing,
-    ongoingRows(primary, companions),
-    "暂时没有正在进行的学习活动",
+    ongoingRows(primary, companions, runtime),
+    runtime.t("activity:inspector.noOngoing"),
   );
   setTimeline(
     recent,
     visibleRecent.map((item) => ({
-      title: formatRecentActivityItemText(item),
-      detail: timeLabel(item.updatedAt),
+      heading: runtime.formatMessage(formatRecentActivityItemMessage(item)),
+      detail: timeLabel(item.updatedAt, runtime),
       emphasis: item.kind === "pattern",
     })),
-    "最近没有新的学习活动",
+    runtime.t("activity:inspector.noRecent"),
   );
 
   setText("source-count", state.sources.length);
@@ -243,16 +306,16 @@ function render(state: CurrentActivityInspectorStateV1): void {
   setTimeline(
     recentDetails,
     state.context.recent.map((item) => ({
-      title: `${item.kind} · ${item.type}`,
-      detail: `${item.updatedAt} · resource ${shortJson(item.resource)} · payload ${shortJson(item.payload || {})}`,
+      heading: `${item.kind} · ${item.type}`,
+      detail: `${item.updatedAt} · ${runtime.t("desktop:inspector.resource")} ${shortJson(item.resource)} · ${runtime.t("desktop:inspector.payload")} ${shortJson(item.payload || {})}`,
       emphasis: item.kind === "pattern",
     })),
-    "暂无 Recent Activity Item",
+    runtime.t("desktop:inspector.noRecentItems"),
   );
 
   coverage.hidden = !state.coverageGap.active;
   coverage.textContent = state.coverageGap.active
-    ? state.coverageGap.message || "当前 route 尚无领域 Activity"
+    ? runtime.t("activity:diagnostics.coverageGap")
     : "";
 
   const activeProducers = state.producers.filter(
@@ -262,35 +325,40 @@ function render(state: CurrentActivityInspectorStateV1): void {
   setText(
     "freshness",
     activeProducers.length > 0
-      ? `${activeProducers.length}/${state.producers.length} active`
+      ? runtime.t("desktop:inspector.active", {
+          active: activeProducers.length,
+          total: state.producers.length,
+        })
       : state.producers.length > 0
-        ? `${state.producers.length} stale`
-        : "offline",
+        ? runtime.t("desktop:inspector.stale", {
+            count: state.producers.length,
+          })
+        : runtime.t("desktop:inspector.offline"),
   );
 
   setTimeline(
     producers,
     state.producers.map((producer) => ({
-      title: `${producer.id} · ${producer.health}`,
+      heading: `${producer.id} · ${producer.health}`,
       detail: `instance=${producer.instanceId} · ${producer.platform}${producer.version ? `/${producer.version}` : ""} · seq=${producer.lastSeq} · lastSeen=${producer.lastSeenAt} · sources=${producer.sourceCount} · gaps=${producer.sequenceGapCount} · drops=${producer.droppedFrameCount} · sanitized=${producer.sanitizerDroppedFieldCount}`,
     })),
-    "暂无 Producer",
+    runtime.t("desktop:inspector.noProducers"),
   );
   setTimeline(
     sources,
     state.sources.map((source) => ({
-      title: `${source.contribution.domain} · ${source.ownerId}`,
+      heading: `${source.contribution.domain} · ${source.ownerId}`,
       detail: `${source.producerId}/${source.producerInstanceId} · ${source.role}/${source.attention} · priority ${source.contribution.priority} · resource ${shortJson(source.contribution.resource)} · state ${shortJson(source.contribution.state)} · ${source.contribution.updatedAt}`,
     })),
-    "暂无 Source",
+    runtime.t("desktop:inspector.noSources"),
   );
   setTimeline(
     facts,
     state.recentFacts.slice(0, 12).map((fact) => ({
-      title: fact.type,
+      heading: fact.type,
       detail: `${fact.domain} · ${fact.sourceId} · ${fact.occurredAt} · ${fact.projection} · ${shortJson(fact.payload || {})}`,
     })),
-    "暂无 Fact",
+    runtime.t("desktop:inspector.noFacts"),
   );
 
   const diagnostics = state.diagnostics;
@@ -334,17 +402,17 @@ function render(state: CurrentActivityInspectorStateV1): void {
   const friendlyNarration =
     state.narration?.kind === "diagnostic" ? undefined : state.narration;
   if (friendlyNarration) {
-    const narrationKey = `${friendlyNarration.kind}:${friendlyNarration.sourceRefs.join("|")}:${friendlyNarration.text}`;
+    const narrationKey = `${friendlyNarration.kind}:${friendlyNarration.sourceRefs.join("|")}:${JSON.stringify(friendlyNarration.message)}`;
     if (narrationKey !== lastNarrationKey) {
       lastNarrationKey = narrationKey;
-      showBubble(friendlyNarration.text);
+      showBubble(runtime.formatMessage(friendlyNarration.message));
     }
     return;
   }
 
   lastNarrationKey = undefined;
   if (activityKey && primary && activityChanged) {
-    showBubble(formatOngoingActivityText(primary));
+    showBubble(runtime.formatMessage(formatOngoingActivityMessage(primary)));
   } else if (!activityKey) {
     hideBubble();
   }
@@ -516,11 +584,13 @@ function markRendererReady(): void {
   api.ready();
 }
 
-const unsubscribe = api.subscribe(render);
+const unsubscribe = api.subscribe((state) => {
+  void render(state);
+});
 void api
   .getState()
-  .then((state) => {
-    render(state);
+  .then(async (state) => {
+    await render(state);
     syncWindowLayoutMode();
     markRendererReady();
   })

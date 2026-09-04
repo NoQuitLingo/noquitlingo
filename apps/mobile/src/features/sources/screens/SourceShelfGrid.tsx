@@ -21,10 +21,10 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { Image } from "expo-image";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
-import { colorTokens } from "../../../styles/tokens";
 import {
   GeneratedCover,
   type GeneratedCoverKind,
@@ -38,6 +38,8 @@ import {
   type ShelfIndexPresentation,
 } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
+import { useThemedStyles } from "../../../theme/mobileThemeContext";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 const SOURCE_SHELF_COLUMN_COUNT = 2;
 const SOURCE_SWIPE_DISTANCE = 28;
@@ -50,10 +52,13 @@ type SourceShelfRow = {
   key: number;
 };
 
-const getIndexBadgeToneStyle = (tone: ShelfIndexPresentation["tone"]) => {
-  if (tone === "warning") return styles.libraryStatusBadgeWarning;
-  if (tone === "info") return styles.libraryStatusBadgeInfo;
-  return styles.libraryStatusBadgeMuted;
+const getIndexBadgeToneStyle = (
+  tone: ShelfIndexPresentation["tone"],
+  themedStyles: (typeof styles)["light"],
+) => {
+  if (tone === "warning") return themedStyles.libraryStatusBadgeWarning;
+  if (tone === "info") return themedStyles.libraryStatusBadgeInfo;
+  return themedStyles.libraryStatusBadgeMuted;
 };
 
 const getGeneratedCoverKindForShelfItem = (
@@ -85,11 +90,11 @@ type SourceShelfGridProps = {
 export function SourceShelfGrid({
   activeSourceType,
   contentContainerStyle,
-  emptyMessage = "No items in this source shelf yet.",
+  emptyMessage,
   imageAuthToken,
   isLoading,
   items,
-  loadingMessage = "Loading shelf items...",
+  loadingMessage,
   initialScrollOffset = 0,
   ListHeaderComponent,
   onEndReached,
@@ -97,6 +102,12 @@ export function SourceShelfGrid({
   onScrollOffsetChange,
   onSelectItem,
 }: SourceShelfGridProps) {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const resolvedEmptyMessage = emptyMessage ?? t("sources:library.empty.shelf");
+  const resolvedLoadingMessage =
+    loadingMessage ?? t("sources:library.loading.shelfItems");
   const listRef = useRef<LegendListRef>(null);
   const restoredOffsetRef = useRef<number | null>(null);
   const legendListInitialScrollOffset =
@@ -166,16 +177,26 @@ export function SourceShelfGrid({
   const renderEmpty = useCallback(
     () =>
       isLoading ? (
-        <View style={styles.glassCard} className="items-center px-4 py-6">
-          <ActivityIndicator size="small" color={colorTokens.text.primary} />
-          <Text className="mt-3 text-sm text-text-muted">{loadingMessage}</Text>
+        <View style={themedStyles.glassCard} className="items-center px-4 py-6">
+          <ActivityIndicator size="small" color={colors.text.primary} />
+          <Text className="mt-3 text-sm text-text-muted">
+            {resolvedLoadingMessage}
+          </Text>
         </View>
       ) : (
-        <View style={styles.emptyCard} className="px-4 py-5">
-          <Text className="text-sm text-text-muted">{emptyMessage}</Text>
+        <View style={themedStyles.emptyCard} className="px-4 py-5">
+          <Text className="text-sm text-text-muted">
+            {resolvedEmptyMessage}
+          </Text>
         </View>
       ),
-    [emptyMessage, isLoading, loadingMessage],
+    [
+      colors,
+      isLoading,
+      resolvedEmptyMessage,
+      resolvedLoadingMessage,
+      themedStyles,
+    ],
   );
 
   useEffect(() => {
@@ -194,7 +215,10 @@ export function SourceShelfGrid({
       renderItem={renderItem}
       ListEmptyComponent={renderEmpty}
       ListHeaderComponent={ListHeaderComponent}
-      contentContainerStyle={[styles.libraryListContent, contentContainerStyle]}
+      contentContainerStyle={[
+        themedStyles.libraryListContent,
+        contentContainerStyle,
+      ]}
       // LegendList v3 treats even zero as an initial-scroll session. After a
       // paged shelf transitions through empty data, that session can leave its
       // recycled item layer at opacity 0 while the rows remain pressable.
@@ -229,6 +253,7 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
   onHorizontalSourceSwipe,
   onSelectItem,
 }: SourceShelfGridRowProps) {
+  const themedStyles = useThemedStyles(styles);
   const horizontalSourceSwipeGesture = useMemo(
     () =>
       Gesture.Pan()
@@ -258,7 +283,7 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
 
   return (
     <GestureDetector gesture={horizontalSourceSwipeGesture}>
-      <View style={styles.libraryGridRow}>
+      <View style={themedStyles.libraryGridRow}>
         {items.map((item) => (
           <SourceShelfItemCard
             activeSourceType={activeSourceType}
@@ -269,7 +294,7 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
           />
         ))}
         {items.length < SOURCE_SHELF_COLUMN_COUNT ? (
-          <View style={styles.libraryGridSpacer} />
+          <View style={themedStyles.libraryGridSpacer} />
         ) : null}
       </View>
     </GestureDetector>
@@ -289,6 +314,9 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
   item,
   onSelectItem,
 }: SourceShelfItemCardProps) {
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const coverImageSource = buildSourceCoverImageSource(
     coverImageUrl,
@@ -299,31 +327,36 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
     activeSourceType,
     item.source_format,
   );
-  const fallbackCoverLabel = getGeneratedCoverLabel(generatedCoverKind);
-  const indexState = getShelfIndexPresentation(item);
+  const fallbackCoverLabel = getGeneratedCoverLabel(generatedCoverKind, t);
+  const indexState = getShelfIndexPresentation(item, { formatter, t });
 
   return (
-    <View style={styles.libraryGridCell}>
+    <View style={themedStyles.libraryGridCell}>
       <Pressable
-        accessibilityLabel={`Open ${item.title}${activeSourceType === "visual-reading" ? "" : " details"}`}
+        accessibilityLabel={t(
+          activeSourceType === "visual-reading"
+            ? "sources:library.a11y.openItem"
+            : "sources:library.a11y.openItemDetails",
+          { title: item.title },
+        )}
         accessibilityRole="button"
         onPress={() => onSelectItem(item)}
-        style={styles.libraryItemShell}
+        style={themedStyles.libraryItemShell}
       >
         <View className="relative">
           <View
             className="overflow-hidden rounded-[14px] border"
             style={[
-              styles.libraryItemCover,
+              themedStyles.libraryItemCover,
               {
-                backgroundColor: colorTokens.surface.subtle,
+                backgroundColor: colors.surface.subtle,
               },
             ]}
           >
             {coverImageSource ? (
               <Image
                 source={coverImageSource}
-                style={styles.coverMediaFill}
+                style={themedStyles.coverMediaFill}
                 contentFit="cover"
                 cachePolicy="memory-disk"
                 recyclingKey={coverImageUrl}
@@ -339,17 +372,25 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
 
             {indexState ? (
               <View
-                accessibilityLabel={`Index status: ${indexState.label}`}
+                accessibilityLabel={t("sources:library.index.statusA11y", {
+                  status: indexState.label,
+                })}
                 style={[
-                  styles.libraryStatusBadge,
-                  getIndexBadgeToneStyle(indexState.tone),
+                  themedStyles.libraryStatusBadge,
+                  getIndexBadgeToneStyle(indexState.tone, themedStyles),
                 ]}
               >
-                <Text style={styles.libraryStatusBadgeText} numberOfLines={1}>
+                <Text
+                  style={themedStyles.libraryStatusBadgeText}
+                  numberOfLines={1}
+                >
                   {indexState.label}
                 </Text>
                 {indexState.progressLabel ? (
-                  <Text style={styles.libraryStatusBadgeText} numberOfLines={1}>
+                  <Text
+                    style={themedStyles.libraryStatusBadgeText}
+                    numberOfLines={1}
+                  >
                     {indexState.progressLabel}
                   </Text>
                 ) : null}
@@ -366,10 +407,10 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             {item.title}
           </Text>
           <Text className="mt-1 text-xs text-text-muted">
-            {formatShelfItemTime(item)}
+            {formatShelfItemTime(item, { formatter, t })}
           </Text>
           {indexState ? (
-            <Text style={styles.libraryStatusHint} numberOfLines={2}>
+            <Text style={themedStyles.libraryStatusHint} numberOfLines={2}>
               {indexState.detail}
             </Text>
           ) : null}

@@ -12,7 +12,7 @@ import { useAuthStore } from "@lumoralingo/store";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import {
   resetSourcesScreenShelfSession,
@@ -109,10 +109,7 @@ vi.mock("@legendapp/list/react-native", async () => {
   const React = await import("react");
   const renderOptionalComponent = (
     component:
-      | React.ComponentType<unknown>
-      | React.ReactElement
-      | null
-      | undefined,
+      React.ComponentType<unknown> | React.ReactElement | null | undefined,
   ) => {
     if (!component) return null;
     return typeof component === "function"
@@ -230,6 +227,7 @@ vi.mock("lucide-react-native", () => {
     React.createElement("Icon", props);
   return {
     BookOpen: Icon,
+    Bot: Icon,
     Check: Icon,
     ChevronDown: Icon,
     ChevronLeft: Icon,
@@ -243,7 +241,6 @@ vi.mock("lucide-react-native", () => {
     Send: Icon,
     Settings: Icon,
     Target: Icon,
-    WandSparkles: Icon,
     X: Icon,
   };
 });
@@ -483,7 +480,7 @@ describe("SourcesScreen local library", () => {
     expect(
       flattenStyle(screen.getByTestId("mobile-nav-backdrop").props.style),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.canvas,
+      backgroundColor: colorTokensByTheme.light.surface.canvas,
     });
   });
 
@@ -771,7 +768,7 @@ describe("SourcesScreen local library", () => {
     expect(screen.getByLabelText("Back to Library")).toBeTruthy();
     expect(screen.queryByText("Back to Library")).toBeNull();
     expect(screen.getByText("Study Modes")).toBeTruthy();
-    fireEvent.press(screen.getByText("Casual"));
+    fireEvent.press(screen.getByText("Casual Listening"));
 
     await act(async () => {
       await Promise.resolve();
@@ -793,7 +790,7 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.openItem.mockRejectedValueOnce(
       new Error("open rejected"),
     );
-    fireEvent.press(screen.getByText("Casual"));
+    fireEvent.press(screen.getByText("Casual Listening"));
     await act(async () => {
       await Promise.resolve();
     });
@@ -1051,7 +1048,7 @@ describe("SourcesScreen local library", () => {
 
     const shelfCoverImage = screen.getAllByTestId("source-cover-image")[0];
     expect(getNearestAncestorBackgroundColor(shelfCoverImage)).toBe(
-      colorTokens.surface.subtle,
+      colorTokensByTheme.light.surface.subtle,
     );
 
     fireEvent.press(screen.getByLabelText("Open Book One details"));
@@ -1059,7 +1056,7 @@ describe("SourcesScreen local library", () => {
     const coverImages = screen.getAllByTestId("source-cover-image");
     const detailCoverImage = coverImages[coverImages.length - 1];
     expect(getNearestAncestorBackgroundColor(detailCoverImage)).toBe(
-      colorTokens.surface.subtle,
+      colorTokensByTheme.light.surface.subtle,
     );
   });
 
@@ -1125,7 +1122,7 @@ describe("SourcesScreen local library", () => {
   it("refreshes the reading shelf scope when PDF items are present", async () => {
     await renderSourcesScreen();
 
-    fireEvent.press(screen.getByLabelText("Refresh shelf"));
+    fireEvent.press(screen.getByLabelText("Refresh Shelf"));
 
     await act(async () => {
       await Promise.resolve();

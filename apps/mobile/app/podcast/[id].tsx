@@ -10,6 +10,11 @@ import {
   podcastApi,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { audioService } from "../../src/services/AudioService";
 import { ChevronLeft } from "lucide-react-native";
@@ -28,24 +33,24 @@ import {
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
 import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
-import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-
-const ICON_PRIMARY = colorTokens.text.primary;
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function PodcastDetailScreen() {
-  const { id, title } = useLocalSearchParams<{ id: string; title?: string }>();
+  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
+  const { colors, surfaces } = useMobileTheme();
+  const { t } = useI18n();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
-  const loadingFeedTitle = useMemo(() => {
-    const trimmed = typeof title === "string" ? title.trim() : "";
-    return trimmed || "podcast";
-  }, [title]);
   const PAGE_SIZE = 50;
   const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
@@ -84,7 +89,8 @@ export default function PodcastDetailScreen() {
     number | null
   >(null);
   const [playlistSaving, setPlaylistSaving] = useState(false);
-  const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
+  const [playlistFeedback, setPlaylistFeedback] =
+    useState<MessageDescriptor | null>(null);
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
     "error" | "info"
   >("info");
@@ -110,7 +116,8 @@ export default function PodcastDetailScreen() {
     isLoading,
     isFetchingNextPage,
     hasNextPage,
-    error,
+    hasError: error,
+    failure,
     refetch,
     fetchNextPage,
   } = usePodcastFeedDetailQuery(
@@ -135,16 +142,37 @@ export default function PodcastDetailScreen() {
 
     refreshInFlightRef.current = true;
     setRefreshBusy(true);
+    let refreshFailureShown = false;
     try {
       await podcastApi.refreshFeed(feedId);
-    } catch {
-      void showNativeAlert({
-        title: "Refresh failed",
-        message: "Could not refresh this podcast feed.",
-      });
+    } catch (error) {
+      refreshFailureShown = true;
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage("podcast:feed.refreshFailedTitle"),
+            messageDescriptor: describeMessage(
+              "podcast:feed.refreshFailedMessage",
+            ),
+          },
+          { operation: "podcast.feed.refresh" },
+        ),
+      );
     } finally {
       try {
         await refetch();
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.feed.reload_after_refresh",
+          severity: "warning",
+        });
+        if (!refreshFailureShown) {
+          void showNativeAlert({
+            title: describeMessage("podcast:feed.reloadFailedTitle"),
+            message: describeMessage("podcast:feed.reloadFailedMessage"),
+          });
+        }
       } finally {
         refreshInFlightRef.current = false;
         setRefreshBusy(false);
@@ -214,33 +242,65 @@ export default function PodcastDetailScreen() {
     };
   }, [query]);
 
+  useEffect(() => {
+    if (!failure) return;
+    reportMobileActionFailure(failure, {
+      operation: "podcast.feed.load",
+    });
+  }, [failure]);
+
   if (error) {
     return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
-          <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
-            <ChevronLeft color={ICON_PRIMARY} size={24} />
+          <TouchableOpacity
+            accessibilityLabel={t("podcast:feed.back")}
+            accessibilityRole="button"
+            onPress={handleBack}
+            className="p-2 -ml-2"
+          >
+            <ChevronLeft color={colors.text.primary} size={24} />
           </TouchableOpacity>
-          <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
-            Podcast
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary font-bold ml-2 text-sm flex-1"
+          >
+            {t("podcast:title")}
           </Text>
         </View>
-        <View className="flex-1 justify-center items-center px-4">
-          <Text className="text-action-destructive-bg text-center mb-4">
-            {error}
-          </Text>
-          <TouchableOpacity
-            onPress={handleBack}
-            className="bg-surface-card px-6 py-3 rounded-lg"
+        <View className="flex-1 justify-center items-center px-6">
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary text-lg font-semibold text-center"
           >
-            <Text className="text-text-primary">Go Back</Text>
-          </TouchableOpacity>
+            {t("podcast:feed.unavailableTitle")}
+          </Text>
+          <Text className="text-text-secondary text-center mt-2 mb-4">
+            {t("podcast:feed.unavailableMessage")}
+          </Text>
+          <View className="flex-row gap-3">
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void refetch()}
+              className="bg-action-primary-bg px-4 py-3 rounded-xl"
+            >
+              <Text className="text-action-primary-fg font-semibold">
+                {t("podcast:actions.tryAgain")}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={handleBack}
+              className="bg-surface-card px-4 py-3 rounded-xl"
+            >
+              <Text className="text-text-primary font-semibold">
+                {t("common:actions.back")}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -248,25 +308,35 @@ export default function PodcastDetailScreen() {
 
   if (isLoading || !data) {
     return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View
           className="h-14 flex-row items-center px-4 border-b bg-surface-card"
           style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
         >
-          <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
-            <ChevronLeft color={ICON_PRIMARY} size={24} />
+          <TouchableOpacity
+            accessibilityLabel={t("podcast:feed.back")}
+            accessibilityRole="button"
+            onPress={handleBack}
+            className="p-2 -ml-2"
+          >
+            <ChevronLeft color={colors.text.primary} size={24} />
           </TouchableOpacity>
-          <Text className="text-text-primary font-bold ml-2 text-sm flex-1">
-            Podcast
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary font-bold ml-2 text-sm flex-1"
+          >
+            {t("podcast:title")}
           </Text>
         </View>
-        <View className="flex-1 justify-center items-center">
-          <ActivityIndicator color={ICON_PRIMARY} size="large" />
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t("podcast:feed.loading")}
+          className="flex-1 justify-center items-center"
+        >
+          <ActivityIndicator color={colors.text.primary} size="large" />
           <Text className="text-text-muted mt-4 text-center px-6">
-            Loading {loadingFeedTitle}...
+            {t("podcast:feed.loadingMessage")}
           </Text>
         </View>
       </SafeAreaView>
@@ -278,9 +348,12 @@ export default function PodcastDetailScreen() {
       await subscribe(data.feed.rss_url);
       await refetch();
     } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.subscription.subscribe",
+      });
       void showNativeAlert({
-        title: "Couldn't subscribe",
-        message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
+        title: describeMessage("podcast:subscription.notAddedTitle"),
+        message: getPodcastSubscriptionErrorMessage(error, "subscribe", t),
       });
     }
   };
@@ -288,8 +361,25 @@ export default function PodcastDetailScreen() {
   const handleAddToPlaylist = async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
-    setPlaylists(await getPlaylists());
-    setPlaylistModalOpen(true);
+    try {
+      setPlaylists(await getPlaylists());
+      setPlaylistModalOpen(true);
+    } catch (playlistError) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          playlistError,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:playlists.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.unavailableMessage",
+            ),
+          },
+          { operation: "podcast.playlists.load_for_episode" },
+        ),
+      );
+    }
   };
 
   const handleClosePlaylistModal = () => {
@@ -312,7 +402,11 @@ export default function PodcastDetailScreen() {
       if (existingPlaylist && alreadyAdded) {
         setPlaylists(latestPlaylists);
         setPlaylistFeedbackTone("info");
-        setPlaylistFeedback(`Already in ${existingPlaylist.name}`);
+        setPlaylistFeedback(
+          describeMessage("podcast:playlists.alreadyIn", {
+            name: existingPlaylist.name,
+          }),
+        );
         return;
       }
 
@@ -327,9 +421,21 @@ export default function PodcastDetailScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (e) {
-      console.error(e);
       setPlaylistFeedbackTone("error");
-      setPlaylistFeedback("Could not add this episode. Try again.");
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.episodeNotAddedMessage",
+            ),
+          },
+          { operation: "podcast.playlist.episode_add" },
+        ).messageDescriptor,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -344,9 +450,21 @@ export default function PodcastDetailScreen() {
       setPlaylists(await getPlaylists());
       setPlaylistFeedback(null);
     } catch (e) {
-      console.error(e);
       setPlaylistFeedbackTone("error");
-      setPlaylistFeedback("Could not create the playlist. Try again.");
+      setPlaylistFeedback(
+        getMobileActionFailureFeedback(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:playlists.notCreatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.notCreatedMessage",
+            ),
+          },
+          { operation: "podcast.playlist.create_with_episode" },
+        ).messageDescriptor,
+      );
     } finally {
       setPlaylistSaving(false);
     }
@@ -370,7 +488,22 @@ export default function PodcastDetailScreen() {
         await removeFavorite(episodeId, activityTarget);
       }
     } catch (e) {
-      console.error(e);
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:favorite.notUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              nextFavorite
+                ? "podcast:favorite.addFailedMessage"
+                : "podcast:favorite.removeFailedMessage",
+            ),
+          },
+          { operation: "podcast.favorite.update" },
+        ),
+      );
     } finally {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: false }));
     }
@@ -378,10 +511,7 @@ export default function PodcastDetailScreen() {
 
   const currentEpisodeId = currentEpisode?.id ?? null;
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
@@ -389,8 +519,13 @@ export default function PodcastDetailScreen() {
         className="h-14 flex-row items-center px-4 border-b bg-surface-card"
         style={{ borderBottomColor: STYLE_BORDER_DEFAULT.borderColor }}
       >
-        <TouchableOpacity onPress={handleBack} className="p-2 -ml-2">
-          <ChevronLeft color={ICON_PRIMARY} size={24} />
+        <TouchableOpacity
+          accessibilityLabel={t("podcast:feed.back")}
+          accessibilityRole="button"
+          onPress={handleBack}
+          className="p-2 -ml-2"
+        >
+          <ChevronLeft color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <Text
           className="text-text-primary font-bold ml-2 text-sm flex-1"

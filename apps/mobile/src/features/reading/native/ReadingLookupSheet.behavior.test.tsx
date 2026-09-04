@@ -40,8 +40,12 @@ describe("ReadingLookupSheet behavior", () => {
     expect(screen.getByText("Lookups")).toBeTruthy();
     expect(screen.getByText("focus")).toBeTruthy();
     expect(
+      screen.getByLabelText("Return to focus in the reading"),
+    ).toBeTruthy();
+    expect(
       screen.getByLabelText("Remove focus from lookup history"),
     ).toBeTruthy();
+    expect(screen.getByLabelText("Close lookups")).toBeTruthy();
 
     fireEvent.press(screen.getByTestId("lookup-jump-word:focus:12"));
     expect(onJumpToSentence).toHaveBeenCalledWith(12, "epub:book:1");
@@ -55,6 +59,7 @@ describe("ReadingLookupSheet behavior", () => {
 
   it("shows a recoverable empty state when lookup history cannot load", () => {
     const onClose = vi.fn();
+    const onRetry = vi.fn();
 
     renderWithProviders(
       <ReadingLookupSheet
@@ -64,12 +69,16 @@ describe("ReadingLookupSheet behavior", () => {
         onClose={onClose}
         onJumpToSentence={vi.fn()}
         onDeleteItem={vi.fn()}
+        onRetry={onRetry}
       />,
     );
 
     expect(
-      screen.getByText("Could not load lookup history right now."),
+      screen.getByText("We couldn't load your lookups. Try again."),
     ).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("lookup-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("lookup-backdrop"));
     expect(onClose).toHaveBeenCalledTimes(1);

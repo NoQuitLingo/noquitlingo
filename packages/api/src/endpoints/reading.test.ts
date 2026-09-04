@@ -40,10 +40,38 @@ describe("readingApi", () => {
   it("can request article detail bundles without flattened sentences", async () => {
     apiGetMock.mockResolvedValue({ id: "epub:book:0" });
 
-    await readingApi.getArticleDetail("epub:book:0", { includeSentences: false });
+    await readingApi.getArticleDetail("epub:book:0", {
+      includeSentences: false,
+    });
 
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/content/bundle?source_id=epub%3Abook%3A0&include_sentences=false",
+    );
+  });
+
+  it("can request a cache-only collocation bootstrap around a client anchor", async () => {
+    apiGetMock.mockResolvedValue({ id: "epub:book:0" });
+
+    await readingApi.getArticleDetail("epub:book:0", {
+      includeCollocationBootstrap: true,
+      collocationAnchorIndex: 42.8,
+    });
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/bundle?source_id=epub%3Abook%3A0&include_collocation_bootstrap=true&collocation_anchor_index=42",
+    );
+  });
+
+  it("does not send an anchor hint when collocation bootstrap is disabled", async () => {
+    apiGetMock.mockResolvedValue({ id: "epub:book:0" });
+
+    await readingApi.getArticleDetail("epub:book:0", {
+      includeCollocationBootstrap: false,
+      collocationAnchorIndex: 42,
+    });
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/bundle?source_id=epub%3Abook%3A0",
     );
   });
 });

@@ -6,6 +6,12 @@
  */
 import { useState, useRef, useEffect } from "react";
 import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
   Volume2,
   VolumeX,
   Check,
@@ -13,9 +19,12 @@ import {
   BookOpen,
   Languages,
 } from "lucide-react";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
-  TtsPlaybackSession,
-} from "../../utils/ttsAudio";
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import { getSafeResourceLabel } from "../../utils/safeResourceLabel";
 
 type ContextStatus = "unseen" | "learning" | "mastered";
 
@@ -44,13 +53,14 @@ const STATUS_STYLES: Record<ContextStatus, string> = {
   unseen: "bg-text-muted/20 text-text-muted border-text-muted/30",
   learning:
     "bg-status-warning-fg/20 text-status-warning-fg border-status-warning-fg/30",
-  mastered: "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
+  mastered:
+    "bg-action-primary-bg/20 text-action-primary-bg border-action-primary-bg/30",
 };
 
-const STATUS_LABELS: Record<ContextStatus, string> = {
-  unseen: "Unseen",
-  learning: "Learning",
-  mastered: "Mastered",
+const STATUS_LABELS: Record<ContextStatus, MessageKey> = {
+  unseen: "aui:components.context.status.unseen",
+  learning: "aui:components.context.status.learning",
+  mastered: "aui:components.context.status.mastered",
 };
 
 /**
@@ -106,8 +116,8 @@ const ContextCard = ({
   id,
   word,
   text_content,
-  translation, // New: Chinese translation
-  source = "Unknown",
+  translation, // New: translated meaning
+  source,
   status = "unseen",
   grammar_pattern, // New: e.g., "VERB noun"
   show_actions = true,
@@ -116,12 +126,16 @@ const ContextCard = ({
   onAction,
   onViewDictionary, // callback to open dictionary modal
 }: ContextCardProps) => {
+  const { formatMessage, t } = useI18n();
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [audioError, setAudioError] = useState<MessageDescriptor | null>(null);
   // Local state for status - allows UI updates without backend
   const [localStatus, setLocalStatus] = useState<ContextStatus>(status);
   const [showTranslation, setShowTranslation] = useState(false);
   const audioSessionRef = useRef(new TtsPlaybackSession());
+  const sourceLabel =
+    getSafeResourceLabel(source) || t("aui:components.context.sourceFallback");
 
   useEffect(() => {
     const audioSession = audioSessionRef.current;
@@ -139,6 +153,7 @@ const ContextCard = ({
     }
 
     setIsLoadingAudio(true);
+    setAudioError(null);
     try {
       const playback = await audioSessionRef.current!.play(text_content);
 
@@ -152,9 +167,13 @@ const ContextCard = ({
       };
       playback.audio.onerror = () => {
         playback.release();
+        reportWebActionFailure(
+          { code: "context_card_media_error" },
+          { operation: "aui.context_card.audio.play" },
+        );
+        setAudioError(describeMessage("aui:components.context.audioFailed"));
         setIsPlaying(false);
         setIsLoadingAudio(false);
-        console.error("Failed to play audio");
       };
       setIsPlaying(!playback.audio.paused);
       setIsLoadingAudio(false);
@@ -163,7 +182,21 @@ const ContextCard = ({
       onAction?.("audio_played", { context_id: id, word });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      console.error("Audio playback error:", error);
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          titleDescriptor: describeMessage(
+            "aui:components.context.audioUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            error instanceof Error && error.name === "NotAllowedError"
+              ? "aui:components.context.audioBlocked"
+              : "aui:components.context.audioFailed",
+          ),
+        },
+        { operation: "aui.context_card.audio.play" },
+      );
+      setAudioError(feedback.messageDescriptor);
       setIsLoadingAudio(false);
     }
   };
@@ -187,8 +220,6 @@ const ContextCard = ({
   const handleViewDictionary = () => {
     onViewDictionary?.(word);
     onAction?.("view_dictionary", { word, source });
-    // Log for testing purposes
-    console.log("[ContextCard] View Dictionary clicked:", word);
   };
 
   // Get next status in cycle
@@ -211,7 +242,7 @@ const ContextCard = ({
       <div className="flex items-center justify-between mb-2 gap-2">
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono text-text-muted uppercase tracking-wider">
-            {source.replace(".mdx", "")}
+            {sourceLabel}
           </span>
           {grammar_pattern && (
             <span className="text-xs px-1.5 py-0.5 rounded bg-status-info-fg/10 text-status-info-fg/70 font-mono">
@@ -228,9 +259,11 @@ const ContextCard = ({
             hover:scale-105 active:scale-95
             ${STATUS_STYLES[localStatus]}
           `}
-          title={`Click to change (currently: ${STATUS_LABELS[localStatus]})`}
+          title={t("aui:components.context.changeStatus", {
+            status: t(STATUS_LABELS[localStatus]),
+          })}
         >
-          {STATUS_LABELS[localStatus]}
+          {t(STATUS_LABELS[localStatus])}
         </button>
       </div>
 
@@ -251,7 +284,7 @@ const ContextCard = ({
             <p
               className="text-sm text-text-secondary italic cursor-pointer hover:text-text-primary transition-colors"
               onClick={() => setShowTranslation(false)}
-              title="Click to hide"
+              title={t("aui:components.context.hideTranslation")}
             >
               {translation}
             </p>
@@ -261,11 +294,17 @@ const ContextCard = ({
               className="flex items-center gap-1.5 text-xs text-text-muted hover:text-text-secondary transition-colors mt-1"
             >
               <Languages className="w-3 h-3" />
-              <span>Show Translation</span>
+              <span>{t("aui:components.context.showTranslation")}</span>
             </button>
           )}
         </div>
       )}
+
+      {audioError ? (
+        <p role="alert" className="mt-3 text-sm text-status-error-fg">
+          {formatMessage(audioError)}
+        </p>
+      ) : null}
 
       {/* Actions */}
       {show_actions && (
@@ -292,7 +331,13 @@ const ContextCard = ({
             ) : (
               <Volume2 className="w-4 h-4" />
             )}
-            <span>{isPlaying ? "Stop" : "Listen"}</span>
+            <span>
+              {t(
+                isPlaying
+                  ? "aui:components.context.stopAudio"
+                  : "aui:components.context.listen",
+              )}
+            </span>
           </button>
 
           {/* View in Dictionary button */}
@@ -305,7 +350,7 @@ const ContextCard = ({
             "
           >
             <BookOpen className="w-4 h-4" />
-            <span>Dictionary</span>
+            <span>{t("aui:components.context.dictionary")}</span>
           </button>
 
           {/* Quick "mastered" button */}
@@ -320,7 +365,7 @@ const ContextCard = ({
               "
             >
               <Check className="w-4 h-4" />
-              <span>Got it</span>
+              <span>{t("aui:components.context.gotIt")}</span>
             </button>
           )}
         </div>

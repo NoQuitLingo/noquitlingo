@@ -24,10 +24,7 @@ jest.mock("../../components/ui/NativeDialogRenderer", () => {
         <View accessibilityRole="alert">
           <Text>{request.title}</Text>
           <Text>{request.message}</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => onResolve(true)}
-          >
+          <Pressable accessibilityRole="button" onPress={() => onResolve(true)}>
             <Text>{request.confirmLabel}</Text>
           </Pressable>
           {request.kind === "confirm" ? (
@@ -122,7 +119,7 @@ describe("PodcastPlaybackErrorAlert", () => {
     expect(
       screen.getByText("Connection interrupted. Your place is saved."),
     ).toBeTruthy();
-    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByText("Try again")).toBeTruthy();
   });
 
   it("waits until foreground before showing an error raised in background", () => {
@@ -154,7 +151,7 @@ describe("PodcastPlaybackErrorAlert", () => {
     renderPlaybackError();
     act(() => usePodcastStore.getState().setPlaybackError(recoverableError));
 
-    fireEvent.press(screen.getByText("Retry"));
+    fireEvent.press(screen.getByText("Try again"));
 
     await waitFor(() => expect(mockResume).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Playback interrupted")).toBeNull();
@@ -171,8 +168,12 @@ describe("PodcastPlaybackErrorAlert", () => {
       }),
     );
 
-    expect(screen.getByText("Unable to play this audio")).toBeTruthy();
-    expect(screen.getByText("This audio source is unavailable.")).toBeTruthy();
+    expect(screen.getByText("Audio unavailable")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "This episode's audio is unavailable. Refresh the podcast or choose another episode.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText("Retry")).toBeNull();
     expect(screen.getByText("OK")).toBeTruthy();
   });

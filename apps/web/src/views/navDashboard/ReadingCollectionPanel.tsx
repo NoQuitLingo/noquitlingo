@@ -1,3 +1,9 @@
+import {
+  message as describeMessage,
+  type I18nRuntime,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   sourcesApi,
@@ -10,7 +16,6 @@ import {
   selectSentenceStudyResumeSourceId,
 } from "@lumoralingo/shared";
 
-import { ApiError } from "../../api/auth";
 import { getEpubUnitsWithStatus } from "../../api/navDashboard";
 import { readingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
@@ -20,6 +25,7 @@ import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
 import type { EpubDetail, SourceCard, UnitItem } from "./types";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 const WEB_READING_PAGE_SIZE = 36;
 const WEB_READING_SOURCE_ID = "builtin:reading:local";
@@ -46,32 +52,35 @@ const isAbortError = (error: unknown): boolean =>
   "name" in error &&
   error.name === "AbortError";
 
-const getRequestErrorMessage = (error: unknown, fallback: string): string => {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim();
-  }
-  return fallback;
-};
+const getRequestErrorMessage = (
+  error: unknown,
+  messageDescriptor: MessageDescriptor,
+  operation: string,
+  formatMessage: I18nRuntime["formatMessage"],
+): string =>
+  formatMessage(
+    resolveWebActionFailure(
+      error,
+      {
+        titleDescriptor: describeMessage(
+          "navigation:dashboard.errors.readingSourceTitle",
+        ),
+        messageDescriptor,
+      },
+      { operation },
+    ).messageDescriptor,
+  );
 
-const getEpubDetailErrorMessage = (error: unknown) => {
-  if (error instanceof ApiError) {
-    const details = error.details;
-    if (details && typeof details === "object") {
-      const detailRecord = details as Record<string, unknown>;
-      if (
-        typeof detailRecord.message === "string" &&
-        detailRecord.message.trim()
-      ) {
-        return detailRecord.message.trim();
-      }
-      if (typeof detailRecord.error === "string" && detailRecord.error.trim()) {
-        return detailRecord.error.trim();
-      }
-    }
-    return error.message;
-  }
-  return getRequestErrorMessage(error, "This source couldn't be opened.");
-};
+const getEpubDetailErrorMessage = (
+  error: unknown,
+  formatMessage: I18nRuntime["formatMessage"],
+) =>
+  getRequestErrorMessage(
+    error,
+    describeMessage("navigation:dashboard.errors.readingDetailsMessage"),
+    "home.reading_source.details.load",
+    formatMessage,
+  );
 
 const selectReadingSource = (
   sources: LocalSourceLibrarySource[] | undefined,
@@ -172,6 +181,7 @@ export function ReadingCollectionPanel({
   onOpenSource: (source: SourceCard) => void;
   sourceId: string | null;
 }) {
+  const { formatMessage, formatter, t } = useI18n();
   const [pagedItems, setPagedItems] = useState<SourceShelfItem[]>([]);
   const [nextOffset, setNextOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -239,14 +249,19 @@ export function ReadingCollectionPanel({
         return;
       }
       setError(
-        getRequestErrorMessage(requestError, "Failed to load reading sources."),
+        getRequestErrorMessage(
+          requestError,
+          describeMessage("navigation:dashboard.errors.readingSourcesMessage"),
+          "home.reading_sources.load",
+          formatMessage,
+        ),
       );
     } finally {
       if (requestVersion === initialRequestVersionRef.current) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [formatMessage]);
 
   useEffect(() => {
     void loadFirstPage();
@@ -292,7 +307,9 @@ export function ReadingCollectionPanel({
       setLoadMoreError(
         getRequestErrorMessage(
           requestError,
-          "Couldn't load more reading sources.",
+          describeMessage("navigation:dashboard.errors.readingLoadMoreMessage"),
+          "home.reading_sources.load_more",
+          formatMessage,
         ),
       );
     } finally {
@@ -304,7 +321,7 @@ export function ReadingCollectionPanel({
         }
       }
     }
-  }, [hasMore, nextOffset]);
+  }, [formatMessage, hasMore, nextOffset]);
 
   const targetItemId = useMemo(
     () => (sourceId ? readingItemIdFromSourceId(sourceId) : null),
@@ -402,7 +419,9 @@ export function ReadingCollectionPanel({
         setTargetLookup({
           error: getRequestErrorMessage(
             requestError,
-            "Failed to load this reading source.",
+            describeMessage("navigation:dashboard.errors.readingSourceMessage"),
+            "home.reading_source.load",
+            formatMessage,
           ),
           item: null,
           loading: false,
@@ -412,79 +431,99 @@ export function ReadingCollectionPanel({
       });
 
     return () => controller.abort();
-  }, [pagedTargetItem, sourceId, targetItemId, targetRetryVersion]);
+  }, [
+    formatMessage,
+    pagedTargetItem,
+    sourceId,
+    targetItemId,
+    targetRetryVersion,
+  ]);
 
-  const ensureEpubDetail = useCallback(async (bookId: string) => {
-    if (
-      !reserveEpubDetailRequest(
-        bookId,
-        epubDetailsRef.current,
-        reservedEpubDetailRequestsRef.current,
-      )
-    ) {
-      return;
-    }
+  const ensureEpubDetail = useCallback(
+    async (bookId: string) => {
+      if (
+        !reserveEpubDetailRequest(
+          bookId,
+          epubDetailsRef.current,
+          reservedEpubDetailRequestsRef.current,
+        )
+      ) {
+        return;
+      }
 
-    setEpubDetails((prev) => {
-      if (prev[bookId]) return prev;
-      return {
-        ...prev,
-        [bookId]: {
-          loading: true,
-          resumeSourceId: null,
-          resumeStudySourceId: null,
-          hasSentenceStudyUnits: false,
-          chapterCount: 0,
-          studiedCount: 0,
-          error: null,
-        },
-      };
-    });
+      setEpubDetails((prev) => {
+        if (prev[bookId]) return prev;
+        return {
+          ...prev,
+          [bookId]: {
+            loading: true,
+            resumeSourceId: null,
+            resumeStudySourceId: null,
+            hasSentenceStudyUnits: false,
+            chapterCount: 0,
+            studiedCount: 0,
+            error: null,
+          },
+        };
+      });
 
-    try {
-      const data = (await getEpubUnitsWithStatus(bookId)) as {
-        units?: UnitItem[];
-      };
-      const units = Array.isArray(data.units) ? data.units : [];
-      const resumeSourceId = selectReadingResumeSourceId(units);
-      const resumeStudySourceId = selectSentenceStudyResumeSourceId(units);
-      const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
-      const studiedCount = units.filter(
-        (unit) => unit.status === "in_progress" || unit.status === "completed",
-      ).length;
+      try {
+        const data = (await getEpubUnitsWithStatus(bookId)) as {
+          units?: UnitItem[];
+        };
+        const units = Array.isArray(data.units) ? data.units : [];
+        const resumeSourceId = selectReadingResumeSourceId(units);
+        const resumeStudySourceId = selectSentenceStudyResumeSourceId(units);
+        const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
+        const studiedCount = units.filter(
+          (unit) =>
+            unit.status === "in_progress" || unit.status === "completed",
+        ).length;
 
-      setEpubDetails((prev) => ({
-        ...prev,
-        [bookId]: {
-          loading: false,
-          resumeSourceId,
-          resumeStudySourceId,
-          hasSentenceStudyUnits,
-          chapterCount: units.length,
-          studiedCount,
-          error: null,
-        },
-      }));
-    } catch (detailError) {
-      const errorMessage = getEpubDetailErrorMessage(detailError);
-      setEpubDetails((prev) => ({
-        ...prev,
-        [bookId]: {
-          loading: false,
-          resumeSourceId: null,
-          resumeStudySourceId: null,
-          hasSentenceStudyUnits: false,
-          chapterCount: 0,
-          studiedCount: 0,
-          error: errorMessage,
-        },
-      }));
-    }
-  }, []);
+        setEpubDetails((prev) => ({
+          ...prev,
+          [bookId]: {
+            loading: false,
+            resumeSourceId,
+            resumeStudySourceId,
+            hasSentenceStudyUnits,
+            chapterCount: units.length,
+            studiedCount,
+            error: null,
+          },
+        }));
+      } catch (detailError) {
+        const errorMessage = getEpubDetailErrorMessage(
+          detailError,
+          formatMessage,
+        );
+        setEpubDetails((prev) => ({
+          ...prev,
+          [bookId]: {
+            loading: false,
+            resumeSourceId: null,
+            resumeStudySourceId: null,
+            hasSentenceStudyUnits: false,
+            chapterCount: 0,
+            studiedCount: 0,
+            error: errorMessage,
+          },
+        }));
+      }
+    },
+    [formatMessage],
+  );
 
   const sources = useMemo(
-    () => applyEpubDetails(buildReadingSourceCards(pagedItems), epubDetails),
-    [epubDetails, pagedItems],
+    () =>
+      applyEpubDetails(
+        buildReadingSourceCards(pagedItems, {
+          formatNumber: formatter.formatNumber,
+          t,
+        }),
+        epubDetails,
+      ),
+    [epubDetails, formatter, pagedItems, t],
   );
   const targetSource = useMemo(() => {
     if (
@@ -496,11 +535,14 @@ export function ReadingCollectionPanel({
     }
     return (
       applyEpubDetails(
-        buildReadingSourceCards([targetLookup.item]),
+        buildReadingSourceCards([targetLookup.item], {
+          formatNumber: formatter.formatNumber,
+          t,
+        }),
         epubDetails,
       )[0] ?? null
     );
-  }, [epubDetails, pagedTargetItem, sourceId, targetLookup]);
+  }, [epubDetails, formatter, pagedTargetItem, sourceId, t, targetLookup]);
   const activeSource = useMemo(
     () =>
       findSourceCardById(
@@ -510,8 +552,8 @@ export function ReadingCollectionPanel({
     [sourceId, sources, targetSource],
   );
   const sourceModes = useMemo(
-    () => buildSourceModes({ activeSource, epubDetails }),
-    [activeSource, epubDetails],
+    () => buildSourceModes({ activeSource, epubDetails, t }),
+    [activeSource, epubDetails, t],
   );
 
   useEffect(() => {
@@ -558,7 +600,7 @@ export function ReadingCollectionPanel({
       collectionDescription={collectionDescription}
       collectionTitle={collectionTitle}
       emptyAction={{
-        label: "Open Sources",
+        label: t("navigation:dashboard.actions.openSources"),
         onClick: () => onNavigateMode("/sources"),
       }}
       error={error}

@@ -134,6 +134,7 @@ must state any gate that was not applicable rather than silently omitting it.
 
 ## Related Playbooks
 
+- [Application Performance Benchmarking](application-performance-benchmarking.md): Timed scenarios, cache profiles, readiness, and performance report semantics.
 - [Storybook](storybook.md): Story discovery, channel selection, and Storybook-specific Argent review.
 - [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md): Device, Metro, ADB, and native debugging setup.
 - [Post-change Verification](post-change-verification.md): When visual verification is required after a code change.

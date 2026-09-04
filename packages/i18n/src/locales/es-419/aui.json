@@ -1,0 +1,263 @@
+{
+  "fallback": {
+    "title": "Contenido interactivo",
+    "loading": "Cargando contenido interactivo…"
+  },
+  "websocket": { "available": "AUI WebSocket está disponible." },
+  "errors": {
+    "invalidStreamType": "El flujo interactivo solicitado no está disponible.",
+    "streamFailed": "El flujo interactivo se detuvo inesperadamente."
+  },
+  "vocabulary": {
+    "beginner": "Estas son las palabras: {{words}}",
+    "review": "Repasa estas palabras: {{words}}",
+    "advanced": "Repaso avanzado: {{words}}"
+  },
+  "story": { "fallback": "Historia: {{title}}\n\n{{content}}" },
+  "grammar": {
+    "rule": "Regla para {{tense}}: sujeto + have/has + participio pasado",
+    "timeline": "Visualicemos {{tense}} en la línea de tiempo."
+  },
+  "correction": {
+    "fallback": "Corrección: {{original}} → {{corrected}}",
+    "hint": "Pista: revisa {{original}}"
+  },
+  "demo": {
+    "title": "Demostración de streaming AUI",
+    "subtitle": "Banco de pruebas de eventos en streaming con selección de transporte",
+    "transport": "Usando WebSocket (bidireccional)",
+    "selectWordBook": "Seleccionar vocabulario",
+    "selectDemo": "Seleccionar demostración",
+    "reset": "Reiniciar flujo",
+    "activeStream": "Flujo activo",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "Salida del flujo",
+    "websocket": "WebSocket",
+    "awaitingSignal": "Esperando señal",
+    "selectToStart": "Selecciona una demostración para iniciar el streaming",
+    "back": "Atrás",
+    "items": {
+      "bookPractice": {
+        "label": "Práctica de vocabulario",
+        "description": "Practica palabras del vocabulario seleccionado"
+      },
+      "story": {
+        "label": "Flujo de historia",
+        "description": "Streaming incremental de texto"
+      },
+      "vocabulary": {
+        "label": "Vocabulario",
+        "description": "Tarjetas de vocabulario"
+      },
+      "stateSync": {
+        "label": "Sincronización de estado",
+        "description": "Actualizaciones de JSON Patch"
+      },
+      "vocabPatch": {
+        "label": "Parche de vocabulario",
+        "description": "Animación de giro de tarjetas"
+      },
+      "stateSnapshot": {
+        "label": "Instantánea de estado",
+        "description": "Patrón instantánea + cambio"
+      },
+      "activity": {
+        "label": "Progreso de actividad",
+        "description": "Progreso de una tarea de varios pasos"
+      },
+      "toolCall": {
+        "label": "Llamada de herramienta",
+        "description": "Ciclo de ejecución de una herramienta"
+      },
+      "agentSuccess": {
+        "label": "Ejecución de agente ✅",
+        "description": "Ejecución correcta del agente"
+      },
+      "agentError": {
+        "label": "Ejecución de agente ❌",
+        "description": "Ejecución fallida del agente"
+      },
+      "multiMessages": {
+        "label": "Varios mensajes",
+        "description": "Flujos de texto simultáneos"
+      },
+      "interactive": {
+        "label": "Interacción humana",
+        "description": "Pausa y espera de una respuesta"
+      },
+      "interrupt": {
+        "label": "Plan de estudio",
+        "description": "El tutor solicita confirmación"
+      },
+      "contexts": {
+        "label": "Recursos de contexto",
+        "description": "Ejemplos de diccionario y audio"
+      },
+      "ldoce": {
+        "label": "Diccionario LDOCE",
+        "description": "Análisis estructurado de LDOCE"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "No pudimos continuar esta actualización en vivo. Inténtalo de nuevo.",
+    "paused": "Actualización en vivo en pausa",
+    "retry": "Intentar de nuevo",
+    "connecting": "Conectando al flujo…",
+    "streaming": "● transmitiendo…",
+    "complete": "✓ completado",
+    "waitingContent": "esperando contenido…",
+    "waiting": "Esperando…",
+    "activityStatuses": {
+      "completed": "Completada",
+      "running": "En curso",
+      "failed": "Fallida",
+      "pending": "Pendiente"
+    },
+    "toolCalls": "Llamadas de herramientas",
+    "helperAction": "Acción auxiliar",
+    "completed": "Completado",
+    "stopped": "Detenido",
+    "resultReceived": "Resultado recibido",
+    "durationMilliseconds": "{{duration}} ms",
+    "agentRun": "Ejecución del agente:",
+    "agentRunning": "🔄 En curso",
+    "agentFinished": "✅ Terminada",
+    "agentFailed": "No se pudo terminar",
+    "agentFailedMessage": "No se pudo completar esta tarea. Inténtalo de nuevo.",
+    "interrupt": {
+      "responseSubmitted": "Respuesta enviada",
+      "confirmationRequired": "Se requiere confirmación",
+      "id": "ID: {{id}}…",
+      "reason": "Motivo:",
+      "action": "Acción:",
+      "plan": "Plan:",
+      "duration": "Duración:",
+      "dailyTime": "Tiempo diario:",
+      "focusAreas": "Áreas de enfoque:",
+      "expectedImprovement": "Mejora esperada:",
+      "selected": "Seleccionado:",
+      "days_one": "{{formattedCount}} día",
+      "days_many": "{{formattedCount}} días",
+      "days_other": "{{formattedCount}} días",
+      "minutes_one": "{{formattedCount}} minuto",
+      "minutes_many": "{{formattedCount}} minutos",
+      "minutes_other": "{{formattedCount}} minutos",
+      "sessions_one": "{{formattedCount}} sesión",
+      "sessions_many": "{{formattedCount}} sesiones",
+      "sessions_other": "{{formattedCount}} sesiones",
+      "confirm": "Confirmar",
+      "cancel": "Cancelar"
+    },
+    "component": {
+      "displayFailed": "No se pudo mostrar este contenido.",
+      "loading": "Cargando contenido…",
+      "rendering": "Renderizando {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "Fuente",
+      "status": {
+        "unseen": "Sin ver",
+        "learning": "En aprendizaje",
+        "mastered": "Dominado"
+      },
+      "changeStatus": "Haz clic para cambiar (actual: {{status}})",
+      "hideTranslation": "Haz clic para ocultar",
+      "showTranslation": "Mostrar traducción",
+      "stopAudio": "Detener",
+      "listen": "Escuchar",
+      "dictionary": "Diccionario",
+      "gotIt": "Entendido",
+      "audioUnavailableTitle": "Audio no disponible",
+      "audioFailed": "No pudimos reproducir este audio. Inténtalo de nuevo.",
+      "audioBlocked": "Tu navegador bloqueó el audio. Revisa los permisos de audio e inténtalo de nuevo.",
+      "selectWord": "Selecciona una palabra para ver contextos",
+      "noneForWord": "No hay contextos disponibles para “{{word}}”",
+      "forWord": "Contextos de “{{word}}”",
+      "total_one": "{{formattedCount}} en total",
+      "total_many": "{{formattedCount}} en total",
+      "total_other": "{{formattedCount}} en total",
+      "masteredCount_one": "{{formattedCount}} dominado",
+      "masteredCount_many": "{{formattedCount}} dominados",
+      "masteredCount_other": "{{formattedCount}} dominados",
+      "learningCount_one": "{{formattedCount}} en aprendizaje",
+      "learningCount_many": "{{formattedCount}} en aprendizaje",
+      "learningCount_other": "{{formattedCount}} en aprendizaje",
+      "unseenCount_one": "{{formattedCount}} sin ver",
+      "unseenCount_many": "{{formattedCount}} sin ver",
+      "unseenCount_other": "{{formattedCount}} sin ver"
+    },
+    "diff": {
+      "correction": "Corrección",
+      "youSaid": "Dijiste",
+      "better": "Mejor"
+    },
+    "flashcard": {
+      "definitionA11y": "Definición de {{word}}. Presiona Enter para volver al frente.",
+      "wordA11y": "Palabra: {{word}}. Presiona Enter para mostrar la definición.",
+      "position": "Palabra {{current}} / {{total}}",
+      "tapReveal": "Toca para mostrar",
+      "translationPlaceholder": "Traducción no disponible",
+      "nextWord": "Siguiente palabra"
+    },
+    "sense": {
+      "hideMeaning": "Haz clic para ocultar",
+      "showMeaning": "Mostrar significado",
+      "synonyms": "Sinónimos"
+    },
+    "vocab": {
+      "review": "Repaso de vocabulario",
+      "recallChallenge": "Reto de memoria",
+      "learningLanguageOnly": "Solo inglés",
+      "define": "Define: {{word}}",
+      "translation": "Traducción",
+      "tapVerify": "Toca para comprobar",
+      "hint": "Coloca el cursor sobre las tarjetas para comprobar el significado"
+    },
+    "task": {
+      "statuses": {
+        "running": "En curso",
+        "completed": "Completada",
+        "pending": "Pendiente",
+        "idle": "Inactiva"
+      },
+      "systemProgress": "Progreso del sistema",
+      "cpuLoad": "Carga de CPU",
+      "memory": "Memoria",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "Subtareas",
+      "terminalOutput": "Salida de terminal"
+    },
+    "timeline": {
+      "now": "Ahora",
+      "past": "Pasado",
+      "future": "Futuro",
+      "pastAction": "Acción pasada",
+      "pastActionTooltip": "La acción ocurrió en el pasado",
+      "effectContinues": "El efecto continúa",
+      "effectTooltip": "La relevancia llega hasta ahora",
+      "presentPerfectDescription": "Conecta una acción pasada con su relevancia actual",
+      "earlierPast": "Pasado anterior",
+      "earlierPastTooltip": "Primera acción completada",
+      "laterPast": "Pasado posterior",
+      "laterPastTooltip": "Segunda acción (punto de referencia)",
+      "pastPerfectDescription": "Acción completada antes de otra acción pasada",
+      "futurePoint": "Punto futuro",
+      "futurePointTooltip": "Tiempo de referencia en el futuro",
+      "completion": "Finalización",
+      "completionTooltip": "La acción termina antes del tiempo de referencia",
+      "futurePerfectDescription": "La acción habrá terminado antes de un momento futuro",
+      "fallbackDescription": "Visualización de la línea de tiempo",
+      "notApplicable": "N/A",
+      "hoverHint": "Coloca el cursor sobre los puntos de la línea de tiempo para ver explicaciones detalladas",
+      "simplifiedTitle": "Vista de nivel 2 (simplificada)",
+      "simplifiedDescription": "Solo eventos clave. Sube al nivel 3 para ver toda la línea de tiempo y las ayudas interactivas."
+    },
+    "interactive": {
+      "initializing": "Inicializando…",
+      "waitingAgent": "Esperando al agente…"
+    }
+  }
+}

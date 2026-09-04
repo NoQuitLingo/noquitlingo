@@ -14,17 +14,17 @@ The standalone Dictionary page deliberately has no follow-up conversation becaus
 
 ## Ownership
 
-| Layer                                          | Source of truth                                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Frozen session contract and conversation state | `packages/shared/src/contextualLookup/`                                               |
-| Normalized activity state builders             | `packages/shared/src/currentActivity/builders.ts`                                     |
-| Shared dictionary facade                       | `packages/shared/src/hooks/useWordExplainer.ts`                                       |
-| Web transport and UI                           | `apps/web/src/contextualLookup/`, `apps/web/src/components/reading/WordInspector.tsx` |
-| Mobile transport and UI                        | `apps/mobile/src/contextualLookup/`, `apps/mobile/src/components/DictionaryModal.tsx` |
-| Request schemas                                | `app/models/learning/contextual_lookup_schemas.py`                                    |
-| Follow-up orchestration                        | `app/services/learning/contextual_lookup_service.py`                                  |
-| Prompt and licensed evidence                   | `app/services/learning/contextual_lookup_{prompts,evidence}.py`                       |
-| HTTP/SSE boundary                              | `app/api/routers/learning/contextual_lookup.py`                                       |
+| Layer                                          | Source of truth                                                                                |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Frozen session contract and conversation state | `packages/shared/src/contextualLookup/`                                                        |
+| Normalized activity state builders             | `packages/shared/src/currentActivity/builders.ts`                                              |
+| Shared dictionary facade                       | `packages/shared/src/hooks/useWordExplainer.ts`                                                |
+| Web transport and UI                           | `apps/web/src/contextualLookup/`, `apps/web/src/components/reading/WordInspector.tsx`          |
+| Mobile transport and UI                        | `apps/mobile/src/features/contextualLookup/`, `apps/mobile/src/components/DictionaryModal.tsx` |
+| Request schemas                                | `app/models/learning/contextual_lookup_schemas.py`                                             |
+| Follow-up orchestration                        | `app/services/learning/contextual_lookup_service.py`                                           |
+| Prompt and licensed evidence                   | `app/services/learning/contextual_lookup_{prompts,evidence}.py`                                |
+| HTTP/SSE boundary                              | `app/api/routers/learning/contextual_lookup.py`                                                |
 
 Platform code owns authentication and streaming transport only. Cross-platform lifecycle, history, retry, limits, and stale-response handling stay in the shared view-model hook.
 
@@ -71,6 +71,26 @@ The initial contextual explanation remains separate and visible. Follow-ups neve
 
 The compact composer starts at one text line while retaining multiline input and uses the explicit placeholder `Ask about this word or phrase…`. Input and placeholder text use a readable 16px size and stay vertically centered at the initial one-line height. It does not show a persistent remaining-question counter. When a response completes and the session transitions to `limit_reached`, Web shows one warning toast and Mobile shows one native alert; remounting an already-limited session must not repeat the reminder. Mobile announces normal completion non-visually through `AccessibilityInfo` instead of rendering a footer status. Mobile assistant bubbles keep an explicit readable width so nested `SimpleMarkdown` flex rows cannot collapse into one-character lines.
 
+### Voice dictation
+
+The contextual composer may expose a microphone immediately before the rightmost Send action. It is capability-gated: clients first require a usable local microphone API and an authenticated `GET /api/voice/captions/capability` response with `enabled=true`. A disabled or incomplete backend profile renders no dead microphone control.
+
+- Tap starts dictation; tap Stop ends input. Provider endpointing may end a dictation turn conservatively.
+- Dictation uses the provider-neutral authenticated WebSocket at `/api/voice/captions/ws` in `dictation` mode. Clients send binary PCM16 little-endian, 16 kHz, mono frames; provider/model/key/URL never enter product requests or client settings.
+- `transcript.partial` is the complete current hypothesis for one `segment_id`. A higher `revision` replaces the previous text for that segment; it is never blindly appended. `transcript.final` freezes the segment.
+- Text already typed before recording is preserved as the draft prefix. The spoken suffix is replaced as hypotheses change, capped by the existing 1,000-character limit.
+- Recording locks direct editing and Send. Completion only returns editable text to the composer; it never submits a follow-up automatically.
+- Session-key changes, modal close, unmount, mobile backgrounding, permission failure, or transport failure stop capture and invalidate stale callbacks.
+- Web capture uses `AudioWorklet`; Mobile uses `expo-audio` `useAudioStream`. Do not add `expo-av`, MediaRecorder/Base64 uploads, or vendor protocols to this composer.
+
+The caption transport is separate from the contextual follow-up SSE protocol below. Dictation produces input text; only the ordinary explicit Submit action creates a contextual lookup turn.
+
+## Streaming Presentation
+
+Treat received text, visually revealed text, and transport completion as separate state. Do not use provider or network chunks as visual rendering units. A live response may finish draining buffered complete-word content after transport completion; an initially cached or completed response renders immediately. Changing the lookup or session key discards pending presentation from the previous response.
+
+Dictionary results and AI output remain independent: neither may gate the other's loading, partial, or final state. Exact pacing, fade mechanics, and motion values belong to the platform implementation or their shared token/utility source, not this playbook.
+
 ## Streaming Protocol
 
 `POST /api/contextual-lookup/follow-up` is authenticated and returns SSE. The only stream events are:
@@ -105,7 +125,7 @@ Only these events are emitted:
 - `contextual_lookup_follow_up_completed`
 - `contextual_lookup_follow_up_failed`
 
-Platform adapters whitelist only scene kind, turn index, retry flag, duration, response character count, and error code. Never record target text, question, answer/partial answer, sentence/snippets, source IDs/titles, dictionary evidence, prompts, or raw provider errors.
+Platform adapters whitelist only scene kind, turn index, retry flag, duration, response character count, and error code. Never record target text, dictated transcript, question, answer/partial answer, sentence/snippets, source IDs/titles, dictionary evidence, prompts, or raw provider errors.
 
 Backend logs follow the same rule and contain only scene kind, turn count, duration, output character count, and normalized error code.
 

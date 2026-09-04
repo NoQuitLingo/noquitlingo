@@ -1,5 +1,14 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { useQuery } from "@tanstack/react-query";
-import { ApiError, readingApi } from "@lumoralingo/api";
+import {
+  ApiError,
+  readingApi,
+  type components,
+  type ContentAnchor,
+} from "@lumoralingo/api";
 import {
   getPendingReadingProgress,
   useReadingTracker,
@@ -7,6 +16,8 @@ import {
 import { useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";
 import { parseResumeAnchor } from "../utils/contentReaderMode";
+import type { Collocation } from "./useCollocationLoader";
+import { getActionFailureFeedback } from "../utils/actionFailureFeedback";
 
 // Types (Mirrored from Mobile/Web)
 export interface ContentInlineSpan {
@@ -43,6 +54,18 @@ export interface ContentBlock {
   caption?: string;
 }
 
+export type CollocationBootstrapEntry =
+  components["schemas"]["CollocationBootstrapEntry"];
+export type CollocationBootstrapSnapshot =
+  components["schemas"]["CollocationBootstrapSnapshot"];
+export type ReaderBootstrap = components["schemas"]["ReaderBootstrap"];
+
+export interface ArticleReaderDiagnostics {
+  bundleRequestDurationMs: number;
+  collocationBootstrapRequested: boolean;
+  collocationAnchorHint: number | null;
+}
+
 const ARTICLE_READER_MAX_RETRIES = 2;
 
 const articleReaderApiStatus = (error: unknown): number | null => {
@@ -57,10 +80,9 @@ const articleReaderApiStatus = (error: unknown): number | null => {
 };
 
 export const getArticleReaderErrorCode = (error: unknown): string => {
+  if (error instanceof ApiError) return error.code;
   if (!error || typeof error !== "object") return "";
-  const details = (error as { details?: unknown }).details;
-  if (!details || typeof details !== "object") return "";
-  const code = (details as { code?: unknown }).code;
+  const code = (error as { code?: unknown }).code;
   return typeof code === "string" ? code.trim() : "";
 };
 
@@ -75,21 +97,23 @@ export function shouldRetryArticleReaderRequest(
   return status >= 500;
 }
 
-export function getArticleReaderErrorMessage(error: unknown): string {
-  if (getArticleReaderErrorCode(error) === "epub_migration_blocked") {
-    return "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.";
+export function getArticleReaderErrorDescriptor(
+  error: unknown,
+): MessageDescriptor {
+  if (getArticleReaderErrorCode(error) === "epub.migration.blocked") {
+    return describeMessage("reading:errors.migrationBlocked");
   }
   const status = articleReaderApiStatus(error);
   if (status === 409) {
-    return "This book is still being prepared. Please try again shortly.";
+    return describeMessage("reading:errors.preparing");
   }
   if (status === 404) {
-    return "This book is not available in the current library.";
+    return describeMessage("reading:errors.notInLibrary");
   }
-  if (error instanceof Error && error.message.trim()) {
-    return error.message.trim();
-  }
-  return "This book could not be loaded. Please try again.";
+  return getActionFailureFeedback(error, {
+    titleDescriptor: describeMessage("reading:errors.unavailableTitle"),
+    messageDescriptor: describeMessage("reading:errors.loadFailed"),
+  }).messageDescriptor;
 }
 
 export interface ArticleDetail {
@@ -113,9 +137,30 @@ export interface ArticleDetail {
   highlights?: string[];
   study_highlights?: string[];
   unclearSentenceMap?: Record<number, any>;
+  collocation_bootstrap?: CollocationBootstrapSnapshot;
+  reader_bootstrap?: ReaderBootstrap;
+  readerDiagnostics?: ArticleReaderDiagnostics;
   metadata: {
     filename: string;
     [key: string]: any;
+  };
+}
+
+export function applyPendingReadingProgress(
+  article: ArticleDetail,
+  pendingAnchor: ContentAnchor | null,
+): ArticleDetail {
+  if (!pendingAnchor) {
+    return article;
+  }
+
+  const metadata = article.metadata || { filename: "" };
+  return {
+    ...article,
+    metadata: {
+      ...metadata,
+      resume_anchor: pendingAnchor,
+    },
   };
 }
 
@@ -128,19 +173,7 @@ export async function mergePendingReadingProgress(
     source_id: article.source_id,
     source_type: article.source_type || "epub",
   });
-  if (!pendingAnchor) {
-    return article;
-  }
-
-  const metadata = article.metadata || { filename: "" };
-
-  return {
-    ...article,
-    metadata: {
-      ...metadata,
-      resume_anchor: pendingAnchor,
-    },
-  };
+  return applyPendingReadingProgress(article, pendingAnchor);
 }
 
 export function resolveReadingTrackerArticleId(
@@ -170,6 +203,130 @@ export type ArticleReaderTrackingOwner = "reading" | "review";
 
 export interface UseArticleReaderOptions {
   trackingOwner?: ArticleReaderTrackingOwner;
+  includeCollocationBootstrap?: boolean;
+  includeSentences?: boolean;
+}
+
+export function getCollocationBootstrapAnchorHint(
+  pendingAnchor: ContentAnchor | null,
+): number | null {
+  return pendingAnchor?.kind === "sentence" ? pendingAnchor.index : null;
+}
+
+export function inferReadingSourceType(articleId: string): string {
+  const separatorIndex = articleId.indexOf(":");
+  return separatorIndex > 0 ? articleId.slice(0, separatorIndex) : "epub";
+}
+
+export async function loadArticleReaderDetail(
+  articleId: string,
+  options: Required<
+    Pick<
+      UseArticleReaderOptions,
+      "trackingOwner" | "includeCollocationBootstrap"
+    >
+  > &
+    Pick<UseArticleReaderOptions, "includeSentences">,
+): Promise<ArticleDetail> {
+  const {
+    trackingOwner,
+    includeCollocationBootstrap,
+    includeSentences = true,
+  } = options;
+  const sourceType = inferReadingSourceType(articleId);
+  let pendingAnchor =
+    trackingOwner === "reading"
+      ? await getPendingReadingProgress({
+          id: articleId,
+          source_id: articleId,
+          source_type: sourceType,
+        })
+      : null;
+  let collocationAnchorHint = getCollocationBootstrapAnchorHint(pendingAnchor);
+  let bundleRequestDurationMs = 0;
+
+  const requestBundle = async (anchorHint: number | null) => {
+    const requestStartedAt = Date.now();
+    try {
+      return (await readingApi.getArticleDetail(articleId, {
+        includeCollocationBootstrap,
+        collocationAnchorIndex: anchorHint ?? undefined,
+        ...(includeSentences ? {} : { includeSentences: false }),
+      })) as Record<string, any>;
+    } finally {
+      bundleRequestDurationMs += Date.now() - requestStartedAt;
+    }
+  };
+
+  let raw = await requestBundle(collocationAnchorHint);
+  let normalized = normalizeArticleDetail(raw);
+  if (
+    trackingOwner === "reading" &&
+    !pendingAnchor &&
+    normalized.source_id &&
+    normalized.source_id !== articleId
+  ) {
+    pendingAnchor = await getPendingReadingProgress({
+      id: articleId,
+      source_id: normalized.source_id,
+      source_type: normalized.source_type || sourceType,
+    });
+    const stableIdAnchorHint = getCollocationBootstrapAnchorHint(pendingAnchor);
+    if (
+      includeCollocationBootstrap &&
+      stableIdAnchorHint !== null &&
+      normalized.collocation_bootstrap &&
+      normalized.collocation_bootstrap.anchor_index !== stableIdAnchorHint
+    ) {
+      // Alias resolution is the only path where the stable pending-progress key
+      // becomes known after the first request. Re-read the cached bundle window
+      // before publishing article data so the first native commit still uses the
+      // local anchor. Canonical source ids keep the one-request fast path.
+      collocationAnchorHint = stableIdAnchorHint;
+      try {
+        raw = await requestBundle(collocationAnchorHint);
+        normalized = normalizeArticleDetail(raw);
+      } catch {
+        // The first bundle is already usable and collocations are decoration.
+        // Drop its now-misaligned snapshot, keep local progress authoritative,
+        // and let the ordinary foreground loader fill the restored window.
+        delete normalized.collocation_bootstrap;
+      }
+    } else if (stableIdAnchorHint !== null) {
+      collocationAnchorHint = stableIdAnchorHint;
+    }
+  }
+  normalized.readerDiagnostics = {
+    bundleRequestDurationMs,
+    collocationBootstrapRequested: includeCollocationBootstrap,
+    collocationAnchorHint,
+  };
+
+  // Normalize study highlights from backend payload (legacy: study_highlights[]).
+  const studyHighlightsSource =
+    raw.studyHighlightSet || raw.study_highlights || [];
+  const { studyHighlightMap, studyWordSet, studyPhraseSet } =
+    normalizeStudyHighlights(studyHighlightsSource);
+
+  normalized.studyHighlightSet = studyHighlightMap;
+  normalized.studyWordSet = studyWordSet;
+  normalized.studyPhraseSet = studyPhraseSet;
+
+  // Normalize vocabulary highlight map if backend returns a plain string list.
+  if (!raw.highlightSet && Array.isArray(raw.highlights)) {
+    const fallbackMap: Record<string, number> = {};
+    raw.highlights.forEach((word: unknown) => {
+      if (typeof word === "string") {
+        const key = word.toLowerCase().trim();
+        if (key) fallbackMap[key] = 1;
+      }
+    });
+    normalized.highlightSet = fallbackMap;
+  }
+
+  return trackingOwner === "reading"
+    ? applyPendingReadingProgress(normalized, pendingAnchor)
+    : normalized;
 }
 
 export function useArticleReader(
@@ -177,43 +334,24 @@ export function useArticleReader(
   options: UseArticleReaderOptions = {},
 ) {
   const trackingOwner = options.trackingOwner ?? "reading";
+  const includeCollocationBootstrap =
+    options.includeCollocationBootstrap ?? false;
+  const includeSentences = options.includeSentences ?? true;
   // 1. Fetch Article Data
   const query = useQuery({
-    queryKey: ["article", articleId, trackingOwner],
-    queryFn: async () => {
-      const raw = (await readingApi.getArticleDetail(articleId)) as Record<
-        string,
-        any
-      >;
-
-      const normalized = normalizeArticleDetail(raw);
-
-      // Normalize study highlights from backend payload (legacy: study_highlights[]).
-      const studyHighlightsSource =
-        raw.studyHighlightSet || raw.study_highlights || [];
-      const { studyHighlightMap, studyWordSet, studyPhraseSet } =
-        normalizeStudyHighlights(studyHighlightsSource);
-
-      normalized.studyHighlightSet = studyHighlightMap;
-      normalized.studyWordSet = studyWordSet;
-      normalized.studyPhraseSet = studyPhraseSet;
-
-      // Normalize vocabulary highlight map if backend returns a plain string list.
-      if (!raw.highlightSet && Array.isArray(raw.highlights)) {
-        const fallbackMap: Record<string, number> = {};
-        raw.highlights.forEach((word: unknown) => {
-          if (typeof word === "string") {
-            const key = word.toLowerCase().trim();
-            if (key) fallbackMap[key] = 1;
-          }
-        });
-        normalized.highlightSet = fallbackMap;
-      }
-
-      return trackingOwner === "reading"
-        ? mergePendingReadingProgress(articleId, normalized)
-        : normalized;
-    },
+    queryKey: [
+      "article",
+      articleId,
+      trackingOwner,
+      includeCollocationBootstrap ? "collocation-bootstrap" : "baseline",
+      includeSentences ? "sentences" : "blocks-only",
+    ],
+    queryFn: () =>
+      loadArticleReaderDetail(articleId, {
+        trackingOwner,
+        includeCollocationBootstrap,
+        includeSentences,
+      }),
     enabled: !!articleId,
     retry: shouldRetryArticleReaderRequest,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 4000),
@@ -226,9 +364,7 @@ export function useArticleReader(
   );
   const initialProgressSuppressed = useMemo(() => {
     const metadata = article?.metadata as
-      | { resume_anchor?: unknown }
-      | null
-      | undefined;
+      { resume_anchor?: unknown } | null | undefined;
     const anchor = parseResumeAnchor({ metadata: metadata ?? null });
     return Boolean(anchor && anchor.index > 0);
   }, [article?.metadata]);
@@ -259,7 +395,9 @@ export function useArticleReader(
     article,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
-    error: query.error ? getArticleReaderErrorMessage(query.error) : null,
+    errorDescriptor: query.error
+      ? getArticleReaderErrorDescriptor(query.error)
+      : null,
     errorCode: query.error ? getArticleReaderErrorCode(query.error) : null,
     refetch: query.refetch,
     tracker,

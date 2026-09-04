@@ -1,19 +1,37 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { useCallback, useMemo, useState, useEffect } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { X, CheckCircle, AlertTriangle, Info } from "lucide-react";
 
 type ToastType = "success" | "error" | "warning" | "info";
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 
 interface ToastData {
   id: number;
   message: string;
   type: ToastType;
   duration: number;
+  action?: ToastAction;
 }
 
 interface ToastContextValue {
-  addToast: (message: string, type?: ToastType, duration?: number) => void;
+  addToast: (
+    message: string,
+    type?: ToastType,
+    duration?: number,
+    action?: ToastAction,
+  ) => void;
 }
 
 interface ToastProviderProps {
@@ -21,24 +39,41 @@ interface ToastProviderProps {
 }
 
 interface ToastItemProps extends ToastData {
-  onDismiss: () => void;
+  onDismiss: (id: number) => void;
 }
 
+const DEFAULT_DURATION: Record<ToastType, number> = {
+  success: 3500,
+  info: 4000,
+  warning: 6000,
+  error: 8000,
+};
+
 const ToastContext = React.createContext<ToastContextValue | null>(null);
+let nextToastId = 1;
 
 export const ToastProvider = ({ children }: ToastProviderProps) => {
+  const { t } = useI18n();
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
   const addToast = useCallback(
-    (message: string, type: ToastType = "info", duration = 3000) => {
-      const id = Date.now();
-      setToasts((prev) => [...prev, { id, message, type, duration }]);
+    (
+      message: string,
+      type: ToastType = "info",
+      duration = DEFAULT_DURATION[type],
+      action?: ToastAction,
+    ) => {
+      const id = nextToastId++;
+      setToasts((previous) => [
+        ...previous,
+        { id, message, type, duration, action },
+      ]);
     },
     [],
   );
 
   const removeToast = useCallback((id: number) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    setToasts((previous) => previous.filter((toast) => toast.id !== id));
   }, []);
 
   const contextValue = useMemo(() => ({ addToast }), [addToast]);
@@ -48,43 +83,54 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       {children}
       <div
         role="region"
-        aria-label="Notifications"
-        className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"
+        aria-label={t("common:a11y.notifications")}
+        className="pointer-events-none fixed bottom-4 end-4 z-50 flex flex-col gap-2"
       >
         {toasts.map((toast) => (
-          <ToastItem
-            key={toast.id}
-            {...toast}
-            onDismiss={() => removeToast(toast.id)}
-          />
+          <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
         ))}
       </div>
     </ToastContext.Provider>
   );
 };
 
+export const useOptionalToast = () => React.useContext(ToastContext);
+
 export const useToast = () => {
-  const context = React.useContext(ToastContext);
+  const context = useOptionalToast();
   if (!context) {
     throw new Error("useToast must be used within a ToastProvider");
   }
   return context;
 };
 
-const ToastItem = ({ message, type, duration, onDismiss }: ToastItemProps) => {
+const ToastItem = ({
+  id,
+  message,
+  type,
+  duration,
+  action,
+  onDismiss,
+}: ToastItemProps) => {
+  const { t } = useI18n();
   const [isVisible, setIsVisible] = useState(false);
+  const dismissedRef = useRef(false);
+
+  const dismiss = useCallback(() => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
+    setIsVisible(false);
+    window.setTimeout(() => onDismiss(id), 300);
+  }, [id, onDismiss]);
 
   useEffect(() => {
-    // Animate in
-    requestAnimationFrame(() => setIsVisible(true));
-
-    const timer = setTimeout(() => {
-      setIsVisible(false);
-      setTimeout(onDismiss, 300); // Wait for exit animation
-    }, duration);
-
-    return () => clearTimeout(timer);
-  }, [duration, onDismiss]);
+    const frame = requestAnimationFrame(() => setIsVisible(true));
+    const timer = window.setTimeout(dismiss, duration);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [dismiss, duration]);
 
   const variants = {
     success: {
@@ -97,7 +143,7 @@ const ToastItem = ({ message, type, duration, onDismiss }: ToastItemProps) => {
       bg: "bg-surface-raised",
       border: "border-status-error-fg",
       text: "text-status-error-fg",
-      icon: X,
+      icon: AlertTriangle,
     },
     warning: {
       bg: "bg-surface-raised",
@@ -121,25 +167,37 @@ const ToastItem = ({ message, type, duration, onDismiss }: ToastItemProps) => {
     <div
       role={role}
       className={`
-                pointer-events-auto 
-                flex items-start gap-3 p-4 
-                min-w-[300px] max-w-sm
-                border ${style.border} ${style.bg} 
-                shadow-hard
-                transition-all duration-300 ease-out
-                ${isVisible ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"}
-            `}
+        pointer-events-auto flex min-w-[300px] max-w-sm items-start gap-3
+        border p-4 shadow-hard ${style.border} ${style.bg}
+        transition-all duration-300 ease-out
+        ${
+          isVisible
+            ? "translate-x-0 opacity-100"
+            : "opacity-0 ltr:translate-x-full rtl:-translate-x-full"
+        }
+      `}
     >
-      <Icon className={`w-5 h-5 flex-none ${style.text}`} aria-hidden="true" />
-      <div
-        className={`flex-1 font-mono text-sm leading-relaxed text-text-primary`}
-      >
-        {message}
+      <Icon className={`h-5 w-5 flex-none ${style.text}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm leading-relaxed text-text-primary">{message}</p>
+        {action ? (
+          <button
+            type="button"
+            onClick={() => {
+              action.onClick();
+              dismiss();
+            }}
+            className="mt-2 text-sm font-semibold text-action-primary-bg underline-offset-2 hover:underline"
+          >
+            {action.label}
+          </button>
+        ) : null}
       </div>
       <button
-        onClick={() => setIsVisible(false)}
-        className="text-text-muted hover:text-text-primary transition-colors"
-        aria-label="Dismiss notification"
+        type="button"
+        onClick={dismiss}
+        className="text-text-muted transition-colors hover:text-text-primary"
+        aria-label={t("common:a11y.dismissNotification")}
       >
         <X size={14} />
       </button>

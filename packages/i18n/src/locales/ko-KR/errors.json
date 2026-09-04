@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "작업을 완료하지 못했습니다",
+    "message": "이 작업을 완료할 수 없습니다. 다시 시도하세요."
+  },
+  "authentication": {
+    "title": "로그인이 필요합니다",
+    "message": "세션이 만료되었습니다. 다시 로그인한 후 이 작업을 다시 시도하세요."
+  },
+  "authorization": {
+    "title": "허용되지 않은 작업입니다",
+    "message": "이 계정에는 작업을 완료할 권한이 없습니다."
+  },
+  "connection": {
+    "title": "연결 문제",
+    "message": "연결 상태를 확인하고 다시 시도하세요."
+  },
+  "fileTooLarge": {
+    "title": "파일이 너무 큽니다",
+    "message": "선택한 파일이 서버의 업로드 제한을 초과합니다."
+  },
+  "rateLimited": {
+    "title": "잠시 기다려 주세요",
+    "message": "서비스가 사용 중입니다. 잠시 후 다시 시도하세요."
+  },
+  "service": {
+    "title": "서비스를 사용할 수 없습니다",
+    "message": "서비스에서 이 작업을 완료하지 못했습니다. 나중에 다시 시도하세요."
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "모바일 전사를 사용할 수 없습니다",
+    "mobileUnavailableMessage": "이 서버는 모바일의 Podcast 오디오를 받을 준비가 되지 않았습니다. 관리자에게 모바일 전사를 활성화해 달라고 요청한 후 다시 시도하세요.",
+    "unavailableTitle": "전사를 사용할 수 없습니다",
+    "unavailableMessage": "이 서버에서는 전사를 사용할 수 없습니다. 관리자에게 전사를 활성화해 달라고 요청한 후 다시 시도하세요.",
+    "signInTitle": "로그인이 필요합니다",
+    "signInMessage": "세션이 만료되었습니다. 다시 로그인한 후 전사를 다시 시도하세요.",
+    "notAllowedTitle": "전사가 허용되지 않습니다",
+    "notAllowedMessage": "이 계정에는 이 오디오를 전사할 권한이 없습니다. 활성 계정을 확인하고 다시 시도하세요.",
+    "busyTitle": "전사 서비스가 사용 중입니다",
+    "busyMessage": "다른 전사가 끝날 때까지 잠시 기다린 후 다시 시도하세요.",
+    "episodeTooLargeTitle": "에피소드가 너무 큽니다",
+    "audioTooLargeTitle": "오디오가 너무 큽니다",
+    "episodeTooLargeMessage": "이 에피소드는 서버의 전사 업로드 제한을 초과합니다.",
+    "audiobookTooLargeMessage": "이 오디오북 트랙은 서버의 전사 제한을 초과합니다.",
+    "recordingTooLargeMessage": "이 녹음은 서버의 전사 제한을 초과합니다.",
+    "connectionTitle": "연결 문제",
+    "connectionMessage": "인터넷 연결을 확인하고 다시 시도하세요.",
+    "downloadUnavailableTitle": "다운로드한 오디오를 사용할 수 없습니다",
+    "downloadUnavailableMessage": "이 에피소드를 삭제하고 다시 다운로드한 후 전사를 다시 시도하세요.",
+    "formatUnsupportedTitle": "지원하지 않는 오디오 형식입니다",
+    "episodeFormatUnsupportedMessage": "이 에피소드의 오디오 형식은 전사를 지원하지 않습니다.",
+    "audiobookFormatUnsupportedMessage": "이 오디오북의 오디오 형식은 전사를 지원하지 않습니다.",
+    "recordingFormatUnsupportedMessage": "지원하지 않는 녹음 형식입니다. 다시 녹음한 후 시도하세요.",
+    "notStartedTitle": "전사가 시작되지 않았습니다",
+    "episodeNotStartedMessage": "이 에피소드의 전사를 시작하지 못했습니다. 다시 시도하세요.",
+    "audiobookNotStartedMessage": "이 오디오북의 전사를 시작하지 못했습니다. 다시 시도하세요.",
+    "recordingNotStartedMessage": "이 녹음을 전사하지 못했습니다. 다시 시도하세요."
+  }
+}

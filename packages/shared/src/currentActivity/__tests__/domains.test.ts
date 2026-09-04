@@ -184,10 +184,11 @@ describe("Activity domain capabilities", () => {
         source: "realtime",
       },
     });
-    if (contribution?.state.type !== "podcast_playback") {
+    const state = contribution?.state;
+    if (state?.type !== "podcast_playback") {
       throw new Error("Expected Podcast playback state.");
     }
-    expect(contribution.state.queue?.items).toHaveLength(8);
+    expect(state.queue?.items).toHaveLength(8);
   });
 
   it("covers podcast.transcription as a cross-route task contract", () => {

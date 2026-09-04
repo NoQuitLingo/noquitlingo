@@ -1,5 +1,6 @@
 import { Host } from "@expo/ui";
 import { Alert, Button, Text } from "@expo/ui/swift-ui";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
 
@@ -8,6 +9,7 @@ export function NativeDialogRenderer({
   visible,
   onResolve,
 }: NativeDialogRendererProps) {
+  const { t } = useI18n();
   if (!visible) return null;
 
   return (
@@ -24,13 +26,13 @@ export function NativeDialogRenderer({
         </Alert.Trigger>
         <Alert.Actions>
           <Button
-            label={request.confirmLabel}
+            label={request.confirmLabel ?? t("common:actions.ok")}
             role={request.role === "destructive" ? "destructive" : undefined}
             onPress={() => onResolve(true)}
           />
           {request.kind === "confirm" ? (
             <Button
-              label={request.cancelLabel ?? "Cancel"}
+              label={request.cancelLabel ?? t("common:actions.cancel")}
               role="cancel"
               onPress={() => onResolve(false)}
             />

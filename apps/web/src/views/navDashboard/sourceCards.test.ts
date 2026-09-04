@@ -1,10 +1,32 @@
-import { describe, expect, it } from "vitest";
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
-  buildComicSourceCards,
-  buildReadingSourceCards,
-  buildSourceSummaryPreviewSources,
+  buildComicSourceCards as buildComicSourceCardsBase,
+  buildReadingSourceCards as buildReadingSourceCardsBase,
+  buildSourceSummaryPreviewSources as buildSourceSummaryPreviewSourcesBase,
 } from "./sourceCards";
+
+let runtime: I18nRuntime;
+const t: I18nRuntime["t"] = (id, values) => runtime.t(id, values);
+const formatNumber: LocaleFormatter["formatNumber"] = (value, options) =>
+  runtime.formatter.formatNumber(value, options);
+const localization = { formatNumber, t };
+
+beforeAll(async () => {
+  runtime = await createTestI18nRuntime("en-US");
+});
+
+const buildComicSourceCards = (
+  items: Parameters<typeof buildComicSourceCardsBase>[0],
+) => buildComicSourceCardsBase(items, localization);
+const buildReadingSourceCards = (
+  items: Parameters<typeof buildReadingSourceCardsBase>[0],
+) => buildReadingSourceCardsBase(items, localization);
+const buildSourceSummaryPreviewSources = (
+  summary: Parameters<typeof buildSourceSummaryPreviewSourcesBase>[0],
+) => buildSourceSummaryPreviewSourcesBase(summary, localization);
 
 describe("buildReadingSourceCards", () => {
   it("maps paged EPUB and PDF shelf items without inline cover payloads", () => {
@@ -74,7 +96,8 @@ describe("buildReadingSourceCards", () => {
       stat: "DRM blocked",
       isProblem: true,
       problemLabel: "DRM blocked",
-      problemDetail: "DRM protection detected",
+      problemDetail:
+        "This file is protected by DRM. Add a DRM-free copy to continue.",
     });
   });
 });
@@ -131,7 +154,8 @@ describe("buildComicSourceCards", () => {
         subtitle: "Unreadable archive",
         stat: "Needs attention",
         isProblem: true,
-        problemDetail: "Comic archive is not a valid ZIP/CBZ file",
+        problemDetail:
+          "LumoraLingo found this comic, but it does not contain readable image pages.",
       },
     ]);
   });
@@ -295,7 +319,8 @@ describe("buildSourceSummaryPreviewSources", () => {
       stat: "DRM blocked",
       isProblem: true,
       problemLabel: "DRM blocked",
-      problemDetail: "AZW3 DRM blocked. Import a DRM-free EPUB instead.",
+      problemDetail:
+        "This file is protected by DRM. Add a DRM-free copy to continue.",
     });
   });
 

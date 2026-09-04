@@ -1,6 +1,6 @@
 {
   "generatedAt": "1970-01-01T00:00:00.000Z",
-  "tokenCount": 542,
+  "tokenCount": 553,
   "sources": [
     "tokens/component/badge.json",
     "tokens/component/button.json",
@@ -16,9 +16,11 @@
     "tokens/primitive/color.json",
     "tokens/primitive/dimension.json",
     "tokens/primitive/effect.json",
+    "tokens/primitive/motion.json",
     "tokens/primitive/typography.json",
     "tokens/semantic/color.json",
-    "tokens/semantic/effect.json"
+    "tokens/semantic/effect.json",
+    "tokens/semantic/motion.json"
   ],
   "outputs": [
     "css/variables.css",
@@ -33,6 +35,8 @@
     "nativewind/preset.cjs",
     "nativewind/preset.d.ts",
     "nativewind/preset.mjs",
+    "nativewind/theme-vars.d.ts",
+    "nativewind/theme-vars.js",
     "rn/index.d.ts",
     "rn/index.js",
     "rn/shadows.d.ts",
@@ -55,5 +59,16 @@
     "semantic",
     "component",
     "engineering"
+  ],
+  "defaultThemeId": "light",
+  "themes": [
+    {
+      "id": "light",
+      "colorScheme": "light"
+    },
+    {
+      "id": "dark",
+      "colorScheme": "dark"
+    }
   ]
 }

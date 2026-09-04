@@ -1,0 +1,272 @@
+{
+  "library": {
+    "title": "로컬 라이브러리",
+    "subtitle": "로컬 콘텐츠를 둘러보세요.",
+    "activityTitle": "소스 라이브러리",
+    "generatedCover": {
+      "accessibility": "{{title}}의 생성된 표지, {{kind}}",
+      "kinds": {
+        "book": "책",
+        "audio": "오디오",
+        "comic": "만화",
+        "pdf": "PDF",
+        "podcast": "팟캐스트"
+      }
+    },
+    "shelves": "서가",
+    "sourceTypes": {
+      "reading": "책",
+      "podcast": "팟캐스트",
+      "visualReading": "만화",
+      "audiobook": "오디오",
+      "other": "소스"
+    },
+    "searchNouns": {
+      "reading": "책",
+      "podcast": "팟캐스트",
+      "visualReading": "만화",
+      "audiobook": "오디오",
+      "other": "항목"
+    },
+    "itemCount_one": "항목 {{formattedCount}}개",
+    "itemCount_other": "항목 {{formattedCount}}개",
+    "modeCount_one": "모드 {{formattedCount}}개",
+    "modeCount_other": "모드 {{formattedCount}}개",
+    "unitCount_one": "단원 {{formattedCount}}개",
+    "unitCount_other": "단원 {{formattedCount}}개",
+    "availableModeCount_one": "사용 가능한 모드 {{formattedCount}}개",
+    "availableModeCount_other": "사용 가능한 모드 {{formattedCount}}개",
+    "collections": { "groupLabel": "라이브러리 컬렉션", "all": "모든 컬렉션" },
+    "modes": {
+      "reading": {
+        "title": "읽기",
+        "description": "이 책의 로컬 읽기 작업 공간을 엽니다."
+      },
+      "podcast": {
+        "title": "팟캐스트",
+        "description": "이 피드의 로컬 팟캐스트 라이브러리를 엽니다."
+      },
+      "sentenceStudy": {
+        "title": "문장 학습",
+        "description": "문장 단위 연습으로 이 책을 학습합니다."
+      },
+      "visualReading": {
+        "title": "시각 읽기",
+        "description": "저장된 페이지 진행률로 시각 리더를 엽니다."
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "저장된 페이지 진행률로 PDF 리더를 엽니다."
+      },
+      "audiobookCasual": {
+        "title": "편하게 듣기",
+        "description": "오디오북 플레이어에서 편하게 듣습니다."
+      },
+      "audiobookTimeline": {
+        "title": "타임라인 학습",
+        "description": "타임라인 자막으로 오디오북을 학습합니다."
+      },
+      "other": {
+        "title": "학습 모드",
+        "description": "선택한 학습 모드에서 이 항목을 엽니다."
+      },
+      "sectionTitle": "학습 모드",
+      "selectToStart": "선택하여 시작",
+      "none": "사용 가능한 모드가 없습니다."
+    },
+    "index": {
+      "indexing": "색인 생성 중",
+      "indexingShelf": "서가 색인 생성 중",
+      "indexingProgress": "색인 생성 중 {{processed}}/{{total}}",
+      "indexingCurrent": "색인 생성 중 · {{title}}",
+      "indexingProgressCurrent": "색인 생성 중 {{processed}}/{{total}} · {{title}}",
+      "indexingDetail": "읽기 단원을 생성하고 있습니다. 색인 생성이 끝나면 이 책을 사용할 수 있습니다.",
+      "queued": "대기 중",
+      "queuedDetail": "읽기 모드를 사용할 수 있도록 백그라운드 색인 생성을 기다리고 있습니다.",
+      "tooLarge": "너무 큼",
+      "tooLargeDetail": "읽기는 사용할 수 있지만 이 책에서 너무 많은 읽기 단원이 생성되어 문장 학습 색인 생성을 건너뛰었습니다. 문장별로 학습하려면 더 작은 EPUB으로 나누거나 색인 한도를 높이세요.",
+      "learningMigration": "학습 데이터 이전",
+      "learningMigrationDetail": "저장된 읽기 및 복습 위치를 이전하고 있습니다. 학습 데이터는 보존됩니다. 색인 생성이 끝난 뒤 이 책을 다시 시도하세요.",
+      "drmBlocked": "DRM으로 차단됨",
+      "drmBlockedDetail": "이 파일은 DRM으로 보호됩니다. DRM이 없는 EPUB을 대신 가져오세요.",
+      "formatDrmBlockedDetail": "{{format}}은(는) DRM으로 보호됩니다. DRM이 없는 EPUB을 대신 가져오세요.",
+      "conversionFailed": "변환 실패",
+      "conversionFailedDetail": "이 로컬 책의 색인을 만들지 못했습니다. 유효하고 DRM이 없는 EPUB을 대신 가져오세요.",
+      "formatConversionFailedDetail": "{{format}} 변환에 실패했습니다. DRM이 없는 EPUB을 대신 가져오세요.",
+      "unsupported": "지원하지 않음",
+      "pdfUnsupportedDetail": "PDF 읽기는 아직 지원되지 않습니다.",
+      "formatUnsupportedDetail": "{{format}} 읽기는 아직 지원되지 않습니다.",
+      "unsupportedDetail": "이 로컬 책 형식은 아직 읽기에서 지원되지 않습니다.",
+      "notReady": "준비되지 않음",
+      "notReadyDetail": "이 책은 아직 읽기 모드에서 사용할 준비가 되지 않았습니다.",
+      "statusA11y": "색인 상태: {{status}}"
+    },
+    "fallbackSummary": "학습할 준비가 된 로컬 라이브러리 항목입니다.",
+    "noTimestamp": "로컬 시간 정보 없음",
+    "actions": {
+      "back": "라이브러리로 돌아가기",
+      "refresh": "서가 새로 고침",
+      "refreshing": "새로 고치는 중…",
+      "tryAgain": "다시 시도",
+      "dismissMessage": "메시지 닫기",
+      "clearSearch": "라이브러리 검색 지우기",
+      "clearSearchTitle": "검색 지우기",
+      "showAll": "모든 항목 표시"
+    },
+    "search": {
+      "label": "{{noun}} 검색",
+      "placeholder": "{{noun}} 검색…",
+      "loading": "전체 라이브러리 검색 중…",
+      "loadingMore": "일치 항목 더 불러오는 중…",
+      "noneTitle": "일치하는 {{noun}}이(가) 없습니다",
+      "noneMessage": "다른 제목, 형식 또는 폴더 이름을 시도하세요."
+    },
+    "loading": {
+      "sources": "소스 불러오는 중…",
+      "sourcesDescription": "로컬 책, 만화 및 오디오북을 불러오고 있습니다.",
+      "shelfItems": "서가 항목 불러오는 중…"
+    },
+    "empty": {
+      "shelf": "이 소스 서가에 항목이 아직 없습니다.",
+      "sourcesTitle": "로컬 라이브러리 소스 없음",
+      "sourcesMessage": "로컬 텍스트를 가져오거나 구성된 로컬 라이브러리 폴더에 콘텐츠를 추가한 뒤 서가를 새로 고치세요."
+    },
+    "a11y": {
+      "sourceShelves": "소스 서가",
+      "shelf": "{{type}} 서가, {{count}}",
+      "collection": "{{label}}, {{count}}",
+      "openItem": "{{title}} 열기",
+      "openItemDetails": "{{title}} 세부 정보 열기",
+      "shelfItems": "{{title}} 서가 항목"
+    },
+    "errors": {
+      "sourcesTitle": "소스를 사용할 수 없음",
+      "sourcesMessage": "소스를 불러오지 못했습니다. 다시 시도하세요.",
+      "itemsTitle": "서가 항목을 사용할 수 없음",
+      "itemsMessage": "서가 항목을 더 불러오지 못했습니다. 다시 시도하세요.",
+      "searchTitle": "검색을 사용할 수 없음",
+      "searchMessage": "서가를 검색하지 못했습니다. 다시 시도하세요.",
+      "refreshTitle": "서가가 새로 고쳐지지 않음",
+      "refreshMessage": "서가를 새로 고치지 못했습니다. 기존 항목은 계속 사용할 수 있습니다.",
+      "modeTitle": "학습 모드를 사용할 수 없음",
+      "modeMessage": "이 학습 모드를 열지 못했습니다. 다른 모드를 선택하거나 다시 시도하세요."
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "주제 및 시리즈",
+      "topicInstruction": "주제별로 묶고 같은 시리즈의 책은 함께 두세요.",
+      "levelLabel": "영어 수준",
+      "levelInstruction": "영어 수준별로 초급, 중급, 고급으로 묶으세요.",
+      "typeLabel": "책 유형",
+      "typeInstruction": "소설, 비문학, 언어 학습 및 참고 도서를 나누세요."
+    },
+    "counts": {
+      "book_one": "책 {{formattedCount}}권",
+      "book_other": "책 {{formattedCount}}권",
+      "collection_one": "컬렉션 {{formattedCount}}개",
+      "collection_other": "컬렉션 {{formattedCount}}개",
+      "categorizedBook_one": "분류된 책 {{formattedCount}}권",
+      "categorizedBook_other": "분류된 책 {{formattedCount}}권",
+      "unclassifiedBook_one": "미분류 책 {{formattedCount}}권",
+      "unclassifiedBook_other": "미분류 책 {{formattedCount}}권",
+      "newBook_one": "새 책 {{formattedCount}}권",
+      "newBook_other": "새 책 {{formattedCount}}권",
+      "existingCollection_one": "기존 컬렉션 {{formattedCount}}개",
+      "existingCollection_other": "기존 컬렉션 {{formattedCount}}개",
+      "newCollection_one": "새 컬렉션 {{formattedCount}}개",
+      "newCollection_other": "새 컬렉션 {{formattedCount}}개",
+      "joiningExisting": "기존 컬렉션에 추가 {{formattedCount}}권",
+      "categorized": "분류됨 {{formattedCount}}권",
+      "unclassified": "미분류 {{formattedCount}}권"
+    },
+    "bookList": {
+      "empty": "현재 책이 없습니다. 이 컬렉션은 앞으로 추가할 책에도 사용할 수 있습니다.",
+      "keptUnclassified": "AI 확인 후 미분류로 유지됨"
+    },
+    "quality": {
+      "verifiedTitle": "2차 확인 완료",
+      "reviewTitle": "이 제안을 주의 깊게 검토하세요",
+      "checked_one": "이 미리 보기를 반환하기 전에 책 {{formattedCount}}권을 확인했습니다.",
+      "checked_other": "이 미리 보기를 반환하기 전에 책 {{formattedCount}}권을 확인했습니다.",
+      "unverified": "일부 할당은 독립적으로 검증할 수 없었습니다."
+    },
+    "initial": {
+      "description": "현재 자동 또는 AI 컬렉션을 바꾸기 전에 제안된 구조를 검토하세요.",
+      "mobileDescription": "서가에 적용하기 전에 이 구조를 검토하세요.",
+      "title": "제안된 컬렉션"
+    },
+    "pending": {
+      "description": "기존 책의 소속은 변경되지 않습니다.",
+      "title": "결정 검토"
+    },
+    "rows": {
+      "fallback": "대체",
+      "unclassified": "미분류",
+      "unclassifiedSummary": "확인된 컬렉션에 안전하게 맞지 않는 책입니다.",
+      "joinExisting": "기존 컬렉션에 추가",
+      "createNew": "새 컬렉션 만들기",
+      "keepUnclassified": "미분류로 유지",
+      "keepUnclassifiedSummary": "이 책들은 모든 책과 미분류에서 계속 사용할 수 있습니다."
+    },
+    "errorTitle": "서가가 정리되지 않음",
+    "mobileErrorTitle": "AI 정리를 완료하지 못함",
+    "actions": {
+      "openSettings": "설정 열기",
+      "cancel": "취소",
+      "applying": "적용 중…",
+      "changeInstruction": "지시 변경",
+      "editInstruction": "지시 편집",
+      "applyCollections": "컬렉션 적용",
+      "applyDecisions": "결정 적용",
+      "tryAgain": "다시 시도",
+      "preview": "정리 미리 보기"
+    },
+    "loading": {
+      "creating": "제안 생성 및 확인 중…",
+      "creatingMessage": "결과를 검토하고 적용하기 전까지 변경되지 않습니다.",
+      "applying": "검토한 컬렉션 적용 중…"
+    },
+    "prompt": {
+      "label": "이 서가를 어떻게 정리할까요?",
+      "placeholder": "예: 주제별로 묶고, 시리즈는 함께 두고, 참고 도서를 분리하세요.",
+      "hint": "한 문장이면 충분합니다.",
+      "examples": "예시",
+      "privacy": "AI는 제목, 저자, 요약, 언어, 형식 및 폴더 이름과 같은 책 메타데이터를 받습니다. 책 내용과 절대 경로는 전송되지 않습니다."
+    },
+    "a11y": {
+      "expand": "책 목록을 펼칩니다.",
+      "collapse": "책 목록을 접습니다.",
+      "row": "{{title}}, {{count}}",
+      "openPreview": "검토 가능한 AI 컬렉션 미리 보기를 엽니다.",
+      "closeDialog": "대화 상자 닫기",
+      "send": "지시 보내기",
+      "sendHint": "검토 가능한 AI 정리 미리 보기를 만듭니다.",
+      "fill": "입력: {{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "새 책 {{formattedCount}}권 검토",
+      "reorganize": "AI로 다시 정리",
+      "organize": "AI로 정리",
+      "pendingTitle": "새 책 검토",
+      "reorganizeTitle": "AI로 책 다시 정리",
+      "organizeTitle": "AI로 책 정리",
+      "limit": "AI 정리는 미리 보기 한 번에 최대 {{formattedCount}}권까지 지원합니다."
+    },
+    "errors": {
+      "conflict": "이 미리 보기가 열려 있는 동안 서가가 변경되었습니다. 새 미리 보기를 만든 뒤 다시 시도하세요.",
+      "mobileConflict": "서가 또는 컬렉션 구성이 변경되었습니다. 적용하기 전에 새 미리 보기를 만드세요.",
+      "service": "현재 AI 정리를 사용할 수 없습니다. AI 서비스 설정을 확인하고 다시 시도하세요.",
+      "mobileService": "현재 AI 정리를 사용할 수 없습니다. AI 설정을 확인하고 다시 시도하세요.",
+      "tooLarge": "이 서가는 한 번에 정리하기에 너무 큽니다. 더 작은 컬렉션을 정리하세요.",
+      "mobileTooLarge": "이 서가는 한 번의 AI 정리 미리 보기에 너무 큽니다. 더 작은 서가를 정리하고 다시 시도하세요.",
+      "default": "이 서가를 정리하지 못했습니다. 다시 시도하세요.",
+      "mobileTitle": "책이 정리되지 않음",
+      "mobileMessage": "이 책들을 정리하지 못했습니다. 컬렉션 변경 사항은 적용되지 않았습니다. 다시 시도하세요."
+    },
+    "appliedInitial_one": "{{collections}}을(를) 적용했습니다. {{unclassified}}은(는) 미분류에 남아 있습니다.",
+    "appliedInitial_other": "{{collections}}을(를) 적용했습니다. {{unclassified}}은(는) 미분류에 남아 있습니다.",
+    "appliedPending_one": "{{reviewed}}을(를) 검토했습니다. {{unclassified}}은(는) 미분류에 남아 있습니다.",
+    "appliedPending_other": "{{reviewed}}을(를) 검토했습니다. {{unclassified}}은(는) 미분류에 남아 있습니다."
+  }
+}

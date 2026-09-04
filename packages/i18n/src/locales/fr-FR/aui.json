@@ -1,0 +1,267 @@
+{
+  "fallback": {
+    "title": "Contenu interactif",
+    "loading": "Chargement du contenu interactif…"
+  },
+  "websocket": {
+    "available": "Le WebSocket AUI est disponible."
+  },
+  "errors": {
+    "invalidStreamType": "Le flux interactif demandé n’est pas disponible.",
+    "streamFailed": "Le flux interactif s’est arrêté de manière inattendue."
+  },
+  "vocabulary": {
+    "beginner": "Voici les mots : {{words}}",
+    "review": "Révisez ces mots : {{words}}",
+    "advanced": "Révision avancée : {{words}}"
+  },
+  "story": {
+    "fallback": "Histoire : {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "Règle pour {{tense}} : sujet + have/has + V3",
+    "timeline": "Visualisons {{tense}} sur la chronologie."
+  },
+  "correction": {
+    "fallback": "Correction : {{original}} → {{corrected}}",
+    "hint": "Conseil : vérifiez {{original}}"
+  },
+  "demo": {
+    "title": "Démonstration du streaming AUI",
+    "subtitle": "Banc d’essai de diffusion d’événements avec choix du transport",
+    "transport": "Utilisation de WebSocket (bidirectionnel)",
+    "selectWordBook": "Sélectionner un carnet de mots",
+    "selectDemo": "Sélectionner une démonstration",
+    "reset": "Réinitialiser le flux",
+    "activeStream": "Flux actif",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "Sortie du flux",
+    "websocket": "WebSocket",
+    "awaitingSignal": "En attente d’un signal",
+    "selectToStart": "Sélectionnez une démonstration pour démarrer le streaming",
+    "back": "Retour",
+    "items": {
+      "bookPractice": {
+        "label": "Entraînement du carnet",
+        "description": "S’entraîner avec les mots du carnet sélectionné"
+      },
+      "story": {
+        "label": "Flux d’histoire",
+        "description": "Diffusion incrémentielle de texte"
+      },
+      "vocabulary": {
+        "label": "Vocabulaire",
+        "description": "Cartes de vocabulaire"
+      },
+      "stateSync": {
+        "label": "Synchronisation de l’état",
+        "description": "Mises à jour JSON Patch"
+      },
+      "vocabPatch": {
+        "label": "Patch de vocabulaire",
+        "description": "Animation de retournement de carte"
+      },
+      "stateSnapshot": {
+        "label": "Instantané de l’état",
+        "description": "Modèle instantané + delta"
+      },
+      "activity": {
+        "label": "Progression de l’activité",
+        "description": "Progression d’une tâche en plusieurs étapes"
+      },
+      "toolCall": {
+        "label": "Appel d’outil",
+        "description": "Cycle d’exécution de l’outil"
+      },
+      "agentSuccess": {
+        "label": "Exécution de l’agent ✅",
+        "description": "Exécution réussie de l’agent"
+      },
+      "agentError": {
+        "label": "Exécution de l’agent ❌",
+        "description": "Échec de l’exécution de l’agent"
+      },
+      "multiMessages": {
+        "label": "Messages multiples",
+        "description": "Flux de texte simultanés"
+      },
+      "interactive": {
+        "label": "Intervention humaine",
+        "description": "Mettre en pause et attendre une saisie"
+      },
+      "interrupt": {
+        "label": "Programme d’étude",
+        "description": "Le coach demande une confirmation"
+      },
+      "contexts": {
+        "label": "Ressources contextuelles",
+        "description": "Exemples du dictionnaire et parole"
+      },
+      "ldoce": {
+        "label": "Dictionnaire LDOCE",
+        "description": "Analyse structurée de LDOCE"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "Impossible de poursuivre cette mise à jour en direct. Réessayez.",
+    "paused": "Mise à jour en direct en pause",
+    "retry": "Réessayer",
+    "connecting": "Connexion au flux…",
+    "streaming": "● diffusion…",
+    "complete": "✓ terminé",
+    "waitingContent": "en attente du contenu…",
+    "waiting": "En attente…",
+    "activityStatuses": {
+      "completed": "Terminée",
+      "running": "En cours",
+      "failed": "Échec",
+      "pending": "En attente"
+    },
+    "toolCalls": "Appels d’outils",
+    "helperAction": "Action auxiliaire",
+    "completed": "Terminé",
+    "stopped": "Arrêté",
+    "resultReceived": "Résultat reçu",
+    "durationMilliseconds": "{{duration}} ms",
+    "agentRun": "Exécution de l’agent :",
+    "agentRunning": "🔄 En cours",
+    "agentFinished": "✅ Terminée",
+    "agentFailed": "Impossible de terminer",
+    "agentFailedMessage": "Impossible de terminer cette tâche. Réessayez.",
+    "interrupt": {
+      "responseSubmitted": "Réponse envoyée",
+      "confirmationRequired": "Confirmation requise",
+      "id": "ID : {{id}}…",
+      "reason": "Motif :",
+      "action": "Action :",
+      "plan": "Programme :",
+      "duration": "Durée :",
+      "dailyTime": "Temps quotidien :",
+      "focusAreas": "Axes prioritaires :",
+      "expectedImprovement": "Amélioration attendue :",
+      "selected": "Sélectionné :",
+      "days_one": "{{formattedCount}} jour",
+      "days_many": "{{formattedCount}} jours",
+      "days_other": "{{formattedCount}} jours",
+      "minutes_one": "{{formattedCount}} minute",
+      "minutes_many": "{{formattedCount}} minutes",
+      "minutes_other": "{{formattedCount}} minutes",
+      "sessions_one": "{{formattedCount}} session",
+      "sessions_many": "{{formattedCount}} sessions",
+      "sessions_other": "{{formattedCount}} sessions",
+      "confirm": "Confirmer",
+      "cancel": "Annuler"
+    },
+    "component": {
+      "displayFailed": "Impossible d’afficher ce contenu.",
+      "loading": "Chargement du contenu…",
+      "rendering": "Rendu de {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "Source",
+      "status": {
+        "unseen": "Non vu",
+        "learning": "En cours d’apprentissage",
+        "mastered": "Maîtrisé"
+      },
+      "changeStatus": "Cliquez pour modifier (actuellement : {{status}})",
+      "hideTranslation": "Cliquez pour masquer",
+      "showTranslation": "Afficher la traduction",
+      "stopAudio": "Arrêter",
+      "listen": "Écouter",
+      "dictionary": "Dictionnaire",
+      "gotIt": "Compris",
+      "audioUnavailableTitle": "Audio indisponible",
+      "audioFailed": "Impossible de lire cet audio. Réessayez.",
+      "audioBlocked": "Votre navigateur a bloqué l’audio. Vérifiez les autorisations audio et réessayez.",
+      "selectWord": "Sélectionnez un mot pour voir ses contextes",
+      "noneForWord": "Aucun contexte disponible pour « {{word}} »",
+      "forWord": "Contextes de « {{word}} »",
+      "total_one": "{{formattedCount}} au total",
+      "total_many": "{{formattedCount}} au total",
+      "total_other": "{{formattedCount}} au total",
+      "masteredCount_one": "{{formattedCount}} maîtrisé",
+      "masteredCount_many": "{{formattedCount}} maîtrisés",
+      "masteredCount_other": "{{formattedCount}} maîtrisés",
+      "learningCount_one": "{{formattedCount}} en apprentissage",
+      "learningCount_many": "{{formattedCount}} en apprentissage",
+      "learningCount_other": "{{formattedCount}} en apprentissage",
+      "unseenCount_one": "{{formattedCount}} non vu",
+      "unseenCount_many": "{{formattedCount}} non vus",
+      "unseenCount_other": "{{formattedCount}} non vus"
+    },
+    "diff": {
+      "correction": "Correction",
+      "youSaid": "Vous avez dit",
+      "better": "Mieux"
+    },
+    "flashcard": {
+      "definitionA11y": "Définition de {{word}}. Appuyez sur Entrée pour revenir.",
+      "wordA11y": "Mot : {{word}}. Appuyez sur Entrée pour afficher la définition.",
+      "position": "Mot {{current}} / {{total}}",
+      "tapReveal": "Touchez pour afficher",
+      "translationPlaceholder": "Traduction indisponible",
+      "nextWord": "Mot suivant"
+    },
+    "sense": {
+      "hideMeaning": "Cliquez pour masquer",
+      "showMeaning": "Afficher le sens",
+      "synonyms": "Synonymes"
+    },
+    "vocab": {
+      "review": "Révision du vocabulaire",
+      "recallChallenge": "Défi de mémorisation",
+      "learningLanguageOnly": "Anglais uniquement",
+      "define": "Définir : {{word}}",
+      "translation": "Traduction",
+      "tapVerify": "Touchez pour vérifier",
+      "hint": "Survolez les cartes pour vérifier le sens"
+    },
+    "task": {
+      "statuses": {
+        "running": "En cours",
+        "completed": "Terminée",
+        "pending": "En attente",
+        "idle": "Inactive"
+      },
+      "systemProgress": "Progression du système",
+      "cpuLoad": "Charge du processeur",
+      "memory": "Mémoire",
+      "memoryMegabytes": "{{amount}} Mo",
+      "subTasks": "Sous-tâches",
+      "terminalOutput": "Sortie du terminal"
+    },
+    "timeline": {
+      "now": "Maintenant",
+      "past": "Passé",
+      "future": "Futur",
+      "pastAction": "Action passée",
+      "pastActionTooltip": "L’action s’est produite dans le passé",
+      "effectContinues": "L’effet continue",
+      "effectTooltip": "La pertinence s’étend jusqu’au présent",
+      "presentPerfectDescription": "Relie une action passée à sa pertinence actuelle",
+      "earlierPast": "Passé antérieur",
+      "earlierPastTooltip": "Première action terminée",
+      "laterPast": "Passé ultérieur",
+      "laterPastTooltip": "Deuxième action (point de référence)",
+      "pastPerfectDescription": "Action terminée avant une autre action passée",
+      "futurePoint": "Point futur",
+      "futurePointTooltip": "Moment de référence dans le futur",
+      "completion": "Achèvement",
+      "completionTooltip": "L’action se termine avant le moment de référence",
+      "futurePerfectDescription": "L’action sera terminée avant un moment futur",
+      "fallbackDescription": "Visualisation chronologique",
+      "notApplicable": "S. O.",
+      "hoverHint": "Survolez les points de la chronologie pour afficher des explications détaillées",
+      "simplifiedTitle": "Vue de niveau 2 (simplifiée)",
+      "simplifiedDescription": "Événements clés uniquement. Passez au niveau 3 pour afficher la chronologie complète et les infobulles interactives."
+    },
+    "interactive": {
+      "initializing": "Initialisation…",
+      "waitingAgent": "En attente de l’agent…"
+    }
+  }
+}

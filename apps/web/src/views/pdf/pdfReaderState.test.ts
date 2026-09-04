@@ -35,7 +35,7 @@ describe("pdfReaderState", () => {
         assetPath: "canonical/pages/0",
         width: 800,
         height: 1000,
-        alt: "Page 1",
+        alt: null,
       },
     ]);
   });

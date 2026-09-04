@@ -1,0 +1,237 @@
+import asyncio
+import base64
+import json
+
+import pytest
+
+from app.services.voice.realtime_caption.models import (
+    CaptionEndOfUtterance,
+    CaptionProviderTerminal,
+    CaptionTranscriptFinal,
+    CaptionTranscriptSnapshot,
+    FunAsrCaptionSettings,
+    VoxtralCaptionSettings,
+    XfyunCaptionSettings,
+)
+from app.services.voice.realtime_caption.providers.fun_asr import (
+    FunAsrRealtimeCaptionAdapter,
+)
+from app.services.voice.realtime_caption.providers.voxtral import (
+    VoxtralRealtimeCaptionAdapter,
+)
+from app.services.voice.realtime_caption.providers.xfyun import (
+    XfyunPcmFrameSender,
+    build_end_message,
+    build_ws_url,
+    extract_snapshot,
+)
+from app.services.voice.shared.profiles import ProviderSessionMetadata
+
+
+class FakeUpstream:
+    def __init__(self) -> None:
+        self.sent: list[object] = []
+        self.incoming: asyncio.Queue[object] = asyncio.Queue()
+        self.closed = False
+
+    async def send(self, message):
+        self.sent.append(message)
+
+    async def close(self):
+        self.closed = True
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        item = await self.incoming.get()
+        if item is StopAsyncIteration:
+            raise StopAsyncIteration
+        return item
+
+    async def emit(self, payload):
+        await self.incoming.put(
+            payload if isinstance(payload, bytes) else json.dumps(payload)
+        )
+
+
+def metadata():
+    return ProviderSessionMetadata(
+        session_id="cap_s_test",
+        trace_id="trace",
+        user_id="user-1",
+        profile_id="realtime-caption-default",
+        secret_ref="test-secret",
+    )
+
+
+async def collect_until_terminal(session):
+    events = []
+    async for event in session.events():
+        events.append(event)
+        if isinstance(event, CaptionProviderTerminal):
+            break
+    return events
+
+
+@pytest.mark.asyncio
+async def test_voxtral_adapter_keeps_provider_protocol_behind_the_seam():
+    upstream = FakeUpstream()
+
+    async def connect(*_args, **_kwargs):
+        return upstream
+
+    session = await VoxtralRealtimeCaptionAdapter(connect=connect).open(
+        VoxtralCaptionSettings(
+            upstream_url="ws://worker.test/ws",
+            api_key="server-secret",
+            model="voxtral-test",
+            proxy=None,
+        ),
+        metadata(),
+    )
+    await session.send_audio(b"\x01\x00")
+    append = json.loads(str(upstream.sent[-1]))
+    assert append == {
+        "type": "input_audio_buffer.append",
+        "audio": base64.b64encode(b"\x01\x00").decode("ascii"),
+    }
+
+    collector = asyncio.create_task(collect_until_terminal(session))
+    await upstream.emit({"type": "transcription.delta", "delta": "What"})
+    await upstream.emit({"type": "transcription.delta", "delta": " phrase"})
+    await upstream.emit({"type": "transcription.done", "text": "What phrase?"})
+    events = await asyncio.wait_for(collector, timeout=1)
+    assert events == [
+        CaptionTranscriptSnapshot("What"),
+        CaptionTranscriptSnapshot("What phrase"),
+        CaptionTranscriptFinal("What phrase?"),
+        CaptionProviderTerminal(),
+    ]
+    await session.close()
+
+
+@pytest.mark.asyncio
+async def test_fun_asr_adapter_maps_sentence_snapshots_and_endpoints():
+    upstream = FakeUpstream()
+
+    async def connect(*_args, **_kwargs):
+        return upstream
+
+    session = await FunAsrRealtimeCaptionAdapter(connect=connect).open(
+        FunAsrCaptionSettings(
+            api_key="server-secret",
+            model="fun-asr-realtime",
+            audio_format="pcm",
+            sample_rate_hz=16000,
+            proxy=None,
+        ),
+        metadata(),
+    )
+    run_task = json.loads(str(upstream.sent[0]))
+    task_id = run_task["header"]["task_id"]
+    collector = asyncio.create_task(collect_until_terminal(session))
+    await upstream.emit({"header": {"event": "task-started"}})
+    await asyncio.sleep(0)
+    await session.send_audio(b"\x01\x00")
+    assert upstream.sent[-1] == b"\x01\x00"
+    await upstream.emit(
+        {
+            "header": {"event": "result-generated"},
+            "payload": {
+                "output": {"sentence": {"text": "What does", "sentence_end": False}}
+            },
+        }
+    )
+    await upstream.emit(
+        {
+            "header": {"event": "result-generated"},
+            "payload": {
+                "output": {
+                    "sentence": {"text": "What does this mean?", "sentence_end": True}
+                }
+            },
+        }
+    )
+    await session.finish_input()
+    finish = json.loads(str(upstream.sent[-1]))
+    assert finish["header"] == {
+        "action": "finish-task",
+        "task_id": task_id,
+        "streaming": "duplex",
+    }
+    await upstream.emit({"header": {"event": "task-finished"}})
+    events = await asyncio.wait_for(collector, timeout=1)
+    assert events == [
+        CaptionTranscriptSnapshot("What does"),
+        CaptionTranscriptFinal("What does this mean?"),
+        CaptionEndOfUtterance(),
+        CaptionProviderTerminal(),
+    ]
+    await session.close()
+
+
+def xfyun_settings():
+    return XfyunCaptionSettings(
+        upstream_url="wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1",
+        app_id="app-id",
+        access_key_id="access-id",
+        access_key_secret="access-secret",
+        audio_encoding="pcm_s16le",
+        language="autodialect",
+        sample_rate_hz=16000,
+        proxy=None,
+    )
+
+
+def test_xfyun_adapter_signs_urls_and_preserves_replacement_snapshots():
+    assert build_ws_url(
+        xfyun_settings(),
+        uuid_value="session-1",
+        utc_value="2026-05-07T12:34:56+0800",
+    ) == (
+        "wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1"
+        "?accessKeyId=access-id"
+        "&appId=app-id"
+        "&audio_encode=pcm_s16le"
+        "&lang=autodialect"
+        "&samplerate=16000"
+        "&utc=2026-05-07T12%3A34%3A56%2B0800"
+        "&uuid=session-1"
+        "&signature=b9g8uGdOolgWlmimmSERm8fKaqs%3D"
+    )
+    corrected_payload = {
+        "data": {
+            "ls": False,
+            "cn": {
+                "st": {
+                    "rt": [
+                        {
+                            "ws": [
+                                {"cw": [{"w": "I want a pizza"}]},
+                            ]
+                        }
+                    ]
+                }
+            },
+        }
+    }
+    assert extract_snapshot(corrected_payload) == ("I want a pizza", False)
+    assert json.loads(build_end_message("sid-1")) == {
+        "end": True,
+        "sessionId": "sid-1",
+    }
+
+
+@pytest.mark.asyncio
+async def test_xfyun_pcm_sender_reframes_and_flushes_audio():
+    upstream = FakeUpstream()
+    sender = XfyunPcmFrameSender(
+        upstream,
+        frame_size=4,
+        frame_interval_seconds=0,
+    )
+    await sender.append(b"abc")
+    await sender.append(b"def")
+    await sender.flush_final()
+    assert upstream.sent == [b"abcd", b"ef"]

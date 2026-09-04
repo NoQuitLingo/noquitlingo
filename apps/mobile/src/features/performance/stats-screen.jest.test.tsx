@@ -516,11 +516,11 @@ describe("StatsScreen", () => {
       dialogTitle: "Export Learning Trends",
     });
     expect(mockShowNativeNotice).toHaveBeenCalledWith({
-      title: "CSV exported",
-      message: `Saved to ${fileUri}`,
+      title: { id: "learning:performance.export.readyTitle" },
+      message: { id: "learning:performance.export.readyMessage" },
       tone: "success",
-      durationMs: 6000,
     });
+    expect(mockShowNativeNotice.mock.calls.flat()).not.toContain(fileUri);
   });
 
   it("offers distinct Voice Practice and Voice Lab development shortcuts", () => {

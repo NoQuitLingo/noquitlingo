@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { recommendPracticeSession } from "../../api/practice";
 import type {
@@ -8,6 +13,7 @@ import type {
   PracticeTurnResponse,
 } from "./types";
 import PracticeStepper from "./PracticeStepper";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface PracticeTodayProps {
   today: PracticeTodayResponse | null;
@@ -34,10 +40,12 @@ export default function PracticeToday({
   onSessionUpdated,
   submitTurn,
 }: PracticeTodayProps) {
+  const { formatMessage, t } = useI18n();
   const [recommendation, setRecommendation] =
     useState<PracticeRecommendResponse | null>(null);
   const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [startRetryKey, setStartRetryKey] = useState(0);
   const autoStartedRef = useRef(false);
 
   useEffect(() => {
@@ -63,8 +71,19 @@ export default function PracticeToday({
         setRecommendation(response);
         onSessionStarted?.(response);
       } catch (err) {
-        console.error("Failed to start practice", err);
-        setError("Could not start practice. Try again in a moment.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.startTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.startMessage",
+            ),
+          },
+          { operation: "practice.session.start" },
+        );
+        setError(feedback.messageDescriptor);
       } finally {
         setStarting(false);
       }
@@ -76,11 +95,15 @@ export default function PracticeToday({
     onSessionStarted,
     recommendation,
     restoredSessionId,
+    startRetryKey,
     today,
   ]);
 
   const activeSession =
-    recommendation?.session || activePractice?.session || today?.active_session || null;
+    recommendation?.session ||
+    activePractice?.session ||
+    today?.active_session ||
+    null;
   const activeRecommendation =
     recommendation?.recommendation || activePractice?.recommendation || null;
 
@@ -95,10 +118,10 @@ export default function PracticeToday({
               </div>
               <div className="min-w-0 rounded-[1.5rem] border border-border bg-surface-raised px-4 py-3">
                 <p className="text-xs uppercase tracking-[0.22em] text-text-muted">
-                  Practice coach
+                  {t("learning:practice.today.coach")}
                 </p>
                 <p className="mt-2 text-sm leading-6 text-text-secondary">
-                  Preparing a small prompt from your recent practice...
+                  {t("learning:practice.today.preparing")}
                 </p>
               </div>
             </div>
@@ -106,9 +129,22 @@ export default function PracticeToday({
         ) : null}
 
         {error ? (
-          <p className="rounded-2xl border border-border bg-surface-card p-4 text-sm text-status-error-fg">
-            {error}
-          </p>
+          <section
+            role="alert"
+            className="rounded-2xl border border-border bg-surface-card p-4 text-sm text-status-error-fg"
+          >
+            <p>{formatMessage(error)}</p>
+            <button
+              type="button"
+              onClick={() => {
+                autoStartedRef.current = false;
+                setStartRetryKey((value) => value + 1);
+              }}
+              className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
+            >
+              {t("learning:practice.actions.retry")}
+            </button>
+          </section>
         ) : null}
 
         {activeSession ? (

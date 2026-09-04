@@ -1,0 +1,54 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "تعلّم الإنجليزية من خلال القراءة والاستماع والمحادثة وتدريب المفردات"
+  },
+  "actions": {
+    "back": "رجوع",
+    "cancel": "إلغاء",
+    "clear": "مسح",
+    "close": "إغلاق",
+    "confirm": "تأكيد",
+    "continue": "متابعة",
+    "delete": "حذف",
+    "notNow": "ليس الآن",
+    "ok": "موافق",
+    "openSettings": "فتح الإعدادات",
+    "refresh": "تحديث",
+    "retry": "إعادة المحاولة",
+    "save": "حفظ",
+    "search": "بحث"
+  },
+  "status": {
+    "loading": "جارٍ التحميل…",
+    "loadingApp": "جارٍ تحميل LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "مربع حوار",
+    "closeDialog": "إغلاق مربع الحوار",
+    "notifications": "الإشعارات",
+    "dismissNotification": "تجاهل الإشعار"
+  },
+  "recovery": {
+    "title": "يحتاج LumoraLingo إلى إعادة التحميل",
+    "message": "حدثت مشكلة غير متوقعة. أعد تحميل التطبيق للمتابعة من أحدث تقدّم محفوظ.",
+    "action": "إعادة تحميل LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "إعداد سطح المكتب غير جاهز",
+    "unavailableMessage": "تعذّر على LumoraLingo فتح ملفك الشخصي المحفوظ على هذا الجهاز فقط. افتح الإعدادات لمراجعة إعداد سطح المكتب أو تصدير بيانات التشخيص."
+  },
+  "placeholders": {
+    "learn": "عرض التعلّم (قريبًا)",
+    "drill": "عرض التدريبات (قريبًا)",
+    "apply": "عرض التطبيق (قريبًا)",
+    "stats": "عرض الإحصاءات (قريبًا)"
+  },
+  "itemsSelected_zero": "تم تحديد {{count}} عنصر",
+  "itemsSelected_one": "تم تحديد {{count}} عنصر",
+  "itemsSelected_two": "تم تحديد {{count}} عنصر",
+  "itemsSelected_few": "تم تحديد {{count}} عنصر",
+  "itemsSelected_many": "تم تحديد {{count}} عنصر",
+  "itemsSelected_other": "تم تحديد {{count}} عنصر"
+}

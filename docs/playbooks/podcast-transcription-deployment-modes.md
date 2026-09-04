@@ -33,12 +33,12 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 | `TRANSCRIPTION_REMOTE_PROVIDER`         | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
 | `TRANSCRIPTION_REMOTE_MODEL`            | Optional provider-specific model name.                                                                                                                   |
 | `TRANSCRIPTION_SERVICE_API_KEYS`        | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
-| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` | Base URL that the ASR executor can use to fetch staged mobile-upload audio from the main backend.                                                        |
+| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` | Base URL that a remote ASR executor can use to fetch staged mobile-upload audio from the main backend; local ASR uses the staged file path.              |
 | `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES` | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
 
-Critical rule: `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by whoever executes ASR, not necessarily by the mobile app.
+Critical rule: when ASR runs in a remote worker/provider, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by that executor, not necessarily by the mobile app.
 
-Default rule: when no remote transcription worker/provider is configured, mobile upload transcription defaults to `http://127.0.0.1:8000` for local single-backend ASR. When `TRANSCRIPTION_REMOTE_URL` or a non-local provider such as `aliyun_official` is configured, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly.
+Default rule: when no remote transcription worker/provider is configured, the local executor consumes the staged mobile upload by its owned local file path; it must not fetch the loopback artifact URL through the upstream-audio downloader. When `TRANSCRIPTION_REMOTE_URL` or a non-local provider such as `aliyun_official` is configured, `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be set explicitly.
 
 ## Mode A: All-Local Single Backend
 
@@ -62,8 +62,8 @@ TRANSCRIPTION_REMOTE_URL=
 TRANSCRIPTION_REMOTE_PROVIDER=
 TRANSCRIPTION_REMOTE_API_KEY=
 
-# Optional in this mode; this is the built-in default when unset.
-TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=http://127.0.0.1:8000
+# Optional in this mode; the local executor consumes the staged file directly.
+TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=
 TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES=536870912
 ```
 
@@ -73,9 +73,7 @@ Mobile app API base URL:
 https://<user-tunnel-domain>
 ```
 
-Why `http://127.0.0.1:8000` for staging: the background job runs inside the same backend process and can fetch its own artifact endpoint locally. This avoids hairpinning through the tunnel and avoids tunnel TLS/proxy quirks.
-
-If the backend runs in Docker and cannot reach itself on `127.0.0.1:8000`, use the in-container reachable address for the app service, for example `http://app:8000` or the container's published LAN address.
+The backend still stages the upload as a bounded artifact, but the all-local background job receives its owned `file_path` directly. This avoids a self-HTTP hop, prevents the upstream-audio SSRF guard from rejecting a loopback artifact URL, and removes tunnel/TLS/proxy behavior from local ASR.
 
 Do not set `TRANSCRIPTION_REMOTE_URL` to the same backend tunnel in this mode. That works only by making the backend call itself as a remote worker, which adds avoidable network hops and makes failures harder to diagnose.
 
@@ -191,12 +189,12 @@ If provider submission fails with `InvalidApiKey`, fix the provider credential f
 
 ## Configuration Decision Table
 
-| Situation                                            | `TRANSCRIPTION_REMOTE_URL`          | `TRANSCRIPTION_REMOTE_PROVIDER`            | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`                              |
-| ---------------------------------------------------- | ----------------------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
-| User all-local, one backend does everything          | empty                               | empty                                      | URL reachable from the same backend, usually `http://127.0.0.1:8000` |
-| Production main backend calls developer local worker | worker tunnel `/api/transcribe`     | empty                                      | production URL/IP reachable from worker                              |
-| Main backend and GPU worker are separate machines    | worker LAN/public `/api/transcribe` | empty                                      | main backend LAN/public URL reachable from worker                    |
-| Official provider                                    | empty                               | provider id, for example `aliyun_official` | public URL reachable by provider                                     |
+| Situation                                            | `TRANSCRIPTION_REMOTE_URL`          | `TRANSCRIPTION_REMOTE_PROVIDER`            | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`                    |
+| ---------------------------------------------------- | ----------------------------------- | ------------------------------------------ | ---------------------------------------------------------- |
+| User all-local, one backend does everything          | empty                               | empty                                      | Not required; local executor receives the staged file path |
+| Production main backend calls developer local worker | worker tunnel `/api/transcribe`     | empty                                      | production URL/IP reachable from worker                    |
+| Main backend and GPU worker are separate machines    | worker LAN/public `/api/transcribe` | empty                                      | main backend LAN/public URL reachable from worker          |
+| Official provider                                    | empty                               | provider id, for example `aliyun_official` | public URL reachable by provider                           |
 
 ## Verification Commands
 

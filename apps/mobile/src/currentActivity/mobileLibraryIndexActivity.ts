@@ -89,7 +89,6 @@ export async function refreshMobileLibraryIndex(
     resource: {
       type: "library_collection",
       id: scope,
-      title: `${scope} library index`,
     },
   };
   activityRefs.set(scope, activityRef);

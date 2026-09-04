@@ -154,6 +154,7 @@ services:
       EXPECTED_ALEMBIC_REVISION: ${ALEMBIC_REVISION}
     volumes:
       - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app/content/review/podcast-clips:/podcast-clips:ro
       - ./scripts/backup.sh:/usr/local/bin/lumoralingo-backup:ro
     entrypoint:
       - /bin/sh

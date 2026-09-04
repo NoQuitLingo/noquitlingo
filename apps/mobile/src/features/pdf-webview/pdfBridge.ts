@@ -1,3 +1,9 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type SupportedUiLocale,
+} from "@lumoralingo/i18n";
+
 export type PdfBridgeRect = {
   left: number;
   top: number;
@@ -85,7 +91,8 @@ export type NativePdfReaderMessage =
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
-  | { type: "SET_THEME"; colorScheme: "light" | "dark" };
+  | { type: "SET_THEME"; colorScheme: "light" | "dark" }
+  | { type: "SET_LOCALE"; locale: SupportedUiLocale };
 
 export type PdfLookupRequest = {
   lookupText: string;
@@ -322,6 +329,32 @@ export function getPdfReaderErrorAction(
   }
   if (message.fatal === false) return "ignore";
   return "show_error";
+}
+
+export function getPdfReaderFailureMessage(
+  message: Extract<PdfReaderBridgeMessage, { type: "PDF_ERROR" }>,
+): MessageDescriptor {
+  switch (message.code) {
+    case "access_denied":
+      return describeMessage("content:pdf.accountNoAccess");
+    case "document_too_large":
+      return describeMessage("content:pdf.tooLargeVisual");
+    case "network_error":
+      return describeMessage("content:pdf.connectionFailed");
+    case "ocr_unavailable":
+      return describeMessage("content:pdf.textRecognitionUnavailable");
+    case "service_unavailable":
+      return describeMessage("content:pdf.serviceUnavailable");
+    case "document_revision_changed":
+      return describeMessage("content:pdf.changedWhileOpen");
+    case "auth_required":
+      return describeMessage("content:pdf.sessionExpired");
+    case "invalid_request":
+    case "request_cancelled":
+    case "unknown_error":
+    default:
+      return describeMessage("content:pdf.openFailed");
+  }
 }
 
 export function getPdfReaderShellFailureAction(options: {

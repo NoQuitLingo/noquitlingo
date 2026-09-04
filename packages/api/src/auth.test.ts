@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, AuthService } from "./auth";
+import { ApiError, AuthService, subscribeApiRequestObserver } from "./auth";
 
 const memoryStorage = {
   getItem: vi.fn(() => null),
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe("AuthService API errors", () => {
-  it("preserves object detail payloads while exposing their message", async () => {
+  it("does not promote legacy detail payloads into product-facing errors", async () => {
     const service = new AuthService(memoryStorage);
     vi.stubGlobal(
       "fetch",
@@ -39,11 +39,42 @@ describe("AuthService API errors", () => {
     ).rejects.toMatchObject({
       name: "ApiError",
       status: 422,
-      message: "Local book conversion failed",
-      details: {
-        message: "Local book conversion failed",
-        error: "ebook-convert failed: DRMError",
-      },
+      message: "Request failed with status 422.",
+      code: "request.failed",
+      params: {},
+      retryable: false,
+    } satisfies Partial<ApiError>);
+  });
+
+  it("parses the structured error contract and support code", async () => {
+    const service = new AuthService(memoryStorage);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: "service.unavailable",
+            message: "The service could not complete the request.",
+            params: { operation: "continue" },
+            retryable: true,
+            request_id: "request-123",
+          }),
+          {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      ),
+    );
+
+    await expect(service.get("/api/content/continue")).rejects.toMatchObject({
+      name: "ApiError",
+      status: 500,
+      message: "The service could not complete the request.",
+      code: "service.unavailable",
+      params: { operation: "continue" },
+      retryable: true,
+      requestId: "request-123",
     } satisfies Partial<ApiError>);
   });
 });
@@ -247,5 +278,51 @@ describe("AuthService headers", () => {
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     const headers = new Headers(init.headers);
     expect(headers.get("X-Lumora-Local-Profile-Id")).toBe("explicit-profile");
+  });
+});
+
+describe("AuthService request observations", () => {
+  it("reports timing metadata without query strings, headers, or bodies", async () => {
+    const service = new AuthService(memoryStorage);
+    service.setBaseUrl("https://api.example.test");
+    const observer = vi.fn();
+    const unsubscribe = subscribeApiRequestObserver(observer);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": "11",
+          "X-Request-ID": "request-42",
+        },
+      }),
+    );
+
+    await service.authFetch(
+      "/api/content/bundle?source_id=private-value",
+      {
+        method: "POST",
+        headers: { Authorization: "secret" },
+        body: JSON.stringify({ sentence: "private sentence" }),
+      },
+      fetchMock,
+    );
+    unsubscribe();
+
+    expect(observer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "POST",
+        path: "/api/content/bundle",
+        status: 200,
+        responseBytes: 11,
+        retryCount: 0,
+        errorName: null,
+      }),
+    );
+    expect(JSON.stringify(observer.mock.calls)).not.toContain("private-value");
+    expect(JSON.stringify(observer.mock.calls)).not.toContain(
+      "private sentence",
+    );
+    expect(JSON.stringify(observer.mock.calls)).not.toContain("secret");
   });
 });

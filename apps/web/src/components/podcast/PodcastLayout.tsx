@@ -5,10 +5,9 @@
 
 import type { ReactNode } from "react";
 import { useState, useEffect, useRef } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  ArrowLeft,
-  ChevronRight,
   Headphones,
   Search,
   Library,
@@ -22,6 +21,7 @@ import PodcastBackgroundAmbience from "./PodcastBackgroundAmbience";
 import { usePodcast } from "../../context/PodcastContext";
 import { getStorageEstimate } from "../../utils/offline";
 import { navigateBackOr } from "../../utils/navigation";
+import { BackArrowIcon, ForwardChevronIcon } from "../ui/DirectionalIcons";
 
 interface PodcastLayoutProps {
   children: ReactNode;
@@ -47,6 +47,7 @@ export default function PodcastLayout({
 }: PodcastLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t } = useI18n();
   const { currentEpisode, offlineEpisodes } = usePodcast();
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
@@ -172,10 +173,11 @@ export default function PodcastLayout({
                 <div className="flex items-center gap-4">
                   {showBackButton && (
                     <button
+                      aria-label={t("common:actions.back")}
                       onClick={() => navigateBackOr(navigate)}
                       className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all group"
                     >
-                      <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 group-hover:-translate-x-0.5 transition-transform" />
+                      <BackArrowIcon className="w-4 h-4 sm:w-5 sm:h-5 transition-transform ltr:group-hover:-translate-x-0.5 rtl:group-hover:translate-x-0.5" />
                     </button>
                   )}
 
@@ -185,10 +187,10 @@ export default function PodcastLayout({
                     </div>
                     <div>
                       <h1 className="text-lg font-serif font-bold leading-tight tracking-wide text-text-primary sm:text-xl">
-                        {title || "Podcast"}
+                        {title || t("podcast:title")}
                       </h1>
                       <p className="mt-0.5 hidden text-[10px] font-mono uppercase tracking-widest text-text-muted sm:block">
-                        Audio Learning
+                        {t("podcast:subtitle")}
                       </p>
                     </div>
                   </div>
@@ -222,7 +224,7 @@ export default function PodcastLayout({
                   }`}
                 >
                   <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Library</span>
+                  <span>{t("podcast:tabs.library")}</span>
                 </button>
 
                 <button
@@ -235,7 +237,7 @@ export default function PodcastLayout({
                   }`}
                 >
                   <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Search</span>
+                  <span>{t("podcast:tabs.search")}</span>
                 </button>
 
                 <button
@@ -248,10 +250,10 @@ export default function PodcastLayout({
                   }`}
                 >
                   <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Downloads</span>
+                  <span>{t("podcast:tabs.downloads")}</span>
                   {offlineEpisodes.size > 0 && (
                     <span
-                      className={`ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono ${isDownloads ? "border border-action-primary-bg/20 bg-action-primary-bg/15 text-action-primary-bg" : "border border-border-default bg-surface-canvas text-text-muted"}`}
+                      className={`ms-1 rounded-full px-1.5 py-0.5 text-[9px] font-mono ${isDownloads ? "border border-action-primary-bg/20 bg-action-primary-bg/15 text-action-primary-bg" : "border border-border-default bg-surface-canvas text-text-muted"}`}
                     >
                       {offlineEpisodes.size}
                     </span>
@@ -268,7 +270,7 @@ export default function PodcastLayout({
                   }`}
                 >
                   <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Favorites</span>
+                  <span>{t("podcast:tabs.favorites")}</span>
                 </button>
 
                 <button
@@ -281,18 +283,18 @@ export default function PodcastLayout({
                   }`}
                 >
                   <ListMusic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Playlists</span>
+                  <span>{t("podcast:tabs.playlists")}</span>
                 </button>
               </nav>
 
               {canScrollLeft && (
-                <div className="pointer-events-none absolute left-0 top-0 h-full w-7 bg-gradient-to-r from-surface-canvas via-surface-canvas/85 to-transparent sm:hidden" />
+                <div className="pointer-events-none absolute start-0 top-0 h-full w-7 bg-gradient-to-r from-surface-canvas via-surface-canvas/85 to-transparent sm:hidden rtl:bg-gradient-to-l" />
               )}
               {canScrollRight && (
-                <div className="pointer-events-none absolute right-0 top-0 flex h-full w-10 items-center justify-end bg-gradient-to-l from-surface-canvas via-surface-canvas/90 to-transparent pr-1.5 sm:hidden">
+                <div className="pointer-events-none absolute end-0 top-0 flex h-full w-10 items-center justify-end bg-gradient-to-l from-surface-canvas via-surface-canvas/90 to-transparent pe-1.5 rtl:bg-gradient-to-r sm:hidden">
                   <div className="flex items-center gap-1 text-text-muted">
                     <span className="h-1 w-1 rounded-full bg-text-muted" />
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ForwardChevronIcon className="w-3.5 h-3.5" />
                   </div>
                 </div>
               )}

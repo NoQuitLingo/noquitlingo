@@ -92,6 +92,8 @@ async def test_blocked_authenticated_explanation_does_not_starve_profile_request
                         "word": "take off",
                         "sentence": "They take off at noon.",
                         "style": "default",
+                        "learning_language": "en",
+                        "explanation_locale": "en-US",
                     },
                 )
             )

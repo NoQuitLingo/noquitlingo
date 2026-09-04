@@ -5,9 +5,18 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from app.models.core.language_schemas import (
+    DEFAULT_LEARNING_LANGUAGE,
+    SUPPORTED_LOCALE_SET,
+)
 
-DEFAULT_LEARNING_LANGUAGE = "en"
+
 SUPPORTED_LEARNING_LANGUAGES = frozenset({DEFAULT_LEARNING_LANGUAGE})
+DEFAULT_UI_LOCALE_PREFERENCE = "system"
+SUPPORTED_UI_LOCALE_PREFERENCES = frozenset(
+    {DEFAULT_UI_LOCALE_PREFERENCE, *SUPPORTED_LOCALE_SET}
+)
+SUPPORTED_EXPLANATION_LOCALES = SUPPORTED_LOCALE_SET
 CONTEXTUAL_LOOKUP_MIN_TURNS = 1
 CONTEXTUAL_LOOKUP_MAX_TURNS = 10
 DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10
@@ -22,8 +31,31 @@ def normalize_learning_language(value: Any) -> str:
     return normalized
 
 
+def normalize_ui_locale_preference(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Invalid value for uiLocalePreference")
+    normalized = value.strip()
+    if normalized not in SUPPORTED_UI_LOCALE_PREFERENCES:
+        raise ValueError("Invalid value for uiLocalePreference")
+    return normalized
+
+
+def normalize_explanation_locale(value: Any) -> str | None:
+    # None is the persisted-protocol sentinel for an account whose independent
+    # support locale has not yet been initialized by a client system locale.
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Invalid value for explanationLocale")
+    normalized = value.strip()
+    if normalized not in SUPPORTED_EXPLANATION_LOCALES:
+        raise ValueError("Invalid value for explanationLocale")
+    return normalized
+
+
 PreferenceKey = Literal[
     "theme",
+    "uiLocalePreference",
     "ttsRate",
     "podcastSpeed",
     "podcastLiveCaptionLookaheadSeconds",
@@ -36,14 +68,16 @@ PreferenceKey = Literal[
     "focusListeningTranscriptRevealOnDemand",
     "audiobookSubtitleOffsetSeconds",
     "unclearMarkAutoReplayCount",
-    "realtimeCaptionProvider",
+    "unclearMarkRevealContextOnFinalReplay",
     "enabledDictionarySourceIds",
     "contextualLookupMaxTurns",
     "learningLanguage",
+    "explanationLocale",
 ]
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
-    "theme": "dark",
+    "theme": "system",
+    "uiLocalePreference": DEFAULT_UI_LOCALE_PREFERENCE,
     "ttsRate": 1.0,
     "podcastSpeed": 1.0,
     "podcastLiveCaptionLookaheadSeconds": 4,
@@ -56,13 +90,17 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "focusListeningTranscriptRevealOnDemand": True,
     "audiobookSubtitleOffsetSeconds": 0,
     "unclearMarkAutoReplayCount": 2,
-    "realtimeCaptionProvider": "",
+    "unclearMarkRevealContextOnFinalReplay": True,
     "enabledDictionarySourceIds": [],
     "contextualLookupMaxTurns": DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
     "learningLanguage": DEFAULT_LEARNING_LANGUAGE,
+    "explanationLocale": None,
 }
 
-DEPRECATED_SYNCED_PREFERENCE_KEYS = {"podcastSubtitleOffsetSeconds"}
+DEPRECATED_SYNCED_PREFERENCE_KEYS = {
+    "podcastSubtitleOffsetSeconds",
+    "realtimeCaptionProvider",
+}
 
 
 LOCAL_ONLY_PREFERENCE_KEYS = {
@@ -74,7 +112,6 @@ LOCAL_ONLY_PREFERENCE_KEYS = {
     "desktopContentDownloadDir",
     "dictionaryArtifactDir",
     "providerSettings",
-    "realtimeCaptionWsUrl",
     "transcriptionRemoteUrl",
     "notificationsEnabled",
     "reminderTime",
@@ -138,7 +175,7 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
         if key in LOCAL_ONLY_PREFERENCE_KEYS or key not in SYNCABLE_PREFERENCE_DEFAULTS:
             raise ValueError(f"Unsupported synced preference key: {key}")
         if key == "theme":
-            if value not in {"dark", "light"}:
+            if value not in {"system", "light", "dark"}:
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
         elif key == "podcastKeymapMode":
@@ -151,7 +188,11 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             normalized[key] = value
         elif key == "learningLanguage":
             normalized[key] = normalize_learning_language(value)
-        elif key in {"voiceId", "realtimeCaptionProvider"}:
+        elif key == "uiLocalePreference":
+            normalized[key] = normalize_ui_locale_preference(value)
+        elif key == "explanationLocale":
+            normalized[key] = normalize_explanation_locale(value)
+        elif key == "voiceId":
             if not isinstance(value, str):
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value.strip()

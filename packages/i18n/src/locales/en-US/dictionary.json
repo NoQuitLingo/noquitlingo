@@ -1,0 +1,192 @@
+{
+  "embeddedContentTitle": "Dictionary content",
+  "actions": {
+    "lookUp": "Look up {{term}}",
+    "lookupDialog": "Lookup {{term}}",
+    "translate": "Translate",
+    "hideTranslation": "Click to hide",
+    "playAudio": "Play {{label}}",
+    "playPronunciation": "Play pronunciation",
+    "playPronunciationFor": "Play pronunciation for {{term}}",
+    "closeDictionary": "Close dictionary",
+    "showMoreCount": "Show {{formattedCount}} more",
+    "showDetails": "Show more dictionary details",
+    "showDetailsFor": "Show more dictionary details for {{term}}",
+    "generateVisualization": "Generate Visualization",
+    "markKnown": "Mark Known",
+    "unmarkKnown": "Unmark Known",
+    "addToReview": "Add to Review"
+  },
+  "audio": {
+    "uk": "UK audio",
+    "us": "US audio",
+    "generic": "Audio",
+    "pronunciation": "pronunciation audio",
+    "example": "example audio",
+    "numbered": "Audio {{formattedNumber}}",
+    "forForm": "{{form}} audio",
+    "playbackError": "Pronunciation audio could not be played."
+  },
+  "sections": {
+    "crossReferences": "Cross References",
+    "forms": "Forms",
+    "note": "Note",
+    "senseCollocations": "Sense Collocations",
+    "phrasalVerbs": "Phrasal Verbs",
+    "collocations": "Collocations",
+    "wordOrigin": "Word Origin",
+    "verbTable": "Verb Table",
+    "baseForm": "Base Form",
+    "simpleForms": "Simple Forms",
+    "continuousForms": "Continuous Forms",
+    "thesaurus": "Thesaurus",
+    "wordSets": "Word Sets",
+    "extraExamples": "Extra Examples",
+    "phrases": "Phrases",
+    "idioms": "Idioms",
+    "relatedTerms": "Related Terms"
+  },
+  "entry": {
+    "frequency": "Frequency {{level}}/5",
+    "origin": "from {{origin}}",
+    "collocationFallback": "Collocation {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "({{formattedCount}})",
+    "remaining": "({{formattedCount}} remaining)",
+    "showNextCollocations_one": "Show next {{formattedCount}} collocation, {{formattedRemainingCount}} remaining",
+    "showNextCollocations_other": "Show next {{formattedCount}} collocations, {{formattedRemainingCount}} remaining",
+    "showNextExtraExamples_one": "Show next {{formattedCount}} extra example, {{formattedRemainingCount}} remaining",
+    "showNextExtraExamples_other": "Show next {{formattedCount}} extra examples, {{formattedRemainingCount}} remaining",
+    "showNextSenses_one": "Show next {{formattedCount}} sense, {{formattedRemainingCount}} remaining",
+    "showNextSenses_other": "Show next {{formattedCount}} senses, {{formattedRemainingCount}} remaining"
+  },
+  "senseExamples": {
+    "showFewer": "Show fewer examples",
+    "showMore_one": "Show {{formattedCount}} more example",
+    "showMore_other": "Show {{formattedCount}} more examples",
+    "a11yShowFewer": "Show fewer examples for sense {{formattedSenseNumber}}",
+    "a11yShowMore_one": "Show {{formattedCount}} more example for sense {{formattedSenseNumber}}",
+    "a11yShowMore_other": "Show {{formattedCount}} more examples for sense {{formattedSenseNumber}}"
+  },
+  "collocation": {
+    "showExamples": "Show examples for {{pattern}}",
+    "hideExamples": "Hide examples for {{pattern}}",
+    "examplesHint_one": "{{formattedCount}} example",
+    "examplesHint_other": "{{formattedCount}} examples"
+  },
+  "media": {
+    "illustrationAlt": "Dictionary illustration",
+    "visualizationTitle": "AI Visualization",
+    "visualizationAlt": "AI visualization for {{term}}"
+  },
+  "sources": {
+    "unknown": "Unknown Source",
+    "numbered": "Source {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "Usages ({{formattedCount}})",
+    "history": "History ({{formattedCount}})"
+  },
+  "context": {
+    "otherUsages": "Other Usages",
+    "lookupHistory": "Lookup History",
+    "usageCapacity_one": "{{formattedCount}} / {{formattedMaximum}} context",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} contexts",
+    "encounters_one": "{{formattedCount}} encounter",
+    "encounters_other": "{{formattedCount}} encounters",
+    "sources_one": "Sources ({{formattedCount}})",
+    "sources_other": "Sources ({{formattedCount}})",
+    "contextCount_one": "({{formattedCount}} context)",
+    "contextCount_other": "({{formattedCount}} contexts)",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "Unknown date",
+    "new": "New",
+    "loadingUsages": "Loading other usages…",
+    "loadingHistory": "Loading lookup history…",
+    "emptyUsages": "No other usages found yet. Keep reading more articles to build context coverage.",
+    "emptyHistory": "No history yet. Select words or collocations while reading, then reopen this tab."
+  },
+  "conversation": {
+    "limitTitle": "Follow-up limit reached",
+    "limitMessage": "This lookup reached the {{maxTurns}}-question limit.",
+    "label": "Follow-up conversation",
+    "thinking": "Thinking…",
+    "generating": "Generating follow-up answer",
+    "answerFailed": "The follow-up answer failed. Try again.",
+    "startFailed": "We couldn't start this conversation. Try again.",
+    "answerFailedAnnouncement": "Follow-up answer failed.",
+    "answerCompleteAnnouncement": "Follow-up answer complete.",
+    "retry": "Retry",
+    "retryLabel": "Retry follow-up answer",
+    "askLabel": "Ask a follow-up question",
+    "askPlaceholder": "Ask about this word or phrase…",
+    "stopVoice": "Stop voice input",
+    "cancelVoice": "Cancel voice input",
+    "finishingVoice": "Finishing voice input",
+    "startVoice": "Start voice input",
+    "send": "Send follow-up question",
+    "connectingVoice": "Connecting voice input…",
+    "listeningVoice": "Listening… Tap stop when finished.",
+    "finishingTranscription": "Finishing transcription…",
+    "voiceError": "Voice input failed. Try again.",
+    "answering": "Answering…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "Loading dictionary data for {{word}}…",
+    "lookingUp": "Looking up…",
+    "lookingUpDefinition": "Looking up definition…",
+    "analyzing": "Analyzing…",
+    "retrieving": "Retrieving data…",
+    "preparing": "Preparing lookup…",
+    "searching": "Searching…",
+    "generatingImage": "Generating image…",
+    "connectionError": "Connection error"
+  },
+  "unavailable": {
+    "title": "No dictionary is available",
+    "description": "Configure a dictionary to look up definitions, examples, and pronunciation."
+  },
+  "notFound": {
+    "title": "Word not found",
+    "description": "“{{term}}” is not in our dictionaries.",
+    "loadError": "We couldn't load this definition. Close it and try again."
+  },
+  "result": {
+    "title": "Dictionary",
+    "searchPlaceholder": "Type a word…",
+    "clearSearch": "Clear dictionary search",
+    "empty": "Enter a word to see definitions from active dictionaries.",
+    "contextAnalysis": "AI Context Analysis",
+    "lookupFallback": "this lookup"
+  },
+  "readingLookups": {
+    "title": "Reading Lookups",
+    "shortTitle": "Lookups",
+    "description": "Collected lookups for this reading.",
+    "desktopScope": "Only words and phrases you look up in this chapter appear here. Automatic collocations and highlights from other materials are not lookup history. Select a card to jump back to the sentence.",
+    "mobileScope": "Only words and phrases you look up in this chapter appear here. Automatic collocations and highlights from other materials are not lookup history. Select an item to jump.",
+    "expand": "Expand lookup list",
+    "collapse": "Collapse lookups",
+    "open": "Open lookups",
+    "close": "Close lookups",
+    "count": "Lookups ({{countLabel}})",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "Lookups: {{countLabel}}",
+    "loadFailed": "Could not load lookup history right now.",
+    "empty": "No lookups yet. Select a word or phrase to add it here.",
+    "loading": "Loading…",
+    "retry": "Retry",
+    "loadMore": "Load more",
+    "delete": "Delete lookup",
+    "noSentence": "(No sentence context)",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "Return to {{term}} in the reading",
+    "remove": "Remove {{term}} from lookup history",
+    "jumpToSentence": "Jump back to this sentence.",
+    "loadingA11y": "Loading lookups",
+    "loadFailedMobile": "We couldn't load your lookups. Try again.",
+    "emptyArticle": "No lookups yet for this article."
+  }
+}

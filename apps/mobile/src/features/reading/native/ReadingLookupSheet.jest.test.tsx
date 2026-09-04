@@ -64,11 +64,13 @@ describe("ReadingLookupSheet under Jest", () => {
   });
 
   it("renders a stable empty state when no lookups exist", () => {
+    const onRetry = jest.fn();
     renderWithSafeArea(
       <ReadingLookupSheet
         visible={true}
         loadFailed={true}
         items={[]}
+        onRetry={onRetry}
         onClose={jest.fn()}
         onJumpToSentence={jest.fn()}
         onDeleteItem={jest.fn()}
@@ -76,8 +78,10 @@ describe("ReadingLookupSheet under Jest", () => {
     );
 
     expect(
-      screen.getByText("Could not load lookup history right now."),
+      screen.getByText("We couldn't load your lookups. Try again."),
     ).toBeTruthy();
+    fireEvent.press(screen.getByTestId("lookup-retry"));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the lookup list in a bounded scroll area with bottom padding", () => {
@@ -107,6 +111,37 @@ describe("ReadingLookupSheet under Jest", () => {
     expect(scrollView.props.contentContainerStyle).toMatchObject({
       paddingBottom: expect.any(Number),
     });
+  });
+
+  it("loads another history page only when requested", () => {
+    const onLoadMore = jest.fn();
+    renderWithSafeArea(
+      <ReadingLookupSheet
+        visible={true}
+        loadFailed={false}
+        hasMore={true}
+        items={[
+          {
+            key: "id:1",
+            id: 1,
+            text: "clarity",
+            sentence: "Focus on clarity.",
+            sentenceIndex: 4,
+            sourceId: "epub:book:1",
+            createdAt: "2026-04-22T10:00:00.000Z",
+            count: 1,
+          },
+        ]}
+        onLoadMore={onLoadMore}
+        onClose={jest.fn()}
+        onJumpToSentence={jest.fn()}
+        onDeleteItem={jest.fn()}
+      />,
+    );
+
+    expect(onLoadMore).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId("lookup-load-more"));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
   it("closes from the backdrop and exposes a drag handle", () => {

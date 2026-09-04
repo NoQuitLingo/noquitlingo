@@ -307,7 +307,6 @@ export function createPodcastTasksActivityContribution(input: {
     platform: input.platform,
     domain: "podcast",
     activity: "background_tasks",
-    title: "Podcast background tasks",
     priority: 10,
     updatedAt: input.updatedAt || current.updatedAt,
     resource: current.resource,
@@ -344,10 +343,6 @@ export function createSemanticTasksActivityContribution(input: {
     platform: input.platform,
     domain: input.domain,
     activity: "background_tasks",
-    title:
-      input.domain === "visual"
-        ? "Visual processing tasks"
-        : "Library indexing tasks",
     priority: 10,
     updatedAt: input.updatedAt || current.updatedAt,
     resource: current.resource,

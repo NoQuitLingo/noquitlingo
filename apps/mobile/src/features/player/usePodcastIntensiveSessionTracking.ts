@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 
 import { PodcastSessionTracker } from "../../services/PodcastSessionTracker";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import { PODCAST_SESSION_HEARTBEAT_MS } from "./unifiedPlayerUtils";
 
 const PODCAST_INTERACTION_SNAPSHOT_INTERVAL_MS = 5_000;
@@ -32,6 +33,7 @@ export function usePodcastIntensiveSessionTracking({
   const podcastSessionPendingFinalizeRef = useRef(false);
   const podcastWasPlayingRef = useRef(false);
   const lastInteractionSnapshotMsRef = useRef(0);
+  const [sessionKey, setSessionKey] = useState<string | null>(null);
 
   useEffect(() => {
     podcastSessionTrackerRef.current = null;
@@ -40,6 +42,7 @@ export function usePodcastIntensiveSessionTracking({
     podcastSessionPendingFinalizeRef.current = false;
     podcastWasPlayingRef.current = false;
     lastInteractionSnapshotMsRef.current = 0;
+    setSessionKey(null);
   }, [contentId, sourceType]);
 
   useEffect(() => {
@@ -69,7 +72,8 @@ export function usePodcastIntensiveSessionTracking({
 
     void tracker
       .start()
-      .then(() => {
+      .then((response) => {
+        setSessionKey(`podcast-session:${response.session_id}`);
         if (podcastSessionPendingFinalizeRef.current) {
           podcastSessionPendingFinalizeRef.current = false;
           podcastSessionFinalizedRef.current = true;
@@ -84,10 +88,10 @@ export function usePodcastIntensiveSessionTracking({
       })
       .catch((sessionError) => {
         if (cancelled) return;
-        console.warn(
-          "[UnifiedPlayer] Failed to start podcast session:",
-          sessionError,
-        );
+        reportMobileActionFailure(sessionError, {
+          operation: "podcast.intensive_session.start",
+          severity: "warning",
+        });
       })
       .finally(() => {
         podcastSessionStartInFlightRef.current = false;
@@ -117,10 +121,10 @@ export function usePodcastIntensiveSessionTracking({
     const tracker = podcastSessionTrackerRef.current;
     if (!tracker) return;
     void tracker.ingest("pause").catch((sessionError) => {
-      console.warn(
-        "[UnifiedPlayer] Failed to pause podcast session:",
-        sessionError,
-      );
+      reportMobileActionFailure(sessionError, {
+        operation: "podcast.intensive_session.pause",
+        severity: "warning",
+      });
     });
   }, [contentId, isAudioPlaying, sourceType]);
 
@@ -134,10 +138,10 @@ export function usePodcastIntensiveSessionTracking({
         isAudioPlayingRef.current || tracker.isInteractionActive();
       if (!shouldHeartbeat || podcastSessionFinalizedRef.current) return;
       void tracker.ingest("heartbeat").catch((sessionError) => {
-        console.warn(
-          "[UnifiedPlayer] Failed to heartbeat podcast session:",
-          sessionError,
-        );
+        reportMobileActionFailure(sessionError, {
+          operation: "podcast.intensive_session.heartbeat",
+          severity: "warning",
+        });
       });
     }, PODCAST_SESSION_HEARTBEAT_MS);
 
@@ -163,10 +167,10 @@ export function usePodcastIntensiveSessionTracking({
     }
     podcastSessionTrackerRef.current = null;
     void tracker?.end(true).catch((sessionError) => {
-      console.warn(
-        "[UnifiedPlayer] Failed to end podcast session:",
-        sessionError,
-      );
+      reportMobileActionFailure(sessionError, {
+        operation: "podcast.intensive_session.complete",
+        severity: "warning",
+      });
     });
   }, [
     contentId,
@@ -183,15 +187,16 @@ export function usePodcastIntensiveSessionTracking({
       const tracker = podcastSessionTrackerRef.current;
       podcastSessionTrackerRef.current = null;
       void tracker?.end(false).catch((sessionError) => {
-        console.warn(
-          "[UnifiedPlayer] Failed to close podcast session:",
-          sessionError,
-        );
+        reportMobileActionFailure(sessionError, {
+          operation: "podcast.intensive_session.close",
+          severity: "warning",
+        });
       });
     };
   }, [contentId, sourceType]);
 
   return {
+    sessionKey,
     recordPodcastInteraction: () => {
       if (sourceType !== "podcast") return;
       const now = Date.now();
@@ -206,10 +211,10 @@ export function usePodcastIntensiveSessionTracking({
       void podcastSessionTrackerRef.current
         ?.recordInteraction()
         .catch((sessionError) => {
-          console.warn(
-            "[UnifiedPlayer] Failed to record podcast interaction:",
-            sessionError,
-          );
+          reportMobileActionFailure(sessionError, {
+            operation: "podcast.intensive_session.interaction",
+            severity: "warning",
+          });
         });
     },
   };

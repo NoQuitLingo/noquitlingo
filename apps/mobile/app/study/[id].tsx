@@ -13,6 +13,8 @@ import {
   Stack,
 } from "expo-router";
 import { lexicalMasteryApi, sentenceStudyApi } from "@lumoralingo/api";
+import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useSentenceStudy, type LookupOrigin } from "@lumoralingo/shared";
 import {
   buildSentenceStudyObservationAnalyticsEvent,
@@ -28,7 +30,7 @@ import {
   ChevronLeft,
   CheckCircle,
   HelpCircle,
-  Sparkles,
+  Search,
   Zap,
   BookOpen,
   Brain,
@@ -38,6 +40,7 @@ import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot"
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import EventSource from "react-native-sse";
@@ -45,10 +48,13 @@ import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { buildAuthenticatedSseOptions } from "../../src/lib/authenticatedSse";
 import { mobileRoutes } from "../../src/navigation/routes";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken } from "../../src/styles/tokens";
+import { rgbaToken, type ColorTokens } from "../../src/styles/tokens";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 const createSentenceStudySessionId = () => {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -62,8 +68,8 @@ const STAGE_CONFIG: any = {
     color: "text-status-success-fg",
     borderColor: "border-status-success-fg",
     bgColor: "bg-status-success-fg",
-    icon: Sparkles,
-    label: "Vocabulary Check",
+    icon: Search,
+    labelId: "learning:sentenceAssistance.studyStages.1",
     bgLight: "bg-status-success-fg/10",
   },
   2: {
@@ -71,7 +77,7 @@ const STAGE_CONFIG: any = {
     borderColor: "border-category-sentenceStudy-border",
     bgColor: "bg-category-sentenceStudy-bg",
     icon: Zap,
-    label: "Structure Check",
+    labelId: "learning:sentenceAssistance.studyStages.2",
     bgLight: "bg-category-sentenceStudy-bg/10",
   },
   3: {
@@ -79,7 +85,7 @@ const STAGE_CONFIG: any = {
     borderColor: "border-category-review-border",
     bgColor: "bg-category-review-bg",
     icon: BookOpen,
-    label: "English Analysis",
+    labelId: "learning:sentenceAssistance.studyStages.3",
     bgLight: "bg-category-review-bg/10",
   },
   4: {
@@ -87,7 +93,7 @@ const STAGE_CONFIG: any = {
     borderColor: "border-category-podcast-border",
     bgColor: "bg-category-podcast-bg",
     icon: Brain,
-    label: "Chinese Deep Dive",
+    labelId: "learning:sentenceAssistance.studyStages.4",
     bgLight: "bg-category-podcast-bg/10",
   },
 };
@@ -98,6 +104,8 @@ const MobileExplanationCard = ({
   isSimplifying,
   onSimplifiedResponse,
 }: any) => {
+  const { t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   const config = STAGE_CONFIG[simplifyStage] || STAGE_CONFIG[1];
   const Icon = config.icon;
 
@@ -125,44 +133,50 @@ const MobileExplanationCard = ({
             style={[
               nativeWindFallbacks.whiteBorder05,
               {
-                backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.05),
+                backgroundColor: rgbaToken(colors.overlay.whiteRgb, 0.05),
               },
             ]}
           >
-            <Icon size={16} color={getColorHex(config.color)} />
+            <Icon size={16} color={getColorHex(config.color, colors)} />
           </View>
           <View>
             <Text className={`font-bold uppercase text-xs ${config.color}`}>
-              {config.label}
+              {t(config.labelId)}
             </Text>
             <View className="flex-row items-center gap-1.5 mt-0.5">
               <Text className="text-xs text-text-muted">
-                Stage {simplifyStage}/4
+                {t("learning:sentenceAssistance.stageProgress", {
+                  stage: simplifyStage,
+                  total: 4,
+                })}
               </Text>
               <View className="w-1 h-1 rounded-full bg-text-muted" />
-              <Text className="text-xs text-text-muted">AI Analysis</Text>
+              <Text className="text-xs text-text-muted">
+                {t("learning:sentenceAssistance.analysis")}
+              </Text>
             </View>
           </View>
         </View>
 
         {isSimplifying && (
-          <ActivityIndicator size="small" color={getColorHex(config.color)} />
+          <ActivityIndicator
+            size="small"
+            color={getColorHex(config.color, colors)}
+          />
         )}
       </View>
 
       {/* Content */}
       <View className="p-4 min-h-[100px]">
         {simplifiedText ? (
-          <SimpleMarkdown
-            style={{ color: colorTokens.text.primary, fontSize: 16 }}
-          >
+          <SimpleMarkdown style={{ color: colors.text.primary, fontSize: 16 }}>
             {simplifiedText}
           </SimpleMarkdown>
         ) : (
           isSimplifying && (
             <View className="items-center justify-center py-8 opacity-50">
               <Text className="font-mono text-xs uppercase tracking-widest text-text-muted">
-                Processing Context...
+                {t("learning:sentenceAssistance.processing")}
               </Text>
             </View>
           )
@@ -194,8 +208,8 @@ const MobileExplanationCard = ({
               size={16}
               color={
                 simplifyStage < 4
-                  ? colorTokens.action.secondaryBg
-                  : colorTokens.text.secondary
+                  ? colors.action.secondaryBg
+                  : colors.text.secondary
               }
               style={{ marginRight: 8 }}
             />
@@ -204,7 +218,11 @@ const MobileExplanationCard = ({
                 simplifyStage < 4 ? "text-text-secondary" : "text-text-muted"
               }`}
             >
-              {simplifyStage < 4 ? "Still Unclear" : "Max Level"}
+              {t(
+                simplifyStage < 4
+                  ? "learning:study.stillUnclear"
+                  : "learning:study.maxLevel",
+              )}
             </Text>
           </TouchableOpacity>
 
@@ -214,11 +232,15 @@ const MobileExplanationCard = ({
           >
             <CheckCircle
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               style={{ marginRight: 8 }}
             />
             <Text className="font-bold uppercase text-xs text-action-primary-fg">
-              {simplifyStage === 4 ? "Understood" : "Got it"}
+              {t(
+                simplifyStage === 4
+                  ? "learning:study.understood"
+                  : "learning:study.gotIt",
+              )}
             </Text>
           </TouchableOpacity>
         </View>
@@ -228,16 +250,13 @@ const MobileExplanationCard = ({
 };
 
 // Helper to extract hex color from tailwind class (approximate)
-const getColorHex = (className: string) => {
-  if (className.includes("status-success-fg"))
-    return colorTokens.status.success;
+const getColorHex = (className: string, colors: ColorTokens) => {
+  if (className.includes("status-success-fg")) return colors.status.success;
   if (className.includes("category-sentenceStudy-bg"))
-    return colorTokens.status.info;
-  if (className.includes("category-review-bg"))
-    return colorTokens.action.infoBg;
-  if (className.includes("category-podcast-bg"))
-    return colorTokens.status.error;
-  return colorTokens.text.primary;
+    return colors.status.info;
+  if (className.includes("category-review-bg")) return colors.action.infoBg;
+  if (className.includes("category-podcast-bg")) return colors.status.error;
+  return colors.text.primary;
 };
 
 const RenderedSentence = ({
@@ -285,6 +304,8 @@ const StudyingView = ({
   wordbookPhraseSet,
   knownWords,
 }: any) => {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
   const scrollViewRef = useRef<ScrollView>(null);
 
   useEffect(() => {
@@ -301,7 +322,10 @@ const StudyingView = ({
         style={nativeWindFallbacks.whiteBottomBorder05}
       >
         <Text className="text-xs font-bold text-text-muted uppercase tracking-wider">
-          Sentence {index + 1} / {total}
+          {t("learning:sentenceStudy.studying.sentencePosition", {
+            current: formatter.formatNumber(index + 1),
+            total: formatter.formatNumber(total),
+          })}
         </Text>
         <View className="h-1 flex-1 ml-4 bg-surface-raised rounded-full overflow-hidden">
           <View
@@ -363,11 +387,11 @@ const StudyingView = ({
             >
               <HelpCircle
                 size={20}
-                color={colorTokens.text.primary}
+                color={colors.text.primary}
                 className="mr-2"
               />
               <Text className="text-text-primary font-bold uppercase text-sm">
-                Unclear
+                {t("learning:sentenceStudy.studying.unclear")}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -376,11 +400,11 @@ const StudyingView = ({
             >
               <CheckCircle
                 size={20}
-                color={colorTokens.text.primary}
+                color={colors.text.primary}
                 className="mr-2"
               />
               <Text className="text-action-primary-fg font-bold uppercase text-sm">
-                Clear
+                {t("learning:sentenceStudy.studying.clear")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -390,45 +414,59 @@ const StudyingView = ({
   );
 };
 
-const CompletedView = ({ stats, onFinish }: any) => (
-  <View className="flex-1 p-6 items-center justify-center">
-    <CheckCircle size={64} color={colorTokens.text.primary} />
-    <Text className="text-2xl font-serif font-bold text-text-primary mt-6 mb-2">
-      Session Complete!
-    </Text>
+const CompletedView = ({ stats, onFinish }: any) => {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { t, formatter } = useI18n();
+  return (
+    <View className="flex-1 p-6 items-center justify-center">
+      <CheckCircle size={64} color={colors.text.primary} />
+      <Text className="text-2xl font-serif font-bold text-text-primary mt-6 mb-2">
+        {t("learning:sentenceStudy.completed.headline")}
+      </Text>
 
-    <View className="flex-row gap-4 mt-8 w-full">
-      <View
-        className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
-        style={nativeWindFallbacks.borderDefault}
-      >
-        <Text className="text-3xl font-mono font-bold text-action-primary-bg">
-          {stats?.clear_count || 0}
-        </Text>
-        <Text className="text-text-muted text-xs uppercase mt-1">Clear</Text>
+      <View className="flex-row gap-4 mt-8 w-full">
+        <View
+          className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-3xl font-mono font-bold text-action-primary-bg">
+            {formatter.formatNumber(stats?.clear_count || 0)}
+          </Text>
+          <Text className="text-text-muted text-xs uppercase mt-1">
+            {t("learning:sentenceStudy.completed.clear")}
+          </Text>
+        </View>
+        <View
+          className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-3xl font-mono font-bold text-status-warning-fg">
+            {formatter.formatNumber(stats?.unclear_count || 0)}
+          </Text>
+          <Text className="text-text-muted text-xs uppercase mt-1">
+            {t("learning:sentenceStudy.completed.unclear")}
+          </Text>
+        </View>
       </View>
-      <View
-        className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
+
+      <TouchableOpacity
+        className="bg-surface-raised w-full py-4 rounded-full mt-12 items-center border border-border-default"
         style={nativeWindFallbacks.borderDefault}
+        onPress={onFinish}
       >
-        <Text className="text-3xl font-mono font-bold text-status-warning-fg">
-          {stats?.unclear_count || 0}
+        <Text className="text-text-primary font-bold">
+          {t("learning:sentenceStudy.completed.returnToSources")}
         </Text>
-        <Text className="text-text-muted text-xs uppercase mt-1">Unclear</Text>
-      </View>
+      </TouchableOpacity>
     </View>
-
-    <TouchableOpacity
-      className="bg-surface-raised w-full py-4 rounded-full mt-12 items-center border border-border-default"
-      style={nativeWindFallbacks.borderDefault}
-      onPress={onFinish}
-    >
-      <Text className="text-text-primary font-bold">Return to Sources</Text>
-    </TouchableOpacity>
-  </View>
-);
+  );
+};
 
 function useStreamingSimplify() {
+  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
+  const explanationLocale = useSettingsStore(
+    (state) => state.explanationLocale,
+  );
   const [simplifiedText, setSimplifiedText] = useState("");
   const [simplifyStage, setSimplifyStage] = useState(0); // 0 = no simplification yet
   const [isSimplifying, setIsSimplifying] = useState(false);
@@ -467,7 +505,12 @@ function useStreamingSimplify() {
             "Content-Type": "application/json",
             Accept: "text/event-stream",
           },
-          body: JSON.stringify(params),
+          body: JSON.stringify({
+            ...params,
+            workflow: "sentence_study",
+            learning_language: learningLanguage,
+            explanation_locale: explanationLocale ?? "en-US",
+          }),
           pollingInterval: 0,
         }),
       );
@@ -491,21 +534,41 @@ function useStreamingSimplify() {
             setIsSimplifying(false);
             onUpdate(simplifiedTextRef.current || "", finalStage, true);
           }
-        } catch (e) {
-          console.error("[streaming-simplify] Parse error:", e);
+        } catch (error) {
+          reportMobileActionFailure(error, {
+            operation: "sentence_study.simplification.parse",
+            severity: "warning",
+          });
+          showNativeNotice({
+            message: describeMessage(
+              "learning:sentenceStudy.errors.invalidHelpResponse",
+            ),
+            tone: "warning",
+            dedupeKey: "sentence-study-simplify-failed",
+          });
         }
       });
 
       es.addEventListener("error", (event: any) => {
-        console.error("[streaming-simplify] Error:", event.message);
+        reportMobileActionFailure(
+          { code: event?.type || "sentence_help_stream_error" },
+          { operation: "sentence_study.simplification.stream" },
+        );
         setIsSimplifying(false);
+        showNativeNotice({
+          message: describeMessage(
+            "learning:sentenceStudy.errors.helpUnavailable",
+          ),
+          tone: "warning",
+          dedupeKey: "sentence-study-simplify-failed",
+        });
       });
 
       es.addEventListener("close" as any, () => {
         setIsSimplifying(false);
       });
     },
-    [],
+    [explanationLocale, learningLanguage],
   );
 
   const reset = useCallback(() => {
@@ -530,9 +593,39 @@ function useStreamingSimplify() {
 }
 
 export default function StudyScreen() {
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const { t, formatMessage, locale } = useI18n();
+  const showSentenceStudyFailure = useCallback(
+    async (
+      failure: unknown,
+      titleId: MessageKey,
+      messageId: MessageKey,
+      operation: string,
+    ) => {
+      const feedback = getMobileActionFailureFeedback(
+        failure,
+        {
+          title: t(titleId),
+          message: t(messageId),
+          titleDescriptor: describeMessage(titleId),
+          messageDescriptor: describeMessage(messageId),
+        },
+        { operation },
+      );
+      await showNativeAlert({
+        title: feedback.titleDescriptor,
+        message: feedback.messageDescriptor,
+      });
+    },
+    [t],
+  );
   const params = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const pathname = usePathname();
+  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
+  const explanationLocale = useSettingsStore(
+    (state) => state.explanationLocale,
+  );
 
   let sourceId: string | undefined;
 
@@ -552,16 +645,13 @@ export default function StudyScreen() {
 
   if (!sourceId) {
     return (
-      <SafeAreaView
-        className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
+      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View className="flex-1 justify-center items-center p-6">
           <Text className="text-status-warning-fg text-center mb-4">
-            Missing article ID
+            {t("learning:sentenceStudy.errors.missingArticleTitle")}
           </Text>
           <Text className="text-text-muted text-center mb-6">
-            Could not load the article. Please try again from Sources.
+            {t("learning:sentenceStudy.errors.missingArticleMessage")}
           </Text>
           <TouchableOpacity
             className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
@@ -573,7 +663,7 @@ export default function StudyScreen() {
             }
           >
             <Text className="text-action-primary-bg font-bold">
-              Go to Sources
+              {t("learning:sentenceStudy.actions.goToSources")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -592,8 +682,11 @@ export default function StudyScreen() {
     recordAssistedResponse,
     studyHighlights,
     collocations,
-    errorMessage,
-  } = useSentenceStudy(sourceId);
+    errorDescriptor,
+  } = useSentenceStudy(sourceId, {
+    learningLanguage,
+    explanationLocale: explanationLocale ?? "en-US",
+  });
   const highlightState = useEffectiveHighlightSets();
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
@@ -691,7 +784,7 @@ export default function StudyScreen() {
             id: "mobile:sentence-study",
             platform: "mobile",
             kind: "sentence_study",
-            title: article?.title || "Sentence Study",
+            title: article?.title || t("learning:sentenceStudy.title"),
             priority: 50,
             resource: {
               type: "article",
@@ -733,6 +826,8 @@ export default function StudyScreen() {
       sourceId,
       totalSentences,
       view,
+      locale,
+      t,
     ],
   );
 
@@ -789,14 +884,12 @@ export default function StudyScreen() {
             difficulty_type: "vocabulary",
           });
         } catch (error) {
-          console.error(
-            "[StudyScreen] Failed to persist lookup review evidence:",
+          await showSentenceStudyFailure(
             error,
+            "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
+            "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+            "sentence_study.lookup_evidence.save",
           );
-          await showNativeAlert({
-            title: "Review save failed",
-            message: "Could not save this review item. Please try again.",
-          });
           return;
         }
       }
@@ -851,6 +944,7 @@ export default function StudyScreen() {
       currentSentence?.text,
       explainer,
       sentenceStudySentences,
+      showSentenceStudyFailure,
       sourceId,
     ],
   );
@@ -885,15 +979,16 @@ export default function StudyScreen() {
           new Set(previous).add(canonicalText),
         );
         handleCloseModal();
-      } catch (e) {
-        console.error("Failed to mark as known", e);
-        void showNativeAlert({
-          title: "Word update failed",
-          message: "Failed to mark word as known.",
-        });
+      } catch (error) {
+        void showSentenceStudyFailure(
+          error,
+          "learning:sentenceStudy.errors.wordNotUpdatedTitle",
+          "learning:sentenceStudy.errors.wordNotUpdatedMessage",
+          "vocabulary.mastery.mark_known",
+        );
       }
     },
-    [explainer.recordLookupInteraction],
+    [explainer.recordLookupInteraction, showSentenceStudyFailure],
   );
 
   const handleAddToReview = useCallback(
@@ -916,15 +1011,16 @@ export default function StudyScreen() {
           new Set(previous).add(canonicalText),
         );
         handleCloseModal();
-      } catch (e) {
-        console.error("Failed to add word to review", e);
-        void showNativeAlert({
-          title: "Review update failed",
-          message: "Failed to add word to review.",
-        });
+      } catch (error) {
+        void showSentenceStudyFailure(
+          error,
+          "learning:sentenceStudy.errors.wordNotAddedTitle",
+          "learning:sentenceStudy.errors.wordNotAddedMessage",
+          "vocabulary.review.add",
+        );
       }
     },
-    [explainer.recordLookupInteraction],
+    [explainer.recordLookupInteraction, showSentenceStudyFailure],
   );
 
   const handleUnclear = useCallback(async () => {
@@ -942,14 +1038,12 @@ export default function StudyScreen() {
           difficulty_type: "meaning",
         });
       } catch (error) {
-        console.error(
-          "[StudyScreen] Failed to persist unclear review evidence:",
+        await showSentenceStudyFailure(
           error,
+          "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
+          "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+          "sentence_study.unclear_evidence.save",
         );
-        await showNativeAlert({
-          title: "Review save failed",
-          message: "Could not save this review item. Please try again.",
-        });
         return;
       }
     }
@@ -985,6 +1079,7 @@ export default function StudyScreen() {
     currentSentence,
     publishSentenceStudyObservation,
     simplifyStage,
+    showSentenceStudyFailure,
     sourceId,
     streamSimplify,
   ]);
@@ -1027,14 +1122,20 @@ export default function StudyScreen() {
         source_type: "sentence_study",
         content_id: sourceId,
       });
-    } catch (e) {
-      console.error("[StudyScreen] handleClearWithReset failed:", e);
+    } catch (error) {
+      void showSentenceStudyFailure(
+        error,
+        "learning:sentenceStudy.errors.responseNotSavedTitle",
+        "learning:sentenceStudy.errors.responseNotSavedMessage",
+        "sentence_study.response.clear.save",
+      );
     }
   }, [
     currentIndex,
     handleClear,
     publishSentenceStudyObservation,
     resetSimplify,
+    showSentenceStudyFailure,
     sourceId,
     totalSentences,
   ]);
@@ -1080,7 +1181,12 @@ export default function StudyScreen() {
           await handleUnclear();
         }
       } catch (error) {
-        console.error("[StudyScreen] assisted response failed:", error);
+        void showSentenceStudyFailure(
+          error,
+          "learning:sentenceStudy.errors.responseNotSavedTitle",
+          "learning:sentenceStudy.errors.responseNotSavedMessage",
+          "sentence_study.response.assisted.save",
+        );
       }
     },
     [
@@ -1089,6 +1195,7 @@ export default function StudyScreen() {
       publishSentenceStudyObservation,
       recordAssistedResponse,
       resetSimplify,
+      showSentenceStudyFailure,
       simplifyStage,
       totalSentences,
     ],
@@ -1111,39 +1218,42 @@ export default function StudyScreen() {
   }, [progress.studied_count, publishSentenceStudyObservation, router, view]);
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
       >
-        <TouchableOpacity onPress={handleExitStudy} className="p-2 -ml-2">
-          <ChevronLeft color={colorTokens.text.secondary} size={24} />
+        <TouchableOpacity
+          onPress={handleExitStudy}
+          className="p-2 -ml-2"
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:sentenceStudy.studying.exit")}
+        >
+          <ChevronLeft color={colors.text.secondary} size={24} />
         </TouchableOpacity>
         <Text className="text-text-primary font-bold ml-2 text-sm">
-          Sentence Study
+          {t("learning:sentenceStudy.title")}
         </Text>
       </View>
 
       <View className="flex-1">
         {view === "LOADING" && (
           <View className="flex-1 justify-center items-center">
-            <ActivityIndicator color={colorTokens.text.primary} size="large" />
+            <ActivityIndicator color={colors.text.primary} size="large" />
           </View>
         )}
 
         {view === "ERROR" && (
           <View className="flex-1 justify-center items-center p-6">
             <Text className="text-status-warning-fg text-center mb-4 font-bold">
-              Sentence Study unavailable
+              {t("learning:sentenceStudy.errors.unavailableTitle")}
             </Text>
             <Text className="text-text-muted text-center mb-6">
-              {errorMessage ||
-                "This content cannot be opened in Sentence Study."}
+              {errorDescriptor
+                ? formatMessage(errorDescriptor)
+                : t("learning:sentenceStudy.errors.contentUnavailableMessage")}
             </Text>
             <TouchableOpacity
               className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
@@ -1155,7 +1265,7 @@ export default function StudyScreen() {
               }
             >
               <Text className="text-action-primary-bg font-bold">
-                Go to Sources
+                {t("learning:sentenceStudy.actions.goToSources")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1199,6 +1309,7 @@ export default function StudyScreen() {
         onClose={handleCloseModal}
         inspectorData={explainer.inspectorData}
         contextExplanation={explainer.contextExplanation}
+        explanationStore={explainer.explanationStore}
         isInspecting={explainer.isInspecting}
         isExplaining={explainer.isExplaining}
         selectedWord={explainer.selectedWord}

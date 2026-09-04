@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getAudiobookProgress: vi.fn(),
@@ -31,6 +31,10 @@ import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
 describe("useUnifiedPlayerBundle", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("loads podcast resume position through the Local-Only sidecar contract", async () => {
@@ -69,8 +73,7 @@ describe("useUnifiedPlayerBundle", () => {
 
   it("reveals podcast content before resume reconciliation completes", async () => {
     let resolvePosition:
-      | ((value: { position: number; isFinished: boolean }) => void)
-      | undefined;
+      ((value: { position: number; isFinished: boolean }) => void) | undefined;
     mocks.getContentPlayerBundle.mockResolvedValueOnce({
       id: "7",
       source_type: "podcast",
@@ -205,6 +208,51 @@ describe("useUnifiedPlayerBundle", () => {
     await waitFor(() =>
       expect(result.current.bundle?.metadata?.current_position).toBe(91),
     );
+  });
+
+  it("hides private failure details and retries the bundle request", async () => {
+    const errorLog = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    mocks.getContentPlayerBundle
+      .mockRejectedValueOnce(
+        new Error("GET https://private.example/item?token=secret failed"),
+      )
+      .mockResolvedValueOnce({
+        id: "book-1",
+        source_type: "epub",
+        title: "Recovered book",
+        blocks: [],
+      });
+
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "epub",
+        contentId: "book-1",
+        audiobookTrackIndex: 0,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe(
+      "We couldn't open this content. Try again.",
+    );
+    expect(result.current.error).not.toMatch(/private\.example|token=secret/i);
+    expect(errorLog).toHaveBeenCalledWith(
+      "[client.action_failure]",
+      expect.objectContaining({
+        operation: "unified_player.bundle.load",
+        severity: "error",
+      }),
+    );
+
+    act(() => result.current.retry());
+
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe("Recovered book"),
+    );
+    expect(result.current.error).toBeNull();
+    expect(mocks.getContentPlayerBundle).toHaveBeenCalledTimes(2);
   });
 
   it("aborts the bundle request when the loading effect is disposed", async () => {

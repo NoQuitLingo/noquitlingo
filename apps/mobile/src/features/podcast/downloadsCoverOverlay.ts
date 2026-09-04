@@ -1,6 +1,6 @@
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
+import { createThemedValues } from "../../theme/mobileTheme";
 
-export const DOWNLOAD_COVER_OVERLAY_COLOR = rgbaToken(
-  colorTokens.action.primaryBgRgb,
-  0.12,
+export const downloadCoverOverlayColorsByTheme = createThemedValues(
+  ({ colors }) => rgbaToken(colors.action.primaryBgRgb, 0.12),
 );

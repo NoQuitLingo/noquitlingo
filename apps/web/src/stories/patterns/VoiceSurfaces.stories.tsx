@@ -1,5 +1,6 @@
 import { createRef } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   ConversationLoopSurface,
@@ -46,56 +47,70 @@ function TTSFixture({ state }: { state: TTSPanelSurfaceState }) {
   );
 }
 
+const fixtureTime = Date.UTC(2026, 0, 1, 10, 14, 2);
 const conversationLogs: Record<
   Exclude<ConversationLoopStatus, "idle">,
   ConversationLoopLog[]
 > = {
   recording: [
-    { time: "10:14:02", message: "Started recording...", type: "info" },
+    {
+      time: fixtureTime,
+      message: describeMessage("voice:lab.loopWeb.logs.recordingStarted"),
+      type: "info",
+    },
   ],
   transcribing: [
-    { time: "10:14:02", message: "Started recording...", type: "info" },
     {
-      time: "10:14:08",
-      message: "Transcribing audio via deepgram...",
+      time: fixtureTime,
+      message: describeMessage("voice:lab.loopWeb.logs.recordingStarted"),
+      type: "info",
+    },
+    {
+      time: fixtureTime + 6000,
+      message: describeMessage("voice:lab.loopWeb.logs.transcribing"),
       type: "process",
     },
   ],
   thinking: [
     {
-      time: "10:14:08",
-      message:
-        'Transcript: "How can I follow fast speech without translating every word?"',
+      time: fixtureTime + 6000,
+      message: describeMessage("voice:lab.loopWeb.logs.transcriptionReady"),
       type: "success",
     },
-    { time: "10:14:09", message: "Sending to LLM...", type: "process" },
+    {
+      time: fixtureTime + 7000,
+      message: describeMessage("voice:lab.loopWeb.logs.preparingResponse"),
+      type: "process",
+    },
   ],
   synthesizing: [
     {
-      time: "10:14:09",
-      message:
-        'AI Response: "Listen for stressed content words first, then use context to recover the reduced words."',
+      time: fixtureTime + 7000,
+      message: describeMessage("voice:lab.loopWeb.logs.responseReady"),
       type: "success",
     },
     {
-      time: "10:14:10",
-      message: "Synthesizing audio via the configured product provider...",
+      time: fixtureTime + 8000,
+      message: describeMessage("voice:lab.loopWeb.logs.generatingAudio"),
       type: "process",
     },
   ],
   playing: [
     {
-      time: "10:14:09",
-      message:
-        'AI Response: "Listen for stressed content words first, then use context to recover the reduced words."',
+      time: fixtureTime + 7000,
+      message: describeMessage("voice:lab.loopWeb.logs.responseReady"),
       type: "success",
     },
-    { time: "10:14:12", message: "Playing response...", type: "info" },
+    {
+      time: fixtureTime + 10000,
+      message: describeMessage("voice:lab.loopWeb.logs.playingResponse"),
+      type: "info",
+    },
   ],
   error: [
     {
-      time: "10:14:08",
-      message: "Error: Speech transcription is temporarily unavailable",
+      time: fixtureTime + 6000,
+      message: describeMessage("voice:lab.failure.conversationRun"),
       type: "error",
     },
   ],

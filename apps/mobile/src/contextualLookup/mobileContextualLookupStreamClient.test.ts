@@ -83,14 +83,12 @@ describe("mobileContextualLookupStreamClient", () => {
     vi.advanceTimersByTime(30);
     expect(handlers.onEvent).toHaveBeenNthCalledWith(1, {
       type: "chunk",
-      content: "a".repeat(64),
+      content: "a".repeat(70),
     });
+    expect(handlers.onEvent).toHaveBeenNthCalledWith(2, { type: "done" });
+
     vi.advanceTimersByTime(30);
-    expect(handlers.onEvent).toHaveBeenNthCalledWith(2, {
-      type: "chunk",
-      content: "a".repeat(6),
-    });
-    expect(handlers.onEvent).toHaveBeenNthCalledWith(3, { type: "done" });
+    expect(handlers.onEvent).toHaveBeenCalledTimes(2);
   });
 
   it("flushes partial text before preserving server error semantics", () => {

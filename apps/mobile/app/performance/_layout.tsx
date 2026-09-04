@@ -1,6 +1,11 @@
 import { Stack } from "expo-router";
-import { surfaceStyles } from "../../src/styles/surfaces";
 
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function PerformanceLayout() {
-  return <Stack screenOptions={{ headerShown: false, contentStyle: surfaceStyles.page }} />;
+  const { surfaces } = useMobileTheme();
+  return (
+    <Stack
+      screenOptions={{ headerShown: false, contentStyle: surfaces.page }}
+    />
+  );
 }

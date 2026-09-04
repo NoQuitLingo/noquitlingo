@@ -1,18 +1,25 @@
 // @vitest-environment jsdom
 
-import { renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getPodcastContentReviewQueue: vi.fn(),
+  getPodcastInventory: vi.fn(),
   getReadingReviewQueue: vi.fn(),
   getReviewQueue: vi.fn(),
   shouldUseDesktopLocalLearning: vi.fn(),
 }));
 
-vi.mock("../../utils/contentReviewAdapter", () => ({
-  getPodcastContentReviewQueue: mocks.getPodcastContentReviewQueue,
-}));
+vi.mock("@lumoralingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+  return {
+    ...actual,
+    podcastReviewApi: {
+      ...actual.podcastReviewApi,
+      getInventory: mocks.getPodcastInventory,
+    },
+  };
+});
 
 vi.mock("../../utils/readingReviewAdapter", () => ({
   getReadingReviewQueue: mocks.getReadingReviewQueue,
@@ -33,16 +40,23 @@ describe("useReviewWorkspaceData", () => {
       count: 0,
       items: [],
     });
-    mocks.getPodcastContentReviewQueue.mockResolvedValue({
+    mocks.getPodcastInventory.mockResolvedValue({
       due_count: 0,
-      total_count: 0,
-      items: [],
+      new_count: 0,
+      preparing_count: 0,
+      failed_count: 0,
+      first_due_clip: null,
+      first_new_clip: null,
     });
     mocks.getReadingReviewQueue.mockResolvedValue({
       due_count: 0,
       total_count: 0,
       items: [],
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("uses desktop local sentence and reading queues in Local-Only mode", async () => {
@@ -105,18 +119,19 @@ describe("useReviewWorkspaceData", () => {
         },
       ],
     });
-    mocks.getPodcastContentReviewQueue.mockResolvedValueOnce({
+    mocks.getPodcastInventory.mockResolvedValueOnce({
       due_count: 1,
-      total_count: 2,
-      items: [
-        {
-          id: 21,
-          title: "Podcast",
-          content_scope_id: "podcast:episode:0",
-          current_stage: 1,
-          next_due_at: "2026-07-03T00:00:00.000Z",
-        },
-      ],
+      new_count: 1,
+      preparing_count: 0,
+      failed_count: 0,
+      first_due_clip: {
+        id: "clip-21",
+        episode_id: 21,
+        title: "Podcast Clip",
+        source_title: "Podcast",
+        asset_url: "/api/podcast-review/clips/clip-21/asset",
+      },
+      first_new_clip: null,
     });
 
     const { result } = renderHook(() => useReviewWorkspaceData());
@@ -129,6 +144,60 @@ describe("useReviewWorkspaceData", () => {
     expect(result.current.data.reading.dueCount).toBe(1);
     expect(result.current.data.podcast.dueCount).toBe(1);
     expect(mocks.getReadingReviewQueue).toHaveBeenCalledWith(20);
-    expect(mocks.getPodcastContentReviewQueue).toHaveBeenCalledWith(20);
+    expect(mocks.getPodcastInventory).toHaveBeenCalledOnce();
+  });
+
+  it("shows safe recovery copy and retries when every queue fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const privateFailure = new Error(
+      "GET https://private.example/reviews?token=secret failed",
+    );
+    mocks.getReviewQueue.mockRejectedValueOnce(privateFailure);
+    mocks.getReadingReviewQueue.mockRejectedValueOnce(privateFailure);
+    mocks.getPodcastInventory.mockRejectedValueOnce(privateFailure);
+
+    const { result } = renderHook(() => useReviewWorkspaceData());
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toEqual({
+      id: "learning:reviewHub.unavailableMessage",
+    });
+    expect(JSON.stringify(result.current.error)).not.toMatch(
+      /private\.example|token=secret/i,
+    );
+
+    act(() => result.current.retry());
+
+    await waitFor(() => expect(result.current.error).toBeNull());
+    expect(mocks.getReviewQueue).toHaveBeenCalledTimes(2);
+    expect(mocks.getReadingReviewQueue).toHaveBeenCalledTimes(2);
+    expect(mocks.getPodcastInventory).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps sentence and reading data when podcast inventory fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const podcastError = new Error("Podcast inventory unavailable");
+    mocks.getReviewQueue.mockResolvedValue({
+      count: 2,
+      items: [{ id: 1, sentence_text: "Remote sentence." }],
+    });
+    mocks.getReadingReviewQueue.mockResolvedValue({
+      due_count: 1,
+      total_count: 3,
+      items: [],
+    });
+    mocks.getPodcastInventory.mockRejectedValueOnce(podcastError);
+
+    const { result } = renderHook(() => useReviewWorkspaceData());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.data.sentence.dueCount).toBe(2);
+    expect(result.current.data.reading.dueCount).toBe(1);
+    expect(result.current.data.podcast.dueCount).toBe(0);
+    warn.mockRestore();
   });
 });

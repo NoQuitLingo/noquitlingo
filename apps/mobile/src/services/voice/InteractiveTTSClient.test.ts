@@ -134,6 +134,46 @@ describe("InteractiveTTSClient", () => {
     expect(createWebSocket).not.toHaveBeenCalled();
   });
 
+  it("keeps provider error details behind the transport boundary", async () => {
+    const onError = vi.fn();
+    const client = new InteractiveTTSClient(
+      { onError },
+      {
+        resolveUrl: async () => "wss://voice.test/interactive",
+        createWebSocket: () => socket as unknown as WebSocket,
+      },
+    );
+    const connecting = client.connect();
+    await Promise.resolve();
+    socket.open();
+    socket.message(
+      JSON.stringify({
+        type: "error",
+        code: "provider_timeout",
+        message: "https://private.test?token=secret C:/private/audio.wav",
+        scope: "utterance",
+        utterance_id: "C:/private/audio.wav",
+        retryable: true,
+        provider_payload: { token: "secret" },
+      }),
+    );
+
+    await expect(connecting).rejects.toMatchObject({
+      code: "provider_timeout",
+      message: "voice_synthesis_error",
+    });
+    expect(onError).toHaveBeenCalledWith({
+      type: "error",
+      code: "provider_timeout",
+      message: "voice_synthesis_error",
+      scope: "utterance",
+      retryable: true,
+    });
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("audio.wav");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("secret");
+  });
+
   it("rejects a non-canonical server audio format", async () => {
     const client = new InteractiveTTSClient(
       {},

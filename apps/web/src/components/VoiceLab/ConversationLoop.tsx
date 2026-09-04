@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 
 import { authFetch } from "../../api/auth";
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
@@ -8,6 +12,10 @@ import {
   type ConversationLoopLogType,
   type ConversationLoopStatus,
 } from "./ConversationLoopSurface";
+import {
+  getVoiceLabFailureDescriptor,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 interface STTResponse {
   text?: string;
@@ -71,11 +79,11 @@ const ConversationLoop = () => {
     };
   }, []);
 
-  const addLog = (message: string, type: ConversationLoopLogType = "info") => {
-    setLogs((current) => [
-      ...current,
-      { time: new Date().toLocaleTimeString(), message, type },
-    ]);
+  const addLog = (
+    message: MessageDescriptor,
+    type: ConversationLoopLogType = "info",
+  ) => {
+    setLogs((current) => [...current, { time: Date.now(), message, type }]);
   };
 
   const startRecording = async () => {
@@ -124,12 +132,15 @@ const ConversationLoop = () => {
       setStatus("recording");
       setTranscript("");
       setResponse("");
-      addLog("Started recording...", "info");
+      addLog(describeMessage("voice:lab.loopWeb.logs.recordingStarted"));
     } catch (error) {
       if (!isCurrentPipeline(controller, generation)) return;
-      console.error("Mic Error:", error);
       addLog(
-        `Microphone Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+        getVoiceLabFailureDescriptor(
+          error,
+          "voice_lab.conversation.microphone_start",
+          describeMessage("voice:lab.failure.microphoneRecording"),
+        ),
         "error",
       );
       setStatus("error");
@@ -157,7 +168,7 @@ const ConversationLoop = () => {
 
     try {
       setStatus("transcribing");
-      addLog(`Transcribing audio via ${sttProvider}...`, "process");
+      addLog(describeMessage("voice:lab.loopWeb.logs.transcribing"), "process");
 
       const formData = new FormData();
       formData.append("file", audioBlob);
@@ -176,10 +187,13 @@ const ConversationLoop = () => {
       const text = sttData.text || "";
 
       setTranscript(text);
-      addLog(`Transcript: "${text}"`, "success");
+      addLog(
+        describeMessage("voice:lab.loopWeb.logs.transcriptionReady"),
+        "success",
+      );
 
       if (!text || text.trim().length === 0) {
-        addLog("No speech detected.", "warning");
+        addLog(describeMessage("voice:lab.loopWeb.logs.noSpeech"), "warning");
         setStatus("idle");
         setIsProcessing(false);
         if (pipelineControllerRef.current === controller) {
@@ -189,7 +203,10 @@ const ConversationLoop = () => {
       }
 
       setStatus("thinking");
-      addLog("Sending to LLM...", "process");
+      addLog(
+        describeMessage("voice:lab.loopWeb.logs.preparingResponse"),
+        "process",
+      );
 
       const llmFormData = new FormData();
       llmFormData.append("text", text);
@@ -208,11 +225,14 @@ const ConversationLoop = () => {
       const reply = llmData.text || "";
 
       setResponse(reply);
-      addLog(`AI Response: "${reply}"`, "success");
+      addLog(
+        describeMessage("voice:lab.loopWeb.logs.responseReady"),
+        "success",
+      );
 
       setStatus("synthesizing");
       addLog(
-        "Synthesizing audio via the configured product provider...",
+        describeMessage("voice:lab.loopWeb.logs.generatingAudio"),
         "process",
       );
 
@@ -227,7 +247,7 @@ const ConversationLoop = () => {
       audioUrlRef.current = url;
 
       setStatus("playing");
-      addLog("Playing response...", "info");
+      addLog(describeMessage("voice:lab.loopWeb.logs.playingResponse"));
       const player = audioPlayerRef.current;
       if (player) {
         player.src = url;
@@ -236,17 +256,21 @@ const ConversationLoop = () => {
           releaseAudio();
           setStatus("idle");
           setIsProcessing(false);
-          addLog("Loop complete.", "success");
+          addLog(describeMessage("voice:lab.loopWeb.logs.complete"), "success");
           if (pipelineControllerRef.current === controller) {
             pipelineControllerRef.current = null;
           }
         };
         player.onerror = () => {
           if (!isCurrentPipeline(controller, generation)) return;
+          reportVoiceLabFailure(
+            { code: "audio_playback_error" },
+            "voice_lab.conversation.audio_playback",
+          );
           releaseAudio();
           setStatus("error");
           setIsProcessing(false);
-          addLog("Audio playback failed.", "error");
+          addLog(describeMessage("voice:lab.failure.responseAudio"), "error");
           if (pipelineControllerRef.current === controller) {
             pipelineControllerRef.current = null;
           }
@@ -260,9 +284,12 @@ const ConversationLoop = () => {
     } catch (error) {
       if (!isCurrentPipeline(controller, generation)) return;
       releaseAudio();
-      console.error("Loop Error:", error);
       addLog(
-        `Error: ${error instanceof Error ? error.message : "Unknown error"}`,
+        getVoiceLabFailureDescriptor(
+          error,
+          "voice_lab.conversation.run",
+          describeMessage("voice:lab.failure.conversationRun"),
+        ),
         "error",
       );
       setStatus("error");

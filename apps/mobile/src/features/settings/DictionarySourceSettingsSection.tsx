@@ -2,12 +2,19 @@ import {
   type DictionaryRuntimeState,
   type DictionarySourceSummary,
 } from "@lumoralingo/api";
-import {
-  DICTIONARY_UNAVAILABLE_DESCRIPTION,
-  DICTIONARY_UNAVAILABLE_TITLE,
-} from "@lumoralingo/shared";
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { BookOpen, Check, GripVertical } from "lucide-react-native";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Sortable, {
   type SortableGridDragEndCallback,
   type SortableGridRenderItem,
@@ -19,20 +26,24 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../styles/tokens";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import {
   areDictionarySourceSelectionsEqual,
   normalizeDictionarySourceSelection,
   resolveDictionarySourceSelection,
   toggleDictionarySourceSelection,
 } from "./dictionarySourceSelection";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 const DICTIONARY_SOURCE_SAVE_DELAY_MS = 800;
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   checkboxBox: {
     alignItems: "center",
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
     borderRadius: 6,
     borderWidth: 1,
     height: 24,
@@ -40,8 +51,8 @@ const styles = StyleSheet.create({
     width: 24,
   },
   checkboxBoxChecked: {
-    backgroundColor: colorTokens.text.primary,
-    borderColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
+    borderColor: colors.text.primary,
   },
   checkboxBoxDisabled: {
     opacity: 0.45,
@@ -59,7 +70,7 @@ const styles = StyleSheet.create({
   dragHandleDisabled: {
     opacity: 0.35,
   },
-});
+}));
 
 type DictionarySourceSettingsSectionProps = {
   dictionaryMessage: string;
@@ -95,6 +106,9 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   renderDragHandle,
   source,
 }: DictionarySourceRowProps) {
+  const { formatter, t } = useI18n();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const rowInteractionDisabled =
     !queryable || (enabled && activeSourceCount <= 1);
   const rowVisuallyDisabled = !queryable;
@@ -105,8 +119,8 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
     activeSourceIndex < activeSourceCount - 1;
   const canReorder = canMoveUp || canMoveDown;
   const dragHandleColor = canReorder
-    ? colorTokens.text.secondary
-    : colorTokens.text.muted;
+    ? colors.text.secondary
+    : colors.text.muted;
   const handleAccessibilityAction = useCallback(
     (event: { nativeEvent: { actionName: string } }) => {
       if (event.nativeEvent.actionName === "decrement" && canMoveUp) {
@@ -122,18 +136,26 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   const dragHandle = (
     <Pressable
       accessibilityActions={[
-        { label: "Move up", name: "decrement" },
-        { label: "Move down", name: "increment" },
+        {
+          label: t("settings:dictionaries.source.moveUp"),
+          name: "decrement",
+        },
+        {
+          label: t("settings:dictionaries.source.moveDown"),
+          name: "increment",
+        },
       ]}
-      accessibilityLabel={`Reorder ${source.display_name} dictionary source`}
+      accessibilityLabel={t("settings:dictionaries.source.reorder", {
+        name: source.display_name,
+      })}
       accessibilityRole="adjustable"
       accessibilityState={{ disabled: !canReorder }}
       disabled={!canReorder}
       onAccessibilityAction={handleAccessibilityAction}
       delayLongPress={120}
       style={[
-        styles.dragHandle,
-        !canReorder ? styles.dragHandleDisabled : null,
+        themedStyles.dragHandle,
+        !canReorder ? themedStyles.dragHandleDisabled : null,
       ]}
     >
       <GripVertical size={18} color={dragHandleColor} />
@@ -145,7 +167,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
       className={`px-3 py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
       style={[
         !isLast ? nativeWindFallbacks.borderBottomSubtle : null,
-        rowVisuallyDisabled ? styles.rowDisabled : null,
+        rowVisuallyDisabled ? themedStyles.rowDisabled : null,
       ]}
     >
       <View className="flex-row items-start gap-3">
@@ -153,7 +175,9 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
           ? renderDragHandle(dragHandle)
           : dragHandle}
         <TouchableOpacity
-          accessibilityLabel={`${source.display_name} dictionary source`}
+          accessibilityLabel={t("settings:dictionaries.source.label", {
+            name: source.display_name,
+          })}
           accessibilityRole="checkbox"
           accessibilityState={{
             checked: enabled,
@@ -169,30 +193,33 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
               <View className="flex-row items-center">
                 <BookOpen
                   size={14}
-                  color={
-                    enabled ? colorTokens.text.primary : colorTokens.text.muted
-                  }
+                  color={enabled ? colors.text.primary : colors.text.muted}
                 />
                 <Text className="ml-2 text-text-primary font-medium">
                   {source.display_name}
                 </Text>
               </View>
               <Text className="text-text-muted text-xs mt-1">
-                {source.kind}
                 {typeof source.entry_count === "number"
-                  ? ` - ${source.entry_count.toLocaleString()} entries`
-                  : ""}
+                  ? t("settings:dictionaries.source.summaryWithEntries", {
+                      count: source.entry_count,
+                      formattedCount: formatter.formatNumber(
+                        source.entry_count,
+                      ),
+                      kind: source.kind,
+                    })
+                  : source.kind}
               </Text>
             </View>
             <View
               style={[
-                styles.checkboxBox,
-                enabled ? styles.checkboxBoxChecked : null,
-                rowVisuallyDisabled ? styles.checkboxBoxDisabled : null,
+                themedStyles.checkboxBox,
+                enabled ? themedStyles.checkboxBoxChecked : null,
+                rowVisuallyDisabled ? themedStyles.checkboxBoxDisabled : null,
               ]}
             >
               {enabled ? (
-                <Check size={14} color={colorTokens.surface.canvas} />
+                <Check size={14} color={colors.surface.canvas} />
               ) : null}
             </View>
           </View>
@@ -210,11 +237,14 @@ export function DictionarySourceSettingsSection({
   onDragActiveChange,
   onSetEnabledDictionarySourceIds,
 }: DictionarySourceSettingsSectionProps) {
+  const { formatMessage, t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
     string[]
   >([]);
   const [savePending, setSavePending] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<MessageDescriptor | null>(null);
   const activeDictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceOrderRef = useRef<string[]>([]);
@@ -228,6 +258,7 @@ export function DictionarySourceSettingsSection({
   const releaseSettledFrameRef = useRef<number | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveSourceIdsRef = useRef<string[] | null>(null);
+  const failedSaveSourceIdsRef = useRef<string[] | null>(null);
   const saveRunIdRef = useRef(0);
 
   const readyDictionarySourceIds = useMemo(
@@ -362,7 +393,14 @@ export function DictionarySourceSettingsSection({
       if (pendingSourceIds) {
         pendingSaveSourceIdsRef.current = null;
         setSavePending(false);
-        void onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds);
+        void Promise.resolve(
+          onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds),
+        ).catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "settings.dictionary_sources.flush",
+            severity: "warning",
+          });
+        });
       }
     },
     [],
@@ -370,6 +408,8 @@ export function DictionarySourceSettingsSection({
 
   const scheduleSaveDictionarySources = useCallback((sourceIds: string[]) => {
     pendingSaveSourceIdsRef.current = sourceIds;
+    failedSaveSourceIdsRef.current = null;
+    setSaveError(null);
     setSavePending(true);
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -389,7 +429,15 @@ export function DictionarySourceSettingsSection({
         onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds),
       )
         .catch((error) => {
-          console.warn("Failed to save dictionary source preferences", error);
+          reportMobileActionFailure(error, {
+            operation: "settings.dictionary_sources.save",
+          });
+          if (saveRunIdRef.current === saveRunId) {
+            failedSaveSourceIdsRef.current = pendingSourceIds;
+            setSaveError(
+              describeMessage("settings:dictionaries.source.saveError"),
+            );
+          }
         })
         .finally(() => {
           if (saveRunIdRef.current === saveRunId) {
@@ -398,6 +446,13 @@ export function DictionarySourceSettingsSection({
         });
     }, DICTIONARY_SOURCE_SAVE_DELAY_MS);
   }, []);
+
+  const retryDictionarySourceSave = useCallback(() => {
+    const failedSourceIds = failedSaveSourceIdsRef.current;
+    if (failedSourceIds) {
+      scheduleSaveDictionarySources(failedSourceIds);
+    }
+  }, [scheduleSaveDictionarySources]);
 
   const getCurrentDictionarySourceIds = useCallback(
     () =>
@@ -487,7 +542,11 @@ export function DictionarySourceSettingsSection({
         }, 0);
       }
     });
-  }, [onDragActiveChange, runAfterReleaseSettles, scheduleSaveDictionarySources]);
+  }, [
+    onDragActiveChange,
+    runAfterReleaseSettles,
+    scheduleSaveDictionarySources,
+  ]);
 
   const handleDictionaryDragEnd = useCallback<
     SortableGridDragEndCallback<DictionarySourceSummary>
@@ -573,10 +632,10 @@ export function DictionarySourceSettingsSection({
         {dictionaryUnavailable ? (
           <View className="px-3 py-4">
             <Text className="font-medium text-text-primary">
-              {DICTIONARY_UNAVAILABLE_TITLE}
+              {t("settings:dictionaries.unavailableTitle")}
             </Text>
             <Text className="mt-1 text-sm leading-5 text-text-muted">
-              {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+              {t("settings:dictionaries.unavailableDescription")}
             </Text>
           </View>
         ) : (
@@ -605,6 +664,28 @@ export function DictionarySourceSettingsSection({
           </>
         )}
       </View>
+
+      {saveError ? (
+        <View
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          className="rounded-xl border border-border-default bg-surface-canvas p-3"
+          style={nativeWindFallbacks.borderDefault}
+        >
+          <Text className="text-sm leading-5 text-text-secondary">
+            {formatMessage(saveError)}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            className="mt-2 self-start rounded-lg bg-action-primary-bg px-3 py-2"
+            onPress={retryDictionarySourceSave}
+          >
+            <Text className="text-xs font-semibold text-text-inverse">
+              {t("common:actions.retry")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {dictionaryMessage && !dictionaryUnavailable ? (
         <Text className="text-action-primary-bg text-xs leading-5">

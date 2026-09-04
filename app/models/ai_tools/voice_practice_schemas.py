@@ -2,13 +2,15 @@ from enum import Enum
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 
+from app.models.core.language_schemas import ExplanationLocale, LearningLanguage
+
 
 class VoicePracticeStep(str, Enum):
     """The current step in the recursive voice practice loop."""
 
     ORIGINAL = "original"  # The original i+2 content
-    EXPLAIN_EN = "explain_en"  # L2 Explanation (i+1 simplification)
-    EXPLAIN_CN = "explain_cn"  # L1 Explanation (Fallback)
+    EXPLAIN_TARGET = "explain_target"  # Target-language simplification
+    EXPLAIN_SUPPORT = "explain_support"  # Independent support-locale fallback
     VERIFY = "verify"  # Verification with new context
 
 
@@ -52,6 +54,8 @@ class VoicePracticeSessionState(BaseModel):
         default_factory=list, description="History of this specific voice practice loop"
     )
     attempt_count: int = 0
+    learning_language: LearningLanguage
+    explanation_locale: ExplanationLocale
 
 
 class VoicePracticeRequest(BaseModel):
@@ -63,6 +67,8 @@ class VoicePracticeRequest(BaseModel):
         None  # Required for start, optional for continue
     )
     user_audio_transcript: Optional[str] = None  # If user spoke something specific
+    learning_language: LearningLanguage
+    explanation_locale: ExplanationLocale
 
 
 class VoicePracticeResponse(BaseModel):
@@ -85,6 +91,7 @@ class ContextRequest(BaseModel):
     word: str
     definition: str
     target_sentence: str
+    learning_language: LearningLanguage
 
 
 class ContextResponse(BaseModel):

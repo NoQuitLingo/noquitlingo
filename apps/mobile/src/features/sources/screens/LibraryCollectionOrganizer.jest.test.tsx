@@ -14,7 +14,7 @@ import {
   type LocalSourceLibrarySource,
 } from "@lumoralingo/api";
 
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 
 const mockPush = jest.fn();
@@ -61,13 +61,13 @@ jest.mock("@expo/ui/community/bottom-sheet", () => {
 });
 
 jest.mock("lucide-react-native", () => ({
+  Bot: () => null,
   Check: () => null,
   ChevronDown: () => null,
   ChevronUp: () => null,
   Info: () => null,
   Send: () => null,
   Settings: () => null,
-  WandSparkles: () => null,
   X: () => null,
 }));
 
@@ -238,7 +238,7 @@ describe("LibraryCollectionOrganizer", () => {
     ).toBe(true);
     expect(sendButton.props.accessibilityState).toEqual({ disabled: true });
     expect(StyleSheet.flatten(sendButton.props.style)).toMatchObject({
-      backgroundColor: colorTokens.action.secondaryBg,
+      backgroundColor: colorTokensByTheme.light.action.secondaryBg,
       borderRadius: 10,
       height: 34,
       width: 34,
@@ -294,7 +294,7 @@ describe("LibraryCollectionOrganizer", () => {
     });
     expect(sendButton.props.accessibilityState).toEqual({ disabled: false });
     expect(StyleSheet.flatten(sendButton.props.style)).toMatchObject({
-      backgroundColor: colorTokens.action.primaryBg,
+      backgroundColor: colorTokensByTheme.light.action.primaryBg,
       borderRadius: 10,
       height: 34,
       width: 34,
@@ -323,7 +323,7 @@ describe("LibraryCollectionOrganizer", () => {
         screen.getByTestId("library-collection-organizer-footer").props.style,
       ),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.card,
+      backgroundColor: colorTokensByTheme.light.surface.card,
     });
     expect(
       screen.getByText(/1 collection.*2 categorized.*1 unclassified/),
@@ -359,8 +359,8 @@ describe("LibraryCollectionOrganizer", () => {
     });
     expect(typeof technologyToggle.props.style).not.toBe("function");
     expect(StyleSheet.flatten(technologyToggle.props.style)).toMatchObject({
-      paddingLeft: 14,
-      paddingRight: 48,
+      paddingEnd: 48,
+      paddingStart: 14,
       position: "relative",
     });
     expect(
@@ -379,7 +379,7 @@ describe("LibraryCollectionOrganizer", () => {
           "library-collection-preview-chevron-candidate:technology",
         ).props.style,
       ),
-    ).toMatchObject({ position: "absolute", right: 10, top: 10 });
+    ).toMatchObject({ end: 10, position: "absolute", top: 10 });
 
     fireEvent.press(technologyToggle);
     expect(
@@ -400,7 +400,7 @@ describe("LibraryCollectionOrganizer", () => {
         ).props.style,
       ),
     ).toMatchObject({
-      backgroundColor: colorTokens.surface.canvas,
+      backgroundColor: colorTokensByTheme.light.surface.canvas,
       borderTopWidth: StyleSheet.hairlineWidth,
     });
 
@@ -415,8 +415,8 @@ describe("LibraryCollectionOrganizer", () => {
     });
     expect(typeof confirmButton.props.style).not.toBe("function");
     expect(StyleSheet.flatten(confirmButton.props.style)).toMatchObject({
-      backgroundColor: colorTokens.action.primaryBg,
-      borderColor: colorTokens.action.primaryBg,
+      backgroundColor: colorTokensByTheme.light.action.primaryBg,
+      borderColor: colorTokensByTheme.light.action.primaryBg,
       borderWidth: 1,
       flexDirection: "row",
       flexGrow: 1,
@@ -444,6 +444,43 @@ describe("LibraryCollectionOrganizer", () => {
         "1 collection applied. 1 book remains in Unclassified.",
       );
     });
+  });
+
+  it("keeps unknown preview errors out of product copy and allows retry", async () => {
+    const consoleWarn = jest
+      .spyOn(console, "warn")
+      .mockImplementation(() => {});
+    const client = createClient();
+    client.previewLibraryCollectionAI.mockRejectedValue(
+      new Error("POST https://private.example/organize?token=secret failed"),
+    );
+
+    render(
+      <LibraryCollectionOrganizer
+        client={client}
+        onApplied={jest.fn()}
+        source={source()}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    fireEvent.changeText(
+      screen.getByLabelText("How should this shelf be organized?"),
+      "Group by topic",
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+
+    expect(
+      await screen.findByText(
+        "We couldn't organize these books. No collection changes were applied. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/private\.example/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Send instruction" }),
+    ).toBeTruthy();
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain("secret");
+    consoleWarn.mockRestore();
   });
 
   it("falls back to a fresh preview after a stale apply", async () => {

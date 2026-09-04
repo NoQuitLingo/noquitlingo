@@ -176,7 +176,7 @@ async def test_get_pdf_progress_filters_by_active_document_revision(monkeypatch)
             db=cast(Any, object()),
         )
     assert stale.value.status_code == 409
-    assert stale.value.detail["code"] == "pdf_revision_changed"
+    assert stale.value.code == "pdf.revision.changed"
     assert len(get_calls) == 1
 
 
@@ -243,7 +243,7 @@ async def test_put_pdf_progress_requires_and_validates_document_revision(monkeyp
             db=cast(Any, object()),
         )
     assert missing.value.status_code == 422
-    assert missing.value.detail["code"] == "pdf_revision_required"
+    assert missing.value.code == "pdf.revision.required"
 
     with pytest.raises(HTTPException) as stale:
         await router.put_content_progress(
@@ -257,7 +257,7 @@ async def test_put_pdf_progress_requires_and_validates_document_revision(monkeyp
             db=cast(Any, object()),
         )
     assert stale.value.status_code == 409
-    assert stale.value.detail["code"] == "pdf_revision_changed"
+    assert stale.value.code == "pdf.revision.changed"
     assert save_calls == []
 
     payload = await router.put_content_progress(
