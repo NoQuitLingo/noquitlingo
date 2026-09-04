@@ -16,13 +16,14 @@ from app.models.core.language_schemas import (
 from app.services.core.llm import llm_service
 
 
-def _coach_text(
-    locale: LearningLanguage | ExplanationLocale,
+def _target_language_text(
+    language: LearningLanguage,
     *,
     english: str,
-    simplified_chinese: str,
 ) -> str:
-    return simplified_chinese if locale == "zh-CN" else english
+    if language == "en":
+        return english
+    raise ValueError(f"Unsupported learning language: {language}")
 
 
 class VoicePracticeService:
@@ -138,10 +139,9 @@ class VoicePracticeService:
             # Failed verification -> Loop back to L1 or Detailed breakdown?
             # For MVP, let's try a different explanation or just encourage move on.
             return VoicePracticeResponse(
-                audio_text=_coach_text(
+                audio_text=_target_language_text(
                     session.learning_language,
                     english="Let's try one more example.",
-                    simplified_chinese="我们再试一个例句。",
                 ),
                 next_step=VoicePracticeStep.VERIFY,
                 # Ideally generate a SECOND verification example
@@ -158,10 +158,9 @@ class VoicePracticeService:
             content.target_content,
             session.learning_language,
         )
-        introduction = _coach_text(
+        introduction = _target_language_text(
             session.learning_language,
             english="Let's try this:",
-            simplified_chinese="试试这个例子：",
         )
         return VoicePracticeResponse(
             audio_text=f"{introduction} {new_example}",
@@ -180,10 +179,9 @@ class VoicePracticeService:
             del self._sessions[session.session_id]
 
         return VoicePracticeResponse(
-            audio_text=_coach_text(
+            audio_text=_target_language_text(
                 session.learning_language,
                 english="Practice stopped." if aborted else "Great, moving on.",
-                simplified_chinese="练习已停止。" if aborted else "很好，继续下一项。",
             ),
             next_step=VoicePracticeStep.ORIGINAL,  # Reset
             should_listen=False,  # Don't wait for Huh, just play next story chunk

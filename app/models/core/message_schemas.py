@@ -7,6 +7,7 @@ from app.models.core.language_schemas import (
     DEFAULT_LEARNING_LANGUAGE,
     ExplanationLocale,
     LearningLanguage,
+    UiLocale,
 )
 
 
@@ -36,6 +37,6 @@ class MessageDescriptor(BaseModel):
 class AUILocaleSnapshot(BaseModel):
     """Language contract frozen when an AUI stream starts."""
 
-    ui_locale: ExplanationLocale = DEFAULT_EXPLANATION_LOCALE
+    ui_locale: UiLocale = DEFAULT_EXPLANATION_LOCALE
     learning_language: LearningLanguage = DEFAULT_LEARNING_LANGUAGE
     explanation_locale: ExplanationLocale = DEFAULT_EXPLANATION_LOCALE

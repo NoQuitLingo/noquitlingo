@@ -6058,7 +6058,7 @@ export interface components {
              * Explanation Locale
              * @enum {string}
              */
-            explanation_locale: "en-US" | "zh-CN";
+            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
             /** Dictionary Source Ids */
             dictionary_source_ids?: string[];
             /**
@@ -6261,7 +6261,7 @@ export interface components {
              * Explanation Locale
              * @enum {string}
              */
-            explanation_locale: "en-US" | "zh-CN";
+            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
         };
         /** DictionaryDefinition */
         DictionaryDefinition: {
@@ -6731,7 +6731,7 @@ export interface components {
              * Explanation Locale
              * @enum {string}
              */
-            explanation_locale: "en-US" | "zh-CN";
+            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
         };
         /** FailTranscriptionJobRequest */
         FailTranscriptionJobRequest: {
@@ -9617,7 +9617,7 @@ export interface components {
              * Explanation Locale
              * @enum {string}
              */
-            explanation_locale: "en-US" | "zh-CN";
+            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
             /** Prev Sentence */
             prev_sentence?: string | null;
             /** Next Sentence */
@@ -10471,7 +10471,7 @@ export interface components {
              * Explanation Locale
              * @enum {string}
              */
-            explanation_locale: "en-US" | "zh-CN";
+            explanation_locale: "en-US" | "zh-CN" | "zh-TW" | "ja-JP" | "ko-KR" | "es-419" | "pt-BR" | "fr-FR" | "de-DE" | "ru-RU" | "ar-SA" | "hi-IN" | "id-ID" | "vi-VN" | "th-TH";
         };
         /**
          * VoicePracticeResponse

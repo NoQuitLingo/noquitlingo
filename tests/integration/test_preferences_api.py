@@ -59,7 +59,8 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
             "base_revision": 0,
             "changes": {
                 "theme": "system",
-                "uiLocalePreference": "zh-CN",
+                "uiLocalePreference": "ar-SA",
+                "explanationLocale": "th-TH",
                 "podcastSpeed": 1.25,
                 "collocationDisplayLevel": "full",
                 "contextualLookupMaxTurns": 7,
@@ -74,7 +75,8 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     data = response.json()
     assert data["revision"] == 1
     assert data["preferences"]["theme"] == "system"
-    assert data["preferences"]["uiLocalePreference"] == "zh-CN"
+    assert data["preferences"]["uiLocalePreference"] == "ar-SA"
+    assert data["preferences"]["explanationLocale"] == "th-TH"
     assert data["preferences"]["podcastSpeed"] == 1.25
     assert data["preferences"]["collocationDisplayLevel"] == "full"
     assert data["preferences"]["contextualLookupMaxTurns"] == 7
@@ -125,7 +127,8 @@ async def test_preferences_reject_unknown_and_local_only_keys(
     "changes",
     [
         {"theme": "auto"},
-        {"uiLocalePreference": "zh-TW"},
+        {"uiLocalePreference": "en-GB"},
+        {"explanationLocale": "en-GB"},
         {"collocationDisplayLevel": "expert"},
         {"contextualLookupMaxTurns": 0},
         {"contextualLookupMaxTurns": 11},

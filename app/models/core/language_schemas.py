@@ -3,21 +3,71 @@ from __future__ import annotations
 from typing import Literal, cast
 
 LearningLanguage = Literal["en"]
-ExplanationLocale = Literal["en-US", "zh-CN"]
+SupportedLocale = Literal[
+    "en-US",
+    "zh-CN",
+    "zh-TW",
+    "ja-JP",
+    "ko-KR",
+    "es-419",
+    "pt-BR",
+    "fr-FR",
+    "de-DE",
+    "ru-RU",
+    "ar-SA",
+    "hi-IN",
+    "id-ID",
+    "vi-VN",
+    "th-TH",
+]
+UiLocale = SupportedLocale
+ExplanationLocale = SupportedLocale
 FeedbackMode = Literal["target", "explanation", "bilingual"]
 
 DEFAULT_LEARNING_LANGUAGE: LearningLanguage = "en"
 DEFAULT_EXPLANATION_LOCALE: ExplanationLocale = "en-US"
 DEFAULT_FEEDBACK_MODE: FeedbackMode = "bilingual"
 
+SUPPORTED_LOCALES: tuple[SupportedLocale, ...] = (
+    "en-US",
+    "zh-CN",
+    "zh-TW",
+    "ja-JP",
+    "ko-KR",
+    "es-419",
+    "pt-BR",
+    "fr-FR",
+    "de-DE",
+    "ru-RU",
+    "ar-SA",
+    "hi-IN",
+    "id-ID",
+    "vi-VN",
+    "th-TH",
+)
+SUPPORTED_LOCALE_SET = frozenset(SUPPORTED_LOCALES)
+
 _LANGUAGE_INSTRUCTIONS: dict[str, str] = {
     "en": "English",
     "en-US": "American English (en-US)",
     "zh-CN": "Simplified Chinese (zh-CN)",
+    "zh-TW": "Traditional Chinese as used in Taiwan (zh-TW)",
+    "ja-JP": "Japanese as used in Japan (ja-JP)",
+    "ko-KR": "Korean as used in South Korea (ko-KR)",
+    "es-419": "Latin American Spanish (es-419)",
+    "pt-BR": "Brazilian Portuguese (pt-BR)",
+    "fr-FR": "French as used in France (fr-FR)",
+    "de-DE": "German as used in Germany (de-DE)",
+    "ru-RU": "Russian as used in Russia (ru-RU)",
+    "ar-SA": "Modern Standard Arabic using the ar-SA locale",
+    "hi-IN": "Hindi as used in India (hi-IN)",
+    "id-ID": "Indonesian as used in Indonesia (id-ID)",
+    "vi-VN": "Vietnamese as used in Vietnam (vi-VN)",
+    "th-TH": "Thai as used in Thailand (th-TH)",
 }
 
 
-def language_instruction(language: LearningLanguage | ExplanationLocale) -> str:
+def language_instruction(language: LearningLanguage | SupportedLocale) -> str:
     """Return a prompt-safe language name for an already validated code."""
     return _LANGUAGE_INSTRUCTIONS[language]
 
@@ -29,7 +79,7 @@ def resolve_learning_language(value: object) -> LearningLanguage:
 
 
 def resolve_explanation_locale(value: object) -> ExplanationLocale:
-    if value in ("en-US", "zh-CN"):
+    if value in SUPPORTED_LOCALE_SET:
         return cast(ExplanationLocale, value)
     return DEFAULT_EXPLANATION_LOCALE
 
