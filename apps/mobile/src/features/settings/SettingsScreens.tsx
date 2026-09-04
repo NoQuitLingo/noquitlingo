@@ -1486,11 +1486,13 @@ function SettingsScreen({
           icon={Plus}
           label={t("auth:account.actions.addAccount")}
           onPress={handleAddAccount}
+          testID="settings-account-add"
         />
         <Item
           icon={LogOut}
           label={t("auth:account.actions.logOut")}
           onPress={handleLogout}
+          testID="settings-account-logout"
         />
       </Section>
     </>

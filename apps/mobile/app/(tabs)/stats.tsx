@@ -319,6 +319,7 @@ export default function StatsScreen() {
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
       style={surfaces.page}
+      testID="stats-screen"
     >
       <ScrollView
         className="flex-1 px-4 pt-4"
@@ -334,6 +335,7 @@ export default function StatsScreen() {
                 <TouchableOpacity
                   key={option.value}
                   onPress={() => setGranularity(option.value)}
+                  testID={`stats-granularity-${option.value}`}
                   className={`px-4 py-2 rounded-lg ${granularity === option.value ? "bg-action-primary-bg" : "bg-transparent"}`}
                 >
                   <Text
@@ -364,6 +366,7 @@ export default function StatsScreen() {
             <View className="mt-3 flex-row gap-3">
               <TouchableOpacity
                 onPress={() => router.push("/performance/analytics-debug")}
+                testID="stats-debug-events"
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
                   {t("learning:performance.actions.events")}

@@ -2513,6 +2513,7 @@ export default function UnifiedPlayerRoute() {
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
         style={surfaces.page}
+        testID="player-unavailable-screen"
       >
         <CircleAlert size={28} color={colors.status.error} />
         <Text className="text-action-destructive-bg font-bold mt-3 mb-2">
@@ -2660,6 +2661,7 @@ export default function UnifiedPlayerRoute() {
               accessibilityRole="button"
               accessibilityLabel={t("player:session.tools")}
               accessibilityState={{ expanded: showSessionTools }}
+              testID="player-session-tools-toggle"
               className="h-9 w-9 shrink-0 rounded-lg border border-border-default bg-surface-card items-center justify-center"
               style={
                 showSessionTools

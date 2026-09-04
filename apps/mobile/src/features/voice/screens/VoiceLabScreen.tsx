@@ -1222,7 +1222,11 @@ export default function VoiceLabScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaces.page}
+      testID="voice-lab-screen"
+    >
       <View
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}

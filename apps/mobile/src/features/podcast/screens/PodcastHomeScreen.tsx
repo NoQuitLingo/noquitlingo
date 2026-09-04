@@ -1391,7 +1391,10 @@ export function PodcastHomeScreen() {
             return (
               <TouchableOpacity
                 key={key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
                 className={`mr-2 border-b-2 px-2.5 py-2 ${active ? "border-action-primary-bg" : "border-transparent"}`}
+                testID={`podcast-tab-${key}`}
                 style={
                   active
                     ? themedStyles.tabActiveBorder

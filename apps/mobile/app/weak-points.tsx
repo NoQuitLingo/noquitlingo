@@ -124,7 +124,11 @@ export default function WeakPointsRoute() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaces.page}
+      testID="weak-points-screen"
+    >
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
@@ -159,7 +163,10 @@ export default function WeakPointsRoute() {
           {(["all", "word", "phrase"] as const).map((type) => (
             <TouchableOpacity
               key={type}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: itemType === type }}
               onPress={() => setItemType(type)}
+              testID={`weak-points-type-${type}`}
               className={`px-3 py-2 rounded-lg border ${
                 itemType === type
                   ? "bg-action-primary-bg/10 border-action-primary-bg"
@@ -188,7 +195,10 @@ export default function WeakPointsRoute() {
           {sortOptions.map((opt) => (
             <TouchableOpacity
               key={opt.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: sort === opt.key }}
               onPress={() => setSort(opt.key)}
+              testID={`weak-points-sort-${opt.key}`}
               className={`px-3 py-1.5 rounded-full border ${
                 sort === opt.key
                   ? "bg-action-info-bg/10 border-action-info-bg"
