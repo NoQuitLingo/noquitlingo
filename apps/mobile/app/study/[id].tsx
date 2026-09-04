@@ -321,7 +321,10 @@ const StudyingView = ({
         className="px-6 py-3 flex-row justify-between items-center border-b"
         style={nativeWindFallbacks.whiteBottomBorder05}
       >
-        <Text className="text-xs font-bold text-text-muted uppercase tracking-wider">
+        <Text
+          testID="sentence-study-position"
+          className="text-xs font-bold text-text-muted uppercase tracking-wider"
+        >
           {t("learning:sentenceStudy.studying.sentencePosition", {
             current: formatter.formatNumber(index + 1),
             total: formatter.formatNumber(total),
@@ -381,6 +384,7 @@ const StudyingView = ({
         >
           <View className="flex-row gap-3">
             <TouchableOpacity
+              testID="sentence-study-unclear"
               className="flex-1 bg-surface-raised py-4 rounded-xl items-center border border-border-default flex-row justify-center"
               style={nativeWindFallbacks.borderDefault}
               onPress={onUnclear}
@@ -395,6 +399,7 @@ const StudyingView = ({
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
+              testID="sentence-study-clear"
               className="flex-1 bg-action-primary-bg py-4 rounded-xl items-center flex-row justify-center"
               onPress={onClear}
             >
@@ -1218,7 +1223,11 @@ export default function StudyScreen() {
   }, [progress.studied_count, publishSentenceStudyObservation, router, view]);
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+    <SafeAreaView
+      testID="sentence-study-screen"
+      className="flex-1 bg-surface-canvas"
+      style={surfaces.page}
+    >
       <Stack.Screen options={{ headerShown: false }} />
 
       <View

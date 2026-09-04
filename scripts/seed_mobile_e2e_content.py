@@ -22,6 +22,13 @@ EPUB_TITLE = "Mobile E2E Reading Fixture"
 COMIC_TITLE = "Mobile E2E Comic"
 AUDIOBOOK_TITLE = "Mobile E2E Audiobook"
 EPUB_CSS_HIDDEN_MARKER = "CSS HIDDEN LEAK MARKER"
+EPUB_STUDY_SENTENCES = (
+    "The seeded reader opens a real EPUB chapter.",
+    "This deterministic chapter lets Maestro verify native reading content.",
+    "A third sentence keeps the chapter eligible for the Reading catalog.",
+    "CSS semantics show italic proof, bold proof, underline proof, and strike proof.",
+    "CSS vertical alignment shows x2 and H2O.",
+)
 
 _PNG_1X1_RED = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
@@ -64,11 +71,11 @@ def _write_epub(path: Path, *, force: bool) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    chapter_body = """
+    chapter_body = f"""
 <h1>Mobile E2E Reading Fixture</h1>
-<p>The seeded reader opens a real EPUB chapter.</p>
-<p>This deterministic chapter lets Maestro verify native reading content.</p>
-<p>A third sentence keeps the chapter eligible for the Reading catalog.</p>
+<p>{_xml(EPUB_STUDY_SENTENCES[0])}</p>
+<p>{_xml(EPUB_STUDY_SENTENCES[1])}</p>
+<p>{_xml(EPUB_STUDY_SENTENCES[2])}</p>
 <p>CSS semantics show <span class="css-emphasis">italic proof</span>,
 <span class="css-strong">bold proof</span>,
 <span class="css-underline">underline proof</span>, and

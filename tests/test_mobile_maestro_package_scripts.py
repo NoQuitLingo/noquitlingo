@@ -14,6 +14,11 @@ def _mobile_package_scripts() -> dict[str, str]:
     return package_json["scripts"]
 
 
+def _root_package_scripts() -> dict[str, str]:
+    package_json = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))
+    return package_json["scripts"]
+
+
 def _maestro_flow_paths(command: str) -> list[Path]:
     return [
         MOBILE_ROOT / match for match in re.findall(r"maestro/[^\s&]+\.yaml", command)
@@ -36,12 +41,16 @@ def test_mobile_e2e_package_scripts_reference_existing_maestro_flows():
             assert flow_path.exists(), f"{name} references missing flow {flow_path}"
 
 
-def test_mobile_e2e_package_scripts_prepare_android_input_method():
+def test_mobile_e2e_package_scripts_prepare_android_input_method_when_needed():
     scripts = _mobile_package_scripts()
     e2e_scripts = {
         name: command
         for name, command in scripts.items()
         if name == "test:e2e" or name.startswith("test:e2e:")
+    }
+    click_only_scripts = {
+        "test:e2e:learning-mutation",
+        "test:e2e:mutation-regression",
     }
 
     assert scripts["maestro:prepare-device"] == (
@@ -49,6 +58,11 @@ def test_mobile_e2e_package_scripts_prepare_android_input_method():
         "adb shell ime set com.android.inputmethod.latin/.LatinIME"
     )
     for name, command in e2e_scripts.items():
+        if name in click_only_scripts:
+            assert "maestro:prepare-device" not in command
+            for flow_path in _maestro_flow_paths(command):
+                assert "inputText" not in flow_path.read_text(encoding="utf-8")
+            continue
         assert command.startswith("pnpm run -s maestro:prepare-device && "), (
             f"{name} should disable Android handwriting before Maestro text input"
         )
@@ -146,11 +160,68 @@ def test_every_maestro_flow_belongs_to_a_regression_bundle():
             "test:e2e:anonymous-regression",
             "test:e2e:authenticated-regression",
             "test:e2e:seeded-regression",
+            "test:e2e:mutation-regression",
         ]
         for path in _maestro_flow_paths(scripts[script_name])
     }
 
     assert flow_names == bundled_flow_names
+
+
+def test_learning_mutation_flow_has_an_isolated_lifecycle_owner():
+    mobile_scripts = _mobile_package_scripts()
+    root_scripts = _root_package_scripts()
+    flow_name = "authenticated-learning-mutation.yaml"
+    flow_path = MOBILE_ROOT / "maestro" / flow_name
+
+    assert flow_name in mobile_scripts["test:e2e:learning-mutation"]
+    assert flow_name in mobile_scripts["test:e2e:mutation-regression"]
+    assert "tcp:8000" in mobile_scripts["test:e2e:learning-mutation"]
+    assert root_scripts["test:mobile:learning-mutation-e2e"] == (
+        "uv run python scripts/run_mobile_learning_mutation_e2e.py"
+    )
+
+    flow_text = flow_path.read_text(encoding="utf-8")
+    for expected_signal in [
+        "clearState",
+        "flows/open-dev-client.yaml",
+        "flows/login-dev-admin.yaml",
+        "flows/set-ui-locale-english.yaml",
+        'text: "Mobile E2E Reading Fixture"',
+        'id: "sentence-study-position"',
+        'id: "sentence-study-clear"',
+        'text: "Sentence 1 / [0-9]+"',
+        'text: "Sentence 2 / [0-9]+"',
+    ]:
+        assert expected_signal in flow_text
+
+    assert flow_text.count('id: "sentence-study-clear"') >= 2
+    assert 'id: "sentence-study-unclear"' not in flow_text
+    assert "inputText" not in flow_text
+    for script_name in [
+        "test:e2e:learning-mutation",
+        "test:e2e:mutation-regression",
+    ]:
+        assert mobile_scripts[script_name].startswith("adb reverse tcp:8081 tcp:8081")
+        assert (
+            "com.android.inputmethod.latin/.LatinIME" not in mobile_scripts[script_name]
+        )
+
+    controller = (
+        REPO_ROOT / "scripts" / "run_mobile_learning_mutation_e2e.py"
+    ).read_text(encoding="utf-8")
+    assert "com.android.inputmethod.latin/.LatinIME" not in controller
+
+    study_screen = (MOBILE_ROOT / "app" / "study" / "[id].tsx").read_text(
+        encoding="utf-8"
+    )
+    for test_id in [
+        "sentence-study-screen",
+        "sentence-study-position",
+        "sentence-study-unclear",
+        "sentence-study-clear",
+    ]:
+        assert f'testID="{test_id}"' in study_screen
 
 
 def test_register_smoke_covers_anonymous_shell_without_submitting():

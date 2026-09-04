@@ -10,6 +10,7 @@
     "dev": "turbo dev",
     "test": "node scripts/run-turbo-tests.mjs",
     "test:web-e2e": "pnpm --filter @lumoralingo/web test:e2e",
+    "test:mobile:learning-mutation-e2e": "uv run python scripts/run_mobile_learning_mutation_e2e.py",
     "test:ci:full": "node scripts/run-test-ci.mjs --full",
     "dev:desktop": "pnpm --filter @lumoralingo/desktop dev:full",
     "desktop": "pnpm --filter @lumoralingo/desktop dev",
