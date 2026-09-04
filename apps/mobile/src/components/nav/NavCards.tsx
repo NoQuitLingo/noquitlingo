@@ -7,7 +7,6 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 // the cover surfaces (SourceShelfGrid, PodcastArtworkImage, comic screens)
 // already use expo-image -- keep nav covers consistent with them.
 import { Image } from "expo-image";
-import { ArrowRight } from "lucide-react-native";
 import { withTone } from "../../utils/navHelpers";
 import { rgbaToken } from "../../styles/tokens";
 import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverImage";
@@ -17,6 +16,7 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { ForwardArrowIcon } from "../ui/DirectionalIcons";
 
 const navCardStyles = createThemedStyles(({ colors }) => ({
   imageFill: {
@@ -334,10 +334,10 @@ export function NoHistoryTaskHero({
             className="rounded-2xl bg-action-primary-bg px-4 py-3.5 flex-row items-center justify-center"
             onPress={primaryAction.onPress}
           >
-            <Text className="text-text-inverse text-sm font-semibold mr-1.5">
+            <Text className="text-text-inverse text-sm font-semibold me-1.5">
               {primaryAction.label}
             </Text>
-            <ArrowRight size={14} color={colors.text.inverse} />
+            <ForwardArrowIcon size={14} color={colors.text.inverse} />
           </TouchableOpacity>
         ) : null}
 

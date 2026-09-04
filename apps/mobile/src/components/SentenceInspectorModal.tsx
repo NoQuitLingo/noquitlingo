@@ -10,8 +10,9 @@ import { useSentenceExplainer } from "@lumoralingo/shared";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useSettingsStore } from "@lumoralingo/store";
-import { BookOpenText, ChevronRight, HelpCircle, X } from "lucide-react-native";
+import { BookOpenText, HelpCircle, X } from "lucide-react-native";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
+import { ForwardChevronIcon } from "./ui/DirectionalIcons";
 import {
   getSentenceInspectorStageMessageId,
   getSentenceInspectorType,
@@ -192,10 +193,10 @@ export const SentenceInspectorModalContent = ({
               className="flex-row items-center justify-center py-3 border border-border-default rounded-lg bg-surface-card"
               style={nativeWindFallbacks.borderDefault}
             >
-              <Text className="text-text-secondary font-bold text-xs uppercase mr-2">
+              <Text className="text-text-secondary font-bold text-xs uppercase me-2">
                 {t("learning:sentenceAssistance.inspector.goDeeper")}
               </Text>
-              <ChevronRight size={16} color={colors.text.muted} />
+              <ForwardChevronIcon size={16} color={colors.text.muted} />
             </TouchableOpacity>
           ) : (
             <Text className="text-center text-text-muted text-xs">

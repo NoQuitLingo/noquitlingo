@@ -32,13 +32,14 @@ const styles = createThemedStyles(({ colors }) => ({
   listChunkEnd: {
     paddingBottom: 1,
   },
-  listLevel0: { paddingLeft: 20 },
-  listLevel1: { paddingLeft: 36 },
-  listLevel2: { paddingLeft: 52 },
-  listLevel3: { paddingLeft: 68 },
-  listLevel4: { paddingLeft: 84 },
+  listLevel0: { paddingStart: 20 },
+  listLevel1: { paddingStart: 36 },
+  listLevel2: { paddingStart: 52 },
+  listLevel3: { paddingStart: 68 },
+  listLevel4: { paddingStart: 84 },
   listRow: {
     alignItems: "flex-start",
+    direction: "ltr",
     flexDirection: "row",
   },
   listMarker: {

@@ -11,8 +11,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { ArrowRight } from "lucide-react-native";
-
 import { CoverCard } from "../../../components/nav/NavCards";
 import { FLOATING_TAB_BAR_HEIGHT } from "../../../navigation/tabBarStyle";
 import { rgbaToken } from "../../../styles/tokens";
@@ -22,6 +20,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 
 interface NavSourceDetailProps {
   collectionTitle: string;
@@ -273,7 +272,7 @@ export function NavSourceDetail({
                 >
                   <View style={themedStyles.primaryModeTopRow}>
                     <ModeIcon color={colors.action.primaryBg} size={22} />
-                    <ArrowRight color={colors.text.muted} size={16} />
+                    <ForwardArrowIcon color={colors.text.muted} size={16} />
                   </View>
                   <Text
                     className="mt-4 font-serif text-base font-bold leading-5 text-text-primary"
@@ -418,7 +417,7 @@ const styles = createThemedStyles(({ colors }) => ({
     elevation: 12,
     height: 48,
     position: "absolute",
-    right: 20,
+    end: 20,
     shadowColor: colors.surface.inverse,
     shadowOffset: { height: 6, width: 0 },
     shadowOpacity: 0.22,
@@ -427,7 +426,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   resumeDockCopy: {
     flex: 1,
-    marginLeft: 12,
+    marginStart: 12,
     minWidth: 0,
   },
   resumeDockEyebrow: {

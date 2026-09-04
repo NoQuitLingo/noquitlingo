@@ -1,7 +1,7 @@
 import { apiGet } from "@lumoralingo/api";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { Beaker, BookOpen, ChevronLeft, Mic, Zap } from "lucide-react-native";
+import { Beaker, BookOpen, Mic, Zap } from "lucide-react-native";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ScrollView,
@@ -34,6 +34,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 
 type VoicePracticeMode = "scenario" | "reading";
 
@@ -222,10 +223,10 @@ export default function VoiceScreen() {
       >
         <TouchableOpacity
           accessibilityLabel={t("common:actions.back")}
-          className="p-2 -ml-2"
+          className="p-2 -ms-2"
           onPress={() => router.back()}
         >
-          <ChevronLeft color={colors.text.primary} size={24} />
+          <BackChevronIcon color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <View className="flex-row items-center">
           <Zap
@@ -568,7 +569,7 @@ const styles = createThemedStyles(({ colors }) => ({
     marginBottom: 14,
     padding: 12,
   },
-  activeContextCopy: { flex: 1, marginLeft: 9 },
+  activeContextCopy: { flex: 1, marginStart: 9 },
   activeContextLabel: {
     color: colors.status.success,
     fontSize: 9,

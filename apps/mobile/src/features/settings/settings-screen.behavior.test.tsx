@@ -8,6 +8,8 @@ import {
   waitFor,
 } from "@testing-library/react-native/pure";
 import { Platform, StyleSheet } from "react-native";
+import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type { ExplanationLocale } from "@lumoralingo/shared";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -124,8 +126,8 @@ const storeMockState = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   settings: {
     theme: "system" as "system" | "light" | "dark",
-    uiLocalePreference: "system" as "system" | "en-US" | "zh-CN",
-    explanationLocale: "en-US" as "en-US" | "zh-CN",
+    uiLocalePreference: "system" as UiLocalePreference,
+    explanationLocale: "en-US" as ExplanationLocale,
     ttsRate: 1,
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
@@ -646,14 +648,12 @@ vi.mock("@lumoralingo/store", async () => {
       storeMockState.settings.theme = theme;
       notifySettingsListeners();
     },
-    setUiLocalePreference: (
-      uiLocalePreference: "system" | "en-US" | "zh-CN",
-    ) => {
+    setUiLocalePreference: (uiLocalePreference: UiLocalePreference) => {
       settingsMocks.setUiLocalePreference(uiLocalePreference);
       storeMockState.settings.uiLocalePreference = uiLocalePreference;
       notifySettingsListeners();
     },
-    setExplanationLocale: (explanationLocale: "en-US" | "zh-CN") => {
+    setExplanationLocale: (explanationLocale: ExplanationLocale) => {
       settingsMocks.setExplanationLocale(explanationLocale);
       storeMockState.settings.explanationLocale = explanationLocale;
       notifySettingsListeners();
@@ -1084,7 +1084,7 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(screen.getByText("App language")).toBeTruthy();
     });
-    fireEvent.press(screen.getByText("Simplified Chinese"));
+    fireEvent.press(screen.getByText("简体中文"));
 
     expect(settingsMocks.setUiLocalePreference).toHaveBeenCalledWith("zh-CN");
     expect(storeMockState.settings.uiLocalePreference).toBe("zh-CN");
@@ -1103,7 +1103,7 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(screen.getByText("Explanation language")).toBeTruthy();
     });
-    fireEvent.press(screen.getByText("Simplified Chinese"));
+    fireEvent.press(screen.getByText("简体中文"));
 
     expect(settingsMocks.setExplanationLocale).toHaveBeenCalledWith("zh-CN");
     expect(storeMockState.settings.explanationLocale).toBe("zh-CN");

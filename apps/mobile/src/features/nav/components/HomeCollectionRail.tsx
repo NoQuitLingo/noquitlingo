@@ -13,12 +13,11 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LegendList } from "@legendapp/list/react-native";
-import { ArrowRight } from "lucide-react-native";
-
 import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
 import { CoverCard } from "../../../components/nav/NavCards";
 import type { CollectionId, SourceCard } from "../navTypes";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 
 const COLLECTION_PULL_ENTER_THRESHOLD = 56;
 const COLLECTION_PULL_MAX_OFFSET = 72;
@@ -29,8 +28,8 @@ const HOME_COLLECTION_SOURCE_CARD_MAX_WIDTH = 132;
 const HOME_COLLECTION_SOURCE_CARD_SCALE = 0.85;
 const homeCollectionRailStyles = StyleSheet.create({
   content: {
-    paddingLeft: 0,
-    paddingRight: 20,
+    paddingStart: 0,
+    paddingEnd: 20,
   },
   list: {
     marginTop: 16,
@@ -40,7 +39,7 @@ const homeCollectionRailStyles = StyleSheet.create({
   },
   pullAffordance: {
     position: "absolute",
-    right: 12,
+    end: 12,
     top: 68,
     zIndex: 8,
   },
@@ -299,7 +298,7 @@ export const HomeCollectionRail = memo(function HomeCollectionRail({
         translateDistance={COLLECTION_PULL_ENTER_THRESHOLD * 0.18}
         triggerValue={COLLECTION_PULL_ENTER_THRESHOLD}
       >
-        <ArrowRight size={20} color={colors.text.inverse} />
+        <ForwardArrowIcon size={20} color={colors.text.inverse} />
       </PullProgressAffordance>
     </View>
   );

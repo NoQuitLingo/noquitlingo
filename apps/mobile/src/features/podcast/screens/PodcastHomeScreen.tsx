@@ -93,7 +93,6 @@ import {
   BookOpen,
   PlayCircle,
   ChevronDown,
-  ChevronRight,
   RefreshCw,
   Rss,
   Search,
@@ -114,6 +113,7 @@ import {
   showNativeAlert,
 } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
+import { ForwardChevronIcon } from "../../../components/ui/DirectionalIcons";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -209,7 +209,7 @@ const styles = createThemedStyles(({ colors, themeId }) => ({
   },
   discoveryCategoryContent: {
     gap: 8,
-    paddingRight: 4,
+    paddingEnd: 4,
   },
   discoveryEmptyState: {
     backgroundColor: colors.surface.card,
@@ -1486,7 +1486,7 @@ export function PodcastHomeScreen() {
                     <ScrollView
                       horizontal
                       showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ paddingRight: 4 }}
+                      contentContainerStyle={{ paddingEnd: 4 }}
                     >
                       {recentlyPlayed.map((item) => {
                         const position = item.episode.position_seconds || 0;
@@ -2208,14 +2208,14 @@ export function PodcastHomeScreen() {
                     expanded: !collapsedFavoriteFeedIds.has(section.feedId),
                   }}
                 >
-                  <View className="mr-2 flex-1 flex-row items-center">
+                  <View className="me-2 flex-1 flex-row items-center">
                     {collapsedFavoriteFeedIds.has(section.feedId) ? (
-                      <ChevronRight size={15} color={colors.text.muted} />
+                      <ForwardChevronIcon size={15} color={colors.text.muted} />
                     ) : (
                       <ChevronDown size={15} color={colors.text.muted} />
                     )}
                     <Text
-                      className="ml-1 flex-1 text-text-primary text-sm font-semibold"
+                      className="ms-1 flex-1 text-text-primary text-sm font-semibold"
                       numberOfLines={1}
                     >
                       {section.title}

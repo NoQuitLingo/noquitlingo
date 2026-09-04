@@ -4,11 +4,12 @@ import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useFocusEffect, useRouter } from "expo-router";
-import { ArrowLeft, Brain } from "lucide-react-native";
+import { Brain } from "lucide-react-native";
 import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
 import { DictionaryModal } from "../../../components/DictionaryModal";
+import { BackArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   filterCollocationsByLevel,
@@ -319,7 +320,7 @@ export default function ReviewScreen() {
             accessibilityRole="button"
             accessibilityLabel={t("learning:sentenceReview.backToHub")}
           >
-            <ArrowLeft size={16} color={colors.text.secondary} />
+            <BackArrowIcon size={16} color={colors.text.secondary} />
           </TouchableOpacity>
           <View className="flex-row items-center gap-2">
             <Brain size={14} color={colors.text.primary} />

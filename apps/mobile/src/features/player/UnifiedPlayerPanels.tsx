@@ -10,7 +10,6 @@ import {
 import {
   Bookmark,
   ChevronDown,
-  ChevronRight,
   Flag,
   Plus,
   Scissors,
@@ -33,6 +32,7 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 
 const transcriptRowStyles = createThemedStyles(({ colors }) => ({
   base: {
@@ -200,7 +200,7 @@ export function StudyBasketDrawerContent({
           {lookupsExpanded ? (
             <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colors.text.muted} />
+            <ForwardChevronIcon size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {lookupsExpanded ? (
@@ -293,7 +293,7 @@ export function StudyBasketDrawerContent({
           {savedSentencesExpanded ? (
             <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colors.text.muted} />
+            <ForwardChevronIcon size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {savedSentencesExpanded ? (
@@ -376,7 +376,7 @@ export function StudyBasketDrawerContent({
           {unclearMarksExpanded ? (
             <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colors.text.muted} />
+            <ForwardChevronIcon size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {unclearMarksExpanded ? (

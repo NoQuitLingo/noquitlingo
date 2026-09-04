@@ -245,8 +245,8 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: colors.action.primaryBg,
   },
   segmentedAndroidSeparator: {
-    borderLeftColor: rgbaToken(colors.border.defaultRgb, 0.35),
-    borderLeftWidth: 1,
+    borderStartColor: rgbaToken(colors.border.defaultRgb, 0.35),
+    borderStartWidth: 1,
   },
   segmentedAndroidText: {
     color: colors.text.secondary,
@@ -314,7 +314,7 @@ const styles = createThemedStyles(({ colors }) => ({
     color: colors.status.error,
   },
   actionButtonLabelWithIcon: {
-    marginLeft: 8,
+    marginStart: 8,
   },
   textFieldInput: {
     backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.8),

@@ -1008,6 +1008,7 @@ const styles = createThemedStyles(({ colors }) => ({
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 21,
+    writingDirection: "ltr",
     marginTop: 2,
   },
   nextContinuation: {
@@ -1078,5 +1079,6 @@ const styles = createThemedStyles(({ colors }) => ({
     fontWeight: "700",
     letterSpacing: -0.35,
     lineHeight: 30,
+    writingDirection: "ltr",
   },
 }));

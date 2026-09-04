@@ -329,10 +329,10 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   countArea: {
     alignItems: "flex-end",
-    borderLeftColor: colors.border.subtle,
-    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderStartColor: colors.border.subtle,
+    borderStartWidth: StyleSheet.hairlineWidth,
     minWidth: 54,
-    paddingLeft: 10,
+    paddingStart: 10,
   },
   count: {
     color: colors.text.secondary,

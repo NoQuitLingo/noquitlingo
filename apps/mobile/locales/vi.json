@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "LumoraLingo",
+    "NSPhotoLibraryUsageDescription": "Cho phép LumoraLingo chọn ảnh hồ sơ."
+  },
+  "android": {
+    "app_name": "LumoraLingo"
+  }
+}

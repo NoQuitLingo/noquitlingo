@@ -91,7 +91,7 @@ const styles = createThemedStyles(({ colors }) => ({
     elevation: 6,
     flexDirection: "row",
     position: "absolute",
-    right: 8,
+    end: 8,
     top: 8,
     zIndex: 3,
     paddingHorizontal: 8,
@@ -109,7 +109,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   coverActionSlot: {
     position: "absolute",
-    right: 8,
+    end: 8,
     top: 8,
     zIndex: 5,
   },

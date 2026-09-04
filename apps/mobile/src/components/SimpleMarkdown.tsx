@@ -383,13 +383,13 @@ const styles = createThemedStyles(({ colors }) => ({
   h5: { fontSize: 14 },
   h6: { fontSize: 12 },
   bulletLine: {
-    paddingLeft: 8,
+    paddingStart: 8,
   },
   compactLine: {
     marginBottom: 1,
   },
   bullet: {
-    marginRight: 4,
+    marginEnd: 4,
     opacity: 0.7,
   },
   staticText: {

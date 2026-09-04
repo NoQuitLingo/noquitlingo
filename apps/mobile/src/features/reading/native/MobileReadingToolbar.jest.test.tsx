@@ -45,7 +45,7 @@ describe("MobileReadingToolbar", () => {
     expect(screen.queryByText(/matches/i)).toBeNull();
 
     const actions = screen.getByTestId("mobile-reader-actions");
-    expect(actions.props.className).toContain("ml-auto");
+    expect(actions.props.className).toContain("ms-auto");
 
     const toggle = within(actions).getByLabelText("Toggle wordbook highlights");
     expect(toggle.props.accessibilityState).toEqual({ checked: true });

@@ -7,6 +7,7 @@ vi.mock("expo-localization", () => ({
 }));
 
 import {
+  applyMobileLayoutDirection,
   initializeMobileI18n,
   readMobileUiLocalePreference,
   resetMobileI18nForTests,
@@ -69,7 +70,7 @@ describe("mobile i18n bootstrap", () => {
     expect(resolution.locale).toBe("en-US");
   });
 
-  it("re-resolves system preference without mapping Traditional Chinese", async () => {
+  it("re-resolves system preference to independent Traditional Chinese", async () => {
     const storage = createStorage();
     await initializeMobileI18n({ storage, preferredLanguages: ["en-US"] });
 
@@ -78,6 +79,40 @@ describe("mobile i18n bootstrap", () => {
       preferredLanguages: ["zh-TW"],
     });
 
-    expect(resolution.locale).toBe("en-US");
+    expect(resolution.locale).toBe("zh-TW");
+  });
+
+  it("persists RTL preference and reloads when native layout direction changes", async () => {
+    const forceRTL = vi.fn();
+    const allowRTL = vi.fn();
+    const reloadApp = vi.fn(async () => undefined);
+
+    const changed = await applyMobileLayoutDirection("rtl", {
+      layoutDirectionManager: { isRTL: false, allowRTL, forceRTL },
+      reloadApp,
+    });
+
+    expect(changed).toBe(true);
+    expect(allowRTL).toHaveBeenCalledWith(true);
+    expect(forceRTL).toHaveBeenCalledWith(true);
+    expect(reloadApp).toHaveBeenCalledOnce();
+  });
+
+  it("does not reload when native layout direction already matches", async () => {
+    const forceRTL = vi.fn();
+    const reloadApp = vi.fn(async () => undefined);
+
+    const changed = await applyMobileLayoutDirection("rtl", {
+      layoutDirectionManager: {
+        isRTL: true,
+        allowRTL: vi.fn(),
+        forceRTL,
+      },
+      reloadApp,
+    });
+
+    expect(changed).toBe(false);
+    expect(forceRTL).not.toHaveBeenCalled();
+    expect(reloadApp).not.toHaveBeenCalled();
   });
 });

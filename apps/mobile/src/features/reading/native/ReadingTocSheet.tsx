@@ -146,7 +146,7 @@ export function ReadingTocSheet({
             testID={`toc-row-${item.id}`}
             style={[
               themedStyles.row,
-              { paddingLeft: 14 + depth * 18 },
+              { paddingStart: 14 + depth * 18 },
               isCurrent ? themedStyles.currentRow : null,
               !action ? themedStyles.disabledRow : null,
             ]}
@@ -328,7 +328,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "transparent",
-    paddingRight: 12,
+    paddingEnd: 12,
     paddingVertical: 10,
   },
   currentRow: {

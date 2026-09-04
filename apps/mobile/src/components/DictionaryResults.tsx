@@ -13,7 +13,7 @@ import {
   type AudioStatus,
 } from "expo-audio";
 import { Image } from "expo-image";
-import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
+import { Volume2, ChevronDown } from "lucide-react-native";
 import { authService } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -32,6 +32,7 @@ import { resolveAssetUrl } from "../utils/navHelpers";
 import { showNativeNotice } from "./ui/nativeNotice";
 import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
 import { createThemedStyles } from "../theme/mobileTheme";
+import { ForwardChevronIcon } from "./ui/DirectionalIcons";
 
 type DictionaryPhrasalVerb =
   | string
@@ -1435,7 +1436,10 @@ const Collocations = memo(function Collocations({
                     {isExpanded ? (
                       <ChevronDown size={15} color={colors.text.secondary} />
                     ) : (
-                      <ChevronRight size={15} color={colors.text.secondary} />
+                      <ForwardChevronIcon
+                        size={15}
+                        color={colors.text.secondary}
+                      />
                     )}
                   </View>
                 ) : null}
@@ -2033,7 +2037,7 @@ const styles = createThemedStyles(({ colors }) => ({
     marginBottom: 6,
   },
   collocationHeaderCount: {
-    marginLeft: 6,
+    marginStart: 6,
   },
   collocationList: {
     borderBottomColor: colors.border.subtle,
@@ -2070,7 +2074,7 @@ const styles = createThemedStyles(({ colors }) => ({
   collocationChevron: {
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: 6,
+    marginStart: 6,
     width: 20,
   },
   collocationExamples: {
@@ -2100,7 +2104,7 @@ const styles = createThemedStyles(({ colors }) => ({
     paddingVertical: 10,
   },
   incrementalListRemaining: {
-    marginLeft: 6,
+    marginStart: 6,
   },
   detailDisclosure: {
     alignItems: "center",

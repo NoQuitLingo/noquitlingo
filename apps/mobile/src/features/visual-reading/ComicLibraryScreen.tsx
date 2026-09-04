@@ -13,11 +13,12 @@ import {
   deriveVisualReadingCardState,
   sortVisualReadingItems,
 } from "@lumoralingo/shared";
-import { ArrowLeft, AlertTriangle, RefreshCw } from "lucide-react-native";
+import { AlertTriangle, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { mobileRoutes } from "../../navigation/routes";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
@@ -212,8 +213,8 @@ export default function ComicLibraryScreen() {
           style={nativeWindFallbacks.borderDefault}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={14} color={colors.text.secondary} />
-          <Text className="text-text-secondary ml-1.5 text-xs font-bold uppercase">
+          <BackArrowIcon size={14} color={colors.text.secondary} />
+          <Text className="text-text-secondary ms-1.5 text-xs font-bold uppercase">
             {t("common:actions.back")}
           </Text>
         </TouchableOpacity>

@@ -14,7 +14,6 @@ import {
   BookOpen,
   CheckCircle,
   ChevronDown,
-  ChevronLeft,
   Settings,
   X,
 } from "lucide-react-native";
@@ -35,6 +34,7 @@ import {
 } from "@lumoralingo/shared";
 import { rgbaToken } from "../styles/tokens";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
+import { BackChevronIcon } from "./ui/DirectionalIcons";
 import { showNativeNotice } from "./ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
@@ -354,7 +354,7 @@ export const mobileBookDropdownStyles = {
   },
   icon: {
     flexShrink: 0,
-    marginLeft: 4,
+    marginStart: 4,
   },
 };
 
@@ -380,7 +380,7 @@ const mobileArticleRowStyles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    marginRight: 12,
+    marginEnd: 12,
     minWidth: 0,
   },
   markReadAction: {
@@ -1436,12 +1436,12 @@ export default function UnifiedArticleListMobile({
         <View className="flex-row items-center justify-between mb-6">
           {onBackPress ? (
             <TouchableOpacity
-              className="mr-3 flex-row items-center rounded-full border border-border bg-surface-card px-3 py-2"
+              className="me-3 flex-row items-center rounded-full border border-border bg-surface-card px-3 py-2"
               style={nativeWindFallbacks.borderDefault}
               onPress={onBackPress}
             >
-              <ChevronLeft color={colors.text.secondary} size={16} />
-              <Text className="ml-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
+              <BackChevronIcon color={colors.text.secondary} size={16} />
+              <Text className="ms-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
                 {t("reading:actions.back")}
               </Text>
             </TouchableOpacity>

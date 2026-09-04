@@ -103,7 +103,6 @@ import {
   shouldShowSourceLoadingState,
 } from "../navDashboardBuilders";
 import {
-  ArrowRight,
   BookOpen,
   Download,
   Headphones,
@@ -113,6 +112,7 @@ import {
   ScanText,
   Search,
 } from "lucide-react-native";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import {
   getOcrJobLabelState,
   isActiveOcrJob,
@@ -159,10 +159,10 @@ const navScreenStyles = createThemedStyles(({ colors, themeId }) => ({
     paddingTop: 28,
   },
   continueCardSlot: {
-    marginRight: 12,
+    marginEnd: 12,
   },
   continueRailContent: {
-    paddingRight: 8,
+    paddingEnd: 8,
     paddingTop: 12,
   },
   scrollContent: {
@@ -180,7 +180,7 @@ const navScreenStyles = createThemedStyles(({ colors, themeId }) => ({
     paddingHorizontal: 8,
     paddingVertical: 4,
     position: "absolute",
-    right: 8,
+    end: 8,
     zIndex: 5,
   },
   sourceCoverStatusText: {
@@ -1595,7 +1595,7 @@ export default function NavScreen() {
                                   className="flex-row items-center rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
                                   style={nativeWindFallbacks.borderDefault}
                                 >
-                                  <Text className="text-text-muted text-[10px] font-bold uppercase mr-1">
+                                  <Text className="text-text-muted text-[10px] font-bold uppercase me-1">
                                     {t("navigation:dashboard.sourceCount", {
                                       count: collection.count,
                                       formattedCount: formatter.formatNumber(
@@ -1603,7 +1603,7 @@ export default function NavScreen() {
                                       ),
                                     })}
                                   </Text>
-                                  <ArrowRight
+                                  <ForwardArrowIcon
                                     size={12}
                                     color={colors.text.muted}
                                   />

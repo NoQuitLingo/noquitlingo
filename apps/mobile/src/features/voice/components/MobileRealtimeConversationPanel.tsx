@@ -853,7 +853,7 @@ const styles = createThemedStyles(({ colors }) => ({
     padding: 16,
   },
   headingRow: { alignItems: "center", flexDirection: "row", marginBottom: 16 },
-  headingCopy: { flex: 1, marginLeft: 10 },
+  headingCopy: { flex: 1, marginStart: 10 },
   heading: { color: colors.text.primary, fontSize: 16, fontWeight: "700" },
   caption: { color: colors.text.muted, fontSize: 11, marginTop: 2 },
   label: {

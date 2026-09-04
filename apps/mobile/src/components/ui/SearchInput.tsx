@@ -44,7 +44,7 @@ export function SearchInput({
         returnKeyType={returnKeyType}
         placeholder={placeholder ?? t("common:actions.search")}
         placeholderTextColor={colors.text.muted}
-        className="ml-2 flex-1 text-text-primary text-sm"
+        className="ms-2 flex-1 text-text-primary text-sm"
       />
     </View>
   );

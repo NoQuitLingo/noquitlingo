@@ -26,7 +26,7 @@ export function Chip({
     >
       {icon ? icon : null}
       <Text
-        className={`${icon ? "ml-1 " : ""}text-[10px] font-mono uppercase`}
+        className={`${icon ? "ms-1 " : ""}text-[10px] font-mono uppercase`}
         style={statusTextStyle(variant)}
       >
         {label}

@@ -1,10 +1,10 @@
-import { ChevronRight } from "lucide-react-native";
 import { Text, TouchableOpacity, View } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import { mobileRoutes } from "../../navigation/routes";
 import { shouldShowDesignSystemSettingsRow } from "./DesignSystemSettingsRowVisibility";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 
 export { shouldShowDesignSystemSettingsRow };
 
@@ -25,7 +25,7 @@ export function DesignSystemSettingsRow({
       className="mt-2 flex-row items-center justify-between rounded-xl border bg-surface-raised p-4"
       style={nativeWindFallbacks.borderDefault}
     >
-      <View className="flex-1 pr-3">
+      <View className="flex-1 pe-3">
         <Text className="font-semibold text-text-primary">
           {t("settings:developer.designSystemTitle")}
         </Text>
@@ -33,7 +33,7 @@ export function DesignSystemSettingsRow({
           {t("settings:developer.designSystemDescription")}
         </Text>
       </View>
-      <ChevronRight size={18} color={colors.text.muted} />
+      <ForwardChevronIcon size={18} color={colors.text.muted} />
     </TouchableOpacity>
   );
 }

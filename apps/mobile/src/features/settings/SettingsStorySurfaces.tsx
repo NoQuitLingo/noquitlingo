@@ -14,7 +14,6 @@ import {
   ArrowLeftRight,
   Bell,
   BookOpen,
-  ChevronRight,
   Cloud,
   Gauge,
   Key,
@@ -31,6 +30,7 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 
 type IconComponent = ComponentType<{ size?: number; color?: string }>;
 
@@ -550,9 +550,9 @@ function SettingsRow({
       ) : (
         <View className="flex-row items-center">
           {value ? (
-            <Text className="text-text-secondary text-sm mr-2">{value}</Text>
+            <Text className="text-text-secondary text-sm me-2">{value}</Text>
           ) : null}
-          <ChevronRight size={16} color={colors.text.muted} />
+          <ForwardChevronIcon size={16} color={colors.text.muted} />
         </View>
       )}
     </View>

@@ -144,7 +144,7 @@ export function ReadingCollocationDiagnostics({
 const styles = createThemedStyles(({ colors }) => ({
   badge: {
     position: "absolute",
-    right: 8,
+    end: 8,
     bottom: 64,
     zIndex: 100,
     borderRadius: 12,
@@ -160,7 +160,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   panel: {
     position: "absolute",
-    right: 8,
+    end: 8,
     bottom: 64,
     zIndex: 100,
     width: 248,

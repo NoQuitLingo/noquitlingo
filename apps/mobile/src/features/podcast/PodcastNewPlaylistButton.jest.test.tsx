@@ -25,7 +25,7 @@ describe("PodcastNewPlaylistButton", () => {
     const button = screen.getByLabelText("Create a new playlist");
     expect(StyleSheet.flatten(button.props.style)).toMatchObject({
       height: 36,
-      marginRight: 8,
+      marginEnd: 8,
       width: 34,
     });
     expect(

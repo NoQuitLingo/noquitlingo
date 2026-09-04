@@ -116,6 +116,7 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
     fontSize: 18,
     lineHeight: 34,
     fontFamily: "Merriweather",
+    writingDirection: "ltr" as const,
   };
 
   return {
@@ -151,12 +152,14 @@ const nativeSentenceThemeValuesByTheme = createThemedValues(({ colors }) => {
 
 const sentenceTokenRowStyle = {
   alignItems: "baseline" as const,
+  direction: "ltr" as const,
   flexDirection: "row" as const,
   flexWrap: "wrap" as const,
 };
 
 const cjkNoBreakUnitStyle = {
   alignItems: "baseline" as const,
+  direction: "ltr" as const,
   flexDirection: "row" as const,
   flexShrink: 0,
   maxWidth: "100%" as const,

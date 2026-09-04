@@ -145,7 +145,7 @@ describe("PodcastDetailView compact episode row", () => {
     expect(StyleSheet.flatten(playBadge.props.style)).toMatchObject({
       bottom: 4,
       height: 22,
-      right: 4,
+      end: 4,
       width: 22,
     });
     expect(StyleSheet.flatten(actions.props.style)).toMatchObject({

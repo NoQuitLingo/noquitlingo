@@ -9,7 +9,20 @@
     "userInterfaceStyle": "automatic",
     "locales": {
       "en": "./locales/en.json",
-      "zh-Hans": "./locales/zh-Hans.json"
+      "zh-Hans": "./locales/zh-Hans.json",
+      "zh-Hant": "./locales/zh-Hant.json",
+      "ja": "./locales/ja.json",
+      "ko": "./locales/ko.json",
+      "es-419": "./locales/es-419.json",
+      "pt-BR": "./locales/pt-BR.json",
+      "fr": "./locales/fr.json",
+      "de": "./locales/de.json",
+      "ru": "./locales/ru.json",
+      "ar": "./locales/ar.json",
+      "hi": "./locales/hi.json",
+      "id": "./locales/id.json",
+      "vi": "./locales/vi.json",
+      "th": "./locales/th.json"
     },
     "buildCacheProvider": {
       "plugin": "expo-build-disk-cache",
@@ -49,9 +62,43 @@
         "expo-localization",
         {
           "supportedLocales": {
-            "ios": ["en", "zh-Hans"],
-            "android": ["en-US", "zh-Hans-CN"]
-          }
+            "ios": [
+              "en",
+              "zh-Hans",
+              "zh-Hant",
+              "ja",
+              "ko",
+              "es-419",
+              "pt-BR",
+              "fr",
+              "de",
+              "ru",
+              "ar",
+              "hi",
+              "id",
+              "vi",
+              "th"
+            ],
+            "android": [
+              "en-US",
+              "zh-Hans-CN",
+              "zh-Hant-TW",
+              "ja-JP",
+              "ko-KR",
+              "es-419",
+              "pt-BR",
+              "fr-FR",
+              "de-DE",
+              "ru-RU",
+              "ar-SA",
+              "hi-IN",
+              "id-ID",
+              "vi-VN",
+              "th-TH"
+            ]
+          },
+          "supportsRTL": true,
+          "forcesRTL": false
         }
       ],
       "./plugins/with-expo-audio-playback",

@@ -26,6 +26,8 @@ import {
 } from "@lumoralingo/api";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import {
+  SUPPORTED_UI_LOCALES,
+  UI_LOCALE_NAME_MESSAGE_KEYS,
   message as describeMessage,
   type MessageDescriptor,
   type MessageKey,
@@ -34,8 +36,6 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import {
-  ChevronRight,
-  ChevronLeft,
   Bell,
   Volume2,
   Clock,
@@ -66,6 +66,7 @@ import {
   useState,
 } from "react";
 import {
+  SUPPORTED_EXPLANATION_LOCALES,
   getDefaultDictionarySourceIds,
   getServerHostLabel,
   normalizeDictionaryRuntimeState,
@@ -117,6 +118,10 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  BackChevronIcon,
+  ForwardChevronIcon,
+} from "../../components/ui/DirectionalIcons";
 
 const styles = createThemedStyles(({ colors }) => ({
   sectionShell: {
@@ -147,7 +152,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderRadius: 24,
     height: 48,
     justifyContent: "center",
-    marginRight: 12,
+    marginEnd: 12,
     width: 48,
     overflow: "hidden",
   },
@@ -175,7 +180,7 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 30,
     justifyContent: "center",
     position: "absolute",
-    right: -4,
+    end: -4,
     width: 30,
   },
   avatarPicker: {
@@ -303,10 +308,10 @@ const Item = memo(function SettingsItem({
   if (segmentedOptions) {
     return (
       <View className="py-4" style={themedStyles.rowShell}>
-        <View className="flex-row items-center pr-3">
+        <View className="flex-row items-center pe-3">
           <Icon size={20} color={colors.text.muted} />
           <Text
-            className="text-text-primary ml-3 font-medium"
+            className="text-text-primary ms-3 font-medium"
             numberOfLines={1}
           >
             {label}
@@ -330,9 +335,9 @@ const Item = memo(function SettingsItem({
       className="flex-row items-center justify-between py-4"
       style={themedStyles.rowShell}
     >
-      <View className="flex-1 flex-row items-center pr-3">
+      <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
-        <Text className="text-text-primary ml-3 font-medium" numberOfLines={1}>
+        <Text className="text-text-primary ms-3 font-medium" numberOfLines={1}>
           {label}
         </Text>
       </View>
@@ -359,13 +364,13 @@ const Item = memo(function SettingsItem({
           <>
             {value && (
               <Text
-                className="text-text-secondary text-sm mr-2"
+                className="text-text-secondary text-sm me-2"
                 numberOfLines={1}
               >
                 {value}
               </Text>
             )}
-            <ChevronRight size={16} color={colors.text.muted} />
+            <ForwardChevronIcon size={16} color={colors.text.muted} />
           </>
         )}
       </View>
@@ -393,9 +398,9 @@ const CategoryRow = memo(function CategoryRow({
       className="flex-row items-center justify-between py-4"
       style={themedStyles.categoryRowShell}
     >
-      <View className="flex-1 flex-row items-center pr-3">
+      <View className="flex-1 flex-row items-center pe-3">
         <Icon size={20} color={colors.text.muted} />
-        <View className="flex-1 ml-3">
+        <View className="flex-1 ms-3">
           <Text className="text-text-primary font-medium" numberOfLines={1}>
             {label}
           </Text>
@@ -406,7 +411,7 @@ const CategoryRow = memo(function CategoryRow({
           ) : null}
         </View>
       </View>
-      <ChevronRight size={16} color={colors.text.muted} />
+      <ForwardChevronIcon size={16} color={colors.text.muted} />
     </TouchableOpacity>
   );
 });
@@ -465,7 +470,7 @@ const WordbookRow = memo(function WordbookRow({
               size={14}
               color={book.is_active ? colors.text.primary : colors.text.muted}
             />
-            <Text className="ml-2 text-text-primary font-medium">
+            <Text className="ms-2 text-text-primary font-medium">
               {book.name}
             </Text>
           </View>
@@ -551,14 +556,16 @@ function SettingsScreen({
   const router = useRouter();
   const uiLocaleOptions: ExpoSettingsPickerOption<UiLocalePreference>[] = [
     { label: t("settings:language.options.system"), value: "system" },
-    { label: t("settings:language.options.enUS"), value: "en-US" },
-    { label: t("settings:language.options.zhCN"), value: "zh-CN" },
+    ...SUPPORTED_UI_LOCALES.map((value) => ({
+      label: t(UI_LOCALE_NAME_MESSAGE_KEYS[value]),
+      value,
+    })),
   ];
   const explanationLocaleOptions: ExpoSettingsPickerOption<ExplanationLocale>[] =
-    [
-      { label: t("settings:language.options.enUS"), value: "en-US" },
-      { label: t("settings:language.options.zhCN"), value: "zh-CN" },
-    ];
+    SUPPORTED_EXPLANATION_LOCALES.map((value) => ({
+      label: t(UI_LOCALE_NAME_MESSAGE_KEYS[value]),
+      value,
+    }));
   const themeOptions: ExpoSettingsPickerOption<ThemePreference>[] = [
     { label: t("settings:theme.system"), value: "system" },
     { label: t("settings:theme.light"), value: "light" },
@@ -1278,10 +1285,10 @@ function SettingsScreen({
         <TouchableOpacity
           accessibilityLabel={t("common:actions.back")}
           accessibilityRole="button"
-          className="self-start mb-4 p-2 -ml-2"
+          className="self-start mb-4 p-2 -ms-2"
           onPress={() => router.back()}
         >
-          <ChevronLeft color={colors.text.primary} size={24} />
+          <BackChevronIcon color={colors.text.primary} size={24} />
         </TouchableOpacity>
       ) : null}
       <Text className="text-text-primary text-3xl font-serif font-bold">
@@ -1298,7 +1305,7 @@ function SettingsScreen({
       style={themedStyles.accountHero}
     >
       {renderAvatar("small")}
-      <View className="flex-1 pr-3">
+      <View className="flex-1 pe-3">
         <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
           {t("settings:account.title")}
         </Text>
@@ -1320,7 +1327,7 @@ function SettingsScreen({
             : t("auth:account.noServerSelected")}
         </Text>
       </View>
-      <ChevronRight size={16} color={colors.text.muted} />
+      <ForwardChevronIcon size={16} color={colors.text.muted} />
     </TouchableOpacity>
   );
 
@@ -1520,7 +1527,7 @@ function SettingsScreen({
                   {t("settings:account.tapToSwitch")}
                 </Text>
               </Pressable>
-              <ChevronRight size={16} color={colors.text.muted} />
+              <ForwardChevronIcon size={16} color={colors.text.muted} />
               <SettingsActionButton
                 accessibilityLabel={t(
                   "auth:account.actions.removeNamedFromDevice",
@@ -1783,7 +1790,7 @@ function SettingsScreen({
             <View className="flex-1">
               <View className="flex-row items-center">
                 <Cloud size={20} color={colors.text.muted} />
-                <Text className="text-text-primary ml-3 font-semibold">
+                <Text className="text-text-primary ms-3 font-semibold">
                   {t("settings:podcast.cache.title")}
                 </Text>
               </View>

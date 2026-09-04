@@ -5,11 +5,12 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { AlertTriangle, ArrowLeft } from "lucide-react-native";
+import { AlertTriangle } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
+import { BackArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
@@ -500,7 +501,7 @@ export default function PodcastReviewScreen() {
           className="flex-row items-center gap-2 py-3"
           onPress={backToPodcastReview}
         >
-          <ArrowLeft size={16} color={colors.text.muted} />
+          <BackArrowIcon size={16} color={colors.text.muted} />
           <Text className="text-text-muted text-xs uppercase tracking-widest">
             {t("podcast:review.backShort")}
           </Text>
@@ -555,7 +556,7 @@ export default function PodcastReviewScreen() {
             style={nativeWindFallbacks.borderDefault}
             onPress={backToPodcastReview}
           >
-            <ArrowLeft size={16} color={colors.text.secondary} />
+            <BackArrowIcon size={16} color={colors.text.secondary} />
           </TouchableOpacity>
           <View className="flex-1">
             <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">

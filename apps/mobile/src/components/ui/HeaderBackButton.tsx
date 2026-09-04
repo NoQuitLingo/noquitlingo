@@ -1,7 +1,7 @@
 import { Pressable } from "react-native";
-import { ChevronLeft } from "lucide-react-native";
 
 import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { BackChevronIcon } from "./DirectionalIcons";
 
 interface HeaderBackButtonProps {
   accessibilityLabel: string;
@@ -27,7 +27,7 @@ export function HeaderBackButton({
       onPress={onPress}
       testID={testID}
     >
-      <ChevronLeft color={colors.text.primary} size={20} />
+      <BackChevronIcon color={colors.text.primary} size={20} />
     </Pressable>
   );
 }
