@@ -33,6 +33,31 @@ describe("locale formatter", () => {
     expect(formatter.formatList(["A", "B", "C"])).toBe("A, B, and C");
   });
 
+  it("falls back when Intl.ListFormat is unavailable", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Intl, "ListFormat");
+    Object.defineProperty(Intl, "ListFormat", {
+      configurable: true,
+      value: undefined,
+    });
+
+    try {
+      const formatter = createLocaleFormatter("id-ID");
+      expect(
+        formatter.formatList(["A", "B", "C"], {
+          style: "short",
+          type: "disjunction",
+        }),
+      ).toBe("A, B, atau C");
+      expect(formatter.formatDuration(3720)).not.toBe("");
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(Intl, "ListFormat", descriptor);
+      } else {
+        Reflect.deleteProperty(Intl, "ListFormat");
+      }
+    }
+  });
+
   it("returns an empty value for invalid user-facing inputs", () => {
     const formatter = createLocaleFormatter("en-US");
 

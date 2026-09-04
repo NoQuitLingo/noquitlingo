@@ -35,10 +35,14 @@ export interface LocaleFormatter {
   compare(left: string, right: string, options?: Intl.CollatorOptions): number;
 }
 
+interface ListFormatterLike {
+  format(values: Iterable<string>): string;
+}
+
 const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 const numberFormatters = new Map<string, Intl.NumberFormat>();
 const relativeTimeFormatters = new Map<string, Intl.RelativeTimeFormat>();
-const listFormatters = new Map<string, Intl.ListFormat>();
+const listFormatters = new Map<string, ListFormatterLike>();
 const collators = new Map<string, Intl.Collator>();
 
 function intlLocale(locale: RuntimeLocale): string {
@@ -146,16 +150,100 @@ function getRelativeTimeFormatter(
   );
 }
 
+const fallbackListConnectors = {
+  en: { conjunction: "and", disjunction: "or" },
+  es: { conjunction: "y", disjunction: "o" },
+  pt: { conjunction: "e", disjunction: "ou" },
+  fr: { conjunction: "et", disjunction: "ou" },
+  de: { conjunction: "und", disjunction: "oder" },
+  ru: { conjunction: "и", disjunction: "или" },
+  ar: { conjunction: "و", disjunction: "أو" },
+  hi: { conjunction: "और", disjunction: "या" },
+  id: { conjunction: "dan", disjunction: "atau" },
+  vi: { conjunction: "và", disjunction: "hoặc" },
+  th: { conjunction: "และ", disjunction: "หรือ" },
+  zh: { conjunction: "和", disjunction: "或" },
+  ja: { conjunction: "", disjunction: "または" },
+  ko: { conjunction: "및", disjunction: "또는" },
+} as const;
+
+type FallbackListLanguage = keyof typeof fallbackListConnectors;
+
+function fallbackListLanguage(locale: RuntimeLocale): FallbackListLanguage {
+  const language = intlLocale(locale).split("-")[0] as FallbackListLanguage;
+  return language in fallbackListConnectors ? language : "en";
+}
+
+function formatListFallback(
+  locale: RuntimeLocale,
+  values: readonly string[],
+  options?: Intl.ListFormatOptions,
+): string {
+  if (values.length === 0) return "";
+  if (values.length === 1) return values[0] ?? "";
+
+  const language = fallbackListLanguage(locale);
+  if (options?.type === "unit") {
+    const normalizedLocale = intlLocale(locale);
+    const separator =
+      normalizedLocale === "zh-CN"
+        ? ""
+        : ["zh", "ja", "ko", "ru", "th"].includes(language)
+          ? " "
+          : language === "ar"
+            ? "، "
+            : ", ";
+    return values.join(separator);
+  }
+
+  const type = options?.type === "disjunction" ? "disjunction" : "conjunction";
+  const connector = fallbackListConnectors[language][type];
+  const last = values.at(-1) ?? "";
+
+  if (language === "zh") {
+    return `${values.slice(0, -1).join("、")}${connector}${last}`;
+  }
+  if (language === "ja") {
+    if (type === "conjunction") return values.join("、");
+    const separator = values.length > 2 ? "、または" : "または";
+    return `${values.slice(0, -1).join("、")}${separator}${last}`;
+  }
+  if (language === "ar") {
+    return values.join(type === "conjunction" ? " و" : " أو ");
+  }
+  if (language === "th" && type === "conjunction") {
+    const separator = values.length > 2 ? " และ" : "และ";
+    return `${values.slice(0, -1).join(" ")}${separator}${last}`;
+  }
+
+  const prefix = values.slice(0, -1).join(", ");
+  const usesSerialComma =
+    values.length > 2 &&
+    (language === "en" ||
+      language === "id" ||
+      (language === "hi" && type === "conjunction"));
+  return `${prefix}${usesSerialComma ? "," : ""} ${connector} ${last}`;
+}
+
 function getListFormatter(
   locale: RuntimeLocale,
   options?: Intl.ListFormatOptions,
-): Intl.ListFormat {
+): ListFormatterLike {
   const key = formatterKey(locale, options);
-  return cachedFormatter(
-    listFormatters,
-    key,
-    () => new Intl.ListFormat(intlLocale(locale), options),
-  );
+  return cachedFormatter(listFormatters, key, () => {
+    const ListFormat = Intl.ListFormat;
+    if (typeof ListFormat === "function") {
+      try {
+        return new ListFormat(intlLocale(locale), options);
+      } catch {
+        // Some native runtimes expose a partial constructor that still rejects
+        // supported locales or options. Use the deterministic fallback below.
+      }
+    }
+    return {
+      format: (values) => formatListFallback(locale, [...values], options),
+    };
+  });
 }
 
 function getCollator(
