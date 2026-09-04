@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "LumoraLingo",
+    "NSPhotoLibraryUsageDescription": "LumoraLingo에서 프로필 사진을 선택하도록 허용합니다."
+  },
+  "android": {
+    "app_name": "LumoraLingo"
+  }
+}

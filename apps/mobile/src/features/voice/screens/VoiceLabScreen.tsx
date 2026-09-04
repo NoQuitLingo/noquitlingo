@@ -27,7 +27,6 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { createBackendResolver } from "@lumoralingo/shared";
 import {
-  ChevronLeft,
   Beaker,
   Mic,
   Volume2,
@@ -60,6 +59,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
 type VoiceOption = string | { id: string; name: string };
@@ -1231,13 +1231,13 @@ export default function VoiceLabScreen() {
           accessibilityRole="button"
           accessibilityLabel={t("voice:lab.back")}
           onPress={() => router.back()}
-          className="p-2 -ml-2"
+          className="p-2 -ms-2"
         >
-          <ChevronLeft color={colors.text.primary} size={24} />
+          <BackChevronIcon color={colors.text.primary} size={24} />
         </TouchableOpacity>
         <View className="flex-row items-center">
           <Beaker size={16} color={colors.text.primary} />
-          <Text className="text-text-primary font-bold ml-2 text-base">
+          <Text className="text-text-primary font-bold ms-2 text-base">
             {t("voice:lab.shortTitle")}
           </Text>
         </View>

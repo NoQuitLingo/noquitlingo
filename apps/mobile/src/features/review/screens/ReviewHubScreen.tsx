@@ -13,7 +13,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import {
   AlertTriangle,
-  ArrowRight,
   BookOpen,
   Brain,
   CheckCircle2,
@@ -36,6 +35,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
@@ -248,8 +248,10 @@ const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
 
 export default function ReviewHubScreen() {
   const { nativeWindFallbacks, colors } = useMobileTheme();
-  const { formatMessage, formatter, t } = useI18n();
+  const { direction, formatMessage, formatter, t } = useI18n();
   const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
+  const stripDirection = direction === "rtl" ? 1 : -1;
+  const gestureDirection = direction === "rtl" ? -1 : 1;
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
@@ -414,18 +416,20 @@ export default function ReviewHubScreen() {
 
     const nextIndex = REVIEW_MODE_ORDER.indexOf(selectedMode);
     if (nextIndex >= 0) {
-      stripTranslateX.value = -nextIndex * panelWidth;
+      stripTranslateX.value = stripDirection * nextIndex * panelWidth;
     }
-  }, [panelWidth, selectedMode, stripTranslateX]);
+  }, [panelWidth, selectedMode, stripDirection, stripTranslateX]);
 
   const resetPanelPosition = useCallback(() => {
     const currentIndex = selectedMode
       ? REVIEW_MODE_ORDER.indexOf(selectedMode)
       : -1;
     const targetX =
-      currentIndex >= 0 && panelWidth > 0 ? -currentIndex * panelWidth : 0;
+      currentIndex >= 0 && panelWidth > 0
+        ? stripDirection * currentIndex * panelWidth
+        : 0;
     stripTranslateX.value = withSpring(targetX, REVIEW_MODE_SPRING);
-  }, [panelWidth, selectedMode, stripTranslateX]);
+  }, [panelWidth, selectedMode, stripDirection, stripTranslateX]);
 
   const commitSettledMode = useCallback((nextMode: ReviewModeId) => {
     animatedModeChangeRef.current = true;
@@ -442,11 +446,11 @@ export default function ReviewHubScreen() {
       animatedModeChangeRef.current = true;
       setSelectedMode(nextMode);
       stripTranslateX.value = withSpring(
-        -nextIndex * panelWidth,
+        stripDirection * nextIndex * panelWidth,
         REVIEW_MODE_SPRING,
       );
     },
-    [panelWidth, selectedMode, stripTranslateX],
+    [panelWidth, selectedMode, stripDirection, stripTranslateX],
   );
 
   const openSentenceReview = useCallback(() => {
@@ -607,7 +611,9 @@ export default function ReviewHubScreen() {
         return;
       }
 
-      const nextIndex = releaseX < 0 ? currentIndex + 1 : currentIndex - 1;
+      const logicalReleaseX = releaseX * gestureDirection;
+      const nextIndex =
+        logicalReleaseX < 0 ? currentIndex + 1 : currentIndex - 1;
       const nextMode = REVIEW_MODE_ORDER[nextIndex];
       if (!nextMode) {
         resetPanelPosition();
@@ -615,7 +621,7 @@ export default function ReviewHubScreen() {
       }
 
       stripTranslateX.value = withSpring(
-        -nextIndex * (panelWidth || 320),
+        stripDirection * nextIndex * (panelWidth || 320),
         {
           ...REVIEW_MODE_SPRING,
           velocity: velocityX,
@@ -629,9 +635,11 @@ export default function ReviewHubScreen() {
     },
     [
       commitSettledMode,
+      gestureDirection,
       panelWidth,
       resetPanelPosition,
       selectedMode,
+      stripDirection,
       stripTranslateX,
     ],
   );
@@ -652,11 +660,12 @@ export default function ReviewHubScreen() {
           const currentIndex = selectedMode
             ? REVIEW_MODE_ORDER.indexOf(selectedMode)
             : 0;
-          const baseX = -Math.max(0, currentIndex) * width;
-          const isAtStart = currentIndex <= 0 && event.translationX > 0;
+          const baseX = stripDirection * Math.max(0, currentIndex) * width;
+          const logicalTranslationX = event.translationX * gestureDirection;
+          const isAtStart = currentIndex <= 0 && logicalTranslationX > 0;
           const isAtEnd =
             currentIndex >= REVIEW_MODE_ORDER.length - 1 &&
-            event.translationX < 0;
+            logicalTranslationX < 0;
           const resistedTranslation =
             isAtStart || isAtEnd
               ? event.translationX * REVIEW_MODE_EDGE_RESISTANCE
@@ -684,11 +693,18 @@ export default function ReviewHubScreen() {
             ? REVIEW_MODE_ORDER.indexOf(selectedMode)
             : 0;
           stripTranslateX.value = withSpring(
-            -Math.max(0, currentIndex) * width,
+            stripDirection * Math.max(0, currentIndex) * width,
             REVIEW_MODE_SPRING,
           );
         }),
-    [handleSwipeRelease, panelWidth, selectedMode, stripTranslateX],
+    [
+      gestureDirection,
+      handleSwipeRelease,
+      panelWidth,
+      selectedMode,
+      stripDirection,
+      stripTranslateX,
+    ],
   );
 
   const modeTransitionStyle = useAnimatedStyle(() => ({
@@ -1265,7 +1281,7 @@ export function ReviewModeCard({
             <Text className="text-sm font-bold text-text-inverse">
               {buttonLabel}
             </Text>
-            <ArrowRight
+            <ForwardArrowIcon
               size={15}
               color={colors.text.inverse}
               style={themedReviewHubStyles.buttonIcon}
@@ -1279,7 +1295,7 @@ export function ReviewModeCard({
 
 const reviewHubStyles = createThemedStyles(({ colors }) => ({
   buttonIcon: {
-    marginLeft: 6,
+    marginStart: 6,
   },
   coverStage: {
     aspectRatio: DEFAULT_REVIEW_COVER_ASPECT_RATIO,

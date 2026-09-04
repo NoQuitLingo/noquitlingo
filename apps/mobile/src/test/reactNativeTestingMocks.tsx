@@ -221,6 +221,12 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     Modal: createHostComponent(ReactModule, "Modal"),
     FlatList: createFlatList(ReactModule),
     Image,
+    I18nManager: {
+      allowRTL: () => undefined,
+      forceRTL: () => undefined,
+      isRTL: false,
+      swapLeftAndRightInRTL: () => undefined,
+    },
     InteractionManager: {
       runAfterInteractions: (callback: () => void) => {
         callback();

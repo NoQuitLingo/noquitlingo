@@ -126,13 +126,13 @@ const styles = createThemedStyles(({ colors, themeId }) => {
       height: 24,
       justifyContent: "center",
       position: "absolute",
-      right: 5,
+      end: 5,
       width: 24,
     },
     favoriteEpisodeBody: {
       flex: 1,
       justifyContent: "space-between",
-      marginLeft: 10,
+      marginStart: 10,
       minHeight: 80,
       minWidth: 0,
     },
@@ -810,5 +810,5 @@ const emptyStateConfig = {
   }
 >;
 
-const surfaceRailContentStyle = { paddingRight: 4 };
+const surfaceRailContentStyle = { paddingEnd: 4 };
 const squareAspectStyle = { aspectRatio: 1 };

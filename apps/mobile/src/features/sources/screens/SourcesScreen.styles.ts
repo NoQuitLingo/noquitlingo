@@ -38,7 +38,7 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   collectionFilterContent: {
     alignItems: "center",
     gap: 8,
-    paddingRight: 16,
+    paddingEnd: 16,
   },
   collectionFilterChip: {
     alignItems: "center",
@@ -182,7 +182,7 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
     paddingHorizontal: 8,
     paddingVertical: 4,
     position: "absolute",
-    right: 8,
+    end: 8,
     top: 8,
     zIndex: 20,
   },
@@ -208,7 +208,7 @@ export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   },
   libraryCoverButtonRow: {
     position: "absolute",
-    right: 8,
+    end: 8,
     top: 8,
     zIndex: 30,
     flexDirection: "row",

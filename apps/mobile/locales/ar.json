@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "LumoraLingo",
+    "NSPhotoLibraryUsageDescription": "اسمح لـ LumoraLingo باختيار صورة للملف الشخصي."
+  },
+  "android": {
+    "app_name": "LumoraLingo"
+  }
+}

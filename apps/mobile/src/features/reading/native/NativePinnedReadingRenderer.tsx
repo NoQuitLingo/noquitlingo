@@ -1570,6 +1570,7 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
     fontWeight: "700",
     letterSpacing: -0.6,
     lineHeight: 38,
+    writingDirection: "ltr",
   },
   meta: {
     borderTopColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
@@ -1593,12 +1594,14 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
     fontSize: 26,
     fontWeight: "700",
     lineHeight: 34,
+    writingDirection: "ltr",
   },
   subtitleText: {
     color: colors.text.secondary,
     fontSize: 18,
     fontStyle: "italic",
     lineHeight: 28,
+    writingDirection: "ltr",
   },
   horizontalRule: {
     backgroundColor: colors.border.subtle,
@@ -1607,8 +1610,8 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
     marginVertical: 16,
   },
   nonSentence: {
-    borderLeftColor: "transparent",
-    borderLeftWidth: 0,
+    borderStartColor: "transparent",
+    borderStartWidth: 0,
     marginHorizontal: 20,
     marginVertical: 8,
   },
@@ -1617,11 +1620,12 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
     fontFamily: "Merriweather",
     fontSize: 18,
     lineHeight: 32,
+    writingDirection: "ltr",
   },
   blockquote: {
-    borderLeftColor: colors.border.default,
-    borderLeftWidth: 3,
-    paddingLeft: 12,
+    borderStartColor: colors.border.default,
+    borderStartWidth: 3,
+    paddingStart: 12,
   },
   blockquoteText: {
     fontStyle: "italic",
@@ -1635,6 +1639,7 @@ const styles = createThemedStyles(({ surfaces, colors }) => ({
     fontFamily: "monospace",
     fontSize: 14,
     lineHeight: 22,
+    writingDirection: "ltr",
   },
 }));
 

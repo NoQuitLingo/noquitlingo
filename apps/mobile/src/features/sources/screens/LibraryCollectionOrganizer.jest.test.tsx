@@ -359,8 +359,8 @@ describe("LibraryCollectionOrganizer", () => {
     });
     expect(typeof technologyToggle.props.style).not.toBe("function");
     expect(StyleSheet.flatten(technologyToggle.props.style)).toMatchObject({
-      paddingLeft: 14,
-      paddingRight: 48,
+      paddingEnd: 48,
+      paddingStart: 14,
       position: "relative",
     });
     expect(
@@ -379,7 +379,7 @@ describe("LibraryCollectionOrganizer", () => {
           "library-collection-preview-chevron-candidate:technology",
         ).props.style,
       ),
-    ).toMatchObject({ position: "absolute", right: 10, top: 10 });
+    ).toMatchObject({ end: 10, position: "absolute", top: 10 });
 
     fireEvent.press(technologyToggle);
     expect(

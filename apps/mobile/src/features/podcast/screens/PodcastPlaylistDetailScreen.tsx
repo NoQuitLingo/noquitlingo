@@ -15,14 +15,7 @@ import Sortable, {
   type SortableGridDragEndCallback,
   type SortableGridRenderItem,
 } from "react-native-sortables";
-import {
-  ChevronLeft,
-  Check,
-  GripVertical,
-  Pencil,
-  Play,
-  X,
-} from "lucide-react-native";
+import { Check, GripVertical, Pencil, Play, X } from "lucide-react-native";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -59,6 +52,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
@@ -543,9 +537,9 @@ export default function PodcastPlaylistDetailScreen() {
           accessibilityLabel={t("podcast:playlists.detail.back")}
           accessibilityRole="button"
           onPress={() => router.back()}
-          className="p-2 -ml-2 mr-2"
+          className="p-2 -ms-2 me-2"
         >
-          <ChevronLeft size={24} color={colors.text.primary} />
+          <BackChevronIcon size={24} color={colors.text.primary} />
         </TouchableOpacity>
         {isEditingName ? (
           <View style={themedStyles.titleEditor}>
@@ -911,7 +905,7 @@ const styles = createThemedStyles(({ colors }) => ({
     flexDirection: "row",
     gap: 9,
     minWidth: 0,
-    paddingRight: 5,
+    paddingEnd: 5,
   },
   artworkShell: {
     backgroundColor: colors.surface.raised,
@@ -933,7 +927,7 @@ const styles = createThemedStyles(({ colors }) => ({
     height: 20,
     justifyContent: "center",
     position: "absolute",
-    right: 4,
+    end: 4,
     width: 20,
   },
   episodeCopy: {
@@ -944,7 +938,7 @@ const styles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     height: 44,
     justifyContent: "center",
-    marginRight: 4,
+    marginEnd: 4,
     width: 38,
   },
   controlDisabled: {

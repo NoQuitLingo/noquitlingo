@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { ChevronLeft, RefreshCw } from "lucide-react-native";
+import { RefreshCw } from "lucide-react-native";
 import { isMessageDescriptor, type MessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -8,6 +8,8 @@ import {
   useMobileTheme,
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
+
 export function LoadingSourcesCard() {
   const themedStyles = useThemedStyles(styles);
   const { colors } = useMobileTheme();
@@ -44,8 +46,8 @@ export function SourcesBackButton({ onPress }: { onPress: () => void }) {
       className="self-start mb-4 rounded-full border px-3 py-2 flex-row items-center"
       style={themedStyles.neutralBorderSurface}
     >
-      <ChevronLeft color={colors.text.secondary} size={16} />
-      <Text className="ml-1.5 text-text-secondary text-xs font-semibold uppercase tracking-wide">
+      <BackChevronIcon color={colors.text.secondary} size={16} />
+      <Text className="ms-1.5 text-text-secondary text-xs font-semibold uppercase tracking-wide">
         {t("common:actions.back")}
       </Text>
     </Pressable>

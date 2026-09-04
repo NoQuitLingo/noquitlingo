@@ -12,6 +12,7 @@ export const BackHandler = reactNativeMock.BackHandler;
 export const Dimensions = reactNativeMock.Dimensions;
 export const FlatList = reactNativeMock.FlatList;
 export const Image = reactNativeMock.Image;
+export const I18nManager = reactNativeMock.I18nManager;
 export const InteractionManager = reactNativeMock.InteractionManager;
 export const Keyboard = reactNativeMock.Keyboard;
 export const KeyboardAvoidingView = reactNativeMock.KeyboardAvoidingView;

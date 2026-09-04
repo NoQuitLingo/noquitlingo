@@ -10,7 +10,6 @@ import {
 } from "expo-audio";
 import {
   Check,
-  ChevronLeft,
   Eye,
   Gauge,
   Headphones,
@@ -46,6 +45,7 @@ import {
   useThemedStyles,
 } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 
 const absoluteAssetUrl = (assetUrl: string) => {
   if (/^https?:\/\//i.test(assetUrl)) return assetUrl;
@@ -193,9 +193,9 @@ export default function PodcastClipReviewScreen() {
           style={nativeWindFallbacks.borderDefault}
           onPress={goBack}
         >
-          <ChevronLeft size={20} color={colors.text.secondary} />
+          <BackChevronIcon size={20} color={colors.text.secondary} />
         </TouchableOpacity>
-        <View className="ml-3 flex-1">
+        <View className="ms-3 flex-1">
           <Text className="font-bold text-text-primary">
             {t("podcast:review.title")}
           </Text>

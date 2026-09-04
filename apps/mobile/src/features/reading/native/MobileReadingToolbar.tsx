@@ -1,16 +1,11 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { memo } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
-import {
-  ChevronLeft,
-  GraduationCap,
-  Highlighter,
-  List,
-  Zap,
-} from "lucide-react-native";
+import { GraduationCap, Highlighter, List, Zap } from "lucide-react-native";
 import { rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 
 type MobileReadingToolbarProps = {
   effectiveMarkerModeEnabled: boolean;
@@ -51,12 +46,12 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
       >
         <TouchableOpacity
           onPress={onBack}
-          className="-ml-1 flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-1.5"
+          className="-ms-1 flex-row items-center rounded-lg border border-border-default bg-surface-card px-2 py-1.5"
           style={nativeWindFallbacks.borderDefault}
           accessibilityRole="button"
           accessibilityLabel={t("reading:actions.back")}
         >
-          <ChevronLeft color={colors.text.secondary} size={16} />
+          <BackChevronIcon color={colors.text.secondary} size={16} />
           <Text className="text-text-secondary font-bold uppercase tracking-wider text-[10px]">
             {t("reading:actions.back")}
           </Text>
@@ -86,7 +81,7 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
 
         <View
           accessibilityLabel={t("reading:actions.readerActions")}
-          className="ml-auto flex-row items-center gap-1"
+          className="ms-auto flex-row items-center gap-1"
           testID="mobile-reader-actions"
         >
           {!isContentReviewMode &&

@@ -111,7 +111,10 @@ jest.mock("expo-audio", () => ({
 }));
 
 jest.mock("lucide-react-native", () => ({
+  ArrowLeft: () => null,
   ArrowRight: () => null,
+  ChevronLeft: () => null,
+  ChevronRight: () => null,
   Compass: () => null,
   Download: () => null,
   ListMusic: () => null,

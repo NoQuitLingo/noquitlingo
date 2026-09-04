@@ -219,7 +219,7 @@ export function ReadingLookupSheet({
                   justifyContent: "space-between",
                 }}
               >
-                <View style={{ flex: 1, paddingRight: 12 }}>
+                <View style={{ flex: 1, paddingEnd: 12 }}>
                   <Text
                     accessibilityRole="header"
                     style={{
@@ -283,7 +283,7 @@ export function ReadingLookupSheet({
                       onPress={() =>
                         onJumpToSentence(item.sentenceIndex, item.sourceId)
                       }
-                      style={{ flex: 1, paddingRight: 12 }}
+                      style={{ flex: 1, paddingEnd: 12 }}
                     >
                       <View
                         style={{

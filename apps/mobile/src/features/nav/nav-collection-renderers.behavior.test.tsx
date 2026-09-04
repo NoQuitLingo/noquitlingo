@@ -598,7 +598,7 @@ describe("mobile nav collection renderers", () => {
       "mobile-home-collection-rail-reading",
     );
     expect(readingRail.props.contentContainerStyle).toEqual(
-      expect.objectContaining({ paddingLeft: 0 }),
+      expect.objectContaining({ paddingStart: 0 }),
     );
     expect(readingRail.props.maintainVisibleContentPosition).toBe(false);
     expect(readingRail.props.initialContainerPoolRatio).toBeUndefined();

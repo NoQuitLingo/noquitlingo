@@ -1,4 +1,6 @@
+import { reloadAppAsync } from "expo";
 import { getLocales } from "expo-localization";
+import { I18nManager } from "react-native";
 import {
   DEFAULT_UI_LOCALE_PREFERENCE,
   UI_LOCALE_BOOTSTRAP_STORAGE_KEY,
@@ -8,6 +10,7 @@ import {
   writeStoredUiLocalePreference,
   type I18nRuntime,
   type LocaleResolution,
+  type TextDirection,
   type UiLocalePreference,
   type UiLocalePreferenceStorage,
 } from "@lumoralingo/i18n";
@@ -17,6 +20,43 @@ import { mobileStorage } from "../lib/mmkvStorage";
 const MOBILE_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
 let mobileI18nRuntime: I18nRuntime | null = null;
+let pendingRtlPreference: boolean | null = null;
+
+export interface MobileLayoutDirectionManager {
+  readonly isRTL: boolean;
+  allowRTL(value: boolean): void;
+  forceRTL(value: boolean): void;
+}
+
+interface MobileDirectionEnvironment {
+  layoutDirectionManager?: MobileLayoutDirectionManager;
+  reloadApp?: (reason?: string) => Promise<void>;
+}
+
+export async function applyMobileLayoutDirection(
+  direction: TextDirection,
+  {
+    layoutDirectionManager = I18nManager,
+    reloadApp = reloadAppAsync,
+  }: MobileDirectionEnvironment = {},
+): Promise<boolean> {
+  const shouldUseRtl = direction === "rtl";
+  layoutDirectionManager.allowRTL(true);
+  const effectiveRtl = pendingRtlPreference ?? layoutDirectionManager.isRTL;
+  if (effectiveRtl === shouldUseRtl) return false;
+
+  pendingRtlPreference = shouldUseRtl;
+  layoutDirectionManager.forceRTL(shouldUseRtl);
+  try {
+    await reloadApp(
+      "Reloading LumoraLingo to apply the selected text direction",
+    );
+  } catch (error) {
+    pendingRtlPreference = null;
+    throw error;
+  }
+  return true;
+}
 
 export function readMobilePreferredLanguages(): readonly string[] {
   try {
@@ -53,10 +93,12 @@ export function readMobileUiLocalePreference(
 export async function initializeMobileI18n({
   storage = mobileStorage,
   preferredLanguages = readMobilePreferredLanguages(),
+  layoutDirectionManager,
+  reloadApp,
 }: {
   storage?: UiLocalePreferenceStorage;
   preferredLanguages?: readonly string[];
-} = {}): Promise<{
+} & MobileDirectionEnvironment = {}): Promise<{
   runtime: I18nRuntime;
   resolution: LocaleResolution;
 }> {
@@ -65,6 +107,10 @@ export async function initializeMobileI18n({
   const runtime = await createI18nRuntime({ locale: resolution.locale });
   mobileI18nRuntime = runtime;
   writeStoredUiLocalePreference(storage, resolution.preference);
+  await applyMobileLayoutDirection(resolution.direction, {
+    layoutDirectionManager,
+    reloadApp,
+  });
   return { runtime, resolution };
 }
 
@@ -73,10 +119,12 @@ export async function synchronizeMobileUiLocale(
   {
     storage = mobileStorage,
     preferredLanguages = readMobilePreferredLanguages(),
+    layoutDirectionManager,
+    reloadApp,
   }: {
     storage?: UiLocalePreferenceStorage;
     preferredLanguages?: readonly string[];
-  } = {},
+  } & MobileDirectionEnvironment = {},
 ): Promise<LocaleResolution> {
   const normalizedPreference = writeStoredUiLocalePreference(
     storage,
@@ -93,6 +141,10 @@ export async function synchronizeMobileUiLocale(
   } else if (mobileI18nRuntime.locale !== resolution.locale) {
     await mobileI18nRuntime.changeLocale(resolution.locale);
   }
+  await applyMobileLayoutDirection(resolution.direction, {
+    layoutDirectionManager,
+    reloadApp,
+  });
   return resolution;
 }
 
@@ -113,4 +165,5 @@ export function getMobileI18nRuntime(): I18nRuntime {
 
 export function resetMobileI18nForTests(): void {
   mobileI18nRuntime = null;
+  pendingRtlPreference = null;
 }

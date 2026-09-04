@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "LumoraLingo",
+    "NSPhotoLibraryUsageDescription": "允許 LumoraLingo 選擇個人資料圖片。"
+  },
+  "android": {
+    "app_name": "LumoraLingo"
+  }
+}

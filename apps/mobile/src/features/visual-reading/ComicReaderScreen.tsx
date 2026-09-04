@@ -69,6 +69,7 @@ import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
 import { rgbaToken } from "../../styles/tokens";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
@@ -2211,8 +2212,8 @@ function VisualPageReaderScreen({
             style={nativeWindFallbacks.borderDefault}
             onPress={() => router.back()}
           >
-            <ChevronLeft size={16} color={colors.text.secondary} />
-            <Text className="text-text-secondary ml-1 text-xs font-bold uppercase">
+            <BackChevronIcon size={16} color={colors.text.secondary} />
+            <Text className="text-text-secondary ms-1 text-xs font-bold uppercase">
               {t("common:actions.back")}
             </Text>
           </TouchableOpacity>

@@ -468,7 +468,7 @@ describe("PerformanceWidgets", () => {
     expect(badgeStyle).toMatchObject({
       bottom: 5,
       height: 24,
-      right: 5,
+      end: 5,
       width: 24,
     });
     expect(badgeStyle.borderColor).toBeUndefined();

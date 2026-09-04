@@ -1,8 +1,8 @@
 import { Text, TouchableOpacity, View } from "react-native";
 import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
+import { BackChevronIcon } from "./DirectionalIcons";
 
 interface MobileTopHeaderProps {
   title: string;
@@ -28,15 +28,15 @@ export function MobileTopHeader({
           accessibilityLabel={t("common:actions.back")}
           accessibilityRole="button"
           onPress={onBack}
-          className="p-2 -ml-2"
+          className="p-2 -ms-2"
         >
-          <ChevronLeft color={colors.text.primary} size={24} />
+          <BackChevronIcon color={colors.text.primary} size={24} />
         </TouchableOpacity>
       ) : (
         <View className="w-8" />
       )}
       <Text
-        className="text-text-primary font-bold ml-2 text-sm flex-1"
+        className="text-text-primary font-bold ms-2 text-sm flex-1"
         numberOfLines={1}
       >
         {title}

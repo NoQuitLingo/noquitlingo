@@ -22,15 +22,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  Eye,
-  EyeOff,
-  Settings2,
-  X,
-} from "lucide-react-native";
+import { Check, Eye, EyeOff, Settings2, X } from "lucide-react-native";
 
 import { rgbaToken } from "../../styles/tokens";
 import {
@@ -38,6 +30,10 @@ import {
   useThemedStyles,
 } from "../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  BackChevronIcon,
+  ForwardArrowIcon,
+} from "../../components/ui/DirectionalIcons";
 
 export type LoginSurfaceMode = "normal" | "add-account";
 
@@ -370,7 +366,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                                   size="small"
                                 />
                               ) : (
-                                <ArrowRight
+                                <ForwardArrowIcon
                                   color={colors.text.muted}
                                   size={18}
                                 />
@@ -621,7 +617,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                   onPress={actions.openAccountManager}
                   style={themedStyles.backButton}
                 >
-                  <ChevronLeft color={colors.text.secondary} size={23} />
+                  <BackChevronIcon color={colors.text.secondary} size={23} />
                 </Pressable>
               </View>
             ) : null}

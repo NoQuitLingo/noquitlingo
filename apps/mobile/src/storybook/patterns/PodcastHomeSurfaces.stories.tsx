@@ -1,5 +1,6 @@
 import { Text, TouchableOpacity, View } from "react-native";
-import { ChevronDown, ChevronRight } from "lucide-react-native";
+import { ChevronDown } from "lucide-react-native";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 
 import {
   PodcastHomeActiveDownloadRow,
@@ -173,7 +174,7 @@ function FavoriteChannelGroupsStory() {
           >
             <View className="min-w-0 flex-1 flex-row items-center gap-2">
               {group.collapsed ? (
-                <ChevronRight size={16} color={colors.text.secondary} />
+                <ForwardChevronIcon size={16} color={colors.text.secondary} />
               ) : (
                 <ChevronDown size={16} color={colors.text.secondary} />
               )}

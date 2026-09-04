@@ -104,7 +104,7 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     expect(StyleSheet.flatten(playBadge.props.style)).toMatchObject({
       bottom: 5,
       height: 24,
-      right: 5,
+      end: 5,
       width: 24,
     });
     expect(StyleSheet.flatten(actions.props.style)).toMatchObject({

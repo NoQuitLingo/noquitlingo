@@ -398,7 +398,7 @@ const styles = createThemedStyles(({ colors }) => ({
   transcriptText: { fontSize: 15, lineHeight: 23 },
   userText: { color: colors.action.primaryBg },
   coachText: { color: colors.text.secondary },
-  statusDot: { borderRadius: 999, height: 8, marginRight: 8, width: 8 },
+  statusDot: { borderRadius: 999, height: 8, marginEnd: 8, width: 8 },
   dotDisconnected: { backgroundColor: colors.status.error },
   dotConnecting: { backgroundColor: colors.status.warning },
   dotReady: { backgroundColor: colors.status.success },
