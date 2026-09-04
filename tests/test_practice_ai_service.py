@@ -74,6 +74,48 @@ async def test_practice_prompt_and_fallback_honor_language_policy(monkeypatch):
     assert result.expected_user_action == "写一句英语句子。"
 
 
+@pytest.mark.parametrize(
+    ("locale", "expected_goal"),
+    [
+        ("ja-JP", "今日について英語で1文書く"),
+        ("ar-SA", "اكتب جملة واحدة بالإنجليزية عن يومك"),
+        ("th-TH", "เขียนประโยคภาษาอังกฤษหนึ่งประโยคเกี่ยวกับวันนี้"),
+    ],
+)
+def test_practice_fallback_supports_each_script(locale, expected_goal):
+    service = PracticeAIService()
+
+    result = service.fallback_recommendation(
+        {
+            "language_policy": {
+                "learning_language": "en",
+                "explanation_locale": locale,
+                "feedback_mode": "explanation",
+            }
+        }
+    )
+
+    assert result.goal == expected_goal
+
+
+def test_bilingual_fallback_keeps_target_and_support_languages():
+    service = PracticeAIService()
+
+    result = service.fallback_recommendation(
+        {
+            "language_policy": {
+                "learning_language": "en",
+                "explanation_locale": "es-419",
+                "feedback_mode": "bilingual",
+            }
+        }
+    )
+
+    assert result.goal == (
+        "Write one sentence about today\nEscribe una oración en inglés sobre tu día"
+    )
+
+
 @pytest.mark.asyncio
 async def test_recommendation_falls_back_when_llm_fails(monkeypatch):
     service = PracticeAIService()

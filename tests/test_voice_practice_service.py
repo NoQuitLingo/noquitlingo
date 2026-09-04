@@ -8,6 +8,7 @@ from app.models.ai_tools.voice_practice_schemas import (
     VoicePracticeRequest,
     VoicePracticeStep,
 )
+from app.models.core.language_schemas import ExplanationLocale
 from app.services.ai_tools.voice_practice_service import VoicePracticeService
 from app.services.core.llm import llm_service
 
@@ -17,13 +18,14 @@ def request(
     user_intention: UserIntention,
     *,
     context: VoicePracticeContext | None = None,
+    explanation_locale: ExplanationLocale = "zh-CN",
 ) -> VoicePracticeRequest:
     return VoicePracticeRequest(
         session_id=session_id,
         user_intention=user_intention,
         context=context,
         learning_language="en",
-        explanation_locale="zh-CN",
+        explanation_locale=explanation_locale,
     )
 
 
@@ -67,6 +69,35 @@ async def test_voice_practice_flow():
     assert "Write only in English" in prompts[0]
     assert "Write only in Simplified Chinese (zh-CN)" in prompts[1]
     assert "Write only in English" in prompts[2]
+
+
+@pytest.mark.asyncio
+async def test_support_explanation_uses_the_selected_locale_instruction():
+    llm_service.chat_complete = AsyncMock(
+        side_effect=["Simple explanation", "Arabic explanation"]
+    )
+
+    service = VoicePracticeService()
+    session_id = "test_session_arabic"
+    context = VoicePracticeContext(
+        target_content="The ubiquity of smartphones.", source_type="test"
+    )
+
+    await service.handle_request(
+        request(
+            session_id,
+            UserIntention.HUH,
+            context=context,
+            explanation_locale="ar-SA",
+        )
+    )
+    response = await service.handle_request(request(session_id, UserIntention.HUH))
+
+    assert response.audio_text == "Arabic explanation"
+    support_prompt = llm_service.chat_complete.call_args_list[1].args[0][0]["content"]
+    assert (
+        "Write only in Modern Standard Arabic using the ar-SA locale" in support_prompt
+    )
 
 
 @pytest.mark.asyncio

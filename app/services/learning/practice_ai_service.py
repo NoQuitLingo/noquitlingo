@@ -12,6 +12,7 @@ from app.models.core.language_schemas import (
     ExplanationLocale,
     FeedbackMode,
     LearningLanguage,
+    SUPPORTED_LOCALES,
     coaching_language_instruction,
     language_instruction,
     resolve_explanation_locale,
@@ -71,20 +72,189 @@ def _system_prompt(context: dict[str, Any]) -> str:
     return f"{system_prompt}\n\nLANGUAGE CONTRACT (mandatory):\n{language_contract}"
 
 
-def _localized_fallback(
-    context: dict[str, Any],
-    *,
-    english: str,
-    simplified_chinese: str,
-) -> str:
+_PRACTICE_FALLBACK_COPY: dict[ExplanationLocale, dict[str, str]] = {
+    "en-US": {
+        "recommendationGoal": "Write one sentence about today",
+        "recommendationReason": "This keeps practice easy to start even when AI is unavailable.",
+        "recommendationPrompt": "Write one sentence in English about something that happened today.",
+        "recommendationAction": "Write one English sentence.",
+        "conversationRecovery": "I hear you. Keep it simple: write one short English sentence, and I will help you make it sound more natural.",
+        "feedbackPositive": "You wrote a complete practice attempt.",
+        "feedbackFix": "Try making the sentence clearer and more complete.",
+        "feedbackRevision": "Rewrite it once in a clearer way.",
+        "completionSummary": "Completed a short English practice loop.",
+    },
+    "zh-CN": {
+        "recommendationGoal": "写一句关于今天的英语句子",
+        "recommendationReason": "即使 AI 暂时不可用，也能轻松开始练习。",
+        "recommendationPrompt": "请用英语写一句今天发生的事。",
+        "recommendationAction": "写一句英语句子。",
+        "conversationRecovery": "明白。先简单写一句英语短句，我会帮你把它改得更自然。",
+        "feedbackPositive": "你完成了一次完整的表达练习。",
+        "feedbackFix": "优先把句子表达得更清楚、更完整。",
+        "feedbackRevision": "请用更清楚的方式再写一遍。",
+        "completionSummary": "完成了一轮简短的英语练习。",
+    },
+    "zh-TW": {
+        "recommendationGoal": "寫一句關於今天的英文句子",
+        "recommendationReason": "即使 AI 暫時無法使用，也能輕鬆開始練習。",
+        "recommendationPrompt": "請用英文寫一句今天發生的事。",
+        "recommendationAction": "寫一句英文句子。",
+        "conversationRecovery": "我明白了。先簡單寫一句英文短句，我會幫你改得更自然。",
+        "feedbackPositive": "你完成了一次完整的表達練習。",
+        "feedbackFix": "試著讓句子更清楚、更完整。",
+        "feedbackRevision": "請用更清楚的方式重寫一次。",
+        "completionSummary": "完成了一輪簡短的英文練習。",
+    },
+    "ja-JP": {
+        "recommendationGoal": "今日について英語で1文書く",
+        "recommendationReason": "AIが利用できないときでも、気軽に練習を始められます。",
+        "recommendationPrompt": "今日起きたことについて、英語で1文書いてください。",
+        "recommendationAction": "英語で1文書いてください。",
+        "conversationRecovery": "わかりました。まず短い英文を1文書いてください。より自然な表現になるようお手伝いします。",
+        "feedbackPositive": "最後まで練習文を書くことができました。",
+        "feedbackFix": "文をより明確で完全な形にしてみましょう。",
+        "feedbackRevision": "よりわかりやすい表現で、もう一度書き直してください。",
+        "completionSummary": "短い英語練習を1回完了しました。",
+    },
+    "ko-KR": {
+        "recommendationGoal": "오늘에 관해 영어 문장 한 개 쓰기",
+        "recommendationReason": "AI를 사용할 수 없을 때도 부담 없이 연습을 시작할 수 있습니다.",
+        "recommendationPrompt": "오늘 있었던 일에 관해 영어로 한 문장을 써 보세요.",
+        "recommendationAction": "영어 문장 한 개를 쓰세요.",
+        "conversationRecovery": "알겠습니다. 간단한 영어 문장 하나를 써 보세요. 더 자연스럽게 다듬도록 도와드릴게요.",
+        "feedbackPositive": "완전한 연습 문장을 작성했습니다.",
+        "feedbackFix": "문장을 더 명확하고 완전하게 만들어 보세요.",
+        "feedbackRevision": "더 명확한 방식으로 한 번 다시 써 보세요.",
+        "completionSummary": "짧은 영어 연습을 한 차례 완료했습니다.",
+    },
+    "es-419": {
+        "recommendationGoal": "Escribe una oración en inglés sobre tu día",
+        "recommendationReason": "Así puedes empezar a practicar fácilmente incluso cuando la IA no está disponible.",
+        "recommendationPrompt": "Escribe una oración en inglés sobre algo que haya ocurrido hoy.",
+        "recommendationAction": "Escribe una oración en inglés.",
+        "conversationRecovery": "Te entiendo. Empieza con algo sencillo: escribe una oración breve en inglés y te ayudaré a que suene más natural.",
+        "feedbackPositive": "Completaste un intento de práctica.",
+        "feedbackFix": "Intenta hacer que la oración sea más clara y completa.",
+        "feedbackRevision": "Vuelve a escribirla una vez de forma más clara.",
+        "completionSummary": "Completaste una breve ronda de práctica de inglés.",
+    },
+    "pt-BR": {
+        "recommendationGoal": "Escreva uma frase em inglês sobre o seu dia",
+        "recommendationReason": "Assim, fica fácil começar a praticar mesmo quando a IA não está disponível.",
+        "recommendationPrompt": "Escreva uma frase em inglês sobre algo que aconteceu hoje.",
+        "recommendationAction": "Escreva uma frase em inglês.",
+        "conversationRecovery": "Entendi. Comece de forma simples: escreva uma frase curta em inglês, e eu ajudarei a deixá-la mais natural.",
+        "feedbackPositive": "Você concluiu uma tentativa completa de prática.",
+        "feedbackFix": "Tente deixar a frase mais clara e completa.",
+        "feedbackRevision": "Reescreva-a uma vez de forma mais clara.",
+        "completionSummary": "Você concluiu uma breve rodada de prática de inglês.",
+    },
+    "fr-FR": {
+        "recommendationGoal": "Écrire une phrase en anglais sur votre journée",
+        "recommendationReason": "Vous pouvez ainsi commencer facilement à vous entraîner, même lorsque l’IA est indisponible.",
+        "recommendationPrompt": "Écrivez une phrase en anglais sur quelque chose qui s’est passé aujourd’hui.",
+        "recommendationAction": "Écrivez une phrase en anglais.",
+        "conversationRecovery": "Je vous comprends. Faites simple : écrivez une courte phrase en anglais et je vous aiderai à la rendre plus naturelle.",
+        "feedbackPositive": "Vous avez rédigé une réponse d’entraînement complète.",
+        "feedbackFix": "Essayez de rendre la phrase plus claire et plus complète.",
+        "feedbackRevision": "Réécrivez-la une fois de manière plus claire.",
+        "completionSummary": "Vous avez terminé une courte séquence d’entraînement en anglais.",
+    },
+    "de-DE": {
+        "recommendationGoal": "Einen englischen Satz über den heutigen Tag schreiben",
+        "recommendationReason": "So können Sie auch dann leicht mit dem Üben beginnen, wenn die KI nicht verfügbar ist.",
+        "recommendationPrompt": "Schreiben Sie einen englischen Satz über etwas, das heute passiert ist.",
+        "recommendationAction": "Schreiben Sie einen englischen Satz.",
+        "conversationRecovery": "Ich verstehe. Halten Sie es einfach: Schreiben Sie einen kurzen englischen Satz, und ich helfe Ihnen, ihn natürlicher zu formulieren.",
+        "feedbackPositive": "Sie haben einen vollständigen Übungsversuch geschrieben.",
+        "feedbackFix": "Versuchen Sie, den Satz klarer und vollständiger zu formulieren.",
+        "feedbackRevision": "Schreiben Sie ihn noch einmal klarer.",
+        "completionSummary": "Eine kurze Englisch-Übungsrunde wurde abgeschlossen.",
+    },
+    "ru-RU": {
+        "recommendationGoal": "Напишите одно предложение на английском о сегодняшнем дне",
+        "recommendationReason": "Так можно легко начать практику, даже если ИИ недоступен.",
+        "recommendationPrompt": "Напишите одно предложение на английском о том, что произошло сегодня.",
+        "recommendationAction": "Напишите одно предложение на английском.",
+        "conversationRecovery": "Понимаю. Начните с простого: напишите короткое предложение на английском, а я помогу сделать его естественнее.",
+        "feedbackPositive": "Вы написали полноценный ответ для практики.",
+        "feedbackFix": "Попробуйте сделать предложение яснее и полнее.",
+        "feedbackRevision": "Перепишите его ещё раз более ясно.",
+        "completionSummary": "Короткий цикл практики английского завершён.",
+    },
+    "ar-SA": {
+        "recommendationGoal": "اكتب جملة واحدة بالإنجليزية عن يومك",
+        "recommendationReason": "يسهّل هذا بدء التمرين حتى عندما لا يكون الذكاء الاصطناعي متاحًا.",
+        "recommendationPrompt": "اكتب جملة واحدة بالإنجليزية عن شيء حدث اليوم.",
+        "recommendationAction": "اكتب جملة واحدة بالإنجليزية.",
+        "conversationRecovery": "أفهمك. ابدأ ببساطة: اكتب جملة إنجليزية قصيرة، وسأساعدك على جعلها أكثر طبيعية.",
+        "feedbackPositive": "كتبت محاولة تدريبية كاملة.",
+        "feedbackFix": "حاول أن تجعل الجملة أوضح وأكثر اكتمالًا.",
+        "feedbackRevision": "أعد كتابتها مرة واحدة بصورة أوضح.",
+        "completionSummary": "أكملت جولة قصيرة من التدريب على الإنجليزية.",
+    },
+    "hi-IN": {
+        "recommendationGoal": "आज के बारे में अंग्रेज़ी में एक वाक्य लिखें",
+        "recommendationReason": "इससे AI उपलब्ध न होने पर भी अभ्यास शुरू करना आसान रहता है।",
+        "recommendationPrompt": "आज हुई किसी घटना के बारे में अंग्रेज़ी में एक वाक्य लिखें।",
+        "recommendationAction": "अंग्रेज़ी में एक वाक्य लिखें।",
+        "conversationRecovery": "मैं समझ रहा हूँ। आसान शुरुआत करें: अंग्रेज़ी में एक छोटा वाक्य लिखें, और मैं उसे अधिक स्वाभाविक बनाने में आपकी मदद करूँगा।",
+        "feedbackPositive": "आपने अभ्यास का पूरा प्रयास लिखा।",
+        "feedbackFix": "वाक्य को अधिक स्पष्ट और पूरा बनाने की कोशिश करें।",
+        "feedbackRevision": "इसे एक बार अधिक स्पष्ट तरीके से दोबारा लिखें।",
+        "completionSummary": "अंग्रेज़ी अभ्यास का एक छोटा दौर पूरा हुआ।",
+    },
+    "id-ID": {
+        "recommendationGoal": "Tulis satu kalimat bahasa Inggris tentang hari ini",
+        "recommendationReason": "Ini memudahkan Anda memulai latihan meskipun AI tidak tersedia.",
+        "recommendationPrompt": "Tulis satu kalimat bahasa Inggris tentang sesuatu yang terjadi hari ini.",
+        "recommendationAction": "Tulis satu kalimat bahasa Inggris.",
+        "conversationRecovery": "Saya mengerti. Mulailah dengan sederhana: tulis satu kalimat pendek dalam bahasa Inggris, lalu saya akan membantu membuatnya terdengar lebih alami.",
+        "feedbackPositive": "Anda telah menulis satu percobaan latihan lengkap.",
+        "feedbackFix": "Cobalah membuat kalimatnya lebih jelas dan lengkap.",
+        "feedbackRevision": "Tulis ulang satu kali dengan cara yang lebih jelas.",
+        "completionSummary": "Satu putaran singkat latihan bahasa Inggris telah selesai.",
+    },
+    "vi-VN": {
+        "recommendationGoal": "Viết một câu tiếng Anh về ngày hôm nay",
+        "recommendationReason": "Điều này giúp bạn dễ dàng bắt đầu luyện tập ngay cả khi AI không khả dụng.",
+        "recommendationPrompt": "Hãy viết một câu tiếng Anh về điều đã xảy ra hôm nay.",
+        "recommendationAction": "Viết một câu tiếng Anh.",
+        "conversationRecovery": "Tôi hiểu. Hãy bắt đầu đơn giản: viết một câu tiếng Anh ngắn, rồi tôi sẽ giúp bạn diễn đạt tự nhiên hơn.",
+        "feedbackPositive": "Bạn đã viết một lượt luyện tập hoàn chỉnh.",
+        "feedbackFix": "Hãy thử làm cho câu rõ ràng và đầy đủ hơn.",
+        "feedbackRevision": "Hãy viết lại câu đó một lần theo cách rõ ràng hơn.",
+        "completionSummary": "Đã hoàn thành một vòng luyện tập tiếng Anh ngắn.",
+    },
+    "th-TH": {
+        "recommendationGoal": "เขียนประโยคภาษาอังกฤษหนึ่งประโยคเกี่ยวกับวันนี้",
+        "recommendationReason": "วิธีนี้ช่วยให้เริ่มฝึกได้ง่ายแม้ AI จะไม่พร้อมใช้งาน",
+        "recommendationPrompt": "เขียนประโยคภาษาอังกฤษหนึ่งประโยคเกี่ยวกับสิ่งที่เกิดขึ้นวันนี้",
+        "recommendationAction": "เขียนประโยคภาษาอังกฤษหนึ่งประโยค",
+        "conversationRecovery": "เข้าใจแล้ว เริ่มแบบง่าย ๆ ด้วยการเขียนประโยคภาษาอังกฤษสั้น ๆ หนึ่งประโยค แล้วฉันจะช่วยให้ฟังเป็นธรรมชาติมากขึ้น",
+        "feedbackPositive": "คุณเขียนคำตอบฝึกได้ครบถ้วนแล้ว",
+        "feedbackFix": "ลองทำให้ประโยคชัดเจนและสมบูรณ์ยิ่งขึ้น",
+        "feedbackRevision": "เขียนใหม่อีกครั้งให้ชัดเจนขึ้น",
+        "completionSummary": "ฝึกภาษาอังกฤษรอบสั้น ๆ เสร็จแล้ว",
+    },
+}
+
+
+def _localized_fallback(context: dict[str, Any], key: str) -> str:
     _learning_language, explanation_locale, feedback_mode = _language_policy(context)
-    if feedback_mode == "target":
+    english = _PRACTICE_FALLBACK_COPY["en-US"][key]
+    if feedback_mode == "target" or explanation_locale == "en-US":
         return english
-    if explanation_locale == "en-US":
-        return english
+
+    localized = _PRACTICE_FALLBACK_COPY[explanation_locale][key]
     if feedback_mode == "explanation":
-        return simplified_chinese
-    return f"{english}\n{simplified_chinese}"
+        return localized
+    return f"{english}\n{localized}"
+
+
+if set(_PRACTICE_FALLBACK_COPY) != set(SUPPORTED_LOCALES):
+    raise RuntimeError("Practice fallback copy must cover every supported locale")
 
 
 def _json_object_tool(
@@ -244,26 +414,10 @@ class PracticeAIService:
     ) -> PracticeRecommendation:
         context = context or {}
         return PracticeRecommendation(
-            goal=_localized_fallback(
-                context,
-                english="Write one sentence about today",
-                simplified_chinese="写一句关于今天的英语句子",
-            ),
-            why_this_task=_localized_fallback(
-                context,
-                english="This keeps practice easy to start even when AI is unavailable.",
-                simplified_chinese="即使 AI 暂时不可用，也能轻松开始练习。",
-            ),
-            starter_prompt=_localized_fallback(
-                context,
-                english="Write one sentence in English about something that happened today.",
-                simplified_chinese="请用英语写一句今天发生的事。",
-            ),
-            expected_user_action=_localized_fallback(
-                context,
-                english="Write one English sentence.",
-                simplified_chinese="写一句英语句子。",
-            ),
+            goal=_localized_fallback(context, "recommendationGoal"),
+            why_this_task=_localized_fallback(context, "recommendationReason"),
+            starter_prompt=_localized_fallback(context, "recommendationPrompt"),
+            expected_user_action=_localized_fallback(context, "recommendationAction"),
             difficulty="easy",
             feedback_style="light",
             next_step_policy="minimum_then_optional",
@@ -312,14 +466,7 @@ class PracticeAIService:
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
             return PracticeTurnDecision(
                 assistant_message=_localized_fallback(
-                    session_context,
-                    english=(
-                        "I hear you. Keep it simple: write one short English sentence, "
-                        "and I will help you make it sound more natural."
-                    ),
-                    simplified_chinese=(
-                        "明白。先简单写一句英语短句，我会帮你把它改得更自然。"
-                    ),
+                    session_context, "conversationRecovery"
                 ),
                 next_action="ask_user",
                 context_used=[],
@@ -364,22 +511,10 @@ class PracticeAIService:
             return PracticeAIFeedback.model_validate_json(content)
         except (RuntimeError, ValidationError, json.JSONDecodeError, ValueError):
             return PracticeAIFeedback(
-                positive_note=_localized_fallback(
-                    context,
-                    english="You wrote a complete practice attempt.",
-                    simplified_chinese="你完成了一次完整的表达练习。",
-                ),
-                one_priority_fix=_localized_fallback(
-                    context,
-                    english="Try making the sentence clearer and more complete.",
-                    simplified_chinese="优先把句子表达得更清楚、更完整。",
-                ),
+                positive_note=_localized_fallback(context, "feedbackPositive"),
+                one_priority_fix=_localized_fallback(context, "feedbackFix"),
                 natural_version=user_input,
-                revision_prompt=_localized_fallback(
-                    context,
-                    english="Rewrite it once in a clearer way.",
-                    simplified_chinese="请用更清楚的方式再写一遍。",
-                ),
+                revision_prompt=_localized_fallback(context, "feedbackRevision"),
                 optional_deep_dive=None,
                 suggested_memory_candidates=[],
             )
@@ -438,9 +573,7 @@ class PracticeAIService:
         session_context = session_context or {}
         return {
             "session_summary": _localized_fallback(
-                session_context,
-                english="Completed a short English practice loop.",
-                simplified_chinese="完成了一轮简短的英语练习。",
+                session_context, "completionSummary"
             ),
             "skills_practiced": [],
             "usable_expressions": [],
