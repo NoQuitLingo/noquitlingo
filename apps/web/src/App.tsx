@@ -73,6 +73,9 @@ const PodcastFeedDetailView = lazy(
 const PodcastEpisodeReviewView = lazy(
   () => import("./views/podcast/PodcastEpisodeReviewView"),
 );
+const PodcastClipReviewView = lazy(
+  () => import("./views/podcast/PodcastClipReviewView"),
+);
 const PodcastDownloadsView = lazy(
   () => import("./views/podcast/PodcastDownloadsView"),
 );
@@ -374,6 +377,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <PodcastFeedDetailView />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/review/podcast-clips"
+          element={
+            <ProtectedRoute>
+              <PodcastClipReviewView />
             </ProtectedRoute>
           }
         />

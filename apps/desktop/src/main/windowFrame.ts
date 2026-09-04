@@ -29,6 +29,13 @@ export function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructor
     };
   }
 
+  if (process.platform === "linux") {
+    return {
+      titleBarStyle: "hidden",
+      backgroundColor: desktopColorTokens.surfaceCanvas,
+    };
+  }
+
   return {
     backgroundColor: desktopColorTokens.surfaceCanvas,
   };

@@ -1,4 +1,5 @@
 import React from "react";
+import { Linking } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -16,7 +17,9 @@ const harness = vi.hoisted(() => ({
   audioOptions: null as Record<string, any> | null,
   callbacks: null as Record<string, (...args: any[]) => void> | null,
   client: null as any,
+  connectFailure: null as unknown,
   player: null as any,
+  requestPermissions: vi.fn(),
   stream: {
     start: vi.fn(),
     stop: vi.fn(),
@@ -35,7 +38,7 @@ vi.mock("lucide-react-native", () => {
 });
 
 vi.mock("expo-audio", () => ({
-  requestRecordingPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  requestRecordingPermissionsAsync: harness.requestPermissions,
   useAudioStream: vi.fn((options) => {
     harness.audioOptions = options;
     return { stream: harness.stream, isStreaming: false };
@@ -49,6 +52,7 @@ vi.mock("../../../services/voice/RealtimeConversationClient", () => ({
     connect = vi.fn(async () => {
       this.connectionState = "connecting";
       harness.callbacks?.onStateChange?.("connecting");
+      if (harness.connectFailure) throw harness.connectFailure;
       this.connectionState = "ready";
       harness.callbacks?.onStateChange?.("ready");
       harness.callbacks?.onInputReady?.("turn-1");
@@ -68,8 +72,16 @@ vi.mock("../../../services/voice/RealtimeConversationClient", () => ({
 
 vi.mock("../../../services/voice/createVoiceLabAudioSession", () => ({
   VOICE_LAB_AUDIO_ENGINES: [
-    { id: "expo-wav", label: "Expo WAV", detail: "working baseline" },
-    { id: "rnaa-pcm", label: "RNAA PCM", detail: "experimental" },
+    {
+      id: "expo-wav",
+      label: "Compatible playback",
+      detail: "stable",
+    },
+    {
+      id: "rnaa-pcm",
+      label: "Low-delay playback",
+      detail: "experimental",
+    },
   ],
   createVoiceLabAudioSession: vi.fn(() => {
     const clearOutput = vi.fn();
@@ -92,7 +104,9 @@ describe("MobileRealtimeConversationPanel", () => {
     harness.audioOptions = null;
     harness.callbacks = null;
     harness.client = null;
+    harness.connectFailure = null;
     harness.player = null;
+    harness.requestPermissions.mockResolvedValue({ granted: true });
   });
 
   it("captures canonical PCM, renders transcripts, and supports barge-in", async () => {
@@ -148,6 +162,70 @@ describe("MobileRealtimeConversationPanel", () => {
     await waitFor(() => expect(harness.client.close).toHaveBeenCalledTimes(1));
     expect(harness.stream.stop).toHaveBeenCalled();
     expect(harness.player.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows safe recovery copy when a connection fails", async () => {
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    harness.connectFailure = new Error(
+      "WebSocket wss://private.example/voice?token=secret failed",
+    );
+
+    renderWithProviders(<MobileRealtimeConversationPanel />);
+    fireEvent.press(screen.getByTestId("conversation-start"));
+
+    expect(
+      await screen.findByText(
+        "We couldn't start the conversation. Check your connection and try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/private\.example/)).toBeNull();
+    expect(screen.getByTestId("conversation-start")).toBeTruthy();
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain("secret");
+    consoleWarn.mockRestore();
+  });
+
+  it("offers device settings when microphone access is denied", async () => {
+    const openSettings = vi
+      .spyOn(Linking, "openSettings")
+      .mockResolvedValue(undefined);
+    harness.requestPermissions.mockResolvedValueOnce({ granted: false });
+
+    renderWithProviders(<MobileRealtimeConversationPanel />);
+    fireEvent.press(screen.getByTestId("conversation-start"));
+
+    expect(
+      await screen.findByText(
+        "Microphone access is off. Enable it in device settings, then try again.",
+      ),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Open settings"));
+    expect(openSettings).toHaveBeenCalledOnce();
+    openSettings.mockRestore();
+  });
+
+  it("does not expose a raw conversation stream error", async () => {
+    const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    renderWithProviders(<MobileRealtimeConversationPanel />);
+    fireEvent.press(screen.getByTestId("conversation-start"));
+    await waitFor(() => expect(screen.getByText("Stop session")).toBeTruthy());
+
+    act(() => {
+      harness.callbacks?.onError?.({
+        type: "error",
+        code: "provider_failed",
+        message: "GET https://private.example?token=secret failed",
+        retryable: true,
+      });
+    });
+
+    expect(
+      screen.getByText(
+        "The conversation stopped unexpectedly. Stop the session and try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/private\.example/)).toBeNull();
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain("secret");
+    consoleWarn.mockRestore();
   });
 
   it("replaces transcript deltas with the authoritative final text", () => {

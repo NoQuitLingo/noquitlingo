@@ -1,5 +1,4 @@
 import * as React from "react";
-// @ts-expect-error react-test-renderer types are not installed in this workspace.
 import { act, create } from "react-test-renderer";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,8 +13,9 @@ vi.mock("@lumoralingo/api", () => ({
   contentProgressApi,
 }));
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const originalConsoleError = console.error;
 const consoleErrorSpy = vi

@@ -1,0 +1,260 @@
+{
+  "fallback": {
+    "title": "互动内容",
+    "loading": "正在加载互动内容…"
+  },
+  "websocket": {
+    "available": "互动内容连接可用。"
+  },
+  "errors": {
+    "invalidStreamType": "请求的互动内容流不可用。",
+    "streamFailed": "互动内容流意外中断。"
+  },
+  "vocabulary": {
+    "beginner": "学习这些单词：{{words}}",
+    "review": "复习这些单词：{{words}}",
+    "advanced": "进阶复习：{{words}}"
+  },
+  "story": {
+    "fallback": "故事：{{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "{{tense}} 规则：主语 + have/has + 过去分词",
+    "timeline": "在时间轴上查看 {{tense}}。"
+  },
+  "correction": {
+    "fallback": "修改：{{original}} → {{corrected}}",
+    "hint": "提示：检查 {{original}}"
+  },
+  "demo": {
+    "title": "AUI 流式演示",
+    "subtitle": "可选择传输方式的事件流测试台",
+    "transport": "使用 WebSocket（双向）",
+    "selectWordBook": "选择单词书",
+    "selectDemo": "选择演示",
+    "reset": "重置流",
+    "activeStream": "活动流",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "流输出",
+    "websocket": "WebSocket",
+    "awaitingSignal": "等待信号",
+    "selectToStart": "选择一个演示以开始流式传输",
+    "back": "返回",
+    "items": {
+      "bookPractice": {
+        "label": "单词书练习",
+        "description": "练习所选单词书中的词汇"
+      },
+      "story": {
+        "label": "故事流",
+        "description": "增量文本流"
+      },
+      "vocabulary": {
+        "label": "词汇",
+        "description": "词汇卡片"
+      },
+      "stateSync": {
+        "label": "状态同步",
+        "description": "JSON Patch 更新"
+      },
+      "vocabPatch": {
+        "label": "词汇补丁",
+        "description": "卡片翻转动画"
+      },
+      "stateSnapshot": {
+        "label": "状态快照",
+        "description": "快照与增量模式"
+      },
+      "activity": {
+        "label": "活动进度",
+        "description": "多步骤任务进度"
+      },
+      "toolCall": {
+        "label": "工具调用",
+        "description": "工具执行生命周期"
+      },
+      "agentSuccess": {
+        "label": "代理运行 ✅",
+        "description": "成功的代理运行"
+      },
+      "agentError": {
+        "label": "代理运行 ❌",
+        "description": "失败的代理运行"
+      },
+      "multiMessages": {
+        "label": "多消息",
+        "description": "并发文本流"
+      },
+      "interactive": {
+        "label": "人工确认",
+        "description": "暂停并等待输入"
+      },
+      "interrupt": {
+        "label": "学习计划",
+        "description": "教练请求确认"
+      },
+      "contexts": {
+        "label": "上下文资源",
+        "description": "词典例句和语音"
+      },
+      "ldoce": {
+        "label": "LDOCE 词典",
+        "description": "结构化 LDOCE 解析"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "无法继续此实时更新，请重试。",
+    "paused": "实时更新已暂停",
+    "retry": "重试",
+    "connecting": "正在连接内容流…",
+    "streaming": "● 正在流式传输…",
+    "complete": "✓ 已完成",
+    "waitingContent": "正在等待内容…",
+    "waiting": "等待中…",
+    "activityStatuses": {
+      "completed": "已完成",
+      "running": "运行中",
+      "failed": "失败",
+      "pending": "等待中"
+    },
+    "toolCalls": "工具调用",
+    "helperAction": "辅助操作",
+    "completed": "已完成",
+    "stopped": "已停止",
+    "resultReceived": "已收到结果",
+    "durationMilliseconds": "{{duration}} 毫秒",
+    "agentRun": "代理运行：",
+    "agentRunning": "🔄 运行中",
+    "agentFinished": "✅ 已完成",
+    "agentFailed": "未能完成",
+    "agentFailedMessage": "无法完成此任务，请重试。",
+    "interrupt": {
+      "responseSubmitted": "回复已提交",
+      "confirmationRequired": "需要确认",
+      "id": "ID：{{id}}…",
+      "reason": "原因：",
+      "action": "操作：",
+      "plan": "计划：",
+      "duration": "时长：",
+      "dailyTime": "每日时间：",
+      "focusAreas": "重点领域：",
+      "expectedImprovement": "预期提升：",
+      "selected": "已选择：",
+      "days_one": "{{formattedCount}} 天",
+      "days_other": "{{formattedCount}} 天",
+      "minutes_one": "{{formattedCount}} 分钟",
+      "minutes_other": "{{formattedCount}} 分钟",
+      "sessions_one": "{{formattedCount}} 次会话",
+      "sessions_other": "{{formattedCount}} 次会话",
+      "confirm": "确认",
+      "cancel": "取消"
+    },
+    "component": {
+      "displayFailed": "无法显示此内容。",
+      "loading": "正在加载内容…",
+      "rendering": "正在渲染 {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "来源",
+      "status": {
+        "unseen": "未见",
+        "learning": "学习中",
+        "mastered": "已掌握"
+      },
+      "changeStatus": "点击更改（当前：{{status}}）",
+      "hideTranslation": "点击隐藏",
+      "showTranslation": "显示翻译",
+      "stopAudio": "停止",
+      "listen": "聆听",
+      "dictionary": "词典",
+      "gotIt": "掌握了",
+      "audioUnavailableTitle": "音频不可用",
+      "audioFailed": "无法播放此音频，请重试。",
+      "audioBlocked": "浏览器阻止了音频播放，请检查音频权限后重试。",
+      "selectWord": "选择一个单词以查看上下文",
+      "noneForWord": "没有“{{word}}”的可用上下文",
+      "forWord": "“{{word}}”的上下文",
+      "total_one": "共 {{formattedCount}} 条",
+      "total_other": "共 {{formattedCount}} 条",
+      "masteredCount_one": "已掌握 {{formattedCount}} 条",
+      "masteredCount_other": "已掌握 {{formattedCount}} 条",
+      "learningCount_one": "学习中 {{formattedCount}} 条",
+      "learningCount_other": "学习中 {{formattedCount}} 条",
+      "unseenCount_one": "未见 {{formattedCount}} 条",
+      "unseenCount_other": "未见 {{formattedCount}} 条"
+    },
+    "diff": {
+      "correction": "修改",
+      "youSaid": "你说的是",
+      "better": "更好的表达"
+    },
+    "flashcard": {
+      "definitionA11y": "{{word}} 的释义。按 Enter 翻回正面。",
+      "wordA11y": "单词：{{word}}。按 Enter 显示释义。",
+      "position": "单词 {{current}} / {{total}}",
+      "tapReveal": "点击显示",
+      "translationPlaceholder": "暂无翻译",
+      "nextWord": "下一个单词"
+    },
+    "sense": {
+      "hideMeaning": "点击隐藏",
+      "showMeaning": "显示释义",
+      "synonyms": "同义词"
+    },
+    "vocab": {
+      "review": "词汇复习",
+      "recallChallenge": "回忆挑战",
+      "learningLanguageOnly": "仅英语",
+      "define": "解释：{{word}}",
+      "translation": "翻译",
+      "tapVerify": "点击核对",
+      "hint": "悬停卡片以核对含义"
+    },
+    "task": {
+      "statuses": {
+        "running": "运行中",
+        "completed": "已完成",
+        "pending": "等待中",
+        "idle": "空闲"
+      },
+      "systemProgress": "系统进度",
+      "cpuLoad": "CPU 负载",
+      "memory": "内存",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "子任务",
+      "terminalOutput": "终端输出"
+    },
+    "timeline": {
+      "now": "现在",
+      "past": "过去",
+      "future": "未来",
+      "pastAction": "过去的动作",
+      "pastActionTooltip": "动作发生在过去",
+      "effectContinues": "影响持续",
+      "effectTooltip": "与现在仍然相关",
+      "presentPerfectDescription": "将过去的动作与当前影响联系起来",
+      "earlierPast": "更早的过去",
+      "earlierPastTooltip": "第一个动作已完成",
+      "laterPast": "较晚的过去",
+      "laterPastTooltip": "第二个动作（参照点）",
+      "pastPerfectDescription": "一个动作在另一个过去动作之前完成",
+      "futurePoint": "未来时间点",
+      "futurePointTooltip": "未来的参照时间",
+      "completion": "完成",
+      "completionTooltip": "动作在参照时间之前完成",
+      "futurePerfectDescription": "动作将在未来某个时间之前完成",
+      "fallbackDescription": "时间轴可视化",
+      "notApplicable": "不适用",
+      "hoverHint": "悬停时间轴节点以查看详细解释",
+      "simplifiedTitle": "二级视图（简化）",
+      "simplifiedDescription": "仅显示关键事件。升级到三级可查看完整时间轴和交互式提示。"
+    },
+    "interactive": {
+      "initializing": "正在初始化…",
+      "waitingAgent": "正在等待代理…"
+    }
+  }
+}

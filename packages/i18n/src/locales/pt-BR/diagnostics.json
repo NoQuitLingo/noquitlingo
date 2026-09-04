@@ -1,0 +1,184 @@
+{
+  "index": {
+    "backHome": "Voltar ao início",
+    "eyebrow": "Ferramentas de desenvolvimento",
+    "title": "Área de depuração",
+    "tools": {
+      "analytics": {
+        "title": "Rastreador de análises",
+        "description": "Inspecione a fila do rastreador do frontend, as cargas recentes e as tentativas de envio."
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "Transmita o áudio do microfone para o endpoint de transcrição WebSocket em tempo real do vLLM."
+      },
+      "voiceLab": {
+        "title": "Laboratório de voz",
+        "description": "Teste as integrações dos provedores de voz para TTS, STT, áudio ao vivo e ciclos de agentes."
+      },
+      "practice": {
+        "title": "Prática",
+        "description": "Teste o fluxo de prática de uma frase, o histórico, as configurações e as APIs de feedback."
+      }
+    }
+  },
+  "common": {
+    "back": "Voltar",
+    "clear": "Limpar",
+    "apply": "Aplicar",
+    "previous": "Anterior",
+    "next": "Próximo",
+    "yes": "Sim",
+    "no": "Não",
+    "success": "Sucesso",
+    "failed": "Falhou"
+  },
+  "analytics": {
+    "back": "Voltar aos diagnósticos",
+    "eyebrow": "Análises do frontend",
+    "inspectorTitle": "Inspetor do rastreador",
+    "mobileTitle": "Depuração de análises",
+    "actions": {
+      "sample": "Amostra",
+      "sampleEvent": "Evento de amostra",
+      "flush": "Enviar",
+      "flushNow": "Enviar agora",
+      "clear": "Limpar",
+      "clearDebugState": "Limpar estado de depuração"
+    },
+    "state": {
+      "title": "Estado do rastreador",
+      "initialized": "Inicializado",
+      "queueLength": "Tamanho da fila",
+      "flushing": "Enviando"
+    },
+    "history": {
+      "tracked": "Histórico de eventos rastreados",
+      "recentQueue": "Eventos recentes na fila",
+      "flush": "Histórico de envios",
+      "server": "Eventos do servidor",
+      "filterModule": "Filtrar módulo (por exemplo, reading)",
+      "module": "Módulo",
+      "filterEventName": "Filtrar nome do evento",
+      "eventName": "Nome do evento",
+      "total": "Total: {{count}}",
+      "page": "Página {{page}}",
+      "loading": "Carregando histórico de eventos…",
+      "emptyFiltered": "Nenhum evento corresponde aos filtros atuais.",
+      "emptyQueue": "Nenhum evento na fila local.",
+      "emptyFlush": "Nenhuma tentativa de envio foi registrada.",
+      "emptyServer": "Nenhum evento do servidor foi encontrado.",
+      "eventCount_one": "{{formattedCount}} evento",
+      "eventCount_many": "{{formattedCount}} eventos",
+      "eventCount_other": "{{formattedCount}} eventos",
+      "started": "Início: {{date}}",
+      "finished": "Término: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "Voltar aos diagnósticos",
+    "eyebrow": "Depuração de ASR em tempo real",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "Inativo",
+      "connecting": "Conectando",
+      "recording": "Gravando",
+      "stopping": "Interrompendo",
+      "error": "Requer atenção"
+    },
+    "fields": {
+      "websocketUrl": "URL do WebSocket",
+      "model": "Modelo",
+      "token": "Token Bearer / valor de protocolo da chave de API (opcional)",
+      "tokenPlaceholder": "Deixe em branco se o vLLM não tiver chave de API"
+    },
+    "actions": {
+      "start": "Iniciar transcrição do microfone",
+      "stop": "Parar",
+      "clear": "Limpar"
+    },
+    "transcript": {
+      "partial": "Parcial",
+      "partialEmpty": "Fale ao microfone para ver o texto ao vivo…",
+      "final": "Transcrição final",
+      "finalEmpty": "A transcrição final confirmada aparece aqui."
+    },
+    "events": {
+      "title": "Registro de eventos",
+      "a11y": "Eventos limitados da conexão",
+      "empty": "Nenhum evento ainda.",
+      "directions": {
+        "client": "cliente",
+        "server": "servidor",
+        "system": "sistema"
+      }
+    },
+    "logs": {
+      "connecting": "Estabelecendo uma conexão segura.",
+      "received": "Evento {{event}} recebido.",
+      "interrupted": "A conexão ao vivo foi interrompida.",
+      "closed": "A conexão ao vivo foi encerrada.",
+      "sessionSettingsSent": "Configurações da sessão enviadas.",
+      "audioPrepared": "Fluxo de áudio preparado.",
+      "chunksSent": "{{count}} blocos de áudio enviados.",
+      "recordingFormat": "Gravando a {{sampleRate}} Hz → PCM16 de 16 kHz.",
+      "serviceError": "O serviço de transcrição ao vivo informou um erro.",
+      "audioFinished": "Fluxo de áudio concluído.",
+      "microphoneStopped": "Microfone parado; aguardando transcription.done.",
+      "timeout": "O tempo de espera por transcription.done acabou; fechando o WebSocket."
+    }
+  },
+  "readingBenchmark": {
+    "title": "Benchmark de leitura",
+    "back": "Voltar",
+    "resetRun": "Reiniciar execução",
+    "milliseconds": "{{value}} ms",
+    "metrics": {
+      "corpus": "corpus",
+      "sentences": "frases",
+      "nodes": "nós",
+      "lookups": "consultas",
+      "collocations": "colocações",
+      "commits": "commits",
+      "mount": "montagem",
+      "last": "último",
+      "max": "máx.",
+      "average": "média",
+      "base": "base",
+      "initial": "inicial",
+      "stress": "estresse",
+      "visible": "visível",
+      "items": "itens",
+      "capture": "captura",
+      "scrollRun": "execução de rolagem",
+      "scrollMax": "rolagem máxima",
+      "layoutShifts": "mudanças de layout",
+      "hydrate": "hidratação",
+      "tapCommitCancel": "toque c/c"
+    },
+    "states": {
+      "locked": "bloqueado",
+      "capturing": "capturando"
+    },
+    "actions": {
+      "longX4": "Longo ×4",
+      "baseline": "Linha de base",
+      "static": "Estático",
+      "asyncBurst": "Rajada assíncrona",
+      "scrollDownLoading": "Rolar para baixo durante o carregamento",
+      "scrollUpLoading": "Rolar para cima durante o carregamento",
+      "tapWhileLoading": "Tocar durante o carregamento",
+      "realResume": "Retomada real",
+      "pinnedChunks": "Blocos fixados",
+      "restoreProbe": "Sonda de restauração",
+      "replayProbe": "Sonda de repetição"
+    },
+    "hint": "Deslize após o bloqueio inicial para emitir uma execução de rolagem; toque nas palavras para emitir sondas de toque.",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} blocos",
+    "chunkMarker": "bloco {{current}}/{{total}} · frases {{range}}",
+    "resume": {
+      "title": "Ambiente de retomada real",
+      "bootstrapping": "Inicializando o artigo de teste…"
+    }
+  }
+}

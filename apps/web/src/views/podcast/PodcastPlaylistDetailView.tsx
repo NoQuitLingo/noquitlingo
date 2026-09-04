@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   DndContext,
@@ -17,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowLeft, GripVertical, X } from "lucide-react";
+import { GripVertical, X } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import {
@@ -122,6 +125,7 @@ function SortablePlaylistEpisodeRow({
   onPlay,
   onRemove,
 }: SortablePlaylistEpisodeRowProps) {
+  const { formatter, t } = useI18n();
   const hasReorderTarget = itemCount > 1;
   const canReorder = hasReorderTarget && !isReordering;
   const {
@@ -158,14 +162,16 @@ function SortablePlaylistEpisodeRow({
       <button
         type="button"
         ref={setActivatorNodeRef}
-        aria-label={`Reorder ${item.episode.title}`}
+        aria-label={t("podcast:playlists.detail.reorder", {
+          title: item.episode.title,
+        })}
         disabled={!canReorder}
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} touch-none text-text-muted hover:text-text-primary ${
           hasReorderTarget
             ? "cursor-grab opacity-100 active:cursor-grabbing"
             : "cursor-not-allowed opacity-20"
         }`}
-        title="Drag to reorder"
+        title={t("podcast:playlists.detail.dragHint")}
         {...handleProps}
       >
         <GripVertical className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
@@ -176,7 +182,7 @@ function SortablePlaylistEpisodeRow({
           isCurrent ? "text-action-primary-bg" : "text-text-muted"
         }`}
       >
-        {index + 1}
+        {formatter.formatNumber(index + 1)}
       </span>
 
       <PodcastCoverPlayButton
@@ -202,11 +208,13 @@ function SortablePlaylistEpisodeRow({
 
       <button
         type="button"
-        aria-label={`Remove ${item.episode.title}`}
+        aria-label={t("podcast:playlists.detail.removeEpisode", {
+          title: item.episode.title,
+        })}
         onClick={() => void onRemove(item.episode.id)}
         disabled={isReordering}
         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-35`}
-        title="Remove"
+        title={t("podcast:feed.download.removeAction")}
       >
         <X className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
       </button>
@@ -218,11 +226,15 @@ export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const { formatter, t } = useI18n();
   const { playEpisode, currentEpisode, isPlaying } = usePodcast();
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [itemsError, setItemsError] = useState<string | null>(null);
+  const [itemsReloadVersion, setItemsReloadVersion] = useState(0);
   const [isReordering, setIsReordering] = useState(false);
   const showLoading = useDelayedLoading(!playlistLoaded || loading);
   const loadedEpisodeDataKeyRef = useRef<string | null>(null);
@@ -252,12 +264,19 @@ export default function PodcastPlaylistDetailView() {
   );
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
+    setLoadError(null);
     try {
       const current = await getPlaylistById(playlistId);
       setPlaylist(current);
     } catch (error: unknown) {
       setPlaylist(null);
-      addToast("Failed to load playlist: " + getErrorMessage(error), "error");
+      setLoadError(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:playlists.detail.loadFailedMessage"),
+          "podcast.playlist.load",
+        ),
+      );
     } finally {
       setPlaylistLoaded(true);
     }
@@ -283,6 +302,7 @@ export default function PodcastPlaylistDetailView() {
 
       try {
         setLoading(true);
+        setItemsError(null);
         const data = localOnlyMode
           ? await getLocalPodcastEpisodesBatch(episodeIds)
           : ((await podcastApi.getEpisodesBatch(
@@ -301,7 +321,10 @@ export default function PodcastPlaylistDetailView() {
             );
             setPlaylist(prunedPlaylist);
             addToast(
-              `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed from playlist`,
+              t("podcast:playlists.detail.unavailableRemoved", {
+                count: removedCount,
+                formattedCount: formatter.formatNumber(removedCount),
+              }),
               "info",
             );
           }
@@ -313,9 +336,14 @@ export default function PodcastPlaylistDetailView() {
         );
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error: unknown) {
-        addToast(
-          "Failed to load playlist episodes: " + getErrorMessage(error),
-          "error",
+        setItemsError(
+          getErrorMessage(
+            error,
+            describeMessage(
+              "podcast:playlists.detail.episodesUnavailableMessage",
+            ),
+            "podcast.playlist.episodes.load",
+          ),
         );
       } finally {
         setLoading(false);
@@ -330,21 +358,33 @@ export default function PodcastPlaylistDetailView() {
     episodeDataKey,
     addToast,
     localOnlyMode,
+    itemsReloadVersion,
   ]);
 
   async function handleRemoveEpisode(episodeId: number) {
     if (!playlist || reorderInFlightRef.current) return;
-    const updatedPlaylist = await removeEpisodeFromPlaylist(
-      playlist.id,
-      episodeId,
-    );
-    loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
-      localOnlyMode,
-      updatedPlaylist.items.map((item) => item.episodeId),
-    );
-    setPlaylist(updatedPlaylist);
-    setItems((prev) => prev.filter((item) => item.episode.id !== episodeId));
-    addToast("Episode removed", "info");
+    try {
+      const updatedPlaylist = await removeEpisodeFromPlaylist(
+        playlist.id,
+        episodeId,
+      );
+      loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
+        localOnlyMode,
+        updatedPlaylist.items.map((item) => item.episodeId),
+      );
+      setPlaylist(updatedPlaylist);
+      setItems((prev) => prev.filter((item) => item.episode.id !== episodeId));
+      addToast(t("podcast:downloads.episodeRemoved"), "info");
+    } catch (error) {
+      addToast(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:playlists.detail.episodeNotRemovedMessage"),
+          "podcast.playlist.episode.remove",
+        ),
+        "error",
+      );
+    }
   }
 
   const handleEpisodeDragEnd = useCallback(
@@ -408,7 +448,11 @@ export default function PodcastPlaylistDetailView() {
         setPlaylist(restoredPlaylist);
         setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
         addToast(
-          "Failed to reorder episode: " + getErrorMessage(error),
+          getErrorMessage(
+            error,
+            describeMessage("podcast:playlists.detail.episodeNotMovedMessage"),
+            "podcast.playlist.episode.reorder",
+          ),
           "error",
         );
       } finally {
@@ -436,14 +480,14 @@ export default function PodcastPlaylistDetailView() {
     ownerId: "web:podcast-playlist",
     domain: "podcast",
     activity: "browsing",
-    title: playlist?.name || "Podcast playlist",
+    title: playlist?.name || t("podcast:playlists.detail.activityTitle"),
     resource: {
       type: "podcast_playlist",
       id: playlistId,
       title: playlist?.name,
     },
     data: {
-      view: "Playlist",
+      view: "playlist",
       loading: !playlistLoaded || loading,
       found: playlistLoaded ? Boolean(playlist) : undefined,
       episodeCount: items.length,
@@ -470,10 +514,12 @@ export default function PodcastPlaylistDetailView() {
 
   if (!playlistLoaded) {
     return (
-      <PodcastLayout title="Playlist">
+      <PodcastLayout title={t("podcast:tabs.playlists")}>
         <div className="min-h-5" aria-live="polite">
           {showLoading ? (
-            <span className="text-text-muted">Loading...</span>
+            <span className="text-text-muted">
+              {t("podcast:playlists.detail.loading")}
+            </span>
           ) : null}
         </div>
       </PodcastLayout>
@@ -482,15 +528,36 @@ export default function PodcastPlaylistDetailView() {
 
   if (!playlist) {
     return (
-      <PodcastLayout title="Playlist">
-        <div className="text-center py-20 space-y-4">
-          <p className="text-text-muted">Playlist not found</p>
-          <button
-            onClick={() => navigate("/podcast/playlists")}
-            className="rounded-lg border border-border-default px-4 py-2 text-text-muted"
-          >
-            Back to Playlists
-          </button>
+      <PodcastLayout title={t("podcast:tabs.playlists")}>
+        <div className="space-y-4 py-20 text-center">
+          <h1 className="text-lg font-semibold text-text-primary">
+            {t(
+              loadError
+                ? "podcast:playlists.detail.unavailableTitle"
+                : "podcast:playlists.detail.notFoundTitle",
+            )}
+          </h1>
+          <p className="text-sm text-text-secondary">
+            {loadError || t("podcast:playlists.detail.deletedMessage")}
+          </p>
+          <div className="flex justify-center gap-3">
+            {loadError ? (
+              <button
+                type="button"
+                onClick={() => void loadPlaylist()}
+                className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+              >
+                {t("common:actions.retry")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => navigate("/podcast/playlists")}
+              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            >
+              {t("podcast:playlists.detail.back")}
+            </button>
+          </div>
         </div>
       </PodcastLayout>
     );
@@ -503,22 +570,40 @@ export default function PodcastPlaylistDetailView() {
           onClick={() => navigate("/podcast/playlists")}
           className="inline-flex items-center gap-2 text-text-muted hover:text-text-primary"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Back
+          <BackArrowIcon className="w-4 h-4" />
+          {t("common:actions.back")}
         </button>
       </div>
+
+      {itemsError ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-4"
+        >
+          <p className="text-sm text-text-secondary">{itemsError}</p>
+          <button
+            type="button"
+            onClick={() => setItemsReloadVersion((version) => version + 1)}
+            className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+          >
+            {t("common:actions.retry")}
+          </button>
+        </div>
+      ) : null}
 
       {loading && items.length === 0 ? (
         <div className="min-h-5" aria-live="polite">
           {showLoading ? (
-            <span className="text-text-muted">Loading...</span>
+            <span className="text-text-muted">
+              {t("podcast:playlists.detail.loading")}
+            </span>
           ) : null}
         </div>
-      ) : items.length === 0 ? (
+      ) : !itemsError && items.length === 0 ? (
         <div className="py-16 text-center text-text-muted">
-          This playlist is empty.
+          {t("podcast:playlists.detail.empty")}
         </div>
-      ) : (
+      ) : items.length > 0 ? (
         <DndContext
           sensors={playlistSortSensors}
           collisionDetection={closestCenter}
@@ -548,7 +633,7 @@ export default function PodcastPlaylistDetailView() {
             </div>
           </SortableContext>
         </DndContext>
-      )}
+      ) : null}
     </PodcastLayout>
   );
 }

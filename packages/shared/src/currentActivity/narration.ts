@@ -1,9 +1,11 @@
+import { message, type MessageDescriptor } from "@lumoralingo/i18n";
+
 import type {
   ActivityHubSnapshotV1,
-  RecentActivityItemV1,
   ActivityNarrationItemV1,
   ActivitySnapshotV1,
-  PodcastPlaybackActivityState,
+  LiveCaptionActivityStatus,
+  RecentActivityItemV1,
 } from "./types";
 
 export interface ActivityNarrationProjectorOptions {
@@ -23,7 +25,7 @@ export interface ActivityNarrationProjector {
 interface Candidate {
   key: string;
   kind: ActivityNarrationItemV1["kind"];
-  text: string;
+  message: MessageDescriptor;
   priority: number;
   sourceRefs: string[];
 }
@@ -46,6 +48,10 @@ function finiteInteger(value: unknown): number | null {
     : null;
 }
 
+function finiteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 function timeLabel(seconds: unknown): string | undefined {
   const value = finiteInteger(seconds);
   if (value === null) return undefined;
@@ -58,54 +64,73 @@ function genericData(snapshot: ActivitySnapshotV1): Record<string, unknown> {
   return state && "data" in state && state.data ? state.data : {};
 }
 
-function quotedText(value: unknown): string | undefined {
-  const text = plainText(value);
-  return text ? `“${text}”` : undefined;
+function combineDetails(
+  details: Array<MessageDescriptor | undefined>,
+): MessageDescriptor | undefined {
+  const present = details.filter(
+    (detail): detail is MessageDescriptor => detail !== undefined,
+  );
+  if (present.length === 0) return undefined;
+  if (present.length === 1) return present[0];
+  if (present.length === 2) {
+    return message("activity:details.two", {
+      first: present[0],
+      second: present[1],
+    });
+  }
+  return message("activity:details.three", {
+    first: present[0],
+    second: present[1],
+    third: present[2],
+  });
 }
 
-function lookupSectionLabel(value: unknown): string | undefined {
+function lookupSectionMessage(value: unknown): MessageDescriptor | undefined {
   switch (value) {
     case "dictionary":
-      return "词典解释";
+      return message("activity:lookup.sections.dictionary");
     case "usages":
-      return "其他语境";
+      return message("activity:lookup.sections.usages");
     case "history":
-      return "查询历史";
+      return message("activity:lookup.sections.history");
     case "conversation":
-      return "追问记录";
-    default: {
-      const section = plainText(value);
-      return section ? `${section} 内容` : undefined;
-    }
+      return message("activity:lookup.sections.conversation");
+    default:
+      return plainText(value)
+        ? message("activity:lookup.sections.content")
+        : undefined;
   }
 }
 
-function lookupStyleLabel(value: unknown): string | undefined {
+function lookupStyleMessage(value: unknown): MessageDescriptor | undefined {
   switch (value) {
     case "default":
-      return "默认解释";
+      return message("activity:lookup.styles.default");
     case "simple":
-      return "简明解释";
-    case "chinese_deep":
-      return "中文深度解释";
-    default: {
-      const style = plainText(value);
-      return style ? `${style} 解释` : undefined;
-    }
+      return message("activity:lookup.styles.simple");
+    case "deep":
+      return message("activity:lookup.styles.deep");
+    default:
+      return plainText(value)
+        ? message("activity:lookup.styles.explanation")
+        : undefined;
   }
 }
 
-function lookupTarget(
+function lookupTargetMessage(
   payload: Record<string, unknown>,
   item?: RecentActivityItemV1,
-): string | undefined {
-  const term = quotedText(payload.term);
-  if (term) return term;
+): MessageDescriptor | undefined {
+  const term = plainText(payload.term);
+  if (term) return message("activity:entities.lookup.term", { term });
   const resource = item?.resource;
-  return resource?.type === "word" ||
-    resource?.type === "phrase" ||
-    resource?.type === "lookup_term"
-    ? quotedText(resource.title)
+  const title = plainText(resource?.title);
+  return resource &&
+    (resource.type === "word" ||
+      resource.type === "phrase" ||
+      resource.type === "lookup_term") &&
+    title
+    ? message("activity:entities.lookup.term", { term: title })
     : undefined;
 }
 
@@ -114,26 +139,40 @@ function resourceTitle(item: RecentActivityItemV1): string | undefined {
   return title || undefined;
 }
 
-function titledTarget(
-  label: string,
+function podcastTargetMessage(item: RecentActivityItemV1): MessageDescriptor {
+  const title = resourceTitle(item);
+  return title
+    ? message("activity:entities.podcast.titled", { title })
+    : message("activity:entities.podcast.current");
+}
+
+function podcastChannelMessage(item: RecentActivityItemV1): MessageDescriptor {
+  const title = resourceTitle(item);
+  return title
+    ? message("activity:entities.podcastChannel.titled", { title })
+    : message("activity:entities.podcastChannel.current");
+}
+
+function playlistMessage(
   item: RecentActivityItemV1,
-  fallback = label,
-): string {
-  const title = resourceTitle(item);
-  return title ? `${label}《${title}》` : fallback;
+  payload?: Record<string, unknown>,
+): MessageDescriptor {
+  const title = plainText(payload?.playlistName) || resourceTitle(item);
+  return title
+    ? message("activity:entities.playlist.titled", { title })
+    : message("activity:entities.playlist.current");
 }
 
-function playlistTarget(payload: Record<string, unknown>): string {
-  const title = plainText(payload.playlistName);
-  return title ? `Playlist《${title}》` : "Playlist";
-}
-
-function visualResourceTarget(item: RecentActivityItemV1): string {
+function visualTargetMessage(item: RecentActivityItemV1): MessageDescriptor {
   const title = resourceTitle(item);
-  if (title) return `《${title}》`;
-  if (item.resource?.type === "comic") return "当前漫画";
-  if (item.resource?.type === "pdf") return "当前 PDF";
-  return "当前内容";
+  if (title) return message("activity:entities.visual.titled", { title });
+  if (item.resource?.type === "comic") {
+    return message("activity:entities.visual.comic");
+  }
+  if (item.resource?.type === "pdf") {
+    return message("activity:entities.visual.pdf");
+  }
+  return message("activity:entities.visual.content");
 }
 
 function payloadPageNumber(
@@ -145,104 +184,191 @@ function payloadPageNumber(
   return pageIndex === null ? undefined : pageIndex + 1;
 }
 
-export function formatOngoingActivityText(primary: ActivitySnapshotV1): string {
+export function formatOngoingActivityMessage(
+  primary: ActivitySnapshotV1,
+): MessageDescriptor {
   const title = plainText(primary.resource?.title || primary.title);
   const data = genericData(primary);
   const view = plainText(data.view);
+
   if (primary.domain === "podcast") {
-    if (primary.activity === "searching") return "正在搜索 Podcast";
-    const target = view
-      ? `Podcast ${view}`
-      : plainText(data.sourceName) || title || "Podcasts";
-    return `正在浏览 ${target}`;
+    if (primary.activity === "searching") {
+      return message("activity:ongoing.podcast.searching");
+    }
+    if (view) {
+      return message("activity:ongoing.podcast.browsingView", { view });
+    }
+    const source = plainText(data.sourceName) || title;
+    return source
+      ? message("activity:ongoing.podcast.browsingSource", { source })
+      : message("activity:ongoing.podcast.browsing");
   }
+
   if (primary.domain === "lookup") {
-    const term = quotedText(data.term);
-    const details = [
-      lookupSectionLabel(data.activeSection),
-      lookupStyleLabel(data.explanationStyle),
-    ].filter(Boolean);
-    return `正在查询${term || "当前词条"}${details.length > 0 ? `（${details.join(" · ")}）` : ""}`;
+    const target =
+      lookupTargetMessage(data) ?? message("activity:entities.lookup.current");
+    const details = combineDetails([
+      lookupSectionMessage(data.activeSection),
+      lookupStyleMessage(data.explanationStyle),
+    ]);
+    return details
+      ? message("activity:ongoing.lookup.activeWithDetails", {
+          target,
+          details,
+        })
+      : message("activity:ongoing.lookup.active", { target });
   }
+
   if (primary.domain === "reading") {
-    return title ? `正在阅读《${title}》` : "正在阅读";
+    return title
+      ? message("activity:ongoing.reading.withTitle", { title })
+      : message("activity:ongoing.reading.active");
   }
   if (primary.domain === "review") {
     return primary.activity === "choosing_review"
-      ? "正在选择复习模式"
-      : "正在复习";
+      ? message("activity:ongoing.review.choosing")
+      : message("activity:ongoing.review.active");
   }
-  if (primary.domain === "sentence_study") return "正在逐句学习";
+  if (primary.domain === "sentence_study") {
+    return message("activity:ongoing.sentenceStudy");
+  }
   if (primary.domain === "audiobook") {
-    if (primary.activity === "browsing") return "正在浏览有声书";
-    return title ? `正在收听《${title}》` : "正在收听有声书";
+    if (primary.activity === "browsing") {
+      return message("activity:ongoing.audiobook.browsing");
+    }
+    return title
+      ? message("activity:ongoing.audiobook.withTitle", { title })
+      : message("activity:ongoing.audiobook.listening");
   }
   if (primary.domain === "comic") {
-    if (primary.activity === "browsing") return "正在浏览漫画";
-    return title ? `正在阅读《${title}》` : "正在阅读漫画";
+    if (primary.activity === "browsing") {
+      return message("activity:ongoing.comic.browsing");
+    }
+    return title
+      ? message("activity:ongoing.comic.withTitle", { title })
+      : message("activity:ongoing.comic.reading");
   }
   if (primary.domain === "pdf") {
-    return title ? `正在阅读《${title}》` : "正在阅读 PDF";
+    return title
+      ? message("activity:ongoing.pdf.withTitle", { title })
+      : message("activity:ongoing.pdf.reading");
   }
   if (primary.domain === "media") {
+    const state = primary.state;
     if (
-      primary.state?.type === "media" &&
-      (primary.state.sourceType === "podcast" ||
-        primary.state.sourceType === "audiobook" ||
+      state?.type === "media" &&
+      (state.sourceType === "podcast" ||
+        state.sourceType === "audiobook" ||
         primary.resource?.type === "podcast_episode" ||
         primary.resource?.type === "audiobook_chapter")
     ) {
-      return title ? `正在收听《${title}》` : "正在收听";
+      return title
+        ? message("activity:ongoing.media.listeningWithTitle", { title })
+        : message("activity:ongoing.media.listening");
     }
-    if (
-      primary.state?.type === "media" &&
-      primary.state.sourceType === "video"
-    ) {
-      return title ? `正在观看《${title}》` : "正在观看";
+    if (state?.type === "media" && state.sourceType === "video") {
+      return title
+        ? message("activity:ongoing.media.watchingWithTitle", { title })
+        : message("activity:ongoing.media.watching");
     }
-    return title ? `正在学习《${title}》` : "正在使用媒体播放器";
+    return title
+      ? message("activity:ongoing.media.learningWithTitle", { title })
+      : message("activity:ongoing.media.learning");
   }
   if (primary.domain === "library") {
-    return title ? `正在浏览《${title}》` : "正在浏览内容库";
+    return title
+      ? message("activity:ongoing.library.withTitle", { title })
+      : message("activity:ongoing.library.browsing");
   }
-  if (primary.domain === "settings") return "正在调整学习设置";
-  if (primary.domain === "insights") return "正在查看学习表现";
-  if (primary.domain === "voice") return "正在进行语音练习";
-  if (title) return `正在${plainText(primary.activity, "学习")}《${title}》`;
-  return `正在${plainText(primary.activity, primary.domain)}`;
+  if (primary.domain === "settings") {
+    return message("activity:ongoing.settings");
+  }
+  if (primary.domain === "insights") {
+    return message("activity:ongoing.insights");
+  }
+  if (primary.domain === "account") {
+    return message("activity:ongoing.account");
+  }
+  if (primary.domain === "navigation") {
+    return message("activity:ongoing.navigation");
+  }
+  if (primary.domain === "voice") {
+    return message("activity:ongoing.voice");
+  }
+  return title
+    ? message("activity:ongoing.genericWithTitle", { title })
+    : message("activity:ongoing.generic");
 }
 
-function podcastCompanionText(
+function liveCaptionDetail(
+  status: LiveCaptionActivityStatus,
+): MessageDescriptor {
+  switch (status) {
+    case "idle":
+      return message("activity:details.liveCaptions.idle");
+    case "connecting":
+      return message("activity:details.liveCaptions.connecting");
+    case "listening":
+      return message("activity:details.liveCaptions.listening");
+    case "synced":
+      return message("activity:details.liveCaptions.synced");
+    case "paused":
+      return message("activity:details.liveCaptions.paused");
+    case "stopping":
+      return message("activity:details.liveCaptions.stopping");
+    case "error":
+      return message("activity:details.liveCaptions.error");
+  }
+}
+
+function podcastCompanionMessage(
   snapshot: ActivitySnapshotV1,
-): string | undefined {
+): MessageDescriptor | undefined {
   const state = snapshot.state;
   if (state?.type !== "podcast_playback" || !state.currentEpisode) {
     return undefined;
   }
-  const title = plainText(state.currentEpisode.title, "当前 Episode");
+
+  const title = plainText(state.currentEpisode.title);
+  const episode = title
+    ? message("activity:entities.episode.titled", { title })
+    : message("activity:entities.episode.current");
   const position = timeLabel(state.playback.positionSec);
   const duration = timeLabel(state.playback.durationSec);
-  const rate = state.playback.playbackRate;
-  const caption = state.liveCaptions;
-  const details = [
-    position && duration ? `${position} / ${duration}` : position,
-    typeof rate === "number" && Number.isFinite(rate) ? `${rate}×` : undefined,
-    caption?.enabled
-      ? `Live CC ${caption.status === "synced" ? "已同步" : caption.status}`
+  const rate = finiteNumber(state.playback.playbackRate);
+  const details = combineDetails([
+    position && duration
+      ? message("activity:details.positionAndDuration", {
+          position,
+          duration,
+        })
+      : position
+        ? message("activity:details.position", { position })
+        : undefined,
+    rate === null
+      ? undefined
+      : message("activity:details.playbackRate", { rate }),
+    state.liveCaptions?.enabled
+      ? liveCaptionDetail(state.liveCaptions.status)
       : undefined,
-  ].filter(Boolean);
-  return `同时播放《${title}》${details.length > 0 ? `，${details.join(" · ")}` : ""}`;
+  ]);
+  return details
+    ? message("activity:companion.podcast.playingWithDetails", {
+        episode,
+        details,
+      })
+    : message("activity:companion.podcast.playing", { episode });
 }
 
-export function formatCompanionActivityText(
+export function formatCompanionActivityMessage(
   snapshot: ActivitySnapshotV1,
-): string {
-  const podcastText = podcastCompanionText(snapshot);
-  if (podcastText) return podcastText;
-  const ongoingText = formatOngoingActivityText(snapshot);
-  return ongoingText.startsWith("正在")
-    ? `同时${ongoingText.slice(2)}`
-    : `同时进行：${ongoingText}`;
+): MessageDescriptor {
+  return (
+    podcastCompanionMessage(snapshot) ??
+    message("activity:companion.generic", {
+      activity: formatOngoingActivityMessage(snapshot),
+    })
+  );
 }
 
 function ongoingCandidate(
@@ -253,12 +379,16 @@ function ongoingCandidate(
   const podcastCompanion = snapshot.context.ongoing.companions.find(
     (entry) => entry.state?.type === "podcast_playback",
   );
-  const companionText = podcastCompanion
-    ? formatCompanionActivityText(podcastCompanion)
+  const primaryMessage = formatOngoingActivityMessage(primary);
+  const companionMessage = podcastCompanion
+    ? formatCompanionActivityMessage(podcastCompanion)
     : undefined;
-  const text = [formatOngoingActivityText(primary), companionText]
-    .filter(Boolean)
-    .join("，");
+  const narrationMessage = companionMessage
+    ? message("activity:narration.combined", {
+        primary: primaryMessage,
+        companion: companionMessage,
+      })
+    : primaryMessage;
   const signature = JSON.stringify({
     domain: primary.domain,
     activity: primary.activity,
@@ -269,143 +399,243 @@ function ongoingCandidate(
   return {
     key: `ongoing:${primary.source.producerId}:${primary.source.sourceId}:${signature}`,
     kind: "ongoing_activity",
-    text,
+    message: narrationMessage,
     priority: 40,
     sourceRefs: [primary.source.producerId, primary.source.sourceId],
   };
 }
 
-export function formatRecentActivityItemText(
+export function formatRecentActivityItemMessage(
   item: RecentActivityItemV1,
-): string {
+): MessageDescriptor {
   const payload = item.payload || {};
   switch (item.type) {
     case "podcast.playback_rate_changed.v1":
-      return `播放速度调整为 ${payload.rate ?? "新速度"}×`;
+      return message("activity:recent.podcast.playbackRateChanged", {
+        rate: finiteNumber(payload.rate) ?? plainText(payload.rate, "—"),
+      });
     case "podcast.live_captions_activated.v1":
-      return "开启了 Live CC";
+      return message("activity:recent.podcast.liveCaptionsActivated");
     case "podcast.playback_started.v1":
-      return "Podcast 开始播放";
+      return message("activity:recent.podcast.playbackStarted");
     case "podcast.playback_paused.v1":
-      return "Podcast 已暂停";
+      return message("activity:recent.podcast.playbackPaused");
     case "podcast.playback_completed.v1":
-      return "Podcast 播放完成";
+      return message("activity:recent.podcast.playbackCompleted");
     case "podcast.live_captions_paused.v1":
-      return "Live CC 已暂停";
+      return message("activity:recent.podcast.liveCaptionsPaused");
     case "podcast.live_captions_deactivated.v1":
-      return "关闭了 Live CC";
+      return message("activity:recent.podcast.liveCaptionsDeactivated");
     case "podcast.favorite_added.v1":
-      return `收藏了 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+      return message("activity:recent.podcast.favoriteAdded", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.favorite_removed.v1":
-      return `取消收藏 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+      return message("activity:recent.podcast.favoriteRemoved", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.episode_added_to_playlist.v1":
-      return `将 ${titledTarget("Podcast", item, "当前 Podcast")}添加到了 ${playlistTarget(payload)}`;
+      return message("activity:recent.podcast.episodeAddedToPlaylist", {
+        target: podcastTargetMessage(item),
+        playlist: playlistMessage(item, payload),
+      });
     case "podcast.episode_removed_from_playlist.v1":
-      return `将 ${titledTarget("Podcast", item, "当前 Podcast")}从 ${playlistTarget(payload)}中移除`;
+      return message("activity:recent.podcast.episodeRemovedFromPlaylist", {
+        target: podcastTargetMessage(item),
+        playlist: playlistMessage(item, payload),
+      });
     case "podcast.playlist_created.v1":
-      return `创建了 ${titledTarget("Playlist", item)}`;
+      return message("activity:recent.podcast.playlistCreated", {
+        playlist: playlistMessage(item),
+      });
     case "podcast.playlist_renamed.v1": {
       const previousName = plainText(payload.previousName);
       const name = plainText(payload.name) || resourceTitle(item);
       if (previousName && name) {
-        return `将 Playlist《${previousName}》重命名为《${name}》`;
+        return message("activity:recent.podcast.playlistRenamedFromTo", {
+          previousName,
+          name,
+        });
       }
-      return name ? `将 Playlist 重命名为《${name}》` : "重命名了 Playlist";
+      return name
+        ? message("activity:recent.podcast.playlistRenamedTo", { name })
+        : message("activity:recent.podcast.playlistRenamed");
     }
     case "podcast.playlist_deleted.v1":
-      return `删除了 ${titledTarget("Playlist", item)}`;
+      return message("activity:recent.podcast.playlistDeleted", {
+        playlist: playlistMessage(item),
+      });
     case "podcast.playlist_reordered.v1": {
-      const target = titledTarget("Playlist", item);
+      const playlist = playlistMessage(item);
       const fromIndex = finiteInteger(payload.fromIndex);
       const toIndex = finiteInteger(payload.toIndex);
       return fromIndex !== null && toIndex !== null
-        ? `将 ${target}中的 Episode 从第 ${fromIndex + 1} 位移到了第 ${toIndex + 1} 位`
-        : `调整了 ${target}中的 Episode 顺序`;
+        ? message("activity:recent.podcast.playlistReorderedPositions", {
+            playlist,
+            from: fromIndex + 1,
+            to: toIndex + 1,
+          })
+        : message("activity:recent.podcast.playlistReordered", { playlist });
     }
     case "podcast.feed_subscribed.v1":
-      return `订阅了 ${titledTarget("Podcast 频道", item)}`;
+      return message("activity:recent.podcast.feedSubscribed", {
+        channel: podcastChannelMessage(item),
+      });
     case "podcast.feed_unsubscribed.v1":
-      return `取消订阅 ${titledTarget("Podcast 频道", item)}`;
+      return message("activity:recent.podcast.feedUnsubscribed", {
+        channel: podcastChannelMessage(item),
+      });
     case "podcast.subscriptions_imported.v1": {
-      const imported = finiteInteger(payload.imported);
-      return imported === null
-        ? "导入了 Podcast 订阅"
-        : `导入了 ${imported} 个 Podcast 订阅`;
+      const count = finiteInteger(payload.imported);
+      return count === null
+        ? message("activity:recent.podcast.subscriptionsImportedUnknown")
+        : message("activity:recent.podcast.subscriptionsImported", { count });
     }
     case "podcast.download_started.v1":
-      return `开始下载 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+      return message("activity:recent.podcast.downloadStarted", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.download_completed.v1":
-      return `完成下载 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+      return message("activity:recent.podcast.downloadCompleted", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.download_cancelled.v1":
-      return `取消下载 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+      return message("activity:recent.podcast.downloadCancelled", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.download_failed.v1":
-      return `${titledTarget("Podcast", item, "当前 Podcast")}下载失败`;
+      return message("activity:recent.podcast.downloadFailed", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.download_removed.v1":
-      return `删除了 ${titledTarget("Podcast", item, "当前 Podcast")}的离线文件`;
+      return message("activity:recent.podcast.downloadRemoved", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.downloads_cleared.v1": {
-      const removedCount = finiteInteger(payload.removedCount);
-      return removedCount === null
-        ? "清除了 Podcast 离线下载"
-        : `清除了 ${removedCount} 个 Podcast 离线下载`;
+      const count = finiteInteger(payload.removedCount);
+      return count === null
+        ? message("activity:recent.podcast.downloadsClearedUnknown")
+        : message("activity:recent.podcast.downloadsCleared", { count });
     }
     case "podcast.transcription_started.v1":
-      return payload.operation === "retranscribe"
-        ? `开始重新转写 ${titledTarget("Podcast", item, "当前 Podcast")}`
-        : `开始转写 ${titledTarget("Podcast", item, "当前 Podcast")}`;
+      return message(
+        payload.operation === "retranscribe"
+          ? "activity:recent.podcast.retranscriptionStarted"
+          : "activity:recent.podcast.transcriptionStarted",
+        { target: podcastTargetMessage(item) },
+      );
     case "podcast.transcription_completed.v1":
-      return `完成了 ${titledTarget("Podcast", item, "当前 Podcast")}的转写`;
+      return message("activity:recent.podcast.transcriptionCompleted", {
+        target: podcastTargetMessage(item),
+      });
     case "podcast.transcription_failed.v1":
-      return `${titledTarget("Podcast", item, "当前 Podcast")}转写失败`;
+      return message("activity:recent.podcast.transcriptionFailed", {
+        target: podcastTargetMessage(item),
+      });
     case "pdf.highlight_created.v1": {
-      const pageNumber = payloadPageNumber(payload);
-      return `在${visualResourceTarget(item)}${pageNumber === undefined ? "" : `第 ${pageNumber} 页`}创建了高亮`;
+      const page = payloadPageNumber(payload);
+      return page === undefined
+        ? message("activity:recent.pdf.highlightCreated", {
+            target: visualTargetMessage(item),
+          })
+        : message("activity:recent.pdf.highlightCreatedOnPage", {
+            target: visualTargetMessage(item),
+            page,
+          });
     }
     case "pdf.highlight_removed.v1": {
-      const pageNumber = payloadPageNumber(payload);
-      return `移除了${visualResourceTarget(item)}${pageNumber === undefined ? "" : `第 ${pageNumber} 页`}的高亮`;
+      const page = payloadPageNumber(payload);
+      return page === undefined
+        ? message("activity:recent.pdf.highlightRemoved", {
+            target: visualTargetMessage(item),
+          })
+        : message("activity:recent.pdf.highlightRemovedOnPage", {
+            target: visualTargetMessage(item),
+            page,
+          });
     }
     case "visual.ocr_started.v1":
-      return `开始识别${visualResourceTarget(item)}中的文字`;
+      return message("activity:recent.visual.ocrStarted", {
+        target: visualTargetMessage(item),
+      });
     case "visual.ocr_completed.v1": {
-      const processedCount = finiteInteger(payload.processedCount);
-      const totalCount = finiteInteger(payload.totalCount);
-      const progress =
-        processedCount !== null && totalCount !== null
-          ? `（${processedCount}/${totalCount} 项）`
-          : "";
-      return `完成了${visualResourceTarget(item)}的文字识别${progress}`;
+      const processed = finiteInteger(payload.processedCount);
+      const total = finiteInteger(payload.totalCount);
+      return processed !== null && total !== null
+        ? message("activity:recent.visual.ocrCompletedWithProgress", {
+            target: visualTargetMessage(item),
+            processed,
+            total,
+          })
+        : message("activity:recent.visual.ocrCompleted", {
+            target: visualTargetMessage(item),
+          });
     }
     case "visual.ocr_failed.v1":
-      return `${visualResourceTarget(item)}的文字识别失败`;
+      return message("activity:recent.visual.ocrFailed", {
+        target: visualTargetMessage(item),
+      });
     case "library.index_refresh_started.v1": {
       const title = resourceTitle(item);
-      return title ? `开始更新 ${title}` : "开始更新内容库索引";
+      return title
+        ? message("activity:recent.library.indexRefreshStartedFor", { title })
+        : message("activity:recent.library.indexRefreshStarted");
     }
     case "library.index_refresh_completed.v1": {
       const title = resourceTitle(item);
-      const indexedCount = finiteInteger(payload.indexedCount);
-      const count = indexedCount === null ? "" : `（${indexedCount} 项）`;
-      return `${title ? `完成了 ${title} 更新` : "完成了内容库索引更新"}${count}`;
+      const count = finiteInteger(payload.indexedCount);
+      if (title && count !== null) {
+        return message(
+          "activity:recent.library.indexRefreshCompletedForWithCount",
+          { title, count },
+        );
+      }
+      if (title) {
+        return message("activity:recent.library.indexRefreshCompletedFor", {
+          title,
+        });
+      }
+      return count !== null
+        ? message("activity:recent.library.indexRefreshCompletedWithCount", {
+            count,
+          })
+        : message("activity:recent.library.indexRefreshCompleted");
     }
     case "library.index_refresh_failed.v1": {
       const title = resourceTitle(item);
-      return title ? `${title} 更新失败` : "内容库索引更新失败";
+      return title
+        ? message("activity:recent.library.indexRefreshFailedFor", { title })
+        : message("activity:recent.library.indexRefreshFailed");
     }
     case "media.segment_replayed.v1": {
-      const segmentNumber = finiteInteger(payload.segmentNumber);
-      return segmentNumber === null
-        ? "回听了一个片段"
-        : `回听了第 ${segmentNumber} 个片段`;
+      const segment = finiteInteger(payload.segmentNumber);
+      return segment === null
+        ? message("activity:recent.media.segmentReplayed")
+        : message("activity:recent.media.segmentReplayedNumbered", { segment });
     }
     case "media.segment_repeated.v1":
-      return `${payload.windowSeconds ?? 40} 秒内重复回听同一片段 ${payload.count ?? 3} 次`;
+      return message("activity:recent.media.segmentRepeated", {
+        window: finiteNumber(payload.windowSeconds) ?? 40,
+        count: finiteInteger(payload.count) ?? 3,
+      });
     case "media.range_repeated.v1":
-      return `${payload.windowSeconds ?? 40} 秒内反复回听 ${payload.startSec ?? 0} 秒附近 ${payload.count ?? 3} 次`;
+      return message("activity:recent.media.rangeRepeated", {
+        window: finiteNumber(payload.windowSeconds) ?? 40,
+        start: finiteNumber(payload.startSec) ?? 0,
+        count: finiteInteger(payload.count) ?? 3,
+      });
     case "media.playback_rewound.v1":
-      return `从 ${finiteInteger(payload.fromSec) ?? 0} 秒回听到 ${finiteInteger(payload.toSec) ?? 0} 秒`;
+      return message("activity:recent.media.playbackRewound", {
+        from: finiteInteger(payload.fromSec) ?? 0,
+        to: finiteInteger(payload.toSec) ?? 0,
+      });
     case "lookup.pronunciation_requested.v1": {
-      const term = lookupTarget(payload, item);
-      return term ? `播放了${term}的发音` : "播放了查词发音";
+      const target = lookupTargetMessage(payload, item);
+      return target
+        ? message("activity:recent.lookup.pronunciationRequestedFor", {
+            target,
+          })
+        : message("activity:recent.lookup.pronunciationRequested");
     }
     case "reading.lookup_opened.v1":
     case "sentence_study.lookup_opened.v1":
@@ -413,101 +643,150 @@ export function formatRecentActivityItemText(
     case "media.lookup_opened.v1":
     case "pdf.lookup_opened.v1":
     case "comic.lookup_opened.v1": {
-      const term = lookupTarget(payload, item);
-      return term ? `查询了${term}` : "打开了上下文查词";
+      const target = lookupTargetMessage(payload, item);
+      return target
+        ? message("activity:recent.lookup.openedFor", { target })
+        : message("activity:recent.lookup.opened");
     }
     case "lookup.section_viewed.v1": {
-      const term = lookupTarget(payload, item);
-      const section = lookupSectionLabel(payload.section);
-      if (term && section) return `查看了${term}的${section}`;
-      if (section) return `查看了查词${section}`;
-      return term ? `查看了${term}的查词内容` : "查看了查词内容";
+      const target = lookupTargetMessage(payload, item);
+      const section = lookupSectionMessage(payload.section);
+      if (target && section) {
+        return message("activity:recent.lookup.sectionViewedNamedFor", {
+          target,
+          section,
+        });
+      }
+      if (section) {
+        return message("activity:recent.lookup.sectionViewedNamed", {
+          section,
+        });
+      }
+      return target
+        ? message("activity:recent.lookup.sectionViewedFor", { target })
+        : message("activity:recent.lookup.sectionViewed");
     }
     case "lookup.explanation_style_selected.v1": {
-      const term = lookupTarget(payload, item);
-      const style = lookupStyleLabel(payload.style);
-      if (term && style) return `将${term}的解释切换为${style}`;
-      if (style) return `将查词解释切换为${style}`;
-      return term ? `切换了${term}的解释方式` : "切换了查词解释方式";
+      const target = lookupTargetMessage(payload, item);
+      const style = lookupStyleMessage(payload.style);
+      if (target && style) {
+        return message("activity:recent.lookup.styleSelectedNamedFor", {
+          target,
+          style,
+        });
+      }
+      if (style) {
+        return message("activity:recent.lookup.styleSelectedNamed", { style });
+      }
+      return target
+        ? message("activity:recent.lookup.styleSelectedFor", { target })
+        : message("activity:recent.lookup.styleSelected");
     }
     case "lookup.related_term_selected.v1": {
-      const term = lookupTarget(payload, item);
-      const selectedTerm = quotedText(payload.selectedTerm);
-      if (term && selectedTerm) return `从${term}切换到相关词${selectedTerm}`;
-      if (selectedTerm) return `查看了相关词${selectedTerm}`;
-      return "查看了相关词条";
+      const target = lookupTargetMessage(payload, item);
+      const selectedTerm = plainText(payload.selectedTerm);
+      const selected = selectedTerm
+        ? message("activity:entities.lookup.term", { term: selectedTerm })
+        : undefined;
+      if (target && selected) {
+        return message("activity:recent.lookup.relatedTermSelectedFrom", {
+          target,
+          selected,
+        });
+      }
+      return selected
+        ? message("activity:recent.lookup.relatedTermSelectedNamed", {
+            selected,
+          })
+        : message("activity:recent.lookup.relatedTermSelected");
     }
     case "lookup.visualization_requested.v1": {
-      const term = lookupTarget(payload, item);
-      return term ? `请求生成${term}的可视化` : "请求生成查词可视化";
+      const target = lookupTargetMessage(payload, item);
+      return target
+        ? message("activity:recent.lookup.visualizationRequestedFor", {
+            target,
+          })
+        : message("activity:recent.lookup.visualizationRequested");
     }
     case "lookup.visualization_completed.v1": {
-      const term = lookupTarget(payload, item);
-      return term ? `生成了${term}的可视化` : "生成了查词可视化";
+      const target = lookupTargetMessage(payload, item);
+      return target
+        ? message("activity:recent.lookup.visualizationCompletedFor", {
+            target,
+          })
+        : message("activity:recent.lookup.visualizationCompleted");
     }
     case "contextual_lookup.follow_up_submitted.v1": {
-      const term = lookupTarget(payload, item);
-      return term ? `围绕${term}提交了追问` : "提交了上下文查词追问";
+      const target = lookupTargetMessage(payload, item);
+      return target
+        ? message("activity:recent.lookup.followUpSubmittedFor", { target })
+        : message("activity:recent.lookup.followUpSubmitted");
     }
     case "contextual_lookup.follow_up_completed.v1": {
-      const term = lookupTarget(payload, item);
-      return term ? `完成了围绕${term}的追问` : "完成了上下文查词追问";
+      const target = lookupTargetMessage(payload, item);
+      return target
+        ? message("activity:recent.lookup.followUpCompletedFor", { target })
+        : message("activity:recent.lookup.followUpCompleted");
     }
     case "review.help_requested.v1":
-      return "请求了复习帮助";
+      return message("activity:recent.review.helpRequested");
     case "review.help_response.v1":
       return payload.response === "still_unclear"
-        ? "使用帮助后仍不清楚"
-        : "使用帮助后继续复习";
+        ? message("activity:recent.review.stillUnclear")
+        : message("activity:recent.review.continuedAfterHelp");
     case "review.help_skipped.v1":
-      return "跳过了复习帮助";
+      return message("activity:recent.review.helpSkipped");
     case "review.context_revealed.v1":
     case "sentence_study.context_revealed.v1":
-      return "查看了更多上下文";
+      return message("activity:recent.review.contextRevealed");
     case "review.audio_played.v1":
-      return "播放了复习音频";
+      return message("activity:recent.review.audioPlayed");
     case "review.response_recorded.v1":
-      return "记录了复习回答";
+      return message("activity:recent.review.responseRecorded");
     case "sentence_study.response_recorded.v1":
-      return "记录了逐句学习回答";
+      return message("activity:recent.sentenceStudy.responseRecorded");
     case "review.item_advanced.v1":
+      return message("activity:recent.review.itemAdvanced");
     case "sentence_study.item_advanced.v1":
-      return "进入了下一项学习内容";
+      return message("activity:recent.sentenceStudy.itemAdvanced");
     case "sentence_study.item_revisited.v1":
-      return "返回查看上一项学习内容";
+      return message("activity:recent.sentenceStudy.itemRevisited");
     case "review.session_started.v1":
-      return "开始了复习";
+      return message("activity:recent.review.sessionStarted");
     case "sentence_study.session_started.v1":
-      return "开始了逐句学习";
+      return message("activity:recent.sentenceStudy.sessionStarted");
     case "review.session_completed.v1":
-      return "完成了复习";
+      return message("activity:recent.review.sessionCompleted");
     case "sentence_study.session_completed.v1":
-      return "完成了逐句学习";
+      return message("activity:recent.sentenceStudy.sessionCompleted");
     case "review.session_exited.v1":
-      return "离开了复习";
+      return message("activity:recent.review.sessionExited");
     case "sentence_study.session_exited.v1":
-      return "离开了逐句学习";
+      return message("activity:recent.sentenceStudy.sessionExited");
     case "sentence_study.assistance_requested.v1":
+      return message("activity:recent.sentenceStudy.assistanceRequested");
     case "reading.assistance_requested.v1":
-      return "请求了进一步解释";
+      return message("activity:recent.reading.assistanceRequested");
     case "media.sentence_bookmarked.v1":
-      return "收藏了一个句子";
+      return message("activity:recent.media.sentenceBookmarked");
     case "media.unclear_marked.v1":
-      return "标记了不清楚的内容";
+      return message("activity:recent.media.unclearMarked");
     case "vocabulary.review_enrolled.v1":
-      return "加入了词汇复习";
+      return message("activity:recent.vocabulary.reviewEnrolled");
     case "vocabulary.mastery_changed.v1":
-      return "更新了词汇掌握状态";
+      return message("activity:recent.vocabulary.masteryChanged");
     case "voice.practice_response_recorded.v1":
-      return "完成了一次语音练习回答";
+      return message("activity:recent.voice.practiceResponseRecorded");
     case "library.item_opened.v1": {
-      const title = plainText(item.resource?.title);
-      return title ? `打开了《${title}》` : "打开了学习内容";
+      const title = resourceTitle(item);
+      return title
+        ? message("activity:recent.library.itemOpenedWithTitle", { title })
+        : message("activity:recent.library.itemOpened");
     }
     default:
       return item.kind === "pattern"
-        ? "检测到一项近期活动模式"
-        : "完成了一项近期活动";
+        ? message("activity:recent.fallback.pattern")
+        : message("activity:recent.fallback.action");
   }
 }
 
@@ -515,7 +794,7 @@ function recentItemCandidate(item: RecentActivityItemV1): Candidate {
   return {
     key: `recent:${item.id}:${item.updatedAt}`,
     kind: "recent_activity",
-    text: formatRecentActivityItemText(item),
+    message: formatRecentActivityItemMessage(item),
     priority: item.kind === "pattern" ? 80 : 60,
     sourceRefs: [item.id],
   };
@@ -539,9 +818,7 @@ export function createActivityNarrationProjector(
         candidates.push({
           key: `diagnostic:coverage:${snapshot.coverageGap.detectedAt || "unknown"}`,
           kind: "diagnostic",
-          text:
-            snapshot.coverageGap.message ||
-            "当前页面仅捕获到路由，尚无领域 Activity",
+          message: message("activity:diagnostics.coverageGap"),
           priority: 100,
           sourceRefs: snapshot.coverageGap.routePathname
             ? [snapshot.coverageGap.routePathname]
@@ -555,10 +832,12 @@ export function createActivityNarrationProjector(
         candidates.push({
           key: `diagnostic:producer:${staleProducer.id}:${staleProducer.instanceId}:${staleProducer.health}`,
           kind: "diagnostic",
-          text:
+          message: message(
             staleProducer.health === "stale"
-              ? `Activity Producer ${plainText(staleProducer.id)} 已过期`
-              : `Activity Producer ${plainText(staleProducer.id)} 已断开`,
+              ? "activity:diagnostics.producerStale"
+              : "activity:diagnostics.producerDisconnected",
+            { producer: plainText(staleProducer.id) },
+          ),
           priority: 100,
           sourceRefs: [staleProducer.id, staleProducer.instanceId],
         });
@@ -567,7 +846,9 @@ export function createActivityNarrationProjector(
         candidates.push({
           key: `diagnostic:sequence-gap:${snapshot.diagnostics.sequenceGapCount}`,
           kind: "diagnostic",
-          text: `Activity 序列缺失 ${snapshot.diagnostics.sequenceGapCount} 帧`,
+          message: message("activity:diagnostics.sequenceGap", {
+            count: snapshot.diagnostics.sequenceGapCount,
+          }),
           priority: 100,
           sourceRefs: [],
         });
@@ -600,7 +881,7 @@ export function createActivityNarrationProjector(
       return {
         id: `activity-narration-${nowMs}-${counter}`,
         kind: candidate.kind,
-        text: plainText(candidate.text, "Current Activity 已更新"),
+        message: candidate.message,
         priority: candidate.priority,
         createdAt: new Date(nowMs).toISOString(),
         expiresAt: new Date(nowMs + narrationLifetimeMs).toISOString(),

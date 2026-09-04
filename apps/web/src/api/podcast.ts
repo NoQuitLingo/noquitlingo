@@ -2,7 +2,12 @@
  * Podcast API client.
  */
 
-import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
+import {
+  resolveClientTimezone,
+  type FeedDetailResponse,
+  type PodcastCategory,
+  type PodcastDiscoveryEntry,
+} from "@lumoralingo/api";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
@@ -52,12 +57,7 @@ export interface ListeningSessionStartV2Response {
 }
 
 export type ListeningSnapshotReason =
-  | "heartbeat"
-  | "pause"
-  | "hidden"
-  | "pagehide"
-  | "end"
-  | "manual";
+  "heartbeat" | "pause" | "hidden" | "pagehide" | "end" | "manual";
 
 export type PodcastEpisodeProgressFilter = "all" | "unfinished" | "finished";
 
@@ -261,9 +261,11 @@ export interface ListeningSnapshotIngestV2Response {
   last_seq: number;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => {
-  return typeof value === "object" && value !== null;
-};
+const createPodcastApiError = (code: string, status?: number): Error =>
+  Object.assign(new Error(code), {
+    code,
+    ...(status === undefined ? {} : { status }),
+  });
 
 function dedupeInFlightRead<T>(
   key: string,
@@ -306,7 +308,9 @@ export async function getCategories(): Promise<PodcastCategory[]> {
   return apiGet(`${BASE_URL}/categories`);
 }
 
-export async function previewPodcast(rssUrl: string) {
+export async function previewPodcast(
+  rssUrl: string,
+): Promise<FeedDetailResponse> {
   return apiPost(`${BASE_URL}/preview`, { rss_url: rssUrl });
 }
 
@@ -384,14 +388,15 @@ export async function importOPML(file: File) {
     method: "POST",
     body: formData,
   });
-  if (!response.ok) throw new Error("Import failed");
+  if (!response.ok) {
+    throw createPodcastApiError("podcast_import_failed", response.status);
+  }
   const result = (await response.json()) as ImportOPMLResult;
   podcastActivity.subscriptionsImported({
     sourceId: "web:podcast-opml",
     resource: {
       type: "podcast_subscription_collection",
       id: "subscriptions",
-      title: "Podcast subscriptions",
     },
     ...result,
   });
@@ -411,17 +416,11 @@ export async function importOPMLStreaming(
   });
 
   if (!response.ok) {
-    const error = await response
-      .json()
-      .catch(() => ({ detail: "Import failed" }));
-    if (isRecord(error) && typeof error.detail === "string") {
-      throw new Error(error.detail);
-    }
-    throw new Error("Import failed");
+    throw createPodcastApiError("podcast_import_failed", response.status);
   }
 
   if (!response.body) {
-    throw new Error("Streaming body not available");
+    throw createPodcastApiError("podcast_import_stream_unavailable");
   }
 
   const reader = response.body.getReader();
@@ -461,8 +460,8 @@ export async function importOPMLStreaming(
             total: typeof data.total === "number" ? data.total : 0,
           };
         }
-      } catch (error) {
-        console.error("SSE parse error:", error);
+      } catch {
+        throw createPodcastApiError("podcast_import_stream_invalid");
       }
     }
   }
@@ -472,7 +471,6 @@ export async function importOPMLStreaming(
     resource: {
       type: "podcast_subscription_collection",
       id: "subscriptions",
-      title: "Podcast subscriptions",
     },
     ...result,
   });
@@ -481,7 +479,9 @@ export async function importOPMLStreaming(
 
 export async function exportOPML() {
   const response = await authFetch(`${BASE_URL}/opml/export`);
-  if (!response.ok) throw new Error("Export failed");
+  if (!response.ok) {
+    throw createPodcastApiError("podcast_export_failed", response.status);
+  }
   return response.blob();
 }
 
@@ -489,11 +489,13 @@ export async function startListeningSessionV2(
   episodeId: number,
   listeningMode: "normal" | "intensive" = "normal",
   playbackContext: PodcastPlaybackContext = { mode: "single" },
+  timezone = resolveClientTimezone(),
 ): Promise<ListeningSessionStartV2Response> {
   const contextPayload = toSessionPlaybackPayload(episodeId, playbackContext);
   return apiPost(`${BASE_URL}/session/start-v2`, {
     episode_id: episodeId,
     listening_mode: listeningMode,
+    timezone,
     ...contextPayload,
   });
 }
@@ -723,7 +725,9 @@ export async function checkEpisodeSizes(episodeIds: number[]) {
 
 export async function downloadEpisode(episodeId: number) {
   const response = await authFetch(`${BASE_URL}/episode/${episodeId}/download`);
-  if (!response.ok) throw new Error("Download failed");
+  if (!response.ok) {
+    throw createPodcastApiError("podcast_download_failed", response.status);
+  }
   return response.blob();
 }
 

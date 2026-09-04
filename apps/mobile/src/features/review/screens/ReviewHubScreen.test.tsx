@@ -19,7 +19,8 @@ const reviewHubMocks = vi.hoisted(() => {
   return {
     getSentenceQueue: vi.fn(),
     getReadingQueue: vi.fn(),
-    getContentQueue: vi.fn(),
+    getPodcastInventory: vi.fn(),
+    flushPodcastClips: vi.fn(),
     push: vi.fn(),
     searchParams: {} as Record<string, string>,
     focusCallbacks: new Set<() => void | (() => void)>(),
@@ -37,9 +38,17 @@ vi.mock("@lumoralingo/api", () => ({
   readingReviewApi: {
     getQueue: reviewHubMocks.getReadingQueue,
   },
-  contentReviewApi: {
-    getPodcastQueue: reviewHubMocks.getContentQueue,
+  podcastReviewApi: {
+    getInventory: reviewHubMocks.getPodcastInventory,
   },
+}));
+
+vi.mock("../../podcast/podcastClipUploadQueue", () => ({
+  flushPendingPodcastClipUploads: reviewHubMocks.flushPodcastClips,
+}));
+
+vi.mock("../../../lib/useActiveMobilePersistenceScopeKey", () => ({
+  useActiveMobilePersistenceScopeKey: () => "test-account",
 }));
 
 vi.mock("@lumoralingo/store", () => ({
@@ -102,6 +111,7 @@ vi.mock("lucide-react-native", () => {
     Brain: Icon,
     CheckCircle2: Icon,
     Headphones: Icon,
+    RotateCcw: Icon,
     TrendingUp: Icon,
   };
 });
@@ -123,7 +133,8 @@ describe("ReviewHubScreen", () => {
   beforeEach(() => {
     reviewHubMocks.getSentenceQueue.mockReset();
     reviewHubMocks.getReadingQueue.mockReset();
-    reviewHubMocks.getContentQueue.mockReset();
+    reviewHubMocks.getPodcastInventory.mockReset();
+    reviewHubMocks.flushPodcastClips.mockReset();
     reviewHubMocks.push.mockReset();
     reviewHubMocks.setLastReviewMode.mockClear();
     reviewHubMocks.focusCallbacks.clear();
@@ -162,21 +173,24 @@ describe("ReviewHubScreen", () => {
         },
       ],
     });
-    reviewHubMocks.getContentQueue.mockResolvedValue({
+    reviewHubMocks.getPodcastInventory.mockResolvedValue({
       due_count: 1,
-      total_count: 1,
-      items: [
-        {
-          id: 44,
-          title: "Episode 1",
-          subtitle: "Podcast",
-          content_scope_id: "podcast:episode:1",
-          metadata: {
-            image_url:
-              "/api/content/asset?source_id=podcast:episode:1&path=cover",
-          },
-        },
-      ],
+      new_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
+      next_due_at: null,
+      first_due_clip: {
+        id: 44,
+        episode_id: 1,
+        title: "Episode 1",
+        source_title: "Podcast",
+      },
+      first_new_clip: null,
+    });
+    reviewHubMocks.flushPodcastClips.mockResolvedValue({
+      created: 0,
+      pending: 0,
+      uploaded: 0,
     });
   });
 
@@ -191,7 +205,8 @@ describe("ReviewHubScreen", () => {
     expect(screen.getByText("Article")).toBeTruthy();
     expect(screen.getByText("Podcast")).toBeTruthy();
     expect(screen.getAllByText("2 due").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("1 due · 0 new")).toBeTruthy();
     expect(screen.getByText("Continue sentence review")).toBeTruthy();
     expect(screen.getByLabelText("Cover first review item")).toBeTruthy();
     expect(screen.queryByText("Review focus")).toBeNull();
@@ -239,6 +254,23 @@ describe("ReviewHubScreen", () => {
         screen.getAllByText("Article queue is clear").length,
       ).toBeGreaterThan(0);
     });
+  });
+
+  it("keeps Sentence and Article available when Podcast inventory fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    reviewHubMocks.getPodcastInventory.mockRejectedValueOnce(
+      new Error("Podcast inventory unavailable"),
+    );
+
+    await renderReviewHubAndFlushEffects();
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue sentence review")).toBeTruthy();
+    });
+    expect(screen.getAllByText("2 due").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("1 due").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("Review queues could not be loaded.")).toBeNull();
+    warn.mockRestore();
   });
 
   it("uses unified badge styling on the review cover", async () => {
@@ -306,8 +338,10 @@ describe("ReviewHubScreen", () => {
     );
 
     fireEvent.press(screen.getByText("Podcast"));
-    fireEvent.press(screen.getByText("Continue podcast review"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith("/review/podcast/44");
+    fireEvent.press(screen.getByText("Review due Clips"));
+    expect(reviewHubMocks.push).toHaveBeenCalledWith(
+      "/review/podcast-clips?queue=due",
+    );
   });
 
   it("shows one all-clear state instead of a random empty mode", async () => {
@@ -317,10 +351,13 @@ describe("ReviewHubScreen", () => {
       total_count: 0,
       items: [],
     });
-    reviewHubMocks.getContentQueue.mockResolvedValue({
+    reviewHubMocks.getPodcastInventory.mockResolvedValue({
       due_count: 0,
-      total_count: 0,
-      items: [],
+      new_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
+      first_due_clip: null,
+      first_new_clip: null,
     });
 
     await renderReviewHubAndFlushEffects();
@@ -331,7 +368,7 @@ describe("ReviewHubScreen", () => {
       ).toBeGreaterThanOrEqual(1);
     });
 
-    expect(screen.getByText("All caught up")).toBeTruthy();
+    expect(screen.getAllByText("All caught up")).toHaveLength(2);
     expect(
       screen.getByText(
         "You've finished everything currently due. New review items will appear here when their schedule is ready.",
@@ -345,6 +382,90 @@ describe("ReviewHubScreen", () => {
     expect(screen.queryByText("Podcast queue is clear")).toBeNull();
   });
 
+  it("keeps pending Clip sync visible without a review action", async () => {
+    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 0,
+      items: [],
+    });
+    reviewHubMocks.getPodcastInventory.mockResolvedValue({
+      due_count: 0,
+      new_count: 0,
+      pending_sync_count: 3,
+      upload_failed_count: 0,
+      first_due_clip: null,
+      first_new_clip: null,
+    });
+
+    await renderReviewHubAndFlushEffects();
+
+    await waitFor(() => {
+      expect(screen.getByText("3 Clips are waiting to sync.")).toBeTruthy();
+    });
+    expect(screen.getAllByText("Waiting to sync").length).toBeGreaterThan(0);
+    expect(screen.queryByText("All caught up")).toBeNull();
+    expect(screen.queryByText("Learn new Clips")).toBeNull();
+    expect(screen.queryByText("Open podcasts")).toBeNull();
+  });
+
+  it("offers an icon-only retry when Clip upload failed", async () => {
+    reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
+    reviewHubMocks.getReadingQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 0,
+      items: [],
+    });
+    reviewHubMocks.getPodcastInventory.mockResolvedValue({
+      due_count: 0,
+      new_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 2,
+      first_due_clip: null,
+      first_new_clip: null,
+    });
+
+    await renderReviewHubAndFlushEffects();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("2 Clips need another sync attempt."),
+      ).toBeTruthy();
+    });
+    fireEvent.press(screen.getByLabelText("Retry Clip sync"));
+    await waitFor(() => {
+      expect(reviewHubMocks.flushPodcastClips).toHaveBeenCalled();
+    });
+  });
+
+  it("keeps pending and failed sync visible beside ready Clips", async () => {
+    reviewHubMocks.searchParams = { tab: "podcast" };
+    reviewHubMocks.getPodcastInventory.mockResolvedValue({
+      due_count: 1,
+      new_count: 2,
+      pending_sync_count: 3,
+      upload_failed_count: 2,
+      first_due_clip: {
+        id: 44,
+        episode_id: 1,
+        title: "Episode 1",
+        source_title: "Podcast",
+      },
+      first_new_clip: null,
+    });
+
+    await renderReviewHubAndFlushEffects();
+
+    await waitFor(() => {
+      expect(screen.getByText("3 pending sync")).toBeTruthy();
+      expect(screen.getByText("2 need sync")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByLabelText("Retry Clip sync"));
+    await waitFor(() => {
+      expect(reviewHubMocks.flushPodcastClips).toHaveBeenCalled();
+    });
+  });
+
   it("keeps mode tabs available for clear Article and Podcast summaries", async () => {
     reviewHubMocks.getSentenceQueue.mockResolvedValue({ count: 1, items: [] });
     reviewHubMocks.getReadingQueue.mockResolvedValue({
@@ -352,10 +473,13 @@ describe("ReviewHubScreen", () => {
       total_count: 3,
       items: [],
     });
-    reviewHubMocks.getContentQueue.mockResolvedValue({
+    reviewHubMocks.getPodcastInventory.mockResolvedValue({
       due_count: 0,
-      total_count: 3,
-      items: [],
+      new_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
+      first_due_clip: null,
+      first_new_clip: null,
     });
 
     await renderReviewHubAndFlushEffects();
@@ -387,7 +511,7 @@ describe("ReviewHubScreen", () => {
     await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
-      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+      expect(screen.getByText("Review due Clips")).toBeTruthy();
     });
 
     expect(screen.queryByText("Continue sentence review")).toBeNull();
@@ -400,7 +524,7 @@ describe("ReviewHubScreen", () => {
     await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
-      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+      expect(screen.getByText("Review due Clips")).toBeTruthy();
     });
 
     fireEvent.press(screen.getByText("Article"));
@@ -408,7 +532,7 @@ describe("ReviewHubScreen", () => {
     await waitFor(() => {
       expect(screen.getByText("Continue article review")).toBeTruthy();
     });
-    expect(screen.queryByText("Continue podcast review")).toBeNull();
+    expect(screen.queryByText("Review due Clips")).toBeNull();
   });
 
   it("uses the shared tall cover layout for podcast review and lowers the card", async () => {
@@ -417,7 +541,7 @@ describe("ReviewHubScreen", () => {
     await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
-      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+      expect(screen.getByText("Review due Clips")).toBeTruthy();
     });
 
     const modePagerStyle = StyleSheet.flatten(
@@ -436,9 +560,7 @@ describe("ReviewHubScreen", () => {
     expect(coverFrameStyle?.aspectRatio).toBeUndefined();
     expect(coverFrameStyle?.width).toBeUndefined();
     expect(
-      screen.getByText(
-        "/api/content/asset?source_id=podcast:episode:1&path=cover:cover",
-      ),
+      screen.getByText("/api/podcast/episode/1/artwork?variant=large:cover"),
     ).toBeTruthy();
   });
 
@@ -472,7 +594,7 @@ describe("ReviewHubScreen", () => {
     await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
-      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+      expect(screen.getByText("Review due Clips")).toBeTruthy();
     });
 
     expect(screen.queryByText("Continue sentence review")).toBeNull();

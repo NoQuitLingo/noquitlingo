@@ -93,6 +93,7 @@ export const sortUnclearMarks = (
       return idxB - idxA;
     }
 
-    return b.key.localeCompare(a.key);
+    if (a.key === b.key) return 0;
+    return b.key < a.key ? -1 : 1;
   });
 };

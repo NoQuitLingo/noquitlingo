@@ -24,7 +24,7 @@ appId: com.lumoralingo.practice
     optional: true
 - openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
 - extendedWaitUntil:
-    visible: "Add Account|Welcome Back"
+    visible: "Welcome|Welcome back"
     timeout: 30000
 - extendedWaitUntil:
     visible: "admin@test.com"
@@ -42,18 +42,17 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Podcast"
 - assertVisible:
-    text: "Intensive Listening"
+    text: "Show"
 - assertVisible:
-    text: "Focus"
-- assertVisible:
-    text: "Listen first, read later"
+    text: "Mask"
 - tapOn:
-    text: "Intensive"
-- extendedWaitUntil:
-    visible: "Transcript|No transcript segments available"
-    timeout: 10000
+    text: "Session tools"
 - assertVisible:
-    text: "Transcript"
+    text: "Replay after Mark"
+- assertVisible:
+    text: "Reveal context on final replay"
+- tapOn:
+    text: "Session tools"
 - assertVisible:
     text: "No transcript segments available"
 

@@ -51,9 +51,9 @@ describe("WordInspector known-state action", () => {
       <WordInspector {...baseProps} reserveReviewSidebarSpace />,
     );
 
-    expect(html).toContain("lg:pl-[calc(18rem+2rem)]");
-    expect(html).not.toContain("lg:pr-[calc(21rem+2rem)]");
-    expect(html).not.toContain("xl:pr-[calc(23rem+2rem)]");
+    expect(html).toContain("lg:ps-[calc(18rem+2rem)]");
+    expect(html).not.toContain("lg:pe-[calc(21rem+2rem)]");
+    expect(html).not.toContain("xl:pe-[calc(23rem+2rem)]");
   });
 
   it("reports activity for interactions inside the inspector", async () => {
@@ -127,10 +127,8 @@ describe("WordInspector known-state action", () => {
       name: /add to review/i,
     });
 
-    await waitFor(() => expect(document.activeElement).toBe(dialog));
-
-    await user.tab();
-    expect(document.activeElement).toBe(playButton);
+    await waitFor(() => expect(document.activeElement).toBe(playButton));
+    expect(dialog.contains(document.activeElement)).toBe(true);
 
     addToReviewButton.focus();
     await user.tab();

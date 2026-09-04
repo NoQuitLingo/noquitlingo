@@ -10,12 +10,22 @@ from app.models.learning.practice_schemas import (
     PracticeAIFeedback,
     PracticeAIOutputRequest,
     PracticeCompleteRequest,
-    PracticeStepCreate,
     PracticeRecommendRequest,
     PracticeRecommendation,
+    PracticeStepCreate,
     PracticeTurnDecision,
     PracticeTurnRequest,
 )
+
+
+class _FakePreferencesService:
+    async def read(self, _db, _user_id):
+        return SimpleNamespace(preferences={"explanationLocale": "zh-CN"})
+
+
+@pytest.fixture(autouse=True)
+def _stub_preferences_service(monkeypatch):
+    monkeypatch.setattr(router, "preferences_service", _FakePreferencesService())
 
 
 class _FakePracticeService:
@@ -37,7 +47,7 @@ class _FakePracticeService:
     async def get_or_create_settings(self, _db, user_id):
         return SimpleNamespace(
             user_id=user_id,
-            feedback_language="mixed",
+            feedback_mode="bilingual",
             difficulty_preference="auto",
             reflection_prompt_enabled=True,
             skeleton_hints_enabled=True,
@@ -210,7 +220,9 @@ class _FakeExistingContinuationPracticeService(_FakeContinuationPracticeService)
         raise AssertionError("existing continuation should be reused")
 
 
-class _FakeContinuationCollisionPracticeService(_FakeExistingContinuationPracticeService):
+class _FakeContinuationCollisionPracticeService(
+    _FakeExistingContinuationPracticeService
+):
     def __init__(self):
         super().__init__()
         self.find_calls = 0
@@ -410,7 +422,7 @@ class _ConversationTurnPracticeService(_FeedbackOrderPracticeService):
             title="Describe today",
             ai_recommended_goal="Describe today",
             difficulty="core",
-            context_snapshot={"settings": {"feedback_language": "mixed"}},
+            context_snapshot={"settings": {"feedback_mode": "bilingual"}},
             summary=(
                 "Completed a short practice loop."
                 if self.session_status == "completed"
@@ -621,7 +633,9 @@ async def test_continue_session_returns_new_task_step(monkeypatch):
 
     assert response.session.id == 4
     assert response.session.steps[0].step_type == "task"
-    assert response.session.steps[0].prompt == "Write one sentence from the saved context."
+    assert (
+        response.session.steps[0].prompt == "Write one sentence from the saved context."
+    )
     assert response.session.context_snapshot["request"]["source_session_id"] == 2
     assert response.session.context_snapshot["source_session"]["id"] == 2
     assert practice_service.last_create_kwargs["source_session_id"] == 2
@@ -684,7 +698,9 @@ async def test_list_days_omits_task_only_continuation_sessions(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_build_context_does_not_nest_source_sessions(monkeypatch):
-    monkeypatch.setattr(router, "practice_service", _NestedSourceContextPracticeService())
+    monkeypatch.setattr(
+        router, "practice_service", _NestedSourceContextPracticeService()
+    )
 
     context = await router._build_context(
         object(),
@@ -701,7 +717,7 @@ async def test_build_context_does_not_nest_source_sessions(monkeypatch):
         ),
         settings=SimpleNamespace(
             user_id="u1",
-            feedback_language="mixed",
+            feedback_mode="bilingual",
             difficulty_preference="auto",
             reflection_prompt_enabled=True,
             skeleton_hints_enabled=True,
@@ -759,7 +775,9 @@ async def test_conversation_turn_rejects_abandoned_session(monkeypatch):
 async def test_ai_feedback_saves_user_output_before_requesting_ai(monkeypatch):
     practice_service = _FeedbackOrderPracticeService()
     monkeypatch.setattr(router, "practice_service", practice_service)
-    monkeypatch.setattr(router, "practice_ai_service", _FeedbackOrderAIService(practice_service))
+    monkeypatch.setattr(
+        router, "practice_ai_service", _FeedbackOrderAIService(practice_service)
+    )
 
     response = await router.create_ai_feedback(
         2,
@@ -779,7 +797,9 @@ async def test_ai_feedback_saves_user_output_before_requesting_ai(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_ai_feedback_reuses_existing_feedback_without_duplicate_steps(monkeypatch):
+async def test_ai_feedback_reuses_existing_feedback_without_duplicate_steps(
+    monkeypatch,
+):
     practice_service = _ExistingFeedbackPracticeService()
     monkeypatch.setattr(router, "practice_service", practice_service)
     monkeypatch.setattr(router, "practice_ai_service", _FailingPracticeAIService())

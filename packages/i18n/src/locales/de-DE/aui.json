@@ -1,0 +1,260 @@
+{
+  "fallback": {
+    "title": "Interaktiver Inhalt",
+    "loading": "Interaktiver Inhalt wird geladen…"
+  },
+  "websocket": {
+    "available": "AUI WebSocket ist verfügbar."
+  },
+  "errors": {
+    "invalidStreamType": "Der angeforderte interaktive Stream ist nicht verfügbar.",
+    "streamFailed": "Der interaktive Stream wurde unerwartet beendet."
+  },
+  "vocabulary": {
+    "beginner": "Hier sind die Wörter: {{words}}",
+    "review": "Wiederholen Sie diese Wörter: {{words}}",
+    "advanced": "Fortgeschrittene Wiederholung: {{words}}"
+  },
+  "story": {
+    "fallback": "Geschichte: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "Regel für {{tense}}: Subjekt + have/has + V3",
+    "timeline": "Stellen wir {{tense}} auf dem Zeitstrahl dar."
+  },
+  "correction": {
+    "fallback": "Korrektur: {{original}} → {{corrected}}",
+    "hint": "Hinweis: Prüfen Sie {{original}}"
+  },
+  "demo": {
+    "title": "AUI-Streaming-Demo",
+    "subtitle": "Testumgebung für Ereignisstreams mit Transportauswahl",
+    "transport": "WebSocket wird verwendet (bidirektional)",
+    "selectWordBook": "Vokabelheft auswählen",
+    "selectDemo": "Demo auswählen",
+    "reset": "Stream zurücksetzen",
+    "activeStream": "Aktiver Stream",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "Stream-Ausgabe",
+    "websocket": "WebSocket",
+    "awaitingSignal": "Signal wird erwartet",
+    "selectToStart": "Wählen Sie eine Demo aus, um das Streaming zu starten",
+    "back": "Zurück",
+    "items": {
+      "bookPractice": {
+        "label": "Vokabelheft-Übung",
+        "description": "Wörter aus dem ausgewählten Vokabelheft üben"
+      },
+      "story": {
+        "label": "Geschichtenstream",
+        "description": "Schrittweises Textstreaming"
+      },
+      "vocabulary": {
+        "label": "Vokabeln",
+        "description": "Vokabelkarten"
+      },
+      "stateSync": {
+        "label": "Statussynchronisierung",
+        "description": "JSON-Patch-Aktualisierungen"
+      },
+      "vocabPatch": {
+        "label": "Vokabel-Patch",
+        "description": "Animation zum Umdrehen von Karten"
+      },
+      "stateSnapshot": {
+        "label": "Status-Snapshot",
+        "description": "Snapshot-und-Delta-Muster"
+      },
+      "activity": {
+        "label": "Aktivitätsfortschritt",
+        "description": "Fortschritt einer mehrstufigen Aufgabe"
+      },
+      "toolCall": {
+        "label": "Werkzeugaufruf",
+        "description": "Lebenszyklus der Werkzeugausführung"
+      },
+      "agentSuccess": {
+        "label": "Agentenausführung ✅",
+        "description": "Erfolgreiche Agentenausführung"
+      },
+      "agentError": {
+        "label": "Agentenausführung ❌",
+        "description": "Fehlgeschlagene Agentenausführung"
+      },
+      "multiMessages": {
+        "label": "Mehrere Nachrichten",
+        "description": "Gleichzeitige Textstreams"
+      },
+      "interactive": {
+        "label": "Benutzerschleife",
+        "description": "Pausieren und auf eine Eingabe warten"
+      },
+      "interrupt": {
+        "label": "Lernplan",
+        "description": "Coach bittet um Bestätigung"
+      },
+      "contexts": {
+        "label": "Kontextressourcen",
+        "description": "Wörterbuchbeispiele und Sprachausgabe"
+      },
+      "ldoce": {
+        "label": "LDOCE-Wörterbuch",
+        "description": "Strukturierte LDOCE-Analyse"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "Diese Live-Aktualisierung konnte nicht fortgesetzt werden. Versuchen Sie es erneut.",
+    "paused": "Live-Aktualisierung pausiert",
+    "retry": "Erneut versuchen",
+    "connecting": "Verbindung zum Stream wird hergestellt…",
+    "streaming": "● Streaming…",
+    "complete": "✓ abgeschlossen",
+    "waitingContent": "Warten auf Inhalt…",
+    "waiting": "Warten…",
+    "activityStatuses": {
+      "completed": "Abgeschlossen",
+      "running": "Wird ausgeführt",
+      "failed": "Fehlgeschlagen",
+      "pending": "Ausstehend"
+    },
+    "toolCalls": "Werkzeugaufrufe",
+    "helperAction": "Hilfsaktion",
+    "completed": "Abgeschlossen",
+    "stopped": "Beendet",
+    "resultReceived": "Ergebnis empfangen",
+    "durationMilliseconds": "{{duration}} ms",
+    "agentRun": "Agentenausführung:",
+    "agentRunning": "🔄 Wird ausgeführt",
+    "agentFinished": "✅ Abgeschlossen",
+    "agentFailed": "Abschluss nicht möglich",
+    "agentFailedMessage": "Diese Aufgabe konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
+    "interrupt": {
+      "responseSubmitted": "Antwort gesendet",
+      "confirmationRequired": "Bestätigung erforderlich",
+      "id": "ID: {{id}}…",
+      "reason": "Grund:",
+      "action": "Aktion:",
+      "plan": "Plan:",
+      "duration": "Dauer:",
+      "dailyTime": "Tägliche Zeit:",
+      "focusAreas": "Schwerpunkte:",
+      "expectedImprovement": "Erwartete Verbesserung:",
+      "selected": "Ausgewählt:",
+      "days_one": "{{formattedCount}} Tag",
+      "days_other": "{{formattedCount}} Tage",
+      "minutes_one": "{{formattedCount}} Minute",
+      "minutes_other": "{{formattedCount}} Minuten",
+      "sessions_one": "{{formattedCount}} Sitzung",
+      "sessions_other": "{{formattedCount}} Sitzungen",
+      "confirm": "Bestätigen",
+      "cancel": "Abbrechen"
+    },
+    "component": {
+      "displayFailed": "Dieser Inhalt konnte nicht angezeigt werden.",
+      "loading": "Inhalt wird geladen…",
+      "rendering": "{{component}} wird gerendert…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "Quelle",
+      "status": {
+        "unseen": "Noch nicht gesehen",
+        "learning": "Wird gelernt",
+        "mastered": "Beherrscht"
+      },
+      "changeStatus": "Zum Ändern klicken (aktuell: {{status}})",
+      "hideTranslation": "Zum Ausblenden klicken",
+      "showTranslation": "Übersetzung anzeigen",
+      "stopAudio": "Beenden",
+      "listen": "Anhören",
+      "dictionary": "Wörterbuch",
+      "gotIt": "Verstanden",
+      "audioUnavailableTitle": "Audio nicht verfügbar",
+      "audioFailed": "Dieses Audio konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
+      "audioBlocked": "Ihr Browser hat die Audiowiedergabe blockiert. Prüfen Sie die Audioberechtigungen und versuchen Sie es erneut.",
+      "selectWord": "Wählen Sie ein Wort aus, um Kontexte anzuzeigen",
+      "noneForWord": "Keine Kontexte für „{{word}}“ verfügbar",
+      "forWord": "Kontexte für „{{word}}“",
+      "total_one": "insgesamt {{formattedCount}}",
+      "total_other": "insgesamt {{formattedCount}}",
+      "masteredCount_one": "{{formattedCount}} beherrscht",
+      "masteredCount_other": "{{formattedCount}} beherrscht",
+      "learningCount_one": "{{formattedCount}} wird gelernt",
+      "learningCount_other": "{{formattedCount}} werden gelernt",
+      "unseenCount_one": "{{formattedCount}} noch nicht gesehen",
+      "unseenCount_other": "{{formattedCount}} noch nicht gesehen"
+    },
+    "diff": {
+      "correction": "Korrektur",
+      "youSaid": "Sie haben gesagt",
+      "better": "Besser"
+    },
+    "flashcard": {
+      "definitionA11y": "Definition für {{word}}. Drücken Sie die Eingabetaste, um zurückzublättern.",
+      "wordA11y": "Wort: {{word}}. Drücken Sie die Eingabetaste, um die Definition anzuzeigen.",
+      "position": "Wort {{current}} / {{total}}",
+      "tapReveal": "Zum Anzeigen tippen",
+      "translationPlaceholder": "Übersetzung nicht verfügbar",
+      "nextWord": "Nächstes Wort"
+    },
+    "sense": {
+      "hideMeaning": "Zum Ausblenden klicken",
+      "showMeaning": "Bedeutung anzeigen",
+      "synonyms": "Synonyme"
+    },
+    "vocab": {
+      "review": "Vokabelwiederholung",
+      "recallChallenge": "Erinnerungsaufgabe",
+      "learningLanguageOnly": "Nur Englisch",
+      "define": "Definieren: {{word}}",
+      "translation": "Übersetzung",
+      "tapVerify": "Zum Überprüfen tippen",
+      "hint": "Bewegen Sie den Mauszeiger über Karten, um die Bedeutung zu überprüfen"
+    },
+    "task": {
+      "statuses": {
+        "running": "Wird ausgeführt",
+        "completed": "Abgeschlossen",
+        "pending": "Ausstehend",
+        "idle": "Inaktiv"
+      },
+      "systemProgress": "Systemfortschritt",
+      "cpuLoad": "CPU-Auslastung",
+      "memory": "Arbeitsspeicher",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "Teilaufgaben",
+      "terminalOutput": "Terminalausgabe"
+    },
+    "timeline": {
+      "now": "Jetzt",
+      "past": "Vergangenheit",
+      "future": "Zukunft",
+      "pastAction": "Vergangene Handlung",
+      "pastActionTooltip": "Die Handlung fand in der Vergangenheit statt",
+      "effectContinues": "Wirkung hält an",
+      "effectTooltip": "Die Bedeutung reicht bis in die Gegenwart",
+      "presentPerfectDescription": "Verbindet eine vergangene Handlung mit ihrer Bedeutung für die Gegenwart",
+      "earlierPast": "Frühere Vergangenheit",
+      "earlierPastTooltip": "Erste Handlung abgeschlossen",
+      "laterPast": "Spätere Vergangenheit",
+      "laterPastTooltip": "Zweite Handlung (Bezugspunkt)",
+      "pastPerfectDescription": "Handlung, die vor einer anderen vergangenen Handlung abgeschlossen wurde",
+      "futurePoint": "Zukünftiger Zeitpunkt",
+      "futurePointTooltip": "Bezugszeitpunkt in der Zukunft",
+      "completion": "Abschluss",
+      "completionTooltip": "Die Handlung wird vor dem Bezugszeitpunkt abgeschlossen",
+      "futurePerfectDescription": "Die Handlung wird vor einem zukünftigen Zeitpunkt abgeschlossen sein",
+      "fallbackDescription": "Darstellung auf einem Zeitstrahl",
+      "notApplicable": "k. A.",
+      "hoverHint": "Bewegen Sie den Mauszeiger über die Punkte des Zeitstrahls, um ausführliche Erklärungen zu sehen",
+      "simplifiedTitle": "Ansicht der Stufe 2 (vereinfacht)",
+      "simplifiedDescription": "Nur wichtige Ereignisse. Wechseln Sie für den vollständigen Zeitstrahl und interaktive Kurzinfos zu Stufe 3."
+    },
+    "interactive": {
+      "initializing": "Initialisierung…",
+      "waitingAgent": "Warten auf Agenten…"
+    }
+  }
+}

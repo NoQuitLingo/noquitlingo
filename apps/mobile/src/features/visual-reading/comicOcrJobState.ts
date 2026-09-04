@@ -3,7 +3,9 @@ import type { ContentOcrJobResponse } from "./comicApi";
 export const isActiveOcrJob = (job?: ContentOcrJobResponse | null) =>
   job?.status === "queued" || job?.status === "processing";
 
-export const isEffectivelyFailedOcrJob = (job?: ContentOcrJobResponse | null) => {
+export const isEffectivelyFailedOcrJob = (
+  job?: ContentOcrJobResponse | null,
+) => {
   if (!job) return false;
   if (job.status === "failed") return true;
   if (job.status !== "completed") return false;
@@ -16,17 +18,31 @@ export const isEffectivelyFailedOcrJob = (job?: ContentOcrJobResponse | null) =>
   );
 };
 
-export const getOcrJobLabel = (
+export type ComicOcrJobLabelState =
+  | { kind: "whole_comic" }
+  | { kind: "queued" }
+  | { kind: "processing"; progressPercent: number }
+  | { kind: "failed" }
+  | { kind: "ready" }
+  | { kind: "cancelled" };
+
+export const getOcrJobLabelState = (
   job?: ContentOcrJobResponse | null,
-  fallbackLabel: string | null = "OCR whole comic",
-) => {
-  if (!job) return fallbackLabel;
-  if (job.status === "queued") return "OCR queued";
+  includeFallback = true,
+): ComicOcrJobLabelState | null => {
+  if (!job) return includeFallback ? { kind: "whole_comic" } : null;
+  if (job.status === "queued") return { kind: "queued" };
   if (job.status === "processing") {
-    return `OCR ${Math.round(job.progress_percent || 0)}%`;
+    return {
+      kind: "processing",
+      progressPercent: Math.max(
+        0,
+        Math.min(100, Math.round(job.progress_percent || 0)),
+      ),
+    };
   }
-  if (isEffectivelyFailedOcrJob(job)) return "OCR failed";
-  if (job.status === "completed") return "OCR ready";
-  if (job.status === "cancelled") return "OCR cancelled";
-  return fallbackLabel;
+  if (isEffectivelyFailedOcrJob(job)) return { kind: "failed" };
+  if (job.status === "completed") return { kind: "ready" };
+  if (job.status === "cancelled") return { kind: "cancelled" };
+  return includeFallback ? { kind: "whole_comic" } : null;
 };

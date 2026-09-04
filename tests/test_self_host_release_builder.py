@@ -93,7 +93,9 @@ def _current_alembic_revision_pair() -> tuple[str, str]:
     return previous, head
 
 
-def _previous_manifest(path: Path, *, alembic_revision: str) -> None:
+def _previous_manifest(
+    path: Path, *, alembic_revision: str, postgres_major: int = 17
+) -> None:
     path.write_text(
         json.dumps(
             {
@@ -115,9 +117,9 @@ def _previous_manifest(path: Path, *, alembic_revision: str) -> None:
                         "image_id": f"sha256:{'2' * 64}",
                     },
                     "postgres": {
-                        "ref": "lumoralingo/postgres:16-test-amd64",
+                        "ref": f"lumoralingo/postgres:{postgres_major}-test-amd64",
                         "image_id": f"sha256:{'3' * 64}",
-                        "major": 16,
+                        "major": postgres_major,
                     },
                 },
                 "database": {"alembic_revision": alembic_revision},
@@ -138,6 +140,25 @@ def test_self_host_migration_gate_rejects_a_noop_path() -> None:
 
     with pytest.raises(RuntimeError, match="requires at least one new revision"):
         validate_path(alembic_revision, alembic_revision)
+
+
+def test_active_self_host_baseline_is_pg17_only() -> None:
+    builder = BUILD_SCRIPT.read_text(encoding="utf-8")
+    migration_gate = (REPO_ROOT / "scripts/self_host_migration_gate.py").read_text(
+        encoding="utf-8"
+    )
+    runtime = (REPO_ROOT / "deploy/self-host/lumora").read_text(encoding="utf-8")
+
+    assert "postgres:17-alpine@sha256:7456ef82" in builder
+    assert "postgres:17-alpine@sha256:dfc27809" in builder
+    assert "$postgresMajor = 17" in builder
+    assert "postgres:16-alpine" not in builder
+    assert "postgres:17-alpine@sha256:" in migration_gate
+    assert "18cfe3ef5e681556" in migration_gate
+    assert "postgres:16-alpine" not in migration_gate
+    assert "PostgreSQL major changes are not supported by update" in runtime
+    assert "Cross-major restore is not supported" in runtime
+    assert "postgres17-cutover" not in runtime
 
 
 @pytest.mark.skipif(
@@ -216,9 +237,9 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     )
     assert manifest["runtime"] == {"minimum_lumora_version": runtime_version}
     assert manifest["images"]["postgres"] == {
-        "ref": "lumoralingo/postgres:16-test-amd64",
+        "ref": "lumoralingo/postgres:17-test-amd64",
         "image_id": f"sha256:{'3' * 64}",
-        "major": 16,
+        "major": 17,
     }
     assert manifest["database"] == {"alembic_revision": alembic_revision}
 
@@ -257,3 +278,132 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
         "--to-revision",
         alembic_revision,
     ]
+
+
+@pytest.mark.skipif(
+    POWERSHELL is None,
+    reason="The single-host image builder requires PowerShell.",
+)
+def test_self_host_initial_baseline_bundles_pinned_postgres(
+    tmp_path: Path,
+) -> None:
+    version = "v0.6.0"
+    output_root = tmp_path / "output"
+    _, alembic_revision = _current_alembic_revision_pair()
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
+    _install_fake_cli(fake_bin, "uv", FAKE_UV)
+    environment = os.environ.copy()
+    environment["PATH"] = f"{fake_bin}{os.pathsep}{environment['PATH']}"
+    environment["FAKE_DOCKER_LOG"] = str(tmp_path / "docker.jsonl")
+    environment["FAKE_UV_LOG"] = str(tmp_path / "uv.jsonl")
+    environment["FAKE_ALEMBIC_HEAD"] = alembic_revision
+
+    result = subprocess.run(
+        [
+            str(POWERSHELL),
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(BUILD_SCRIPT),
+            "-Version",
+            version,
+            "-Platform",
+            "linux/amd64",
+            "-OutputRoot",
+            str(output_root),
+            "-InitialBaseline",
+        ],
+        cwd=REPO_ROOT,
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+    release_root = output_root / f"lumoralingo-self-host-{version}-linux-amd64"
+    manifest = json.loads(
+        (release_root / "release-manifest.json").read_text(encoding="utf-8")
+    )
+    postgres_ref = "lumoralingo/postgres:17-alpine-sha256-7456ef82e5f5bc43-amd64"
+    assert manifest["images"]["postgres"] == {
+        "ref": postgres_ref,
+        "image_id": f"sha256:{'1' * 64}",
+        "major": 17,
+    }
+    docker_calls = [
+        json.loads(line)
+        for line in Path(environment["FAKE_DOCKER_LOG"])
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert [
+        "tag",
+        (
+            "postgres:17-alpine@sha256:"
+            "7456ef82e5f5bc43d997f4781bbd7c0d6389bff397564649a356e206ba473aee"
+        ),
+        postgres_ref,
+    ] in docker_calls
+    save_call = next(call for call in docker_calls if call[:1] == ["save"])
+    assert postgres_ref in save_call
+
+
+@pytest.mark.skipif(
+    POWERSHELL is None,
+    reason="The single-host image builder requires PowerShell.",
+)
+def test_self_host_builder_rejects_pg16_previous_manifest(tmp_path: Path) -> None:
+    version = "v0.2.0"
+    previous_manifest = tmp_path / "previous-release-manifest.json"
+    _, alembic_revision = _current_alembic_revision_pair()
+    _previous_manifest(
+        previous_manifest,
+        alembic_revision=alembic_revision,
+        postgres_major=16,
+    )
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
+    _install_fake_cli(fake_bin, "uv", FAKE_UV)
+    environment = os.environ.copy()
+    environment["PATH"] = f"{fake_bin}{os.pathsep}{environment['PATH']}"
+    environment["FAKE_DOCKER_LOG"] = str(tmp_path / "docker.jsonl")
+    environment["FAKE_UV_LOG"] = str(tmp_path / "uv.jsonl")
+    environment["FAKE_ALEMBIC_HEAD"] = alembic_revision
+
+    result = subprocess.run(
+        [
+            str(POWERSHELL),
+            "-NoProfile",
+            "-NonInteractive",
+            "-File",
+            str(BUILD_SCRIPT),
+            "-Version",
+            version,
+            "-Platform",
+            "linux/amd64",
+            "-OutputRoot",
+            str(tmp_path / "output"),
+            "-PreviousManifest",
+            str(previous_manifest),
+        ],
+        cwd=REPO_ROOT,
+        env=environment,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "PostgreSQL major upgrades are not supported" in result.stderr
+    docker_log = Path(environment["FAKE_DOCKER_LOG"])
+    assert not docker_log.exists() or "buildx" not in docker_log.read_text(
+        encoding="utf-8"
+    )

@@ -1,8 +1,9 @@
+import type { I18nRuntime } from "@lumoralingo/i18n";
+
 export type EpubClientReaderMode = "prose" | "page";
 
 export type ParsedResumeAnchor =
-  | { kind: "sentence"; index: number }
-  | { kind: "page"; index: number };
+  { kind: "sentence"; index: number } | { kind: "page"; index: number };
 
 type LooseBlock = {
   type?: string | null;
@@ -61,8 +62,17 @@ function hasUsableParagraphSentences(input: LooseReaderModeInput): boolean {
   });
 }
 
-function formatCount(count: number, singular: string, plural: string) {
-  return `${count} ${count === 1 ? singular : plural}`;
+export type ContentMetricLocalization = Pick<I18nRuntime, "formatter" | "t">;
+
+function formatMetricCount(
+  count: number,
+  kind: "sentence" | "word",
+  localization: ContentMetricLocalization,
+) {
+  return localization.t(`reading:library.counts.${kind}` as const, {
+    count,
+    formattedCount: localization.formatter.formatNumber(count),
+  });
 }
 
 function toNonNegativeInteger(value: unknown): number | null {
@@ -76,7 +86,8 @@ export function getEpubClientReaderMode(
   input: LooseReaderModeInput,
 ): EpubClientReaderMode {
   const contentProfile = getContentProfile(input);
-  const progressUnit = input.metadata?.progress_unit ?? input.progress_unit ?? null;
+  const progressUnit =
+    input.metadata?.progress_unit ?? input.progress_unit ?? null;
 
   if (contentProfile === "image_pages" || contentProfile === "fixed_layout") {
     return "page";
@@ -93,7 +104,10 @@ export function getEpubClientReaderMode(
   return "prose";
 }
 
-export function getEpubUnitMetricLabel(input: LooseUnitMetricInput): string {
+export function getEpubUnitMetricLabel(
+  input: LooseUnitMetricInput,
+  localization: ContentMetricLocalization,
+): string {
   const contentProfile = getContentProfile(input);
   const sentenceCount = Number(input.sentence_count ?? 0);
   const wordCount = Number(input.word_count ?? 0);
@@ -101,28 +115,30 @@ export function getEpubUnitMetricLabel(input: LooseUnitMetricInput): string {
   const hasWords = Number.isFinite(wordCount) && wordCount > 0;
 
   if (contentProfile === "image_pages") {
-    return "Image pages";
+    return localization.t("reading:library.metrics.imagePages");
   }
 
   if (contentProfile === "fixed_layout") {
-    return "Fixed layout";
+    return localization.t("reading:library.metrics.fixedLayout");
   }
 
   if (contentProfile === "mixed") {
     return hasSentences
-      ? `Mixed · ${formatCount(sentenceCount, "sentence", "sentences")}`
-      : "Mixed content";
+      ? localization.t("reading:library.metrics.mixedWithSentences", {
+          sentences: formatMetricCount(sentenceCount, "sentence", localization),
+        })
+      : localization.t("reading:library.metrics.mixedContent");
   }
 
   if (hasSentences) {
-    return formatCount(sentenceCount, "sentence", "sentences");
+    return formatMetricCount(sentenceCount, "sentence", localization);
   }
 
   if (hasWords) {
-    return formatCount(wordCount, "word", "words");
+    return formatMetricCount(wordCount, "word", localization);
   }
 
-  return "Prose";
+  return localization.t("reading:library.metrics.prose");
 }
 
 export function parseResumeAnchor(

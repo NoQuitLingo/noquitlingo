@@ -61,12 +61,14 @@ if ($headMatches.Count -ne 1) {
 $alembicRevision = $headMatches[0]
 
 $postgresSourceImages = @{
-    "linux/amd64" = "postgres:16-alpine@sha256:6dfa5b099f5fa9290aa16eb857abee8176e4d150156916745fed867335fa93fa"
-    "linux/arm64" = "postgres:16-alpine@sha256:a0e2f138c3483cb0c8a3dab36dce43eadf0224e93d0cf7115f24d8aa305ea33b"
+    "linux/amd64" = "postgres:17-alpine@sha256:7456ef82e5f5bc43d997f4781bbd7c0d6389bff397564649a356e206ba473aee"
+    "linux/arm64" = "postgres:17-alpine@sha256:dfc2780980fe6ca2d158bfe4342660db5e4c6431fb969088e543430d09f8d0f2"
 }
 $postgresRef = ""
 $postgresImageId = ""
-$postgresMajor = 16
+$postgresMajor = 17
+$includePostgresImage = $false
+$arch = if ($Platform -eq "linux/amd64") { "amd64" } else { "arm64" }
 
 if ($PreviousManifest) {
     $resolvedPreviousManifest = (Resolve-Path -LiteralPath $PreviousManifest).Path
@@ -80,6 +82,10 @@ if ($PreviousManifest) {
     if ([string]$previous.release.platform -ne $Platform) {
         throw "Previous manifest platform does not match the target platform."
     }
+    $previousPostgresMajor = [int]$previous.images.postgres.major
+    if ($previousPostgresMajor -ne 17) {
+        throw "Normal Releases require a PostgreSQL 17 previous manifest; PostgreSQL major upgrades are not supported."
+    }
     $previousRevision = [string]$previous.database.alembic_revision
     if ($previousRevision -ne $alembicRevision) {
         $gate = Join-Path $repoRoot "scripts/self_host_migration_gate.py"
@@ -88,20 +94,26 @@ if ($PreviousManifest) {
     }
     $postgresRef = [string]$previous.images.postgres.ref
     $postgresImageId = [string]$previous.images.postgres.image_id
-    $postgresMajor = [int]$previous.images.postgres.major
+    $postgresMajor = $previousPostgresMajor
 } else {
-    $postgresRef = $postgresSourceImages[$Platform]
+    $postgresSourceRef = $postgresSourceImages[$Platform]
     Write-Host "Loading the initial PostgreSQL runtime for $Platform..."
-    docker pull --platform $Platform $postgresRef
+    docker pull --platform $Platform $postgresSourceRef
     if ($LASTEXITCODE -ne 0) { throw "PostgreSQL image pull failed." }
-    $postgresImageId = (docker image inspect --format '{{.Id}}' $postgresRef).Trim()
+    $postgresImageId = (docker image inspect --format '{{.Id}}' $postgresSourceRef).Trim()
     if ($LASTEXITCODE -ne 0) { throw "Unable to inspect PostgreSQL image identity." }
+    if ($postgresSourceRef -notmatch '@sha256:([0-9a-f]{64})$') {
+        throw "Initial PostgreSQL source is not digest-pinned."
+    }
+    $postgresRef = "lumoralingo/postgres:17-alpine-sha256-$($Matches[1].Substring(0, 16))-$arch"
+    docker tag $postgresSourceRef $postgresRef
+    if ($LASTEXITCODE -ne 0) { throw "Unable to tag the packaged PostgreSQL image." }
+    $includePostgresImage = $true
 }
 if ($postgresRef -notmatch '^[A-Za-z0-9][A-Za-z0-9._/:@-]*$' -or $postgresImageId -notmatch '^sha256:[0-9a-f]{64}$') {
     throw "Previous PostgreSQL image metadata is invalid."
 }
 
-$arch = if ($Platform -eq "linux/amd64") { "amd64" } else { "arm64" }
 $platformName = $Platform.Replace("/", "-")
 $releaseName = "lumoralingo-self-host-$Version-$platformName"
 $releaseRoot = Join-Path $resolvedOutputRoot $releaseName
@@ -159,8 +171,12 @@ if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
 $gatewayImageId = (docker image inspect --format '{{.Id}}' $gatewayTag).Trim()
 if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Gateway image identity." }
 
-Write-Host "Writing the App/Gateway image archive..."
-docker save --output $imageTar $appTag $gatewayTag
+$imagesToSave = @($appTag, $gatewayTag)
+if ($includePostgresImage) {
+    $imagesToSave += $postgresRef
+}
+Write-Host "Writing the Release image archive..."
+docker save --output $imageTar @imagesToSave
 if ($LASTEXITCODE -ne 0) { throw "Image archive creation failed." }
 $sourceStream = [IO.File]::OpenRead($imageTar)
 $destinationStream = [IO.File]::Create($imageArchive)

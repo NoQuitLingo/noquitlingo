@@ -1,28 +1,22 @@
 from datetime import datetime
-import logging
+
+import pytest
 
 from app.services.core.log_collector import (
     LogCategory,
     LogCollector,
-    LogCollectorHandler,
     LogEntry,
     LogLevel,
     LogSource,
     detect_category,
-    setup_logging,
 )
-
-
-class _NoopCollector:
-    def _write_to_file(self, entry):
-        pass
 
 
 def _entry(
     message: str,
     *,
     level: LogLevel = LogLevel.INFO,
-    source: LogSource = LogSource.BACKEND,
+    source: LogSource = LogSource.FRONTEND,
     category: LogCategory = LogCategory.GENERAL,
     data: dict | None = None,
 ) -> LogEntry:
@@ -55,7 +49,6 @@ def test_log_collector_writes_and_reads_recent_logs(monkeypatch, tmp_path):
             "session started",
             level=LogLevel.INFO,
             category=LogCategory.LIFECYCLE,
-            source=LogSource.BACKEND,
         )
     )
 
@@ -97,75 +90,21 @@ def test_detect_category_keyword_routing():
     assert detect_category("Completely unrelated text") == LogCategory.GENERAL
 
 
-def test_log_collector_handler_deduplicates_and_maps_level(monkeypatch, tmp_path):
+def test_disabled_collector_does_not_create_or_write_file(monkeypatch, tmp_path):
     log_file = tmp_path / "unified.log"
     monkeypatch.setattr(LogCollector, "LOG_FILE", str(log_file))
-    collector = LogCollector()
-    handler = LogCollectorHandler(collector)
+    collector = LogCollector(enabled=False)
 
-    captured = []
+    collector.add(_entry("frontend error", level=LogLevel.ERROR))
 
-    def fake_write(entry: LogEntry):
-        captured.append(entry)
-
-    monkeypatch.setattr(collector, "_write_to_file", fake_write)
-
-    record = logging.LogRecord(
-        name="x",
-        level=logging.ERROR,
-        pathname=__file__,
-        lineno=1,
-        msg="websocket timeout",
-        args=(),
-        exc_info=None,
-    )
-    handler.emit(record)
-    handler.emit(record)
-
-    assert len(captured) == 1
-    assert captured[0].level == LogLevel.ERROR
-    assert captured[0].category == LogCategory.NETWORK
+    assert not log_file.exists()
+    assert collector.get_recent_logs(seconds=3600) == []
 
 
-def test_setup_logging_is_idempotent(monkeypatch, tmp_path):
+def test_enabled_collector_rejects_backend_entries(monkeypatch, tmp_path):
     log_file = tmp_path / "unified.log"
     monkeypatch.setattr(LogCollector, "LOG_FILE", str(log_file))
-    collector = LogCollector()
+    collector = LogCollector(enabled=True)
 
-    root = logging.getLogger()
-    before_handlers = list(root.handlers)
-
-    try:
-        setup_logging(collector)
-        setup_logging(collector)
-
-        handlers = [h for h in root.handlers if isinstance(h, LogCollectorHandler)]
-        assert len(handlers) == 1
-    finally:
-        root.handlers = before_handlers
-
-
-def test_setup_logging_suppresses_http_client_info_logs():
-    httpx_logger = logging.getLogger("httpx")
-    httpcore_logger = logging.getLogger("httpcore")
-    root_logger = logging.getLogger()
-    original_httpx_level = httpx_logger.level
-    original_httpcore_level = httpcore_logger.level
-    original_handlers = list(root_logger.handlers)
-    try:
-        root_logger.handlers = [
-            handler
-            for handler in root_logger.handlers
-            if not isinstance(handler, LogCollectorHandler)
-        ]
-        httpx_logger.setLevel(logging.INFO)
-        httpcore_logger.setLevel(logging.INFO)
-
-        setup_logging(collector=_NoopCollector())
-
-        assert httpx_logger.getEffectiveLevel() >= logging.WARNING
-        assert httpcore_logger.getEffectiveLevel() >= logging.WARNING
-    finally:
-        httpx_logger.setLevel(original_httpx_level)
-        httpcore_logger.setLevel(original_httpcore_level)
-        root_logger.handlers = original_handlers
+    with pytest.raises(ValueError, match="frontend log entries only"):
+        collector.add(_entry("backend entry", source="backend"))  # type: ignore[arg-type]

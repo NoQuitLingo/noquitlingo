@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 interface WordCard {
   word: string;
@@ -21,6 +22,7 @@ const FlashCardStack = ({
   current_index, // Controlled prop from JSON Patch
   is_flipped, // Controlled prop from JSON Patch
 }: FlashCardStackProps) => {
+  const { formatter, t } = useI18n();
   // Use internal state only if props are not provided (uncontrolled mode)
   const [internalIndex, setInternalIndex] = useState(0);
   const [internalFlipped, setInternalFlipped] = useState(false);
@@ -69,9 +71,12 @@ const FlashCardStack = ({
         tabIndex={0}
       >
         <span className="sr-only">
-          {isFlipped
-            ? `Definition for ${currentWordData.word}. Press Enter to flip back.`
-            : `Word: ${currentWordData.word}. Press Enter to reveal definition.`}
+          {t(
+            isFlipped
+              ? "aui:components.flashcard.definitionA11y"
+              : "aui:components.flashcard.wordA11y",
+            { word: currentWordData.word },
+          )}
         </span>
         <div
           aria-hidden={isFlipped}
@@ -83,13 +88,16 @@ const FlashCardStack = ({
         `}
         >
           <span className="text-sm text-text-muted uppercase tracking-widest mb-4">
-            Word {currentIndex + 1}/{words.length}
+            {t("aui:components.flashcard.position", {
+              current: formatter.formatNumber(currentIndex + 1),
+              total: formatter.formatNumber(words.length),
+            })}
           </span>
           <h3 className="text-3xl font-serif text-text-primary">
             {currentWordData.word}
           </h3>
           <p className="mt-4 text-xs text-status-success-fg animate-pulse">
-            Tap to reveal
+            {t("aui:components.flashcard.tapReveal")}
           </p>
         </div>
 
@@ -107,7 +115,8 @@ const FlashCardStack = ({
           </h3>
           {show_translation && (
             <p className="mt-4 text-lg text-status-error-fg">
-              {currentWordData.definition || "Translation Placeholder"}
+              {currentWordData.definition ||
+                t("aui:components.flashcard.translationPlaceholder")}
             </p>
           )}
           <button
@@ -118,7 +127,7 @@ const FlashCardStack = ({
             disabled={!isFlipped}
             className="mt-6 px-4 py-2 bg-surface-raised hover:bg-surface-card rounded text-sm text-text-primary transition disabled:opacity-0"
           >
-            Next Word
+            {t("aui:components.flashcard.nextWord")}
           </button>
         </div>
       </div>

@@ -1,19 +1,22 @@
 import { StyleSheet, View } from "react-native";
 
-import { colorTokens } from "../../styles/tokens";
-
-export const mobileNavBackdropStyles = StyleSheet.create({
+import { useThemedStyles } from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+export const mobileNavBackdropStyles = createThemedStyles(({ colors }) => ({
   container: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
-});
+}));
 
 export function MobileNavBackdrop() {
+  const themedMobileNavBackdropStyles = useThemedStyles(
+    mobileNavBackdropStyles,
+  );
   return (
     <View
       pointerEvents="none"
-      style={mobileNavBackdropStyles.container}
+      style={themedMobileNavBackdropStyles.container}
       testID="mobile-nav-backdrop"
     />
   );

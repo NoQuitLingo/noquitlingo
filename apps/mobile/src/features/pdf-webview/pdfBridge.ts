@@ -1,9 +1,36 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type SupportedUiLocale,
+} from "@lumoralingo/i18n";
+
 export type PdfBridgeRect = {
   left: number;
   top: number;
   width: number;
   height: number;
 };
+
+export type PdfReaderErrorCode =
+  | "auth_required"
+  | "access_denied"
+  | "document_revision_changed"
+  | "document_too_large"
+  | "network_error"
+  | "ocr_unavailable"
+  | "service_unavailable"
+  | "request_cancelled"
+  | "invalid_request"
+  | "unknown_error";
+
+export type PdfReaderErrorOperation =
+  | "bundle"
+  | "document"
+  | "page"
+  | "annotations"
+  | "ocr_status"
+  | "ocr_scan"
+  | "progress";
 
 export type PdfReaderBridgeMessage =
   | {
@@ -39,13 +66,33 @@ export type PdfReaderBridgeMessage =
       annotation: { source_id: string; id: number; text?: string };
     }
   | { type: "HIGHLIGHT_DELETED"; annotationId: number }
-  | { type: "PDF_ERROR"; sourceId: string; message?: string };
+  | {
+      type: "PDF_ERROR";
+      sourceId: string;
+      message?: string;
+      code?: PdfReaderErrorCode;
+      operation?: PdfReaderErrorOperation;
+      status?: number;
+      retryable?: boolean;
+      fatal?: boolean;
+    };
+
+export type PdfReaderErrorAction =
+  "refresh_auth" | "retry_document" | "show_error" | "ignore";
+
+export type PdfReaderShellFailureAction = "fallback_visual" | "show_error";
 
 export type NativePdfReaderMessage =
-  | { type: "SET_AUTH"; accessToken: string | null; baseUrl: string }
+  | {
+      type: "SET_AUTH";
+      accessToken: string | null;
+      baseUrl: string;
+      retry?: boolean;
+    }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
-  | { type: "SET_THEME"; colorScheme: "light" | "dark" };
+  | { type: "SET_THEME"; colorScheme: "light" | "dark" }
+  | { type: "SET_LOCALE"; locale: SupportedUiLocale };
 
 export type PdfLookupRequest = {
   lookupText: string;
@@ -60,6 +107,35 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
+
+const isHttpStatus = (value: unknown): value is number =>
+  isFiniteNumber(value) &&
+  Number.isInteger(value) &&
+  value >= 100 &&
+  value <= 599;
+
+const PDF_READER_ERROR_CODES = new Set<PdfReaderErrorCode>([
+  "auth_required",
+  "access_denied",
+  "document_revision_changed",
+  "document_too_large",
+  "network_error",
+  "ocr_unavailable",
+  "service_unavailable",
+  "request_cancelled",
+  "invalid_request",
+  "unknown_error",
+]);
+
+const PDF_READER_ERROR_OPERATIONS = new Set<PdfReaderErrorOperation>([
+  "bundle",
+  "document",
+  "page",
+  "annotations",
+  "ocr_status",
+  "ocr_scan",
+  "progress",
+]);
 
 const isRect = (value: unknown): value is PdfBridgeRect =>
   isRecord(value) &&
@@ -192,14 +268,46 @@ export const parsePdfReaderBridgeMessage = (
       return isFiniteNumber(parsed.annotationId)
         ? { type: "HIGHLIGHT_DELETED", annotationId: parsed.annotationId }
         : null;
-    case "PDF_ERROR":
+    case "PDF_ERROR": {
       if (parsed.sourceId !== expectedSourceId) return null;
+      if (
+        parsed.code !== undefined &&
+        (typeof parsed.code !== "string" ||
+          !PDF_READER_ERROR_CODES.has(parsed.code as PdfReaderErrorCode))
+      )
+        return null;
+      if (
+        parsed.operation !== undefined &&
+        (typeof parsed.operation !== "string" ||
+          !PDF_READER_ERROR_OPERATIONS.has(
+            parsed.operation as PdfReaderErrorOperation,
+          ))
+      )
+        return null;
+      if (parsed.status !== undefined && !isHttpStatus(parsed.status)) {
+        return null;
+      }
+      if (
+        (parsed.retryable !== undefined &&
+          typeof parsed.retryable !== "boolean") ||
+        (parsed.fatal !== undefined && typeof parsed.fatal !== "boolean")
+      )
+        return null;
       return {
         type: "PDF_ERROR",
         sourceId: expectedSourceId,
         message:
-          typeof parsed.message === "string" ? parsed.message : undefined,
+          typeof parsed.message === "string"
+            ? parsed.message.slice(0, 240)
+            : undefined,
+        code: parsed.code as PdfReaderErrorCode | undefined,
+        operation: parsed.operation as PdfReaderErrorOperation | undefined,
+        status: parsed.status as number | undefined,
+        retryable:
+          typeof parsed.retryable === "boolean" ? parsed.retryable : undefined,
+        fatal: typeof parsed.fatal === "boolean" ? parsed.fatal : undefined,
       };
+    }
     default:
       return null;
   }
@@ -211,6 +319,52 @@ export const buildNativePdfReaderScript = (message: NativePdfReaderMessage) => `
   })();
   true;
 `;
+
+export function getPdfReaderErrorAction(
+  message: Extract<PdfReaderBridgeMessage, { type: "PDF_ERROR" }>,
+): PdfReaderErrorAction {
+  if (message.code === "auth_required") return "refresh_auth";
+  if (message.code === "document_revision_changed" && message.retryable) {
+    return "retry_document";
+  }
+  if (message.fatal === false) return "ignore";
+  return "show_error";
+}
+
+export function getPdfReaderFailureMessage(
+  message: Extract<PdfReaderBridgeMessage, { type: "PDF_ERROR" }>,
+): MessageDescriptor {
+  switch (message.code) {
+    case "access_denied":
+      return describeMessage("content:pdf.accountNoAccess");
+    case "document_too_large":
+      return describeMessage("content:pdf.tooLargeVisual");
+    case "network_error":
+      return describeMessage("content:pdf.connectionFailed");
+    case "ocr_unavailable":
+      return describeMessage("content:pdf.textRecognitionUnavailable");
+    case "service_unavailable":
+      return describeMessage("content:pdf.serviceUnavailable");
+    case "document_revision_changed":
+      return describeMessage("content:pdf.changedWhileOpen");
+    case "auth_required":
+      return describeMessage("content:pdf.sessionExpired");
+    case "invalid_request":
+    case "request_cancelled":
+    case "unknown_error":
+    default:
+      return describeMessage("content:pdf.openFailed");
+  }
+}
+
+export function getPdfReaderShellFailureAction(options: {
+  isDevelopment: boolean;
+  visualFallbackAvailable: boolean;
+}): PdfReaderShellFailureAction {
+  return !options.isDevelopment && options.visualFallbackAvailable
+    ? "fallback_visual"
+    : "show_error";
+}
 
 export const buildPdfLookupRequest = (
   message: PdfReaderBridgeMessage,

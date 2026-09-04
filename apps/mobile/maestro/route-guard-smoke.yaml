@@ -3,7 +3,7 @@ appId: com.lumoralingo.practice
 - clearState
 - openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - extendedWaitUntil:
-    visible: "Continue|Close|Welcome Back|Sign In|LumoraLingo"
+    visible: "Continue|Close|Welcome back|Sign in|LumoraLingo"
     timeout: 30000
 - tapOn:
     text: "Continue"
@@ -24,113 +24,113 @@ appId: com.lumoralingo.practice
     text: "Wait"
     optional: true
 - extendedWaitUntil:
-    visible: "Welcome Back|Sign In|Connection Settings"
+    visible: "Welcome back|Sign in|Sign-in options"
     timeout: 30000
 - openLink: "lumoralingo://podcast"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/downloads"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/favorites"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/playlists"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/playlist/mobile-e2e-playlist"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/opml"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/mobile-e2e-feed"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/preview?rss_url=https%3A%2F%2Fexample.com%2Ffeed.xml"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://podcast/player?episodeId=42"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://review-queue"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://review/podcast/mobile-e2e-review"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://dictionary"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://reading"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://reading/mobile-e2e-reading"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://sentence-study"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://study/mobile-e2e-reading"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://weak-points"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://settings"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://voice"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://voice-lab"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://stats"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://sources"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://nav"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://audiobook"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://audiobook/mobile-e2e-audiobook"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://comic"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://comic/mobile-e2e-comic"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://pdf/mobile-e2e-pdf"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://pdf-visual/mobile-e2e-pdf"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://books"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://books/some-file"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://performance/analytics-debug"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://performance"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://debug/design-system"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://player/podcast/mobile-e2e-episode"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"
 - openLink: "lumoralingo://player/audiobook/mobile-e2e-audiobook"
 - assertVisible:
-    text: "Welcome Back|Sign In"
+    text: "Welcome back|Sign in"

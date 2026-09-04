@@ -19,6 +19,21 @@ describe("dashboardRequestState", () => {
     expect(setError).not.toHaveBeenCalled();
   });
 
+  it("uses stable user copy for the current request error", () => {
+    const setError = vi.fn();
+
+    applyDashboardRequestError({
+      requestVersion: 2,
+      currentVersion: 2,
+      error: new Error("GET https://private.example?token=secret failed"),
+      setError,
+    });
+
+    expect(setError).toHaveBeenCalledWith({
+      id: "navigation:dashboard.errors.homeMessage",
+    });
+  });
+
   it("does not clear loading for stale requests", () => {
     const setLoading = vi.fn();
 

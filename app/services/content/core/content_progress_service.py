@@ -149,15 +149,17 @@ async def get_content_progress(
     user_id: str,
     source_type: str,
     source_id: str,
+    document_revision: str | None = None,
 ) -> ContentProgress | None:
     _validate_source_type(source_type)
-    result = await db.execute(
-        select(ContentProgress).where(
-            ContentProgress.user_id == user_id,
-            ContentProgress.source_type == source_type,
-            ContentProgress.source_id == source_id,
-        )
+    stmt = select(ContentProgress).where(
+        ContentProgress.user_id == user_id,
+        ContentProgress.source_type == source_type,
+        ContentProgress.source_id == source_id,
     )
+    if source_type == SourceType.PDF.value and document_revision is not None:
+        stmt = stmt.where(ContentProgress.document_revision == document_revision)
+    result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
 
@@ -719,6 +721,7 @@ async def save_content_progress(
     source_type: str,
     source_id: str,
     anchor: ContentAnchor,
+    document_revision: str | None = None,
 ) -> ContentProgress:
     _validate_source_type(source_type)
     metadata = await resolve_content_unit_progress_metadata(
@@ -749,6 +752,7 @@ async def save_content_progress(
         user_id=user_id,
         source_type=source_type,
         source_id=metadata.canonical_source_id,
+        document_revision=document_revision,
         anchor_kind=anchor.kind,
         anchor_index=canonical_anchor_index,
         is_completed=is_completed,
@@ -763,7 +767,46 @@ async def save_content_progress(
         "last_activity_at": now,
         "updated_at": now,
     }
-    if is_page_completion_source:
+    if source_type == SourceType.PDF.value:
+        same_revision = (
+            ContentProgress.document_revision == stmt.excluded.document_revision
+        )
+        stmt = on_conflict_do_update_for_session(
+            stmt,
+            db,
+            constraint="uq_content_progress_user_source",
+            index_elements=["user_id", "source_type", "source_id"],
+            set_={
+                **update_values,
+                "document_revision": stmt.excluded.document_revision,
+                "word_counted_anchor_index": case(
+                    (same_revision, ContentProgress.word_counted_anchor_index),
+                    else_=None,
+                ),
+                "word_counted_total": case(
+                    (same_revision, ContentProgress.word_counted_total),
+                    else_=0,
+                ),
+                "is_completed": case(
+                    (
+                        same_revision,
+                        ContentProgress.is_completed | stmt.excluded.is_completed,
+                    ),
+                    else_=stmt.excluded.is_completed,
+                ),
+                "completed_at": case(
+                    (
+                        same_revision,
+                        func.coalesce(
+                            ContentProgress.completed_at,
+                            stmt.excluded.completed_at,
+                        ),
+                    ),
+                    else_=stmt.excluded.completed_at,
+                ),
+            },
+        ).returning(ContentProgress)
+    elif is_page_completion_source:
         stmt = on_conflict_do_update_for_session(
             stmt,
             db,
@@ -796,6 +839,7 @@ async def save_content_progress(
             user_id=user_id,
             source_type=source_type,
             source_id=metadata.canonical_source_id,
+            document_revision=document_revision,
         )
         if existing is None:
             raise HTTPException(status_code=500, detail="Content progress write failed")

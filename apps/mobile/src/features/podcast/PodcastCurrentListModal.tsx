@@ -5,7 +5,6 @@ import {
   Text,
   TouchableOpacity,
   View,
-  type ViewStyle,
 } from "react-native";
 import Reanimated, {
   Easing as ReanimatedEasing,
@@ -22,30 +21,42 @@ import {
   type PodcastCurrentListResponse,
   type PodcastPlaybackContext,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
-import { STYLE_BORDER_DEFAULT } from "../../components/podcast/podcastStyles";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
-const STYLE_PLAYING_INDICATOR: ViewStyle = {
-  alignItems: "center",
-  backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.12),
-  borderRadius: 9,
-  flexDirection: "row",
-  gap: 2,
-  height: 18,
-  justifyContent: "center",
-  width: 18,
-};
-
-const STYLE_PLAYING_BAR: ViewStyle = {
-  backgroundColor: colorTokens.action.primaryBg,
-  borderRadius: 2,
-  height: 10,
-  transformOrigin: "bottom",
-  width: 2,
-};
+const playingIndicatorStyles = createThemedStyles(({ colors }) => ({
+  indicator: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.12),
+    borderRadius: 9,
+    flexDirection: "row",
+    gap: 2,
+    height: 18,
+    justifyContent: "center",
+    width: 18,
+  },
+  bar: {
+    backgroundColor: colors.action.primaryBg,
+    borderRadius: 2,
+    height: 10,
+    transformOrigin: "bottom",
+    width: 2,
+  },
+}));
 
 const PLAYING_BAR_ANIMATION_CONFIGS = [
   {
@@ -71,6 +82,7 @@ const PLAYING_BAR_ANIMATION_CONFIGS = [
 type PlayingBarAnimationConfig = (typeof PLAYING_BAR_ANIMATION_CONFIGS)[number];
 
 function CurrentPlayingBar({ config }: { config: PlayingBarAnimationConfig }) {
+  const themedStyles = useThemedStyles(playingIndicatorStyles);
   const { duration, maxScale, minScale, phase } = config;
   const progress = useSharedValue(0);
 
@@ -101,12 +113,13 @@ function CurrentPlayingBar({ config }: { config: PlayingBarAnimationConfig }) {
     };
   }, [maxScale, minScale, phase]);
 
-  return <Reanimated.View style={[STYLE_PLAYING_BAR, animatedStyle]} />;
+  return <Reanimated.View style={[themedStyles.bar, animatedStyle]} />;
 }
 
 function CurrentPlayingBarsIcon() {
+  const themedStyles = useThemedStyles(playingIndicatorStyles);
   return (
-    <View style={STYLE_PLAYING_INDICATOR}>
+    <View style={themedStyles.indicator}>
       {PLAYING_BAR_ANIMATION_CONFIGS.map((config, index) => (
         <CurrentPlayingBar key={index} config={config} />
       ))}
@@ -200,10 +213,14 @@ export function PodcastCurrentListModal({
   onClose,
   onSelectItem,
 }: PodcastCurrentListModalProps) {
+  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
+  const { colors } = useMobileTheme();
+  const { formatMessage, t } = useI18n();
   const [currentList, setCurrentList] =
     useState<PodcastCurrentListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
@@ -220,9 +237,18 @@ export function PodcastCurrentListModal({
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setError(
-            loadError instanceof Error
-              ? loadError.message
-              : "Failed to load current list",
+            getMobileActionFailureFeedback(
+              loadError,
+              {
+                titleDescriptor: describeMessage(
+                  "podcast:currentList.unavailableTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "podcast:currentList.unavailableMessage",
+                ),
+              },
+              { operation: "podcast.current_list.load" },
+            ).messageDescriptor,
           );
         }
       })
@@ -235,7 +261,7 @@ export function PodcastCurrentListModal({
     return () => {
       cancelled = true;
     };
-  }, [loadCurrentList, visible]);
+  }, [loadCurrentList, reloadVersion, visible]);
 
   const items = useMemo(
     () => (currentList ? getPodcastCurrentListModalItems(currentList) : []),
@@ -244,8 +270,8 @@ export function PodcastCurrentListModal({
   const sourceLabel = currentList?.source_name
     ? currentList.source_name
     : currentList?.source_type === "single"
-      ? "Single episode"
-      : "Current podcast list";
+      ? t("podcast:currentList.singleEpisode")
+      : t("podcast:currentList.title");
 
   const handleSelect = (item: PodcastCurrentListItem) => {
     if (!currentList) return;
@@ -282,7 +308,7 @@ export function PodcastCurrentListModal({
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
             <Text className="text-text-primary text-lg font-bold">
-              Current podcast list
+              {t("podcast:currentList.title")}
             </Text>
             <Text className="mt-1 text-text-muted text-sm" numberOfLines={1}>
               {sourceLabel}
@@ -290,32 +316,51 @@ export function PodcastCurrentListModal({
           </View>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Close current podcast list"
+            accessibilityLabel={t("podcast:currentList.close")}
             onPress={onClose}
             className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
           >
-            <X size={18} color={colorTokens.text.muted} />
+            <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
         </View>
 
         {isLoading ? (
           <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={t("podcast:currentList.loading")}
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
             style={STYLE_BORDER_DEFAULT}
           >
-            <ActivityIndicator size="small" color={colorTokens.text.primary} />
+            <ActivityIndicator size="small" color={colors.text.primary} />
             <Text className="mt-3 text-text-muted text-sm">
-              Loading current list...
+              {t("podcast:currentList.loading")}
             </Text>
           </View>
         ) : error ? (
           <View
-            className="rounded-2xl border bg-surface-canvas px-4 py-5"
+            accessibilityRole="alert"
+            className="items-start rounded-2xl border bg-surface-canvas px-4 py-5"
             style={STYLE_BORDER_DEFAULT}
           >
-            <Text className="text-status-error-fg text-sm font-semibold">
-              {error}
+            <Text
+              accessibilityRole="header"
+              className="text-text-primary text-base font-semibold"
+            >
+              {t("podcast:currentList.unavailableTitle")}
             </Text>
+            <Text className="mt-2 text-status-error-fg text-sm">
+              {formatMessage(error)}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => setReloadVersion((version) => version + 1)}
+              className="mt-4 rounded-xl bg-action-primary-bg px-4 py-2.5"
+            >
+              <Text className="text-text-inverse text-sm font-semibold">
+                {t("podcast:actions.tryAgain")}
+              </Text>
+            </TouchableOpacity>
           </View>
         ) : items.length > 0 ? (
           <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
@@ -336,7 +381,7 @@ export function PodcastCurrentListModal({
                     {isCurrent ? (
                       <CurrentPlayingBarsIcon />
                     ) : (
-                      <ListMusic size={17} color={colorTokens.text.muted} />
+                      <ListMusic size={17} color={colors.text.muted} />
                     )}
                     <View className="ml-3 flex-1">
                       <Text
@@ -362,12 +407,12 @@ export function PodcastCurrentListModal({
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
             style={STYLE_BORDER_DEFAULT}
           >
-            <ListMusic size={34} color={colorTokens.text.muted} />
+            <ListMusic size={34} color={colors.text.muted} />
             <Text className="mt-3 text-text-primary text-sm font-bold">
-              No upcoming episodes
+              {t("podcast:currentList.emptyTitle")}
             </Text>
             <Text className="mt-1 text-center text-text-muted text-xs leading-5">
-              This source only has the current episode ready to play.
+              {t("podcast:currentList.emptyMessage")}
             </Text>
           </View>
         )}

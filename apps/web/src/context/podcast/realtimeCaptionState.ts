@@ -28,6 +28,7 @@ export type LiveCaptionAction =
       partialText: string;
       recentSegments: string[];
     }
+  | { type: "partial"; text: string }
   | { type: "delta"; delta: string }
   | { type: "done"; text?: string }
   | { type: "clear" }
@@ -90,7 +91,9 @@ function splitCompletedCaptionSegments(text: string): {
 
   return {
     completed,
-    partialText: trimPartialCaption(text.slice(consumedUntil).replace(/^\s+/, "")),
+    partialText: trimPartialCaption(
+      text.slice(consumedUntil).replace(/^\s+/, ""),
+    ),
   };
 }
 
@@ -122,6 +125,19 @@ export function reduceLiveCaptionState(
         source: "prepared",
         partialText: action.partialText,
         recentSegments,
+        error: undefined,
+      };
+    }
+    case "partial": {
+      const nextCaption = splitCompletedCaptionSegments(
+        normalizeCaptionText(action.text),
+      );
+      return {
+        ...state,
+        status: state.status === "paused" ? state.status : "listening",
+        source: "realtime",
+        partialText: nextCaption.partialText,
+        recentSegments: limitRecentSegments(nextCaption.completed),
         error: undefined,
       };
     }
@@ -160,7 +176,12 @@ export function reduceLiveCaptionState(
       };
     }
     case "clear":
-      return { ...state, partialText: "", recentSegments: [], error: undefined };
+      return {
+        ...state,
+        partialText: "",
+        recentSegments: [],
+        error: undefined,
+      };
     case "clear-partial":
       return { ...state, partialText: "", recentSegments: [] };
     case "error":

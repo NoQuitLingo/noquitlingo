@@ -10,7 +10,10 @@ import {
   isPodcastPlaybackErrorCategory,
   type PodcastPlaybackErrorCategory,
 } from "@lumoralingo/store";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  notifyContentProgressChanged,
+  PODCAST_SESSION_HEARTBEAT_MS,
+} from "@lumoralingo/shared";
 import {
   authService,
   podcastApi,
@@ -22,6 +25,7 @@ import {
   type PositionSyncResponse,
 } from "@lumoralingo/api";
 import * as Crypto from "expo-crypto";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
   getActiveMobilePersistenceScope,
@@ -29,6 +33,8 @@ import {
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
 import { mobileStorageAsync } from "../lib/mmkvStorage";
+import { showNativeNotice } from "../components/ui/nativeNotice";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { loadPodcastCurrentListWithRetry } from "../features/podcast/podcastCurrentListLoader";
 import { publishPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import {
@@ -79,8 +85,6 @@ import {
   resolvePodcastPlaybackSourceMap,
 } from "./podcastPlaybackSourceResolver";
 import {
-  MEDIA3_DIAGNOSTIC_EVENT_TYPES,
-  MEDIA3_LEDGER_LOGGED_EVENT_TYPES,
   getContiguousMedia3LedgerAckSeq,
   getMedia3LedgerEventEpisodeId,
   getMedia3LedgerEventPositionSeconds,
@@ -89,7 +93,6 @@ import {
   isActionableMedia3LedgerEvent,
 } from "./media3Ledger";
 
-const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PROBE_SOFT_CHECK_MS = 4000;
 const RESUME_PROBE_HARD_TIMEOUT_MS = 15000;
 const INITIAL_PLAYBACK_HARD_TIMEOUT_MS = 15000;
@@ -227,7 +230,6 @@ class AudioService {
   private media3NativeProgressReconciliationQueued = false;
   private processedMedia3CompletionKeys = new Set<string>();
   private lastMedia3LedgerReconcileAtMs = 0;
-  private lastLoggedMedia3LedgerSeq = 0;
   private media3TapLiveCaptionControls: Media3AudioSession | null = null;
   private media3TapLiveCaptionPlayer: AudioPlayer | null = null;
   private media3TapLiveCaptionPositionSeconds: number | null = null;
@@ -246,8 +248,11 @@ class AudioService {
         interruptionModeAndroid: "doNotMix",
         shouldRouteThroughEarpiece: false,
       });
-    } catch (e) {
-      console.error("AudioService init failed:", e);
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.audio_service.initialize",
+        severity: "warning",
+      });
     }
 
     if (!this.appStateSubscription) {
@@ -372,10 +377,10 @@ class AudioService {
       } catch {
         // Ignore cleanup failures after sampling setup errors.
       }
-      console.warn(
-        "[AudioService] Failed to start Live CC audio sampling:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.live_captions.audio_sampling.start",
+        severity: "warning",
+      });
       return null;
     }
   }
@@ -400,15 +405,14 @@ class AudioService {
     try {
       player.pause();
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to pause expo-audio for Media3 tap:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.live_captions.playback.pause",
+        severity: "warning",
+      });
     }
     store.setIsPlaying(wasPlaying);
     store.setBuffering(false);
 
-    let media3TapChunkCount = 0;
     const tapSession = await startMedia3Audio(
       {
         isPlaying: wasPlaying,
@@ -418,7 +422,6 @@ class AudioService {
       },
       {
         onChunk: (chunk) => {
-          media3TapChunkCount += 1;
           const chunkPositionSeconds = Math.max(0, chunk.mediaEndTime);
           this.media3TapLiveCaptionPositionSeconds = chunkPositionSeconds;
           const currentStore = usePodcastStore.getState();
@@ -441,17 +444,16 @@ class AudioService {
         },
         onEvent: (event) => {
           if (this.isMedia3CacheProbeEvent(event.type)) {
-            console.log("[AudioService] Media3 playback cache", {
-              sourceGeneration: event.sourceGeneration,
-              type: event.type,
-            });
             return;
           }
           if (
             event.type === "tap_worker_error" ||
             event.type === "player_error"
           ) {
-            console.warn("[AudioService] Media3 PCM tap event:", event);
+            reportMobileActionFailure(
+              { code: event.category || event.type },
+              { operation: "podcast.media3_pcm_tap" },
+            );
           }
         },
       },
@@ -463,10 +465,10 @@ class AudioService {
         try {
           player.play();
         } catch (error) {
-          console.warn(
-            "[AudioService] Failed to restore expo-audio after Media3 tap startup error:",
-            this.describeSyncError(error),
-          );
+          reportMobileActionFailure(error, {
+            operation: "podcast.live_captions.playback.restore",
+            severity: "warning",
+          });
         }
       }
       return null;
@@ -485,10 +487,6 @@ class AudioService {
         removed = true;
         const restorePositionSeconds = this.media3TapLiveCaptionPositionSeconds;
         const shouldResumeExpoPlayer = usePodcastStore.getState().isPlaying;
-        console.log("[AudioService] Media3 PCM tap final stats", {
-          chunkCount: media3TapChunkCount,
-          stats: tapSession.getStats(),
-        });
         await tapSession.remove();
         this.clearMedia3TapLiveCaptionState(tapSession);
         this.restoreExpoPlaybackAfterMedia3Tap(
@@ -537,7 +535,6 @@ class AudioService {
     });
 
     if (tapSubscription) {
-      console.log("[AudioService] Live CC using Media3 PCM tap");
       return {
         pause: () => tapSubscription.pause?.(),
         remove: () => tapSubscription.remove(),
@@ -715,17 +712,22 @@ class AudioService {
     });
     if (playbackGeneration !== this.playerGeneration) return;
     const { kind: playbackUriKind, localAudioUri, uri } = playbackSource;
-    if (localAudioUri) {
-      console.log("Playing from local cache:", localAudioUri);
-    }
 
     // Guard against null/undefined URI
     if (!uri) {
-      console.error("No playback URI available for episode:", episode.id);
+      reportMobileActionFailure(
+        { code: "audio_source_missing" },
+        { operation: "podcast.audio.source.resolve" },
+      );
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       store.setBuffering(false);
       store.setIsPlaying(false);
+      store.setPlaybackError({
+        category: "source",
+        recoverable: true,
+        positionMillis: resolvedStartPosition * 1000,
+      });
       return;
     }
 
@@ -797,12 +799,13 @@ class AudioService {
           podcastApi.session.getCurrentListNext(episodeId),
         maxSeedItems: MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES,
         onRepairError: (stage, error) => {
-          const source =
-            stage === "current_list" ? "current-list" : "current-list-next";
-          console.warn(
-            `[AudioService] Failed to repair Media3 autoplay queue from ${source}:`,
-            this.describeSyncError(error),
-          );
+          reportMobileActionFailure(error, {
+            operation:
+              stage === "current_list"
+                ? "podcast.media3_queue.current_list.repair"
+                : "podcast.media3_queue.next_item.repair",
+            severity: "warning",
+          });
         },
         playbackPlan,
         resolveEpisodeUri: (candidateEpisode) =>
@@ -819,7 +822,6 @@ class AudioService {
       const nativeQueue =
         this.buildMedia3NativeQueueFromPlan(media3PlaybackPlan);
       this.warnIfMedia3AutoplayQueueUnderSeeded(
-        episode,
         media3PlaybackPlan,
         nativeQueue,
         repairResult.underSeedReason,
@@ -886,12 +888,24 @@ class AudioService {
         resolvedStartPosition,
       });
     } catch (error) {
-      console.error("Failed to load sound", error);
+      const diagnostics = reportMobileActionFailure(error, {
+        operation: "podcast.audio.load",
+      });
       if (playbackGeneration !== this.playerGeneration) return;
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       store.setBuffering(false);
       store.setIsPlaying(false);
+      store.setPlaybackError({
+        category:
+          diagnostics.category === "connection"
+            ? "network_unavailable"
+            : diagnostics.status
+              ? "http_status"
+              : "unknown",
+        recoverable: true,
+        positionMillis: resolvedStartPosition * 1000,
+      });
     }
   }
 
@@ -909,7 +923,6 @@ class AudioService {
   }
 
   private warnIfMedia3AutoplayQueueUnderSeeded(
-    episode: PodcastEpisode,
     playbackPlan: PodcastPlaybackPlan,
     nativeQueue?: PodcastPlaybackQueueItem[],
     underSeedReason?: Media3AutoplayQueueUnderSeedReason,
@@ -918,15 +931,13 @@ class AudioService {
     const nativeQueueLength = nativeQueue?.length ?? 0;
     if (nativeQueueLength >= 3) return;
 
-    console.warn("[AudioService] Media3 autoplay queue under-seeded", {
-      contextMode: this.playbackContext.mode,
-      episodeId: episode.id,
-      nativeQueueEpisodeIds: nativeQueue?.map((item) => item.episode.id) ?? [],
-      nativeQueueLength,
-      planItemCount: playbackPlan.items.length,
-      ...(underSeedReason ? { reason: underSeedReason } : {}),
-      sourceType: playbackPlan.sourceType,
-    });
+    reportMobileActionFailure(
+      { code: underSeedReason || "queue_under_seeded" },
+      {
+        operation: "podcast.media3_queue.under_seeded",
+        severity: "warning",
+      },
+    );
   }
 
   private async resolveQueuedPodcastPlaybackUri(
@@ -1047,30 +1058,27 @@ class AudioService {
     const backend = new Media3PodcastBackend();
     const syncScopeId = await this.resolveActiveNativePodcastSyncScopeId();
     if (!syncScopeId) {
-      console.warn(
-        "[AudioService] Media3 podcast playback missing native sync scope; falling back to Expo",
-        { episodeId: episode.id },
+      reportMobileActionFailure(
+        { code: "native_sync_scope_missing" },
+        {
+          operation: "podcast.media3_playback.start",
+          severity: "warning",
+        },
       );
       return false;
     }
     const startedFromFinished = Boolean(episode.is_finished);
     const replayRunId = startedFromFinished ? Crypto.randomUUID?.() : undefined;
     if (startedFromFinished && (!replayRunId || !replayRunId.trim())) {
-      console.warn(
-        "[AudioService] Media3 podcast replay missing secure replay id; falling back to Expo",
-        { episodeId: episode.id },
+      reportMobileActionFailure(
+        { code: "secure_replay_id_missing" },
+        {
+          operation: "podcast.media3_playback.replay",
+          severity: "warning",
+        },
       );
       return false;
     }
-    console.info("[AudioService] Starting Media3 podcast playback", {
-      contextMode: this.playbackContext.mode,
-      episodeId: episode.id,
-      nativeQueueLength: nativeQueue?.length ?? 0,
-      nativeQueueEpisodeIds: nativeQueue
-        ?.slice(0, 5)
-        .map((item) => item.episode.id),
-      uriKind: localAudioUri ? "local" : "remote",
-    });
     let handle: PodcastPlaybackHandle | null;
     const media3NativeQueueEpisodes = nativeQueue?.length
       ? nativeQueue.map((item) => item.episode)
@@ -1100,21 +1108,17 @@ class AudioService {
         onEvent: (event) => {
           this.onMedia3PlaybackEvent(event, playbackGeneration);
           if (this.isMedia3CacheProbeEvent(event.type)) {
-            console.log("[AudioService] Media3 playback cache", {
-              sourceGeneration: event.sourceGeneration,
-              type: event.type,
-            });
             return;
           }
           if (
             event.type === "tap_worker_error" ||
             event.type === "player_error"
           ) {
-            console.warn("[AudioService] Media3 playback event:", event);
+            reportMobileActionFailure(
+              { code: event.category || event.type },
+              { operation: "podcast.media3_playback" },
+            );
             return;
-          }
-          if (MEDIA3_DIAGNOSTIC_EVENT_TYPES.has(event.type)) {
-            console.log("[AudioService] Media3 diagnostic event:", event);
           }
         },
         onStatus: (status) => {
@@ -1134,20 +1138,20 @@ class AudioService {
       });
     } catch (error) {
       this.clearPendingMedia3PlaybackStartup(playbackGeneration);
-      console.warn(
-        "[AudioService] Media3 podcast playback failed, falling back to Expo:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.media3_playback.start",
+        severity: "warning",
+      });
       return false;
     }
 
     if (!handle) {
       this.clearPendingMedia3PlaybackStartup(playbackGeneration);
-      console.warn(
-        "[AudioService] Media3 podcast backend returned no handle; falling back to Expo",
+      reportMobileActionFailure(
+        { code: "native_playback_handle_missing" },
         {
-          episodeId: episode.id,
-          nativeQueueLength: nativeQueue?.length ?? 0,
+          operation: "podcast.media3_playback.start",
+          severity: "warning",
         },
       );
       return false;
@@ -1248,10 +1252,10 @@ class AudioService {
           true,
           false,
         ).catch((snapshotError) => {
-          console.warn(
-            "[AudioService] Failed to anchor v2 session:",
-            this.describeSyncError(snapshotError),
-          );
+          reportMobileActionFailure(snapshotError, {
+            operation: "podcast.session.initial_snapshot",
+            severity: "warning",
+          });
         });
         notifyContentProgressChanged({
           sourceType: "podcast",
@@ -1260,8 +1264,11 @@ class AudioService {
           origin: "mobile",
         });
       }
-    } catch (e) {
-      console.error("[AudioService] Failed to start v2 session:", e);
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.session.start",
+        severity: "warning",
+      });
     }
   }
 
@@ -1280,10 +1287,10 @@ class AudioService {
     try {
       return await refreshActiveNativePodcastSyncScopeId();
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to resolve native podcast sync scope:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.native_sync_scope.resolve",
+        severity: "warning",
+      });
       return null;
     }
   }
@@ -1418,10 +1425,13 @@ class AudioService {
             result.reason !== "not_current" &&
             result.reason !== "player_missing"
           ) {
-            console.warn("[AudioService] Media3 metadata update declined", {
-              episodeId: episode.id,
-              reason: result.reason,
-            });
+            reportMobileActionFailure(
+              { code: result.reason || "metadata_update_declined" },
+              {
+                operation: "podcast.lock_screen_metadata.update",
+                severity: "warning",
+              },
+            );
           }
         } catch (error) {
           if (
@@ -1430,10 +1440,10 @@ class AudioService {
           ) {
             return;
           }
-          console.warn(
-            "[AudioService] Failed to update Media3 metadata:",
-            this.describeSyncError(error),
-          );
+          reportMobileActionFailure(error, {
+            operation: "podcast.lock_screen_metadata.update",
+            severity: "warning",
+          });
         }
       })();
       return;
@@ -1451,10 +1461,10 @@ class AudioService {
     try {
       this.player.updateLockScreenMetadata(buildLockScreenMetadata(episode));
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to update lock screen metadata:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.lock_screen_metadata.update",
+        severity: "warning",
+      });
       if (this.isLockScreenServiceBindingError(error)) {
         this.lockScreenControlsUnavailable = true;
       }
@@ -1602,10 +1612,10 @@ class AudioService {
       try {
         session.resume();
       } catch (error) {
-        console.warn(
-          "[AudioService] Media3 resume failed, rebuilding playback:",
-          this.describeSyncError(error),
-        );
+        reportMobileActionFailure(error, {
+          operation: "podcast.media3_playback.resume",
+          severity: "warning",
+        });
         await this.rebuildMedia3PlaybackAfterStaleResume();
         return;
       }
@@ -1675,10 +1685,10 @@ class AudioService {
           }
           player.play();
         } catch (error) {
-          console.warn(
-            "[AudioService] Resume failed, rebuilding player:",
-            this.describeSyncError(error),
-          );
+          reportMobileActionFailure(error, {
+            operation: "podcast.audio.resume",
+            severity: "warning",
+          });
           void this.rebuildCurrentEpisodeAfterStaleResume(commandId, player);
           return;
         }
@@ -1741,12 +1751,11 @@ class AudioService {
       this.media3PlaybackPositionSeconds > 0
         ? this.media3PlaybackPositionSeconds
         : getStoredPositionSeconds(store.position);
-    console.warn(
-      "[AudioService] Rebuilding Media3 playback session on resume",
+    reportMobileActionFailure(
+      { code: reason },
       {
-        episodeId: currentEpisode.id,
-        reason,
-        startPosition,
+        operation: "podcast.media3_playback.rebuild",
+        severity: "warning",
       },
     );
     await this.unload();
@@ -1877,9 +1886,7 @@ class AudioService {
       if (shouldEndSession) {
         await this.endSession(finalPosition, false);
       }
-      await this.reconcileMedia3NativeProgressSnapshots(
-        "media3-unload-after-stop",
-      );
+      await this.reconcileMedia3NativeProgressSnapshots();
       return;
     }
 
@@ -1893,8 +1900,11 @@ class AudioService {
       if (shouldEndSession) {
         try {
           finalPosition = this.getPlayerPositionSeconds(player);
-        } catch (e) {
-          console.warn("Error getting status on unload:", e);
+        } catch (error) {
+          reportMobileActionFailure(error, {
+            operation: "podcast.audio.position_before_unload",
+            severity: "warning",
+          });
         }
       }
 
@@ -1914,7 +1924,7 @@ class AudioService {
   }
 
   async checkpoint() {
-    await this.reconcileMedia3NativeProgressSnapshots("checkpoint");
+    await this.reconcileMedia3NativeProgressSnapshots();
 
     if (this.media3PlaybackSession && this.isLoaded) {
       try {
@@ -1925,8 +1935,11 @@ class AudioService {
         if (this.sessionId) {
           await this.syncSession(this.media3PlaybackPositionSeconds);
         }
-      } catch (e) {
-        console.warn("[AudioService] Checkpoint failed:", e);
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.playback.checkpoint_media3",
+          severity: "warning",
+        });
       }
       return;
     }
@@ -1934,8 +1947,11 @@ class AudioService {
     if (this.player && this.isLoaded && this.sessionId) {
       try {
         await this.syncSession(this.getPlayerPositionSeconds(this.player));
-      } catch (e) {
-        console.warn("[AudioService] Checkpoint failed:", e);
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.playback.checkpoint",
+          severity: "warning",
+        });
       }
     }
   }
@@ -2108,9 +2124,7 @@ class AudioService {
   ) => {
     if (playerGeneration !== this.media3PlaybackGeneration) return;
     if (!this.isMedia3StatusScopeCurrent(status)) {
-      void this.reconcileMedia3NativeProgressSnapshots(
-        "media3-status-scope-mismatch",
-      );
+      void this.reconcileMedia3NativeProgressSnapshots();
       return;
     }
     const statusUpdateSequence = ++this.media3StatusUpdateSequence;
@@ -2360,9 +2374,7 @@ class AudioService {
     const nextEpisode = this.findPlaybackContextEpisode(nativeEpisodeId);
     if (!nextEpisode) return false;
 
-    await this.reconcileMedia3NativeProgressSnapshots(
-      "media3-native-queue-transition",
-    );
+    await this.reconcileMedia3NativeProgressSnapshots();
     if (playerGeneration !== this.media3PlaybackGeneration) return false;
 
     const shouldEndPreviousSession = Boolean(
@@ -2461,7 +2473,6 @@ class AudioService {
 
     const events = await session.getPlaybackLedgerEventsSince(0);
     if (!events.length) return;
-    this.logMedia3LedgerDiagnostics(events);
     if (session !== this.media3PlaybackSession) return;
     if (playerGeneration !== this.media3PlaybackGeneration) return;
 
@@ -2620,20 +2631,6 @@ class AudioService {
     }
   }
 
-  private logMedia3LedgerDiagnostics(events: Media3PlaybackLedgerEvent[]) {
-    for (const event of events) {
-      const seq = getMedia3LedgerSeq(event);
-      if (
-        seq !== null &&
-        seq > this.lastLoggedMedia3LedgerSeq &&
-        MEDIA3_LEDGER_LOGGED_EVENT_TYPES.has(event.type)
-      ) {
-        this.lastLoggedMedia3LedgerSeq = seq;
-        console.log("[AudioService] Media3 ledger event:", event);
-      }
-    }
-  }
-
   private async reconcileMedia3LedgerItemCompleted(
     event: Media3PlaybackLedgerEvent,
   ) {
@@ -2764,31 +2761,33 @@ class AudioService {
     return true;
   }
 
-  private async reconcileMedia3NativeProgressSnapshots(reason = "manual") {
+  private async reconcileMedia3NativeProgressSnapshots() {
     if (this.media3NativeProgressReconciliationInFlight) {
       this.media3NativeProgressReconciliationQueued = true;
       return this.media3NativeProgressReconciliationInFlight;
     }
 
-    const reconciliation = this.drainMedia3NativeProgressSnapshots(
-      reason,
-    ).finally(() => {
-      if (this.media3NativeProgressReconciliationInFlight === reconciliation) {
-        this.media3NativeProgressReconciliationInFlight = null;
-      }
-    });
+    const reconciliation = this.drainMedia3NativeProgressSnapshots().finally(
+      () => {
+        if (
+          this.media3NativeProgressReconciliationInFlight === reconciliation
+        ) {
+          this.media3NativeProgressReconciliationInFlight = null;
+        }
+      },
+    );
     this.media3NativeProgressReconciliationInFlight = reconciliation;
     return reconciliation;
   }
 
-  private async drainMedia3NativeProgressSnapshots(reason: string) {
+  private async drainMedia3NativeProgressSnapshots() {
     do {
       this.media3NativeProgressReconciliationQueued = false;
-      await this.reconcileMedia3NativeProgressSnapshotsOnce(reason);
+      await this.reconcileMedia3NativeProgressSnapshotsOnce();
     } while (this.media3NativeProgressReconciliationQueued);
   }
 
-  private async reconcileMedia3NativeProgressSnapshotsOnce(reason: string) {
+  private async reconcileMedia3NativeProgressSnapshotsOnce() {
     const syncScopeId = await this.resolveActiveNativePodcastSyncScopeId();
     if (!syncScopeId) return;
 
@@ -2796,10 +2795,10 @@ class AudioService {
     try {
       snapshots = await getPendingMedia3PodcastProgressSnapshots();
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to read Media3 native progress snapshots:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.native_progress.read",
+        severity: "warning",
+      });
       return;
     }
     if (!snapshots.length) return;
@@ -2833,16 +2832,19 @@ class AudioService {
         (result) => result.status === "failed",
       );
       if (failedResults.length) {
-        console.warn("[AudioService] Media3 native snapshot ack failed", {
-          failedCount: failedResults.length,
-          reason,
-        });
+        reportMobileActionFailure(
+          { code: "native_progress_ack_declined" },
+          {
+            operation: "podcast.native_progress.acknowledge",
+            severity: "warning",
+          },
+        );
       }
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to ack Media3 native progress snapshots:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.native_progress.acknowledge",
+        severity: "warning",
+      });
     }
   }
 
@@ -2906,10 +2908,10 @@ class AudioService {
       );
       return true;
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to sync Media3 native completion snapshot:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.native_progress.completion_sync",
+        severity: "warning",
+      });
       return false;
     }
   }
@@ -2980,10 +2982,10 @@ class AudioService {
 
       return this.isNativeProgressSnapshotObsolete(progress, response.state);
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to repair Media3 native progress snapshot:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.native_progress.repair",
+        severity: "warning",
+      });
       return false;
     }
   }
@@ -3021,10 +3023,10 @@ class AudioService {
         }
         return true;
       } catch (error) {
-        console.warn(
-          "[AudioService] Failed to record Media3 native fact through active session:",
-          this.describeSyncError(error),
-        );
+        reportMobileActionFailure(error, {
+          operation: "podcast.native_progress.active_session_sync",
+          severity: "warning",
+        });
         return false;
       }
     }
@@ -3045,10 +3047,10 @@ class AudioService {
       );
       return response.accepted !== false;
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to record Media3 native listening catch-up:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.native_progress.catch_up",
+        severity: "warning",
+      });
       return false;
     }
   }
@@ -3364,11 +3366,13 @@ class AudioService {
 
       const result = await appendQueue([{ episode, uri }]);
       if (!result.appended) {
-        console.warn("[AudioService] Media3 queue append declined", {
-          episodeId: episode.id,
-          mediaItemCount: result.mediaItemCount,
-          reason: result.reason,
-        });
+        reportMobileActionFailure(
+          { code: result.reason || "queue_append_declined" },
+          {
+            operation: "podcast.media3_queue.append",
+            severity: "warning",
+          },
+        );
         return false;
       }
       this.media3NativeQueueEpisodeIds = [
@@ -3378,10 +3382,10 @@ class AudioService {
       this.media3NativeQueueEpisodesById.set(episode.id, episode);
       return true;
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to append Media3 queue item:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.media3_queue.append",
+        severity: "warning",
+      });
       return false;
     }
   }
@@ -3397,7 +3401,9 @@ class AudioService {
     const nextEpisode = currentIndex >= 0 ? queue[currentIndex + 1] : null;
     if (nextEpisode) {
       if (this.media3PlaybackSession) {
-        await this.appendEpisodeToActiveMedia3Queue(nextEpisode);
+        if (!(await this.appendEpisodeToActiveMedia3Queue(nextEpisode))) {
+          this.showNextEpisodeUnavailable();
+        }
         return;
       }
       await this.playEpisode(nextEpisode, 0, "normal", context);
@@ -3411,16 +3417,28 @@ class AudioService {
         return;
       }
       if (this.media3PlaybackSession) {
-        await this.appendEpisodeToActiveMedia3Queue(nextItem.episode);
+        if (!(await this.appendEpisodeToActiveMedia3Queue(nextItem.episode))) {
+          this.showNextEpisodeUnavailable();
+        }
         return;
       }
       await this.playEpisode(nextItem.episode, 0, "normal", context);
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to resolve next podcast source item:",
-        error,
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.queue.next_item.load",
+        severity: "warning",
+      });
+      this.showNextEpisodeUnavailable();
     }
+  }
+
+  private showNextEpisodeUnavailable() {
+    showNativeNotice({
+      title: describeMessage("podcast:player.nextUnavailableTitle"),
+      message: describeMessage("podcast:player.nextUnavailableMessage"),
+      tone: "warning",
+      dedupeKey: "podcast-next-episode-unavailable",
+    });
   }
 
   private deferNativeAudioWork() {
@@ -3434,7 +3452,10 @@ class AudioService {
   private runDeferredAudioCommand(work: () => Promise<void>) {
     setTimeout(() => {
       work().catch((error) => {
-        console.warn("[AudioService] Deferred audio command failed:", error);
+        reportMobileActionFailure(error, {
+          operation: "podcast.audio.deferred_command",
+          severity: "warning",
+        });
       });
     }, 0);
   }
@@ -3543,9 +3564,12 @@ class AudioService {
       const retryStartPosition = this.getInitialPlaybackRetryStartPosition(
         probe.startPosition,
       );
-      console.warn(
-        "[AudioService] Initial proxy playback did not confirm; retrying direct audio",
-        { episodeId: probe.episode.id, retryStartPosition },
+      reportMobileActionFailure(
+        { code: "proxy_playback_unconfirmed" },
+        {
+          operation: "podcast.audio.proxy_fallback",
+          severity: "warning",
+        },
       );
       await this.unload();
       if (this.playerGeneration !== probe.playbackGeneration) return;
@@ -3568,9 +3592,15 @@ class AudioService {
     this.clearMedia3ResumeProbe();
     store.setBuffering(false);
     store.setIsPlaying(false);
-    console.warn(
-      "[AudioService] Initial playback timed out without confirmed audio",
-      { episodeId: probe.episode.id },
+    store.setPlaybackError({
+      category: "network_timeout",
+      recoverable: true,
+      positionMillis:
+        this.getInitialPlaybackRetryStartPosition(probe.startPosition) * 1000,
+    });
+    reportMobileActionFailure(
+      { code: "initial_playback_timeout" },
+      { operation: "podcast.audio.initial_playback" },
     );
   }
 
@@ -3658,8 +3688,12 @@ class AudioService {
     }
     this.clearMedia3ResumeProbe();
     if (probe.sawAdvancement) return;
-    console.warn(
-      "[AudioService] Media3 resume probe timed out without position advancement; rebuilding playback",
+    reportMobileActionFailure(
+      { code: "resume_playback_timeout" },
+      {
+        operation: "podcast.media3_playback.resume_probe",
+        severity: "warning",
+      },
     );
     void this.rebuildMedia3PlaybackAfterStaleResume();
   }
@@ -3759,8 +3793,14 @@ class AudioService {
     const store = usePodcastStore.getState();
     store.setBuffering(false);
     store.setIsPlaying(false);
-    console.warn(
-      "[AudioService] Resume probe timed out without confirmed playback - check network",
+    store.setPlaybackError({
+      category: "network_timeout",
+      recoverable: true,
+      positionMillis: this.getPlayerPositionSeconds(probe.player) * 1000,
+    });
+    reportMobileActionFailure(
+      { code: "resume_playback_timeout" },
+      { operation: "podcast.audio.resume_probe" },
     );
   }
 
@@ -3851,10 +3891,10 @@ class AudioService {
       try {
         player.pause();
       } catch (error) {
-        console.warn(
-          "[AudioService] Failed to pause player during cleanup:",
-          this.describeSyncError(error),
-        );
+        reportMobileActionFailure(error, {
+          operation: "podcast.audio.cleanup_pause",
+          severity: "warning",
+        });
       }
       if (activeHandle?.id === "expo-audio") {
         activeHandle.remove();
@@ -3882,7 +3922,12 @@ class AudioService {
       .then((storageKey) =>
         mobileStorageAsync.setItem(storageKey, positionSeconds.toString()),
       )
-      .catch(() => {});
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "podcast.playback_position.device_save",
+          severity: "warning",
+        });
+      });
   }
 
   private setActiveLockScreenControls(
@@ -3902,10 +3947,10 @@ class AudioService {
         LOCK_SCREEN_OPTIONS,
       );
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to activate lock screen controls:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.lock_screen_controls.activate",
+        severity: "warning",
+      });
       if (this.isLockScreenServiceBindingError(error)) {
         this.lockScreenControlsUnavailable = true;
       }
@@ -3923,15 +3968,21 @@ class AudioService {
     try {
       player.clearLockScreenControls();
     } catch (error) {
-      console.warn(
-        "[AudioService] Failed to clear lock screen controls:",
-        this.describeSyncError(error),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.lock_screen_controls.clear",
+        severity: "warning",
+      });
     }
   }
 
   private isLockScreenServiceBindingError(error: unknown) {
-    const message = this.describeSyncError(error).toLowerCase();
+    const message = (
+      error instanceof Error
+        ? error.message
+        : typeof error === "string"
+          ? error
+          : ""
+    ).toLowerCase();
     return (
       message.includes("service binding") ||
       message.includes("playback service") ||
@@ -4096,35 +4147,12 @@ class AudioService {
         deviceId,
         Platform.OS === "ios" ? "ios" : "android",
       );
-    } catch (e) {
-      console.warn("[AudioService] Sync failed:", this.describeSyncError(e));
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.position.sync",
+        severity: "warning",
+      });
     }
-  }
-
-  private describeSyncError(error: unknown) {
-    if (error && typeof error === "object") {
-      const maybeError = error as { message?: unknown; status?: unknown };
-      if (
-        typeof maybeError.message === "string" &&
-        maybeError.message &&
-        !maybeError.message.includes("[object Object]")
-      ) {
-        return maybeError.message;
-      }
-      if (maybeError.status !== undefined) {
-        return `HTTP ${String(maybeError.status)}`;
-      }
-    }
-
-    if (error instanceof Error && error.message) {
-      return error.message;
-    }
-
-    if (typeof error === "string" && error) {
-      return error;
-    }
-
-    return "Unknown error";
   }
 
   private isSessionSyncRequestCurrent({
@@ -4189,8 +4217,11 @@ class AudioService {
         this.sessionEpisodeId = null;
         this.sessionSeq = 0;
       }
-    } catch (e) {
-      console.error("[AudioService] End session failed:", e);
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.session.end",
+        severity: "warning",
+      });
     }
   }
 }

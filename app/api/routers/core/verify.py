@@ -6,7 +6,6 @@ Provides health check endpoint for autonomous verification.
 
 from datetime import datetime
 from typing import Literal
-import os
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -17,6 +16,7 @@ from app.api.security.auth_deps import (
 )
 from app.config import settings
 from app.services.core.log_collector import log_collector
+from app.services.core.observability import get_recent_backend_errors
 from app.core.db import get_db_health
 
 
@@ -44,7 +44,8 @@ class HealthCheckResponse(BaseModel):
     error_count: int
     warning_count: int
 
-    # Recent errors (from unified.log)
+    # Development frontend bridge diagnostics plus a bounded, memory-only
+    # backend failure signal. Full backend diagnostics live on stdout.
     frontend_errors: list[LogEntryResponse]
     backend_errors: list[LogEntryResponse]
 
@@ -64,12 +65,11 @@ async def get_health(
     """
     Get system health status for autonomous verification.
 
-    Returns recent errors from both frontend and backend,
-    plus system connectivity status.
+    Returns the development frontend bridge, a bounded in-memory backend failure
+    signal, and system connectivity status. Production backend diagnostics are
+    intentionally not read from a local file.
     """
-    if not (
-        settings.DEBUG_PUBLIC_HEALTH and os.getenv("DEBUG", "false").lower() == "true"
-    ):
+    if not (settings.DEBUG_PUBLIC_HEALTH and settings.DEBUG):
         if principal is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -77,16 +77,21 @@ async def get_health(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-    # Get recent errors (last 60 seconds)
-    recent_errors = log_collector.get_recent_errors(seconds=60)
+    # unified.log is strictly a development frontend bridge. The bounded
+    # backend signal is memory-only; structured stdout remains authoritative.
+    frontend_error_records = (
+        log_collector.get_recent_errors(seconds=60) if settings.DEBUG else []
+    )
+    backend_error_records = get_recent_backend_errors(seconds=60)
+    recent_errors = [*frontend_error_records, *backend_error_records]
 
     # Separate by source
     frontend_errors = [
-        LogEntryResponse(**e) for e in recent_errors if e.get("source") == "frontend"
+        LogEntryResponse(**e)
+        for e in frontend_error_records
+        if e.get("source") == "frontend"
     ]
-    backend_errors = [
-        LogEntryResponse(**e) for e in recent_errors if e.get("source") == "backend"
-    ]
+    backend_errors = [LogEntryResponse(**e) for e in backend_error_records]
 
     # Count by level
     error_count = sum(1 for e in recent_errors if e.get("level") == "error")
@@ -100,7 +105,7 @@ async def get_health(
 
     # Build summary message for AI
     if is_healthy:
-        summary = "✅ System healthy. No errors in the last 60 seconds."
+        summary = "✅ System healthy. Database reachable."
     else:
         issues = []
         if error_count > 0:

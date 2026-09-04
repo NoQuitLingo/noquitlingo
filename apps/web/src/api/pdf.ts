@@ -36,6 +36,14 @@ export interface PdfTextPage {
   spans?: PdfTextSpan[];
 }
 
+export interface PdfVerifiedFlatLoadPolicy {
+  version: 1;
+  mode: "verified_flat_direct";
+  page_count: number;
+}
+
+export type PdfLoadPolicy = PdfVerifiedFlatLoadPolicy;
+
 export interface PdfBundle {
   id: string;
   source_type: "pdf";
@@ -43,16 +51,27 @@ export interface PdfBundle {
   blocks?: PdfPageBlock[];
   metadata?: {
     page_count?: number;
+    document_revision?: string;
     document_asset_path?: string;
+    pdf_load_policy?: PdfLoadPolicy;
     page_refs?: Array<{
       index?: number;
       asset_path?: string;
+      thumbnail_asset_path?: string;
+      thumbnail_media_type?: string;
       width?: number | null;
       height?: number | null;
     }>;
     text_layer?: { pages?: PdfTextPage[] };
     capabilities?: {
       pdf_text_layer?: { available?: boolean | null };
+      ocr?: {
+        available?: boolean | null;
+        triggers?: string[];
+        provider?: string;
+        execution?: "local" | "remote" | "test" | string;
+        reason?: string | null;
+      };
     };
   };
 }
@@ -60,6 +79,7 @@ export interface PdfBundle {
 export interface PdfProgressResponse {
   source_type: string;
   source_id: string;
+  document_revision?: string | null;
   anchor: { kind: "page"; index: number } | null;
   updated_at: string | null;
   is_completed?: boolean;
@@ -72,6 +92,7 @@ export const getPdfBundle = async (
     includeTextLayer?: boolean;
     textLayerMinPage?: number;
     textLayerMaxPage?: number;
+    documentRevision?: string;
   },
 ) => {
   const params = new URLSearchParams({ source_id: sourceId });
@@ -82,21 +103,35 @@ export const getPdfBundle = async (
   if (typeof options?.textLayerMaxPage === "number") {
     params.set("text_layer_max_page", String(options.textLayerMaxPage));
   }
+  if (options?.documentRevision) {
+    params.set("document_revision", options.documentRevision);
+  }
   return apiGet(
     `/api/content/bundle?${params.toString()}`,
   ) as Promise<PdfBundle>;
 };
 
-export const getPdfProgress = async (sourceId: string) => {
+export const getPdfProgress = async (
+  sourceId: string,
+  documentRevision?: string,
+) => {
+  const revisionQuery = documentRevision
+    ? `&document_revision=${encodeURIComponent(documentRevision)}`
+    : "";
   return apiGet(
-    `/api/content/progress?source_type=pdf&source_id=${encodeURIComponent(sourceId)}`,
+    `/api/content/progress?source_type=pdf&source_id=${encodeURIComponent(sourceId)}${revisionQuery}`,
   ) as Promise<PdfProgressResponse>;
 };
 
-export const putPdfProgress = async (sourceId: string, pageIndex: number) => {
+export const putPdfProgress = async (
+  sourceId: string,
+  pageIndex: number,
+  documentRevision: string,
+) => {
   return apiPut("/api/content/progress", {
     source_type: "pdf",
     source_id: sourceId,
+    document_revision: documentRevision,
     anchor: { kind: "page", index: pageIndex },
   }) as Promise<PdfProgressResponse>;
 };
@@ -110,20 +145,26 @@ type PdfOcrActivityRef = {
 
 const pdfOcrRefs = new Map<string, PdfOcrActivityRef>();
 const pdfOcrPollTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const pdfOcrKey = (sourceId: string, pageIndex: number) =>
-  `${sourceId}:${pageIndex}`;
+const pdfOcrKey = (
+  sourceId: string,
+  pageIndex: number,
+  documentRevision: string,
+) => `${sourceId}:${documentRevision}:${pageIndex}`;
 const hasPdfOcrTask = (taskId: string) =>
   getSemanticBackgroundTasks().some((task) => task.id === taskId);
 
 async function fetchPdfOcrStatus(
   sourceId: string,
   pageIndex: number,
+  documentRevision: string,
   options?: RequestInit,
 ): Promise<ContentOcrResponse> {
   return apiGet(
     `/api/content/ocr?source_id=${encodeURIComponent(
       sourceId,
-    )}&target_kind=page&target_id=${encodeURIComponent(String(pageIndex))}`,
+    )}&target_kind=page&target_id=${encodeURIComponent(
+      String(pageIndex),
+    )}&document_revision=${encodeURIComponent(documentRevision)}`,
     options,
   ) as Promise<ContentOcrResponse>;
 }
@@ -149,15 +190,23 @@ function observePdfOcr(key: string, response: ContentOcrResponse): void {
   }
 }
 
-function schedulePdfOcrPoll(sourceId: string, pageIndex: number): void {
-  const key = pdfOcrKey(sourceId, pageIndex);
+function schedulePdfOcrPoll(
+  sourceId: string,
+  pageIndex: number,
+  documentRevision: string,
+): void {
+  const key = pdfOcrKey(sourceId, pageIndex, documentRevision);
   if (pdfOcrPollTimers.has(key)) return;
   const poll = async () => {
     pdfOcrPollTimers.delete(key);
     const activityRef = pdfOcrRefs.get(key);
     if (!activityRef || !hasPdfOcrTask(activityRef.taskId)) return;
     try {
-      const response = await fetchPdfOcrStatus(sourceId, pageIndex);
+      const response = await fetchPdfOcrStatus(
+        sourceId,
+        pageIndex,
+        documentRevision,
+      );
       observePdfOcr(key, response);
       if (hasPdfOcrTask(activityRef.taskId)) {
         pdfOcrPollTimers.set(key, setTimeout(poll, 1500));
@@ -174,29 +223,37 @@ function schedulePdfOcrPoll(sourceId: string, pageIndex: number): void {
 export const getPdfOcrStatus = async (
   sourceId: string,
   pageIndex: number,
+  documentRevision: string,
   options?: RequestInit,
 ) => {
-  const response = await fetchPdfOcrStatus(sourceId, pageIndex, options);
-  observePdfOcr(pdfOcrKey(sourceId, pageIndex), response);
+  const response = await fetchPdfOcrStatus(
+    sourceId,
+    pageIndex,
+    documentRevision,
+    options,
+  );
+  observePdfOcr(pdfOcrKey(sourceId, pageIndex, documentRevision), response);
   return response;
 };
 
 export const scanPdfOcrPage = async (
   sourceId: string,
   pageIndex: number,
+  documentRevision: string,
   options?: RequestInit,
 ) => {
   const response = (await apiPost(
     "/api/content/ocr/scan",
     {
       source_id: sourceId,
+      document_revision: documentRevision,
       target: { kind: "page", id: String(pageIndex), index: pageIndex },
       trigger: "manual_current_target",
       force: true,
     },
     options,
   )) as ContentOcrResponse;
-  const key = pdfOcrKey(sourceId, pageIndex);
+  const key = pdfOcrKey(sourceId, pageIndex, documentRevision);
   const activityRef: PdfOcrActivityRef = {
     taskId: `visual-ocr-page:${sourceId}:${pageIndex}:${Date.now()}`,
     platform: getActivityPlatform(),
@@ -210,7 +267,7 @@ export const scanPdfOcrPage = async (
   });
   observePdfOcr(key, response);
   if (hasPdfOcrTask(activityRef.taskId)) {
-    schedulePdfOcrPoll(sourceId, pageIndex);
+    schedulePdfOcrPoll(sourceId, pageIndex, documentRevision);
   }
   return response;
 };

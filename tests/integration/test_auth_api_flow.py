@@ -73,7 +73,11 @@ async def test_registration_closed_blocks_new_users(db_only_client, monkeypatch)
     )
 
     assert register_response.status_code == 403
-    assert "Registration is currently closed" in register_response.json()["detail"]
+    error = register_response.json()
+    assert error["error"] == "auth.forbidden"
+    assert error["message"] == "This action is not allowed."
+    assert error["request_id"]
+    assert "Registration is currently closed" not in register_response.text
 
 
 @pytest.mark.asyncio
@@ -93,18 +97,27 @@ async def test_duplicate_registration_and_bad_login_fail(db_only_client, monkeyp
         json={"email": email, "password": password, "username": "dupe_user_2"},
     )
     assert duplicate_response.status_code == 400
-    assert duplicate_response.json()["detail"] == "Email already registered"
+    duplicate_error = duplicate_response.json()
+    assert duplicate_error["error"] == "request.invalid"
+    assert duplicate_error["message"] == "The request could not be completed."
+    assert "Email already registered" not in duplicate_response.text
 
     bad_login_response = await db_only_client.post(
         "/api/auth/login",
         json={"email": email, "password": "wrong12345"},
     )
     assert bad_login_response.status_code == 401
-    assert bad_login_response.json()["detail"] == "Invalid email or password"
+    login_error = bad_login_response.json()
+    assert login_error["error"] == "auth.authentication_required"
+    assert login_error["message"] == "Sign-in is required."
+    assert "Invalid email or password" not in bad_login_response.text
 
     unauthenticated_me_response = await db_only_client.get("/api/auth/me")
     assert unauthenticated_me_response.status_code == 401
-    assert unauthenticated_me_response.json()["detail"] == "Not authenticated"
+    authentication_error = unauthenticated_me_response.json()
+    assert authentication_error["error"] == "auth.authentication_required"
+    assert authentication_error["message"] == "Sign-in is required."
+    assert "Not authenticated" not in unauthenticated_me_response.text
 
 
 @pytest.mark.asyncio
@@ -220,7 +233,10 @@ async def test_update_profile_and_change_password_flow(db_only_client, monkeypat
         headers=headers,
     )
     assert bad_change_response.status_code == 400
-    assert bad_change_response.json()["detail"] == "Current password is incorrect"
+    change_error = bad_change_response.json()
+    assert change_error["error"] == "request.invalid"
+    assert change_error["message"] == "The request could not be completed."
+    assert "Current password is incorrect" not in bad_change_response.text
 
     change_response = await db_only_client.post(
         "/api/auth/change-password",

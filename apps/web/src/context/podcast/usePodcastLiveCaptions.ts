@@ -5,18 +5,14 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import {
   canUseRealtimeCaptionsForPodcastAudio,
   type PodcastAudioUrlSource,
 } from "../../views/player/podcastAudioSource";
-import { resolveWsUrl } from "../../utils/backendEndpoint";
-import {
-  appendRealtimeCaptionProvider,
-  appendRealtimeCaptionProxyUpstreamUrl,
-  REALTIME_CAPTION_PROXY_WS_PATH,
-} from "../../utils/voxtralRealtime";
 import { PodcastRealtimeCaptionController } from "./PodcastRealtimeCaptionController";
 import {
   createInitialLiveCaptionState,
@@ -28,6 +24,10 @@ import {
   hasPreparedCaptionCoverageAtTime,
   type PreparedCaptionSegment,
 } from "./preparedCaptionSync";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 const PREPARED_CAPTION_SYNC_INTERVAL_MS = 200;
 
@@ -38,8 +38,6 @@ interface PreparedCaptionSession {
 
 interface UsePodcastLiveCaptionsOptions {
   audioRef: MutableRefObject<HTMLAudioElement | null>;
-  realtimeCaptionProvider?: string | null;
-  realtimeCaptionWsUrl?: string | null;
   addToast: (
     message: string,
     type?: "success" | "error" | "warning" | "info",
@@ -49,10 +47,9 @@ interface UsePodcastLiveCaptionsOptions {
 
 export function usePodcastLiveCaptions({
   audioRef,
-  realtimeCaptionProvider,
-  realtimeCaptionWsUrl,
   addToast,
 }: UsePodcastLiveCaptionsOptions) {
+  const { formatMessage, t } = useI18n();
   const [liveCaptions, setLiveCaptions] = useState(
     createInitialLiveCaptionState,
   );
@@ -271,7 +268,7 @@ export function usePodcastLiveCaptions({
       currentAudioUrlRef.current,
     );
     if (!isAvailable) {
-      addToast("Download episode first to use live captions.", "info");
+      addToast(t("podcast:player.liveCaptions.downloadFirst"), "info");
       setLiveCaptions((state) =>
         reduceLiveCaptionState(state, {
           type: "availability",
@@ -335,13 +332,10 @@ export function usePodcastLiveCaptions({
             if (abortController.signal.aborted || !isCurrentRequest()) {
               return;
             }
-            const reason =
-              error instanceof Error && error.message
-                ? ` (${error.message})`
-                : "";
-            console.info(
-              `[Podcast] Prepared captions unavailable${reason}; using realtime captions.`,
-            );
+            reportWebActionFailure(error, {
+              operation: "podcast.prepared_captions.load",
+              severity: "warning",
+            });
           } finally {
             if (preparedCaptionLoadAbortRef.current === abortController) {
               preparedCaptionLoadAbortRef.current = null;
@@ -361,11 +355,6 @@ export function usePodcastLiveCaptions({
           syncPreparedCaptionAtTime(audio.currentTime || 0, audio.paused);
           return;
         }
-        if (preparedSession) {
-          console.info(
-            "[Podcast] Prepared captions end before the current playhead; using realtime captions.",
-          );
-        }
       }
 
       if (!isCurrentRequest()) return;
@@ -378,23 +367,16 @@ export function usePodcastLiveCaptions({
 
       const controller = new PodcastRealtimeCaptionController({
         audio,
-        wsUrl: appendRealtimeCaptionProxyUpstreamUrl(
-          appendRealtimeCaptionProvider(
-            resolveWsUrl(REALTIME_CAPTION_PROXY_WS_PATH),
-            realtimeCaptionProvider,
-          ),
-          realtimeCaptionWsUrl,
-        ),
         onStatus: (status) => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
             reduceLiveCaptionState(state, { type: "status", status }),
           );
         },
-        onDelta: (delta) => {
+        onPartial: (text) => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
-            reduceLiveCaptionState(state, { type: "delta", delta }),
+            reduceLiveCaptionState(state, { type: "partial", text }),
           );
         },
         onDone: (text) => {
@@ -404,10 +386,13 @@ export function usePodcastLiveCaptions({
           );
           realtimeCaptionControllerRef.current = null;
         },
-        onError: (message) => {
+        onError: () => {
           if (realtimeCaptionControllerRef.current !== controller) return;
           setLiveCaptions((state) =>
-            reduceLiveCaptionState(state, { type: "error", message }),
+            reduceLiveCaptionState(state, {
+              type: "error",
+              message: t("podcast:player.liveCaptions.stoppedMessage"),
+            }),
           );
           void controller.dispose();
           realtimeCaptionControllerRef.current = null;
@@ -420,15 +405,22 @@ export function usePodcastLiveCaptions({
       } catch (error) {
         if (!isCurrentRequest()) return;
         realtimeCaptionControllerRef.current = null;
-        const message =
-          error instanceof Error &&
-          error.message === "Realtime caption server unavailable."
-            ? error.message
-            : "Couldn't capture local playback audio.";
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:player.liveCaptions.notStartedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:player.liveCaptions.notStartedMessage",
+            ),
+          },
+          { operation: "podcast.live_captions.start" },
+        );
         setLiveCaptions((state) =>
           reduceLiveCaptionState(state, {
             type: "error",
-            message,
+            message: formatMessage(feedback.messageDescriptor),
           }),
         );
       }
@@ -437,13 +429,7 @@ export function usePodcastLiveCaptions({
         liveCaptionStartingRef.current = false;
       }
     }
-  }, [
-    addToast,
-    audioRef,
-    realtimeCaptionProvider,
-    realtimeCaptionWsUrl,
-    syncPreparedCaptionAtTime,
-  ]);
+  }, [addToast, audioRef, formatMessage, syncPreparedCaptionAtTime, t]);
 
   return {
     data: { liveCaptions },

@@ -91,8 +91,8 @@ describe("ReadingContentReviewSidebar", () => {
       "lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)]",
     );
     expect(html).toContain("lg:bottom-4");
-    expect(html).toContain("lg:left-4");
-    expect(html).toContain("lg:right-auto");
+    expect(html).toContain("lg:start-4");
+    expect(html).toContain("lg:end-auto");
     expect(html).toContain("lg:w-72");
     expect(html).toContain("lg:rounded-2xl");
     expect(html).not.toContain("lg:right-0");

@@ -1,8 +1,17 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { applyPatch, type Operation } from "fast-json-patch";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useAUITransport } from "../../hooks/useAUITransport";
 import { AUIProvider } from "./AUIContext";
 import { authFetch } from "../../api/auth";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+
+const AUI_CONNECTION_ERROR = describeMessage("aui:stream.connectionError");
 
 type JsonObject = Record<string, unknown>;
 
@@ -105,11 +114,12 @@ const AUIStreamHydrator = ({
   onError,
   onComplete,
 }: AUIStreamHydratorProps) => {
+  const { formatMessage, t } = useI18n();
   const [componentSpec, setComponentSpec] = useState<ComponentSpec | null>(
     null,
   );
 
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
 
   // New state for extended events
   const [messages, setMessages] = useState<StreamMessage[]>([]); // Array of text messages (for TEXT_MESSAGE lifecycle)
@@ -228,8 +238,12 @@ const AUIStreamHydrator = ({
           // Apply JSON Patch
           setComponentSpec((prev) => {
             if (!prev) {
-              console.warn(
-                "[AUIStreamHydrator] Received state delta but no component spec exists",
+              reportWebActionFailure(
+                { code: "state_delta_without_component" },
+                {
+                  operation: "aui.stream.state_delta",
+                  severity: "warning",
+                },
               );
               return null;
             }
@@ -255,21 +269,24 @@ const AUIStreamHydrator = ({
                 intention: newDoc.intention,
                 targetLevel: newDoc.target_level,
               };
-            } catch (err) {
-              console.error("[AUIStreamHydrator] JSON Patch failed:", err);
+            } catch (error) {
+              reportWebActionFailure(error, {
+                operation: "aui.stream.state_patch",
+              });
               return prev;
             }
           });
           break;
 
         case "aui_stream_end":
-          console.log("[AUIStreamHydrator] Stream ended");
           break;
 
         case "aui_error":
-          console.error("[AUIStreamHydrator] Stream error:", auiEvent.message);
-          setError(auiEvent.message);
-          if (onError) onError(auiEvent.message);
+          reportWebActionFailure(auiEvent, {
+            operation: "aui.stream.event",
+          });
+          setError(AUI_CONNECTION_ERROR);
+          onError?.(formatMessage(AUI_CONNECTION_ERROR));
           break;
 
         // TEXT_MESSAGE Lifecycle Events
@@ -323,9 +340,12 @@ const AUIStreamHydrator = ({
           setActivities((prev) => {
             const activity = prev[auiEvent.activity_id];
             if (!activity) {
-              console.warn(
-                "[AUIStreamHydrator] Activity delta for unknown activity:",
-                auiEvent.activity_id,
+              reportWebActionFailure(
+                { code: "activity_delta_without_snapshot" },
+                {
+                  operation: "aui.stream.activity_delta",
+                  severity: "warning",
+                },
               );
               return prev;
             }
@@ -343,8 +363,10 @@ const AUIStreamHydrator = ({
                 ...prev,
                 [auiEvent.activity_id]: newActivity,
               };
-            } catch (err) {
-              console.error("[AUIStreamHydrator] Activity patch failed:", err);
+            } catch (error) {
+              reportWebActionFailure(error, {
+                operation: "aui.stream.activity_patch",
+              });
               return prev;
             }
           });
@@ -361,7 +383,13 @@ const AUIStreamHydrator = ({
         // Run Lifecycle Events
         case "aui_run_started":
         case "aui_run_finished":
+          setRunState(auiEvent);
+          break;
+
         case "aui_run_error":
+          reportWebActionFailure(auiEvent, {
+            operation: "aui.run",
+          });
           setRunState(auiEvent);
           break;
 
@@ -376,13 +404,13 @@ const AUIStreamHydrator = ({
           break;
 
         default:
-          console.warn(
-            "[AUIStreamHydrator] Unknown event type:",
-            auiEvent.type,
+          reportWebActionFailure(
+            { code: "unknown_event_type" },
+            { operation: "aui.stream.event", severity: "warning" },
           );
       }
     },
-    [onError],
+    [formatMessage, onError],
   );
 
   // Use the transport hook
@@ -390,9 +418,13 @@ const AUIStreamHydrator = ({
     url: streamUrl,
     params,
     onMessage: (data: unknown) => handleEvent(data as AUIEvent),
-    onError: () => {
-      setError("Connection error");
-      if (onError) onError("Connection error");
+    onError: (transportError) => {
+      reportWebActionFailure(
+        { code: "aui_transport_error", message: transportError },
+        { operation: "aui.transport.connect" },
+      );
+      setError(AUI_CONNECTION_ERROR);
+      onError?.(formatMessage(AUI_CONNECTION_ERROR));
     },
     onComplete: () => {
       if (onComplete) onComplete();
@@ -422,6 +454,12 @@ const AUIStreamHydrator = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrl]);
 
+  const retryConnection = useCallback(() => {
+    setError(null);
+    disconnect();
+    connect();
+  }, [connect, disconnect]);
+
   // Handle interrupt action with WebSocket support
   const handleInterruptAction = useCallback(
     async (action: { action: string; label?: string }) => {
@@ -447,8 +485,6 @@ const AUIStreamHydrator = ({
   // Generic action handler for child components
   const handleComponentAction = useCallback(
     (action: string, payload?: JsonObject) => {
-      console.log("[AUI] Component Action:", action, payload);
-
       if (isConnected && send) {
         // WebSocket path - send directly
         send({
@@ -465,9 +501,20 @@ const AUIStreamHydrator = ({
 
   if (error) {
     return (
-      <div className="bg-status-error-fg/20 border border-status-error-fg/50 rounded-lg p-4 text-status-error-fg">
-        <strong>Stream Error:</strong> {error}
-      </div>
+      <section
+        role="alert"
+        className="rounded-lg border border-status-error-fg/50 bg-status-error-fg/10 p-4 text-status-error-fg"
+      >
+        <h2 className="font-semibold">{t("aui:stream.paused")}</h2>
+        <p className="mt-1 text-sm">{formatMessage(error)}</p>
+        <button
+          type="button"
+          onClick={retryConnection}
+          className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold transition-colors hover:bg-status-error-fg/10"
+        >
+          {t("aui:stream.retry")}
+        </button>
+      </section>
     );
   }
 
@@ -483,7 +530,7 @@ const AUIStreamHydrator = ({
     return (
       <div className="flex items-center justify-center p-8">
         <div className="animate-pulse text-text-muted font-mono text-sm">
-          Connecting to stream...
+          {t("aui:stream.connecting")}
         </div>
       </div>
     );
@@ -607,87 +654,110 @@ interface DynamicComponentRendererProps {
   onStatusChange?: (id: string, status: string) => void;
 }
 
-const MessageList = ({ messages }: MessageListProps) => (
-  <div className="space-y-4">
-    {messages.map((msg) => (
-      <div
-        key={msg.id}
-        className="bg-surface-canvas border border-status-success-fg/30 rounded-lg p-6 md:p-4 font-mono"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
-          <span className="text-status-success-fg text-sm sm:text-xs font-semibold uppercase tracking-wider">
-            {msg.metadata?.type || msg.role}
-          </span>
-          {msg.metadata?.title && (
-            <span className="text-text-secondary text-sm sm:text-xs">
-              - {msg.metadata.title}
+const MessageList = ({ messages }: MessageListProps) => {
+  const { t } = useI18n();
+
+  return (
+    <div className="space-y-4">
+      {messages.map((msg) => (
+        <div
+          key={msg.id}
+          className="bg-surface-canvas border border-status-success-fg/30 rounded-lg p-6 md:p-4 font-mono"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
+            <span className="text-status-success-fg text-sm sm:text-xs font-semibold uppercase tracking-wider">
+              {msg.metadata?.type || msg.role}
             </span>
-          )}
-          {msg.metadata?.word && (
-            <span className="text-text-secondary text-sm sm:text-xs">
-              - {msg.metadata.word}
-            </span>
-          )}
-          {msg.isStreaming && (
-            <span className="text-status-error-fg text-sm sm:text-xs animate-pulse sm:ml-auto">
-              ● streaming...
-            </span>
-          )}
-          {!msg.isStreaming && (
-            <span className="text-action-info-bg text-sm sm:text-xs sm:ml-auto">
-              ✓ complete
-            </span>
-          )}
+            {msg.metadata?.title && (
+              <span className="text-text-secondary text-sm sm:text-xs">
+                - {msg.metadata.title}
+              </span>
+            )}
+            {msg.metadata?.word && (
+              <span className="text-text-secondary text-sm sm:text-xs">
+                - {msg.metadata.word}
+              </span>
+            )}
+            {msg.isStreaming && (
+              <span className="text-status-error-fg text-sm sm:text-xs animate-pulse sm:ms-auto">
+                {t("aui:stream.streaming")}
+              </span>
+            )}
+            {!msg.isStreaming && (
+              <span className="text-action-info-bg text-sm sm:text-xs sm:ms-auto">
+                {t("aui:stream.complete")}
+              </span>
+            )}
+          </div>
+          <div className="text-text-primary text-base sm:text-sm whitespace-pre-wrap leading-relaxed">
+            {msg.content || (
+              <span className="text-text-muted/80 italic">
+                {t("aui:stream.waitingContent")}
+              </span>
+            )}
+          </div>
         </div>
-        <div className="text-text-primary text-base sm:text-sm whitespace-pre-wrap leading-relaxed">
-          {msg.content || (
-            <span className="text-text-muted/80 italic">waiting for content...</span>
-          )}
-        </div>
+      ))}
+    </div>
+  );
+};
+
+const ACTIVITY_STATUS_LABELS: Record<string, MessageKey> = {
+  completed: "aui:stream.activityStatuses.completed",
+  running: "aui:stream.activityStatuses.running",
+  failed: "aui:stream.activityStatuses.failed",
+  pending: "aui:stream.activityStatuses.pending",
+};
+
+const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => {
+  const { formatter, t } = useI18n();
+  const statusKey =
+    ACTIVITY_STATUS_LABELS[activity.status ?? "pending"] ??
+    "aui:stream.activityStatuses.pending";
+
+  return (
+    <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <span className="text-text-primary font-medium text-base sm:text-sm">
+          {activity.name}
+        </span>
+        <span
+          className={`text-sm sm:text-xs px-3 py-1.5 sm:px-2 sm:py-0.5 rounded self-start sm:self-auto ${
+            activity.status === "completed"
+              ? "bg-status-success-fg/20 text-status-success-fg"
+              : activity.status === "running"
+                ? "bg-category-sentenceStudy-bg/20 text-category-sentenceStudy-fg"
+                : activity.status === "failed"
+                  ? "bg-status-error-fg/20 text-status-error-fg"
+                  : "bg-category-audiobook-bg/20 text-category-audiobook-fg"
+          }`}
+        >
+          {t(statusKey)}
+        </span>
       </div>
-    ))}
-  </div>
-);
 
-const ActivityProgressBar = ({ activity }: ActivityProgressBarProps) => (
-  <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
-      <span className="text-text-primary font-medium text-base sm:text-sm">
-        {activity.name}
-      </span>
-      <span
-        className={`text-sm sm:text-xs px-3 py-1.5 sm:px-2 sm:py-0.5 rounded self-start sm:self-auto ${
-          activity.status === "completed"
-            ? "bg-status-success-fg/20 text-status-success-fg"
-            : activity.status === "running"
-              ? "bg-category-sentenceStudy-bg/20 text-category-sentenceStudy-fg"
-              : activity.status === "failed"
-                ? "bg-status-error-fg/20 text-status-error-fg"
-                : "bg-category-audiobook-bg/20 text-category-audiobook-fg"
-        }`}
-      >
-        {activity.status}
-      </span>
-    </div>
+      <div className="relative h-3 sm:h-2 bg-surface-raised rounded-full overflow-hidden mb-2">
+        <div
+          className="absolute h-full bg-action-info-bg transition-all duration-300"
+          style={{ width: `${((activity.progress ?? 0) * 100).toFixed(0)}%` }}
+        />
+      </div>
 
-    {/* Progress bar */}
-    <div className="relative h-3 sm:h-2 bg-surface-raised rounded-full overflow-hidden mb-2">
-      <div
-        className="absolute h-full bg-action-info-bg transition-all duration-300"
-        style={{ width: `${((activity.progress ?? 0) * 100).toFixed(0)}%` }}
-      />
+      <div className="flex items-center justify-between text-sm sm:text-xs text-text-secondary">
+        <span>{activity.current_step || t("aui:stream.waiting")}</span>
+        <span className="font-semibold">
+          {formatter.formatNumber(activity.progress ?? 0, {
+            style: "percent",
+            maximumFractionDigits: 0,
+          })}
+        </span>
+      </div>
     </div>
-
-    <div className="flex items-center justify-between text-sm sm:text-xs text-text-secondary">
-      <span>{activity.current_step || "Waiting..."}</span>
-      <span className="font-semibold">
-        {((activity.progress ?? 0) * 100).toFixed(0)}%
-      </span>
-    </div>
-  </div>
-);
+  );
+};
 
 const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
+  const { formatter, t } = useI18n();
   // Group by tool_call_id
   const groupedCalls = toolCalls.reduce<Record<string, AUIEvent[]>>(
     (acc, event) => {
@@ -702,13 +772,10 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
   return (
     <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
       <div className="text-text-primary font-medium mb-3 text-base sm:text-sm">
-        Tool Calls
+        {t("aui:stream.toolCalls")}
       </div>
       <div className="space-y-3">
         {Object.entries(groupedCalls).map(([id, events]) => {
-          const startEvent = events.find(
-            (event) => event.type === "aui_tool_call_start",
-          );
           const endEvent = events.find(
             (event) => event.type === "aui_tool_call_end",
           );
@@ -719,21 +786,28 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
           return (
             <div
               key={id}
-              className="border-l-2 border-action-info-bg/50 pl-3 sm:pl-2"
+              className="border-s-2 border-action-info-bg/50 ps-3 sm:ps-2"
             >
               <div className="text-text-primary text-base sm:text-sm">
-                🔧 {startEvent?.tool_name || "Tool"}
+                {t("aui:stream.helperAction")}
               </div>
               {endEvent && (
                 <div className="text-sm sm:text-xs text-text-secondary mt-1">
-                  Status: {endEvent.status} ({endEvent.duration_ms?.toFixed(0)}
-                  ms)
+                  {t(
+                    endEvent.status === "success"
+                      ? "aui:stream.completed"
+                      : "aui:stream.stopped",
+                  )}{" "}
+                  (
+                  {t("aui:stream.durationMilliseconds", {
+                    duration: formatter.formatNumber(endEvent.duration_ms ?? 0),
+                  })}
+                  )
                 </div>
               )}
-              {resultEvent && Boolean(resultEvent.result) && (
-                <div className="text-sm sm:text-xs text-action-info-bg mt-1 truncate sm:whitespace-normal">
-                  Result: {JSON.stringify(resultEvent.result).substring(0, 50)}
-                  ...
+              {resultEvent && (
+                <div className="text-sm sm:text-xs text-action-info-bg mt-1">
+                  {t("aui:stream.resultReceived")}
                 </div>
               )}
             </div>
@@ -744,49 +818,58 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
   );
 };
 
-const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => (
-  <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
-    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-      <span className="text-text-secondary text-sm">Agent Run:</span>
-      {runState.type === "aui_run_started" && (
-        <>
-          <span className="text-category-sentenceStudy-fg text-base sm:text-sm">
-            🔄 Running
-          </span>
-          <span className="text-sm sm:text-xs text-text-secondary">
-            {runState.task_description}
-          </span>
-        </>
-      )}
-      {runState.type === "aui_run_finished" && (
-        <>
-          <span className="text-status-success-fg text-base sm:text-sm">
-            ✅ Finished
-          </span>
-          <span className="text-sm sm:text-xs text-text-secondary">
-            {runState.duration_ms?.toFixed(0)}ms
-          </span>
-        </>
-      )}
-      {runState.type === "aui_run_error" && (
-        <>
-          <span className="text-status-error-fg text-base sm:text-sm">
-            ❌ Error
-          </span>
-          <span className="text-sm sm:text-xs text-status-error-fg/80">
-            {runState.error_message}
-          </span>
-        </>
-      )}
+const RunStatusBadge = ({ runState }: RunStatusBadgeProps) => {
+  const { formatter, t } = useI18n();
+
+  return (
+    <div className="bg-surface-canvas border border-border/60 rounded-lg p-4 sm:p-3 font-mono">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+        <span className="text-text-secondary text-sm">
+          {t("aui:stream.agentRun")}
+        </span>
+        {runState.type === "aui_run_started" && (
+          <>
+            <span className="text-category-sentenceStudy-fg text-base sm:text-sm">
+              {t("aui:stream.agentRunning")}
+            </span>
+            <span className="text-sm sm:text-xs text-text-secondary">
+              {runState.task_description}
+            </span>
+          </>
+        )}
+        {runState.type === "aui_run_finished" && (
+          <>
+            <span className="text-status-success-fg text-base sm:text-sm">
+              {t("aui:stream.agentFinished")}
+            </span>
+            <span className="text-sm sm:text-xs text-text-secondary">
+              {t("aui:stream.durationMilliseconds", {
+                duration: formatter.formatNumber(runState.duration_ms ?? 0),
+              })}
+            </span>
+          </>
+        )}
+        {runState.type === "aui_run_error" && (
+          <>
+            <span className="text-status-error-fg text-base sm:text-sm">
+              {t("aui:stream.agentFailed")}
+            </span>
+            <span className="text-sm sm:text-xs text-status-error-fg/80">
+              {t("aui:stream.agentFailedMessage")}
+            </span>
+          </>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const InterruptBanner = ({
   interrupt,
   onAction,
   useWebSocket = false,
 }: InterruptBannerProps) => {
+  const { formatter, t } = useI18n();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitted, setSubmitted] = React.useState(false);
   const [selectedAction, setSelectedAction] =
@@ -833,6 +916,12 @@ const InterruptBanner = ({
 
   // Extract options from payload if available
   const options = interrupt.payload?.options || [];
+  const getOptionLabel = (option: InterruptOption | null) => {
+    if (!option) return "";
+    if (option.action === "confirm") return t("aui:stream.interrupt.confirm");
+    if (option.action === "cancel") return t("aui:stream.interrupt.cancel");
+    return option.label;
+  };
 
   return (
     <div
@@ -848,24 +937,32 @@ const InterruptBanner = ({
           <span
             className={`font-semibold text-base sm:text-sm ${submitted ? "text-status-success-fg" : "text-status-warning-fg"}`}
           >
-            {submitted ? "Response Submitted" : "Confirmation Required"}
+            {t(
+              submitted
+                ? "aui:stream.interrupt.responseSubmitted"
+                : "aui:stream.interrupt.confirmationRequired",
+            )}
           </span>
         </div>
-        <span className="text-xs text-text-muted sm:ml-auto">
-          ID: {interrupt.id?.slice(0, 12)}...
+        <span className="text-xs text-text-muted sm:ms-auto">
+          {t("aui:stream.interrupt.id", { id: interrupt.id?.slice(0, 12) })}
         </span>
       </div>
 
       {!submitted && (
         <>
           <div className="text-text-primary mb-3 text-base sm:text-sm">
-            <span className="text-text-secondary">Reason: </span>
+            <span className="text-text-secondary">
+              {t("aui:stream.interrupt.reason")}{" "}
+            </span>
             <span className="text-status-warning-fg">{interrupt.reason}</span>
           </div>
 
           {interrupt.requiredAction && (
             <div className="text-text-primary mb-4 text-base sm:text-sm">
-              <span className="text-text-secondary">Action: </span>
+              <span className="text-text-secondary">
+                {t("aui:stream.interrupt.action")}{" "}
+              </span>
               <span className="text-status-warning-fg/80">
                 {interrupt.requiredAction}
               </span>
@@ -877,7 +974,9 @@ const InterruptBanner = ({
             <div className="mb-4 p-4 sm:p-3 bg-surface-canvas/50 rounded text-sm sm:text-xs space-y-2 max-h-60 overflow-y-auto">
               {interrupt.payload.plan_type && (
                 <div>
-                  <span className="text-text-secondary">Plan: </span>
+                  <span className="text-text-secondary">
+                    {t("aui:stream.interrupt.plan")}{" "}
+                  </span>
                   <span className="text-action-info-bg">
                     {interrupt.payload.plan_type}
                   </span>
@@ -885,24 +984,40 @@ const InterruptBanner = ({
               )}
               {interrupt.payload.duration_days && (
                 <div>
-                  <span className="text-text-secondary">Duration: </span>
+                  <span className="text-text-secondary">
+                    {t("aui:stream.interrupt.duration")}{" "}
+                  </span>
                   <span className="text-text-primary">
-                    {interrupt.payload.duration_days} days
+                    {t("aui:stream.interrupt.days", {
+                      count: interrupt.payload.duration_days,
+                      formattedCount: formatter.formatNumber(
+                        interrupt.payload.duration_days,
+                      ),
+                    })}
                   </span>
                 </div>
               )}
               {interrupt.payload.daily_commitment_minutes && (
                 <div>
-                  <span className="text-text-secondary">Daily Time: </span>
+                  <span className="text-text-secondary">
+                    {t("aui:stream.interrupt.dailyTime")}{" "}
+                  </span>
                   <span className="text-text-primary">
-                    {interrupt.payload.daily_commitment_minutes} minutes
+                    {t("aui:stream.interrupt.minutes", {
+                      count: interrupt.payload.daily_commitment_minutes,
+                      formattedCount: formatter.formatNumber(
+                        interrupt.payload.daily_commitment_minutes,
+                      ),
+                    })}
                   </span>
                 </div>
               )}
               {interrupt.payload.focus_areas && (
                 <div>
-                  <span className="text-text-secondary">Focus Areas:</span>
-                  <ul className="mt-1 ml-4 space-y-1">
+                  <span className="text-text-secondary">
+                    {t("aui:stream.interrupt.focusAreas")}
+                  </span>
+                  <ul className="mt-1 ms-4 space-y-1">
                     {interrupt.payload.focus_areas.map((area, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <span
@@ -910,7 +1025,14 @@ const InterruptBanner = ({
                         />
                         <span className="text-text-primary">{area.skill}</span>
                         <span className="text-text-muted">
-                          ({area.estimated_sessions} sessions)
+                          (
+                          {t("aui:stream.interrupt.sessions", {
+                            count: area.estimated_sessions ?? 0,
+                            formattedCount: formatter.formatNumber(
+                              area.estimated_sessions ?? 0,
+                            ),
+                          })}
+                          )
                         </span>
                       </li>
                     ))}
@@ -919,7 +1041,9 @@ const InterruptBanner = ({
               )}
               {interrupt.payload.expected_improvement && (
                 <div>
-                  <span className="text-text-secondary">Expected Improvement: </span>
+                  <span className="text-text-secondary">
+                    {t("aui:stream.interrupt.expectedImprovement")}{" "}
+                  </span>
                   <span className="text-status-success-fg">
                     {interrupt.payload.expected_improvement}
                   </span>
@@ -946,7 +1070,7 @@ const InterruptBanner = ({
                           : "bg-surface-raised border-border text-text-primary hover:bg-surface-card"
                   } ${isSubmitting ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
                 >
-                  {option.label}
+                  {getOptionLabel(option)}
                 </button>
               ))}
             </div>
@@ -956,7 +1080,8 @@ const InterruptBanner = ({
 
       {submitted && (
         <div className="text-status-success-fg text-base sm:text-sm">
-          Selected: <span className="font-bold">{selectedAction?.label}</span>
+          {t("aui:stream.interrupt.selected")}{" "}
+          <span className="font-bold">{getOptionLabel(selectedAction)}</span>
         </div>
       )}
     </div>
@@ -974,41 +1099,64 @@ const DynamicComponentRenderer = ({
   onAction,
   onStatusChange,
 }: DynamicComponentRendererProps) => {
+  const { formatMessage, t } = useI18n();
   const [Component, setComponent] = useState<React.ComponentType<
     Record<string, unknown>
   > | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+    setComponent(null);
+    setError(null);
     // Load component from registry
     import(`./registry.js`)
       .then((module) => {
+        if (cancelled) return;
         const ComponentClass = module.getComponent(component);
         if (ComponentClass) {
           setComponent(() => ComponentClass);
         } else {
-          console.error(`Component "${component}" not found in AUI registry`);
-          setError(`Component "${component}" not found`);
+          reportWebActionFailure(
+            { code: "aui_component_not_registered" },
+            { operation: "aui.component.load" },
+          );
+          setError(describeMessage("aui:stream.component.displayFailed"));
         }
       })
       .catch((err) => {
-        console.error("Failed to load AUI registry:", err);
-        setError("Failed to load registry");
+        if (cancelled) return;
+        reportWebActionFailure(err, { operation: "aui.registry.load" });
+        setError(describeMessage("aui:stream.component.displayFailed"));
       });
-  }, [component]);
+    return () => {
+      cancelled = true;
+    };
+  }, [component, retryKey]);
 
   if (error) {
     return (
-      <div className="text-status-error-fg font-mono text-sm p-4 border border-status-error-fg/50 rounded">
-        Error: {error}
-      </div>
+      <section
+        role="alert"
+        className="rounded border border-status-error-fg/50 p-4 text-sm text-status-error-fg"
+      >
+        <p>{formatMessage(error)}</p>
+        <button
+          type="button"
+          onClick={() => setRetryKey((value) => value + 1)}
+          className="mt-3 rounded border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
+        >
+          {t("aui:stream.retry")}
+        </button>
+      </section>
     );
   }
 
   if (!Component) {
     return (
-      <div className="text-text-muted font-mono text-sm">
-        Loading component: {component}...
+      <div role="status" className="font-mono text-sm text-text-muted">
+        {t("aui:stream.component.loading")}
       </div>
     );
   }
@@ -1018,7 +1166,7 @@ const DynamicComponentRenderer = ({
     <React.Suspense
       fallback={
         <div className="text-text-muted font-mono text-sm animate-pulse">
-          Rendering {component}...
+          {t("aui:stream.component.rendering", { component })}
         </div>
       }
     >

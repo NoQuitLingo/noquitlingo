@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   continuePracticeSession,
@@ -12,6 +17,10 @@ import AppTopNav from "../../components/layout/AppTopNav";
 import PracticeHistoryTimeline from "./PracticeHistoryTimeline";
 import PracticeSettingsPanel from "./PracticeSettingsPanel";
 import PracticeToday from "./PracticeToday";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import type {
   PracticeContextRead,
   PracticeRecommendResponse,
@@ -26,21 +35,27 @@ const resolveTimezone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export default function PracticeView() {
+  const { formatMessage, t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PracticeTab>("today");
   const [today, setToday] = useState<PracticeTodayResponse | null>(null);
   const [activePractice, setActivePractice] =
     useState<PracticeRecommendResponse | null>(null);
-  const [restoredSession, setRestoredSession] = useState<PracticeSession | null>(
+  const [restoredSession, setRestoredSession] =
+    useState<PracticeSession | null>(null);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [contextData, setContextData] = useState<PracticeContextRead | null>(
     null,
   );
-  const [contextOpen, setContextOpen] = useState(false);
-  const [contextData, setContextData] = useState<PracticeContextRead | null>(null);
   const [contextLoading, setContextLoading] = useState(false);
-  const [contextError, setContextError] = useState<string | null>(null);
+  const [contextError, setContextError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [loadRetryKey, setLoadRetryKey] = useState(0);
+  const [contextRetryKey, setContextRetryKey] = useState(0);
   const initialQuickAction = searchParams.get("quick");
   const sessionIdParam = searchParams.get("session_id");
   const tabParam = searchParams.get("tab");
@@ -57,8 +72,19 @@ export default function PracticeView() {
         }
       })
       .catch((err) => {
-        console.error("Failed to load practice today", err);
-        if (!cancelled) setError("Practice is temporarily unavailable.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.unavailableMessage",
+            ),
+          },
+          { operation: "practice.today.load" },
+        );
+        if (!cancelled) setError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -66,7 +92,7 @@ export default function PracticeView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadRetryKey]);
 
   useEffect(() => {
     if (
@@ -95,8 +121,19 @@ export default function PracticeView() {
         if (!cancelled) setRestoredSession(session);
       })
       .catch((err) => {
-        console.error("Failed to restore practice session", err);
-        if (!cancelled) setError("Could not restore that practice session.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.conversationUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.conversationUnavailableMessage",
+            ),
+          },
+          { operation: "practice.session.restore" },
+        );
+        if (!cancelled) setError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) setRestoreLoading(false);
@@ -127,8 +164,19 @@ export default function PracticeView() {
       setSearchParams({});
       setActiveTab("today");
     } catch (err) {
-      console.error("Failed to continue practice variation", err);
-      setError("Could not continue that practice session yet.");
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          titleDescriptor: describeMessage(
+            "learning:practice.errors.continueTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:practice.errors.continueMessage",
+          ),
+        },
+        { operation: "practice.session.continue" },
+      );
+      setError(feedback.messageDescriptor);
     }
   };
 
@@ -144,7 +192,9 @@ export default function PracticeView() {
 
   const handleSessionUpdated = (session: PracticeSession) => {
     setActivePractice((current) =>
-      current && current.session.id === session.id ? { ...current, session } : current,
+      current && current.session.id === session.id
+        ? { ...current, session }
+        : current,
     );
     setRestoredSession((current) =>
       current && current.id === session.id ? session : current,
@@ -170,7 +220,10 @@ export default function PracticeView() {
         current ? { ...current, active_session: session } : current,
       );
     } catch (err) {
-      console.error("Failed to refresh active practice session", err);
+      reportWebActionFailure(err, {
+        operation: "practice.session.refresh",
+        severity: "warning",
+      });
     }
   };
 
@@ -179,8 +232,19 @@ export default function PracticeView() {
       const settings = await updatePracticeSettings(changes);
       setToday((current) => (current ? { ...current, settings } : current));
     } catch (err) {
-      console.error("Failed to update practice settings", err);
-      setError("Could not update practice settings yet.");
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          titleDescriptor: describeMessage(
+            "learning:practice.errors.preferencesTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:practice.errors.preferencesMessage",
+          ),
+        },
+        { operation: "practice.settings.update" },
+      );
+      setError(feedback.messageDescriptor);
     }
   };
 
@@ -203,9 +267,10 @@ export default function PracticeView() {
     setActiveTab("settings");
   };
 
-  const todayForPractice = restoredSession && today
-    ? { ...today, active_session: restoredSession }
-    : today;
+  const todayForPractice =
+    restoredSession && today
+      ? { ...today, active_session: restoredSession }
+      : today;
   const currentSession =
     restoredSession || activePractice?.session || today?.active_session || null;
   const currentSessionId = currentSession?.id ?? null;
@@ -221,8 +286,19 @@ export default function PracticeView() {
         if (!cancelled) setContextData(data);
       })
       .catch((err) => {
-        console.error("Failed to load practice context", err);
-        if (!cancelled) setContextError("Could not load context yet.");
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            titleDescriptor: describeMessage(
+              "learning:practice.errors.contextTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:practice.errors.contextMessage",
+            ),
+          },
+          { operation: "practice.context.load" },
+        );
+        if (!cancelled) setContextError(feedback.messageDescriptor);
       })
       .finally(() => {
         if (!cancelled) setContextLoading(false);
@@ -230,7 +306,7 @@ export default function PracticeView() {
     return () => {
       cancelled = true;
     };
-  }, [contextOpen, currentSessionId, currentSessionStepCount]);
+  }, [contextOpen, contextRetryKey, currentSessionId, currentSessionStepCount]);
 
   return (
     <div className="flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary">
@@ -241,14 +317,13 @@ export default function PracticeView() {
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div className="min-w-0">
                 <p className="text-xs uppercase tracking-[0.28em] text-text-muted">
-                  Practice
+                  {t("learning:practice.eyebrow")}
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold text-text-primary">
-                  Practice conversation
+                  {t("learning:practice.title")}
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-                  Natural language first. Lumora uses your context to choose the
-                  next useful move.
+                  {t("learning:practice.description")}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
@@ -258,7 +333,7 @@ export default function PracticeView() {
                     onClick={showToday}
                     className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse shadow-sm"
                   >
-                    Conversation
+                    {t("learning:practice.tabs.conversation")}
                   </button>
                 ) : null}
                 <button
@@ -266,7 +341,7 @@ export default function PracticeView() {
                   onClick={showHistory}
                   className="rounded-full border border-border bg-surface-raised px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
                 >
-                  History
+                  {t("learning:practice.tabs.history")}
                 </button>
                 <button
                   type="button"
@@ -275,14 +350,14 @@ export default function PracticeView() {
                   aria-expanded={contextOpen}
                   className="rounded-full border border-border bg-surface-raised px-4 py-2 text-sm font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Context
+                  {t("learning:practice.tabs.context")}
                 </button>
                 <button
                   type="button"
                   onClick={showSettings}
                   className="rounded-full border border-transparent bg-transparent px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:border-border hover:bg-surface-raised hover:text-text-primary"
                 >
-                  Preferences
+                  {t("learning:practice.tabs.preferences")}
                 </button>
               </div>
             </div>
@@ -293,28 +368,38 @@ export default function PracticeView() {
               <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-                    weAI context
+                    {t("learning:practice.context.eyebrow")}
                   </p>
                   <h2 className="mt-2 text-lg font-semibold text-text-primary">
-                    What Lumora is using now
+                    {t("learning:practice.context.title")}
                   </h2>
                 </div>
                 <p className="max-w-md text-sm leading-6 text-text-secondary">
-                  This is a readable summary of the injected context, not the raw
-                  hidden prompt.
+                  {t("learning:practice.context.description")}
                 </p>
               </div>
               {contextLoading ? (
-                <p className="mt-4 text-sm text-text-secondary">Loading context...</p>
+                <p className="mt-4 text-sm text-text-secondary">
+                  {t("learning:practice.context.loading")}
+                </p>
               ) : null}
               {contextError ? (
-                <p className="mt-4 text-sm text-status-error-fg">{contextError}</p>
+                <div role="alert" className="mt-4 text-sm text-status-error-fg">
+                  <p>{formatMessage(contextError)}</p>
+                  <button
+                    type="button"
+                    onClick={() => setContextRetryKey((value) => value + 1)}
+                    className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
+                  >
+                    {t("learning:practice.actions.retry")}
+                  </button>
+                </div>
               ) : null}
               {contextData && !contextLoading ? (
                 <div className="mt-5 grid gap-3 md:grid-cols-2">
                   <div className="rounded-2xl border border-border bg-surface-canvas/70 p-4 md:col-span-2">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-                      Summary
+                      {t("learning:practice.context.summary")}
                     </p>
                     <p className="mt-2 text-sm leading-6 text-text-primary">
                       {contextData.summary}
@@ -341,27 +426,52 @@ export default function PracticeView() {
           ) : null}
 
           {loading ? (
-            <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-              Loading practice...
+            <div
+              role="status"
+              className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
+            >
+              {t("learning:practice.loading")}
             </div>
           ) : null}
           {error ? (
-            <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-              {error}
+            <div
+              role="alert"
+              className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary"
+            >
+              <p>{formatMessage(error)}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (today) {
+                    setError(null);
+                    return;
+                  }
+                  setLoadRetryKey((value) => value + 1);
+                }}
+                className="mt-3 rounded-lg border border-border px-3 py-2 font-semibold text-text-primary hover:bg-surface-raised"
+              >
+                {t(
+                  today
+                    ? "learning:practice.actions.dismiss"
+                    : "learning:practice.actions.retry",
+                )}
+              </button>
             </div>
           ) : null}
-          {!loading && !error && activeTab === "today" ? (
+          {!loading && (!error || today) && activeTab === "today" ? (
             <>
               {restoreLoading ? (
                 <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-                  Restoring practice session...
+                  {t("learning:practice.restoring")}
                 </div>
               ) : null}
               {!restoreLoading ? (
                 <PracticeToday
                   today={todayForPractice}
                   activePractice={restoredSession ? null : activePractice}
-                  initialQuickAction={sessionIdParam ? null : initialQuickAction}
+                  initialQuickAction={
+                    sessionIdParam ? null : initialQuickAction
+                  }
                   restoredSessionId={restoredSession?.id ?? null}
                   onSessionStarted={handleSessionStarted}
                   onSessionUpdated={handleSessionUpdated}
@@ -369,13 +479,15 @@ export default function PracticeView() {
               ) : null}
             </>
           ) : null}
-          {!loading && !error && activeTab === "history" ? (
+          {!loading && (!error || today) && activeTab === "history" ? (
             <PracticeHistoryTimeline
               onRestoreSession={restoreSession}
-              onContinueSession={(sessionId) => void continueVariation(sessionId)}
+              onContinueSession={(sessionId) =>
+                void continueVariation(sessionId)
+              }
             />
           ) : null}
-          {!loading && !error && activeTab === "settings" ? (
+          {!loading && (!error || today) && activeTab === "settings" ? (
             today?.settings ? (
               <PracticeSettingsPanel
                 settings={today.settings}
@@ -383,7 +495,7 @@ export default function PracticeView() {
               />
             ) : (
               <div className="rounded-2xl border border-border bg-surface-card p-5 text-sm text-text-secondary">
-                Practice settings are temporarily unavailable.
+                {t("learning:practice.settingsUnavailable")}
               </div>
             )
           ) : null}

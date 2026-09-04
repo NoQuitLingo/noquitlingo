@@ -1,0 +1,49 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "Học tiếng Anh qua đọc, nghe, nói và luyện từ vựng"
+  },
+  "actions": {
+    "back": "Quay lại",
+    "cancel": "Hủy",
+    "clear": "Xóa",
+    "close": "Đóng",
+    "confirm": "Xác nhận",
+    "continue": "Tiếp tục",
+    "delete": "Xóa",
+    "notNow": "Để sau",
+    "ok": "OK",
+    "openSettings": "Mở cài đặt",
+    "refresh": "Làm mới",
+    "retry": "Thử lại",
+    "save": "Lưu",
+    "search": "Tìm kiếm"
+  },
+  "status": {
+    "loading": "Đang tải…",
+    "loadingApp": "Đang tải LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "Hộp thoại",
+    "closeDialog": "Đóng hộp thoại",
+    "notifications": "Thông báo",
+    "dismissNotification": "Bỏ qua thông báo"
+  },
+  "recovery": {
+    "title": "LumoraLingo cần được tải lại",
+    "message": "Đã xảy ra sự cố ngoài dự kiến. Hãy tải lại ứng dụng để tiếp tục từ tiến độ được lưu gần nhất.",
+    "action": "Tải lại LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "Thiết lập máy tính chưa sẵn sàng",
+    "unavailableMessage": "LumoraLingo không thể mở hồ sơ chỉ dành cho thiết bị này. Hãy mở Cài đặt để kiểm tra thiết lập máy tính hoặc xuất dữ liệu chẩn đoán."
+  },
+  "placeholders": {
+    "learn": "Chế độ Học (Sắp ra mắt)",
+    "drill": "Chế độ Luyện tập (Sắp ra mắt)",
+    "apply": "Chế độ Áp dụng (Sắp ra mắt)",
+    "stats": "Chế độ Thống kê (Sắp ra mắt)"
+  },
+  "itemsSelected_other": "Đã chọn {{count}} mục"
+}

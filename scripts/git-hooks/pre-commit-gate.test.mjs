@@ -43,6 +43,7 @@ describe("pre-commit gate planner", () => {
         "web:lint-colors",
         "web:lint-asset-url",
         "web:lint-local-network",
+        "i18n:lint",
       ],
     );
   });
@@ -56,6 +57,7 @@ describe("pre-commit gate planner", () => {
         "mobile:test-related",
         "mobile:test-jest-related",
         "mobile:lint",
+        "i18n:lint",
       ],
     );
   });
@@ -150,6 +152,7 @@ describe("pre-commit gate planner", () => {
         "web:lint-colors",
         "web:lint-asset-url",
         "web:lint-local-network",
+        "i18n:lint",
         "security:frontend-endpoint-audit",
       ],
     );
@@ -167,6 +170,7 @@ describe("pre-commit gate planner", () => {
         "web:lint-colors",
         "web:lint-asset-url",
         "web:lint-local-network",
+        "i18n:lint",
         "security:frontend-endpoint-audit",
         "web:test-e2e",
       ],
@@ -188,6 +192,7 @@ describe("pre-commit gate planner", () => {
         "web:lint-colors",
         "web:lint-asset-url",
         "web:lint-local-network",
+        "i18n:lint",
       ],
     );
   });
@@ -195,7 +200,7 @@ describe("pre-commit gate planner", () => {
   it("plans Web bootstrap E2E for app bootstrap and shared preference changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/web/src/context/GlobalContext.tsx"])),
-      ["format:staged", "web:full-gate", "web:test-e2e-bootstrap"],
+      ["format:staged", "web:full-gate", "i18n:lint", "web:test-e2e-bootstrap"],
     );
     assert.deepEqual(
       ids(
@@ -213,11 +218,21 @@ describe("pre-commit gate planner", () => {
       ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])),
       [
         "format:staged",
+        "i18n:lint",
         "desktop:typecheck",
         "desktop:file-system-ipc",
         "desktop:renderer-polish",
         "desktop:ipc-security",
       ],
+    );
+  });
+
+  it("uses the full frontend gate for i18n runtime and catalog changes", () => {
+    assert.deepEqual(
+      ids(
+        planPreCommitCommands(["packages/i18n/src/locales/en-US/common.json"]),
+      ),
+      ["format:staged", "frontend:full-gate"],
     );
   });
 
@@ -333,7 +348,11 @@ describe("pre-commit gate planner", () => {
         unstagedFiles: ["apps/mobile/src/App.tsx", "apps/web/src/Other.tsx"],
         untrackedFiles: ["packages/api/src/schema.ts", "notes.txt"],
       }),
-      ["apps/web/src/Other.tsx", "packages/api/src/schema.ts"],
+      [
+        "apps/mobile/src/App.tsx",
+        "apps/web/src/Other.tsx",
+        "packages/api/src/schema.ts",
+      ],
     );
   });
 

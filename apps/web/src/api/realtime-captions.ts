@@ -1,0 +1,48 @@
+import {
+  ProviderNeutralRealtimeCaptionClient,
+  REALTIME_CAPTION_CAPABILITY_PATH,
+  type RealtimeCaptionCapability,
+  type RealtimeCaptionClientCallbacks,
+  type RealtimeCaptionSocket,
+} from "@lumoralingo/shared";
+
+import { apiGet, resolveAuthenticatedWebSocketUrl } from "./auth";
+
+export type {
+  CaptionCompletedEvent,
+  CaptionErrorEvent,
+  CaptionFinalEvent,
+  CaptionPartialEvent,
+  CaptionSessionReadyEvent,
+  RealtimeCaptionCapability,
+  RealtimeCaptionClientCallbacks,
+  RealtimeCaptionConnectionState,
+  RealtimeCaptionMode,
+} from "@lumoralingo/shared";
+export { RealtimeCaptionClientError } from "@lumoralingo/shared";
+
+interface RealtimeCaptionClientDependencies {
+  connectTimeoutMs?: number;
+  createWebSocket?: (url: string) => WebSocket;
+  resolveUrl?: (path: string) => Promise<string>;
+}
+
+export async function getRealtimeCaptionCapability(): Promise<RealtimeCaptionCapability> {
+  return apiGet<RealtimeCaptionCapability>(REALTIME_CAPTION_CAPABILITY_PATH);
+}
+
+export class RealtimeCaptionClient extends ProviderNeutralRealtimeCaptionClient {
+  constructor(
+    callbacks: RealtimeCaptionClientCallbacks = {},
+    dependencies: RealtimeCaptionClientDependencies = {},
+  ) {
+    const createWebSocket =
+      dependencies.createWebSocket ?? ((url: string) => new WebSocket(url));
+    super(callbacks, {
+      connectTimeoutMs: dependencies.connectTimeoutMs,
+      createWebSocket: (url) =>
+        createWebSocket(url) as unknown as RealtimeCaptionSocket,
+      resolveUrl: dependencies.resolveUrl ?? resolveAuthenticatedWebSocketUrl,
+    });
+  }
+}

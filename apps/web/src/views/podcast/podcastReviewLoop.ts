@@ -1,3 +1,5 @@
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+
 type LoopTimeRef = {
   current: number | null;
 };
@@ -17,16 +19,16 @@ export function bindPodcastReviewLoop(
   segmentStopAtRef: LoopTimeRef,
 ): () => void {
   const restartLoopPlayback = () => {
-    if (
-      segmentStartAtRef.current == null ||
-      segmentStopAtRef.current == null
-    ) {
+    if (segmentStartAtRef.current == null || segmentStopAtRef.current == null) {
       return;
     }
 
     audio.currentTime = segmentStartAtRef.current;
     void audio.play().catch((error) => {
-      console.warn("[PodcastEpisodeReviewView] Loop replay failed:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.review.loop_replay",
+        severity: "warning",
+      });
     });
   };
 

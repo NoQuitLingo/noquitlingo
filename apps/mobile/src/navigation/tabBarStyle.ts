@@ -1,6 +1,6 @@
 import type { TextStyle, ViewStyle } from "react-native";
 
-import { colorTokens } from "../styles/tokens";
+import type { ColorTokens } from "../styles/tokens";
 
 export const FLOATING_TAB_BAR_HEIGHT = 60;
 export const FLOATING_TAB_ICON_SIZE = 14;
@@ -18,6 +18,7 @@ type FloatingTabBarOptions = {
 
 export function createFloatingTabBarOptions(
   _bottomInset: number,
+  colors: ColorTokens,
 ): FloatingTabBarOptions {
   const verticalPadding = 6;
 
@@ -34,8 +35,8 @@ export function createFloatingTabBarOptions(
       paddingTop: verticalPadding,
       paddingBottom: verticalPadding,
       borderTopWidth: 1,
-      borderColor: colorTokens.border.default,
-      backgroundColor: colorTokens.surface.canvas,
+      borderColor: colors.border.default,
+      backgroundColor: colors.surface.canvas,
       alignItems: "center",
     },
     tabBarItemStyle: {
@@ -60,8 +61,8 @@ export function createFloatingTabBarOptions(
       marginTop: -2,
       marginBottom: -1,
     },
-    tabBarActiveBackgroundColor: colorTokens.action.primaryBg,
-    tabBarActiveTintColor: colorTokens.text.inverse,
-    tabBarInactiveTintColor: colorTokens.text.muted,
+    tabBarActiveBackgroundColor: colors.action.primaryBg,
+    tabBarActiveTintColor: colors.text.inverse,
+    tabBarInactiveTintColor: colors.text.muted,
   };
 }

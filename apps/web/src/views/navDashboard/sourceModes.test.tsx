@@ -1,6 +1,19 @@
-import { describe, expect, it } from "vitest";
+import type { I18nRuntime } from "@lumoralingo/i18n";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { buildSourceModes } from "./sourceModes";
+import { buildSourceModes as buildSourceModesBase } from "./sourceModes";
+
+let runtime: I18nRuntime;
+const t: I18nRuntime["t"] = (id, values) => runtime.t(id, values);
+
+beforeAll(async () => {
+  runtime = await createTestI18nRuntime("en-US");
+});
+
+const buildSourceModes = (
+  input: Omit<Parameters<typeof buildSourceModesBase>[0], "t">,
+) => buildSourceModesBase({ ...input, t });
 
 describe("buildSourceModes", () => {
   it("resumes an unfinished reading chapter when no sentence-study session exists", () => {

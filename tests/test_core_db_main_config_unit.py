@@ -200,6 +200,13 @@ def test_background_work_cap_settings_defaults(monkeypatch):
         "TRANSCRIPTION_MAX_QUEUED_JOBS",
         "CONTENT_OCR_MAX_CONCURRENT_JOBS",
         "CONTENT_OCR_MAX_QUEUED_JOBS",
+        "CONTENT_OCR_MAX_CONCURRENT_SCANS",
+        "CONTENT_OCR_MAX_QUEUED_SCANS",
+        "CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS",
+        "CONTENT_OCR_RETRY_AFTER_SECONDS",
+        "PDFIUM_MAX_QUEUED_OPERATIONS",
+        "PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS",
+        "PDFIUM_RETRY_AFTER_SECONDS",
     ):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=None)
@@ -208,6 +215,27 @@ def test_background_work_cap_settings_defaults(monkeypatch):
     assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
     assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
     assert settings.CONTENT_OCR_MAX_QUEUED_JOBS == 2
+    assert settings.CONTENT_OCR_MAX_CONCURRENT_SCANS == 1
+    assert settings.CONTENT_OCR_MAX_QUEUED_SCANS == 2
+    assert settings.CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS == 15.0
+    assert settings.CONTENT_OCR_RETRY_AFTER_SECONDS == 2
+    assert settings.PDFIUM_MAX_QUEUED_OPERATIONS == 8
+    assert settings.PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS == 10.0
+    assert settings.PDFIUM_RETRY_AFTER_SECONDS == 2
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS", float("inf")),
+        ("PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS", 0),
+        ("PDFIUM_MAX_QUEUED_OPERATIONS", -1),
+        ("CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS", float("nan")),
+    ],
+)
+def test_pdf_and_ocr_admission_settings_reject_invalid_values(name, value):
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, **{name: value})
 
 
 def test_llm_request_body_logging_defaults_off(monkeypatch):
@@ -218,12 +246,30 @@ def test_llm_request_body_logging_defaults_off(monkeypatch):
     assert settings.LLM_REQUEST_BODY_LOGGING_ENABLED is False
 
 
+def test_observability_settings_are_normalized_and_validated():
+    settings = Settings(
+        _env_file=None,
+        LOG_FORMAT="JSON",
+        LOG_LEVEL="warning",
+    )
+
+    assert settings.LOG_FORMAT == "json"
+    assert settings.LOG_LEVEL == "WARNING"
+
+    with pytest.raises(ValueError, match="LOG_FORMAT"):
+        Settings(_env_file=None, LOG_FORMAT="xml")
+
+
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     fake_settings = types.SimpleNamespace(
-        SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32"
+        SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32",
+        LOG_FORMAT="console",
+        LOG_LEVEL="INFO",
     )
     fake_factory = types.SimpleNamespace(create_app=lambda: object())
-    fake_log_setup = types.SimpleNamespace(setup_logging=lambda: None)
+    fake_observability = types.SimpleNamespace(
+        configure_backend_logging=lambda **_kwargs: None
+    )
 
     run_calls = []
     fake_uvicorn = types.SimpleNamespace(
@@ -245,8 +291,8 @@ def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     )
     monkeypatch.setitem(
         sys.modules,
-        "app.services.core.log_collector",
-        fake_log_setup,
+        "app.services.core.observability",
+        fake_observability,
     )
     monkeypatch.setitem(sys.modules, "uvicorn", fake_uvicorn)
     monkeypatch.setitem(sys.modules, "uvicorn.config", fake_uvicorn_config)

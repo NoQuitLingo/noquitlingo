@@ -3,12 +3,10 @@ import type {
   PodcastEpisode,
   PodcastPlaybackContext,
 } from "@lumoralingo/api";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 export type PodcastPlaybackPlanSourceType =
-  | "playlist"
-  | "channel"
-  | "current_list"
-  | "single_fallback";
+  "playlist" | "channel" | "current_list" | "single_fallback";
 
 export type PodcastPlaybackPlanItem = {
   episode: PodcastEpisode;
@@ -231,10 +229,10 @@ export async function buildPodcastPlaybackPlan({
         }
       }
     } catch (error) {
-      console.warn(
-        "[PodcastPlaybackPlan] Failed to resolve current-list plan:",
-        error,
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.playback_plan.current_list",
+        severity: "warning",
+      });
     }
   }
 
@@ -247,9 +245,7 @@ export async function buildPodcastPlaybackPlan({
 }
 
 export type Media3AutoplayQueueUnderSeedReason =
-  | "current_list_missing_current"
-  | "source_exhausted"
-  | "uri_resolution_failed";
+  "current_list_missing_current" | "source_exhausted" | "uri_resolution_failed";
 
 export type Media3AutoplayQueueRepairResult = {
   playbackPlan: PodcastPlaybackPlan;

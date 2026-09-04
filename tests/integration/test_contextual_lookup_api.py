@@ -24,6 +24,8 @@ def payload() -> dict:
                 "snippets": [{"index": 2, "text": "The rule was opaque."}],
             },
         },
+        "learning_language": "en",
+        "explanation_locale": "en-US",
         "dictionary_source_ids": [],
         "initial_explanation": "",
         "history": [],

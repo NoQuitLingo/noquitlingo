@@ -1,0 +1,215 @@
+{
+  "menu": {
+    "file": "Fichier",
+    "view": "Affichage",
+    "help": "Aide",
+    "retryLoad": "Réessayer le chargement",
+    "togglePlayback": "Basculer entre lecture et pause",
+    "previousSentence": "Phrase précédente",
+    "nextSentence": "Phrase suivante",
+    "openLogFolder": "Ouvrir le dossier des journaux",
+    "openLogFile": "Ouvrir le fichier journal de l’application",
+    "checkForUpdates": "Rechercher des mises à jour"
+  },
+  "tray": {
+    "summary": "Tâches : {{running}} en cours, {{failed}} en échec",
+    "tooltip": "LumoraLingo ({{running}} en cours, {{failed}} en échec)",
+    "showApp": "Afficher l’application",
+    "openTaskCenter": "Ouvrir le centre des tâches",
+    "retryLoad": "Réessayer le chargement",
+    "quit": "Quitter",
+    "inspector": {
+      "show": "Afficher l’Inspecteur de contexte",
+      "disabled": "Inspecteur de contexte désactivé",
+      "close": "Fermer l’Inspecteur de contexte",
+      "open": "Ouvrir l’Inspecteur de contexte"
+    }
+  },
+  "updater": {
+    "unavailableTitle": "Mises à jour indisponibles",
+    "unavailableMessage": "Cette installation ne peut pas rechercher automatiquement les mises à jour.",
+    "unavailableDetail": "Installez la dernière version depuis le même emplacement que celui utilisé pour installer LumoraLingo.",
+    "checkFailedTitle": "Impossible de rechercher les mises à jour",
+    "checkFailedMessage": "LumoraLingo n’a pas pu rechercher les mises à jour.",
+    "checkFailedDetail": "Vérifiez votre connexion, puis réessayez.",
+    "updateFoundTitle": "Mise à jour trouvée",
+    "updateFoundMessage": "LumoraLingo {{version}} est en cours de téléchargement en arrière-plan.",
+    "updateFoundDetail": "Vous pouvez continuer à utiliser l’application pendant le téléchargement.",
+    "upToDateTitle": "LumoraLingo est à jour",
+    "upToDateMessage": "Vous utilisez la dernière version disponible.",
+    "readyTitle": "Mise à jour prête",
+    "readyMessage": "LumoraLingo {{version}} est prêt à être installé.",
+    "readyDetail": "Redémarrez maintenant pour l’appliquer, ou choisissez Plus tard pour continuer à travailler. La mise à jour sera également installée lorsque vous quitterez l’application.",
+    "actions": {
+      "close": "Fermer",
+      "tryAgain": "Réessayer",
+      "ok": "OK",
+      "restartNow": "Redémarrer maintenant",
+      "later": "Plus tard"
+    }
+  },
+  "startup": {
+    "title": "LumoraLingo n’a pas pu démarrer",
+    "serviceMissing": "Un service local requis est manquant. Réinstallez LumoraLingo, puis réessayez. Vos données d’apprentissage restent sur cet appareil.",
+    "serviceTimeout": "Un service local a mis trop de temps à démarrer. Réessayez. Si le problème persiste, redémarrez LumoraLingo.",
+    "connectionFailed": "LumoraLingo n’a pas pu se connecter. Vérifiez votre connexion, puis réessayez. Vos données d’apprentissage locales restent sur cet appareil.",
+    "restart": {
+      "title": "LumoraLingo doit redémarrer",
+      "message": "LumoraLingo a rencontré un problème.",
+      "detail": "Relancez l’application pour continuer. Les modifications non enregistrées sur l’écran actuel devront peut-être être saisies à nouveau.",
+      "relaunch": "Relancer",
+      "closeApp": "Fermer l’application"
+    }
+  },
+  "recovery": {
+    "documentTitle": "Récupération du démarrage de LumoraLingo",
+    "eyebrow": "Récupération du démarrage",
+    "defaultTitle": "LumoraLingo n’a pas pu démarrer",
+    "defaultMessage": "LumoraLingo n’a pas pu terminer son démarrage. Réessayez pour continuer.",
+    "dataSafeStrong": "Vos données d’apprentissage locales restent sur cet appareil.",
+    "guidance": "Commencez par réessayer. Si le problème persiste, ouvrez les journaux locaux ou exportez un paquet de diagnostics pour l’assistance.",
+    "actionsLabel": "Actions de récupération du démarrage",
+    "retry": "Réessayer",
+    "retrying": "Nouvelle tentative…",
+    "export": "Exporter les diagnostics",
+    "exporting": "Exportation…",
+    "openLogs": "Ouvrir les journaux locaux",
+    "close": "Fermer la fenêtre",
+    "privacy": "L’exportation crée un fichier sur votre appareil. LumoraLingo ne le téléverse pas automatiquement.",
+    "status": {
+      "retrying": "Nouvelle tentative de démarrage de LumoraLingo. Cela peut prendre un moment.",
+      "retryFailed": "LumoraLingo n’a pas pu réessayer. Fermez l’application, rouvrez-la et réessayez.",
+      "diagnosticsUnavailable": "Les diagnostics ne sont pas disponibles dans cette installation. Ouvrez plutôt les journaux locaux.",
+      "diagnosticsSaved": "Les diagnostics ont été enregistrés dans le dossier choisi. Rien n’a été téléversé.",
+      "diagnosticsCancelled": "Aucun paquet de diagnostics n’a été enregistré. Réessayez ou ouvrez les journaux locaux.",
+      "diagnosticsFailed": "Impossible d’exporter les diagnostics. Réessayez ou ouvrez les journaux locaux.",
+      "logsUnavailable": "Les journaux locaux ne sont pas disponibles dans cette installation.",
+      "logsOpened": "Le dossier des journaux locaux a été ouvert. Aucun fichier n’a été téléversé.",
+      "logsFailed": "Impossible d’ouvrir le dossier des journaux. Exportez plutôt les diagnostics."
+    }
+  },
+  "firstRun": {
+    "eyebrow": "Configuration de l’application de bureau",
+    "title": "Choisissez où LumoraLingo conserve vos données d’apprentissage",
+    "description": "Vous pouvez utiliser le service hébergé, connecter votre propre serveur ou commencer avec un profil sur cet ordinateur. Les fonctions d’IA, de lecture d’images, de transcription et de voix deviennent disponibles après la configuration de leurs services dans les Paramètres.",
+    "recommended": "Recommandé",
+    "cloud": {
+      "title": "Utiliser LumoraLingo Cloud",
+      "description": "Synchronisez les données d’apprentissage prises en charge après la connexion. Les livres importés et les contenus téléchargés restent en local, sauf si un téléversement séparé est confirmé.",
+      "hint": "Connectez-vous pour synchroniser vos appareils"
+    },
+    "local": {
+      "title": "Tout conserver sur cet ordinateur",
+      "description": "Commencez avec un profil stocké sur cet ordinateur. Les fonctions prises en charge enregistrent leurs données ici et la synchronisation Cloud reste désactivée jusqu’à ce que vous l’activiez.",
+      "hint": "Aucun compte Cloud requis"
+    },
+    "server": {
+      "title": "Me connecter à mon serveur",
+      "description": "Utilisez votre serveur LumoraLingo auto-hébergé tout en conservant le contenu pris en charge disponible hors ligne.",
+      "address": "Adresse du serveur",
+      "connect": "Me connecter à mon serveur"
+    },
+    "errors": {
+      "cloudBuild": "LumoraLingo Cloud n’est pas disponible dans cette version de l’application de bureau.",
+      "cloudTitle": "Configuration Cloud indisponible",
+      "cloudMessage": "Impossible de démarrer la configuration Cloud. Réessayez.",
+      "localTitle": "Configuration locale indisponible",
+      "localMessage": "Impossible de terminer la configuration locale. Réessayez.",
+      "invalidServer": "Saisissez une adresse de serveur complète commençant par http:// ou https://.",
+      "serverTitle": "Serveur non connecté",
+      "serverMessage": "Impossible de connecter ce serveur. Vérifiez l’adresse et réessayez."
+    }
+  },
+  "offline": {
+    "defaultTitle": "Connectez-vous à un serveur pour utiliser cette fonction",
+    "defaultDescription": "Cette fonction n’est pas encore disponible avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+    "setupTitle": "Configuration du service requise",
+    "setupDescription": "Configurez le service d’IA, de parole, de lecture d’images ou de transcription requis dans les Paramètres de l’application de bureau pour utiliser cette fonction.",
+    "pendingTitle": "Indisponible en mode local uniquement",
+    "pendingDescription": "Cette fonction n’est pas encore disponible avec le stockage local uniquement, même si son service est configuré.",
+    "serviceStatus": "État du service",
+    "providers": {
+      "ai": "IA",
+      "voice": "Voix",
+      "ocr": "Lecture d’images",
+      "transcription": "Transcription",
+      "realtimeCaption": "Sous-titres en direct"
+    },
+    "providerStatus": {
+      "notConfigured": "Non configuré",
+      "local": "Disponible sur cet appareil",
+      "remote": "Service connecté",
+      "configured": "Configuré",
+      "setup": "Configurez ce service dans les Paramètres de l’application de bureau pour utiliser les fonctions prises en charge.",
+      "offDevice": "Utilise une connexion Internet et peut envoyer uniquement le contenu que vous choisissez au service configuré.",
+      "onDevice": "Configuré pour traiter le contenu pris en charge sur cet appareil."
+    },
+    "routes": {
+      "podcastLibrary": "Les abonnements enregistrés ainsi que l’importation et l’exportation de listes d’abonnements fonctionnent sur cet appareil. La recherche de nouveaux podcasts et l’actualisation des abonnements nécessitent une connexion Internet.",
+      "podcastFeed": "Les informations enregistrées des podcasts et épisodes fonctionnent sur cet appareil. L’actualisation d’un abonnement nécessite une connexion Internet.",
+      "podcastDiscovery": "La recherche et l’aperçu de nouveaux podcasts nécessitent une connexion Internet. Les abonnements importés, playlists, favoris et téléchargements restent disponibles hors ligne.",
+      "reviews": "Les révisions de Phrases et de Lecture sont stockées sur cet appareil. La révision de podcasts n’est pas encore disponible avec le stockage local uniquement.",
+      "voiceSetup": "L’entraînement oral nécessite la configuration de services d’IA, de parole ou de sous-titres en direct dans les Paramètres de l’application de bureau.",
+      "voicePending": "L’entraînement oral n’est pas encore disponible avec le stockage local uniquement, même après la configuration des services vocaux.",
+      "sourceLibrary": "Le contenu de lecture importé et les abonnements aux podcasts sont disponibles sur cet appareil. Les catalogues et la découverte en ligne nécessitent une connexion au serveur.",
+      "pdf": "La lecture de PDF et la lecture visuelle ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "audiobook": "Les livres audio ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "comic": "Les bandes dessinées ne sont pas encore disponibles avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "podcastTranscript": "Les épisodes enregistrés, la progression d’écoute et les transcriptions existantes restent sur cet appareil. La création d’une nouvelle transcription nécessite un service de transcription.",
+      "podcastTranscriptConfigured": "L’écoute des podcasts, la progression et la création de transcriptions sont disponibles avec le service de transcription configuré.",
+      "contentSource": "Cette source de contenu n’est pas encore disponible avec le stockage local uniquement. Connectez-vous à LumoraLingo Cloud ou à un serveur auto-hébergé pour continuer.",
+      "analytics": "Les statistiques sont calculées à partir de l’activité d’apprentissage, des révisions, des podcasts et de la progression du contenu stockés sur cet appareil.",
+      "debug": "Cet outil de débogage n’est pas disponible avec le stockage local uniquement.",
+      "sentenceStudy": "Le contenu, la progression et les révisions de l’Étude de phrases sont stockés sur cet appareil. Les explications par IA et l’aide aux collocations nécessitent un service d’IA configuré dans les Paramètres."
+    },
+    "actions": {
+      "home": "Accueil",
+      "settings": "Paramètres"
+    }
+  },
+  "window": {
+    "minimize": "Réduire",
+    "minimizeA11y": "Réduire la fenêtre",
+    "maximize": "Agrandir",
+    "maximizeA11y": "Agrandir la fenêtre",
+    "close": "Fermer",
+    "closeA11y": "Fermer la fenêtre"
+  },
+  "diagnostics": {
+    "exportTitle": "Exporter le paquet de diagnostics",
+    "zipFiles": "Fichiers ZIP"
+  },
+  "inspector": {
+    "documentTitle": "Inspecteur de l’activité actuelle de Lumora",
+    "panelLabel": "Activité d’apprentissage et diagnostics",
+    "eyebrow": "LUMORA · LOCAL UNIQUEMENT",
+    "title": "Activité d’apprentissage",
+    "close": "Fermer l’Inspecteur de l’activité actuelle",
+    "ongoing": "En cours",
+    "recent": "À l’instant",
+    "advanced": "Diagnostics avancés",
+    "summaryLabel": "Résumé de l’activité",
+    "sources": "Sources",
+    "background": "Arrière-plan",
+    "recentCount": "Récents",
+    "facts": "Faits",
+    "producers": "PRODUCTEURS D’ACTIVITÉ",
+    "registeredSources": "SOURCES ENREGISTRÉES",
+    "recentItems": "ÉLÉMENTS D’ACTIVITÉ RÉCENTS",
+    "confirmedFacts": "FAITS INTERNES CONFIRMÉS",
+    "runtimeDiagnostics": "DIAGNOSTICS D’EXÉCUTION",
+    "offline": "hors ligne",
+    "active": "{{active}}/{{total}} actifs",
+    "stale": "{{count}} obsolètes",
+    "noProducers": "Aucun producteur",
+    "noSources": "Aucune source",
+    "noRecentItems": "Aucun élément d’activité récent",
+    "noFacts": "Aucun fait",
+    "noIssues": "Aucun problème",
+    "waiting": "L’Inspecteur de l’activité actuelle attend de se connecter",
+    "toggle": "Afficher ou masquer l’inspecteur de l’activité d’apprentissage",
+    "lumenLabel": "Lumière abstraite Lumen Aurora",
+    "resource": "ressource",
+    "payload": "données"
+  }
+}

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -10,6 +10,9 @@ from app.models.content.content_schemas import (
     ContentProgressResponse,
 )
 from app.services.content.core import content_progress_service
+from app.services.content.index import content_index_query_service
+from app.services.core.observability import ApplicationError
+from app.services.core.source_id import parse_strict_source_id
 from app.services.learning.progress_activity import progress_activity_at
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
@@ -24,11 +27,13 @@ def _to_progress_response(
     requested_source_type: str,
     requested_source_id: str,
     progress,
+    document_revision: str | None = None,
 ) -> ContentProgressResponse:
     if progress is None:
         return ContentProgressResponse(
             source_type=requested_source_type,
             source_id=requested_source_id,
+            document_revision=document_revision,
             anchor=None,
             updated_at=None,
             is_completed=False,
@@ -37,6 +42,7 @@ def _to_progress_response(
     return ContentProgressResponse(
         source_type=progress.source_type,
         source_id=progress.source_id,
+        document_revision=document_revision,
         anchor=ContentAnchor(kind=progress.anchor_kind, index=progress.anchor_index),
         updated_at=progress_activity_at(progress),
         is_completed=bool(getattr(progress, "is_completed", False)),
@@ -44,10 +50,53 @@ def _to_progress_response(
     )
 
 
+async def _resolve_pdf_progress_revision(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source_type: str,
+    source_id: str,
+    requested_revision: str | None,
+    require_revision: bool,
+    lock_for_write: bool = False,
+) -> str | None:
+    if source_type != "pdf":
+        return None
+    parsed = parse_strict_source_id(source_id)
+    if parsed is None or parsed.source_type != "pdf" or parsed.unit_index != 0:
+        raise HTTPException(status_code=400, detail="Invalid PDF source_id.")
+    resource = await content_index_query_service.resolve_indexed_pdf_resource(
+        db,
+        user_id=user_id,
+        item_reference=parsed.item_id,
+    )
+    if resource is None:
+        raise HTTPException(status_code=404, detail="PDF source not found.")
+    if require_revision and requested_revision is None:
+        raise ApplicationError(
+            code="pdf.revision_required",
+            status_code=422,
+            safe_message="A PDF document revision is required.",
+        )
+    content_index_query_service.require_pdf_document_revision(
+        resource,
+        requested_revision,
+    )
+    if lock_for_write:
+        resource = await content_index_query_service.lock_indexed_pdf_revision(
+            db,
+            user_id=user_id,
+            item_reference=parsed.item_id,
+            expected_revision=resource.document_revision,
+        )
+    return resource.document_revision
+
+
 @router.get("/api/content/progress", response_model=ContentProgressResponse)
 async def get_content_progress(
     source_type: str,
     source_id: str,
+    document_revision: str | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ContentProgressResponse:
@@ -57,16 +106,30 @@ async def get_content_progress(
         source_type=source_type,
         source_id=source_id,
     )
-    progress = await content_progress_service.get_content_progress(
+    active_document_revision = await _resolve_pdf_progress_revision(
         db,
         user_id=user_id,
         source_type=source_type,
         source_id=metadata.canonical_source_id,
+        requested_revision=document_revision,
+        require_revision=False,
+    )
+    progress_kwargs = {
+        "user_id": user_id,
+        "source_type": source_type,
+        "source_id": metadata.canonical_source_id,
+    }
+    if active_document_revision is not None:
+        progress_kwargs["document_revision"] = active_document_revision
+    progress = await content_progress_service.get_content_progress(
+        db,
+        **progress_kwargs,
     )
     return _to_progress_response(
         requested_source_type=source_type,
         requested_source_id=metadata.canonical_source_id,
         progress=progress,
+        document_revision=active_document_revision,
     )
 
 
@@ -76,17 +139,32 @@ async def put_content_progress(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ContentProgressResponse:
-    progress = await content_progress_service.save_content_progress(
+    active_document_revision = await _resolve_pdf_progress_revision(
         db,
         user_id=user_id,
         source_type=req.source_type,
         source_id=req.source_id,
-        anchor=req.anchor,
+        requested_revision=req.document_revision,
+        require_revision=True,
+        lock_for_write=True,
+    )
+    progress_kwargs = {
+        "user_id": user_id,
+        "source_type": req.source_type,
+        "source_id": req.source_id,
+        "anchor": req.anchor,
+    }
+    if active_document_revision is not None:
+        progress_kwargs["document_revision"] = active_document_revision
+    progress = await content_progress_service.save_content_progress(
+        db,
+        **progress_kwargs,
     )
     response = _to_progress_response(
         requested_source_type=req.source_type,
         requested_source_id=req.source_id,
         progress=progress,
+        document_revision=active_document_revision,
     )
     await record_desktop_local_mutation_if_enabled(
         db,

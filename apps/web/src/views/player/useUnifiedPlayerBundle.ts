@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   getAudiobookProgress,
@@ -8,7 +9,14 @@ import { getContentPlayerBundle } from "../../api/contentPlayer";
 import type { ContentBundle } from "../../components/content/types";
 import { getLatestPosition } from "../../utils/localProgress";
 import { mergePodcastResumePosition } from "./podcastResumePosition";
-import { resolvePodcastAudioSource } from "./podcastAudioSource";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
+import {
+  resolvePodcastAudioSource,
+  type PodcastAudioUrlSource,
+} from "./podcastAudioSource";
 
 interface UseUnifiedPlayerBundleParams {
   sourceType: string | undefined;
@@ -31,8 +39,15 @@ export function useUnifiedPlayerBundle({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
+  const [podcastAudioSource, setPodcastAudioSource] =
+    useState<PodcastAudioUrlSource | null>(null);
   const [audioSourcePending, setAudioSourcePending] = useState(false);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const ownedObjectUrlRef = useRef<string | null>(null);
+
+  const retry = useCallback(() => {
+    setReloadVersion((version) => version + 1);
+  }, []);
 
   const replaceOwnedObjectUrl = (nextUrl: string | null) => {
     const previousUrl = ownedObjectUrlRef.current;
@@ -48,9 +63,10 @@ export function useUnifiedPlayerBundle({
 
     async function loadContent() {
       if (!sourceType || !contentId) {
-        setError("Invalid player route parameters");
+        setError("incomplete_content_link");
         setLoading(false);
         setAudioUrl("");
+        setPodcastAudioSource(null);
         setAudioSourcePending(false);
         return;
       }
@@ -150,10 +166,10 @@ export function useUnifiedPlayerBundle({
             })
             .catch((progressError) => {
               if (!cancelled) {
-                console.warn(
-                  "[UnifiedPlayer] Failed to load audiobook progress:",
-                  progressError,
-                );
+                reportWebActionFailure(progressError, {
+                  operation: "unified_player.audiobook_progress.load",
+                  severity: "warning",
+                });
               }
             });
         }
@@ -183,10 +199,10 @@ export function useUnifiedPlayerBundle({
               })
               .catch((progressError) => {
                 if (!cancelled) {
-                  console.warn(
-                    "[UnifiedPlayer] Failed to load latest podcast position:",
-                    progressError,
-                  );
+                  reportWebActionFailure(progressError, {
+                    operation: "unified_player.podcast_progress.load",
+                    severity: "warning",
+                  });
                 }
               });
           }
@@ -194,11 +210,11 @@ export function useUnifiedPlayerBundle({
 
         if (sourceType !== "podcast" || !enrichedData.audio_url) {
           setAudioUrl(enrichedData.audio_url || "");
+          setPodcastAudioSource(null);
           setAudioSourcePending(false);
           return;
         }
 
-        const audioSourceStartedAt = performance.now();
         try {
           const episodeId = Number(contentId);
           const resolvedAudio = await resolvePodcastAudioSource(
@@ -220,19 +236,15 @@ export function useUnifiedPlayerBundle({
 
           replaceOwnedObjectUrl(resolvedOwnedObjectUrl);
           setAudioUrl(resolvedAudio.audioUrl);
-          console.log(
-            "[UnifiedPlayer] Podcast audio source:",
-            resolvedAudio.source,
-            resolvedAudio.reason || "unspecified",
-            `${Math.round(performance.now() - audioSourceStartedAt)}ms`,
-          );
+          setPodcastAudioSource(resolvedAudio.source);
         } catch (audioSourceError) {
           if (cancelled) return;
           setAudioUrl(enrichedData.audio_url);
-          console.warn(
-            "[UnifiedPlayer] Failed to resolve preferred podcast audio source; using remote audio:",
-            audioSourceError,
-          );
+          setPodcastAudioSource("remote");
+          reportWebActionFailure(audioSourceError, {
+            operation: "unified_player.podcast_audio.resolve_local",
+            severity: "warning",
+          });
         } finally {
           if (!cancelled) {
             setAudioSourcePending(false);
@@ -241,11 +253,17 @@ export function useUnifiedPlayerBundle({
       } catch (e: unknown) {
         if (cancelled) return;
         setAudioSourcePending(false);
-        if (e instanceof Error) {
-          setError(e.message);
-        } else {
-          setError("Unknown error");
-        }
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            titleDescriptor: describeMessage("player:errors.openContentTitle"),
+            messageDescriptor: describeMessage(
+              "player:errors.openContentMessage",
+            ),
+          },
+          { operation: "unified_player.bundle.load" },
+        );
+        setError(feedback.message);
       } finally {
         if (cancelled) return;
         setLoading(false);
@@ -265,6 +283,7 @@ export function useUnifiedPlayerBundle({
     audiobookOrigin,
     podcastProxyPlaybackEnabled,
     desktopLocal,
+    reloadVersion,
   ]);
 
   useEffect(() => {
@@ -278,6 +297,8 @@ export function useUnifiedPlayerBundle({
     loading,
     error,
     audioUrl,
+    podcastAudioSource,
     audioSourcePending,
+    retry,
   };
 }

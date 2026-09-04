@@ -1,16 +1,16 @@
-# Code Refactoring Design: SentenceStudy Module
+# Code Refactoring Design: Sentence Study Module
 
-重构 SentenceStudy 模块：前端 1344 行 + 后端 1423 行 → 模块化结构。
+Refactor the Sentence Study module from a 1,344-line frontend file and a 1,423-line Backend file into a modular structure.
 
 ## Problem
 
-- `SentenceStudy.jsx` 包含 5 个视图、API 调用、状态管理，难以维护
-- `sentence_study.py` 混合路由定义和业务逻辑，难以测试和复用
-- API 调用模式不统一（内联 fetch vs axios client）
+- `SentenceStudy.jsx` combines five views, API calls, and state management, making it difficult to maintain.
+- `sentence_study.py` mixes route definitions with business logic, making it difficult to test and reuse.
+- API usage is inconsistent, mixing inline `fetch` calls with the Axios client.
 
 ## Solution
 
-适度重构：拆分文件 + 统一 API 调用 + 抽取共享逻辑。
+Use a deliberately moderate refactor: split files, standardize API calls, and extract shared logic.
 
 ---
 
@@ -18,11 +18,11 @@
 
 ### Target Structure
 
-```
+```text
 frontend/src/components/sentence-study/
-├── index.js                    # 导出入口
-├── SentenceStudy.jsx           # 主容器 (~200行)
-├── api.js                      # [NEW] 统一 API 调用
+├── index.js                    # Public exports
+├── SentenceStudy.jsx           # Main container (~200 lines)
+├── api.js                      # [NEW] Unified API calls
 ├── constants.js                # [NEW] VIEW_STATES, DIFFICULTY_CHOICES
 ├── views/
 │   ├── BookShelfView.jsx       # [EXTRACT]
@@ -31,18 +31,18 @@ frontend/src/components/sentence-study/
 │   ├── StudyingView.jsx        # [EXTRACT]
 │   └── CompletedView.jsx       # [EXTRACT]
 └── hooks/
-    └── useSentenceStudy.js     # [NEW] 核心状态逻辑
+    └── useSentenceStudy.js     # [NEW] Core state logic
 ```
 
 ### Key Changes
 
-| File | Action |
-|------|--------|
-| `api.js` | 新建，统一所有 API 调用 |
-| `constants.js` | 新建，VIEW_STATES / DIFFICULTY_CHOICES |
-| `views/*.jsx` | 从主文件抽取 renderXxx 方法 |
-| `useSentenceStudy.js` | 抽取状态管理逻辑 |
-| `SentenceStudy.jsx` | 瘦身至 ~200 行 |
+| File                  | Action                                               |
+| --------------------- | ---------------------------------------------------- |
+| `api.js`              | Create one module for every API call                 |
+| `constants.js`        | Create `VIEW_STATES` and `DIFFICULTY_CHOICES`        |
+| `views/*.jsx`         | Extract the existing `renderXxx` methods             |
+| `useSentenceStudy.js` | Extract state-management logic                       |
+| `SentenceStudy.jsx`   | Reduce the main container to approximately 200 lines |
 
 ---
 
@@ -50,48 +50,50 @@ frontend/src/components/sentence-study/
 
 ### Target Structure
 
-```
+```text
 app/
 ├── api/routers/
-│   └── sentence_study.py       # [SLIM] 仅路由 (~300行)
+│   └── sentence_study.py          # [SLIM] Routes only (~300 lines)
 └── services/
-    └── sentence_study_service.py  # [NEW] 业务逻辑 (~800行)
+    └── sentence_study_service.py  # [NEW] Business logic (~800 lines)
 ```
 
 ### Responsibility Split
 
-**Router Layer** (`sentence_study.py`):
-- Pydantic models
-- Endpoint definitions
-- Delegate to service
+**Router layer** (`sentence_study.py`):
 
-**Service Layer** (`sentence_study_service.py`):
-- LLM streaming logic
-- Cache management (in-memory + DB)
-- Collocation detection
-- Review item creation
+- Pydantic models;
+- endpoint definitions;
+- delegation to the service.
+
+**Service layer** (`sentence_study_service.py`):
+
+- LLM streaming logic;
+- cache management, both in-memory and database-backed;
+- collocation detection;
+- review-item creation.
 
 ### Functions to Extract
 
-| Original | Service Method |
-|----------|---------------|
-| `simplify_sentence()` LLM logic | `stream_simplification()` |
-| `generate_overview()` cache+LLM | `get_or_generate_overview()` |
-| `explain_word_in_context()` | `stream_word_explanation()` |
-| `detect_collocations()` | `detect_collocations()` |
+| Original logic                      | Service method               |
+| ----------------------------------- | ---------------------------- |
+| `simplify_sentence()` LLM logic     | `stream_simplification()`    |
+| `generate_overview()` cache and LLM | `get_or_generate_overview()` |
+| `explain_word_in_context()`         | `stream_word_explanation()`  |
+| `detect_collocations()`             | `detect_collocations()`      |
 
 ---
 
 ## Verification Plan
 
-| Phase | Verification |
-|-------|-------------|
-| Frontend | Browser: BookShelf→Article→Overview→Study→Complete flow |
-| Backend | `uv run pytest tests/test_sentence_study_api.py -v` |
-| Full | E2E regression + manual spot check |
+| Phase    | Verification                                                        |
+| -------- | ------------------------------------------------------------------- |
+| Frontend | Browser flow: BookShelf -> Article -> Overview -> Study -> Complete |
+| Backend  | `uv run pytest tests/test_sentence_study_api.py -v`                 |
+| Full     | E2E regression suite plus a manual spot check                       |
 
 ## Estimated Effort
 
-- Frontend: ~30 min
-- Backend: ~20 min
-- Verification: ~10 min
+- Frontend: approximately 30 minutes.
+- Backend: approximately 20 minutes.
+- Verification: approximately 10 minutes.

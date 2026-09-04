@@ -79,6 +79,19 @@
     opacity: 0;
   }
 
+  @keyframes streaming-word-reveal {
+    from {
+      opacity: var(--streaming-fade-initial-opacity);
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .streaming-word-reveal {
+    animation: streaming-word-reveal var(--streaming-fade-duration) linear both;
+  }
+
   @keyframes podcast-title-marquee {
     0%,
     10% {
@@ -118,6 +131,11 @@
     .animate-ai-icon-sheen {
       animation: none;
       opacity: 0;
+    }
+
+    .streaming-word-reveal {
+      animation: none;
+      opacity: 1;
     }
 
     .podcast-title-marquee {

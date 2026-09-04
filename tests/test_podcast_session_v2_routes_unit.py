@@ -13,6 +13,8 @@ from app.models.content.podcast_schemas import (
 
 @pytest.mark.asyncio
 async def test_v2_start_ingest_end_routes(monkeypatch):
+    captured_start = {}
+
     async def fake_start(
         db,
         user_id,
@@ -20,8 +22,9 @@ async def test_v2_start_ingest_end_routes(monkeypatch):
         listening_mode,
         playback_mode="single",
         playlist_id=None,
-        **_kwargs,
+        **kwargs,
     ):
+        captured_start.update(kwargs)
         return (
             SimpleNamespace(id=33, started_at=datetime(2026, 3, 27, tzinfo=UTC)),
             "token-33",
@@ -58,13 +61,18 @@ async def test_v2_start_ingest_end_routes(monkeypatch):
     monkeypatch.setattr(router.podcast_service, "end_listening_session_v2", fake_end)
 
     started = await router.start_session_v2(
-        ListeningSessionRequest(episode_id=1, listening_mode="normal"),
+        ListeningSessionRequest(
+            episode_id=1,
+            listening_mode="normal",
+            timezone="Asia/Shanghai",
+        ),
         user_id="u1",
         db=object(),
     )
     assert started["session_id"] == 33
     assert started["session_token"] == "token-33"
     assert started["tracking_version"] == 2
+    assert captured_start["timezone_name"] == "Asia/Shanghai"
 
     req = ListeningSnapshotIngestV2Request(
         session_id=1,

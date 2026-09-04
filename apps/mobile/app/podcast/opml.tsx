@@ -10,6 +10,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { podcastApi } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { formatPodcastImportSummary } from "@lumoralingo/shared";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   writeAsStringAsync,
@@ -17,21 +20,29 @@ import {
   EncodingType,
 } from "expo-file-system/legacy";
 import { ChevronLeft, Upload, Download } from "lucide-react-native";
-import {
-  STYLE_BORDER_BOTTOM_DEFAULT,
-  STYLE_BORDER_DEFAULT,
-  STYLE_TINT_INFO,
-  STYLE_TINT_PRIMARY,
-} from "../../src/components/podcast/podcastStyles";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
+import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
+import {
+  normalizePodcastSubscriptionImportReport,
+  PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
+} from "../../src/features/podcast/podcastSubscriptionImportFlow";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
-const ICON_INFO = colorTokens.status.info;
-const ICON_MUTED = colorTokens.text.muted;
-const ICON_PRIMARY = colorTokens.text.primary;
+const OPML_DOCUMENT_PLACEHOLDER = '<?xml version="1.0" ...>';
 
 export default function PodcastOpmlScreen() {
+  const {
+    STYLE_BORDER_BOTTOM_DEFAULT,
+    STYLE_BORDER_DEFAULT,
+    STYLE_TINT_PRIMARY,
+    STYLE_TINT_INFO,
+  } = usePodcastStyles();
+  const { colors, surfaces } = useMobileTheme();
+  const { formatter, t } = useI18n();
   const router = useRouter();
   const [importText, setImportText] = useState("");
   const [exportText, setExportText] = useState("");
@@ -44,11 +55,19 @@ export default function PodcastOpmlScreen() {
     try {
       const xml = await podcastApi.exportOPMLText();
       setExportText(xml);
-    } catch (e: any) {
-      void showNativeAlert({
-        title: "Export failed",
-        message: e?.message || "Unknown error",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage("podcast:export.failedTitle"),
+            messageDescriptor: describeMessage(
+              "podcast:transfer.prepareFailedMessage",
+            ),
+          },
+          { operation: "podcast.subscriptions.export_text" },
+        ),
+      );
     } finally {
       setExporting(false);
     }
@@ -57,7 +76,7 @@ export default function PodcastOpmlScreen() {
   const handleImport = async () => {
     const content = importText.trim();
     if (!content) {
-      setImportMessage("Paste OPML XML first.");
+      setImportMessage(t("podcast:transfer.pasteFirst"));
       return;
     }
 
@@ -68,46 +87,69 @@ export default function PodcastOpmlScreen() {
       await writeAsStringAsync(fileUri, content, {
         encoding: EncodingType.UTF8,
       });
-      const result = await podcastApi.importOPMLFromFile(fileUri);
+      const report = normalizePodcastSubscriptionImportReport(
+        await podcastApi.importOPMLFromFile(fileUri),
+      );
       podcastActivity.subscriptionsImported({
         sourceId: "mobile:podcast-opml",
         resource: {
           type: "podcast_subscription_collection",
           id: "subscriptions",
-          title: "Podcast subscriptions",
+          title: t("podcast:import.importingA11y"),
         },
-        imported: result?.imported ?? 0,
-        skipped: result?.skipped,
-        failed: result?.failed,
-        total: result?.total,
+        imported: report.imported,
+        skipped: report.skipped,
+        failed: report.failed,
+        total: report.total,
       });
+      if (report.failed > 0) {
+        reportMobileActionFailure(
+          { code: "podcast_import_partial_failure" },
+          {
+            operation: "podcast.subscriptions.import_text",
+            severity: "warning",
+          },
+        );
+      }
       setImportMessage(
-        `Imported ${result?.imported ?? 0}, skipped ${result?.skipped ?? 0}, failed ${result?.failed ?? 0}.`,
+        `${formatPodcastImportSummary(report, { formatter, t })}${
+          report.failed > 0
+            ? ` ${t("podcast:transfer.retainedAfterPartial")}`
+            : ""
+        }`,
       );
-    } catch (e: any) {
-      void showNativeAlert({
-        title: "Import failed",
-        message: e?.message || "Unknown error",
-      });
+    } catch (error) {
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          error,
+          PODCAST_SUBSCRIPTION_IMPORT_FAILED_FEEDBACK,
+          { operation: "podcast.subscriptions.import_text" },
+        ),
+      );
     } finally {
       setImporting(false);
     }
   };
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
-        <TouchableOpacity onPress={() => router.back()} className="p-2 -ml-2">
-          <ChevronLeft size={24} color={ICON_PRIMARY} />
+        <TouchableOpacity
+          accessibilityLabel={t("common:actions.back")}
+          accessibilityRole="button"
+          onPress={() => router.back()}
+          className="p-2 -ml-2"
+        >
+          <ChevronLeft size={24} color={colors.text.primary} />
         </TouchableOpacity>
-        <Text className="text-text-primary font-bold ml-2">
-          OPML Import/Export
+        <Text
+          accessibilityRole="header"
+          className="text-text-primary font-bold ml-2"
+        >
+          {t("podcast:transfer.title")}
         </Text>
       </View>
 
@@ -120,15 +162,17 @@ export default function PodcastOpmlScreen() {
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
-            <Upload size={16} color={ICON_PRIMARY} />
+            <Upload size={16} color={colors.text.primary} />
             <Text className="text-text-primary font-bold ml-2">
-              Import OPML
+              {t("podcast:transfer.importTitle")}
             </Text>
           </View>
           <Text className="text-text-muted text-xs mb-3">
-            Paste OPML XML and import subscriptions.
+            {t("podcast:transfer.importDescription")}
           </Text>
           <TextInput
+            accessibilityLabel={t("podcast:transfer.importInput")}
+            accessibilityHint={t("podcast:transfer.importHint")}
             value={importText}
             onChangeText={(value) => {
               setImportText(value);
@@ -137,12 +181,13 @@ export default function PodcastOpmlScreen() {
             multiline
             className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
-            placeholder={'<?xml version="1.0" ...>'}
-            placeholderTextColor={ICON_MUTED}
+            placeholder={OPML_DOCUMENT_PLACEHOLDER}
+            placeholderTextColor={colors.text.muted}
           />
           {importMessage ? (
             <Text
               accessibilityLiveRegion="polite"
+              accessibilityRole="alert"
               className="mt-2 text-xs text-text-secondary"
               testID="opml-import-message"
             >
@@ -150,16 +195,23 @@ export default function PodcastOpmlScreen() {
             </Text>
           ) : null}
           <TouchableOpacity
+            accessibilityLabel={t("podcast:transfer.importPasted")}
+            accessibilityRole="button"
             onPress={handleImport}
             disabled={importing}
+            accessibilityState={{ busy: importing, disabled: importing }}
             className="mt-3 py-2 rounded-lg border items-center"
             style={STYLE_TINT_PRIMARY}
           >
             {importing ? (
-              <ActivityIndicator size="small" color={ICON_PRIMARY} />
+              <ActivityIndicator
+                accessibilityLabel={t("podcast:transfer.importing")}
+                size="small"
+                color={colors.text.primary}
+              />
             ) : (
               <Text className="text-action-primary-bg text-xs font-bold uppercase">
-                Import
+                {t("podcast:transfer.importAction")}
               </Text>
             )}
           </TouchableOpacity>
@@ -170,34 +222,42 @@ export default function PodcastOpmlScreen() {
           style={STYLE_BORDER_DEFAULT}
         >
           <View className="flex-row items-center mb-2">
-            <Download size={16} color={ICON_INFO} />
+            <Download size={16} color={colors.status.info} />
             <Text className="text-text-primary font-bold ml-2">
-              Export OPML
+              {t("podcast:transfer.exportTitle")}
             </Text>
           </View>
           <TouchableOpacity
+            accessibilityLabel={t("podcast:transfer.generateExport")}
+            accessibilityRole="button"
             onPress={handleExport}
             disabled={exporting}
+            accessibilityState={{ busy: exporting, disabled: exporting }}
             className="py-2 rounded-lg border items-center mb-3"
             style={STYLE_TINT_INFO}
           >
             {exporting ? (
-              <ActivityIndicator size="small" color={ICON_INFO} />
+              <ActivityIndicator
+                accessibilityLabel={t("podcast:transfer.preparingExport")}
+                size="small"
+                color={colors.status.info}
+              />
             ) : (
               <Text className="text-action-info-bg text-xs font-bold uppercase">
-                Generate Export
+                {t("podcast:transfer.prepareAction")}
               </Text>
             )}
           </TouchableOpacity>
 
           <TextInput
+            accessibilityLabel={t("podcast:transfer.exportOutput")}
             value={exportText}
             editable={false}
             multiline
             className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-secondary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
-            placeholder="Exported XML will appear here"
-            placeholderTextColor={ICON_MUTED}
+            placeholder={t("podcast:transfer.exportPlaceholder")}
+            placeholderTextColor={colors.text.muted}
           />
         </View>
       </ScrollView>

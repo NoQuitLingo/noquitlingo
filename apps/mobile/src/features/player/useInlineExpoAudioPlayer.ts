@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   createAudioPlayer,
   type AudioPlayer,
   type AudioStatus,
 } from "expo-audio";
 
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { trackEvent } from "../../utils/analyticsTracker";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
 import {
@@ -52,6 +55,7 @@ export function useInlineExpoAudioPlayer({
   const [isAudioBuffering, setIsAudioBuffering] = useState(false);
   const [audioPositionMillis, setAudioPositionMillis] = useState(0);
   const [audioDurationMillis, setAudioDurationMillis] = useState(1);
+  const [reloadGeneration, setReloadGeneration] = useState(0);
 
   const soundRef = useRef<AudioPlayer | null>(null);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
@@ -61,6 +65,7 @@ export function useInlineExpoAudioPlayer({
   const audioDurationMillisRef = useRef(1);
   const fallbackDurationMillisRef = useRef(1);
   const isAudioPlayingRef = useRef(false);
+  const audioFailureReportedRef = useRef(false);
   const committedAudioStatusRef = useRef<InlineExpoAudioStatusCommitSnapshot>({
     positionBucket: 0,
     durationMillis: 1,
@@ -96,6 +101,28 @@ export function useInlineExpoAudioPlayer({
 
   const hasAudioPlayer = useCallback(() => Boolean(soundRef.current), []);
 
+  const setAudioPlaybackRate = useCallback((rate: number) => {
+    const player = soundRef.current;
+    if (!player) return false;
+
+    const safeRate = clamp(Number.isFinite(rate) ? rate : 1, 0.25, 2);
+    try {
+      player.shouldCorrectPitch = true;
+      player.setPlaybackRate(safeRate);
+      return true;
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "player.audio.playback_rate.change",
+      });
+      showNativeNotice({
+        message: describeMessage("player:errors.playbackRate"),
+        tone: "warning",
+        dedupeKey: "unified-player-rate-failed",
+      });
+      return false;
+    }
+  }, []);
+
   const pauseAudio = useCallback(async () => {
     if (!soundRef.current) return false;
     const previousPlaying = isAudioPlayingRef.current;
@@ -114,7 +141,10 @@ export function useInlineExpoAudioPlayer({
     try {
       await Promise.resolve(soundRef.current.pause());
       return true;
-    } catch (pauseError) {
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "player.audio.pause",
+      });
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(previousPlaying);
       isAudioPlayingRef.current = previousPlaying;
@@ -122,7 +152,11 @@ export function useInlineExpoAudioPlayer({
         ...committedAudioStatusRef.current,
         isPlaying: previousPlaying,
       };
-      console.warn("[UnifiedPlayer] Failed to pause audio:", pauseError);
+      showNativeNotice({
+        message: describeMessage("player:errors.pauseAudio"),
+        tone: "warning",
+        dedupeKey: "unified-player-pause-failed",
+      });
       return false;
     }
   }, []);
@@ -145,7 +179,10 @@ export function useInlineExpoAudioPlayer({
     try {
       await Promise.resolve(soundRef.current.play());
       return true;
-    } catch (playError) {
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "player.audio.play",
+      });
       optimisticPlaybackRef.current = null;
       setIsAudioPlaying(previousPlaying);
       isAudioPlayingRef.current = previousPlaying;
@@ -153,7 +190,11 @@ export function useInlineExpoAudioPlayer({
         ...committedAudioStatusRef.current,
         isPlaying: previousPlaying,
       };
-      console.warn("[UnifiedPlayer] Failed to play audio:", playError);
+      showNativeNotice({
+        message: describeMessage("player:errors.playAudio"),
+        tone: "warning",
+        dedupeKey: "unified-player-play-failed",
+      });
       return false;
     }
   }, []);
@@ -186,12 +227,23 @@ export function useInlineExpoAudioPlayer({
 
       try {
         await soundRef.current.seekTo(nextMillis / 1000);
-      } catch (seekError) {
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation:
+            reason === "manual" ? "player.audio.seek" : "player.audio.replay",
+          severity: reason === "manual" ? "error" : "warning",
+        });
         optimisticSeekRef.current = null;
         setAudioPositionMillis(previousPositionMillis);
         audioPositionSecondsRef.current = previousPositionMillis / 1000;
         committedAudioStatusRef.current = previousCommittedStatus;
-        console.warn("[UnifiedPlayer] Failed to seek audio:", seekError);
+        if (reason === "manual") {
+          showNativeNotice({
+            message: describeMessage("player:errors.seekAudio"),
+            tone: "warning",
+            dedupeKey: "unified-player-seek-failed",
+          });
+        }
         return false;
       }
       if (reason === "manual") {
@@ -270,6 +322,7 @@ export function useInlineExpoAudioPlayer({
 
       setIsAudioReady(false);
       setAudioLoadFailed(false);
+      audioFailureReportedRef.current = false;
       setIsAudioBuffering(true);
       setAudioPositionMillis(0);
       audioPositionSecondsRef.current = 0;
@@ -297,6 +350,13 @@ export function useInlineExpoAudioPlayer({
             if (cancelled) return;
             if (!status.isLoaded) {
               if (isUnloadedFailureStatus(status)) {
+                if (!audioFailureReportedRef.current) {
+                  audioFailureReportedRef.current = true;
+                  reportMobileActionFailure(
+                    { code: "native_audio_load_failed" },
+                    { operation: "player.audio.load" },
+                  );
+                }
                 setIsAudioReady(false);
                 setAudioLoadFailed(true);
                 setIsAudioBuffering(false);
@@ -309,6 +369,7 @@ export function useInlineExpoAudioPlayer({
             }
             setIsAudioReady(true);
             setAudioLoadFailed(false);
+            audioFailureReportedRef.current = false;
             const now = Date.now();
             const playbackOverride = optimisticPlaybackRef.current;
             let nextIsPlaying = status.playing;
@@ -413,8 +474,12 @@ export function useInlineExpoAudioPlayer({
           ...committedAudioStatusRef.current,
           isBuffering: !sound.isLoaded,
         };
-      } catch {
+      } catch (error) {
         if (cancelled) return;
+        audioFailureReportedRef.current = true;
+        reportMobileActionFailure(error, {
+          operation: "player.audio.load",
+        });
         setIsAudioReady(false);
         setAudioLoadFailed(true);
         setIsAudioBuffering(false);
@@ -442,7 +507,13 @@ export function useInlineExpoAudioPlayer({
         }
       }
     };
-  }, [contentId, onResetReplay, playbackUrl, sourceType]);
+  }, [contentId, onResetReplay, playbackUrl, reloadGeneration, sourceType]);
+
+  const retryAudioLoad = useCallback(() => {
+    setAudioLoadFailed(false);
+    setIsAudioBuffering(true);
+    setReloadGeneration((generation) => generation + 1);
+  }, []);
 
   return {
     audioPositionSecondsRef,
@@ -460,6 +531,8 @@ export function useInlineExpoAudioPlayer({
     pauseAudio,
     resumeAudio,
     seekAudio,
+    setAudioPlaybackRate,
+    retryAudioLoad,
     toggleAudioPlay,
   };
 }

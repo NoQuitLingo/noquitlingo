@@ -1,15 +1,15 @@
 import * as podcastApi from "../../api/podcast";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import {
   PodcastSessionTrackerCore,
+  PODCAST_SESSION_HEARTBEAT_MS,
   type PodcastSessionSnapshot,
   type PodcastSessionTrackerApi,
   type PodcastSessionTrackerOptions,
 } from "@lumoralingo/shared";
 
 export type { PodcastSessionSnapshot };
-
-const DEFAULT_HEARTBEAT_MS = 5000;
 
 export class PodcastSessionTracker extends PodcastSessionTrackerCore {
   private heartbeatTimer: number | null = null;
@@ -25,9 +25,7 @@ export class PodcastSessionTracker extends PodcastSessionTrackerCore {
     super(options, api);
   }
 
-  async end(
-    isFinished = false,
-  ): ReturnType<PodcastSessionTrackerCore["end"]> {
+  async end(isFinished = false): ReturnType<PodcastSessionTrackerCore["end"]> {
     this.stopHeartbeat();
     return super.end(isFinished);
   }
@@ -54,13 +52,16 @@ export class PodcastSessionTracker extends PodcastSessionTrackerCore {
     );
   }
 
-  startHeartbeat(intervalMs = DEFAULT_HEARTBEAT_MS) {
+  startHeartbeat(intervalMs = PODCAST_SESSION_HEARTBEAT_MS) {
     this.stopHeartbeat();
     this.heartbeatTimer = window.setInterval(() => {
       const snapshot = this.getSnapshot();
       if (!snapshot.isPlaying && !this.isInteractionActive()) return;
       void this.ingest("heartbeat").catch((error) => {
-        console.warn("[PodcastSessionTracker] heartbeat ingest failed:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.session.heartbeat",
+          severity: "warning",
+        });
       });
     }, intervalMs);
   }
@@ -74,7 +75,6 @@ export class PodcastSessionTracker extends PodcastSessionTrackerCore {
   dispose() {
     this.stopHeartbeat();
   }
-
 }
 
 export default PodcastSessionTracker;

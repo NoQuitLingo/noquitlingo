@@ -6,6 +6,20 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
 
+const prohibitedDecorativeIconImports = [
+  "error",
+  {
+    paths: [
+      {
+        name: "lucide-react",
+        importNames: ["Sparkles", "WandSparkles"],
+        message:
+          "Choose an icon that describes the action or content instead of a decorative sparkle icon.",
+      },
+    ],
+  },
+];
+
 export default defineConfig([
   globalIgnores([
     "dist",
@@ -31,6 +45,7 @@ export default defineConfig([
       },
     },
     rules: {
+      "no-restricted-imports": prohibitedDecorativeIconImports,
       "no-unused-vars": ["error", { varsIgnorePattern: "^[A-Z_]" }],
       // Enforce semantic color tokens - prevent hardcoded Tailwind colors
       "no-restricted-syntax": [
@@ -70,6 +85,7 @@ export default defineConfig([
       "react-refresh": reactRefresh,
     },
     rules: {
+      "no-restricted-imports": prohibitedDecorativeIconImports,
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": [
         "error",

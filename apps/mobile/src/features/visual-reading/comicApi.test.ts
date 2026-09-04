@@ -45,7 +45,7 @@ describe("mobile comic api", () => {
     const abortController = new AbortController();
     apiMocks.contentOcrApi.getStatus.mockResolvedValue({ status: "missing" });
 
-    await getComicOcrStatus("comic:book-one:0", 7, {
+    await getComicOcrStatus("comic:book-one:0", 7, undefined, {
       signal: abortController.signal,
     });
 
@@ -63,9 +63,10 @@ describe("mobile comic api", () => {
     });
     apiMocks.contentOcrApi.getStatus.mockResolvedValue({ status: "ready" });
 
+    const documentRevision = `sha256:${"a".repeat(64)}`;
     await getPdfBundle("pdf:book-one:0");
-    await getPdfProgress("pdf:book-one:0");
-    await getPdfOcrStatus("pdf:book-one:0", 4);
+    await getPdfProgress("pdf:book-one:0", documentRevision);
+    await getPdfOcrStatus("pdf:book-one:0", 4, documentRevision);
 
     expect(apiMocks.apiGet).toHaveBeenCalledWith(
       "/api/content/bundle?source_id=pdf%3Abook-one%3A0",
@@ -73,11 +74,13 @@ describe("mobile comic api", () => {
     expect(apiMocks.contentProgressApi.getProgress).toHaveBeenCalledWith(
       "pdf",
       "pdf:book-one:0",
+      documentRevision,
     );
     expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledWith(
       "pdf:book-one:0",
       { kind: "page", id: "4" },
       undefined,
+      { documentRevision },
     );
   });
 

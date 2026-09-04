@@ -8,16 +8,61 @@ import {
   type AppStateStatus,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isMessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
-import { floatingGlassSurfaceStyle } from "../../styles/surfaces";
-import { colorTokens, radiusTokens } from "../../styles/tokens";
+import { radiusTokens } from "../../styles/tokens";
 import {
   dismissNativeNotice,
   getActiveNativeNotice,
   subscribeToNativeNotices,
+  type NativeNoticeRequest,
 } from "./nativeNotice";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+
+export function NativeNoticeCard({
+  notice,
+  onPress,
+}: {
+  notice: NativeNoticeRequest;
+  onPress?: () => void;
+}) {
+  const { formatMessage } = useI18n();
+  const themedStyles = useThemedStyles(styles);
+  const themedIndicatorStyles = useThemedStyles(indicatorStyles);
+  return (
+    <Pressable
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+      onPress={onPress}
+      style={themedStyles.notice}
+      testID="native-notice"
+    >
+      <View
+        style={[themedStyles.indicator, themedIndicatorStyles[notice.tone]]}
+        testID="native-notice-indicator"
+      />
+      <View style={themedStyles.copy}>
+        {notice.title ? (
+          <Text style={themedStyles.title}>
+            {isMessageDescriptor(notice.title)
+              ? formatMessage(notice.title)
+              : notice.title}
+          </Text>
+        ) : null}
+        <Text style={themedStyles.message}>
+          {isMessageDescriptor(notice.message)
+            ? formatMessage(notice.message)
+            : notice.message}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
 
 export function NativeNoticeHost() {
+  const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const notice = useSyncExternalStore(
     subscribeToNativeNotices,
@@ -48,32 +93,18 @@ export function NativeNoticeHost() {
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.root, { top: Math.max(insets.top + 12, 20) }]}
+      style={[themedStyles.root, { top: Math.max(insets.top + 12, 20) }]}
       testID="native-notice-root"
     >
-      <Pressable
-        accessibilityLiveRegion="polite"
-        accessibilityRole="alert"
+      <NativeNoticeCard
+        notice={notice}
         onPress={() => dismissNativeNotice(notice.id)}
-        style={styles.notice}
-        testID="native-notice"
-      >
-        <View
-          style={[styles.indicator, indicatorStyles[notice.tone]]}
-          testID="native-notice-indicator"
-        />
-        <View style={styles.copy}>
-          {notice.title ? (
-            <Text style={styles.title}>{notice.title}</Text>
-          ) : null}
-          <Text style={styles.message}>{notice.message}</Text>
-        </View>
-      </Pressable>
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors, floatingGlassSurface }) => ({
   root: {
     alignItems: "center",
     left: 16,
@@ -82,7 +113,7 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   notice: {
-    ...floatingGlassSurfaceStyle,
+    ...floatingGlassSurface,
     alignItems: "center",
     borderCurve: "continuous",
     borderRadius: radiusTokens.lg,
@@ -104,25 +135,25 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 14,
     fontWeight: "700",
   },
   message: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 13,
     lineHeight: 18,
   },
-});
+}));
 
-const indicatorStyles = StyleSheet.create({
+const indicatorStyles = createThemedStyles(({ colors }) => ({
   info: {
-    backgroundColor: colorTokens.status.info,
+    backgroundColor: colors.status.info,
   },
   success: {
-    backgroundColor: colorTokens.status.success,
+    backgroundColor: colors.status.success,
   },
   warning: {
-    backgroundColor: colorTokens.action.secondaryBg,
+    backgroundColor: colors.action.secondaryBg,
   },
-});
+}));

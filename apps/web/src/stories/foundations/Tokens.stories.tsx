@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import tokenRows from "@lumoralingo/ui-tokens/generated/docs/tokens.table.json";
 
+import type { ThemeId } from "@lumoralingo/shared/theme";
+
+import { useWebTheme } from "../../theme";
 import { StorySection } from "../storybook-layout";
 
 type TokenRow = {
@@ -9,6 +12,7 @@ type TokenRow = {
   layer: string;
   type: string;
   resolvedValue: TokenValue;
+  resolvedValues?: Partial<Record<ThemeId, TokenValue>>;
   webCssVar?: string | null;
 };
 
@@ -241,48 +245,65 @@ const groupColorSubgroups = (items: TokenRow[]) => {
     });
 };
 
-const ColorCard = ({ row }: { row: TokenRow }) => (
-  <div className="rounded-xl border border-border bg-surface-raised p-3">
-    <div
-      className="mb-3 h-12 rounded-lg border border-border"
-      style={{ background: toCssValue(row.resolvedValue) }}
-    />
-    <p className="font-mono text-xs text-text-primary break-all">{row.path}</p>
-    <p className="mt-1 font-mono text-[11px] text-text-muted break-all">
-      {row.webCssVar ?? formatTokenValue(row.resolvedValue)}
-    </p>
-  </div>
-);
+const getThemeValue = (row: TokenRow, themeId: ThemeId) =>
+  row.resolvedValues?.[themeId] ?? row.resolvedValue;
 
-const ColorRamp = ({ subgroup }: { subgroup: ColorSubgroup }) => (
-  <div
-    aria-label={`${subgroup.rampPath ?? subgroup.label} ramp`}
-    className="overflow-hidden rounded-xl border border-border bg-surface-raised"
-  >
-    <div className="flex h-16">
-      {subgroup.rows.map((row) => (
-        <div
-          key={row.path}
-          className="min-w-0 flex-1"
-          title={`${row.path}: ${formatTokenValue(row.resolvedValue)}`}
-          style={{ background: toCssValue(row.resolvedValue) }}
-        />
-      ))}
+const ColorCard = ({ row }: { row: TokenRow }) => {
+  const { themeId } = useWebTheme();
+  const value = getThemeValue(row, themeId);
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-raised p-3">
+      <div
+        className="mb-3 h-12 rounded-lg border border-border"
+        style={{ background: toCssValue(value) }}
+      />
+      <p className="font-mono text-xs text-text-primary break-all">
+        {row.path}
+      </p>
+      <p className="mt-1 font-mono text-[11px] text-text-muted break-all">
+        {row.webCssVar ?? formatTokenValue(value)}
+      </p>
     </div>
-    <div className="grid gap-1 p-3 sm:grid-cols-2 lg:grid-cols-4">
-      {subgroup.rows.map((row) => (
-        <div key={row.path} className="min-w-0">
-          <p className="font-mono text-[11px] text-text-primary break-all">
-            {row.path.split(".").at(-1)}
-          </p>
-          <p className="font-mono text-[10px] text-text-muted break-all">
-            {formatTokenValue(row.resolvedValue)}
-          </p>
-        </div>
-      ))}
+  );
+};
+
+const ColorRamp = ({ subgroup }: { subgroup: ColorSubgroup }) => {
+  const { themeId } = useWebTheme();
+
+  return (
+    <div
+      aria-label={`${subgroup.rampPath ?? subgroup.label} ramp`}
+      className="overflow-hidden rounded-xl border border-border bg-surface-raised"
+    >
+      <div className="flex h-16">
+        {subgroup.rows.map((row) => {
+          const value = getThemeValue(row, themeId);
+          return (
+            <div
+              key={row.path}
+              className="min-w-0 flex-1"
+              title={`${row.path}: ${formatTokenValue(value)}`}
+              style={{ background: toCssValue(value) }}
+            />
+          );
+        })}
+      </div>
+      <div className="grid gap-1 p-3 sm:grid-cols-2 lg:grid-cols-4">
+        {subgroup.rows.map((row) => (
+          <div key={row.path} className="min-w-0">
+            <p className="font-mono text-[11px] text-text-primary break-all">
+              {row.path.split(".").at(-1)}
+            </p>
+            <p className="font-mono text-[10px] text-text-muted break-all">
+              {formatTokenValue(getThemeValue(row, themeId))}
+            </p>
+          </div>
+        ))}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const ColorSubgroupSection = ({ subgroup }: { subgroup: ColorSubgroup }) => (
   <section className="space-y-2">
@@ -290,7 +311,9 @@ const ColorSubgroupSection = ({ subgroup }: { subgroup: ColorSubgroup }) => (
       <h4 className="text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary">
         {subgroup.label}
       </h4>
-      <span className="text-xs text-text-muted">{subgroup.rows.length} tokens</span>
+      <span className="text-xs text-text-muted">
+        {subgroup.rows.length} tokens
+      </span>
     </div>
     {subgroup.renderAsRamp ? (
       <ColorRamp subgroup={subgroup} />
@@ -314,7 +337,8 @@ const ColorLayerSections = ({ items }: { items: TokenRow[] }) => (
               {layer} ({layerRows.length})
             </h3>
             <p className="text-xs text-text-muted">
-              {colorLayerDescriptions[layer] ?? "Generated tokens for this source layer."}
+              {colorLayerDescriptions[layer] ??
+                "Generated tokens for this source layer."}
             </p>
           </div>
         </summary>

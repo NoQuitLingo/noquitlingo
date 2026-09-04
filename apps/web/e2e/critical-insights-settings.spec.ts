@@ -349,7 +349,7 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
     .toBe(true);
 });
 
-test("settings persists URL preferences and dictionary source selection", async ({
+test("settings persists transcription URL and dictionary source selection", async ({
   page,
 }) => {
   await mockSettingsApis(page);
@@ -360,9 +360,6 @@ test("settings persists URL preferences and dictionary source selection", async 
   await expect(page.getByText("Core Review Words").first()).toBeVisible();
   await expect(page.getByText("3 entries")).toBeVisible();
 
-  await page
-    .getByPlaceholder("ws://127.0.0.1:8001/v1/realtime")
-    .fill("ws://127.0.0.1:9001/live");
   await page
     .getByPlaceholder("http://127.0.0.1:8000/api/transcribe")
     .fill("http://127.0.0.1:9002/api/transcribe");
@@ -375,7 +372,6 @@ test("settings persists URL preferences and dictionary source selection", async 
       }),
     )
     .toMatchObject({
-      realtimeCaptionWsUrl: "ws://127.0.0.1:9001/live",
       transcriptionRemoteUrl: "http://127.0.0.1:9002/api/transcribe",
       activeWordbookWords: ["context", "phrase", "review"],
     });

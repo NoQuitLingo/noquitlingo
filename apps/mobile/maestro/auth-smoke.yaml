@@ -15,20 +15,20 @@ appId: com.lumoralingo.practice
     text: "http://10.0.2.2:8081"
     optional: true
 - extendedWaitUntil:
-    visible: "Welcome Back|Sign In|Connection Settings|Sources|Review|Stats"
+    visible: "Welcome back|Sign in|Sign-in options|Sources|Review|Stats"
     timeout: 30000
 - openLink: "lumoralingo://auth/add-account"
 - assertVisible:
-    text: "Add Account|Welcome Back"
+    text: "Welcome"
 - assertVisible:
-    text: "Sign In"
+    id: "login-submit-button"
 - assertVisible:
-    text: "Connection Settings"
+    text: "Sign-in options"
 - tapOn:
-    text: "Connection Settings"
+    text: "Sign-in options"
 - assertVisible:
-    text: "Connection Mode"
+    text: "Server for email sign-in"
 - assertVisible:
-    text: "Default"
+    text: "LumoraLingo service"
 - assertVisible:
-    text: "Custom"
+    text: "Self-hosted server"

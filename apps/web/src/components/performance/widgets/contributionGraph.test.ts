@@ -1,25 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
   buildContributionActivities,
-  getContributionLevel,
   getResponsiveBlockSize,
   getWeekColumnCount,
 } from "./contributionGraph";
 
-describe("getContributionLevel", () => {
-  it("maps absolute minute thresholds to contribution levels", () => {
-    expect(getContributionLevel(0)).toBe(0);
-    expect(getContributionLevel(60)).toBe(1);
-    expect(getContributionLevel(14 * 60)).toBe(1);
-    expect(getContributionLevel(15 * 60)).toBe(2);
-    expect(getContributionLevel(44 * 60)).toBe(2);
-    expect(getContributionLevel(45 * 60)).toBe(3);
-    expect(getContributionLevel(89 * 60)).toBe(3);
-    expect(getContributionLevel(90 * 60)).toBe(4);
-  });
-});
-
 describe("buildContributionActivities", () => {
+  it("keeps different high-activity days visually distinct", () => {
+    const activities = buildContributionActivities({
+      displayDays: 3,
+      dailyData: [
+        { date: "2026-03-10", total: 95 * 60 },
+        { date: "2026-03-11", total: 120 * 60 },
+        { date: "2026-03-12", total: 180 * 60 },
+      ],
+      today: new Date("2026-03-12T08:00:00"),
+    });
+
+    expect(activities.map((activity) => activity.count)).toEqual([
+      95, 120, 180,
+    ]);
+    expect(activities.map((activity) => activity.level)).toEqual([1, 2, 4]);
+  });
+
   it("builds a complete contiguous day range", () => {
     const activities = buildContributionActivities({
       displayDays: 7,
@@ -62,7 +65,7 @@ describe("buildContributionActivities", () => {
 
     const inRange = activities.find((cell) => cell.date === "2026-03-10");
     expect(inRange?.count).toBe(45);
-    expect(inRange?.level).toBe(3);
+    expect(inRange?.level).toBe(1);
   });
 });
 

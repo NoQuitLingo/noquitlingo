@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react-native/pure";
 import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +26,7 @@ const podcastDiscoveryMocks = vi.hoisted(() => ({
 const podcastHomeMocks = vi.hoisted(() => ({
   focusEffects: new Set<() => void | (() => void)>(),
   getRecentlyPlayed: vi.fn(),
+  previewPodcast: vi.fn(),
   refetchSubscriptions: vi.fn(),
 }));
 
@@ -41,10 +43,7 @@ vi.mock("react-native", async () => {
 
   const renderOptionalComponent = (
     component:
-      | React.ComponentType<unknown>
-      | React.ReactElement
-      | null
-      | undefined,
+      React.ComponentType<unknown> | React.ReactElement | null | undefined,
   ) => {
     if (!component) return null;
     return typeof component === "function"
@@ -128,6 +127,28 @@ vi.mock("expo-audio", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  classifyPodcastSearchInput: (value: string) => {
+    const input = value.trim();
+    if (!input) return { kind: "empty" };
+    if (!/^[a-z][a-z\d+.-]*:\/\//i.test(input)) {
+      return { kind: "query", query: input };
+    }
+    try {
+      const url = new URL(input);
+      if (
+        (url.protocol === "http:" || url.protocol === "https:") &&
+        url.hostname &&
+        !url.username &&
+        !url.password
+      ) {
+        return { kind: "feed-url", rssUrl: input };
+      }
+    } catch {
+      // Fall through to the invalid URL-shaped result.
+    }
+    return { kind: "invalid-feed-url" };
+  },
+  PODCAST_FEED_URL_INVALID_MESSAGE: "Enter a valid HTTP or HTTPS RSS feed URL.",
   formatDuration: (value: number) => String(value),
   usePodcastCategories: () => ({
     categories: podcastDiscoveryMocks.categories,
@@ -165,6 +186,7 @@ vi.mock("@lumoralingo/api", () => ({
   podcastApi: {
     getEpisodesBatch: vi.fn(async () => []),
     getRecentlyPlayed: podcastHomeMocks.getRecentlyPlayed,
+    preview: podcastHomeMocks.previewPodcast,
   },
 }));
 
@@ -249,6 +271,8 @@ vi.mock("../../utils/podcastFeedAccess", () => ({
 
 vi.mock("../../navigation/routes", () => ({
   mobileRoutes: {
+    podcastFeed: (feedId: number, query?: { title?: string }) =>
+      `/podcast/${feedId}?title=${encodeURIComponent(query?.title || "")}`,
     podcastFromNavSource: () => "/podcast?from=nav&collection=podcast",
     tabHome: () => "/(tabs)/nav",
   },
@@ -311,6 +335,7 @@ describe("PodcastHomeScreen FlatList layout", () => {
     podcastHomeMocks.getRecentlyPlayed.mockImplementation(
       () => new Promise<never>(() => undefined),
     );
+    podcastHomeMocks.previewPodcast.mockReset();
     podcastHomeMocks.refetchSubscriptions.mockReset();
     podcastHomeMocks.refetchSubscriptions.mockResolvedValue(undefined);
   });
@@ -449,6 +474,35 @@ describe("PodcastHomeScreen FlatList layout", () => {
     ).toBe("transparent");
   });
 
+  it("parses a pasted RSS URL and opens the feed detail list", async () => {
+    routerMocks.params = { tab: "search" };
+    podcastHomeMocks.previewPodcast.mockResolvedValue({
+      feed: { id: 42, title: "Direct RSS Feed" },
+      episodes: [],
+      is_subscribed: false,
+      total_episodes: 0,
+    });
+
+    render(<PodcastHomeScreen />);
+
+    fireEvent.changeText(
+      screen.getByTestId("podcast-search-field"),
+      "  https://feeds.example.test/show.xml  ",
+    );
+    fireEvent.press(
+      screen.getByLabelText("Search podcasts or enter a podcast feed link"),
+    );
+
+    await waitFor(() =>
+      expect(podcastHomeMocks.previewPodcast).toHaveBeenCalledWith(
+        "https://feeds.example.test/show.xml",
+      ),
+    );
+    expect(routerMocks.push).toHaveBeenCalledWith(
+      "/podcast/42?title=Direct%20RSS%20Feed",
+    );
+  });
+
   it("matches web discovery structure without duplicate footer actions", () => {
     routerMocks.params = { tab: "search" };
     podcastDiscoveryMocks.categories = [
@@ -484,7 +538,10 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(screen.getByTestId("podcast-search-field").props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ height: 56 })]),
     );
-    expect(screen.getByLabelText("Search podcasts").props.style).toEqual(
+    expect(
+      screen.getByLabelText("Search podcasts or enter a podcast feed link")
+        .props.style,
+    ).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ height: 56, width: 56 }),
       ]),

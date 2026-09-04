@@ -1,11 +1,6 @@
-import {
-  Bug,
-  ChevronLeft,
-  Database,
-  Mic,
-  PencilLine,
-  Radio,
-} from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
+import { Bug, Database, Mic, PencilLine, Radio } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { getVisibleDebugTools } from "./debugTools";
@@ -18,6 +13,7 @@ const iconMap = {
 } as const;
 
 export default function DebugIndexView() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const tools = getVisibleDebugTools(import.meta.env.DEV);
 
@@ -26,16 +22,19 @@ export default function DebugIndexView() {
       <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-10 md:px-10">
         <div className="flex items-center gap-4">
           <button
+            aria-label={t("diagnostics:index.backHome")}
             onClick={() => navigate("/nav")}
             className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <BackChevronIcon className="h-5 w-5" />
           </button>
           <div>
             <p className="text-xs font-mono uppercase tracking-[0.3em] text-text-muted">
-              Development Tools
+              {t("diagnostics:index.eyebrow")}
             </p>
-            <h1 className="text-3xl font-serif font-bold">Debug Workspace</h1>
+            <h1 className="text-3xl font-serif font-bold">
+              {t("diagnostics:index.title")}
+            </h1>
           </div>
         </div>
 
@@ -52,10 +51,10 @@ export default function DebugIndexView() {
                   <Icon className="h-5 w-5" />
                 </div>
                 <h2 className="text-lg font-semibold group-hover:text-action-primary-bg">
-                  {tool.title}
+                  {t(tool.titleKey)}
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-text-secondary">
-                  {tool.description}
+                  {t(tool.descriptionKey)}
                 </p>
               </Link>
             );

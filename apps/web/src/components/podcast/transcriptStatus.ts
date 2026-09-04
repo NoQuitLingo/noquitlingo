@@ -1,3 +1,7 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { isTranscriptActiveStatus } from "@lumoralingo/shared";
 import type { TranscriptVisualState } from "@lumoralingo/shared";
 
@@ -16,38 +20,38 @@ export type TranscriptIconKind = "loader" | "alert" | "check" | "minus";
 export type TranscriptActionIconKind = "loader" | "book";
 
 export function getTranscriptBadgeMeta(status: TranscriptVisualState): {
-  label: string;
+  label: MessageDescriptor;
   className: string;
 } {
   switch (status) {
     case "completed":
       return {
-        label: "Transcript Ready",
+        label: describeMessage("podcast:feed.transcript.ready"),
         className:
           "text-status-success-fg bg-status-success-fg/10 border-status-success-fg/30",
       };
     case "pending":
     case "processing":
       return {
-        label: "Transcribing",
+        label: describeMessage("podcast:feed.transcript.transcribing"),
         className:
           "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25",
       };
     case "retranscribing":
       return {
-        label: "Retranscribing",
+        label: describeMessage("podcast:feed.transcript.retranscribing"),
         className:
           "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25",
       };
     case "failed":
       return {
-        label: "Transcript Failed",
+        label: describeMessage("podcast:feed.transcript.failed"),
         className:
           "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/30",
       };
     default:
       return {
-        label: "Transcript Missing",
+        label: describeMessage("podcast:feed.transcript.none"),
         className: "text-text-secondary bg-surface-raised border-border",
       };
   }
@@ -55,41 +59,40 @@ export function getTranscriptBadgeMeta(status: TranscriptVisualState): {
 
 export function getTranscriptActionMeta(status: TranscriptVisualState): {
   className: string;
-  title: string;
+  title: MessageDescriptor;
 } {
   switch (status) {
     case "completed":
       return {
         className:
           "text-status-success-fg bg-status-success-fg/10 border-status-success-fg/30",
-        title:
-          "Click to enter intensive listening. Press and hold to retranscribe.",
+        title: describeMessage("podcast:feed.transcript.openHint"),
       };
     case "pending":
     case "processing":
       return {
         className:
           "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25",
-        title:
-          "Transcription in progress. Press and hold to force restart if it seems stuck.",
+        title: describeMessage("podcast:feed.transcript.progressHint"),
       };
     case "retranscribing":
       return {
         className:
           "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25",
-        title:
-          "Retranscription in progress. Press and hold to force restart if it seems stuck.",
+        title: describeMessage(
+          "podcast:feed.transcript.retranscriptionProgressHint",
+        ),
       };
     case "failed":
       return {
         className:
           "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/30",
-        title: "Transcription failed, tap to retry",
+        title: describeMessage("podcast:feed.transcript.failedRetryHint"),
       };
     default:
       return {
         className: "text-text-secondary bg-surface-raised border-border",
-        title: "Generate transcript",
+        title: describeMessage("podcast:feed.transcript.generate"),
       };
   }
 }

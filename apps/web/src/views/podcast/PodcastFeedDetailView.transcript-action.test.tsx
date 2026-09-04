@@ -43,7 +43,9 @@ describe("createTranscriptActionController", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(openConfirm).toHaveBeenCalledTimes(1);
     const request = openConfirm.mock.calls[0][0] as TranscriptConfirmRequest;
-    expect(request.title).toBe("Regenerate transcript?");
+    expect(request.title.id).toBe(
+      "podcast:feed.transcript.confirmRegenerateTitle",
+    );
 
     request.onConfirm();
     expect(startTranscription).toHaveBeenCalledWith(true);

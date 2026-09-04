@@ -31,10 +31,11 @@ const polishScript = rendererPolishSource.match(
   /const DESKTOP_POLISH_SCRIPT = `([\s\S]*?)`;/,
 )?.[1];
 
-function runMacPolish({ hasMergedNav }) {
+function runDesktopPolish({ platform, hasMergedNav }) {
   assert.ok(polishScript, "desktop polish script should be extractable");
   const rootStyle = {};
   const cssProperties = new Map();
+  const elementsById = new Map();
   let createdElements = 0;
   const mergedNav = hasMergedNav
     ? { getClientRects: () => [{ width: 800, height: 61 }] }
@@ -43,12 +44,23 @@ function runMacPolish({ hasMergedNav }) {
     MutationObserver: class {
       observe() {}
     },
-    navigator: { platform: "MacIntel" },
+    navigator: { platform },
     document: {
-      body: { appendChild() {} },
+      body: {
+        appendChild(element) {
+          if (element.id) elementsById.set(element.id, element);
+        },
+      },
       createElement() {
         createdElements += 1;
-        return {};
+        return {
+          appendChild() {},
+          addEventListener() {},
+          remove() {
+            if (this.id) elementsById.delete(this.id);
+          },
+          setAttribute() {},
+        };
       },
       documentElement: {
         classList: { toggle() {} },
@@ -59,7 +71,8 @@ function runMacPolish({ hasMergedNav }) {
         },
       },
       getElementById(id) {
-        return id === "root" ? { style: rootStyle } : null;
+        if (id === "root") return { style: rootStyle };
+        return elementsById.get(id) || null;
       },
       querySelector() {
         return mergedNav;
@@ -69,7 +82,7 @@ function runMacPolish({ hasMergedNav }) {
       addEventListener() {},
       getComputedStyle: () => ({ display: "block" }),
       lumoraDesktop: {
-        platform: "darwin",
+        platform,
         minimizeWindow: async () => true,
         toggleMaximizeWindow: async () => true,
         closeWindow: async () => true,
@@ -78,7 +91,12 @@ function runMacPolish({ hasMergedNav }) {
   };
 
   vm.runInNewContext(polishScript, context);
-  return { createdElements, cssProperties, rootStyle };
+  return {
+    createdElements,
+    cssProperties,
+    hasFallbackTitlebar: elementsById.has("lumoralingo-desktop-shell-titlebar"),
+    rootStyle,
+  };
 }
 
 assert.doesNotMatch(
@@ -150,6 +168,11 @@ assert.match(
   windowFrameSource,
   /backgroundColor:\s*desktopColorTokens\.surfaceCanvas/,
   "desktop window background should use the same generated surface token as the renderer fallback",
+);
+assert.match(
+  windowFrameSource,
+  /process\.platform === ["']linux["'][\s\S]*?titleBarStyle:\s*["']hidden["']/,
+  "Linux must hide the native title bar when the renderer provides window controls",
 );
 assert.match(
   contextInspectorWindowSource,
@@ -252,7 +275,10 @@ assert.match(
   "the renderer must settle its first state and local layout before signaling ready",
 );
 
-const standaloneMacRoute = runMacPolish({ hasMergedNav: false });
+const standaloneMacRoute = runDesktopPolish({
+  platform: "darwin",
+  hasMergedNav: false,
+});
 assert.equal(
   standaloneMacRoute.rootStyle.top,
   "40px",
@@ -269,7 +295,10 @@ assert.equal(
   "macOS should not create the custom fallback titlebar",
 );
 
-const mergedMacRoute = runMacPolish({ hasMergedNav: true });
+const mergedMacRoute = runDesktopPolish({
+  platform: "darwin",
+  hasMergedNav: true,
+});
 assert.equal(
   mergedMacRoute.rootStyle.top,
   "0px",
@@ -279,6 +308,21 @@ assert.equal(
   mergedMacRoute.createdElements,
   0,
   "a merged macOS titlebar should continue using native traffic lights only",
+);
+
+const standaloneLinuxRoute = runDesktopPolish({
+  platform: "linux",
+  hasMergedNav: false,
+});
+assert.equal(
+  standaloneLinuxRoute.rootStyle.top,
+  "61px",
+  "Linux frameless routes without a merged nav should reserve custom titlebar height",
+);
+assert.ok(
+  standaloneLinuxRoute.createdElements > 0 &&
+    standaloneLinuxRoute.hasFallbackTitlebar,
+  "Linux frameless routes should create fallback drag and window controls",
 );
 
 process.stdout.write("Desktop renderer polish style guardrails passed.\n");

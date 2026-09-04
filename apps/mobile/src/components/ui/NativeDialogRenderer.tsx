@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Alert } from "react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { NativeDialogRendererProps } from "./NativeDialogRenderer.types";
 
@@ -8,6 +9,7 @@ export function NativeDialogRenderer({
   visible,
   onResolve,
 }: NativeDialogRendererProps) {
+  const { locale, t } = useI18n();
   const onResolveRef = useRef(onResolve);
   onResolveRef.current = onResolve;
 
@@ -18,12 +20,12 @@ export function NativeDialogRenderer({
       request.kind === "confirm"
         ? [
             {
-              text: request.cancelLabel ?? "Cancel",
+              text: request.cancelLabel ?? t("common:actions.cancel"),
               style: "cancel" as const,
               onPress: () => onResolveRef.current(false),
             },
             {
-              text: request.confirmLabel,
+              text: request.confirmLabel ?? t("common:actions.ok"),
               style:
                 request.role === "destructive"
                   ? ("destructive" as const)
@@ -33,7 +35,7 @@ export function NativeDialogRenderer({
           ]
         : [
             {
-              text: request.confirmLabel,
+              text: request.confirmLabel ?? t("common:actions.ok"),
               onPress: () => onResolveRef.current(true),
             },
           ];
@@ -42,7 +44,7 @@ export function NativeDialogRenderer({
       cancelable: true,
       onDismiss: () => onResolveRef.current(false),
     });
-  }, [request, visible]);
+  }, [locale, request, t, visible]);
 
   return null;
 }

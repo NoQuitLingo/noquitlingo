@@ -24,7 +24,7 @@ appId: com.lumoralingo.practice
     optional: true
 - openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
 - extendedWaitUntil:
-    visible: "Add Account|Welcome Back"
+    visible: "Welcome|Welcome back"
     timeout: 30000
 - extendedWaitUntil:
     visible: "admin@test.com"
@@ -42,9 +42,9 @@ appId: com.lumoralingo.practice
 - tapOn:
     text: "Log out"
 - extendedWaitUntil:
-    visible: "Welcome Back|Sign In|Connection Settings"
+    visible: "Welcome back|Sign in|Sign-in options"
     timeout: 30000
 - assertVisible:
-    text: "Welcome Back"
+    text: "Welcome back"
 - assertVisible:
-    text: "Sign In"
+    text: "Sign in"

@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  getSignInErrorFeedback,
   type AccountRegistry,
   type LoginAccountAttempt,
-  normalizeBackendOrigin,
+  validateBackendOriginInput,
 } from "@lumoralingo/shared";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 
@@ -23,6 +26,7 @@ import {
 } from "../../src/lib/sseAuthCache";
 import { getMobileLoginSuccessRedirect } from "../../src/navigation/authGuard";
 import { mobileRoutes } from "../../src/navigation/routes";
+import { reportMobileActionFailure } from "../../src/utils/mobileActionFailure";
 
 type LoginScreenProps = {
   forcedMode?: "add-account";
@@ -33,6 +37,12 @@ const MAESTRO_E2E_CREDENTIALS = {
   email: "admin@test.com",
   password: "111admin@test.com",
 } as const;
+
+class SignInConfigurationError extends Error {
+  constructor(readonly messageId: MessageKey) {
+    super(messageId);
+  }
+}
 
 function isDevRuntime(): boolean {
   return Boolean((globalThis as { __DEV__?: boolean }).__DEV__);
@@ -51,18 +61,22 @@ function shouldPrefillMaestroE2eLogin(
 }
 
 export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
+  const { formatMessage, t } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [reviewOptionsForError, setReviewOptionsForError] = useState(false);
   const [savedAccountRegistry, setSavedAccountRegistry] =
     useState<AccountRegistry | null>(null);
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
     null,
   );
-  const [connectionPanelOpen, setConnectionPanelOpen] = useState(false);
-  const [savedAccountsOpen, setSavedAccountsOpen] = useState(false);
+  const [savedAccountError, setSavedAccountError] = useState<string | null>(
+    null,
+  );
+  const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
 
   const params = useLocalSearchParams<{
     mode?: string;
@@ -99,8 +113,12 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         if (!cancelled) {
           setSavedAccountRegistry(registry);
         }
-      } catch {
+      } catch (registryError) {
         if (!cancelled) {
+          reportMobileActionFailure(registryError, {
+            operation: "auth.saved_accounts.load",
+            severity: "warning",
+          });
           setSavedAccountRegistry(null);
         }
       }
@@ -122,17 +140,15 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
   const resolveTargetBackendOrigin = async () => {
     if (backendOverrideEnabled) {
-      const trimmed = backendBaseUrl.trim();
-      if (!trimmed) {
-        throw new Error("Enter a backend base URL first.");
-      }
-      try {
-        return normalizeBackendOrigin(trimmed);
-      } catch {
-        throw new Error(
-          "Invalid backend URL. Use an origin like https://your-domain.com",
+      const validation = validateBackendOriginInput(backendBaseUrl);
+      if ("reason" in validation) {
+        throw new SignInConfigurationError(
+          validation.reason === "empty"
+            ? "auth:login.errors.serverAddressMissing"
+            : "auth:login.errors.serverAddressInvalid",
         );
       }
+      return validation.origin;
     }
 
     if (!getApiBaseUrl()) {
@@ -141,7 +157,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     const resolved = getApiBaseUrl().trim();
     if (!resolved) {
-      throw new Error("Unable to resolve the default backend.");
+      throw new SignInConfigurationError(
+        "auth:login.errors.defaultServiceUnavailable",
+      );
     }
     return resolved;
   };
@@ -151,7 +169,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     setLoading(true);
     setError(null);
+    setReviewOptionsForError(false);
     setConnectionError(null);
+    setSavedAccountError(null);
 
     let loginAttempt: LoginAccountAttempt | null = null;
     try {
@@ -176,21 +196,22 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       }
     } catch (caughtError: unknown) {
       if (loginAttempt) {
-        await rollbackMobileLoginAccountAttempt(loginAttempt);
+        try {
+          await rollbackMobileLoginAccountAttempt(loginAttempt);
+        } catch (rollbackError) {
+          reportMobileActionFailure(rollbackError, {
+            operation: "auth.login.rollback",
+            severity: "warning",
+          });
+        }
       }
-      const message =
-        caughtError instanceof Error && caughtError.message
-          ? caughtError.message
-          : "Login failed";
-      if (
-        message.includes("backend") ||
-        message.includes("URL") ||
-        message.includes("origin")
-      ) {
-        setConnectionError(message);
-        setConnectionPanelOpen(true);
+      if (caughtError instanceof SignInConfigurationError) {
+        setConnectionError(t(caughtError.messageId));
+        setAdvancedOptionsOpen(true);
       } else {
-        setError(message);
+        const feedback = getSignInErrorFeedback(caughtError);
+        setError(formatMessage(feedback.messageDescriptor));
+        setReviewOptionsForError(feedback.reviewOptions);
       }
     } finally {
       setLoading(false);
@@ -204,18 +225,25 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
     setError(null);
     setConnectionError(null);
+    setSavedAccountError(null);
     setSwitchingAccountId(accountId);
     try {
       await activateMobileAccountById(accountId);
       await refreshUser();
       router.replace(mobileRoutes.tabHome() as never);
-    } catch (caughtError: unknown) {
-      await refreshSavedAccounts();
-      setError(
-        caughtError instanceof Error && caughtError.message
-          ? caughtError.message
-          : "Failed to use saved account",
-      );
+    } catch (accountError) {
+      reportMobileActionFailure(accountError, {
+        operation: "auth.saved_account.activate",
+      });
+      try {
+        await refreshSavedAccounts();
+      } catch (refreshError) {
+        reportMobileActionFailure(refreshError, {
+          operation: "auth.saved_accounts.refresh_after_failure",
+          severity: "warning",
+        });
+      }
+      setSavedAccountError(t("auth:login.errors.savedSessionUnavailable"));
     } finally {
       setSwitchingAccountId(null);
     }
@@ -230,17 +258,18 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     <LoginSurface
       state={{
         activeSavedAccountId: savedAccountRegistry?.activeAccountId ?? null,
+        advancedOpen: advancedOptionsOpen,
         backendBaseUrl,
         backendOverrideEnabled,
         connectionError,
-        connectionOpen: connectionPanelOpen,
         email,
         error,
         loading,
         mode: isAddAccountMode ? "add-account" : "normal",
         password,
+        reviewOptionsForError,
         savedAccounts,
-        savedAccountsOpen,
+        savedAccountError,
         switchingAccountId,
       }}
       actions={{
@@ -248,10 +277,23 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setConnectionError(null);
           setBackendBaseUrl(value);
         },
-        changeEmail: setEmail,
-        changePassword: setPassword,
+        changeEmail: (value) => {
+          setEmail(value);
+          setError(null);
+          setReviewOptionsForError(false);
+        },
+        changePassword: (value) => {
+          setPassword(value);
+          setError(null);
+          setReviewOptionsForError(false);
+        },
+        closeAdvanced: () => {
+          setAdvancedOptionsOpen(false);
+          setSavedAccountError(null);
+        },
         openAccountManager: () =>
           router.replace(mobileRoutes.tabSettings() as never),
+        openAdvanced: () => setAdvancedOptionsOpen(true),
         openRegistration: () =>
           router.push(mobileRoutes.authRegister() as never),
         selectBackendMode: (custom) => {
@@ -259,8 +301,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setBackendOverrideEnabled(custom);
         },
         submit: () => void handleLogin(),
-        toggleConnection: () => setConnectionPanelOpen((open) => !open),
-        toggleSavedAccounts: () => setSavedAccountsOpen((open) => !open),
         useSavedAccount: (accountId) => void handleUseSavedAccount(accountId),
       }}
     />

@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Keyboard, SlidersHorizontal } from "lucide-react";
 
 type KeymapMode = "vim" | "standard";
@@ -20,7 +21,7 @@ interface PlayerToolbarProps {
 }
 
 const toolbarLabelClass =
-  "whitespace-nowrap pr-2 font-mono text-[10px] uppercase tracking-[0.18em] text-text-muted";
+  "whitespace-nowrap pe-2 font-mono text-[10px] uppercase tracking-[0.18em] text-text-secondary";
 const toolbarSegmentClass =
   "inline-flex h-8 items-center rounded-md border border-border bg-surface-card p-0.5";
 const toolbarFocusClass =
@@ -39,21 +40,22 @@ function SubtitleOffsetControls({
   onAdjust: (delta: number) => void;
   stepSeconds: number;
 }) {
+  const { t } = useI18n();
   return (
     <div className="inline-flex items-center gap-2">
-      <span className={toolbarLabelClass}>Offset</span>
+      <span className={toolbarLabelClass}>{t("player:session.offset")}</span>
       <div className={toolbarSegmentClass}>
         <button
           type="button"
           onClick={() => onAdjust(-stepSeconds)}
           className={toolbarSubtitleButtonClass}
-          title="Shift subtitles earlier ([)"
+          title={t("player:session.shiftEarlier")}
         >
           -
         </button>
         <span
           className="inline-flex h-7 items-center px-2 font-mono text-[10px] text-text-secondary"
-          title="Subtitle timing offset"
+          title={t("player:session.timingOffset")}
         >
           {label}
         </span>
@@ -61,7 +63,7 @@ function SubtitleOffsetControls({
           type="button"
           onClick={() => onAdjust(stepSeconds)}
           className={toolbarSubtitleButtonClass}
-          title="Shift subtitles later (])"
+          title={t("player:session.shiftLater")}
         >
           +
         </button>
@@ -81,6 +83,7 @@ function PodcastKeyboardControls({
   onToggleHotkeyHelp: () => void;
   showHotkeyHelp: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="inline-flex items-center gap-2">
       <button
@@ -91,10 +94,10 @@ function PodcastKeyboardControls({
             ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
             : "border-border bg-surface-canvas/80 text-text-secondary hover:border-border-hover hover:text-text-primary"
         }`}
-        title="Keyboard help (?)"
+        title={t("player:hotkeys.title")}
       >
         <Keyboard className="h-3.5 w-3.5" />
-        Hotkeys
+        {t("player:hotkeys.hotkeys")}
       </button>
       <div className={toolbarSegmentClass}>
         <button
@@ -105,9 +108,9 @@ function PodcastKeyboardControls({
               ? "bg-surface-raised text-text-primary"
               : "text-text-secondary hover:text-text-primary"
           }`}
-          title="Use standard shortcuts"
+          title={t("player:hotkeys.useStandard")}
         >
-          Standard
+          {t("player:hotkeys.standard")}
         </button>
         <button
           type="button"
@@ -117,9 +120,9 @@ function PodcastKeyboardControls({
               ? "bg-surface-raised text-text-primary"
               : "text-text-secondary hover:text-text-primary"
           }`}
-          title="Use Vim shortcuts"
+          title={t("player:hotkeys.useVim")}
         >
-          Vim
+          {t("player:hotkeys.vim")}
         </button>
       </div>
     </div>
@@ -141,6 +144,7 @@ export default function PlayerToolbar({
   onSetKeymapMode,
   focusReplayNotice,
 }: PlayerToolbarProps) {
+  const { t } = useI18n();
   const isPodcast = sourceType === "podcast";
 
   return (
@@ -155,14 +159,12 @@ export default function PlayerToolbar({
                 : "grid-cols-[auto] justify-end"
             }`}
           >
-            {isPodcast ? (
-              <span aria-hidden="true" className="h-8 w-8" />
-            ) : null}
+            {isPodcast ? <span aria-hidden="true" className="h-8 w-8" /> : null}
 
             {isPodcast ? (
               <div
                 role="group"
-                aria-label="Listening mode"
+                aria-label={t("player:session.listeningMode")}
                 className={`inline-flex h-8 min-w-0 items-center rounded-md border p-0.5 ${
                   focusListening
                     ? "border-action-primary-bg/35 bg-action-primary-bg/[0.08]"
@@ -177,9 +179,9 @@ export default function PlayerToolbar({
                       ? "bg-action-primary-bg/15 text-action-primary-bg"
                       : "text-text-secondary hover:text-text-primary"
                   }`}
-                  title="Focus Listening"
+                  title={t("player:session.focusListening")}
                 >
-                  Focus
+                  {t("player:session.focus")}
                 </button>
                 <button
                   type="button"
@@ -189,9 +191,9 @@ export default function PlayerToolbar({
                       ? "bg-surface-raised text-text-primary"
                       : "text-text-secondary hover:text-text-primary"
                   }`}
-                  title="Intensive Listening"
+                  title={t("player:session.intensiveListening")}
                 >
-                  Intensive
+                  {t("player:session.intensive")}
                 </button>
               </div>
             ) : null}
@@ -204,8 +206,8 @@ export default function PlayerToolbar({
                   ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
                   : "border-border bg-surface-canvas/70 text-text-secondary hover:bg-surface-raised hover:text-text-primary"
               }`}
-              title="Session controls"
-              aria-label="Session controls"
+              title={t("player:session.controls")}
+              aria-label={t("player:session.controls")}
               aria-expanded={showSessionSettings}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -218,7 +220,7 @@ export default function PlayerToolbar({
           >
             <div
               role="toolbar"
-              aria-label="Listening controls"
+              aria-label={t("player:session.listeningControls")}
               className="flex w-max min-w-full items-stretch justify-center gap-2"
             >
               {isPodcast ? (
@@ -231,9 +233,9 @@ export default function PlayerToolbar({
                         ? "bg-action-primary-bg/15 text-action-primary-bg"
                         : "text-text-secondary hover:text-text-primary"
                     }`}
-                    title="Hide transcript and mark unclear moments"
+                    title={t("player:transcript.hideAndMark")}
                   >
-                    Focus Listening
+                    {t("player:session.focusListening")}
                   </button>
                   <button
                     type="button"
@@ -243,14 +245,14 @@ export default function PlayerToolbar({
                         ? "bg-surface-raised text-text-primary"
                         : "text-text-secondary hover:text-text-primary"
                     }`}
-                    title="Keep transcript visible"
+                    title={t("player:transcript.keepVisible")}
                   >
-                    Intensive
+                    {t("player:session.intensive")}
                   </button>
                 </div>
               ) : null}
 
-              <div className="shrink-0 border-l border-border/80 px-2">
+              <div className="shrink-0 border-s border-border/80 px-2">
                 <SubtitleOffsetControls
                   label={subtitleOffsetLabel}
                   onAdjust={onAdjustSubtitleOffset}
@@ -259,7 +261,7 @@ export default function PlayerToolbar({
               </div>
 
               {isPodcast ? (
-                <div className="shrink-0 border-l border-border/80 px-2">
+                <div className="shrink-0 border-s border-border/80 px-2">
                   <PodcastKeyboardControls
                     keymapMode={keymapMode}
                     onSetKeymapMode={onSetKeymapMode}

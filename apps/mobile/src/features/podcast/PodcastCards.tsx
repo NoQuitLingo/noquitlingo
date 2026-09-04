@@ -8,32 +8,37 @@ import {
   View,
 } from "react-native";
 import { type PodcastDiscoveryEntry, type PodcastFeed } from "@lumoralingo/api";
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
-import { colorTokens, shadowTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
-  coverOverlayActionIconColor,
   coverOverlayActionIconSize,
-  coverOverlayActionStyles,
+  coverOverlayActionStylesByTheme,
 } from "../sources/coverOverlayActionStyles";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { resolvePodcastArtworkImageUrls } from "./podcastHomeHelpers";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 export type PodcastCardItem = PodcastFeed | PodcastDiscoveryEntry;
 
 export const CARD_IMAGE_PLACEHOLDER = "";
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ shadows, themeId }) => ({
   shadowSoft: {
-    ...shadowTokens.soft,
+    ...shadows.soft,
   },
   libraryCoverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+    ...coverOverlayActionStylesByTheme[themeId].actionButton,
   },
   libraryCoverActionMenu: {
-    ...coverOverlayActionStyles.actionMenu,
+    ...coverOverlayActionStylesByTheme[themeId].actionMenu,
     alignItems: "center",
     borderRadius: 999,
     borderWidth: 0,
@@ -42,23 +47,29 @@ const styles = StyleSheet.create({
     width: 34,
   },
   discoveryCoverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+    ...coverOverlayActionStylesByTheme[themeId].actionButton,
   },
   discoveryCoverActionCompleted: {
-    ...coverOverlayActionStyles.actionButtonCompleted,
+    ...coverOverlayActionStylesByTheme[themeId].actionButtonCompleted,
   },
   disabledAction: {
     opacity: 0.6,
   },
-});
+}));
 
 const getItemImageUrls = (item: PodcastCardItem) =>
   resolvePodcastArtworkImageUrls(item, resolveAssetUrl);
 
-const getEpisodeLabel = (item: PodcastCardItem) => {
+const getEpisodeLabel = (
+  item: PodcastCardItem,
+  t: I18nRuntime["t"],
+  formatter: LocaleFormatter,
+) => {
   const count = item.episode_count;
-  if (!count || count <= 0) return "NEW";
-  return `${count} EPS`;
+  if (!count || count <= 0) return t("podcast:labels.new");
+  return t("podcast:counts.episodeShort", {
+    formattedCount: formatter.formatNumber(count),
+  });
 };
 
 interface PodcastDiscoveryCardProps {
@@ -80,6 +91,9 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
   isSubscriptionDisabled = false,
   width,
 }: PodcastDiscoveryCardProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   const imageUrls = getItemImageUrls(item);
   const itemIsSubscribed =
     "is_subscribed" in item && typeof item.is_subscribed === "boolean"
@@ -102,7 +116,7 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
     <TouchableOpacity
       onPress={handlePress}
       className="mb-3 overflow-hidden rounded-2xl bg-surface-card"
-      style={[{ width }, styles.shadowSoft]}
+      style={[{ width }, themedStyles.shadowSoft]}
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
         <PodcastArtworkImage uris={imageUrls} className="h-full w-full" />
@@ -113,9 +127,12 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
               isSubscribed || isSubscriptionDisabled || isSubscriptionPending
             }
             accessibilityRole="button"
-            accessibilityLabel={`${
-              isSubscribed ? "Subscribed to" : "Subscribe to"
-            } ${item.title}`}
+            accessibilityLabel={t(
+              isSubscribed
+                ? "podcast:actions.subscribedTo"
+                : "podcast:actions.subscribeTo",
+              { title: item.title },
+            )}
             accessibilityState={{
               busy: isSubscriptionPending,
               disabled:
@@ -123,26 +140,23 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
             }}
             className="absolute right-2 top-2"
             style={[
-              styles.discoveryCoverActionButton,
-              isSubscribed && styles.discoveryCoverActionCompleted,
+              themedStyles.discoveryCoverActionButton,
+              isSubscribed && themedStyles.discoveryCoverActionCompleted,
               (isSubscriptionDisabled || isSubscriptionPending) &&
-                styles.disabledAction,
+                themedStyles.disabledAction,
             ]}
           >
             {isSubscriptionPending ? (
-              <ActivityIndicator
-                size="small"
-                color={coverOverlayActionIconColor}
-              />
+              <ActivityIndicator size="small" color={colors.text.inverse} />
             ) : isSubscribed ? (
               <Check
                 size={coverOverlayActionIconSize}
-                color={colorTokens.status.success}
+                color={colors.status.success}
               />
             ) : (
               <Plus
                 size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
+                color={colors.text.inverse}
               />
             )}
           </Pressable>
@@ -153,12 +167,12 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
           {item.title}
         </Text>
         <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
-          {item.author || "Unknown Author"}
+          {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
         <View className="mt-2 flex-row flex-wrap gap-2">
-          <Chip label={getEpisodeLabel(item)} />
+          <Chip label={getEpisodeLabel(item, t, formatter)} />
           {"explicit" in item && item.explicit === true ? (
-            <Chip label="EXPLICIT" />
+            <Chip label={t("podcast:labels.explicit")} />
           ) : null}
         </View>
       </View>
@@ -177,16 +191,21 @@ export function LibraryFeedCard({
   onUnsubscribePress?: () => void;
   width: number;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   const [isOptionsOpen, setIsOptionsOpen] = useState(false);
   const imageUrls = getItemImageUrls(item);
   return (
     <View
       className="mb-3 overflow-hidden rounded-2xl bg-surface-card"
-      style={[{ width }, styles.shadowSoft]}
+      style={[{ width }, themedStyles.shadowSoft]}
     >
       <View className="relative" style={{ aspectRatio: 1 }}>
         <TouchableOpacity
-          accessibilityLabel={`Open podcast ${item.title}`}
+          accessibilityLabel={t("podcast:actions.openPodcast", {
+            title: item.title,
+          })}
           accessibilityRole="button"
           onPress={onPress}
           style={StyleSheet.absoluteFill}
@@ -196,56 +215,64 @@ export function LibraryFeedCard({
         {onUnsubscribePress && isOptionsOpen ? (
           <View
             className="absolute right-2 top-2"
-            style={styles.libraryCoverActionMenu}
+            style={themedStyles.libraryCoverActionMenu}
             testID={`podcast-library-cover-action-menu-${item.id}`}
           >
             <TouchableOpacity
-              accessibilityLabel={`Close podcast options for ${item.title}`}
+              accessibilityLabel={t("podcast:actions.closePodcastOptions", {
+                title: item.title,
+              })}
               activeOpacity={0.85}
               onPress={() => setIsOptionsOpen(false)}
-              style={styles.libraryCoverActionButton}
+              style={themedStyles.libraryCoverActionButton}
               testID={`podcast-library-cover-action-close-${item.id}`}
             >
               <MoreHorizontal
                 size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
+                color={colors.text.inverse}
               />
             </TouchableOpacity>
             <TouchableOpacity
-              accessibilityLabel={`Unsubscribe from ${item.title}`}
+              accessibilityLabel={t("podcast:actions.unsubscribeFrom", {
+                title: item.title,
+              })}
               activeOpacity={0.85}
               onPress={() => {
                 setIsOptionsOpen(false);
                 onUnsubscribePress();
               }}
-              style={styles.libraryCoverActionButton}
+              style={themedStyles.libraryCoverActionButton}
               testID={`podcast-library-cover-action-unsubscribe-${item.id}`}
             >
               <Trash2
                 size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
+                color={colors.text.inverse}
               />
             </TouchableOpacity>
           </View>
         ) : onUnsubscribePress ? (
           <TouchableOpacity
-            accessibilityLabel={`Podcast options for ${item.title}`}
+            accessibilityLabel={t("podcast:actions.openPodcastOptions", {
+              title: item.title,
+            })}
             activeOpacity={0.85}
             className="absolute right-2 top-2"
             onPress={() => setIsOptionsOpen(true)}
-            style={styles.libraryCoverActionButton}
+            style={themedStyles.libraryCoverActionButton}
             testID={`podcast-library-cover-action-trigger-${item.id}`}
           >
             <MoreHorizontal
               size={coverOverlayActionIconSize}
-              color={coverOverlayActionIconColor}
+              color={colors.text.inverse}
             />
           </TouchableOpacity>
         ) : null}
       </View>
 
       <TouchableOpacity
-        accessibilityLabel={`Open podcast details for ${item.title}`}
+        accessibilityLabel={t("podcast:actions.openPodcastDetails", {
+          title: item.title,
+        })}
         accessibilityRole="button"
         className="p-3"
         onPress={onPress}
@@ -254,9 +281,12 @@ export function LibraryFeedCard({
           {item.title}
         </Text>
         <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
-          {item.author || "Unknown Author"}
+          {item.author || t("podcast:labels.unknownAuthor")}
         </Text>
-        <Chip label={getEpisodeLabel(item)} className="mt-2 self-start" />
+        <Chip
+          label={getEpisodeLabel(item, t, formatter)}
+          className="mt-2 self-start"
+        />
       </TouchableOpacity>
     </View>
   );

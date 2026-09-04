@@ -95,7 +95,14 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  getActionFailureDiagnostics: vi.fn((_failure, context) => ({
+    category: "unknown",
+    event: "client.action_failure",
+    operation: context.operation,
+    severity: context.severity ?? "error",
+  })),
   notifyContentProgressChanged: vi.fn(),
+  PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
 vi.mock("../features/podcast/media3Audio", () => ({

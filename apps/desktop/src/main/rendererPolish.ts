@@ -159,7 +159,8 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     const platform = shell?.platform || navigator.platform || '';
     const isWindows = platform === 'win32' || /Win/i.test(platform);
     const isMac = platform === 'darwin' || /Mac/i.test(platform);
-    if (!isWindows && !isMac) {
+    const isLinux = platform === 'linux' || /Linux/i.test(platform);
+    if (!isWindows && !isMac && !isLinux) {
       return;
     }
     if (!shell?.minimizeWindow || !shell?.toggleMaximizeWindow || !shell?.closeWindow) {

@@ -37,8 +37,10 @@ import {
   DictionaryConversationSection,
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
+import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
-import { colorTokens } from "../styles/tokens";
+import { createMobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
+import { colorTokensByTheme } from "../styles/tokens";
 
 jest.mock("./ui/nativeDialog", () => ({
   showNativeAlert: jest.fn().mockResolvedValue(undefined),
@@ -49,13 +51,14 @@ jest.mock("lucide-react-native", () => ({
   Bookmark: () => null,
   Brain: () => null,
   Calendar: () => null,
+  FileText: () => null,
+  Image: () => null,
   Languages: () => null,
   Loader2: () => null,
   Mic: () => null,
   Puzzle: () => null,
   RefreshCw: () => null,
   Send: () => null,
-  Sparkles: () => null,
   Volume2: () => null,
   X: () => null,
 }));
@@ -99,7 +102,6 @@ const contextualModalProps = {
   isInspecting: false,
   isExplaining: false,
   selectedWord: "tenacious",
-  isPhrase: false,
   explainStyle: "default",
   generatedImage: null,
   isGeneratingImage: false,
@@ -129,6 +131,43 @@ describe("DictionaryModal memo sections", () => {
   });
 });
 
+describe("DictionaryModal dictionary rendering", () => {
+  it("renders the bounded real dictionary result while AI is still streaming", () => {
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextExplanation="A partial explanation "
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "local_ldoce",
+              displayName: "Local LDOCE",
+              found: true,
+              entries: [
+                {
+                  headword: "uncached",
+                  senses: Array.from({ length: 4 }, (_, index) => ({
+                    definition: `Definition ${index + 1}`,
+                  })),
+                },
+              ],
+            },
+          ],
+        }}
+        isExplaining
+        selectedWord="uncached"
+      />,
+    );
+
+    expect(screen.getByText("Definition 1")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Show next 3 senses, 3 remaining"),
+    ).toBeTruthy();
+    expect(screen.queryByText("More dictionary details loading…")).toBeNull();
+  });
+});
+
 describe("DictionaryModal semantic interactions", () => {
   it("reports pronunciation before starting audio", () => {
     const onPlayAudio = jest.fn();
@@ -147,6 +186,39 @@ describe("DictionaryModal semantic interactions", () => {
 
     expect(onPronunciationRequested).toHaveBeenCalledTimes(1);
     expect(onPlayAudio).toHaveBeenCalledWith("tenacious");
+  });
+
+  it("remeasures wrapped phrase titles inside a shrinkable container", () => {
+    const view = render(
+      <DictionaryModalHeader
+        selectedWord="tinkering away"
+        isPlaying={false}
+        onClose={jest.fn()}
+        onPlayAudio={jest.fn()}
+      />,
+    );
+
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-modal-title-container").props.style,
+      ),
+    ).toMatchObject({
+      flexShrink: 1,
+      minWidth: 0,
+    });
+
+    const title = screen.getByTestId("dictionary-modal-title");
+    expect(title.props).toMatchObject({
+      children: "tinkering away",
+      numberOfLines: 2,
+    });
+    expect(StyleSheet.flatten(title.props.style)?.flexShrink).not.toBe(1);
+
+    for (const action of view.UNSAFE_getAllByType(TouchableOpacity)) {
+      expect(StyleSheet.flatten(action.props.style)).toMatchObject({
+        flexShrink: 0,
+      });
+    }
   });
 });
 
@@ -219,7 +291,7 @@ describe("DictionaryBodySection fallback states", () => {
       />,
     );
 
-    expect(screen.getByText("暂无可用词典")).toBeOnTheScreen();
+    expect(screen.getByText("No dictionary is available")).toBeOnTheScreen();
     expect(screen.queryByText("Word not found")).toBeNull();
   });
 
@@ -279,7 +351,7 @@ describe("Dictionary history presentation", () => {
     expect(screen.getByText("Chapter 2")).toBeOnTheScreen();
   });
 
-  it("renders the selected collocation as Markdown strong emphasis", () => {
+  it("renders a normalized collocation as Markdown strong emphasis", () => {
     const { UNSAFE_getByType } = render(
       <DictionaryBodySection
         hasInspectorData={true}
@@ -293,7 +365,7 @@ describe("Dictionary history presentation", () => {
             source_type: "browser_extension",
             source_id: "https://example.com/article",
             source_title: "Example article",
-            context_sentence: "Please take care when crossing the road.",
+            context_sentence: "Please take\u00a0care when crossing the road.",
             created_at: "2026-08-20T10:00:00.000Z",
           },
         ]}
@@ -305,18 +377,17 @@ describe("Dictionary history presentation", () => {
     );
 
     expect(UNSAFE_getByType(SimpleMarkdown).props.children).toBe(
-      "Please **take care** when crossing the road.",
+      "Please **take\u00a0care** when crossing the road.",
     );
   });
 });
 
 describe("DictionaryExplanationSection layout", () => {
   it("renders context markdown with compact mobile line height", () => {
-    const { UNSAFE_getAllByType } = render(
+    const { UNSAFE_getAllByType, UNSAFE_getByType } = render(
       <DictionaryExplanationSection
         contextExplanation={"A short **context** note."}
         isExplaining={false}
-        isPhrase={false}
         generatedImage={null}
         isGeneratingImage={false}
         imagePrompt={null}
@@ -334,6 +405,38 @@ describe("DictionaryExplanationSection layout", () => {
     });
 
     expect(markdownLine).toBeTruthy();
+    expect(UNSAFE_getByType(StreamingSimpleMarkdown).props).toMatchObject({
+      isStreaming: false,
+      revealKey: "context:default",
+    });
+  });
+
+  it("subscribes the explanation leaf directly to live mobile chunks", () => {
+    const explanationStore = createMobileExplanationStore();
+    const view = render(
+      <DictionaryExplanationSection
+        contextExplanation=""
+        explanationStore={explanationStore}
+        isExplaining
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Analyzing…")).toBeTruthy();
+
+    act(() => explanationStore.append("Live words "));
+
+    expect(screen.queryByText("Analyzing…")).toBeNull();
+    expect(view.UNSAFE_getByType(StreamingSimpleMarkdown).props.children).toBe(
+      "Live words ",
+    );
   });
 
   it("uses the web-aligned neutral explanation surface", () => {
@@ -341,7 +444,6 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short context note."}
         isExplaining={false}
-        isPhrase={false}
         generatedImage={null}
         isGeneratingImage={false}
         imagePrompt={null}
@@ -358,9 +460,30 @@ describe("DictionaryExplanationSection layout", () => {
     );
 
     expect(sectionStyle).toMatchObject({
-      backgroundColor: colorTokens.surface.card,
-      borderColor: colorTokens.border.default,
+      backgroundColor: colorTokensByTheme.light.surface.card,
+      borderColor: colorTokensByTheme.light.border.default,
     });
+  });
+
+  it("shows the explanation without a redundant context heading", () => {
+    render(
+      <DictionaryExplanationSection
+        contextExplanation={"A short context note."}
+        isExplaining={false}
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText("A short context note.")).toBeTruthy();
+    expect(screen.queryByText("In This Context")).toBeNull();
+    expect(screen.queryByText("Phrase Explanation")).toBeNull();
   });
 
   it("uses web-aligned progressive explanation labels", () => {
@@ -368,7 +491,6 @@ describe("DictionaryExplanationSection layout", () => {
       <DictionaryExplanationSection
         contextExplanation={"A short context note."}
         isExplaining={false}
-        isPhrase={false}
         generatedImage={null}
         isGeneratingImage={false}
         imagePrompt={null}
@@ -381,7 +503,7 @@ describe("DictionaryExplanationSection layout", () => {
     );
 
     expect(screen.getByText("Simpler")).toBeTruthy();
-    expect(screen.getByText("Deep Dive (CN)")).toBeTruthy();
+    expect(screen.getByText("Deep dive")).toBeTruthy();
     expect(screen.queryByText("Chinese Deep")).toBeNull();
   });
 });
@@ -751,20 +873,22 @@ describe("DictionaryModal contextual conversation", () => {
     );
 
     const simpler = screen.getByText("Simpler");
-    const deepDive = screen.getByText("Deep Dive (CN)");
+    const deepDive = screen.getByText("Deep dive");
     expect(simpler.parent?.props.disabled).toBeFalsy();
     expect(deepDive.parent?.props.disabled).toBeFalsy();
     fireEvent.press(simpler);
     fireEvent.press(deepDive);
 
-    expect(screen.getByText("Original contextual explanation.")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Original contextual explanation."),
+    ).toBeTruthy();
     expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
       1,
       "simple",
     );
     expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
       2,
-      "chinese_deep",
+      "deep",
     );
     expect(conversation.actions.submit).not.toHaveBeenCalled();
   });
@@ -814,8 +938,11 @@ describe("DictionaryModal contextual conversation", () => {
 
     expect(showNativeAlert).toHaveBeenCalledTimes(1);
     expect(showNativeAlert).toHaveBeenCalledWith({
-      title: "Follow-up limit reached",
-      message: "This lookup reached the 4-question limit.",
+      title: { id: "dictionary:conversation.limitTitle" },
+      message: {
+        id: "dictionary:conversation.limitMessage",
+        values: { maxTurns: 4 },
+      },
       dedupeKey: "contextual-lookup-limit-reached",
     });
     expect(
@@ -840,7 +967,8 @@ describe("DictionaryModal contextual conversation", () => {
       <DictionaryConversationSection conversation={conversation} />,
     );
 
-    const markdown = UNSAFE_getByType(SimpleMarkdown);
+    const markdown = UNSAFE_getByType(StreamingSimpleMarkdown);
+    expect(markdown.props.isStreaming).toBe(false);
     expect(StyleSheet.flatten(markdown.parent?.props.style)).toEqual(
       expect.objectContaining({ width: "90%" }),
     );
@@ -904,20 +1032,18 @@ describe("DictionaryModal contextual conversation", () => {
           status: "error",
           error: {
             code: "upstream_error",
-            message: "Please retry.",
             retryable: true,
           },
         },
       ],
       error: {
         code: "upstream_error",
-        message: "Please retry.",
         retryable: true,
       },
     });
     render(<DictionaryConversationSection conversation={conversation} />);
 
-    expect(screen.getByText("Only in")).toBeTruthy();
+    expect(screen.getByLabelText("Only in")).toBeTruthy();
     fireEvent.press(screen.getByLabelText("Retry follow-up answer"));
     expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
   });
@@ -928,7 +1054,7 @@ describe("DictionaryModal contextual conversation", () => {
       <DictionaryModal {...contextualModalProps} onClose={onClose} />,
     );
 
-    fireEvent.press(screen.getByLabelText("Close dictionary popup"));
+    fireEvent.press(screen.getByTestId("dictionary-modal-backdrop"));
     UNSAFE_getByType(Modal).props.onRequestClose();
     expect(onClose).toHaveBeenCalledTimes(2);
   });
@@ -967,7 +1093,6 @@ describe("DictionaryModal usages", () => {
         isInspecting={false}
         isExplaining={false}
         selectedWord="tenacious"
-        isPhrase={false}
         explainStyle="default"
         generatedImage={null}
         isGeneratingImage={false}
@@ -1026,7 +1151,6 @@ describe("DictionaryModal usages", () => {
         isInspecting={false}
         isExplaining={false}
         selectedWord="tenacious"
-        isPhrase={false}
         explainStyle="default"
         generatedImage={null}
         isGeneratingImage={false}

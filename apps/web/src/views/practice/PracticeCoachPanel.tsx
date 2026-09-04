@@ -1,27 +1,29 @@
 import { useState } from "react";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
-const COACH_ACTIONS = [
-  "Help me build a skeleton",
-  "Ask me a follow-up",
-  "Deep analysis",
-  "Alternative expressions",
-  "Recommend next",
+const COACH_ACTIONS: MessageKey[] = [
+  "learning:practice.coach.actions.skeleton",
+  "learning:practice.coach.actions.followUp",
+  "learning:practice.coach.actions.deepAnalysis",
+  "learning:practice.coach.actions.alternatives",
+  "learning:practice.coach.actions.recommendNext",
 ];
 
 export default function PracticeCoachPanel() {
-  const [activeAction, setActiveAction] = useState<string | null>(null);
+  const { t } = useI18n();
+  const [activeAction, setActiveAction] = useState<MessageKey | null>(null);
 
   return (
     <aside className="rounded-[1.75rem] border border-border bg-surface-card/90 p-4 shadow-sm">
       <p className="text-xs uppercase tracking-[0.24em] text-text-muted">
-        AI Coach
+        {t("learning:practice.coach.eyebrow")}
       </p>
       <h2 className="mt-2 text-lg font-semibold text-text-primary">
-        Keep it light
+        {t("learning:practice.coach.title")}
       </h2>
       <p className="mt-2 text-sm leading-6 text-text-secondary">
-        Ask for a hint, a follow-up, or a deeper explanation after you have tried
-        your own sentence.
+        {t("learning:practice.coach.description")}
       </p>
       <div className="mt-4 flex flex-col gap-2">
         {COACH_ACTIONS.map((action) => (
@@ -29,16 +31,17 @@ export default function PracticeCoachPanel() {
             key={action}
             type="button"
             onClick={() => setActiveAction(action)}
-            className="rounded-2xl border border-border bg-surface-canvas/70 px-3 py-2 text-left text-sm font-medium text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
+            className="rounded-2xl border border-border bg-surface-canvas/70 px-3 py-2 text-start text-sm font-medium text-text-secondary transition-colors hover:border-action-primary-bg/40 hover:text-text-primary"
           >
-            {action}
+            {t(action)}
           </button>
         ))}
       </div>
       {activeAction ? (
         <p className="mt-4 rounded-2xl border border-border bg-surface-canvas/70 px-3 py-2 text-sm leading-6 text-text-secondary">
-          {activeAction} will use your current attempt once the full coach
-          actions are connected.
+          {t("learning:practice.coach.notConnected", {
+            action: t(activeAction),
+          })}
         </p>
       ) : null}
     </aside>

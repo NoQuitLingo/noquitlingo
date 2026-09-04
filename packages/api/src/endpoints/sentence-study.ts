@@ -1,4 +1,5 @@
 import { apiGet, apiPost, authFetch } from "../auth";
+import type { components } from "../schema";
 
 export interface SentenceReviewEvidenceInput {
   source_id: string;
@@ -10,6 +11,11 @@ export interface SentenceReviewEvidenceInput {
 }
 
 export type CollocationRequestOptions = Pick<RequestInit, "signal">;
+
+export type CollocationBatchFailure =
+  components["schemas"]["CollocationBatchFailure"];
+export type CollocationBatchResponse =
+  components["schemas"]["DetectCollocationsBatchResponse"];
 
 export const sentenceStudyApi = {
   // Get books for sentence study
@@ -29,20 +35,9 @@ export const sentenceStudyApi = {
 
   // Get study progress
   async getProgress(sourceId: string) {
-    console.log("[sentenceStudyApi.getProgress] Requesting:", sourceId);
-    try {
-      const data = await apiGet(
-        `/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
-      );
-      console.log(
-        "[sentenceStudyApi.getProgress] Response preview:",
-        JSON.stringify(data).substring(0, 200),
-      );
-      return data;
-    } catch (error) {
-      console.log("[sentenceStudyApi.getProgress] Error:", error);
-      throw error;
-    }
+    return apiGet(
+      `/api/sentence-study/${encodeURIComponent(sourceId)}/progress`,
+    );
   },
 
   // Record learning result
@@ -89,9 +84,10 @@ export const sentenceStudyApi = {
   async detectCollocationsBatch(
     sentences: string[],
     options?: CollocationRequestOptions,
-  ): Promise<{ results: Record<string, any[]> }> {
+  ): Promise<CollocationBatchResponse> {
     const data = {
       sentences,
+      allow_partial_results: true,
     };
     if (options) {
       return await apiPost(

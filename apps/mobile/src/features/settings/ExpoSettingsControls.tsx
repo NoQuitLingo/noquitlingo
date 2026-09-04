@@ -1,8 +1,4 @@
-import {
-  Checkbox as ExpoCheckbox,
-  Host,
-  Switch as ExpoSwitch,
-} from "@expo/ui";
+import { Checkbox as ExpoCheckbox, Host, Switch as ExpoSwitch } from "@expo/ui";
 import {
   Checkbox as ComposeCheckbox,
   DropdownMenuItem,
@@ -35,8 +31,17 @@ import {
 } from "react-native";
 import type { LayoutChangeEvent } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import {
+  useMobileTheme,
+  useThemedStyles,
+  useThemedValue,
+} from "../../theme/mobileThemeContext";
+import {
+  createThemedStyles,
+  createThemedValues,
+} from "../../theme/mobileTheme";
 
 type PickerValue = string | number;
 
@@ -124,35 +129,51 @@ const pickerHostStyle: ViewStyle = {
   width: "100%",
 };
 
-const settingsPickerBackgroundColor = colorTokens.surface.subtle;
+const nativeControlValuesByTheme = createThemedValues(({ colors }) => {
+  const settingsPickerBackgroundColor = colors.surface.subtle;
+  const settingsActiveColor = colors.text.primary;
+  const settingsActiveForegroundColor = colors.surface.canvas;
 
-const pickerStyle: ViewStyle = {
-  backgroundColor: settingsPickerBackgroundColor,
-  maxWidth: "100%",
-  minWidth: 0,
-  width: "100%",
-};
-
-const pickerItemStyle = {
-  color: colorTokens.text.primary,
-};
-
-const settingsPickerTextFieldColors = {
-  focusedTextColor: colorTokens.text.primary,
-  unfocusedTextColor: colorTokens.text.primary,
-  disabledTextColor: colorTokens.text.disabled,
-  focusedContainerColor: settingsPickerBackgroundColor,
-  unfocusedContainerColor: settingsPickerBackgroundColor,
-  disabledContainerColor: colorTokens.surface.subtle,
-  focusedIndicatorColor: colorTokens.border.subtle,
-  unfocusedIndicatorColor: colorTokens.border.subtle,
-  disabledIndicatorColor: colorTokens.border.subtle,
-};
-
-const settingsDropdownMenuItemColors = {
-  textColor: colorTokens.text.primary,
-  disabledTextColor: colorTokens.text.disabled,
-};
+  return {
+    pickerStyle: {
+      backgroundColor: settingsPickerBackgroundColor,
+      maxWidth: "100%",
+      minWidth: 0,
+      width: "100%",
+    } satisfies ViewStyle,
+    pickerItemStyle: {
+      color: colors.text.primary,
+    },
+    settingsPickerBackgroundColor,
+    settingsPickerTextFieldColors: {
+      focusedTextColor: colors.text.primary,
+      unfocusedTextColor: colors.text.primary,
+      disabledTextColor: colors.text.disabled,
+      focusedContainerColor: settingsPickerBackgroundColor,
+      unfocusedContainerColor: settingsPickerBackgroundColor,
+      disabledContainerColor: colors.surface.subtle,
+      focusedIndicatorColor: colors.border.subtle,
+      unfocusedIndicatorColor: colors.border.subtle,
+      disabledIndicatorColor: colors.border.subtle,
+    },
+    settingsDropdownMenuItemColors: {
+      textColor: colors.text.primary,
+      disabledTextColor: colors.text.disabled,
+    },
+    settingsTintModifiers: [tint(settingsActiveColor)],
+    settingsSwitchColors: {
+      checkedThumbColor: settingsActiveForegroundColor,
+      checkedTrackColor: settingsActiveColor,
+      uncheckedThumbColor: colors.surface.raised,
+      uncheckedTrackColor: colors.border.subtle,
+    },
+    settingsCheckboxColors: {
+      checkedColor: settingsActiveColor,
+      checkmarkColor: settingsActiveForegroundColor,
+      uncheckedColor: colors.border.default,
+    },
+  };
+});
 
 const segmentedControlStyle: ViewStyle = {
   alignSelf: "stretch",
@@ -169,57 +190,43 @@ const checkboxHostStyle: ViewStyle = {
   width: 44,
 };
 
-const settingsActiveColor = colorTokens.text.primary;
-const settingsActiveForegroundColor = colorTokens.surface.canvas;
-const settingsInactiveTrackColor = colorTokens.border.subtle;
-const settingsInactiveThumbColor = colorTokens.surface.raised;
-
-const settingsTintModifiers = [tint(settingsActiveColor)];
-
-const settingsSwitchColors = {
-  checkedThumbColor: settingsActiveForegroundColor,
-  checkedTrackColor: settingsActiveColor,
-  uncheckedThumbColor: settingsInactiveThumbColor,
-  uncheckedTrackColor: settingsInactiveTrackColor,
-};
-
-const settingsCheckboxColors = {
-  checkedColor: settingsActiveColor,
-  checkmarkColor: settingsActiveForegroundColor,
-  uncheckedColor: colorTokens.border.default,
-};
-
-const getActionButtonStyle = (variant: SettingsActionButtonVariant) => {
+const getActionButtonStyle = (
+  themedStyles: (typeof styles)["light"],
+  variant: SettingsActionButtonVariant,
+) => {
   switch (variant) {
     case "primary":
-      return styles.actionButtonPrimary;
+      return themedStyles.actionButtonPrimary;
     case "danger":
-      return styles.actionButtonDanger;
+      return themedStyles.actionButtonDanger;
     case "ghost":
-      return styles.actionButtonGhost;
+      return themedStyles.actionButtonGhost;
     case "secondary":
     default:
-      return styles.actionButtonSecondary;
+      return themedStyles.actionButtonSecondary;
   }
 };
 
-const getActionButtonLabelStyle = (variant: SettingsActionButtonVariant) => {
+const getActionButtonLabelStyle = (
+  themedStyles: (typeof styles)["light"],
+  variant: SettingsActionButtonVariant,
+) => {
   switch (variant) {
     case "primary":
-      return styles.actionButtonLabelPrimary;
+      return themedStyles.actionButtonLabelPrimary;
     case "danger":
-      return styles.actionButtonLabelDanger;
+      return themedStyles.actionButtonLabelDanger;
     case "ghost":
     case "secondary":
     default:
-      return styles.actionButtonLabelSecondary;
+      return themedStyles.actionButtonLabelSecondary;
   }
 };
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   segmentedAndroid: {
     alignSelf: "stretch",
-    borderColor: rgbaToken(colorTokens.border.defaultRgb, 0.45),
+    borderColor: rgbaToken(colors.border.defaultRgb, 0.45),
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
@@ -235,20 +242,20 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   segmentedAndroidOptionSelected: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   segmentedAndroidSeparator: {
-    borderLeftColor: rgbaToken(colorTokens.border.defaultRgb, 0.35),
-    borderLeftWidth: 1,
+    borderStartColor: rgbaToken(colors.border.defaultRgb, 0.35),
+    borderStartWidth: 1,
   },
   segmentedAndroidText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
   },
   segmentedAndroidTextSelected: {
-    color: colorTokens.action.primaryFg,
+    color: colors.action.primaryFg,
   },
   settingsCheckboxShell: {
     alignItems: "center",
@@ -274,16 +281,16 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   actionButtonPrimary: {
-    backgroundColor: colorTokens.text.primary,
-    borderColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
+    borderColor: colors.text.primary,
   },
   actionButtonSecondary: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.subtle,
   },
   actionButtonDanger: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.subtle,
   },
   actionButtonGhost: {
     backgroundColor: "transparent",
@@ -298,27 +305,27 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   actionButtonLabelPrimary: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
   },
   actionButtonLabelSecondary: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
   },
   actionButtonLabelDanger: {
-    color: colorTokens.status.error,
+    color: colors.status.error,
   },
   actionButtonLabelWithIcon: {
-    marginLeft: 8,
+    marginStart: 8,
   },
   textFieldInput: {
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.8),
-    borderColor: colorTokens.surface.subtle,
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.8),
+    borderColor: colors.surface.subtle,
     borderRadius: 12,
     borderWidth: 1,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     padding: 14,
   },
   textFieldLabel: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 12,
     fontWeight: "800",
     marginBottom: 8,
@@ -333,18 +340,18 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   passwordDialogPanel: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.subtle,
     gap: 16,
     padding: 20,
     width: "100%",
   },
   passwordDialogTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 20,
     fontWeight: "800",
   },
-});
+}));
 
 export function ExpoSettingsSwitch({
   value,
@@ -352,6 +359,9 @@ export function ExpoSettingsSwitch({
   disabled,
   testID,
 }: ExpoSettingsSwitchProps) {
+  const { settingsSwitchColors, settingsTintModifiers } = useThemedValue(
+    nativeControlValuesByTheme,
+  );
   if (Platform.OS === "android") {
     return (
       <Host matchContents style={switchHostStyle}>
@@ -386,7 +396,16 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   enabled = true,
   testID,
 }: ExpoSettingsPickerProps<T>) {
-  const selectedLabel = options.find((option) => option.value === value)?.label ?? "";
+  const { colors } = useMobileTheme();
+  const {
+    pickerItemStyle,
+    pickerStyle,
+    settingsDropdownMenuItemColors,
+    settingsPickerBackgroundColor,
+    settingsPickerTextFieldColors,
+  } = useThemedValue(nativeControlValuesByTheme);
+  const selectedLabel =
+    options.find((option) => option.value === value)?.label ?? "";
   const selectedLabelState = useNativeState(selectedLabel);
   const [expanded, setExpanded] = useState(false);
   const [androidPickerWidth, setAndroidPickerWidth] = useState(0);
@@ -396,7 +415,8 @@ export function ExpoSettingsPicker<T extends PickerValue>({
   }, [selectedLabel, selectedLabelState]);
 
   if (Platform.OS === "android") {
-    const widthModifier = androidPickerWidth > 0 ? composeWidth(androidPickerWidth) : null;
+    const widthModifier =
+      androidPickerWidth > 0 ? composeWidth(androidPickerWidth) : null;
     const anchorModifiers = [
       menuAnchor(),
       ...(widthModifier ? [widthModifier] : []),
@@ -443,7 +463,7 @@ export function ExpoSettingsPicker<T extends PickerValue>({
                   }}
                 >
                   <DropdownMenuItem.Text>
-                    <ComposeText color={colorTokens.text.primary}>
+                    <ComposeText color={colors.text.primary}>
                       {option.label}
                     </ComposeText>
                   </DropdownMenuItem.Text>
@@ -483,6 +503,7 @@ export function ExpoSettingsSegmentedControl<T extends string>({
   enabled = true,
   testID,
 }: ExpoSettingsSegmentedControlProps<T>) {
+  const themedStyles = useThemedStyles(styles);
   const values = options.map((option) => option.label);
   const selectedIndex = Math.max(
     0,
@@ -491,7 +512,7 @@ export function ExpoSettingsSegmentedControl<T extends string>({
 
   if (Platform.OS === "android") {
     return (
-      <View style={styles.segmentedAndroid} testID={testID}>
+      <View style={themedStyles.segmentedAndroid} testID={testID}>
         {options.map((option, index) => {
           const isSelected = option.value === value;
           return (
@@ -501,16 +522,16 @@ export function ExpoSettingsSegmentedControl<T extends string>({
               key={option.value}
               onPress={() => onValueChange(option.value)}
               style={[
-                styles.segmentedAndroidOption,
-                index > 0 ? styles.segmentedAndroidSeparator : null,
-                isSelected ? styles.segmentedAndroidOptionSelected : null,
+                themedStyles.segmentedAndroidOption,
+                index > 0 ? themedStyles.segmentedAndroidSeparator : null,
+                isSelected ? themedStyles.segmentedAndroidOptionSelected : null,
               ]}
             >
               <Text
                 numberOfLines={1}
                 style={[
-                  styles.segmentedAndroidText,
-                  isSelected ? styles.segmentedAndroidTextSelected : null,
+                  themedStyles.segmentedAndroidText,
+                  isSelected ? themedStyles.segmentedAndroidTextSelected : null,
                 ]}
               >
                 {option.label}
@@ -543,9 +564,13 @@ export function ExpoSettingsCheckbox({
   disabled,
   testID,
 }: ExpoSettingsCheckboxProps) {
+  const themedStyles = useThemedStyles(styles);
+  const { settingsCheckboxColors, settingsTintModifiers } = useThemedValue(
+    nativeControlValuesByTheme,
+  );
   if (Platform.OS === "android") {
     return (
-      <View style={styles.settingsCheckboxShell}>
+      <View style={themedStyles.settingsCheckboxShell}>
         <Host matchContents style={checkboxHostStyle}>
           <ComposeCheckbox
             colors={settingsCheckboxColors}
@@ -560,7 +585,7 @@ export function ExpoSettingsCheckbox({
   }
 
   return (
-    <View style={styles.settingsCheckboxShell}>
+    <View style={themedStyles.settingsCheckboxShell}>
       <Host matchContents style={checkboxHostStyle}>
         <ExpoCheckbox
           disabled={disabled}
@@ -585,9 +610,11 @@ export function SettingsActionButton({
   style,
   variant = "secondary",
 }: SettingsActionButtonProps) {
-  const labelStyle = getActionButtonLabelStyle(variant);
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const labelStyle = getActionButtonLabelStyle(themedStyles, variant);
   const spinnerColor =
-    variant === "danger" ? colorTokens.status.error : colorTokens.text.primary;
+    variant === "danger" ? colors.status.error : colors.text.primary;
 
   return (
     <TouchableOpacity
@@ -595,16 +622,18 @@ export function SettingsActionButton({
       disabled={disabled || loading}
       onPress={onPress}
       style={[
-        styles.actionButtonBase,
-        size === "sm" ? styles.actionButtonSm : styles.actionButtonMd,
-        getActionButtonStyle(variant),
-        disabled || loading ? styles.actionButtonDisabled : null,
+        themedStyles.actionButtonBase,
+        size === "sm"
+          ? themedStyles.actionButtonSm
+          : themedStyles.actionButtonMd,
+        getActionButtonStyle(themedStyles, variant),
+        disabled || loading ? themedStyles.actionButtonDisabled : null,
         style,
       ]}
     >
       {loading ? (
         <ActivityIndicator
-          color={variant === "primary" ? colorTokens.text.inverse : spinnerColor}
+          color={variant === "primary" ? colors.text.inverse : spinnerColor}
           size="small"
         />
       ) : (
@@ -613,9 +642,9 @@ export function SettingsActionButton({
       {label ? (
         <Text
           style={[
-            styles.actionButtonLabel,
+            themedStyles.actionButtonLabel,
             labelStyle,
-            icon || loading ? styles.actionButtonLabelWithIcon : null,
+            icon || loading ? themedStyles.actionButtonLabelWithIcon : null,
           ]}
         >
           {label}
@@ -634,17 +663,19 @@ export function SettingsTextField({
   secureTextEntry,
   value,
 }: SettingsTextFieldProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
-    <View style={styles.textFieldShell}>
-      <Text style={styles.textFieldLabel}>{label}</Text>
+    <View style={themedStyles.textFieldShell}>
+      <Text style={themedStyles.textFieldLabel}>{label}</Text>
       <TextInput
         autoCapitalize={autoCapitalize}
         autoCorrect={autoCorrect}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colorTokens.text.muted}
+        placeholderTextColor={colors.text.muted}
         secureTextEntry={secureTextEntry}
-        style={styles.textFieldInput}
+        style={themedStyles.textFieldInput}
         value={value}
       />
     </View>
@@ -658,6 +689,7 @@ export function SettingsPasswordDialog({
   title,
   visible,
 }: SettingsPasswordDialogProps) {
+  const themedStyles = useThemedStyles(styles);
   if (!visible) return null;
 
   return (
@@ -668,11 +700,11 @@ export function SettingsPasswordDialog({
       testID="settings-password-sheet"
       visible={visible}
     >
-      <View style={styles.passwordDialogPanel}>
-        <Text style={styles.passwordDialogTitle}>{title}</Text>
+      <View style={themedStyles.passwordDialogPanel}>
+        <Text style={themedStyles.passwordDialogTitle}>{title}</Text>
         {children}
         {actions ? (
-          <View style={styles.passwordDialogActions}>{actions}</View>
+          <View style={themedStyles.passwordDialogActions}>{actions}</View>
         ) : null}
       </View>
     </NativeBottomSheet>

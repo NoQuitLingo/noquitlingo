@@ -8,20 +8,19 @@ import {
   getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedAudioFallbackMessage,
-  getMobileUnifiedModeSwitchPresentation,
+  getMobileReplayTotalPlays,
+  getMobileReplayWindowSegmentIds,
+  getMobileUnifiedInitialTranscriptVisibility,
   getMobileUnifiedPlayerLayout,
-  getMobileUnifiedFocusPanelPresentation,
   getMobileUnifiedReplayTransitionCompletion,
   getMobileUnifiedTranscriptListPerformanceProps,
   getMobileUnifiedTranscriptVisualActiveIndex,
   getMobileUnifiedTranscriptFallbackIndex,
   getMobileUnifiedTranscriptAutoScrollIndex,
   isMobileUnifiedTranscriptCollocationPreviewRow,
-  shouldShowMobileUnifiedFocusPanel,
   shouldSelectMobileUnifiedSegmentForLookup,
   shouldAutoScrollMobileUnifiedTranscript,
   shouldEnableMobileUnifiedTranscriptLookup,
-  shouldHideMobileUnifiedPlayerTranscript,
 } from "./mobileUnifiedPlayerLayout";
 
 describe("mobile unified player layout", () => {
@@ -55,126 +54,114 @@ describe("mobile unified player layout", () => {
     expect(layout.modalToolSections).toEqual([]);
   });
 
-  it("does not hide intensive listening transcripts just because reveal-on-demand is enabled", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: false,
-        focusListeningTranscriptRevealOnDemand: true,
-      }),
-    ).toBe(false);
+  it("defaults Podcast to Mask and keeps Audiobook visible", () => {
+    expect(getMobileUnifiedInitialTranscriptVisibility("podcast")).toBe("mask");
+    expect(getMobileUnifiedInitialTranscriptVisibility("audiobook")).toBe(
+      "show",
+    );
   });
 
-  it("hides transcripts only while focus listening is active and reveal-on-demand is enabled", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: true,
-        focusListeningTranscriptRevealOnDemand: true,
-        hasSelectedSegment: false,
-      }),
-    ).toBe(true);
+  it("merges Podcast visibility and Session Tools into the compact header", () => {
+    const layout = getMobileUnifiedPlayerLayout({ sourceType: "podcast" });
+
+    expect(layout.headerControlRows).toEqual([
+      "transcriptVisibility",
+      "sessionControls",
+    ]);
+    expect(layout.headerControlRows).not.toContain("modeSwitch");
+    expect(layout.footerStatusKind).toBe("playbackOnly");
+    expect(layout.footerControlRows).toEqual(["loopControls"]);
   });
 
-  it("does not hide transcript text for regular playback selection", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: true,
-        focusListeningTranscriptRevealOnDemand: true,
-        hasSelectedSegment: true,
-        revealSelectionActive: false,
-      }),
-    ).toBe(false);
-  });
-
-  it("hides non-selected transcript text only during an explicit focus reveal selection", () => {
-    expect(
-      shouldHideMobileUnifiedPlayerTranscript({
-        focusListeningActive: true,
-        focusListeningTranscriptRevealOnDemand: true,
-        hasSelectedSegment: true,
-        revealSelectionActive: true,
-      }),
-    ).toBe(true);
-  });
-
-  it("matches web toolbar controls in podcast intensive mode", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-      focusListeningActive: false,
-    });
-
-    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
-  });
-
-  it("uses only session controls for audiobook compact headers", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "audiobook",
-      focusListeningActive: false,
-    });
+  it("uses only Session Tools for audiobook compact headers", () => {
+    const layout = getMobileUnifiedPlayerLayout({ sourceType: "audiobook" });
 
     expect(layout.headerControlRows).toEqual(["sessionControls"]);
-  });
-
-  it("uses a compact focus header and playback-only footer in podcast focus mode", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-      focusListeningActive: true,
-    });
-
-    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
-    expect(layout.footerStatusKind).toBe("playbackOnly");
-    expect(layout.modalToolSections).toEqual([]);
-    expect(layout.showsHeaderModeBadge).toBe(false);
-  });
-
-  it("uses an unframed focus presentation with a large podcast cover", () => {
-    expect(getMobileUnifiedFocusPanelPresentation()).toEqual({
-      actionSurface: "quiet",
-      artworkSize: 184,
-      modeSwitchSelectedSurface: "primarySoft",
-      statSurface: "subtle",
-      usesOuterFrame: false,
-    });
-  });
-
-  it("uses the same selected surface for focus and intensive modes", () => {
-    expect(getMobileUnifiedModeSwitchPresentation()).toEqual({
-      containerSurface: "canvas",
-      focusSelectedSurface: "primarySoft",
-      intensiveSelectedSurface: "primarySoft",
-    });
-  });
-
-  it("keeps local session tools in podcast intensive mode", () => {
-    const layout = getMobileUnifiedPlayerLayout({
-      sourceType: "podcast",
-      focusListeningActive: false,
-    });
-
-    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
     expect(layout.footerStatusKind).toBe("statusAndPlayback");
-    expect(layout.footerControlRows).toEqual(["loopControls"]);
-    expect(layout.modalToolSections).toEqual([]);
   });
 
-  it("shows the listen-first focus panel only for podcast focus mode", () => {
+  it("keeps the Study Basket sheet header and body on the Web card surface", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../app/player/[sourceType]/[contentId].tsx",
+      ),
+      "utf8",
+    );
+    const sheetSource = source.match(
+      /<NativeBottomSheet\s+visible=\{showStudyBasketDrawer\}[\s\S]*?<\/NativeBottomSheet>/,
+    )?.[0];
+
+    expect(sheetSource).toBeDefined();
+    expect(sheetSource).toContain("backgroundColor={colors.surface.card}");
+    expect(sheetSource).toContain(
+      'accessibilityLabel={t("player:basket.collapse")}',
+    );
+    expect(sheetSource).toContain("<ArrowRight");
+    expect(sheetSource).not.toContain("<ArrowLeft");
+    expect(sheetSource?.match(/(?:relative )?h-7 w-7/g)).toHaveLength(2);
+    expect(sheetSource).not.toContain("bg-surface-canvas");
+    expect(sheetSource).not.toContain("colors.surface.canvas");
+  });
+
+  it("matches the Web Clip Plan toggle and places the plan before basket items", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../app/player/[sourceType]/[contentId].tsx",
+      ),
+      "utf8",
+    );
+    const sheetSource = source.match(
+      /<NativeBottomSheet\s+visible=\{showStudyBasketDrawer\}[\s\S]*?<\/NativeBottomSheet>/,
+    )?.[0];
+
+    expect(source).toContain(
+      "setClipPlanOpenContentKey(nextOpen ? key : null)",
+    );
+    expect(source).toContain("if (nextOpen) void loadPodcastClipPlan()");
+    expect(sheetSource).toContain("onPress={togglePodcastClipPlan}");
+    expect(sheetSource?.indexOf("<PodcastClipPlanCardView")).toBeLessThan(
+      sheetSource?.indexOf("<StudyBasketDrawerContent") ?? -1,
+    );
+  });
+
+  it("keeps Study Basket closed on entry and clears transient panels on blur", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../app/player/[sourceType]/[contentId].tsx",
+      ),
+      "utf8",
+    );
+
+    expect(source).toContain("useFocusEffect(");
+    expect(source.match(/setShowStudyBasketDrawer\(true\)/g)).toHaveLength(1);
+    expect(source).not.toContain("podcastClipPlanReady");
+    expect(source).not.toContain("openPodcastClipPlan");
+    expect(source).not.toContain("clipPlanPresentedContentKeyRef");
+  });
+
+  it("treats replay count as total plays instead of extra repeats", () => {
+    expect(getMobileReplayTotalPlays(2)).toBe(2);
+    expect(getMobileReplayTotalPlays(5)).toBe(5);
+    expect(getMobileReplayTotalPlays(0)).toBe(1);
+  });
+
+  it("reveals only transcript rows that overlap the latest replay window", () => {
+    const segments = [
+      { id: "before", startTime: 0, endTime: 3 },
+      { id: "first", startTime: 3, endTime: 7 },
+      { id: "second", startTime: 6.5, endTime: 10 },
+      { id: "after", startTime: 10, endTime: 13 },
+    ];
+
     expect(
-      shouldShowMobileUnifiedFocusPanel({
-        sourceType: "podcast",
-        focusListeningActive: true,
+      getMobileReplayWindowSegmentIds(segments, {
+        startSeconds: 3,
+        endSeconds: 10,
       }),
-    ).toBe(true);
-    expect(
-      shouldShowMobileUnifiedFocusPanel({
-        sourceType: "podcast",
-        focusListeningActive: false,
-      }),
-    ).toBe(false);
-    expect(
-      shouldShowMobileUnifiedFocusPanel({
-        sourceType: "audiobook",
-        focusListeningActive: true,
-      }),
-    ).toBe(false);
+    ).toEqual(["first", "second"]);
   });
 
   it("allows starting audio while the inline player is created but not loaded yet", () => {
@@ -199,7 +186,7 @@ describe("mobile unified player layout", () => {
         contentLoading: true,
         hasPlaybackUrl: false,
       }),
-    ).toBe("Loading audio...");
+    ).toBe("loading");
 
     expect(
       getMobileUnifiedAudioFallbackMessage({
@@ -207,9 +194,7 @@ describe("mobile unified player layout", () => {
         contentLoading: false,
         hasPlaybackUrl: true,
       }),
-    ).toBe(
-      "Audio is still loading. If playback does not start, reopen the content and try again.",
-    );
+    ).toBe("load_failed");
 
     expect(
       getMobileUnifiedAudioFallbackMessage({
@@ -225,9 +210,7 @@ describe("mobile unified player layout", () => {
         contentLoading: false,
         hasPlaybackUrl: false,
       }),
-    ).toBe(
-      "Audio source unavailable in this player. Reopen the content and try again.",
-    );
+    ).toBe("missing");
   });
 
   it("publishes a replay transition reset after the final replay loop", () => {

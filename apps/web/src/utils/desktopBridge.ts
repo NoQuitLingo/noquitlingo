@@ -1,4 +1,6 @@
+import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
+import type { ThemePreference } from "@lumoralingo/shared/theme";
 
 type DialogFilter = {
   name: string;
@@ -27,8 +29,7 @@ type SaveFileRequest = {
 export type SaveFileToPathResult = {
   ok: boolean;
   savedPath?: string;
-  errorCode?: "invalid_request" | "write_failed";
-  errorMessage?: string;
+  errorCode?: "invalid_request" | "write_failed" | "cancelled";
 };
 
 export type DesktopPathStat = {
@@ -65,6 +66,8 @@ export type DesktopBinaryFilePayload = {
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
+  uiLocalePreference?: UiLocalePreference;
+  resolvedUiLocale?: SupportedUiLocale;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
   cloudSyncEnabled?: boolean;
@@ -75,11 +78,7 @@ export type DesktopSettingsSnapshot = Record<string, unknown> & {
 };
 
 export type DesktopProviderDomain =
-  | "ai"
-  | "voice"
-  | "ocr"
-  | "transcription"
-  | "realtime_caption";
+  "ai" | "voice" | "ocr" | "transcription" | "realtime_caption";
 
 export type DesktopProviderMode = "disabled" | "local" | "remote";
 
@@ -96,6 +95,8 @@ export type DesktopProviderSettings = Partial<
 
 export type DesktopSettingsPatch = Record<string, unknown> & {
   desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
+  uiLocalePreference?: UiLocalePreference;
+  resolvedUiLocale?: SupportedUiLocale;
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
   cloudSyncEnabled?: boolean;
@@ -111,10 +112,7 @@ export type DesktopLocalProfile = {
   displayName: string;
   cloudAccountId: string | null;
   bindingState:
-    | "local_only"
-    | "cloud_login_no_merge"
-    | "merge_pending"
-    | "merged";
+    "local_only" | "cloud_login_no_merge" | "merge_pending" | "merged";
   createdAt: string;
   updatedAt: string;
 };
@@ -158,12 +156,7 @@ export type DesktopProfileStoreStatus = {
 };
 
 type NativePathName =
-  | "home"
-  | "downloads"
-  | "documents"
-  | "desktop"
-  | "temp"
-  | "appData";
+  "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
   platform?: string;
@@ -218,6 +211,7 @@ export type DesktopApi = {
     title: string;
     body: string;
   }) => Promise<boolean>;
+  setNativeTheme?: (theme: ThemePreference) => Promise<boolean>;
   openLogDir?: () => Promise<string>;
   openDirectoryDialog?: (request?: {
     title?: string;
@@ -407,8 +401,8 @@ export async function openDesktopLogDirectory(): Promise<boolean> {
   if (!desktopApi?.openLogDir) {
     return false;
   }
-  await desktopApi.openLogDir();
-  return true;
+  const result = await desktopApi.openLogDir();
+  return result === "";
 }
 
 export async function writeDesktopClipboardText(
@@ -422,7 +416,7 @@ export async function writeDesktopClipboardText(
 }
 
 export async function pickDesktopDirectory(
-  title = "Select directory",
+  title: string,
 ): Promise<string | null> {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.openDirectoryDialog) {
@@ -528,7 +522,6 @@ export async function saveBlobToDesktopPath(
     return {
       ok: false,
       errorCode: "write_failed",
-      errorMessage: "Desktop runtime unavailable.",
     };
   }
 
@@ -553,7 +546,6 @@ export async function downloadPodcastEpisodeToDesktopPath(
     return {
       ok: false,
       errorCode: "write_failed",
-      errorMessage: "Desktop runtime unavailable.",
     };
   }
 
@@ -567,8 +559,7 @@ export async function downloadPodcastEpisodeToDesktopPath(
     abortDownload();
     return {
       ok: false,
-      errorCode: "write_failed",
-      errorMessage: "Download aborted.",
+      errorCode: "cancelled",
     };
   }
 

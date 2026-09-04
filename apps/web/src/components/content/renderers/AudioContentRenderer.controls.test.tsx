@@ -1,7 +1,30 @@
 /** @vitest-environment jsdom */
 import "@testing-library/jest-dom/vitest";
+import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("react-virtuoso", async () => {
+  const ReactModule = await import("react");
+  return {
+    Virtuoso: ReactModule.forwardRef(
+      (
+        props: {
+          totalCount: number;
+          itemContent: (index: number) => ReactNode;
+        },
+        _ref,
+      ) => (
+        <div data-testid="mock-transcript">
+          {Array.from({ length: props.totalCount }, (_, index) => (
+            <div key={index}>{props.itemContent(index)}</div>
+          ))}
+        </div>
+      ),
+    ),
+  };
+});
+
 import { AudioPlayerUI } from "./AudioContentRenderer";
 
 afterEach(cleanup);
@@ -19,6 +42,7 @@ const state = {
   loopMode: "off" as const,
   loopStart: 10,
   loopEnd: 20,
+  error: null,
 };
 
 const segmentLoopState = {
@@ -39,37 +63,64 @@ const actions = {
   setABEnd: noop,
   clearABLoop: noop,
   toggleABLoop: noop,
+  retry: noop,
 };
 
 describe("AudioPlayerUI controls", () => {
-  it("uses icon-and-text Focus actions while exposing shortcuts and saved state", () => {
-    const onFocusMark = vi.fn();
+  it("shows safe playback recovery copy and retries", () => {
+    const retry = vi.fn();
+    render(
+      <AudioPlayerUI
+        bundle={{
+          id: "audiobook-failure",
+          source_type: "audiobook",
+          title: "Audio failure",
+          blocks: [],
+        }}
+        segments={[]}
+        state={{ ...state, error: "source_unavailable" }}
+        actions={{ ...actions, retry }}
+      />,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("We couldn't play this audio. Try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("uses the production Podcast action dock with shortcuts and saved state", () => {
+    const onPodcastMark = vi.fn();
     const onToggleSentenceBookmark = vi.fn();
-    const focusSegment = {
+    const onClipCurrentMoment = vi.fn();
+    const segment = {
       index: 0,
       text: "A sentence to save.",
       sentences: ["A sentence to save."],
       startTime: 0,
       endTime: 5,
     };
-    const focusState = { ...state, activeSegmentIndex: 0 };
+    const activeState = { ...state, activeSegmentIndex: 0 };
     const sharedProps = {
       bundle: {
-        id: "podcast-focus-actions",
+        id: "podcast-intensive-actions",
         source_type: "podcast" as const,
-        title: "Focus actions",
+        title: "Intensive actions",
         blocks: [],
       },
-      segments: [focusSegment],
-      state: focusState,
+      segments: [segment],
+      state: activeState,
       actions,
-      hideTranscript: true,
-      onFocusMark,
+      transcriptVisibility: "mask" as const,
+      showPodcastIntensiveControls: true,
+      podcastUnclearCount: 3,
+      onPodcastMark,
       onToggleSentenceBookmark,
-      getSentenceKey: () => "focus-sentence-0",
+      onClipCurrentMoment,
+      getSentenceKey: () => "sentence-0",
     };
 
-    const { rerender } = render(<AudioPlayerUI {...sharedProps} />);
+    const { container, rerender } = render(<AudioPlayerUI {...sharedProps} />);
 
     const markButton = screen.getByRole("button", {
       name: "Mark unclear (M)",
@@ -77,60 +128,63 @@ describe("AudioPlayerUI controls", () => {
     const saveButton = screen.getByRole("button", {
       name: "Save sentence (B)",
     });
+    const clipButton = screen.getByRole("button", {
+      name: "Clip this moment (C)",
+    });
 
-    expect(markButton).toHaveTextContent("Mark Unclear");
+    expect(
+      container.querySelector("[data-transcript-action-dock]"),
+    ).not.toBeNull();
+    expect(markButton).toHaveTextContent("Mark");
     expect(markButton).toHaveAttribute("title", "Mark unclear (M)");
-    expect(markButton.querySelector("svg")).not.toBeNull();
-    expect(saveButton).toHaveTextContent("Save Sentence");
-    expect(saveButton).toHaveAttribute("title", "Save sentence (B)");
     expect(saveButton).toHaveAttribute("aria-pressed", "false");
-    expect(saveButton.querySelector("svg")).not.toHaveClass("fill-current");
-    expect(screen.queryByText(/^M$/)).not.toBeInTheDocument();
+    expect(clipButton).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("3 flagged")).toBeInTheDocument();
+    expect(screen.queryByText("Transcript")).not.toBeInTheDocument();
 
     fireEvent.click(markButton);
     fireEvent.click(saveButton);
+    fireEvent.click(clipButton);
 
-    expect(onFocusMark).toHaveBeenCalledTimes(1);
-    expect(onToggleSentenceBookmark).toHaveBeenCalledWith(focusSegment);
+    expect(onPodcastMark).toHaveBeenCalledTimes(1);
+    expect(onToggleSentenceBookmark).toHaveBeenCalledWith(segment);
+    expect(onClipCurrentMoment).toHaveBeenCalledTimes(1);
 
     rerender(
       <AudioPlayerUI
         {...sharedProps}
-        bookmarkedSentenceKeys={new Set(["focus-sentence-0"])}
+        bookmarkedSentenceKeys={new Set(["sentence-0"])}
+        isCurrentMomentClipped
       />,
     );
 
-    const savedButton = screen.getByRole("button", {
-      name: "Remove saved sentence (B)",
-    });
-    expect(savedButton).toHaveTextContent("Saved");
-    expect(savedButton).toHaveAttribute("title", "Remove saved sentence (B)");
-    expect(savedButton).toHaveAttribute("aria-pressed", "true");
-    expect(savedButton.querySelector("svg")).toHaveClass("fill-current");
+    expect(
+      screen.getByRole("button", { name: "Remove saved sentence (B)" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: "Remove Clip (C)" }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("keeps unavailable Focus actions disabled", () => {
-    render(
+  it("does not render the Podcast action dock without transcript segments", () => {
+    const { container } = render(
       <AudioPlayerUI
         bundle={{
-          id: "podcast-focus-actions-disabled",
+          id: "podcast-actions-unavailable",
           source_type: "podcast",
-          title: "Focus actions disabled",
+          title: "Actions unavailable",
           blocks: [],
         }}
         segments={[]}
         state={state}
         actions={actions}
-        hideTranscript
+        transcriptVisibility="mask"
+        showPodcastIntensiveControls
+        onPodcastMark={vi.fn()}
       />,
     );
 
-    expect(
-      screen.getByRole("button", { name: "Mark unclear (M)" }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Save sentence (B)" }),
-    ).toBeDisabled();
+    expect(container.querySelector("[data-transcript-action-dock]")).toBeNull();
   });
 
   it("renders loop tools with icon affordances instead of bare abbreviations", () => {
@@ -261,12 +315,11 @@ describe("AudioPlayerUI controls", () => {
           loopEnd: null,
         }}
         actions={actions}
-        hideTranscript
         onAudioSegmentReplay={onAudioSegmentReplay}
       />,
     );
 
-    fireEvent.click(screen.getByTitle("Jump backward 30s"));
+    fireEvent.click(screen.getByTitle("Jump backward 30 seconds"));
     fireEvent.click(
       screen.getByRole("button", {
         name: /loop current subtitle segment/i,

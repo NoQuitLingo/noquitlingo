@@ -198,7 +198,7 @@ describe("UnifiedArticleListMobile mark read action", () => {
       minWidth: 0,
     });
     expect(within(chapterStatus).getByText("Chapter 01")).toBeTruthy();
-    expect(within(chapterStatus).getByText("IN PROGRESS")).toBeTruthy();
+    expect(within(chapterStatus).getByText("In progress")).toBeTruthy();
 
     const markRead = within(cardHeader).getByLabelText(
       "Mark Chapter 1 as read",
@@ -210,7 +210,7 @@ describe("UnifiedArticleListMobile mark read action", () => {
     });
 
     const metricRow = screen.getByTestId("article-metric-epub:book-a:0");
-    expect(within(metricRow).queryByText("IN PROGRESS")).toBeNull();
+    expect(within(metricRow).queryByText("In progress")).toBeNull();
   });
 
   it("marks a chapter as read from the row action without opening it", async () => {
@@ -422,9 +422,9 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     expect(screen.queryByText("Chapter A")).toBeNull();
   });
 
-  it("shows a helpful message when local book conversion fails", async () => {
-    const consoleError = jest
-      .spyOn(console, "error")
+  it("shows safe recovery guidance when local book conversion fails", async () => {
+    const consoleWarn = jest
+      .spyOn(console, "warn")
       .mockImplementation(() => {});
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "local-book-drm", title: "DRM Book", article_count: 0 }],
@@ -444,15 +444,15 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     expect(await screen.findByText("Unable to open this book")).toBeTruthy();
     expect(
       screen.getByText(
-        /This local book can't be opened because Calibre couldn't convert it to EPUB/,
+        "This book couldn't be prepared for reading. Import a DRM-free EPUB and try again.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText(/DRM-protected AZW3\/MOBI files/)).toBeTruthy();
-    expect(consoleError).toHaveBeenCalledWith(
-      "Failed to load articles:",
-      expect.objectContaining({ status: 422 }),
+    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(consoleWarn).toHaveBeenCalled();
+    expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain(
+      "ebook-convert",
     );
-    consoleError.mockRestore();
+    consoleWarn.mockRestore();
   });
 
   it("does not request chapters for books already marked as failed in the catalog", async () => {
@@ -648,7 +648,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await freshEventResponse.promise;
     });
-    expect(await screen.findByText("COMPLETED")).toBeTruthy();
+    expect(await screen.findByText("Completed")).toBeTruthy();
 
     await act(async () => {
       staleFocusResponse.resolve({
@@ -664,7 +664,7 @@ describe("UnifiedArticleListMobile focus refresh", () => {
       });
       await staleFocusResponse.promise;
     });
-    expect(screen.getByText("COMPLETED")).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
     cleanupFocus();
   });
 

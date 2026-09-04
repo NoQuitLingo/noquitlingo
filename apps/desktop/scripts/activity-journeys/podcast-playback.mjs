@@ -308,7 +308,7 @@ export default createFixtureActivityScenario({
       id: "pause-podcast-with-live-captions",
       label: "Pause Podcast with Live CC",
       intent:
-        "Capture both authoritative playback and caption pause transitions.",
+        "Capture playback pause once while caption pause remains diagnostic state.",
       control: { role: "button", name: "Pause podcast" },
       expect: {
         capture: "required",
@@ -317,10 +317,7 @@ export default createFixtureActivityScenario({
           "podcast.playback_paused.v1",
           "podcast.live_captions_paused.v1",
         ],
-        recentItemTypes: [
-          "podcast.playback_paused.v1",
-          "podcast.live_captions_paused.v1",
-        ],
+        recentItemTypes: ["podcast.playback_paused.v1"],
         maxFactTypeCounts: {
           "podcast.playback_paused.v1": 1,
           "podcast.live_captions_paused.v1": 1,
@@ -343,23 +340,16 @@ export default createFixtureActivityScenario({
     await journey.step({
       id: "resume-podcast-with-live-captions",
       label: "Resume Podcast with Live CC",
-      intent: "Re-activate captions only after playback resumes.",
+      intent:
+        "Resume playback without re-announcing the still-enabled caption session.",
       control: { role: "button", name: "Play podcast" },
       expect: {
         capture: "required",
         primary: libraryPrimary,
-        factTypes: [
-          "podcast.playback_started.v1",
-          "podcast.live_captions_activated.v1",
-        ],
-        recentItemTypes: [
-          "podcast.playback_started.v1",
-          "podcast.live_captions_activated.v1",
-        ],
-        maxFactTypeCounts: {
-          "podcast.playback_started.v1": 1,
-          "podcast.live_captions_activated.v1": 1,
-        },
+        factTypes: ["podcast.playback_started.v1"],
+        recentItemTypes: ["podcast.playback_started.v1"],
+        maxFactTypeCounts: { "podcast.playback_started.v1": 1 },
+        forbiddenFactTypes: ["podcast.live_captions_activated.v1"],
         coverageGapActive: false,
       },
       async action({ page }) {
@@ -371,7 +361,7 @@ export default createFixtureActivityScenario({
         await desktopPlayer(page)
           .getByRole("button", { name: "Pause podcast", exact: true })
           .waitFor();
-        await waitForFact(readActivity, "podcast.live_captions_activated.v1");
+        await waitForFact(readActivity, "podcast.playback_started.v1");
       },
     });
 

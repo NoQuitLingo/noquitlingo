@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { vocabularyApi } from "@lumoralingo/api";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   getVocabularyHighlightOptions,
 } from "../language/learningLanguage";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 export interface HighlightOption {
   label: string;
@@ -38,6 +39,10 @@ export interface UseVocabularyHighlightReturn {
 
   /** 当前选项 */
   currentOption: HighlightOption | null;
+  /** Stable product copy; the underlying failure is diagnostic-only. */
+  error: string | null;
+  failure: unknown;
+  refetch: () => Promise<unknown>;
 }
 
 export function useVocabularyHighlight(
@@ -51,10 +56,11 @@ export function useVocabularyHighlight(
   } = options;
 
   const languageOptions = getVocabularyHighlightOptions(learningLanguage);
-  const currentOption = languageOptions[optionIndex] || languageOptions[0] || null;
+  const currentOption =
+    languageOptions[optionIndex] || languageOptions[0] || null;
 
   // 获取词汇表
-  const { data: vocabulary, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: ["vocabulary", currentOption?.value, currentOption?.range],
     queryFn: async () => {
       if (!currentOption) return new Set<string>();
@@ -67,6 +73,15 @@ export function useVocabularyHighlight(
     enabled: enabled && currentOption !== null,
     staleTime: 1000 * 60 * 60, // 1 hour
   });
+  const { data: vocabulary, isLoading } = query;
+
+  useEffect(() => {
+    if (!query.error) return;
+    reportSharedActionFailure(query.error, {
+      operation: "reading.vocabulary_highlights.load",
+      severity: "warning",
+    });
+  }, [query.error]);
 
   // 计算高亮集合（排除已知词汇）
   const highlightSet = useMemo(() => {
@@ -85,5 +100,8 @@ export function useVocabularyHighlight(
     highlightSet,
     isLoading,
     currentOption,
+    error: query.isError ? "Word highlights are unavailable. Try again." : null,
+    failure: query.error,
+    refetch: query.refetch,
   };
 }

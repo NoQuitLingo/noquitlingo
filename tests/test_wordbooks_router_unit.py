@@ -2,7 +2,7 @@ import io
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException, Response
+from fastapi import Response
 from starlette.datastructures import UploadFile
 
 from app.api.routers.learning import wordbooks as router
@@ -40,7 +40,9 @@ async def test_wordbooks_router_lists_typed_counts(monkeypatch):
     async def _list(_db, _user_id):
         return [(_book(), WordbookCounts(12, 3))]
 
-    monkeypatch.setattr(router.wordbook_settings_service, "list_wordbooks_with_counts", _list)
+    monkeypatch.setattr(
+        router.wordbook_settings_service, "list_wordbooks_with_counts", _list
+    )
     listed = await router.list_wordbooks(db=_Db(), user_id="u1")
     assert listed.items[0].word_count == 12
     assert listed.items[0].phrase_count == 3
@@ -68,9 +70,10 @@ async def test_active_entries_sets_etag_and_handles_304(monkeypatch):
 @pytest.mark.asyncio
 async def test_import_rejects_unsupported_file_with_422():
     upload = UploadFile(filename="words.json", file=io.BytesIO(b"{}"))
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(router.ApplicationError) as error:
         await router.import_wordbook_file(file=upload, db=_Db(), user_id="u1")
     assert error.value.status_code == 422
+    assert error.value.code == "wordbook.file.invalid"
 
 
 @pytest.mark.asyncio

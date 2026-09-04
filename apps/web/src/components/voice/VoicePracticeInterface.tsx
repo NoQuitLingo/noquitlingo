@@ -2,12 +2,9 @@ import React, { useState, useEffect, useRef } from "react";
 import {
   Volume2,
   HelpCircle,
-  ArrowRight,
   Eye,
   Play,
   SkipForward,
-  ChevronLeft,
-  ChevronRight,
   Gauge,
   Layers,
 } from "lucide-react";
@@ -16,12 +13,27 @@ import VoiceSessionTracker from "../../utils/VoiceSessionTracker";
 import { ScaffoldPanel } from "./ScaffoldPanel";
 import { SourceSelectorPanel } from "./SourceSelectorPanel";
 import { useVoiceTtsPlayback } from "./useVoiceTtsPlayback";
+import type { ExplanationLocale } from "@lumoralingo/shared";
 import { voicePracticeActivity } from "@lumoralingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useGlobalState } from "../../context/GlobalContext";
+import {
+  BackChevronIcon,
+  ForwardArrowIcon,
+  ForwardChevronIcon,
+} from "../ui/DirectionalIcons";
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 
-type StepType = "original" | "explain_en" | "explain_cn" | string;
+type StepType =
+  "original" | "explain_target" | "explain_support" | "verify" | string;
 
 interface BookOption {
   code: string;
@@ -82,6 +94,8 @@ interface InteractionContext {
 interface InteractionRequest {
   session_id: string;
   user_intention: string;
+  learning_language: string;
+  explanation_locale: ExplanationLocale;
   context?: InteractionContext;
 }
 
@@ -109,11 +123,22 @@ function createSessionId() {
   return `session-${Date.now()}`;
 }
 
+function getStepMessageId(step: StepType): MessageKey {
+  if (step === "explain_target") return "voice:legacyPractice.steps.target";
+  if (step === "explain_support") return "voice:legacyPractice.steps.support";
+  if (step === "verify") return "voice:legacyPractice.steps.verify";
+  return "voice:legacyPractice.steps.original";
+}
+
 /**
  * @deprecated Implementation of the legacy Web /voice flow. New voice work
  * belongs in the current realtime voice experience, not this interface.
  */
 const VoicePracticeInterface = () => {
+  const { formatMessage, formatter, t } = useI18n();
+  const {
+    state: { settings },
+  } = useGlobalState();
   const [sessionId, setSessionId] = useState(createSessionId);
   const [currentText, setCurrentText] = useState(
     "The ubiquity of smartphones has changed how we communicate.",
@@ -122,6 +147,8 @@ const VoicePracticeInterface = () => {
   const [step, setStep] = useState<StepType>("original");
   const [isLoading, setIsLoading] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  const [actionFeedback, setActionFeedback] =
+    useState<MessageDescriptor | null>(null);
 
   // Scaffolding tracking
   const [scaffoldUsed, setScaffoldUsed] = useState(false);
@@ -167,17 +194,19 @@ const VoicePracticeInterface = () => {
   const [rssSentenceIdx, setRssSentenceIdx] = useState(0);
   const [rssTotalSentences, setRssTotalSentences] = useState(0);
   const [rssHasNext, setRssHasNext] = useState(false);
-  // Debug: raw article content
-  const [rawContent, setRawContent] = useState("");
-
   // Session Tracker
   const trackerRef = useRef<VoiceSessionTracker | null>(null);
 
-  const { isSpeaking, playbackSpeed, speak, toggleSpeed } = useVoiceTtsPlayback(
-    {
-      onAudioPlay: () => trackerRef.current?.onAudioPlay(),
-    },
-  );
+  const {
+    isSpeaking,
+    playbackSpeed,
+    playbackError,
+    clearPlaybackError,
+    speak,
+    toggleSpeed,
+  } = useVoiceTtsPlayback({
+    onAudioPlay: () => trackerRef.current?.onAudioPlay(),
+  });
 
   // Initialize the session tracker on mount. Legacy built-in word lists are disabled.
   useEffect(() => {
@@ -242,6 +271,7 @@ const VoicePracticeInterface = () => {
   const handleStart = async () => {
     setHasStarted(true);
     setIsLoading(true);
+    setActionFeedback(null);
 
     try {
       // Start tracking session
@@ -261,12 +291,21 @@ const VoicePracticeInterface = () => {
       }
 
       // Fetch real content from dictionary
-      const content = await apiGet(getContentUrl()).catch(() => ({
-        text: "The ubiquity of smartphones has changed how we communicate.",
-        source_word: "ubiquity",
-        definition: "",
-        translation: "",
-      }));
+      const content = await apiGet(getContentUrl()).catch((error) => {
+        reportWebActionFailure(error, {
+          operation: "voice.practice.content_load",
+          severity: "warning",
+        });
+        setActionFeedback(
+          describeMessage("voice:legacyPractice.feedback.offlineExample"),
+        );
+        return {
+          text: "The ubiquity of smartphones has changed how we communicate.",
+          source_word: "ubiquity",
+          definition: "",
+          translation: "",
+        };
+      });
 
       setCurrentText(content.text);
       setSourceWord(content.source_word || "");
@@ -283,9 +322,6 @@ const VoicePracticeInterface = () => {
         setRssTotalSentences(content.total_sentences || 0);
         setRssHasNext(content.has_next || false);
       }
-
-      // Store raw content for debugging
-      setRawContent(content.raw_content || "");
 
       // Also fetch all examples for this word (only in Dictionary mode or when clicked)
       if (content.source_word && !isRssMode) {
@@ -307,9 +343,14 @@ const VoicePracticeInterface = () => {
           content.text,
         );
       }
-    } catch (e) {
-      console.error(e);
-      // Fallback: speak the initial text anyway
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.start",
+      });
+      setActionFeedback(
+        describeMessage("voice:legacyPractice.feedback.startFailed"),
+      );
+      // Keep the starter example available instead of clearing the session.
       speak(currentText);
     }
     setIsLoading(false);
@@ -317,12 +358,13 @@ const VoicePracticeInterface = () => {
 
   const handleInteraction = async (intention: string) => {
     setIsLoading(true);
+    setActionFeedback(null);
     try {
       // Log word inspection when user clicks HUH? (Source-Aware Drill-down)
       if (intention === "huh") {
         if (trackerRef.current) trackerRef.current.onWordLookup(sourceWord);
         if (sourceWord) logWordInspection(sourceWord, currentText);
-      } else if (intention === "got_it") {
+      } else if (intention === "continue") {
         if (trackerRef.current) trackerRef.current.onGotIt();
       }
 
@@ -330,6 +372,8 @@ const VoicePracticeInterface = () => {
       const requestBody: InteractionRequest = {
         session_id: sessionId,
         user_intention: intention,
+        learning_language: settings.learningLanguage,
+        explanation_locale: settings.explanationLocale,
       };
 
       // If we need context (new session after finalize), include it
@@ -371,8 +415,13 @@ const VoicePracticeInterface = () => {
         sourceWord,
       });
       handleResponse(data);
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.interaction",
+      });
+      setActionFeedback(
+        describeMessage("voice:legacyPractice.feedback.responseNotUpdated"),
+      );
     }
     setIsLoading(false);
   };
@@ -412,9 +461,7 @@ const VoicePracticeInterface = () => {
     setCurrentText(data.audio_text);
     setStep(data.next_step);
 
-    // Determine language hint for TTS
-    const langHint = data.next_step === "explain_cn" ? "cn" : "en";
-    speak(data.audio_text, langHint);
+    speak(data.audio_text);
 
     if (data.next_step === "original") {
       setIsTextVisible(false);
@@ -447,7 +494,7 @@ const VoicePracticeInterface = () => {
         setCurrentSenseIndex(prevState.senseIndex);
       if (prevState.exampleIndex !== undefined)
         setCurrentExampleIndex(prevState.exampleIndex);
-      speak(prevState.text, prevState.step === "explain_cn" ? "cn" : "en");
+      speak(prevState.text);
     } else if (historyIndex === 0) {
       // Go back to original
       const originalState = stepHistory[0];
@@ -477,7 +524,7 @@ const VoicePracticeInterface = () => {
         setCurrentSenseIndex(nextState.senseIndex);
       if (nextState.exampleIndex !== undefined)
         setCurrentExampleIndex(nextState.exampleIndex);
-      speak(nextState.text, nextState.step === "explain_cn" ? "cn" : "en");
+      speak(nextState.text);
     }
   };
 
@@ -536,6 +583,7 @@ const VoicePracticeInterface = () => {
     excludeWord: string | null = null,
     customIndices: CustomIndices | null = null,
   ) => {
+    setActionFeedback(null);
     try {
       const data = (await apiGet(
         getContentUrl(excludeWord, customIndices),
@@ -556,9 +604,6 @@ const VoicePracticeInterface = () => {
         setRssHasNext(data.has_next || false);
       }
 
-      // Store raw content for debugging
-      setRawContent(data.raw_content || "");
-
       // Reset scaffold visibility
       setShowDefinition(false);
       setShowTranslation(false);
@@ -576,10 +621,13 @@ const VoicePracticeInterface = () => {
       if (data.source_word && data.definition) {
         fetchContextScenario(data.source_word, data.definition, data.text);
       }
-    } catch (e) {
-      console.error("Failed to fetch next content:", e);
-      // Fallback
-      setCurrentText("She has been studying all day.");
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.next_content",
+      });
+      setActionFeedback(
+        describeMessage("voice:legacyPractice.feedback.nextItemFailed"),
+      );
     }
   };
 
@@ -597,10 +645,14 @@ const VoicePracticeInterface = () => {
         word: word,
         definition: def,
         target_sentence: sentence,
+        learning_language: settings.learningLanguage,
       });
       setContextScenario(data.scenario);
-    } catch (e) {
-      console.error("Context fetch failed:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.context_load",
+        severity: "warning",
+      });
     }
     setIsContextLoading(false);
   };
@@ -614,8 +666,11 @@ const VoicePracticeInterface = () => {
       setWordExamples(data);
       setCurrentSenseIndex(0);
       setCurrentExampleIndex(0);
-    } catch (e) {
-      console.error("Failed to fetch word examples:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.examples_load",
+        severity: "warning",
+      });
       setWordExamples(null);
     }
   };
@@ -648,11 +703,17 @@ const VoicePracticeInterface = () => {
       if (sourceId) params.append("source_id", sourceId);
 
       // Non-blocking: fire and forget (don't await)
-      apiGet(`/api/inspect?${params.toString()}`).catch((e: unknown) => {
-        console.warn("Failed to log word inspection:", e);
+      apiGet(`/api/inspect?${params.toString()}`).catch((error: unknown) => {
+        reportWebActionFailure(error, {
+          operation: "voice.practice.lookup_record",
+          severity: "warning",
+        });
       });
-    } catch (e) {
-      console.warn("Word inspection logging error:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "voice.practice.lookup_record",
+        severity: "warning",
+      });
     }
   };
 
@@ -828,8 +889,7 @@ const VoicePracticeInterface = () => {
 
   // Replay button
   const handleReplay = () => {
-    const langHint = step === "explain_cn" ? "cn" : "en";
-    speak(currentText, langHint);
+    speak(currentText);
   };
 
   const handleSourceModeChange = (mode: "dictionary" | "epub" | "rss") => {
@@ -859,8 +919,13 @@ const VoicePracticeInterface = () => {
             // Also store examples for navigation
             setWordExamples(data);
           }
-        } catch (e) {
-          console.error("Failed to fetch definition:", e);
+        } catch (error) {
+          reportWebActionFailure(error, {
+            operation: "voice.practice.definition_load",
+          });
+          setActionFeedback(
+            describeMessage("voice:legacyPractice.feedback.definitionFailed"),
+          );
         }
       }
     }
@@ -875,7 +940,7 @@ const VoicePracticeInterface = () => {
     ownerId: "web:voice-practice",
     domain: "voice",
     activity: "practicing",
-    title: "Voice practice",
+    title: t("voice:practice.title"),
     resource: {
       type: "voice_practice",
       id: isEpubMode
@@ -919,12 +984,15 @@ const VoicePracticeInterface = () => {
     return (
       <div className="flex flex-col h-full bg-transparent text-text-primary p-4 sm:p-6 max-w-md md:max-w-lg lg:max-w-xl mx-auto items-center justify-center">
         <Volume2 className="w-24 h-24 mb-6 text-status-success-fg" />
-        <h2 className="text-2xl font-serif mb-2">Voice Learning Mode</h2>
+        <h2 className="text-2xl font-serif mb-2">
+          {t("voice:legacyPractice.modeTitle")}
+        </h2>
 
         {/* Book Selector */}
         <SourceSelectorPanel
           bookRange={bookRange}
           books={books}
+          epubFilename={epubFile}
           isEpubMode={isEpubMode}
           isRssMode={isRssMode}
           rssUrl={rssUrl}
@@ -936,15 +1004,14 @@ const VoicePracticeInterface = () => {
         />
 
         <p className="text-text-muted text-center mb-8">
-          Press START to begin listening. <br />
-          Try to understand without looking at the text.
+          {t("voice:legacyPractice.startHint")}
         </p>
         <button
           onClick={handleStart}
           className="group flex items-center gap-3 px-10 py-5 rounded-full bg-action-primary-bg text-action-primary-fg font-bold text-lg hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/25 hover:shadow-action-primary-bg/40 hover:scale-105 active:scale-95 transition-all duration-300"
         >
           <Play className="w-6 h-6 fill-current" />
-          START SESSION
+          {t("voice:legacyPractice.startSession")}
         </button>
       </div>
     );
@@ -952,6 +1019,35 @@ const VoicePracticeInterface = () => {
 
   return (
     <div className="flex flex-col min-h-full bg-transparent text-text-primary p-4 sm:p-6 lg:p-8 max-w-md md:max-w-lg lg:max-w-xl mx-auto lg:justify-center">
+      {actionFeedback || playbackError ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
+        >
+          <p>{formatMessage(playbackError ?? actionFeedback!)}</p>
+          <div className="mt-3 flex gap-3">
+            {playbackError ? (
+              <button
+                type="button"
+                className="font-semibold underline underline-offset-2"
+                onClick={handleReplay}
+              >
+                {t("voice:legacyPractice.tryAudioAgain")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="font-semibold underline underline-offset-2"
+              onClick={() => {
+                setActionFeedback(null);
+                clearPlaybackError();
+              }}
+            >
+              {t("voice:legacyPractice.dismiss")}
+            </button>
+          </div>
+        </div>
+      ) : null}
       {/* Source Context Badge - Show Article for RSS, Word for Dictionary */}
       {isRssMode && articleTitle ? (
         <div className="mb-3 flex flex-col items-center gap-1">
@@ -966,7 +1062,10 @@ const VoicePracticeInterface = () => {
           </a>
           {rssTotalSentences > 0 && (
             <span className="text-xs text-text-muted font-mono">
-              Sentence {rssSentenceIdx + 1} / {rssTotalSentences}
+              {t("voice:legacyPractice.sentencePosition", {
+                current: formatter.formatNumber(rssSentenceIdx + 1),
+                total: formatter.formatNumber(rssTotalSentences),
+              })}
             </span>
           )}
         </div>
@@ -1045,7 +1144,7 @@ const VoicePracticeInterface = () => {
                 {isContextLoading ? (
                   <span className="flex items-center gap-2 text-text-muted italic text-sm">
                     <span className="w-2 h-2 bg-action-info-bg rounded-full animate-ping" />
-                    Thinking of a scenario...
+                    {t("voice:legacyPractice.scenarioLoading")}
                   </span>
                 ) : (
                   <span
@@ -1065,8 +1164,8 @@ const VoicePracticeInterface = () => {
 
           {/* Text Reveal Hint */}
           {!isTextVisible && (
-            <div className="absolute top-4 right-4 text-xs text-text-muted font-mono flex items-center gap-1">
-              <Eye size={12} /> TAP
+            <div className="absolute top-4 end-4 text-xs text-text-muted font-mono flex items-center gap-1">
+              <Eye size={12} /> {t("voice:legacyPractice.revealText")}
             </div>
           )}
 
@@ -1078,10 +1177,10 @@ const VoicePracticeInterface = () => {
                 onClick={handleGoBack}
                 disabled={historyIndex <= 0}
                 className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all disabled:opacity-30"
-                title="回看上一步"
-                aria-label="Previous step"
+                title={t("voice:legacyPractice.previousStep")}
+                aria-label={t("voice:legacyPractice.previousStep")}
               >
-                <ChevronLeft className="w-5 h-5" />
+                <BackChevronIcon className="w-5 h-5" />
               </button>
             )}
 
@@ -1090,10 +1189,10 @@ const VoicePracticeInterface = () => {
               <button
                 onClick={handleGoForward}
                 className="p-2 rounded-full bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised transition-all"
-                title="前进到下一步"
-                aria-label="Next step"
+                title={t("voice:legacyPractice.nextStep")}
+                aria-label={t("voice:legacyPractice.nextStep")}
               >
-                <ChevronRight className="w-5 h-5" />
+                <ForwardChevronIcon className="w-5 h-5" />
               </button>
             )}
 
@@ -1110,7 +1209,11 @@ const VoicePracticeInterface = () => {
               <Volume2
                 className={`w-5 h-5 ${isSpeaking ? "animate-pulse" : ""}`}
               />
-              {isSpeaking ? "Playing..." : isLoading ? "Loading..." : "▶ Play"}
+              {isSpeaking
+                ? t("voice:legacyPractice.playing")
+                : isLoading
+                  ? t("voice:legacyPractice.loading")
+                  : `▶ ${t("voice:legacyPractice.play")}`}
             </button>
 
             {/* Speed Toggle */}
@@ -1121,8 +1224,12 @@ const VoicePracticeInterface = () => {
                   ? "bg-action-info-bg/20 text-action-info-bg"
                   : "bg-surface-card text-text-muted hover:text-text-primary"
               }`}
-              title={`Speed: ${playbackSpeed}x`}
-              aria-label={`Playback speed: ${playbackSpeed}x`}
+              title={t("voice:legacyPractice.speedTitle", {
+                speed: formatter.formatNumber(playbackSpeed),
+              })}
+              aria-label={t("voice:legacyPractice.speedA11y", {
+                speed: formatter.formatNumber(playbackSpeed),
+              })}
             >
               <Gauge className="w-5 h-5" />
             </button>
@@ -1136,13 +1243,7 @@ const VoicePracticeInterface = () => {
 
             {/* Step Indicator */}
             <span className="text-xs text-text-muted font-mono">
-              {step === "original"
-                ? ""
-                : step === "explain_en"
-                  ? "💡 EN"
-                  : step === "explain_cn"
-                    ? "🀄 CN"
-                    : "✓"}
+              {step === "original" ? "" : t(getStepMessageId(step))}
             </span>
           </div>
         </div>
@@ -1188,8 +1289,13 @@ const VoicePracticeInterface = () => {
                   }),
                 )}
               </div>
-              <span className="text-xs text-text-muted font-mono ml-auto">
-                {wordExamples.total_senses} senses
+              <span className="text-xs text-text-muted font-mono ms-auto">
+                {t("voice:legacyPractice.senseCount", {
+                  count: wordExamples.total_senses,
+                  formattedCount: formatter.formatNumber(
+                    wordExamples.total_senses,
+                  ),
+                })}
               </span>
             </div>
           )}
@@ -1200,17 +1306,21 @@ const VoicePracticeInterface = () => {
               onClick={prevExample}
               disabled={currentSenseIndex === 0 && currentExampleIndex === 0}
               className="p-2 rounded-full bg-surface-raised hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              aria-label="Previous example"
+              aria-label={t("voice:legacyPractice.previousExample")}
             >
-              <ChevronLeft size={16} />
+              <BackChevronIcon size={16} />
             </button>
 
             <div className="text-center flex-1">
               <span className="text-xs text-text-muted font-mono">
-                Example {currentExampleIndex + 1} /{" "}
-                {wordExamples.entries.flatMap((e) => e.senses)[
-                  currentSenseIndex
-                ]?.examples.length || 0}
+                {t("voice:legacyPractice.examplePosition", {
+                  current: formatter.formatNumber(currentExampleIndex + 1),
+                  total: formatter.formatNumber(
+                    wordExamples.entries.flatMap((e) => e.senses)[
+                      currentSenseIndex
+                    ]?.examples.length || 0,
+                  ),
+                })}
               </span>
             </div>
 
@@ -1225,9 +1335,9 @@ const VoicePracticeInterface = () => {
                     1
               }
               className="p-2 rounded-full bg-surface-raised hover:bg-border-hover/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-              aria-label="Next example"
+              aria-label={t("voice:legacyPractice.nextExample")}
             >
-              <ChevronRight size={16} />
+              <ForwardChevronIcon size={16} />
             </button>
           </div>
         </div>
@@ -1244,7 +1354,7 @@ const VoicePracticeInterface = () => {
               <HelpCircle className="w-6 h-6" />
             </div>
             <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-status-error-fg">
-              HUH?
+              {t("voice:legacyPractice.huh")}
             </span>
           </button>
 
@@ -1255,10 +1365,10 @@ const VoicePracticeInterface = () => {
               className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-border-default bg-surface-card/50 p-4 transition-all hover:border-status-warning-fg/50 hover:bg-status-warning-fg/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <div className="p-2 rounded-full bg-status-warning-fg/10 text-status-warning-fg group-hover:scale-110 transition-transform">
-                <ArrowRight className="w-6 h-6" />
+                <ForwardArrowIcon className="w-6 h-6" />
               </div>
               <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-status-warning-fg">
-                NEXT
+                {t("voice:legacyPractice.next")}
               </span>
             </button>
           ) : (
@@ -1271,7 +1381,7 @@ const VoicePracticeInterface = () => {
                 <SkipForward className="w-6 h-6" />
               </div>
               <span className="font-mono font-bold text-xs tracking-wider text-text-secondary group-hover:text-status-warning-fg">
-                SKIP
+                {t("voice:legacyPractice.skip")}
               </span>
             </button>
           )}
@@ -1282,44 +1392,36 @@ const VoicePracticeInterface = () => {
             className="group flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-action-primary-bg/10 border border-action-primary-bg/30 hover:bg-action-primary-bg/20 hover:border-action-primary-bg/60 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-action-primary-bg/5 hover:shadow-action-primary-bg/20"
           >
             <div className="p-2 rounded-full bg-action-primary-bg/20 text-action-primary-bg group-hover:scale-110 transition-transform">
-              <ArrowRight className="w-6 h-6" />
+              <ForwardArrowIcon className="w-6 h-6" />
             </div>
             <span className="font-mono text-xs font-bold tracking-wider text-action-primary-bg group-hover:text-text-primary">
-              GOT IT
+              {t("voice:legacyPractice.gotIt")}
             </span>
           </button>
         </div>
 
         {/* Minimal Status */}
         <div className="mt-4 flex items-center justify-center gap-3 text-[10px] md:text-xs text-text-muted font-mono uppercase tracking-widest opacity-60">
-          <span>{scaffoldUsed ? "📚 Scaffolds Active" : "🎧 Audio Focus"}</span>
+          <span>
+            {scaffoldUsed
+              ? `📚 ${t("voice:legacyPractice.scaffoldsActive")}`
+              : `🎧 ${t("voice:legacyPractice.audioFocus")}`}
+          </span>
           <span className="w-1 h-1 rounded-full bg-text-muted/30" />
-          <span>{step}</span>
+          <span>{t(getStepMessageId(step))}</span>
           {stepHistory.length > 0 && (
             <>
               <span className="w-1 h-1 rounded-full bg-text-muted/30" />
-              <span>{stepHistory.length} steps</span>
+              <span>
+                {t("voice:legacyPractice.stepCount", {
+                  count: stepHistory.length,
+                  formattedCount: formatter.formatNumber(stepHistory.length),
+                })}
+              </span>
             </>
           )}
         </div>
       </div>
-      {/* === DEBUG PANEL: Raw Article Content === */}
-      {(isRssMode || isEpubMode) && (
-        <div className="mt-6 p-4 rounded-xl bg-surface-card/50 border border-status-warning-fg">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-mono text-status-warning-fg">
-              🐛 DEBUG: Raw Article Content
-            </span>
-            <span className="text-xs text-text-muted font-mono">
-              {rawContent ? `${rawContent.length} chars` : "NO DATA"}
-            </span>
-          </div>
-          <div className="max-h-48 overflow-y-auto text-xs text-text-muted font-mono whitespace-pre-wrap leading-relaxed">
-            {rawContent ||
-              "⚠️ rawContent is empty or undefined. Check backend response."}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

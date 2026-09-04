@@ -14,8 +14,11 @@ vi.mock("../../api/pdf", async (importOriginal) => ({
 
 import { usePdfContinuousNavigation } from "./usePdfContinuousNavigation";
 
+const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+
 const defaultOptions = {
   sourceId: "pdf:book:0",
+  documentRevision: DOCUMENT_REVISION,
   pageCount: 100,
   pageIndex: 50,
   onPageIndexChange: vi.fn(),
@@ -71,7 +74,11 @@ describe("usePdfContinuousNavigation", () => {
     expect(onPageIndexChange).toHaveBeenCalledTimes(1);
     expect(onPageIndexChange).toHaveBeenCalledWith(9);
     expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledTimes(1);
-    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:book:0", 9);
+    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+      "pdf:book:0",
+      9,
+      DOCUMENT_REVISION,
+    );
     expect(result.current.data.savingProgress).toBe(false);
   });
 
@@ -151,6 +158,10 @@ describe("usePdfContinuousNavigation", () => {
     act(() => frameCallback?.(0));
 
     await waitFor(() => expect(onPageIndexChange).toHaveBeenCalledWith(1));
-    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith("pdf:book:0", 1);
+    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+      "pdf:book:0",
+      1,
+      DOCUMENT_REVISION,
+    );
   });
 });

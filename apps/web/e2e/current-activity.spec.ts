@@ -287,6 +287,15 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/voice/captions/capability") {
+    await fulfillJson(route, {
+      enabled: false,
+      mode: "streaming",
+      max_seconds: 60,
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/settings/wordbooks/active-entries") {
     await fulfillJson(route, { words: [] });
     return true;
@@ -320,6 +329,15 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
       deduped: 0,
       rejected: 0,
       errors: [],
+    });
+    return true;
+  }
+
+  if (/^\/api\/podcast\/episode\/[^/]+\/artwork$/.test(url.pathname)) {
+    await route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
     });
     return true;
   }
@@ -540,6 +558,9 @@ async function mockAuthenticatedPlayerApis(
           progress_percent: 0,
           is_finished: false,
         });
+        return;
+      case `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`:
+        await fulfillJson(route, []);
         return;
       case `/api/content/audiobook/${audiobookId}/progress`:
         await fulfillJson(route, {
@@ -991,7 +1012,10 @@ test("unified podcast follow-up sends the clicked segment window", async ({
   await expect(
     page.getByRole("heading", { name: "Context Podcast Episode" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Intensive" }).click();
+  await expect(
+    page.getByRole("group", { name: "Transcript visibility" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Show" }).click();
   await page
     .locator('[data-audio-segment-index="0"] [data-word="context"]')
     .click();

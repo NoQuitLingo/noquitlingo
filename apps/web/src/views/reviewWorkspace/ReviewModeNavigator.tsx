@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   REVIEW_MODE_ORDER,
@@ -7,30 +9,33 @@ import {
   type ReviewWorkspaceData,
 } from "./workspaceData";
 
-const LABELS: Record<ReviewModeId, string> = {
-  sentence: "Sentence Review",
-  reading: "Article Review",
-  podcast: "Podcast Review",
+const LABEL_KEYS: Record<ReviewModeId, MessageKey> = {
+  sentence: "learning:reviewHub.modes.sentence.title",
+  reading: "learning:reviewHub.modes.reading.title",
+  podcast: "learning:reviewHub.modes.podcast.title",
 };
 
-const SHORT_LABELS: Record<ReviewModeId, string> = {
-  sentence: "Sentence",
-  reading: "Article",
-  podcast: "Podcast",
+const SHORT_LABEL_KEYS: Record<ReviewModeId, MessageKey> = {
+  sentence: "learning:reviewHub.modes.sentence.short",
+  reading: "learning:reviewHub.modes.reading.short",
+  podcast: "learning:reviewHub.modes.podcast.short",
 };
 
 export function ReviewModeNavigator({
   activeMode,
   data,
   onBeforeNavigate,
+  statusByMode,
 }: {
   activeMode: ReviewModeId | null;
   data: ReviewWorkspaceData;
   onBeforeNavigate?: (mode: ReviewModeId, href: string) => boolean;
+  statusByMode?: Partial<Record<ReviewModeId, string>>;
 }) {
+  const { formatter, t } = useI18n();
   return (
     <nav
-      aria-label="Review modes"
+      aria-label={t("learning:reviewHub.reviewModes")}
       className="mx-auto w-full max-w-5xl overflow-hidden rounded-[1.75rem] border border-border bg-surface-card/90 shadow-sm backdrop-blur-xl"
     >
       <div className="grid grid-cols-3 divide-x divide-border">
@@ -57,15 +62,21 @@ export function ReviewModeNavigator({
                     : "border-border bg-surface-canvas text-text-secondary"
                 }`}
               >
-                {index + 1}
+                {formatter.formatNumber(index + 1)}
               </span>
-              <span className="min-w-0 text-left">
+              <span className="min-w-0 text-start">
                 <span className="block truncate text-xs font-semibold text-text-primary sm:text-sm">
-                  <span className="sm:hidden">{SHORT_LABELS[mode]}</span>
-                  <span className="hidden sm:inline">{LABELS[mode]}</span>
+                  <span className="sm:hidden">{t(SHORT_LABEL_KEYS[mode])}</span>
+                  <span className="hidden sm:inline">
+                    {t(LABEL_KEYS[mode])}
+                  </span>
                 </span>
                 <span className="mt-0.5 block truncate text-[11px] text-text-muted">
-                  {`${dueCount} due`}
+                  {statusByMode?.[mode] ??
+                    t("learning:reviewHub.due", {
+                      count: dueCount,
+                      formattedCount: formatter.formatNumber(dueCount),
+                    })}
                 </span>
               </span>
             </Link>

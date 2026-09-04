@@ -26,12 +26,23 @@ const appendAssetToken = (uri: string, accessToken: string) => {
 export const buildMobileContentAssetUrl = (
   sourceId: string,
   assetPath: string,
-  assetUrlResolver: (value: string) => string | undefined = resolveAssetUrl,
+  optionsOrResolver:
+    | { documentRevision?: string | null }
+    | ((value: string) => string | undefined) = resolveAssetUrl,
 ) => {
+  const assetUrlResolver =
+    typeof optionsOrResolver === "function"
+      ? optionsOrResolver
+      : resolveAssetUrl;
+  const documentRevision =
+    typeof optionsOrResolver === "function"
+      ? undefined
+      : optionsOrResolver.documentRevision;
   const query = new URLSearchParams({
     source_id: sourceId,
     path: assetPath,
   });
+  if (documentRevision) query.set("document_revision", documentRevision);
   return assetUrlResolver(`/api/content/asset?${query.toString()}`) || "";
 };
 

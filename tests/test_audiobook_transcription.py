@@ -23,6 +23,7 @@ async def test_transcribe_audiobook_endpoint(client, tmp_path):
 
     # Mock Engine
     mock_engine = MagicMock()
+    mock_engine.is_available.return_value = True
     mock_result = TranscriptionResult(
         segments=[
             TranscriptionSegment(start_time=0.0, end_time=1.5, text="Hello"),

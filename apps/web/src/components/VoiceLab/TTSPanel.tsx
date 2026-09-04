@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 import { useToast } from "../ui";
 import { TTSPanelSurface, type TTSPanelSurfaceState } from "./TTSPanelSurface";
+import { getVoiceLabFailureDescriptor } from "./voiceLabFailure";
 
 const TTSPanel = () => {
   const [text, setText] = useState(
@@ -16,6 +19,7 @@ const TTSPanel = () => {
   const generationRef = useRef(0);
   const autoplayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { addToast } = useToast();
+  const { formatMessage, t } = useI18n();
   const textId = useId();
 
   const releaseAudio = () => {
@@ -69,14 +73,32 @@ const TTSPanel = () => {
 
       autoplayTimerRef.current = setTimeout(() => {
         if (generationRef.current === generation && audioRef.current) {
-          void audioRef.current.play();
+          void audioRef.current.play().catch((error) => {
+            addToast(
+              formatMessage(
+                getVoiceLabFailureDescriptor(
+                  error,
+                  "voice_lab.tts.autoplay",
+                  describeMessage("voice:lab.failure.autoplayBlocked"),
+                ),
+              ),
+              "warning",
+            );
+          });
         }
         autoplayTimerRef.current = null;
       }, 100);
     } catch (error) {
       if (controller.signal.aborted) return;
-      console.error(error);
-      addToast("Generation Failed", "error");
+      const message = getVoiceLabFailureDescriptor(
+        error,
+        "voice_lab.tts.generate",
+        describeMessage("voice:lab.failure.audioGenerate"),
+      );
+      addToast(formatMessage(message), "error", undefined, {
+        label: t("voice:lab.common.tryAgain"),
+        onClick: () => void handleGenerate(),
+      });
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
       if (generationRef.current === generation) setLoading(false);
@@ -94,7 +116,20 @@ const TTSPanel = () => {
       actions={{
         changeText: setText,
         generate: () => void handleGenerate(),
-        replay: () => void audioRef.current?.play(),
+        replay: () => {
+          void audioRef.current?.play().catch((error) => {
+            addToast(
+              formatMessage(
+                getVoiceLabFailureDescriptor(
+                  error,
+                  "voice_lab.tts.replay",
+                  describeMessage("voice:lab.failure.audioPlay"),
+                ),
+              ),
+              "error",
+            );
+          });
+        },
       }}
       audioRef={audioRef}
       downloadName={`speech-${Date.now()}`}

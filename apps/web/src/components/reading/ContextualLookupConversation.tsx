@@ -7,11 +7,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Loader2, RefreshCw, Send } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import { Loader2, Mic, RefreshCw, Send, Square } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
 
+import { useRealtimeDictation } from "../../contextualLookup/useRealtimeDictation";
 import { useToast } from "../ui/Toast";
+import { StreamingMarkdown } from "./StreamingMarkdown";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const MAX_QUESTION_CHARS = 1000;
 const COUNT_HINT_CHARS = 800;
@@ -21,10 +24,10 @@ const messageMarkdownComponents = {
     <p className="mb-2 last:mb-0">{children}</p>
   ),
   ul: ({ children }: { children?: ReactNode }) => (
-    <ul className="mb-2 list-disc space-y-1 pl-4">{children}</ul>
+    <ul className="mb-2 list-disc space-y-1 ps-4">{children}</ul>
   ),
   ol: ({ children }: { children?: ReactNode }) => (
-    <ol className="mb-2 list-decimal space-y-1 pl-4">{children}</ol>
+    <ol className="mb-2 list-decimal space-y-1 ps-4">{children}</ol>
   ),
   li: ({ children }: { children?: ReactNode }) => <li>{children}</li>,
   strong: ({ children }: { children?: ReactNode }) => (
@@ -49,10 +52,12 @@ export const ContextualLookupConversation = forwardRef<
   ContextualLookupConversationHandle,
   ConversationProps
 >(function ContextualLookupConversation({ conversation }, ref) {
+  const { t } = useI18n();
   const { messages, status, error, maxTurns } = conversation.data;
   const { addToast } = useToast();
   const previousStatusRef = useRef(status);
   const latestUserRowRef = useRef<HTMLDivElement | null>(null);
+  const reportedErrorKeysRef = useRef(new Set<string>());
   const latestUserMessageId = [...messages]
     .reverse()
     .find((message) => message.role === "user")?.id;
@@ -64,17 +69,46 @@ export const ContextualLookupConversation = forwardRef<
   );
 
   useEffect(() => {
+    for (const message of messages) {
+      if (message.status !== "error" || !message.error) continue;
+      const key = `${message.id}:${message.error.code}`;
+      if (reportedErrorKeysRef.current.has(key)) continue;
+      reportedErrorKeysRef.current.add(key);
+      reportWebActionFailure(
+        { code: message.error.code },
+        {
+          operation: "contextual_lookup.follow_up",
+          severity: message.error.retryable ? "warning" : "error",
+        },
+      );
+    }
+    if (error && messages.length === 0) {
+      const key = `conversation:${error.code}`;
+      if (!reportedErrorKeysRef.current.has(key)) {
+        reportedErrorKeysRef.current.add(key);
+        reportWebActionFailure(
+          { code: error.code },
+          {
+            operation: "contextual_lookup.conversation.start",
+            severity: error.retryable ? "warning" : "error",
+          },
+        );
+      }
+    }
+  }, [error, messages]);
+
+  useEffect(() => {
     if (
       previousStatusRef.current !== "limit_reached" &&
       status === "limit_reached"
     ) {
       addToast(
-        `This lookup reached the ${maxTurns}-question limit.`,
+        t("dictionary:conversation.limitMessage", { maxTurns }),
         "warning",
       );
     }
     previousStatusRef.current = status;
-  }, [addToast, maxTurns, status]);
+  }, [addToast, maxTurns, status, t]);
 
   if (messages.length === 0 && !error && status !== "limit_reached") {
     return null;
@@ -82,7 +116,7 @@ export const ContextualLookupConversation = forwardRef<
 
   return (
     <section
-      aria-label="Follow-up conversation"
+      aria-label={t("dictionary:conversation.label")}
       className="mx-4 mb-4 space-y-3 rounded-xl border border-border-default bg-surface-raised/25 p-3"
     >
       {messages.map((message) => {
@@ -105,12 +139,17 @@ export const ContextualLookupConversation = forwardRef<
             >
               {message.role === "assistant" ? (
                 message.content ? (
-                  <ReactMarkdown components={messageMarkdownComponents}>
+                  <StreamingMarkdown
+                    components={messageMarkdownComponents}
+                    isStreaming={message.status === "streaming"}
+                    revealKey={message.id}
+                  >
                     {message.content}
-                  </ReactMarkdown>
+                  </StreamingMarkdown>
                 ) : message.status === "streaming" ? (
                   <span className="inline-flex items-center gap-2 text-text-muted">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Thinking…
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
+                    {t("dictionary:conversation.thinking")}
                   </span>
                 ) : null
               ) : (
@@ -121,23 +160,25 @@ export const ContextualLookupConversation = forwardRef<
               message.status === "streaming" &&
               message.content ? (
                 <Loader2
-                  aria-label="Generating follow-up answer"
+                  aria-label={t("dictionary:conversation.generating")}
                   className="mt-2 h-3.5 w-3.5 animate-spin text-action-primary-bg"
                 />
               ) : null}
 
               {message.role === "assistant" && message.status === "error" ? (
-                <div className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg">
-                  <p>
-                    {message.error?.message || "The follow-up answer failed."}
-                  </p>
+                <div
+                  role="alert"
+                  className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg"
+                >
+                  <p>{t("dictionary:conversation.answerFailed")}</p>
                   {message.error?.retryable ? (
                     <button
                       type="button"
                       onClick={() => conversation.actions.retry(message.id)}
                       className="mt-2 inline-flex items-center gap-1 rounded-lg border border-status-error-fg/30 px-2 py-1 font-semibold hover:bg-status-error-fg/10"
                     >
-                      <RefreshCw className="h-3 w-3" /> Retry
+                      <RefreshCw className="h-3 w-3" />{" "}
+                      {t("common:actions.retry")}
                     </button>
                   ) : null}
                 </div>
@@ -148,7 +189,9 @@ export const ContextualLookupConversation = forwardRef<
       })}
 
       {error && messages.length === 0 ? (
-        <p className="text-xs text-status-error-fg">{error.message}</p>
+        <p role="alert" className="text-xs text-status-error-fg">
+          {t("dictionary:conversation.startFailed")}
+        </p>
       ) : null}
     </section>
   );
@@ -164,13 +207,25 @@ export function ContextualLookupComposer({
   conversation,
   sessionKey,
 }: ComposerProps) {
+  const { t, formatter } = useI18n();
   const [question, setQuestion] = useState("");
   useEffect(() => setQuestion(""), [sessionKey]);
+
+  const dictation = useRealtimeDictation({
+    disabled: !conversation.data.canSubmit,
+    maxChars: MAX_QUESTION_CHARS,
+    onChange: setQuestion,
+    sessionKey,
+    value: question,
+  });
 
   const normalizedQuestion = question.trim();
   const tooLong = question.length > MAX_QUESTION_CHARS;
   const canSend =
-    conversation.data.canSubmit && Boolean(normalizedQuestion) && !tooLong;
+    conversation.data.canSubmit &&
+    Boolean(normalizedQuestion) &&
+    !tooLong &&
+    !dictation.isActive;
 
   const submit = () => {
     if (!canSend) return;
@@ -194,18 +249,56 @@ export function ContextualLookupComposer({
     <div className="shrink-0 border-t border-border-default bg-surface-canvas/95 px-4 py-3 md:bg-surface-canvas">
       <div className="flex items-end gap-2 rounded-xl border border-border-default bg-surface-card px-3 py-1.5 focus-within:border-action-primary-bg">
         <textarea
-          aria-label="Ask a follow-up question"
-          placeholder="Ask about this word or phrase…"
+          aria-label={t("dictionary:conversation.askLabel")}
+          placeholder={t("dictionary:conversation.askPlaceholder")}
           rows={1}
           maxLength={MAX_QUESTION_CHARS}
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={handleKeyDown}
+          readOnly={dictation.isActive}
           className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1 text-base leading-6 text-text-primary outline-none placeholder:text-text-muted"
         />
+        {dictation.available ? (
+          <button
+            type="button"
+            aria-label={
+              dictation.phase === "listening"
+                ? t("dictionary:conversation.stopVoice")
+                : dictation.phase === "connecting"
+                  ? t("dictionary:conversation.cancelVoice")
+                  : dictation.phase === "finalizing"
+                    ? t("dictionary:conversation.finishingVoice")
+                    : t("dictionary:conversation.startVoice")
+            }
+            aria-pressed={dictation.isActive}
+            disabled={
+              dictation.phase === "finalizing" ||
+              (!dictation.canStart && !dictation.isActive)
+            }
+            onClick={() => {
+              if (dictation.isActive) void dictation.stop();
+              else void dictation.start();
+            }}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              dictation.phase === "listening"
+                ? "border-status-error-fg/40 bg-status-error-fg/10 text-status-error-fg"
+                : "border-border-subtle text-text-secondary hover:bg-surface-raised"
+            }`}
+          >
+            {dictation.phase === "connecting" ||
+            dictation.phase === "finalizing" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : dictation.phase === "listening" ? (
+              <Square className="h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Mic className="h-4 w-4" />
+            )}
+          </button>
+        ) : null}
         <button
           type="button"
-          aria-label="Send follow-up question"
+          aria-label={t("dictionary:conversation.send")}
           disabled={!canSend}
           onClick={submit}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-action-primary-bg text-text-inverse transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
@@ -218,14 +311,29 @@ export function ContextualLookupComposer({
         </button>
       </div>
       {conversation.data.status === "streaming" ||
+      dictation.isActive ||
+      dictation.error ||
       question.length >= COUNT_HINT_CHARS ? (
         <div className="mt-1 flex min-h-4 justify-between text-[10px] text-text-muted">
-          <span>
-            {conversation.data.status === "streaming" ? "Answering…" : null}
+          <span className={dictation.error ? "text-status-error-fg" : ""}>
+            {dictation.phase === "connecting"
+              ? t("dictionary:conversation.connectingVoice")
+              : dictation.phase === "listening"
+                ? t("dictionary:conversation.listeningVoice")
+                : dictation.phase === "finalizing"
+                  ? t("dictionary:conversation.finishingTranscription")
+                  : dictation.error
+                    ? t("dictionary:conversation.voiceError")
+                    : conversation.data.status === "streaming"
+                      ? t("dictionary:conversation.answering")
+                      : null}
           </span>
           {question.length >= COUNT_HINT_CHARS ? (
             <span className={tooLong ? "text-status-error-fg" : ""}>
-              {question.length}/{MAX_QUESTION_CHARS}
+              {t("dictionary:conversation.characterCount", {
+                formattedCount: formatter.formatNumber(question.length),
+                formattedMaximum: formatter.formatNumber(MAX_QUESTION_CHARS),
+              })}
             </span>
           ) : null}
         </div>

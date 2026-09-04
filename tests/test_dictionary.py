@@ -24,9 +24,14 @@ async def test_api_dictionary_context_success(client: AsyncClient):
             ),
         ),
     ):
-
         response = await client.post(
-            "/api/dictionary/context", json={"word": "hello", "sentence": "Hello world"}
+            "/api/dictionary/context",
+            json={
+                "word": "hello",
+                "sentence": "Hello world",
+                "learning_language": "en",
+                "explanation_locale": "en-US",
+            },
         )
 
         assert response.status_code == 200
@@ -37,10 +42,25 @@ async def test_api_dictionary_context_success(client: AsyncClient):
 async def test_api_dictionary_context_no_client(client: AsyncClient):
     with patch("app.services.core.llm.llm_service.async_client", None):
         response = await client.post(
-            "/api/dictionary/context", json={"word": "hello", "sentence": "Hello world"}
+            "/api/dictionary/context",
+            json={
+                "word": "hello",
+                "sentence": "Hello world",
+                "learning_language": "en",
+                "explanation_locale": "en-US",
+            },
         )
-        assert response.status_code == 200
-        assert "not configured" in response.json()["explanation"]
+        assert response.status_code == 503
+        error = response.json()
+        assert error == {
+            "error": "dictionary.context.generation.unavailable",
+            "message": "Contextual explanation is currently unavailable.",
+            "params": {},
+            "retryable": True,
+            "request_id": error["request_id"],
+        }
+        assert error["request_id"]
+        assert "not configured" not in response.text
 
 
 @pytest.mark.asyncio

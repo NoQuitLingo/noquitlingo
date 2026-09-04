@@ -4,13 +4,18 @@ import pytest
 from sqlalchemy import select
 
 from app.api.routers.content_interfaces import content_ocr
+from app.app_factory import register_exception_handlers
 from app.models.content.content_schemas import (
     ContentOcrJobCreateRequest,
     ContentOcrJobResponse,
 )
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
-from app.services.content.ocr.content_ocr_service import ContentOcrService
+from app.services.content.ocr.content_ocr_service import (
+    ContentOcrOverloaded,
+    ContentOcrRevisionChanged,
+    ContentOcrService,
+)
 from app.services.content.ocr.providers import FakeContentOcrProvider
 from app.services import desktop_local_mutation_service
 
@@ -31,16 +36,26 @@ class _MemoryResultStore:
         self.results = {}
 
     async def get_latest(self, _db, *, user_id, resolved):
-        return self.results.get((user_id, resolved.source_id, resolved.target.kind, resolved.target.id))
+        return self.results.get(
+            (user_id, resolved.source_id, resolved.target.kind, resolved.target.id)
+        )
 
     async def save(self, _db, *, user_id, result):
-        self.results[(user_id, result.source_id, result.target.kind, result.target.id)] = result
+        self.results[
+            (user_id, result.source_id, result.target.kind, result.target.id)
+        ] = result
         return result
 
 
-def _client() -> TestClient:
+def _create_app() -> FastAPI:
     app = FastAPI()
+    register_exception_handlers(app)
     app.include_router(content_ocr.router)
+    return app
+
+
+def _client() -> TestClient:
+    app = _create_app()
     service = ContentOcrService(
         comic_provider_factory=_ComicProvider,
         ocr_provider=FakeContentOcrProvider(),
@@ -55,7 +70,31 @@ def _client() -> TestClient:
 
 
 def test_content_ocr_job_service_uses_route_status_service_cache():
-    assert content_ocr.content_ocr_job_service._ocr_service is content_ocr.content_ocr_service
+    assert (
+        content_ocr.content_ocr_job_service._ocr_service
+        is content_ocr.content_ocr_service
+    )
+
+
+def test_content_ocr_error_mapper_emits_only_stable_safe_contract_data():
+    revision = "sha256:" + "b" * 64
+    revision_error = content_ocr._map_ocr_error(ContentOcrRevisionChanged(revision))
+
+    assert revision_error.code == "pdf.revision.changed"
+    assert revision_error.safe_params == {"current_document_revision": revision}
+    assert revision_error.retryable is False
+
+    overloaded = content_ocr._map_ocr_error(
+        ContentOcrOverloaded("private provider path C:/secret/model.bin")
+    )
+    assert overloaded.code == "content.ocr.overloaded"
+    assert overloaded.safe_message == "OCR processing is busy. Try again shortly."
+    assert overloaded.retryable is True
+    assert overloaded.safe_params["retry_after_seconds"] >= 1
+    assert overloaded.headers["Retry-After"] == str(
+        overloaded.safe_params["retry_after_seconds"]
+    )
+    assert "secret" not in overloaded.safe_message.lower()
 
 
 class _FakeOcrJobService:
@@ -126,8 +165,7 @@ def test_scan_content_ocr_route_returns_fake_ready_result():
 
 
 def test_content_ocr_route_reads_result_after_service_recreation():
-    app = FastAPI()
-    app.include_router(content_ocr.router)
+    app = _create_app()
     result_store = _MemoryResultStore()
     content_ocr.content_ocr_service = ContentOcrService(
         comic_provider_factory=_ComicProvider,
@@ -225,8 +263,7 @@ async def test_start_content_ocr_job_records_provider_job_for_local_outbox(
 
 
 def test_start_content_ocr_job_route_passes_force_rescan():
-    app = FastAPI()
-    app.include_router(content_ocr.router)
+    app = _create_app()
     fake_job_service = _FakeOcrJobService()
     content_ocr.content_ocr_service = ContentOcrService(
         comic_provider_factory=_ComicProvider,
@@ -293,8 +330,7 @@ def test_content_ocr_route_maps_invalid_target_kind_to_client_error():
 def test_scan_content_ocr_route_returns_503_when_provider_unavailable():
     from app.services.content.ocr.providers import DisabledContentOcrProvider
 
-    app = FastAPI()
-    app.include_router(content_ocr.router)
+    app = _create_app()
     content_ocr.content_ocr_service = ContentOcrService(
         comic_provider_factory=_ComicProvider,
         ocr_provider=DisabledContentOcrProvider(),
@@ -309,4 +345,8 @@ def test_scan_content_ocr_route_returns_503_when_provider_unavailable():
     )
 
     assert response.status_code == 503
-    assert "disabled" in response.json()["detail"]
+    payload = response.json()
+    assert payload["error"] == "content.ocr.unavailable"
+    assert payload["message"] == "OCR is temporarily unavailable."
+    assert payload["retryable"] is True
+    assert "disabled" not in response.text.lower()

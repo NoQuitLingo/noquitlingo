@@ -1,6 +1,8 @@
-import { useEffect, memo } from "react";
+import { memo } from "react";
 import type { MouseEvent } from "react";
 import { X } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { useModalFocus } from "../../hooks/useModalFocus";
 
 interface LightboxProps {
   src: string;
@@ -18,21 +20,30 @@ const Lightbox = memo(function Lightbox({
   caption,
   onClose,
 }: LightboxProps) {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  const { t } = useI18n();
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: true,
+    onClose,
+  });
 
   return (
     <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={
+        alt
+          ? t("reading:actions.imagePreviewWithAlt", { alt })
+          : t("reading:actions.imagePreview")
+      }
+      tabIndex={-1}
       className="fixed inset-0 z-[100] bg-surface-canvas/95 flex items-center justify-center"
       onClick={onClose}
     >
       <button
-        className="absolute top-4 right-4 p-3 text-text-secondary hover:text-text-primary border border-border hover:border-text-secondary transition-colors"
+        type="button"
+        aria-label={t("reading:actions.closeImagePreview")}
+        className="absolute top-4 end-4 p-3 text-text-secondary hover:text-text-primary border border-border hover:border-text-secondary transition-colors"
         onClick={onClose}
       >
         <X className="w-6 h-6" />
@@ -55,7 +66,7 @@ const Lightbox = memo(function Lightbox({
       </div>
 
       <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-text-muted text-xs font-mono">
-        Press ESC or click outside to close
+        {t("reading:actions.closeImagePreviewHint")}
       </div>
     </div>
   );

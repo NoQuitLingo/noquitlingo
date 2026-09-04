@@ -50,6 +50,7 @@ app/
 |   |   |-- core/
 |   |   |   |-- __init__.py
 |   |   |   |-- auth.py
+|   |   |   |-- preview_diagnostics.py
 |   |   |   |-- stats.py
 |   |   |   `-- verify.py
 |   |   |-- learning/
@@ -72,6 +73,7 @@ app/
 |   |   |   |   `-- voice_agent.py
 |   |   |   |-- __init__.py
 |   |   |   |-- interactive_synthesis.py
+|   |   |   |-- realtime_caption.py
 |   |   |   |-- realtime_conversation.py
 |   |   |   |-- speech_synthesis.py
 |   |   |   |-- voice_lab.py
@@ -116,6 +118,7 @@ app/
 |   |   `-- word_example_schemas.py
 |   |-- core/
 |   |   |-- __init__.py
+|   |   |-- preview_diagnostics_schemas.py
 |   |   `-- schemas.py
 |   |-- dictionary/
 |   |   |-- __init__.py
@@ -138,6 +141,7 @@ app/
 |   |-- voice/
 |   |   |-- __init__.py
 |   |   |-- interactive_synthesis_schemas.py
+|   |   |-- realtime_caption_schemas.py
 |   |   |-- speech_synthesis_schemas.py
 |   |   `-- voice_orm.py
 |   `-- __init__.py
@@ -165,7 +169,9 @@ app/
 |   |-- content/
 |   |   |-- core/
 |   |   |   |-- content_annotation_service.py
-|   |   |   `-- content_note_service.py
+|   |   |   |-- content_bundle_overlay_service.py
+|   |   |   |-- content_note_service.py
+|   |   |   `-- reading_bootstrap_service.py
 |   |   |-- reading/
 |   |   |   |-- content_note_locator_migration.py
 |   |   |   `-- epub_unit_migration.py
@@ -188,8 +194,10 @@ app/
 |   |   |-- cache_service.py
 |   |   |-- llm.py
 |   |   |-- log_collector.py
+|   |   |-- observability.py
 |   |   |-- prompt_manager.py
 |   |   |-- process_isolation.py
+|   |   |-- preview_diagnostics_service.py
 |   |   |-- runtime_diagnostics.py
 |   |   |-- source_id.py
 |   |   `-- swr_cache.py
@@ -231,6 +239,18 @@ app/
 |   |   |   |-- profiles.py
 |   |   |   |-- runtime.py
 |   |   |   `-- telemetry.py
+|   |   |-- realtime_caption/
+|   |   |   |-- providers/
+|   |   |   |   |-- __init__.py
+|   |   |   |   |-- _events.py
+|   |   |   |   |-- fun_asr.py
+|   |   |   |   |-- voxtral.py
+|   |   |   |   `-- xfyun.py
+|   |   |   |-- __init__.py
+|   |   |   |-- configured.py
+|   |   |   |-- models.py
+|   |   |   |-- module.py
+|   |   |   `-- protocol.py
 |   |   |-- realtime_conversation/
 |   |   |   |-- __init__.py
 |   |   |   |-- configured.py
@@ -313,6 +333,7 @@ app/
 - `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。
 - `app/api/routers/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/core/auth.py`: 处理认证相关业务。
+- `app/api/routers/core/preview_diagnostics.py`: 提供受开关、鉴权和模块筛选保护的通用 Preview 诊断接口。
 - `app/api/routers/core/stats.py`: 提供统计数据接口。
 - `app/api/routers/core/verify.py`: 提供健康检查与校验接口。
 - `app/api/routers/learning/__init__.py`: 声明 Python 包并导出模块入口。
@@ -332,6 +353,7 @@ app/
 - `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: 处理统一语音 Agent 接口。
 - `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: 处理语音 Agent 会话接口。
 - `app/api/routers/voice_interfaces/interactive_synthesis.py`: 映射经过鉴权和 Origin 检查的增量文本语音合成 Profile 与 WebSocket V1 协议。
+- `app/api/routers/voice_interfaces/realtime_caption.py`: 映射经过鉴权和 Origin 检查的实时字幕能力探测与 Provider-neutral WebSocket V1 协议。
 - `app/api/routers/voice_interfaces/realtime_conversation.py`: 映射经过鉴权和 Origin 检查的 Realtime Conversation V1 WebSocket。
 - `app/api/routers/voice_interfaces/speech_synthesis.py`: 将正式语音合成能力映射为经过鉴权的流式 HTTP 接口。
 - `app/api/routers/voice_interfaces/voice_lab.py`: 处理 Voice Lab 逻辑。
@@ -368,6 +390,7 @@ app/
 - `app/models/content/source_subscription_schemas.py`: 定义内容源订阅/书架/下载接口模型。
 - `app/models/content/word_example_schemas.py`: 定义该子域数据模型。
 - `app/models/core/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/core/preview_diagnostics_schemas.py`: 定义严格、无正文和音频的通用 Preview 诊断协议。
 - `app/models/core/schemas.py`: 定义该子域数据模型。
 - `app/models/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/dictionary/collins_schemas.py`: 定义该子域数据模型。
@@ -386,6 +409,7 @@ app/
 - `app/models/orm/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/voice/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/voice/interactive_synthesis_schemas.py`: 定义不含密钥和 Provider 原始设置的交互式 TTS Profile 发现响应。
+- `app/models/voice/realtime_caption_schemas.py`: 定义不暴露 Provider 配置的实时字幕能力响应。
 - `app/models/voice/speech_synthesis_schemas.py`: 定义产品语音合成 HTTP 请求模型并转换为领域请求。
 - `app/models/voice/voice_orm.py`: 定义语音数据库实体。
 - `app/prompts.yaml`: 集中维护 LLM Prompt 模板。
@@ -409,7 +433,9 @@ app/
 - `app/services/aui/vocabulary.py`: 处理词汇学习接口逻辑。
 - `app/services/content/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/content/core/content_annotation_service.py`: 实现 PDF 高亮批注持久化。
+- `app/services/content/core/content_bundle_overlay_service.py`: 构建 Reading bundle 的用户学习、高亮、查词与恢复位置覆盖层。
 - `app/services/content/core/content_note_service.py`: 编排阅读笔记规范化、权限、版本、墓碑与本地变更事务。
+- `app/services/content/core/reading_bootstrap_service.py`: 投影 Reading 首屏所需的有界导航、查词计数和版本信息。
 - `app/services/content/reading/content_note_locator_migration.py`: 在 EPUB 重建索引时安全迁移笔记定位器。
 - `app/services/content/reading/epub_unit_migration.py`: 迁移 EPUB 单元引用并在不安全映射时阻止激活。
 - `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
@@ -429,9 +455,11 @@ app/
 - `app/services/core/bounded_memory_cache.py`: 提供按条目数与估算字节数双重有界的进程内 TTL/LRU 存储。
 - `app/services/core/cache_service.py`: 提供通用进程内缓存、命名空间版本与清理统计。
 - `app/services/core/llm.py`: 封装 LLM 客户端与调用入口。
-- `app/services/core/log_collector.py`: 实现统一日志采集与输出。
+- `app/services/core/log_collector.py`: 仅在开发环境接收并保存前端日志到 `logs/unified.log`。
+- `app/services/core/observability.py`: 提供生产后端结构化 stdout、请求关联、安全诊断字段与稳定应用错误。
 - `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
 - `app/services/core/process_isolation.py`: 在一次性 spawn 子进程中执行 CPU/内存密集型工作并回收 worker。
+- `app/services/core/preview_diagnostics_service.py`: 保存、限流、筛选并按保留期清理通用 Preview 诊断快照。
 - `app/services/core/runtime_diagnostics.py`: 记录进程内存、页错误、缓存 census 与事件循环延迟。
 - `app/services/core/source_id.py`: 解析和构造统一 source_id。
 - `app/services/core/swr_cache.py`: 提供有界 stale-while-revalidate 缓存与 single-flight 刷新。
@@ -442,6 +470,7 @@ app/
 - `app/services/learning/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/learning/lexical_item.py`: 规范化账号级单词与短语身份。
 - `app/services/learning/lexical_mastery_service.py`: 读写用户明确执行的词项掌握覆盖。
+- `app/services/learning/collocation_bootstrap_service.py`: 为阅读 bundle 构建锚点附近、只读取既有缓存且不触发生成的搭配词快照。
 - `app/services/learning/progress_activity.py`: 投影与排序时读取独立于技术更新时间的用户进度活动时钟。
 - `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
 - `app/services/learning/reading_review_service.py`: 编排 Reading enrollment、Evidence、Session、Rating 映射、mastery 与队列投影。
@@ -463,6 +492,11 @@ app/
 - `app/services/transcription/utils.py`: 提供该子域通用工具函数。
 - `app/services/voice/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/voice/shared/*`: 提供固定 PCM、稳定错误、ID、安全 Profile、generation gate、串行 Writer 和无敏感信息 Telemetry 等小型共享内核。
+- `app/services/voice/realtime_caption/models.py`: 定义听写/连续字幕的 Provider seam、标准事件与 typed settings。
+- `app/services/voice/realtime_caption/module.py`: 编排二进制 PCM 输入、可替换 partial revision、final、时限、唯一终态与清理。
+- `app/services/voice/realtime_caption/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Caption Protocol V1。
+- `app/services/voice/realtime_caption/configured.py`: 从显式后端配置解析安全默认 Profile 并注册 Adapter。
+- `app/services/voice/realtime_caption/providers/*`: 将 Voxtral、Fun-ASR 与讯飞 RTASR 协议适配为标准字幕事件。
 - `app/services/voice/realtime_conversation/models.py`: 定义麦克风对话的 command/event Provider seam 与 Gemini typed settings。
 - `app/services/voice/realtime_conversation/module.py`: 编排 V1 Session/Turn/Response/Transcript ID、中断、terminal、Binary PCM 和清理。
 - `app/services/voice/realtime_conversation/protocol.py`: 定义不含 Provider 命令或凭据的 Realtime Conversation Protocol V1。

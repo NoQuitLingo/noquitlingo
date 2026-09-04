@@ -13,6 +13,7 @@ export type PdfReaderMode = "page" | "scroll";
 
 type UsePdfContinuousNavigationOptions = {
   sourceId: string | null;
+  documentRevision: string | null;
   pageCount: number;
   pageIndex: number;
   onPageIndexChange: (pageIndex: number) => void;
@@ -43,6 +44,7 @@ const clampPageIndex = (value: number, pageCount: number) => {
 
 export const usePdfContinuousNavigation = ({
   sourceId,
+  documentRevision,
   pageCount,
   pageIndex,
   onPageIndexChange,
@@ -81,21 +83,21 @@ export const usePdfContinuousNavigation = ({
 
   const goToPage = useCallback(
     async (nextIndex: number) => {
-      if (!sourceId || pageCount <= 0) return;
+      if (!sourceId || !documentRevision || pageCount <= 0) return;
       const boundedIndex = clampPageIndex(nextIndex, pageCount);
       if (boundedIndex === pageIndexRef.current) return;
       pageIndexRef.current = boundedIndex;
       onPageIndexChange(boundedIndex);
       setSavingProgress(true);
       try {
-        await putPdfProgress(sourceId, boundedIndex);
+        await putPdfProgress(sourceId, boundedIndex, documentRevision);
       } catch {
         // Reading can continue if the progress write fails; the next page turn retries.
       } finally {
         setSavingProgress(false);
       }
     },
-    [onPageIndexChange, pageCount, sourceId],
+    [documentRevision, onPageIndexChange, pageCount, sourceId],
   );
 
   const scrollPageIndexes = useMemo(

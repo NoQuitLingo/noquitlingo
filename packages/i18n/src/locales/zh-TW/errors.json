@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "操作未完成",
+    "message": "暫時無法完成此操作，請重試。"
+  },
+  "authentication": {
+    "title": "需要重新登入",
+    "message": "登入狀態已失效，請重新登入後再試。"
+  },
+  "authorization": {
+    "title": "無法執行此操作",
+    "message": "目前帳號沒有執行此操作的權限。"
+  },
+  "connection": {
+    "title": "網路連線異常",
+    "message": "請檢查網路連線後重試。"
+  },
+  "fileTooLarge": {
+    "title": "檔案過大",
+    "message": "所選檔案超過了伺服器允許的上傳大小。"
+  },
+  "rateLimited": {
+    "title": "請稍後再試",
+    "message": "服務目前較忙，請稍等片刻後重試。"
+  },
+  "service": {
+    "title": "服務暫不可用",
+    "message": "服務暫時無法完成此操作，請稍後重試。"
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "行動版轉錄暫不可用",
+    "mobileUnavailableMessage": "此伺服器尚未設定為接收行動版Podcast音訊。請聯絡管理員啟用行動版轉錄後重試。",
+    "unavailableTitle": "轉錄暫不可用",
+    "unavailableMessage": "此伺服器未啟用轉錄。請聯絡管理員啟用後重試。",
+    "signInTitle": "需要重新登入",
+    "signInMessage": "登入狀態已過期。請重新登入後重試轉錄。",
+    "notAllowedTitle": "不允許轉錄",
+    "notAllowedMessage": "目前帳號無權轉錄此音訊。請檢查目前帳號後重試。",
+    "busyTitle": "轉錄服務繁忙",
+    "busyMessage": "請等待其他轉錄完成片刻後再重試。",
+    "episodeTooLargeTitle": "單集過大",
+    "audioTooLargeTitle": "音訊過大",
+    "episodeTooLargeMessage": "這一集超過了伺服器的轉錄上傳大小限制。",
+    "audiobookTooLargeMessage": "這個有聲書音軌超過了伺服器的轉錄大小限制。",
+    "recordingTooLargeMessage": "這段錄音超過了伺服器的轉錄大小限制。",
+    "connectionTitle": "網路連線異常",
+    "connectionMessage": "請檢查網路連線後重試。",
+    "downloadUnavailableTitle": "已下載音訊不可用",
+    "downloadUnavailableMessage": "請刪除並重新下載這一集，然後重試轉錄。",
+    "formatUnsupportedTitle": "不支援此音訊格式",
+    "episodeFormatUnsupportedMessage": "轉錄暫不支援這一集的音訊格式。",
+    "audiobookFormatUnsupportedMessage": "轉錄暫不支援這個有聲書的音訊格式。",
+    "recordingFormatUnsupportedMessage": "不支援此錄音格式。請重新錄製後再試一次。",
+    "notStartedTitle": "未能開始轉錄",
+    "episodeNotStartedMessage": "無法開始轉錄這一集，請重試。",
+    "audiobookNotStartedMessage": "無法開始轉錄這個有聲書，請重試。",
+    "recordingNotStartedMessage": "無法轉錄這段錄音，請重試。"
+  }
+}

@@ -1,5 +1,4 @@
 import React from "react";
-import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
@@ -23,6 +22,34 @@ const loginMocks = vi.hoisted(() => ({
   syncMobilePreferencesOnce: vi.fn(),
 }));
 
+vi.mock("react-native", async () => {
+  const ReactModule = await import("react");
+  const { createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
+  const reactNative = createReactNativeMock(ReactModule);
+  const Modal = ReactModule.forwardRef<unknown, Record<string, unknown>>(
+    (props, ref) => {
+      const { children, visible, ...rest } = props;
+      return visible
+        ? ReactModule.createElement(
+            "Modal",
+            { ...rest, ref, visible },
+            children as React.ReactNode,
+          )
+        : null;
+    },
+  );
+
+  return {
+    ...reactNative,
+    AccessibilityInfo: {
+      announceForAccessibility: vi.fn(),
+      announceForAccessibilityWithOptions: vi.fn(),
+    },
+    Modal,
+  };
+});
+
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => loginMocks.searchParams,
   useRouter: () => ({
@@ -32,8 +59,28 @@ vi.mock("expo-router", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
-  normalizeBackendOrigin: (value: string) => value.trim(),
+vi.mock("lucide-react-native", () => ({
+  ArrowRight: () => null,
+  Check: () => null,
+  ChevronLeft: () => null,
+  Eye: () => null,
+  EyeOff: () => null,
+  Settings2: () => null,
+  X: () => null,
+}));
+
+vi.mock("expo-status-bar", () => ({
+  StatusBar: () => null,
+}));
+
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+  validateBackendOriginInput: (value: string) => {
+    const origin = value.trim();
+    return origin
+      ? { ok: true as const, origin }
+      : { ok: false as const, reason: "empty" as const };
+  },
 }));
 
 vi.mock("@lumoralingo/store", () => {
@@ -84,30 +131,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function collectTextContent(node: unknown, output: string[] = []): string[] {
-  if (!node || typeof node !== "object") {
-    return output;
-  }
-
-  const treeNode = node as { type?: string; children?: unknown[] };
-  if (treeNode.type === "Text") {
-    const flatten = (value: unknown): string => {
-      if (typeof value === "string" || typeof value === "number") {
-        return String(value);
-      }
-      if (!value || typeof value !== "object") {
-        return "";
-      }
-      const childNode = value as { children?: unknown[] };
-      return childNode.children?.map(flatten).join("") ?? "";
-    };
-    output.push(treeNode.children?.map(flatten).join("") ?? "");
-  }
-
-  treeNode.children?.forEach((child) => collectTextContent(child, output));
-  return output;
-}
-
 describe("LoginScreen behavior", () => {
   beforeEach(() => {
     loginMocks.login.mockReset();
@@ -145,27 +168,25 @@ describe("LoginScreen behavior", () => {
     });
   });
 
-  it("renders the web-aligned login shell and copy", () => {
+  it("renders the compact login shell and copy", () => {
     renderWithProviders(<LoginScreen />);
 
-    expect(screen.getByText("LumoraLingo")).toBeTruthy();
-    expect(screen.getByText("Welcome Back")).toBeTruthy();
-    expect(
-      screen.getByText("Sign in to continue your linguistic journey."),
-    ).toBeTruthy();
-    expect(screen.getByText("Email Address")).toBeTruthy();
-    expect(screen.getByPlaceholderText("your@email.com")).toBeTruthy();
-    expect(screen.getByText("Connection Settings")).toBeTruthy();
-    expect(screen.getByText("Default backend")).toBeTruthy();
-    expect(screen.getByText("LumoraLingo English Platform")).toBeTruthy();
-    expect(screen.getByText(/v2\.0\.0.*SYSTEM_READY/)).toBeTruthy();
+    expect(screen.queryByText("LumoraLingo")).toBeNull();
+    expect(screen.getByText("Welcome back")).toBeTruthy();
+    expect(screen.getByText("Continue where you left off.")).toBeTruthy();
+    expect(screen.getByText("Email")).toBeTruthy();
+    expect(screen.getByPlaceholderText("name@example.com")).toBeTruthy();
+    expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
+    expect(screen.queryByText("Server")).toBeNull();
+    expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
+    expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
   });
 
   it("submits visible credentials and follows the success redirect", async () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
@@ -189,7 +210,7 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
@@ -231,14 +252,14 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "wrongpass");
     fireEvent.press(screen.getByTestId("login-submit-button"));
 
     await waitFor(() => {
-      expect(screen.getByText("Invalid credentials")).toBeTruthy();
+      expect(screen.getByText("Email or password is incorrect.")).toBeTruthy();
     });
     expect(loginMocks.rollbackMobileLoginAccountAttempt).toHaveBeenCalledWith({
       accountId: "account-1",
@@ -255,7 +276,7 @@ describe("LoginScreen behavior", () => {
     renderWithProviders(<LoginScreen />);
 
     fireEvent.changeText(
-      screen.getByPlaceholderText("your@email.com"),
+      screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
     );
     fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
@@ -272,7 +293,7 @@ describe("LoginScreen behavior", () => {
     });
   });
 
-  it("shows saved accounts on the login screen and switches to one", async () => {
+  it("shows saved accounts in advanced options and switches to one", async () => {
     loginMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: "acct-a",
@@ -301,51 +322,22 @@ describe("LoginScreen behavior", () => {
       },
     });
 
-    const rendered = renderWithProviders(<LoginScreen />);
+    renderWithProviders(<LoginScreen />);
 
-    expect(await screen.findByText("Signed in on this device")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
+    });
+    expect(screen.queryByText("Accounts on this device")).toBeNull();
     expect(screen.queryByText("active@test.com")).toBeNull();
     expect(screen.queryByText("reader@test.com")).toBeNull();
 
-    const textOrder = collectTextContent(rendered.toJSON());
-    const connectionIndex = textOrder.indexOf("Connection Settings");
-    const savedAccountsIndex = textOrder.indexOf("Signed in on this device");
-    const registerIndex = textOrder.findIndex((text) =>
-      text.includes("Don't have an account?"),
-    );
-    expect(connectionIndex).toBeLessThan(savedAccountsIndex);
-    expect(savedAccountsIndex).toBeLessThan(registerIndex);
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
 
-    fireEvent.press(screen.getByLabelText("Show signed in accounts"));
-
+    expect(await screen.findByText("Accounts on this device")).toBeTruthy();
     expect(await screen.findByText("active@test.com")).toBeTruthy();
     expect(screen.getByText("reader@test.com")).toBeTruthy();
 
-    const activeAccountRow = screen.getByTestId(
-      "login-saved-account-row-acct-a",
-    );
-    const activeAccountIdentity = screen.getByTestId(
-      "login-saved-account-identity-acct-a",
-    );
-    const activeAccountActions = screen.getByTestId(
-      "login-saved-account-actions-acct-a",
-    );
-    expect(StyleSheet.flatten(activeAccountRow.props.style)).toMatchObject({
-      alignItems: "stretch",
-    });
-    expect(StyleSheet.flatten(activeAccountIdentity.props.style)).toMatchObject(
-      {
-        width: "100%",
-      },
-    );
-    expect(StyleSheet.flatten(activeAccountActions.props.style)).toMatchObject({
-      alignItems: "center",
-      flexDirection: "row",
-      justifyContent: "space-between",
-      marginTop: 10,
-    });
-
-    fireEvent.press(screen.getByLabelText("Use reader@test.com"));
+    fireEvent.press(screen.getByLabelText(/Use reader@test.com/));
 
     await waitFor(() => {
       expect(loginMocks.activateMobileAccountById).toHaveBeenCalledWith(

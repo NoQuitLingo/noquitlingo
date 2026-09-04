@@ -1,0 +1,92 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api.deps.auth import get_current_user_id
+from app.api.routers.voice_interfaces import realtime_caption
+from app.api.security import websocket_auth
+
+
+class FakeCaptionModule:
+    def __init__(self) -> None:
+        self.user_ids: list[str] = []
+
+    async def run(self, connection, *, user_id):
+        self.user_ids.append(user_id)
+        await connection.send_json({"type": "fake.ready"})
+
+
+class FakeResolver:
+    def is_available(self):
+        return True
+
+
+@pytest.fixture
+def client(monkeypatch):
+    app = FastAPI()
+    app.include_router(realtime_caption.router)
+    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
+    module = FakeCaptionModule()
+    monkeypatch.setattr(realtime_caption, "realtime_caption_module", module)
+    monkeypatch.setattr(
+        realtime_caption,
+        "realtime_caption_profile_resolver",
+        FakeResolver(),
+    )
+    monkeypatch.setattr(realtime_caption.settings, "REALTIME_CAPTION_MAX_SECONDS", 60)
+
+    async def authenticate_token(*_args, **_kwargs):
+        return SimpleNamespace(id="user-1")
+
+    monkeypatch.setattr(websocket_auth, "authenticate_token", authenticate_token)
+    monkeypatch.setattr(websocket_auth.settings, "WS_ALLOWED_ORIGINS", [])
+    monkeypatch.setattr(websocket_auth.settings, "CORS_ALLOWED_ORIGINS", [])
+    monkeypatch.setattr(websocket_auth.settings, "WS_ALLOW_MISSING_ORIGIN", True)
+    with TestClient(app) as test_client:
+        yield test_client, module
+
+
+def test_capability_is_authenticated_and_provider_safe(client):
+    test_client, _module = client
+    response = test_client.get("/api/voice/captions/capability")
+    assert response.status_code == 200
+    assert response.json() == {
+        "enabled": True,
+        "mode": "streaming",
+        "max_seconds": 60,
+    }
+    assert "provider" not in response.text
+    assert "model" not in response.text
+
+
+def test_caption_websocket_is_authenticated_and_delegated(client):
+    test_client, module = client
+    with test_client.websocket_connect(
+        "/api/voice/captions/ws?token=valid"
+    ) as websocket:
+        assert websocket.receive_json() == {"type": "fake.ready"}
+    assert module.user_ids == ["user-1"]
+
+
+def test_caption_websocket_accepts_desktop_local_profile(client, monkeypatch):
+    test_client, module = client
+    monkeypatch.setattr(
+        websocket_auth,
+        "resolve_local_profile_user_id",
+        lambda profile_id: "local:profile-1" if profile_id == "profile-1" else None,
+    )
+
+    with test_client.websocket_connect(
+        "/api/voice/captions/ws?local_profile_id=profile-1"
+    ) as websocket:
+        assert websocket.receive_json() == {"type": "fake.ready"}
+
+    assert module.user_ids == ["local:profile-1"]
+
+
+def test_only_the_provider_neutral_product_route_is_exposed():
+    paths = {route.path for route in realtime_caption.router.routes}
+    assert "/api/voice/captions/ws" in paths
+    assert "/api/realtime-captions/ws" not in paths

@@ -1,6 +1,9 @@
-import { Text } from "react-native";
+import { Text, type TextStyle } from "react-native";
 
 import { getApiBaseUrl } from "../../lib/platform-init";
+import { rgbaToken } from "../../styles/tokens";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import { useThemedStyles } from "../../theme/mobileThemeContext";
 export {
   parseSegmentIndexFromId,
   parseStoredBookmarks,
@@ -11,7 +14,7 @@ export {
 
 export const DEFAULT_UNCLEAR_REWIND_SECONDS = 2;
 export const DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS = 4;
-export const PODCAST_SESSION_HEARTBEAT_MS = 5000;
+export { PODCAST_SESSION_HEARTBEAT_MS } from "@lumoralingo/shared";
 
 export const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -27,7 +30,18 @@ export const formatSeconds = (seconds: number) => {
 const normalizeWordToken = (token: string) =>
   token.toLowerCase().replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g, "");
 
-export const renderHighlightedText = (text: string, highlights: Set<string>) => {
+const highlightedTextStyles = createThemedStyles(({ colors }) => ({
+  word: {
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
+    color: colors.text.primary,
+  },
+}));
+
+export const renderHighlightedText = (
+  text: string,
+  highlights: Set<string>,
+  highlightedStyle: TextStyle,
+) => {
   if (!text.trim() || highlights.size === 0) {
     return text;
   }
@@ -39,15 +53,23 @@ export const renderHighlightedText = (text: string, highlights: Set<string>) => 
     }
 
     return (
-      <Text
-        key={`${normalized}-${index}`}
-        className="bg-action-primary-bg/10 text-text-primary"
-      >
+      <Text key={`${normalized}-${index}`} style={highlightedStyle}>
         {part}
       </Text>
     );
   });
 };
+
+export function HighlightedText({
+  text,
+  highlights,
+}: {
+  text: string;
+  highlights: Set<string>;
+}) {
+  const styles = useThemedStyles(highlightedTextStyles);
+  return renderHighlightedText(text, highlights, styles.word);
+}
 
 export const normalizeAudioUrl = (audioUrl?: string | null): string | null => {
   if (!audioUrl) return null;

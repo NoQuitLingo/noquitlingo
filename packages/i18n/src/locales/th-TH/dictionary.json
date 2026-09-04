@@ -1,0 +1,182 @@
+{
+  "embeddedContentTitle": "เนื้อหาพจนานุกรม",
+  "actions": {
+    "lookUp": "ค้นหา {{term}}",
+    "lookupDialog": "ค้นหา {{term}}",
+    "translate": "แปล",
+    "hideTranslation": "คลิกเพื่อซ่อน",
+    "playAudio": "เล่น {{label}}",
+    "playPronunciation": "เล่นเสียงออกคำ",
+    "playPronunciationFor": "เล่นเสียงออกคำของ {{term}}",
+    "closeDictionary": "ปิดพจนานุกรม",
+    "showMoreCount": "แสดงเพิ่มอีก {{formattedCount}} รายการ",
+    "showDetails": "แสดงรายละเอียดพจนานุกรมเพิ่มเติม",
+    "showDetailsFor": "แสดงรายละเอียดพจนานุกรมเพิ่มเติมของ {{term}}",
+    "generateVisualization": "สร้างภาพประกอบ",
+    "markKnown": "ทำเครื่องหมายว่ารู้แล้ว",
+    "unmarkKnown": "ยกเลิกเครื่องหมายว่ารู้แล้ว",
+    "addToReview": "เพิ่มไปยังการทบทวน"
+  },
+  "audio": {
+    "uk": "เสียงสำเนียงอังกฤษ",
+    "us": "เสียงสำเนียงอเมริกัน",
+    "generic": "เสียง",
+    "pronunciation": "เสียงออกคำ",
+    "example": "เสียงตัวอย่าง",
+    "numbered": "เสียง {{formattedNumber}}",
+    "forForm": "เสียงของ {{form}}",
+    "playbackError": "ไม่สามารถเล่นเสียงออกคำได้"
+  },
+  "sections": {
+    "crossReferences": "การอ้างอิงข้าม",
+    "forms": "รูปคำ",
+    "note": "หมายเหตุ",
+    "senseCollocations": "คำปรากฏร่วมตามความหมาย",
+    "phrasalVerbs": "กริยาวลี",
+    "collocations": "คำปรากฏร่วม",
+    "wordOrigin": "ที่มาของคำ",
+    "verbTable": "ตารางคำกริยา",
+    "baseForm": "รูปพื้นฐาน",
+    "simpleForms": "รูปกาลธรรมดา",
+    "continuousForms": "รูปกาลต่อเนื่อง",
+    "thesaurus": "อรรถาภิธาน",
+    "wordSets": "ชุดคำศัพท์",
+    "extraExamples": "ตัวอย่างเพิ่มเติม",
+    "phrases": "วลี",
+    "idioms": "สำนวน",
+    "relatedTerms": "คำที่เกี่ยวข้อง"
+  },
+  "entry": {
+    "frequency": "ความถี่ {{level}}/5",
+    "origin": "มาจาก {{origin}}",
+    "collocationFallback": "คำปรากฏร่วม {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "({{formattedCount}})",
+    "remaining": "(เหลือ {{formattedCount}} รายการ)",
+    "showNextCollocations_other": "แสดงคำปรากฏร่วมถัดไป {{formattedCount}} รายการ เหลือ {{formattedRemainingCount}} รายการ",
+    "showNextExtraExamples_other": "แสดงตัวอย่างเพิ่มเติมถัดไป {{formattedCount}} รายการ เหลือ {{formattedRemainingCount}} รายการ",
+    "showNextSenses_other": "แสดงความหมายถัดไป {{formattedCount}} รายการ เหลือ {{formattedRemainingCount}} รายการ"
+  },
+  "senseExamples": {
+    "showFewer": "แสดงตัวอย่างน้อยลง",
+    "showMore_other": "แสดงตัวอย่างเพิ่มอีก {{formattedCount}} รายการ",
+    "a11yShowFewer": "แสดงตัวอย่างของความหมายที่ {{formattedSenseNumber}} ให้น้อยลง",
+    "a11yShowMore_other": "แสดงตัวอย่างเพิ่มอีก {{formattedCount}} รายการสำหรับความหมายที่ {{formattedSenseNumber}}"
+  },
+  "collocation": {
+    "showExamples": "แสดงตัวอย่างของ {{pattern}}",
+    "hideExamples": "ซ่อนตัวอย่างของ {{pattern}}",
+    "examplesHint_other": "{{formattedCount}} ตัวอย่าง"
+  },
+  "media": {
+    "illustrationAlt": "ภาพประกอบพจนานุกรม",
+    "visualizationTitle": "ภาพประกอบจาก AI",
+    "visualizationAlt": "ภาพประกอบจาก AI สำหรับ {{term}}"
+  },
+  "sources": {
+    "unknown": "ไม่ทราบแหล่งที่มา",
+    "numbered": "แหล่งที่มา {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "การใช้ ({{formattedCount}})",
+    "history": "ประวัติ ({{formattedCount}})"
+  },
+  "context": {
+    "otherUsages": "การใช้อื่น",
+    "lookupHistory": "ประวัติการค้นหา",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} บริบท",
+    "encounters_other": "พบ {{formattedCount}} ครั้ง",
+    "sources_other": "แหล่งที่มา ({{formattedCount}})",
+    "contextCount_other": "({{formattedCount}} บริบท)",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "ไม่ทราบวันที่",
+    "new": "ใหม่",
+    "loadingUsages": "กำลังโหลดการใช้อื่น…",
+    "loadingHistory": "กำลังโหลดประวัติการค้นหา…",
+    "emptyUsages": "ยังไม่พบการใช้อื่น อ่านบทความเพิ่มเติมต่อไปเพื่อสะสมบริบท",
+    "emptyHistory": "ยังไม่มีประวัติ เลือกคำหรือคำปรากฏร่วมขณะอ่าน แล้วเปิดแท็บนี้อีกครั้ง"
+  },
+  "conversation": {
+    "limitTitle": "ถึงขีดจำกัดคำถามต่อเนื่องแล้ว",
+    "limitMessage": "การค้นหานี้ถึงขีดจำกัด {{maxTurns}} คำถามแล้ว",
+    "label": "บทสนทนาคำถามต่อเนื่อง",
+    "thinking": "กำลังคิด…",
+    "generating": "กำลังสร้างคำตอบต่อเนื่อง",
+    "answerFailed": "ตอบคำถามต่อเนื่องไม่สำเร็จ โปรดลองอีกครั้ง",
+    "startFailed": "เริ่มบทสนทนานี้ไม่ได้ โปรดลองอีกครั้ง",
+    "answerFailedAnnouncement": "ตอบคำถามต่อเนื่องไม่สำเร็จ",
+    "answerCompleteAnnouncement": "ตอบคำถามต่อเนื่องเสร็จแล้ว",
+    "retry": "ลองอีกครั้ง",
+    "retryLabel": "ลองตอบคำถามต่อเนื่องอีกครั้ง",
+    "askLabel": "ถามคำถามต่อเนื่อง",
+    "askPlaceholder": "ถามเกี่ยวกับคำหรือวลีนี้…",
+    "stopVoice": "หยุดการป้อนข้อมูลด้วยเสียง",
+    "cancelVoice": "ยกเลิกการป้อนข้อมูลด้วยเสียง",
+    "finishingVoice": "กำลังสิ้นสุดการป้อนข้อมูลด้วยเสียง",
+    "startVoice": "เริ่มการป้อนข้อมูลด้วยเสียง",
+    "send": "ส่งคำถามต่อเนื่อง",
+    "connectingVoice": "กำลังเชื่อมต่อการป้อนข้อมูลด้วยเสียง…",
+    "listeningVoice": "กำลังฟัง… แตะหยุดเมื่อพูดเสร็จ",
+    "finishingTranscription": "กำลังถอดเสียงให้เสร็จ…",
+    "voiceError": "การป้อนข้อมูลด้วยเสียงล้มเหลว โปรดลองอีกครั้ง",
+    "answering": "กำลังตอบ…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "กำลังโหลดข้อมูลพจนานุกรมของ {{word}}…",
+    "lookingUp": "กำลังค้นหา…",
+    "lookingUpDefinition": "กำลังค้นหาคำจำกัดความ…",
+    "analyzing": "กำลังวิเคราะห์…",
+    "retrieving": "กำลังดึงข้อมูล…",
+    "preparing": "กำลังเตรียมการค้นหา…",
+    "searching": "กำลังค้นหา…",
+    "generatingImage": "กำลังสร้างภาพ…",
+    "connectionError": "ข้อผิดพลาดในการเชื่อมต่อ"
+  },
+  "unavailable": {
+    "title": "ไม่มีพจนานุกรมพร้อมใช้งาน",
+    "description": "ตั้งค่าพจนานุกรมเพื่อค้นหาคำจำกัดความ ตัวอย่าง และเสียงออกคำ"
+  },
+  "notFound": {
+    "title": "ไม่พบคำ",
+    "description": "“{{term}}” ไม่มีอยู่ในพจนานุกรมของเรา",
+    "loadError": "โหลดคำจำกัดความนี้ไม่ได้ ปิดแล้วลองอีกครั้ง"
+  },
+  "result": {
+    "title": "พจนานุกรม",
+    "searchPlaceholder": "พิมพ์คำ…",
+    "clearSearch": "ล้างการค้นหาในพจนานุกรม",
+    "empty": "ป้อนคำเพื่อดูคำจำกัดความจากพจนานุกรมที่เปิดใช้งาน",
+    "contextAnalysis": "การวิเคราะห์บริบทด้วย AI",
+    "lookupFallback": "การค้นหานี้"
+  },
+  "readingLookups": {
+    "title": "คำที่ค้นหาระหว่างอ่าน",
+    "shortTitle": "การค้นหา",
+    "description": "รายการที่ค้นหาไว้สำหรับบทอ่านนี้",
+    "desktopScope": "เฉพาะคำและวลีที่คุณค้นหาในบทนี้เท่านั้นที่จะแสดงที่นี่ คำปรากฏร่วมอัตโนมัติและไฮไลต์จากสื่ออื่นไม่ใช่ประวัติการค้นหา เลือกบัตรเพื่อกลับไปยังประโยค",
+    "mobileScope": "เฉพาะคำและวลีที่คุณค้นหาในบทนี้เท่านั้นที่จะแสดงที่นี่ คำปรากฏร่วมอัตโนมัติและไฮไลต์จากสื่ออื่นไม่ใช่ประวัติการค้นหา เลือกรายการเพื่อกลับไปยังจุดนั้น",
+    "expand": "ขยายรายการค้นหา",
+    "collapse": "ยุบรายการค้นหา",
+    "open": "เปิดรายการค้นหา",
+    "close": "ปิดรายการค้นหา",
+    "count": "การค้นหา ({{countLabel}})",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "การค้นหา: {{countLabel}}",
+    "loadFailed": "ขณะนี้โหลดประวัติการค้นหาไม่ได้",
+    "empty": "ยังไม่มีการค้นหา เลือกคำหรือวลีเพื่อเพิ่มที่นี่",
+    "loading": "กำลังโหลด…",
+    "retry": "ลองอีกครั้ง",
+    "loadMore": "โหลดเพิ่มเติม",
+    "delete": "ลบการค้นหา",
+    "noSentence": "(ไม่มีบริบทประโยค)",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "กลับไปยัง {{term}} ในบทอ่าน",
+    "remove": "นำ {{term}} ออกจากประวัติการค้นหา",
+    "jumpToSentence": "กลับไปยังประโยคนี้",
+    "loadingA11y": "กำลังโหลดรายการค้นหา",
+    "loadFailedMobile": "โหลดรายการค้นหาของคุณไม่ได้ โปรดลองอีกครั้ง",
+    "emptyArticle": "ยังไม่มีการค้นหาสำหรับบทความนี้"
+  }
+}

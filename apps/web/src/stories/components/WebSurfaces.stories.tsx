@@ -1,11 +1,19 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Check, Download, Loader2, MoreHorizontal, RefreshCw, X } from "lucide-react";
+import {
+  Check,
+  Download,
+  Loader2,
+  MoreHorizontal,
+  RefreshCw,
+  X,
+} from "lucide-react";
 
 import {
   Button,
   Card,
+  ConfirmDialog,
   Dialog,
   DialogButton,
   ToastProvider,
@@ -26,6 +34,8 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+const noop = () => {};
 
 function DialogPreview() {
   const [isOpen, setIsOpen] = useState(false);
@@ -83,6 +93,38 @@ function ToastPreview() {
   );
 }
 
+function AutoToastPreview({
+  message,
+  type,
+}: {
+  message: string;
+  type: "error" | "warning";
+}) {
+  const { addToast } = useToast();
+  const shownRef = useRef(false);
+
+  useEffect(() => {
+    if (shownRef.current) return;
+    shownRef.current = true;
+    addToast(message, type, 60_000, {
+      label: "Try again",
+      onClick: noop,
+    });
+  }, [addToast, message, type]);
+
+  return (
+    <div className="min-h-[360px] bg-surface-canvas p-8">
+      <h2 className="text-xl font-semibold text-text-primary">
+        Actionable {type} notification
+      </h2>
+      <p className="mt-2 max-w-lg text-sm leading-6 text-text-secondary">
+        The notification remains visible for visual review and provides a direct
+        recovery action.
+      </p>
+    </div>
+  );
+}
+
 function CoverOverlayActionState({
   label,
   className,
@@ -102,11 +144,65 @@ function CoverOverlayActionState({
   );
 }
 
+export const ActionableWarningToast: Story = {
+  render: () => (
+    <ToastProvider>
+      <AutoToastPreview
+        type="warning"
+        message="We couldn't sync your settings. Your changes remain saved on this device."
+      />
+    </ToastProvider>
+  ),
+};
+
+export const ActionableErrorToast: Story = {
+  render: () => (
+    <ToastProvider>
+      <AutoToastPreview
+        type="error"
+        message="We couldn't load your podcast subscriptions. Try again."
+      />
+    </ToastProvider>
+  ),
+};
+
+export const DestructiveConfirmation: Story = {
+  render: () => (
+    <ConfirmDialog
+      isOpen
+      onClose={noop}
+      onConfirm={noop}
+      title="Remove account from this device?"
+      message="The saved session for maya@example.com will be removed. The account and synced learning data will not be deleted."
+      confirmText="Remove"
+      confirmVariant="danger"
+    />
+  ),
+};
+
+export const BusyDestructiveConfirmation: Story = {
+  render: () => (
+    <ConfirmDialog
+      isOpen
+      onClose={noop}
+      onConfirm={noop}
+      title="Remove account from this device?"
+      message="The saved session for maya@example.com is being removed. The account and synced learning data will not be deleted."
+      confirmText="Removing…"
+      confirmVariant="danger"
+      confirmDisabled
+    />
+  ),
+};
+
 export const CardsAndOverlays: Story = {
   render: () => (
     <ToastProvider>
       <div className="space-y-5">
-        <StorySection title="Cards" description="Real Card variants and actions.">
+        <StorySection
+          title="Cards"
+          description="Real Card variants and actions."
+        >
           <StoryGrid>
             {(["default", "elevated", "outline", "highlight"] as const).map(
               (variant) => (
@@ -144,10 +240,16 @@ export const CardsAndOverlays: Story = {
           description="Shared cover action styles used by library, subscription, and visual-reading cards."
         >
           <StoryGrid>
-            <CoverOverlayActionState label="Default" className={coverOverlayActionButtonClass}>
+            <CoverOverlayActionState
+              label="Default"
+              className={coverOverlayActionButtonClass}
+            >
               <Download className="h-4 w-4" />
             </CoverOverlayActionState>
-            <CoverOverlayActionState label="Menu" className={coverOverlayActionMenuButtonClass}>
+            <CoverOverlayActionState
+              label="Menu"
+              className={coverOverlayActionMenuButtonClass}
+            >
               <MoreHorizontal className="h-4 w-4" />
             </CoverOverlayActionState>
             <CoverOverlayActionState

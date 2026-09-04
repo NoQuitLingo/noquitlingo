@@ -1,14 +1,32 @@
-import pytest
+import asyncio
 
-from app.models.content.content_schemas import ContentOcrTarget
+import pytest
+from app.services.core.observability import ApplicationError
+from sqlalchemy import select
+
+from app.models.content.content_schemas import (
+    ContentOcrTarget,
+    ContentOcrTriggerPolicy,
+)
+from app.models.orm import (
+    ContentOcrResultRecord,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_service import (
     ContentOcrBadRequest,
     ContentOcrNotFound,
+    ContentOcrOverloaded,
+    ContentOcrRevisionChanged,
+    ContentOcrRevisionRequired,
     ContentOcrUnavailable,
     ContentOcrService,
+    ResolvedContentOcrTarget,
 )
 from app.services.content.ocr.providers import FakeContentOcrProvider
+from app.services.transcription.job_limiter import BoundedJobLimiter
 
 
 class _ComicProvider:
@@ -23,15 +41,28 @@ class _ComicProvider:
         return b"fake-image", "image/jpeg"
 
 
+PDF_REVISION_A = "sha256:" + "a" * 64
+PDF_REVISION_B = "sha256:" + "b" * 64
+
+
 class _PdfProvider:
     def __init__(self):
-        self.reads: list[tuple[str, str, str | None]] = []
+        self.reads: list[tuple[str, str, str | None, str | None]] = []
 
     def resolve_item_reference(self, item_reference: str) -> str | None:
         return "sample.pdf" if item_reference == "pdf-id" else None
 
-    def get_page_image(self, filename: str, asset_path: str, *, item_id: str | None = None):
-        self.reads.append((filename, asset_path, item_id))
+    def get_page_image(
+        self,
+        filename: str,
+        asset_path: str,
+        *,
+        item_id: str | None = None,
+        expected_document_revision: str | None = None,
+        expected_source_size_bytes: int | None = None,
+        expected_source_mtime_ns: int | None = None,
+    ):
+        self.reads.append((filename, asset_path, item_id, expected_document_revision))
         return b"fake-pdf-page", "image/png"
 
 
@@ -53,10 +84,26 @@ class _MemoryResultStore:
         self.results = {}
 
     async def get_latest(self, _db, *, user_id, resolved):
-        return self.results.get((user_id, resolved.source_id, resolved.target.kind, resolved.target.id))
+        return self.results.get(
+            (
+                user_id,
+                resolved.source_id,
+                resolved.target.kind,
+                resolved.target.id,
+                getattr(resolved, "document_revision", None),
+            )
+        )
 
     async def save(self, _db, *, user_id, result):
-        self.results[(user_id, result.source_id, result.target.kind, result.target.id)] = result
+        self.results[
+            (
+                user_id,
+                result.source_id,
+                result.target.kind,
+                result.target.id,
+                getattr(result, "document_revision", None),
+            )
+        ] = result
         return result
 
 
@@ -70,8 +117,64 @@ class _DbWithNoIndexedComic:
         return _EmptyScalarResult()
 
 
+async def _seed_indexed_pdf(db_session, *, revision: str = PDF_REVISION_A):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Reading Library",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="pdf-id",
+        title="PDF Book",
+        item_type="book",
+        checksum=revision,
+        status="active",
+        capabilities_json={"reading": "native"},
+        detail_json={
+            "source_format": "pdf",
+            "local_book_id": "pdf-id",
+            "filename": "sample.pdf",
+            "index_status": "indexed",
+            "indexed_pdf_item_id": "pdf-id",
+            "indexed_pdf_revision": revision,
+            "page_count": 2,
+        },
+        resources_json={},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    unit = SourceItemUnit(
+        source_item_id=item.id,
+        source_id="pdf:pdf-id:0",
+        source_type="pdf",
+        unit_index=0,
+        title="PDF Book",
+        progress_unit="page",
+        progress_total=2,
+        content_profile="fixed_layout",
+        capabilities_json={},
+        detail_json={
+            "filename": "sample.pdf",
+            "page_count": 2,
+            "document_revision": revision,
+        },
+        status="active",
+        indexed_generation=1,
+    )
+    db_session.add(unit)
+    await db_session.commit()
+    return item, unit
+
+
 @pytest.mark.asyncio
-async def test_content_ocr_service_default_provider_comes_from_factory_lazily(monkeypatch):
+async def test_content_ocr_service_default_provider_comes_from_factory_lazily(
+    monkeypatch,
+):
     from app.services.content.ocr import provider_factory
 
     calls = 0
@@ -82,7 +185,9 @@ async def test_content_ocr_service_default_provider_comes_from_factory_lazily(mo
         calls += 1
         return sentinel
 
-    monkeypatch.setattr(provider_factory, "create_content_ocr_provider", create_provider)
+    monkeypatch.setattr(
+        provider_factory, "create_content_ocr_provider", create_provider
+    )
 
     service = ContentOcrService(
         comic_provider_factory=_ComicProvider,
@@ -212,7 +317,169 @@ async def test_content_ocr_scan_reads_pdf_current_page_and_returns_result():
         "source_id": "pdf:pdf-id:0",
         "anchor": {"kind": "page", "index": 0},
     }
-    assert provider.reads == [("sample.pdf", "pages/0", "pdf-id")]
+    assert provider.reads == [("sample.pdf", "pages/0", "pdf-id", None)]
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_rejects_missing_or_stale_pdf_revision_before_provider(
+    db_session,
+):
+    await _seed_indexed_pdf(db_session)
+    provider = _PdfProvider()
+    service = ContentOcrService(
+        pdf_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    with pytest.raises(ContentOcrRevisionRequired):
+        await service.scan(
+            source_id="pdf:pdf-id:0",
+            target=ContentOcrTarget(kind="page", id="0", index=0),
+            trigger="manual_current_target",
+            user_id="u1",
+            db=db_session,
+        )
+    with pytest.raises(ContentOcrRevisionChanged):
+        await service.scan(
+            source_id="pdf:pdf-id:0",
+            target=ContentOcrTarget(kind="page", id="0", index=0),
+            trigger="manual_current_target",
+            user_id="u1",
+            db=db_session,
+            expected_document_revision=PDF_REVISION_B,
+        )
+
+    assert provider.reads == []
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_pdf_results_are_isolated_by_document_revision(
+    db_session,
+):
+    await _seed_indexed_pdf(db_session)
+    provider = _PdfProvider()
+    service = ContentOcrService(
+        pdf_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    first = await service.scan(
+        source_id="pdf:pdf-id:0",
+        target=ContentOcrTarget(kind="page", id="0", index=0),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=db_session,
+        expected_document_revision=PDF_REVISION_A,
+    )
+    assert first.result is not None
+    assert first.result.document_revision == PDF_REVISION_A
+
+    item = (
+        await db_session.execute(
+            select(SourceItem).where(SourceItem.item_id == "pdf-id")
+        )
+    ).scalar_one()
+    unit = (
+        await db_session.execute(
+            select(SourceItemUnit).where(SourceItemUnit.source_id == "pdf:pdf-id:0")
+        )
+    ).scalar_one()
+    item.checksum = PDF_REVISION_B
+    item_detail = dict(item.detail_json or {})
+    item_detail["indexed_pdf_revision"] = PDF_REVISION_B
+    item.detail_json = item_detail
+    unit_detail = dict(unit.detail_json or {})
+    unit_detail["document_revision"] = PDF_REVISION_B
+    unit.detail_json = unit_detail
+    await db_session.commit()
+
+    second = await service.scan(
+        source_id="pdf:pdf-id:0",
+        target=ContentOcrTarget(kind="page", id="0", index=0),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=db_session,
+        expected_document_revision=PDF_REVISION_B,
+    )
+
+    assert second.result is not None
+    assert second.result.document_revision == PDF_REVISION_B
+
+    third = await service.scan(
+        source_id="pdf:pdf-id:0",
+        target=ContentOcrTarget(kind="page", id="0", index=0),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=db_session,
+        force=True,
+        expected_document_revision=PDF_REVISION_B,
+    )
+    assert third.result is not None
+    assert third.result.document_revision == PDF_REVISION_B
+    assert provider.reads == [
+        ("sample.pdf", "pages/0", "pdf-id", PDF_REVISION_A),
+        ("sample.pdf", "pages/0", "pdf-id", PDF_REVISION_B),
+        ("sample.pdf", "pages/0", "pdf-id", PDF_REVISION_B),
+    ]
+    records = (
+        (
+            await db_session.execute(
+                select(ContentOcrResultRecord).where(
+                    ContentOcrResultRecord.source_id == "pdf:pdf-id:0"
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert {record.document_revision for record in records} == {
+        PDF_REVISION_A,
+        PDF_REVISION_B,
+    }
+
+
+@pytest.mark.asyncio
+async def test_pdf_ocr_revalidates_revision_after_provider_work_before_persisting(
+    db_session,
+    monkeypatch,
+):
+    await _seed_indexed_pdf(db_session)
+    result_store = _MemoryResultStore()
+    service = ContentOcrService(
+        pdf_provider_factory=_PdfProvider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+        result_store=result_store,
+    )
+
+    async def _stale_revision(*_args, **_kwargs):
+        raise ApplicationError(
+            code="pdf.revision_changed",
+            status_code=409,
+            safe_message="The PDF changed and must be reloaded.",
+            safe_params={"current_document_revision": PDF_REVISION_B},
+        )
+
+    monkeypatch.setattr(
+        "app.services.content.ocr.content_ocr_service."
+        "content_index_query_service.lock_indexed_pdf_revision",
+        _stale_revision,
+    )
+
+    with pytest.raises(ContentOcrRevisionChanged) as exc_info:
+        await service.scan(
+            source_id="pdf:pdf-id:0",
+            target=ContentOcrTarget(kind="page", id="0", index=0),
+            trigger="manual_current_target",
+            user_id="u1",
+            db=db_session,
+            expected_document_revision=PDF_REVISION_A,
+        )
+
+    assert exc_info.value.detail["current_document_revision"] == PDF_REVISION_B
+    assert result_store.results == {}
 
 
 @pytest.mark.asyncio
@@ -293,6 +560,35 @@ async def test_content_ocr_scan_reuses_ready_cache_without_duplicate_provider_re
     assert first.status == "ready"
     assert second.status == "ready"
     assert len(provider.reads) == 1
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_memory_cache_is_isolated_by_user():
+    provider = _ComicProvider()
+    service = ContentOcrService(
+        comic_provider_factory=lambda: provider,
+        ocr_provider=FakeContentOcrProvider(),
+        cache_store=InMemoryContentOcrCacheStore(),
+    )
+
+    first = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u1",
+        db=object(),
+    )
+    second = await service.scan(
+        source_id="comic:comic-id:0",
+        target=ContentOcrTarget(kind="page", id="0"),
+        trigger="manual_current_target",
+        user_id="u2",
+        db=object(),
+    )
+
+    assert first.status == "ready"
+    assert second.status == "ready"
+    assert len(provider.reads) == 2
 
 
 @pytest.mark.asyncio
@@ -505,3 +801,64 @@ async def test_content_ocr_scan_surfaces_provider_unavailable():
             user_id="u1",
             db=object(),
         )
+
+
+@pytest.mark.asyncio
+async def test_content_ocr_scan_rejects_work_beyond_bounded_admission():
+    class _BlockingOcrProvider(_NoTextOcrProvider):
+        def __init__(self):
+            self.started = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def scan_image(self, *_args, **_kwargs):
+            self.started.set()
+            await self.release.wait()
+            return await super().scan_image(*_args, **_kwargs)
+
+    ocr_provider = _BlockingOcrProvider()
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=ocr_provider,
+        cache_store=InMemoryContentOcrCacheStore(),
+        result_store=_MemoryResultStore(),
+        scan_limiter=BoundedJobLimiter(max_concurrent=1, max_queued=0),
+        scan_queue_timeout_seconds=0.1,
+    )
+    resolved = ResolvedContentOcrTarget(
+        source_type="comic",
+        source_id="comic:comic-id:0",
+        item_id="comic-id",
+        filename="comic.cbz",
+        provider_item_id="comic-id",
+        page_index=0,
+        target=ContentOcrTarget(kind="page", id="0", index=0),
+    )
+    trigger_policy = ContentOcrTriggerPolicy(
+        default="manual_current_target",
+        allowed=["manual_current_target"],
+        phase2_allowed=["manual_item_batch"],
+    )
+
+    first = asyncio.create_task(
+        service._scan_resolved_target(
+            resolved,
+            user_id="u1",
+            db=object(),
+            trigger_policy=trigger_policy,
+            force=True,
+        )
+    )
+    await asyncio.wait_for(ocr_provider.started.wait(), timeout=1)
+
+    with pytest.raises(ContentOcrOverloaded) as exc:
+        await service._scan_resolved_target(
+            resolved,
+            user_id="u2",
+            db=object(),
+            trigger_policy=trigger_policy,
+            force=True,
+        )
+
+    assert exc.value.detail["code"] == "content_ocr_overloaded"
+    ocr_provider.release.set()
+    assert (await first).status == "no_text"

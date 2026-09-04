@@ -37,6 +37,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 ## Mobile Reading Load and Render Contract
 
 - `apps/mobile/app/reading/[id].tsx` owns article/bootstrap readiness, restore critical range, item-range lookahead, and foreground-versus-prefetch collocation scheduling. Collocation loading must be deterministic after article/focus/bootstrap readiness and must not depend on sentence-level visible tracking.
+- Normal EPUB prose Reading may request `include_collocation_bootstrap=true` on the content bundle. The backend may attach only already-cached collocations around the local/server resume anchor; it must never invoke LLM generation from the bundle path. Mobile seeds those entries synchronously into the article-scoped `useCollocationLoader` store before the native renderer's first commit, while cache misses continue through the existing foreground/background loader. Article Review and non-EPUB content remain outside this phase-one bootstrap path unless their separate product contracts are updated.
 - Foreground collocation work should prioritize the current screen, restore critical range, and near-window lookahead. Far lookahead should use `prefetchCollocations` so distant pending work does not delay highlights the user is about to see.
 - `NativeReadingRenderer` owns real paragraph cell geometry through `FlatList` `CellRendererComponent`; it must forward `onLayout` back to the list while recording cell `y/height`. Estimated offsets are fallback only, not the primary source for loading or restored-position decisions.
 - Ordinary prose and Article Review routes use `NativeReadingRenderer`, not the diagnostic pinned renderer. Review session opening and Previous/Next navigation must materialize an unmounted target owner with `preferItemIndex`; coarse offset fallback must include retained measured-height corrections before sentence layout performs final alignment.
@@ -66,7 +67,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   - `transcriptionRemoteAliyunApiKey` (Aliyun official)
 - Mobile podcast intensive transcription should call backend-owned `podcastApi.startMobileTranscriptionJob` with the downloaded audio file; mobile must not hold transcription provider keys or call workers/providers directly.
 - Provider-specific transcription routing belongs to backend configuration (`TRANSCRIPTION_REMOTE_URL`, `TRANSCRIPTION_REMOTE_PROVIDER`, `TRANSCRIPTION_REMOTE_MODEL`, API keys) and the podcast transcription service.
-- Mobile podcast user-facing naming should stay web-aligned: `Live CC` / `Live Captions`, `Transcript`, `Intensive Listening`, and `Focus Listening`. Do not introduce mobile-only top-level labels such as `Study`, `Listen`, or `Prepared Transcript`.
+- Mobile Podcast Intensive Listening follows the Web single-flow model: there is no separate Focus/Intensive mode switch. The transcript defaults to `Mask`, with only `Show` and `Mask` as visibility choices.
 
 ## Mobile Podcast and Player Routes
 
@@ -77,6 +78,8 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - OPML tools: `apps/mobile/app/podcast/opml.tsx`.
 - Unified deep-link route parity: `apps/mobile/app/player/[sourceType]/[contentId].tsx` for `/player/[sourceType]/[contentId]`.
 - Podcast Intensive Listening should use `/player/podcast/{episodeId}` as the canonical mobile route; old `/podcast/intensive` should not be a visible product route.
+- The Podcast player header owns the episode identity, cover, `Show`/`Mask`, and Session Tools in one row; do not add a second Transcript heading/toolbar.
+- In `Mask`, hide sentence timestamps as well as transcript text. A row tap may reveal only that row temporarily; it must not seek. `Mark` records the current sentence and optionally replays it according to `unclearMarkAutoReplayCount`, where the value means total plays. If `unclearMarkRevealContextOnFinalReplay` is enabled, only segments overlapping the latest replay window are revealed on the final play.
 - Normal podcast playback remains in `apps/mobile/app/podcast/player.tsx`; native mobile `Live CC` belongs there and can replace the large artwork/title stage with live captions while active.
 - When the Podcast hub is entered from Home, keep the return action as an icon-only chevron immediately left of the `Podcast` title and dismiss to the existing Home tab root; do not add a separate `Back to Podcast Source` text row.
 - Transcript-backed player lists are JS-thread sensitive. Keep row render callbacks stable, limit rich collocation/token rendering to the current/small-nearby window, suppress auto-follow while the user browses, and prioritize selected-row visual feedback before seek/preload work. See `docs/playbooks/mobile-dev-pitfalls.md#21-mobile-transcript--large-list-js-线程阻塞`.

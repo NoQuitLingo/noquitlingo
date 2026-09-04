@@ -1,3 +1,5 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 interface VocabItem {
   word: string;
   definition?: string | null;
@@ -18,28 +20,33 @@ const VocabGrid = ({
   challenge_mode = false,
   monolingual = false,
 }: VocabGridProps) => {
+  const { t } = useI18n();
   if (!words || words.length === 0) return null;
 
   const getHoverText = (word: string) => {
-    if (monolingual) return `Define: ${word}`;
-    return show_translation ? "Translation" : "Tap to Verify";
+    if (monolingual) return t("aui:components.vocab.define", { word });
+    return t(
+      show_translation
+        ? "aui:components.vocab.translation"
+        : "aui:components.vocab.tapVerify",
+    );
   };
 
   return (
     <div className="w-full max-w-2xl bg-surface-card border border-border rounded-xl p-6">
       <div className="flex justify-between items-center mb-6">
         <h3 className="font-serif text-xl text-text-primary">
-          Vocabulary Review
+          {t("aui:components.vocab.review")}
         </h3>
         <div className="flex gap-2">
           {challenge_mode && (
             <span className="text-[10px] bg-status-error-fg/10 text-status-error-fg border border-status-error-fg/30 px-2 py-1 rounded font-mono uppercase tracking-widest animate-pulse">
-              Recall Challenge
+              {t("aui:components.vocab.recallChallenge")}
             </span>
           )}
           {monolingual && (
             <span className="text-[10px] bg-status-info-fg/10 text-status-info-fg border border-status-info-fg/30 px-2 py-1 rounded font-mono uppercase tracking-widest">
-              English Only
+              {t("aui:components.vocab.learningLanguageOnly")}
             </span>
           )}
         </div>
@@ -72,7 +79,7 @@ const VocabGrid = ({
       </div>
 
       <p className="mt-4 text-center text-xs text-text-muted font-mono">
-        Hover cards to verify meaning
+        {t("aui:components.vocab.hint")}
       </p>
     </div>
   );

@@ -5,7 +5,7 @@ import {
   ReadingTocSheet,
   resolveReadingTocItemAction,
 } from "./ReadingTocSheet";
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokensByTheme } from "../../../styles/tokens";
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
@@ -66,7 +66,7 @@ describe("ReadingTocSheet", () => {
     expect(screen.getByTestId("toc-unavailable-appendix")).toBeTruthy();
     expect(screen.queryByTestId("toc-close")).toBeNull();
     expect(screen.getByTestId("toc-native-sheet").props.style).toMatchObject({
-      backgroundColor: colorTokens.surface.raised,
+      backgroundColor: colorTokensByTheme.light.surface.raised,
     });
   });
 
@@ -85,6 +85,25 @@ describe("ReadingTocSheet", () => {
     fireEvent.press(screen.getByTestId("toc-press-chapter-1"));
 
     expect(onSelectSourceId).toHaveBeenCalledWith("epub:book:0", "navigate");
+  });
+
+  it("requests the next TOC page from the virtualized list footer", () => {
+    const onLoadMore = jest.fn();
+    render(
+      <ReadingTocSheet
+        visible={true}
+        toc={toc}
+        currentSourceId="epub:book:1"
+        hasMore={true}
+        onLoadMore={onLoadMore}
+        onClose={jest.fn()}
+        onSelectSourceId={jest.fn()}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("toc-load-more"));
+
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
   it("resolves mapped, current, and unmapped actions", () => {

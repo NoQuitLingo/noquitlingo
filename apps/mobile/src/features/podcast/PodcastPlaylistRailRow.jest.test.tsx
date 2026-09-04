@@ -114,7 +114,12 @@ describe("PodcastPlaylistRailRow", () => {
     });
     expect(mockConfirmNativeDialog).toHaveBeenCalledWith(
       expect.objectContaining({
-        confirmLabel: "Delete",
+        title: {
+          id: "podcast:playlists.deleteConfirmTitle",
+          values: { name: "Daily Shadowing" },
+        },
+        message: { id: "podcast:playlists.deleteConfirmMessage" },
+        confirmLabel: { id: "common:actions.delete" },
         role: "destructive",
       }),
     );

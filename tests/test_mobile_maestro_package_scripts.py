@@ -75,11 +75,11 @@ def test_default_mobile_e2e_stays_state_independent():
         )
 
     smoke_text = (MOBILE_ROOT / "maestro" / "smoke.yaml").read_text(encoding="utf-8")
-    assert "lumoralingo://auth/add-account" in smoke_text
-    assert (
-        "Welcome Back|Sign In|Connection Settings|Sources|Review|Stats"
-        not in smoke_text
-    )
+    startup_wait = 'visible: "Welcome|Home|Sources|Review|Stats|Settings"'
+    add_account_link = 'openLink: "lumoralingo://auth/add-account"'
+    assert startup_wait in smoke_text
+    assert smoke_text.index(startup_wait) < smoke_text.index(add_account_link)
+    assert "Welcome back|Sign in|Sign-in options|Sources|Review|Stats" not in smoke_text
 
 
 def test_mobile_maestro_regression_bundles_keep_dependency_boundaries():
@@ -204,7 +204,7 @@ def test_authenticated_maestro_login_uses_dev_only_prefill_and_submit_id():
     ).read_text(encoding="utf-8")
     expected_login_sequence = '''- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
 - extendedWaitUntil:
-    visible: "Add Account|Welcome Back"
+    visible: "Welcome|Welcome back"
     timeout: 30000
 - extendedWaitUntil:
     visible: "admin@test.com"
@@ -234,9 +234,9 @@ def test_authenticated_maestro_login_uses_dev_only_prefill_and_submit_id():
         ), flow_path.name
         startup_prefix = flow_text.split(expected_login_sequence, 1)[0]
         assert (
-            "Continue|Close|Welcome Back|Sign In|LumoraLingo" not in startup_prefix
+            "Continue|Close|Welcome back|Sign in|LumoraLingo" not in startup_prefix
         ), flow_path.name
-        assert "Welcome Back|Sign In|Connection Settings" not in startup_prefix, (
+        assert "Welcome back|Sign in|Sign-in options" not in startup_prefix, (
             flow_path.name
         )
         assert 'id: "login-email-input"' not in flow_text, flow_path.name
@@ -260,9 +260,9 @@ def test_authenticated_logout_smoke_covers_local_session_exit():
     for expected_signal in [
         "lumoralingo://settings",
         'text: "Log out"',
-        "Welcome Back|Sign In|Connection Settings",
-        'text: "Welcome Back"',
-        'text: "Sign In"',
+        "Welcome back|Sign in|Sign-in options",
+        'text: "Welcome back"',
+        'text: "Sign in"',
     ]:
         assert expected_signal in flow_text
 
@@ -385,11 +385,11 @@ def test_authenticated_player_smoke_covers_unified_player_shells_without_playbac
     for expected_signal in [
         "lumoralingo://player/podcast/mobile-e2e-episode",
         "Podcast",
-        "Intensive Listening",
-        'text: "Focus"',
-        'text: "Intensive"',
-        "Listen first, read later",
-        "Transcript",
+        'text: "Show"',
+        'text: "Mask"',
+        'text: "Session tools"',
+        'text: "Replay after Mark"',
+        'text: "Reveal context on final replay"',
         "No transcript segments available",
         "lumoralingo://player/audiobook/mobile-e2e-missing-audiobook",
         "Failed to load player|Audiobook",

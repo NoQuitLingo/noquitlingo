@@ -97,7 +97,7 @@ describe("VoiceScreen Conversation V1 migration", () => {
   it("builds backend-neutral scenario and reading practice instructions", async () => {
     renderVoiceScreen();
 
-    expect(screen.getByText("VOICE PRACTICE")).toBeTruthy();
+    expect(screen.getByText("Voice Practice")).toBeTruthy();
     expect(screen.getAllByText("Scenario").length).toBeGreaterThan(0);
     expect(screen.getByText("Target tense")).toBeTruthy();
     expect(screen.getByText("Voice conversation")).toBeTruthy();

@@ -1,18 +1,23 @@
 import {
-  contentReviewApi,
+  podcastReviewApi,
   readingReviewApi,
   reviewApi,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import {
   AlertTriangle,
-  ArrowRight,
   BookOpen,
   Brain,
   CheckCircle2,
   Headphones,
+  RotateCcw,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -30,16 +35,22 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
+import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../../navigation/routes";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
 import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
 import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
+import { flushPendingPodcastClipUploads } from "../../podcast/podcastClipUploadQueue";
 import {
   REVIEW_MODE_ORDER,
   normalizeReviewTab,
@@ -47,6 +58,11 @@ import {
   type ReviewDueCounts,
   type ReviewModeId,
 } from "../reviewModeSelection";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 type SentencePreviewItem = {
   id: number | string;
@@ -72,11 +88,6 @@ type ReviewHubMediaItem = {
   metadata_json?: ReviewItemMetadata | null;
 };
 
-type ContentReviewHubItem = ReviewHubMediaItem & {
-  content_scope_id: string;
-  next_due_at?: string | null;
-};
-
 type ReadingReviewHubItem = ReviewHubMediaItem & {
   unit_source_id: string;
   due_at?: string | null;
@@ -94,14 +105,17 @@ type ReviewHubData = {
   };
   podcast: {
     dueCount: number;
-    totalCount: number;
-    items: ContentReviewHubItem[];
+    newCount: number;
+    pendingSyncCount: number;
+    uploadFailedCount: number;
+    items: ReviewHubMediaItem[];
   };
 };
 
 export type ReviewModeCardData = {
   id: ReviewModeId;
   title: string;
+  shortTitle: string;
   eyebrow: string;
   description: string;
   emptyTitle: string;
@@ -109,20 +123,30 @@ export type ReviewModeCardData = {
   dueCount: number;
   startLabel: string;
   fallbackLabel: string;
+  countLabel?: string;
   clearActionLabel?: string;
+  emptyStatusLabel?: string;
+  pendingSyncCount?: number;
+  uploadFailedCount?: number;
   icon: typeof Brain;
   onStart: () => void;
+  onRetrySync?: () => void;
 };
 
 const EMPTY_DATA: ReviewHubData = {
   sentence: { dueCount: 0, items: [] },
   reading: { dueCount: 0, totalCount: 0, items: [] },
-  podcast: { dueCount: 0, totalCount: 0, items: [] },
+  podcast: {
+    dueCount: 0,
+    newCount: 0,
+    pendingSyncCount: 0,
+    uploadFailedCount: 0,
+    items: [],
+  },
 };
 
 const DEFAULT_REVIEW_COVER_ASPECT_RATIO = 2 / 3;
 const REVIEW_COVER_WIDTH = 220;
-const ICON_COLOR = colorTokens.text.secondary;
 const REVIEW_MODE_SWIPE_THRESHOLD = 36;
 const REVIEW_MODE_SWIPE_VELOCITY = 520;
 const REVIEW_MODE_PAN_ACTIVATION = 10;
@@ -175,9 +199,12 @@ const contentCoverUrl = (item?: ReviewHubMediaItem | null) => {
 const sentenceCoverUrl = (item?: SentencePreviewItem | null) =>
   item ? resolveSourceLargeCoverUrl(item) : undefined;
 
-const sentencePreviewTitle = (item?: SentencePreviewItem | null) => {
+const sentencePreviewTitle = (
+  item: SentencePreviewItem | null | undefined,
+  fallback: string,
+) => {
   const text = item?.sentence_text?.trim();
-  return text || "Sentence Review";
+  return text || fallback;
 };
 
 const imageLoadAspectRatio = (event: unknown) => {
@@ -212,13 +239,23 @@ const imageLoadAspectRatio = (event: unknown) => {
 const toDueCounts = (data: ReviewHubData): ReviewDueCounts => ({
   sentence: data.sentence.dueCount,
   reading: data.reading.dueCount,
-  podcast: data.podcast.dueCount,
+  podcast:
+    data.podcast.dueCount +
+    data.podcast.newCount +
+    data.podcast.pendingSyncCount +
+    data.podcast.uploadFailedCount,
 });
 
 export default function ReviewHubScreen() {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { direction, formatMessage, formatter, t } = useI18n();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
+  const stripDirection = direction === "rtl" ? 1 : -1;
+  const gestureDirection = direction === "rtl" ? -1 : 1;
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const insets = useSafeAreaInsets();
+  const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const lastReviewMode = useSettingsStore((state) => state.lastReviewMode);
   const setLastReviewMode = useSettingsStore(
     (state) => state.setLastReviewMode,
@@ -227,7 +264,8 @@ export default function ReviewHubScreen() {
     useProtectedImageAuthToken();
   const [data, setData] = useState<ReviewHubData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [warning, setWarning] = useState<MessageDescriptor | null>(null);
   const [selectedMode, setSelectedMode] = useState<ReviewModeId | null>(null);
   const [panelWidth, setPanelWidth] = useState(0);
   const appliedUrlModeRef = useRef<ReviewModeId | null>(null);
@@ -246,49 +284,105 @@ export default function ReviewHubScreen() {
     }, [syncImageAuthToken]),
   );
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
+    setWarning(null);
     try {
-      const [sentence, reading, podcast] = await Promise.all([
-        reviewApi.getQueue(4) as Promise<{
-          count?: number;
-          items?: SentencePreviewItem[];
-        }>,
-        readingReviewApi.getQueue(20),
-        contentReviewApi.getPodcastQueue<ContentReviewHubItem>(20),
-      ]);
+      const [sentenceResult, readingResult, podcastResult] =
+        await Promise.allSettled([
+          reviewApi.getQueue(4) as Promise<{
+            count?: number;
+            items?: SentencePreviewItem[];
+          }>,
+          readingReviewApi.getQueue(20),
+          podcastReviewApi.getInventory(),
+        ]);
 
-      const nextData = {
-        sentence: {
-          dueCount: sentence.count || 0,
-          items: sentence.items || [],
-        },
-        reading: {
-          dueCount: reading.due_count || 0,
-          totalCount: reading.total_count || 0,
-          items: reading.items || [],
-        },
-        podcast: {
-          dueCount: podcast.due_count || 0,
-          totalCount: podcast.total_count || 0,
-          items: podcast.items || [],
-        },
-      };
+      const results = [sentenceResult, readingResult, podcastResult];
+      const failedResults = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+      if (failedResults.length === results.length) {
+        throw failedResults[0]?.reason;
+      }
+      if (failedResults.length > 0) {
+        reportMobileActionFailure(failedResults[0]?.reason, {
+          operation: "review_hub.queues.refresh_partial",
+          severity: "warning",
+        });
+        setWarning(
+          describeMessage("learning:reviewHub.podcast.partialWarning"),
+        );
+      }
 
-      setData(nextData);
+      setData((current) => {
+        const podcast =
+          podcastResult.status === "fulfilled" ? podcastResult.value : null;
+        return {
+          sentence:
+            sentenceResult.status === "fulfilled"
+              ? {
+                  dueCount: sentenceResult.value.count || 0,
+                  items: sentenceResult.value.items || [],
+                }
+              : current.sentence,
+          reading:
+            readingResult.status === "fulfilled"
+              ? {
+                  dueCount: readingResult.value.due_count || 0,
+                  totalCount: readingResult.value.total_count || 0,
+                  items: readingResult.value.items || [],
+                }
+              : current.reading,
+          podcast: podcast
+            ? {
+                dueCount: podcast.due_count || 0,
+                newCount: podcast.new_count || 0,
+                pendingSyncCount: podcast.pending_sync_count || 0,
+                uploadFailedCount: podcast.upload_failed_count || 0,
+                items: [podcast.first_due_clip, podcast.first_new_clip]
+                  .filter((item) => item != null)
+                  .map((item) => ({
+                    id: item.id,
+                    title: item.title,
+                    subtitle: item.source_title,
+                    cover_url: `/api/podcast/episode/${item.episode_id}/artwork?variant=large`,
+                  })),
+              }
+            : current.podcast,
+        };
+      });
     } catch (err) {
-      console.error("Failed to load mobile review hub", err);
-      setError("Review queues could not be loaded.");
+      reportMobileActionFailure(err, {
+        operation: "review_hub.queues.load",
+      });
+      setError(
+        getMobileActionFailureFeedback(err, {
+          titleDescriptor: describeMessage(
+            "learning:reviewHub.mobileUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:reviewHub.mobileUnavailableMessage",
+          ),
+        }).messageDescriptor,
+      );
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      void loadData();
-    }, [loadData]),
+      if (!podcastScopeKey) {
+        void loadData();
+        return;
+      }
+      void flushPendingPodcastClipUploads(podcastScopeKey).finally(() => {
+        void loadData();
+      });
+    }, [loadData, podcastScopeKey]),
   );
 
   // Active mode priority: URL tab, then the current selection, then the
@@ -322,18 +416,20 @@ export default function ReviewHubScreen() {
 
     const nextIndex = REVIEW_MODE_ORDER.indexOf(selectedMode);
     if (nextIndex >= 0) {
-      stripTranslateX.value = -nextIndex * panelWidth;
+      stripTranslateX.value = stripDirection * nextIndex * panelWidth;
     }
-  }, [panelWidth, selectedMode, stripTranslateX]);
+  }, [panelWidth, selectedMode, stripDirection, stripTranslateX]);
 
   const resetPanelPosition = useCallback(() => {
     const currentIndex = selectedMode
       ? REVIEW_MODE_ORDER.indexOf(selectedMode)
       : -1;
     const targetX =
-      currentIndex >= 0 && panelWidth > 0 ? -currentIndex * panelWidth : 0;
+      currentIndex >= 0 && panelWidth > 0
+        ? stripDirection * currentIndex * panelWidth
+        : 0;
     stripTranslateX.value = withSpring(targetX, REVIEW_MODE_SPRING);
-  }, [panelWidth, selectedMode, stripTranslateX]);
+  }, [panelWidth, selectedMode, stripDirection, stripTranslateX]);
 
   const commitSettledMode = useCallback((nextMode: ReviewModeId) => {
     animatedModeChangeRef.current = true;
@@ -350,11 +446,11 @@ export default function ReviewHubScreen() {
       animatedModeChangeRef.current = true;
       setSelectedMode(nextMode);
       stripTranslateX.value = withSpring(
-        -nextIndex * panelWidth,
+        stripDirection * nextIndex * panelWidth,
         REVIEW_MODE_SPRING,
       );
     },
-    [panelWidth, selectedMode, stripTranslateX],
+    [panelWidth, selectedMode, stripDirection, stripTranslateX],
   );
 
   const openSentenceReview = useCallback(() => {
@@ -379,75 +475,126 @@ export default function ReviewHubScreen() {
     [router],
   );
 
-  const openPodcastReview = useCallback(
-    (item?: ContentReviewHubItem) => {
-      if (!item) {
-        router.push(mobileRoutes.podcastRoot() as never);
-        return;
-      }
-      router.push(
-        `/review/podcast/${encodeURIComponent(String(item.id))}` as never,
-      );
-    },
-    [router],
-  );
+  const openPodcastReview = useCallback(() => {
+    const queue = data.podcast.dueCount > 0 ? "due" : "new";
+    router.push(mobileRoutes.podcastClipReview(queue) as never);
+  }, [data.podcast.dueCount, router]);
+
+  const retryPodcastClipSync = useCallback(() => {
+    if (!podcastScopeKey) return;
+    void flushPendingPodcastClipUploads(podcastScopeKey)
+      .then(() => loadData(true))
+      .catch((error) => {
+        reportMobileActionFailure(error, {
+          operation: "podcast.review_clips.sync_retry",
+        });
+        setWarning(describeMessage("learning:reviewHub.podcast.syncFailed"));
+      });
+  }, [loadData, podcastScopeKey]);
 
   const modeCards = useMemo<ReviewModeCardData[]>(() => {
     const firstReadingItem = data.reading.items[0];
-    const firstPodcastItem = data.podcast.items[0];
 
     return [
       {
         id: "sentence",
-        title: "Sentence Review",
-        eyebrow: "Active Recall",
-        description:
-          "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
-        emptyTitle: "Sentence queue is clear",
-        emptyDescription:
-          "There are no due sentence cards right now. Switch to another review mode if it has work ready.",
+        title: t("learning:reviewHub.modes.sentence.title"),
+        shortTitle: t("learning:reviewHub.modes.sentence.short"),
+        eyebrow: t("learning:reviewHub.modes.sentence.eyebrow"),
+        description: t("learning:reviewHub.modes.sentence.description"),
+        emptyTitle: t("learning:reviewHub.modes.sentence.emptyTitle"),
+        emptyDescription: t(
+          "learning:reviewHub.modes.sentence.emptyDescription",
+        ),
         dueCount: data.sentence.dueCount,
-        startLabel: "Continue sentence review",
-        fallbackLabel: "Open sentence review",
+        startLabel: t("learning:reviewHub.modes.sentence.start"),
+        fallbackLabel: t("learning:reviewHub.modes.sentence.fallback"),
         icon: Brain,
         onStart: openSentenceReview,
       },
       {
         id: "reading",
-        title: "Article Review",
-        eyebrow: "Content Review",
-        description:
-          "Revisit due articles in the existing Reading experience and collect unclear words or phrases for this session.",
-        emptyTitle: "Article queue is clear",
-        emptyDescription:
-          "No article review item is due. The next article will appear when its schedule is ready.",
+        title: t("learning:reviewHub.modes.reading.title"),
+        shortTitle: t("learning:reviewHub.modes.reading.short"),
+        eyebrow: t("learning:reviewHub.modes.reading.eyebrow"),
+        description: t("learning:reviewHub.modes.reading.description"),
+        emptyTitle: t("learning:reviewHub.modes.reading.emptyTitle"),
+        emptyDescription: t(
+          "learning:reviewHub.modes.reading.emptyDescription",
+        ),
         dueCount: data.reading.dueCount,
-        startLabel: "Continue article review",
-        fallbackLabel: "Stay in Article review",
-        clearActionLabel: "Open library",
+        startLabel: t("learning:reviewHub.modes.reading.start"),
+        fallbackLabel: t("learning:reviewHub.modes.reading.fallback"),
+        clearActionLabel: t("learning:reviewHub.openLibrary"),
         icon: BookOpen,
         onStart: () => openReadingReview(firstReadingItem),
       },
       {
         id: "podcast",
-        title: "Podcast Review",
-        eyebrow: "Listening Review",
-        description:
-          "Continue the existing podcast review flow for enrolled episodes without changing playback or transcript behavior.",
-        emptyTitle: "Podcast queue is clear",
+        title: t("learning:reviewHub.modes.podcast.title"),
+        shortTitle: t("learning:reviewHub.modes.podcast.short"),
+        eyebrow: t("learning:reviewHub.modes.podcast.eyebrow"),
+        description: t("learning:reviewHub.modes.podcast.mobileDescription"),
+        emptyTitle: t("learning:reviewHub.modes.podcast.emptyTitle"),
         emptyDescription:
-          "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
-        dueCount: data.podcast.dueCount,
-        startLabel: "Continue podcast review",
-        fallbackLabel: "Stay in Podcast review",
-        clearActionLabel: "Open podcasts",
+          data.podcast.pendingSyncCount > 0
+            ? t("learning:reviewHub.podcast.waitingToSync", {
+                count: data.podcast.pendingSyncCount,
+                formattedCount: formatter.formatNumber(
+                  data.podcast.pendingSyncCount,
+                ),
+              })
+            : data.podcast.uploadFailedCount > 0
+              ? t("learning:reviewHub.podcast.needsSync", {
+                  count: data.podcast.uploadFailedCount,
+                  formattedCount: formatter.formatNumber(
+                    data.podcast.uploadFailedCount,
+                  ),
+                })
+              : t("learning:reviewHub.modes.podcast.mobileEmptyDescription"),
+        dueCount: data.podcast.dueCount + data.podcast.newCount,
+        countLabel: t("learning:reviewHub.dueNew", {
+          due: formatter.formatNumber(data.podcast.dueCount),
+          newCount: formatter.formatNumber(data.podcast.newCount),
+        }),
+        startLabel: t(
+          data.podcast.dueCount > 0
+            ? "learning:reviewHub.podcast.reviewDue"
+            : "learning:reviewHub.podcast.learnNew",
+        ),
+        fallbackLabel: t("learning:reviewHub.modes.podcast.fallback"),
+        clearActionLabel: t("learning:reviewHub.openPodcasts"),
+        emptyStatusLabel:
+          data.podcast.pendingSyncCount > 0
+            ? t("learning:reviewHub.podcast.waiting")
+            : data.podcast.uploadFailedCount > 0
+              ? t("learning:reviewHub.podcast.syncNeeded")
+              : t("learning:reviewHub.clear"),
+        pendingSyncCount: data.podcast.pendingSyncCount,
+        uploadFailedCount: data.podcast.uploadFailedCount,
         icon: Headphones,
-        onStart: () => openPodcastReview(firstPodcastItem),
+        onStart: openPodcastReview,
+        onRetrySync:
+          data.podcast.pendingSyncCount > 0 ||
+          data.podcast.uploadFailedCount > 0
+            ? retryPodcastClipSync
+            : undefined,
       },
     ];
-  }, [data, openPodcastReview, openReadingReview, openSentenceReview]);
+  }, [
+    data,
+    formatter,
+    openPodcastReview,
+    openReadingReview,
+    openSentenceReview,
+    retryPodcastClipSync,
+    t,
+  ]);
 
-  const totalDue = modeCards.reduce((sum, mode) => sum + mode.dueCount, 0);
+  const totalVisibleReviewState =
+    modeCards.reduce((sum, mode) => sum + mode.dueCount, 0) +
+    data.podcast.pendingSyncCount +
+    data.podcast.uploadFailedCount;
   const activeMode = modeCards.find((mode) => mode.id === selectedMode) || null;
   const scrollBottomPadding = Math.max(insets.bottom + 112, 128);
 
@@ -464,7 +611,9 @@ export default function ReviewHubScreen() {
         return;
       }
 
-      const nextIndex = releaseX < 0 ? currentIndex + 1 : currentIndex - 1;
+      const logicalReleaseX = releaseX * gestureDirection;
+      const nextIndex =
+        logicalReleaseX < 0 ? currentIndex + 1 : currentIndex - 1;
       const nextMode = REVIEW_MODE_ORDER[nextIndex];
       if (!nextMode) {
         resetPanelPosition();
@@ -472,7 +621,7 @@ export default function ReviewHubScreen() {
       }
 
       stripTranslateX.value = withSpring(
-        -nextIndex * (panelWidth || 320),
+        stripDirection * nextIndex * (panelWidth || 320),
         {
           ...REVIEW_MODE_SPRING,
           velocity: velocityX,
@@ -486,9 +635,11 @@ export default function ReviewHubScreen() {
     },
     [
       commitSettledMode,
+      gestureDirection,
       panelWidth,
       resetPanelPosition,
       selectedMode,
+      stripDirection,
       stripTranslateX,
     ],
   );
@@ -509,11 +660,12 @@ export default function ReviewHubScreen() {
           const currentIndex = selectedMode
             ? REVIEW_MODE_ORDER.indexOf(selectedMode)
             : 0;
-          const baseX = -Math.max(0, currentIndex) * width;
-          const isAtStart = currentIndex <= 0 && event.translationX > 0;
+          const baseX = stripDirection * Math.max(0, currentIndex) * width;
+          const logicalTranslationX = event.translationX * gestureDirection;
+          const isAtStart = currentIndex <= 0 && logicalTranslationX > 0;
           const isAtEnd =
             currentIndex >= REVIEW_MODE_ORDER.length - 1 &&
-            event.translationX < 0;
+            logicalTranslationX < 0;
           const resistedTranslation =
             isAtStart || isAtEnd
               ? event.translationX * REVIEW_MODE_EDGE_RESISTANCE
@@ -541,11 +693,18 @@ export default function ReviewHubScreen() {
             ? REVIEW_MODE_ORDER.indexOf(selectedMode)
             : 0;
           stripTranslateX.value = withSpring(
-            -Math.max(0, currentIndex) * width,
+            stripDirection * Math.max(0, currentIndex) * width,
             REVIEW_MODE_SPRING,
           );
         }),
-    [handleSwipeRelease, panelWidth, selectedMode, stripTranslateX],
+    [
+      gestureDirection,
+      handleSwipeRelease,
+      panelWidth,
+      selectedMode,
+      stripDirection,
+      stripTranslateX,
+    ],
   );
 
   const modeTransitionStyle = useAnimatedStyle(() => ({
@@ -557,8 +716,8 @@ export default function ReviewHubScreen() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={[
-          reviewHubStyles.scrollContent,
-          reviewHubStyles.contentMaxWidth,
+          themedReviewHubStyles.scrollContent,
+          themedReviewHubStyles.contentMaxWidth,
           { paddingBottom: scrollBottomPadding },
         ]}
         showsVerticalScrollIndicator={false}
@@ -571,22 +730,63 @@ export default function ReviewHubScreen() {
 
         {error ? (
           <View
-            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4 flex-row gap-3"
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
             style={nativeWindFallbacks.borderDefault}
           >
-            <AlertTriangle size={18} color={colorTokens.status.warning} />
-            <Text className="flex-1 text-sm text-text-secondary">{error}</Text>
+            <View className="flex-row gap-3">
+              <AlertTriangle size={18} color={colors.status.warning} />
+              <Text className="flex-1 text-sm text-text-secondary">
+                {formatMessage(error)}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              className="mt-3 self-start rounded-xl bg-action-primary-bg px-4 py-2"
+              onPress={() => void loadData()}
+            >
+              <Text className="text-sm font-semibold text-text-inverse">
+                {t("learning:reviewHub.retry")}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {warning ? (
+          <View
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <View className="flex-row gap-3">
+              <AlertTriangle size={18} color={colors.status.warning} />
+              <Text className="flex-1 text-sm text-text-secondary">
+                {formatMessage(warning)}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              className="mt-3 self-start rounded-xl border border-border-default px-4 py-2"
+              onPress={() => void loadData(true)}
+              style={nativeWindFallbacks.borderDefault}
+            >
+              <Text className="text-sm font-semibold text-text-primary">
+                {t("learning:reviewHub.retry")}
+              </Text>
+            </Pressable>
           </View>
         ) : null}
 
         {loading ? (
           <View className="items-center justify-center py-12">
-            <ActivityIndicator size="large" color={colorTokens.text.primary} />
+            <ActivityIndicator size="large" color={colors.text.primary} />
             <Text className="text-text-muted text-xs uppercase tracking-widest mt-3">
-              Loading queues
+              {t("learning:reviewHub.loadingShort")}
             </Text>
           </View>
-        ) : !error && totalDue === 0 ? (
+        ) : !error && totalVisibleReviewState === 0 ? (
           <ReviewWorkspaceEmpty />
         ) : !error && activeMode ? (
           <GestureDetector gesture={modePanGesture}>
@@ -595,10 +795,13 @@ export default function ReviewHubScreen() {
               onLayout={(event) =>
                 setPanelWidth(event.nativeEvent.layout.width)
               }
-              style={reviewHubStyles.modePagerViewport}
+              style={themedReviewHubStyles.modePagerViewport}
             >
               <Animated.View
-                style={[reviewHubStyles.modePagerStrip, modeTransitionStyle]}
+                style={[
+                  themedReviewHubStyles.modePagerStrip,
+                  modeTransitionStyle,
+                ]}
               >
                 {modeCards.map((mode) => (
                   <View
@@ -609,7 +812,7 @@ export default function ReviewHubScreen() {
                     }
                     pointerEvents={mode.id === selectedMode ? "auto" : "none"}
                     style={[
-                      reviewHubStyles.modePagerPane,
+                      themedReviewHubStyles.modePagerPane,
                       panelWidth > 0 ? { width: panelWidth } : undefined,
                     ]}
                   >
@@ -645,6 +848,9 @@ function ReviewModeNavigator({
   activeMode: ReviewModeId | null;
   onSelect: (mode: ReviewModeId) => void;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const { formatter, t } = useI18n();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
   return (
     <View
       accessibilityRole="tablist"
@@ -662,7 +868,7 @@ function ReviewModeNavigator({
               className="min-w-0 flex-1 flex-row items-center justify-center gap-2 px-2 py-4"
               style={
                 index < modes.length - 1
-                  ? reviewHubStyles.queueDivider
+                  ? themedReviewHubStyles.queueDivider
                   : undefined
               }
               onPress={() => onSelect(mode.id)}
@@ -672,8 +878,8 @@ function ReviewModeNavigator({
                 style={[
                   nativeWindFallbacks.borderDefault,
                   active
-                    ? reviewHubStyles.activeStep
-                    : reviewHubStyles.inactiveStep,
+                    ? themedReviewHubStyles.activeStep
+                    : themedReviewHubStyles.inactiveStep,
                 ]}
               >
                 <Text
@@ -683,7 +889,7 @@ function ReviewModeNavigator({
                       : "text-xs font-bold text-text-secondary"
                   }
                 >
-                  {index + 1}
+                  {formatter.formatNumber(index + 1)}
                 </Text>
               </View>
               <View className="min-w-0">
@@ -691,15 +897,17 @@ function ReviewModeNavigator({
                   className="text-xs font-bold text-text-primary"
                   numberOfLines={1}
                 >
-                  {mode.id === "reading"
-                    ? "Article"
-                    : mode.title.replace(" Review", "")}
+                  {mode.shortTitle}
                 </Text>
                 <Text
                   className="mt-0.5 text-[11px] text-text-muted"
                   numberOfLines={1}
                 >
-                  {mode.dueCount} due
+                  {mode.countLabel ||
+                    t("learning:reviewHub.due", {
+                      count: mode.dueCount,
+                      formattedCount: formatter.formatNumber(mode.dueCount),
+                    })}
                 </Text>
               </View>
             </Pressable>
@@ -711,37 +919,38 @@ function ReviewModeNavigator({
 }
 
 export function ReviewWorkspaceEmpty() {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const { t } = useI18n();
   return (
     <View className="mt-3 items-center gap-4 py-3">
       <ReviewCoverStage
         mode="sentence"
-        title="No review items right now"
-        subtitle="ALL CAUGHT UP"
-        statusLabel="Clear"
+        title={t("learning:reviewHub.noItems")}
+        subtitle={t("learning:reviewHub.allCaughtUp")}
+        statusLabel={t("learning:reviewHub.clear")}
       />
       <View className="w-full max-w-[560px] items-center">
         <View
           className="flex-row items-center self-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
           style={nativeWindFallbacks.borderDefault}
         >
-          <CheckCircle2 size={14} color={ICON_COLOR} />
+          <CheckCircle2 size={14} color={colors.text.secondary} />
           <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-            All caught up
+            {t("learning:reviewHub.allCaughtUp")}
           </Text>
         </View>
         <Text className="mt-4 text-center text-3xl font-bold tracking-tight text-text-primary">
-          No review items right now
+          {t("learning:reviewHub.noItems")}
         </Text>
         <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
-          You've finished everything currently due. New review items will appear
-          here when their schedule is ready.
+          {t("learning:reviewHub.allDoneDescription")}
         </Text>
         <View
           className="mt-5 rounded-full border border-border-default bg-surface-card px-4 py-2"
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-sm font-bold text-text-primary">
-            Status: Clear
+            {t("learning:reviewHub.statusClear")}
           </Text>
         </View>
       </View>
@@ -766,6 +975,9 @@ function ReviewCoverStage({
   imageUrl?: string;
   statusLabel: string;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const { t } = useI18n();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
   const imageSource = buildSourceCoverImageSource(imageUrl, imageAuthToken, {
     deferProtectedUntilToken: true,
   });
@@ -796,34 +1008,35 @@ function ReviewCoverStage({
     [imageUrl, usesLoadedImageAspect],
   );
 
-  const eyebrow =
+  const eyebrow = t(
     mode === "sentence"
-      ? "Active Recall"
+      ? "learning:reviewHub.modes.sentence.eyebrow"
       : mode === "reading"
-        ? "Content Review"
-        : "Listening Review";
+        ? "learning:reviewHub.modes.reading.eyebrow"
+        : "learning:reviewHub.modes.podcast.eyebrow",
+  );
 
   return (
     <View
       testID={`review-cover-stage-${mode}`}
-      accessibilityLabel="Cover first review item"
+      accessibilityLabel={t("learning:reviewHub.coverA11y")}
       className="relative items-center justify-center"
       style={[
-        reviewHubStyles.coverStage,
+        themedReviewHubStyles.coverStage,
         imageAspectRatio ? { aspectRatio: imageAspectRatio } : undefined,
       ]}
     >
       <View
         testID={`review-cover-visual-frame-${mode}`}
         style={[
-          reviewHubStyles.coverVisualFrame,
-          reviewHubStyles.coverVisualFill,
+          themedReviewHubStyles.coverVisualFrame,
+          themedReviewHubStyles.coverVisualFill,
         ]}
       >
         {imageSource ? (
           <Image
             source={imageSource}
-            style={reviewHubStyles.coverImage}
+            style={themedReviewHubStyles.coverImage}
             contentFit={mode === "podcast" ? "cover" : "contain"}
             onLoad={handleImageLoad}
           />
@@ -845,7 +1058,7 @@ function ReviewCoverStage({
         )}
         <View
           className="absolute inset-0"
-          style={reviewHubStyles.coverOverlay}
+          style={themedReviewHubStyles.coverOverlay}
         />
         <View className="absolute left-3 right-3 top-3 flex-row items-center justify-between gap-2">
           <View
@@ -912,6 +1125,9 @@ export function ReviewModeCard({
   sentenceItem?: SentencePreviewItem;
   contentItem?: ReviewHubMediaItem;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
+  const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
   const Icon = mode.icon;
   const hasDue = mode.dueCount > 0;
   const sentenceImageUrl =
@@ -928,18 +1144,24 @@ export function ReviewModeCard({
     hasDue && mode.id === "sentence"
       ? sentenceImageUrl
         ? sentenceItem?.source_title || mode.title
-        : sentencePreviewTitle(sentenceItem)
+        : sentencePreviewTitle(sentenceItem, mode.title)
       : sideTitle;
   const subtitle =
     mode.id === "sentence" && sentenceImageUrl
       ? sentenceItem?.chapter_title ||
         sentenceItem?.source_title ||
-        `${mode.dueCount} due`
+        t("learning:reviewHub.due", {
+          count: mode.dueCount,
+          formattedCount: formatter.formatNumber(mode.dueCount),
+        })
       : sourceTitle ||
         contentItem?.subtitle ||
         (hasDue
-          ? `${mode.title} · ${mode.dueCount} due`
-          : `${mode.title} · Clear`);
+          ? t("learning:reviewHub.modeSubtitle", {
+              title: mode.title,
+              due: formatter.formatNumber(mode.dueCount),
+            })
+          : t("learning:reviewHub.modeSubtitleClear", { title: mode.title }));
   const coverCaption =
     mode.id === "sentence"
       ? subtitle
@@ -951,7 +1173,13 @@ export function ReviewModeCard({
   const buttonLabel = hasDue
     ? mode.startLabel
     : mode.clearActionLabel || mode.fallbackLabel;
-  const statusLabel = hasDue ? `${mode.dueCount} due` : "Clear";
+  const statusLabel = hasDue
+    ? mode.countLabel ||
+      t("learning:reviewHub.due", {
+        count: mode.dueCount,
+        formattedCount: formatter.formatNumber(mode.dueCount),
+      })
+    : mode.emptyStatusLabel || t("learning:reviewHub.clear");
 
   return (
     <View
@@ -973,9 +1201,9 @@ export function ReviewModeCard({
             className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Icon size={14} color={ICON_COLOR} />
+            <Icon size={14} color={colors.text.secondary} />
             <Text className="ml-2 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-              Nothing due for this mode
+              {mode.emptyStatusLabel || t("learning:reviewHub.nothingDue")}
             </Text>
           </View>
         ) : null}
@@ -991,35 +1219,91 @@ export function ReviewModeCard({
         <Text className="mt-3 text-center text-sm leading-6 text-text-secondary">
           {description}
         </Text>
-        <Pressable
-          className="mt-4 flex-row items-center rounded-full bg-text-primary px-5 py-3"
-          onPress={mode.onStart}
-        >
-          <Text className="text-sm font-bold text-text-inverse">
-            {buttonLabel}
-          </Text>
-          <ArrowRight
-            size={15}
-            color={colorTokens.text.inverse}
-            style={reviewHubStyles.buttonIcon}
-          />
-        </Pressable>
+        {hasDue &&
+        mode.id === "podcast" &&
+        ((mode.pendingSyncCount || 0) > 0 ||
+          (mode.uploadFailedCount || 0) > 0) ? (
+          <View
+            className="mt-3 flex-row items-center gap-3 rounded-full border border-border-default bg-surface-card px-3 py-2"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            {(mode.pendingSyncCount || 0) > 0 ? (
+              <View className="flex-row items-center">
+                <ActivityIndicator size="small" color={colors.text.muted} />
+                <Text className="ml-1.5 text-xs text-text-muted">
+                  {t("learning:reviewHub.podcast.pendingSync", {
+                    count: mode.pendingSyncCount || 0,
+                    formattedCount: formatter.formatNumber(
+                      mode.pendingSyncCount || 0,
+                    ),
+                  })}
+                </Text>
+              </View>
+            ) : null}
+            {(mode.uploadFailedCount || 0) > 0 ? (
+              <View className="flex-row items-center">
+                <AlertTriangle size={14} color={colors.status.warning} />
+                <Text className="ml-1.5 text-xs text-text-secondary">
+                  {t("learning:reviewHub.podcast.needSync", {
+                    count: mode.uploadFailedCount || 0,
+                    formattedCount: formatter.formatNumber(
+                      mode.uploadFailedCount || 0,
+                    ),
+                  })}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("learning:reviewHub.podcast.retrySync")}
+                  className="ml-1 h-8 w-8 items-center justify-center rounded-full"
+                  onPress={mode.onRetrySync}
+                >
+                  <RotateCcw size={15} color={colors.text.secondary} />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {!hasDue && mode.onRetrySync ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:reviewHub.podcast.retrySync")}
+            className="mt-4 h-12 w-12 items-center justify-center rounded-full border border-border-default bg-surface-card"
+            style={nativeWindFallbacks.borderDefault}
+            onPress={mode.onRetrySync}
+          >
+            <RotateCcw size={18} color={colors.text.secondary} />
+          </Pressable>
+        ) : !hasDue && mode.id === "podcast" ? null : (
+          <Pressable
+            className="mt-4 flex-row items-center rounded-full bg-text-primary px-5 py-3"
+            onPress={mode.onStart}
+          >
+            <Text className="text-sm font-bold text-text-inverse">
+              {buttonLabel}
+            </Text>
+            <ForwardArrowIcon
+              size={15}
+              color={colors.text.inverse}
+              style={themedReviewHubStyles.buttonIcon}
+            />
+          </Pressable>
+        )}
       </View>
     </View>
   );
 }
 
-const reviewHubStyles = StyleSheet.create({
+const reviewHubStyles = createThemedStyles(({ colors }) => ({
   buttonIcon: {
-    marginLeft: 6,
+    marginStart: 6,
   },
   coverStage: {
     aspectRatio: DEFAULT_REVIEW_COVER_ASPECT_RATIO,
     width: REVIEW_COVER_WIDTH,
   },
   coverVisualFrame: {
-    backgroundColor: colorTokens.surface.inverse,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.inverse,
+    borderColor: colors.border.default,
     borderRadius: 24,
     borderWidth: 1,
     overflow: "hidden",
@@ -1033,18 +1317,18 @@ const reviewHubStyles = StyleSheet.create({
     width: "100%",
   },
   coverOverlay: {
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.18),
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.18),
   },
   queueDivider: {
-    borderRightColor: colorTokens.border.default,
+    borderRightColor: colors.border.default,
     borderRightWidth: StyleSheet.hairlineWidth,
   },
   activeStep: {
-    backgroundColor: colorTokens.text.primary,
-    borderColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
+    borderColor: colors.text.primary,
   },
   inactiveStep: {
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   modePagerPane: {
     flexShrink: 0,
@@ -1066,4 +1350,4 @@ const reviewHubStyles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: "center",
   },
-});
+}));

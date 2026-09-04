@@ -1,4 +1,7 @@
-import type { ContentOcrResult, ContentProgressRequest } from "@lumoralingo/api";
+import type {
+  ContentOcrResult,
+  ContentProgressRequest,
+} from "@lumoralingo/api";
 import {
   normalizeVisualPages,
   type VisualPageBundleLike,
@@ -95,7 +98,8 @@ export const mapContentOcrResultToComicOverlay = (
   if (regions.length === 0) return null;
 
   const pageIndex =
-    typeof result.target.index === "number" && Number.isFinite(result.target.index)
+    typeof result.target.index === "number" &&
+    Number.isFinite(result.target.index)
       ? result.target.index
       : Number.parseInt(result.target.id, 10);
   if (!Number.isFinite(pageIndex) || pageIndex < 0) return null;
@@ -128,13 +132,18 @@ export const getBoundedComicPageIndex = (index: number, pageCount: number) => {
   return Math.max(0, Math.min(Math.floor(index), Math.floor(pageCount) - 1));
 };
 
-export const formatComicPageLabel = (index: number, pageCount: number) => {
+export const getComicPagePosition = (index: number, pageCount: number) => {
   const total = Math.max(1, Math.floor(pageCount || 0));
-  const current = getBoundedComicPageIndex(index, total) + 1;
-  return `Page ${current}/${total}`;
+  return {
+    current: getBoundedComicPageIndex(index, total) + 1,
+    total,
+  };
 };
 
-export const getAdjacentComicPageIndexes = (index: number, pageCount: number) => {
+export const getAdjacentComicPageIndexes = (
+  index: number,
+  pageCount: number,
+) => {
   const current = getBoundedComicPageIndex(index, pageCount);
   return Array.from(
     new Set(
@@ -238,7 +247,10 @@ export const getComicPageIndexesToLoad = ({
   const indexes = new Set<number>();
 
   const retainStart = Math.max(0, boundedCurrent - boundedRetainBefore);
-  const retainEnd = Math.min(pageCount - 1, boundedCurrent + boundedRetainAfter);
+  const retainEnd = Math.min(
+    pageCount - 1,
+    boundedCurrent + boundedRetainAfter,
+  );
   for (const index of alreadyLoadedIndexes) {
     const normalized = Math.floor(index);
     if (
@@ -375,16 +387,24 @@ export const buildComicProgressRequest = (
 ): ContentProgressRequest => ({
   source_type: "comic",
   source_id: sourceId,
-  anchor: { kind: "page", index: getBoundedComicPageIndex(pageIndex, pageIndex + 1) },
+  anchor: {
+    kind: "page",
+    index: getBoundedComicPageIndex(pageIndex, pageIndex + 1),
+  },
 });
 
 export const buildPdfProgressRequest = (
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
 ): ContentProgressRequest => ({
   source_type: "pdf",
   source_id: sourceId,
-  anchor: { kind: "page", index: getBoundedComicPageIndex(pageIndex, pageIndex + 1) },
+  document_revision: documentRevision,
+  anchor: {
+    kind: "page",
+    index: getBoundedComicPageIndex(pageIndex, pageIndex + 1),
+  },
 });
 
 const getValidComicPageAspectRatio = (shape: ComicPageShape) => {

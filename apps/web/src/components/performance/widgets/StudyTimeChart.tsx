@@ -6,7 +6,8 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { formatSeconds } from "@lumoralingo/shared";
+import { type LocaleFormatter, type MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { getStudyTimeTooltipPosition } from "./studyTimeTooltipPosition";
 
@@ -60,6 +61,59 @@ const getPodcastNormalSeconds = (day: DailyStudyItem) =>
 const getPodcastIntensiveSeconds = (day: DailyStudyItem) =>
   day.podcast_intensive ?? 0;
 
+const formatStudyDuration = (
+  formatter: LocaleFormatter,
+  seconds: number,
+): string =>
+  formatter.formatDuration(Math.max(0, seconds), {
+    maxUnits: 2,
+    unitDisplay: "narrow",
+  });
+
+const formatStudyPeriod = (
+  formatter: LocaleFormatter,
+  entry: Pick<DailyStudyItem, "date" | "label" | "period_start" | "period_end">,
+): string => {
+  if (entry.label && !/^\d{4}-\d{2}(?:-\d{2})?$/.test(entry.label)) {
+    return entry.label;
+  }
+
+  if (/^\d{4}-\d{2}$/.test(entry.label ?? "")) {
+    return (
+      formatter.formatCalendarDate(`${entry.label}-01`, {
+        year: "numeric",
+        month: "short",
+      }) ||
+      entry.label ||
+      entry.date
+    );
+  }
+
+  const start = entry.period_start ?? entry.date;
+  if (entry.period_end && entry.period_end !== start) {
+    const startLabel = formatter.formatCalendarDate(start, {
+      month: "short",
+      day: "numeric",
+    });
+    const endLabel = formatter.formatCalendarDate(entry.period_end, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+    if (startLabel && endLabel) return `${startLabel} – ${endLabel}`;
+  }
+
+  return (
+    formatter.formatCalendarDate(entry.date, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }) ||
+    entry.label ||
+    entry.date
+  );
+};
+
 const TOOLTIP_ROW_CLASS =
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3";
 const TOOLTIP_LABEL_CLASS = "min-w-0 whitespace-nowrap";
@@ -67,63 +121,63 @@ const TOOLTIP_VALUE_CLASS = "text-right tabular-nums";
 
 const STUDY_TIME_SERIES: Array<{
   key: StudyTimeSeriesKey;
-  label: string;
+  labelKey: MessageKey;
   className: string;
   textClassName: string;
   getSeconds: (day: DailyStudyItem) => number;
 }> = [
   {
     key: "reading",
-    label: "Reading",
+    labelKey: "learning:performance.series.reading",
     className: "bg-data-studyTime-reading",
     textClassName: "text-data-studyTime-reading",
     getSeconds: (day) => day.reading,
   },
   {
     key: "sentence",
-    label: "Sentence",
+    labelKey: "learning:performance.series.sentence",
     className: "bg-data-studyTime-sentence",
     textClassName: "text-data-studyTime-sentence",
     getSeconds: (day) => day.sentence_study,
   },
   {
     key: "visual",
-    label: "Visual",
+    labelKey: "learning:performance.series.visual",
     className: "bg-data-studyTime-visual",
     textClassName: "text-data-studyTime-visual",
     getSeconds: (day) => day.visual_reading || 0,
   },
   {
     key: "youtube",
-    label: "YouTube",
+    labelKey: "learning:performance.series.youtube",
     className: "bg-data-studyTime-youtube",
     textClassName: "text-data-studyTime-youtube",
     getSeconds: (day) => day.youtube ?? 0,
   },
   {
     key: "voice",
-    label: "Voice",
+    labelKey: "learning:performance.series.voice",
     className: "bg-data-studyTime-voice",
     textClassName: "text-data-studyTime-voice",
     getSeconds: (day) => day.voice,
   },
   {
     key: "review",
-    label: "Review",
+    labelKey: "learning:performance.series.review",
     className: "bg-data-studyTime-review",
     textClassName: "text-data-studyTime-review",
     getSeconds: (day) => day.review || 0,
   },
   {
     key: "podcastNormal",
-    label: "Podcast Normal",
+    labelKey: "learning:performance.series.podcastNormal",
     className: "bg-data-studyTime-podcast",
     textClassName: "text-data-studyTime-podcast",
     getSeconds: getPodcastNormalSeconds,
   },
   {
     key: "podcastIntensive",
-    label: "Podcast Intensive",
+    labelKey: "learning:performance.series.podcastIntensive",
     className: "bg-data-studyTime-podcastIntensive",
     textClassName: "text-data-studyTime-podcastIntensive",
     getSeconds: getPodcastIntensiveSeconds,
@@ -138,43 +192,50 @@ const StudyTimeTooltip = ({
   day: DailyStudyItem;
   position: StudyTimeTooltipState;
   hiddenSeries: Set<StudyTimeSeriesKey>;
-}) => (
-  <div
-    aria-hidden="true"
-    className="hidden md:block fixed z-[9999] -translate-x-1/2 pointer-events-none"
-    style={{ left: position.left, top: position.top }}
-  >
-    <div className="bg-surface-card backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[176px]">
-      <div className="font-bold text-action-primary-bg mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
-        {day.label || day.date}
-      </div>
-      <div className="space-y-1.5 font-mono">
-        <div className={`${TOOLTIP_ROW_CLASS} text-text-primary font-bold`}>
-          <span className={TOOLTIP_LABEL_CLASS}>TOTAL</span>
-          <span className={TOOLTIP_VALUE_CLASS}>
-            {formatSeconds(day.total)}
-          </span>
+}) => {
+  const { formatter, t } = useI18n();
+
+  return (
+    <div
+      aria-hidden="true"
+      className="hidden md:block fixed z-[9999] -translate-x-1/2 pointer-events-none"
+      style={{ left: position.left, top: position.top }}
+    >
+      <div className="bg-surface-card backdrop-blur-xl border border-border text-text-primary text-[10px] p-3 rounded-xl shadow-soft min-w-[176px]">
+        <div className="font-bold text-action-primary-bg mb-2 border-b border-border pb-1 text-center font-mono tracking-wider">
+          {formatStudyPeriod(formatter, day)}
         </div>
-        <div className="h-px bg-border w-full" />
-        {STUDY_TIME_SERIES.filter(
-          (series) => !hiddenSeries.has(series.key),
-        ).map((series) => (
-          <div
-            key={series.key}
-            className={`${TOOLTIP_ROW_CLASS} ${series.textClassName}`}
-          >
-            <span className={TOOLTIP_LABEL_CLASS}>{series.label}</span>
+        <div className="space-y-1.5 font-mono">
+          <div className={`${TOOLTIP_ROW_CLASS} text-text-primary font-bold`}>
+            <span className={TOOLTIP_LABEL_CLASS}>
+              {t("learning:performance.chart.totalLabel")}
+            </span>
             <span className={TOOLTIP_VALUE_CLASS}>
-              {formatSeconds(series.getSeconds(day))}
+              {formatStudyDuration(formatter, day.total)}
             </span>
           </div>
-        ))}
+          <div className="h-px bg-border w-full" />
+          {STUDY_TIME_SERIES.filter(
+            (series) => !hiddenSeries.has(series.key),
+          ).map((series) => (
+            <div
+              key={series.key}
+              className={`${TOOLTIP_ROW_CLASS} ${series.textClassName}`}
+            >
+              <span className={TOOLTIP_LABEL_CLASS}>{t(series.labelKey)}</span>
+              <span className={TOOLTIP_VALUE_CLASS}>
+                {formatStudyDuration(formatter, series.getSeconds(day))}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
+  const { formatter, t } = useI18n();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
   const [hoverTooltip, setHoverTooltip] =
@@ -220,7 +281,7 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
   if (!dailyData || dailyData.length === 0) {
     return (
       <div className="text-text-muted font-mono text-sm italic">
-        {">>"} NO_DATA_AVAILABLE
+        {t("learning:performance.chart.noData")}
       </div>
     );
   }
@@ -271,10 +332,10 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
     <div className="space-y-6">
       <div className="relative pl-10">
         <div className="pointer-events-none absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-          {formatSeconds(maxTime)}
+          {formatStudyDuration(formatter, maxTime)}
         </div>
         <div className="pointer-events-none absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
-          0m
+          {formatStudyDuration(formatter, 0)}
         </div>
 
         <div
@@ -303,7 +364,9 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                   onMouseLeave={() => setHoverTooltip(null)}
                   onBlur={() => setHoverTooltip(null)}
                   onClick={() => setActiveBarIndex(i)}
-                  aria-label={`View study details for ${d.label || d.date}`}
+                  aria-label={t("learning:performance.chart.viewDetails", {
+                    period: formatStudyPeriod(formatter, d),
+                  })}
                 >
                   {/* Stacked Bar */}
                   <div
@@ -346,10 +409,12 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
         <div className="md:hidden border-t border-border/70 pt-3 text-[11px]">
           <div className="mb-2 flex items-center justify-between font-mono">
             <span className="font-bold tracking-wider text-text-primary">
-              {activeDay.label || activeDay.date}
+              {formatStudyPeriod(formatter, activeDay)}
             </span>
             <span className="font-bold text-text-primary">
-              TOTAL {formatSeconds(activeDay.total)}
+              {t("learning:performance.chart.total", {
+                duration: formatStudyDuration(formatter, activeDay.total),
+              })}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono">
@@ -360,8 +425,10 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
                 key={series.key}
                 className={`flex items-center justify-between ${series.textClassName}`}
               >
-                <span>{series.label}</span>
-                <span>{formatSeconds(series.getSeconds(activeDay))}</span>
+                <span>{t(series.labelKey)}</span>
+                <span>
+                  {formatStudyDuration(formatter, series.getSeconds(activeDay))}
+                </span>
               </div>
             ))}
           </div>
@@ -377,13 +444,18 @@ const StudyTimeChart = ({ dailyData }: StudyTimeChartProps) => {
               key={series.key}
               type="button"
               onClick={() => toggleSeries(series.key)}
-              aria-label={`${hidden ? "Show" : "Hide"} ${series.label}`}
+              aria-label={t(
+                hidden
+                  ? "learning:performance.chart.showSeries"
+                  : "learning:performance.chart.hideSeries",
+                { series: t(series.labelKey) },
+              )}
               aria-pressed={hidden}
               className={`flex items-center gap-2 rounded-sm transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${hidden ? "opacity-45" : "opacity-100"}`}
             >
               <div className={`w-3 h-3 ${series.className}`} />
               <span className="text-text-muted uppercase tracking-wide">
-                {series.label}
+                {t(series.labelKey)}
               </span>
             </button>
           );

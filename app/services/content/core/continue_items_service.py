@@ -878,6 +878,40 @@ async def _build_audiobook_continue_item(
     }
 
 
+def _normalized_pdf_revision(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().lower()
+    digest = normalized.removeprefix("sha256:")
+    if (
+        not normalized.startswith("sha256:")
+        or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+    ):
+        return None
+    return normalized
+
+
+def _pdf_progress_matches_active_unit(
+    progress: ContentProgress,
+    unit: SourceItemUnit,
+    source_item: SourceItem,
+) -> bool:
+    active_revision = _normalized_pdf_revision(source_item.checksum)
+    item_detail = (
+        source_item.detail_json if isinstance(source_item.detail_json, dict) else {}
+    )
+    unit_detail = unit.detail_json if isinstance(unit.detail_json, dict) else {}
+    return (
+        active_revision is not None
+        and _normalized_pdf_revision(item_detail.get("indexed_pdf_revision"))
+        == active_revision
+        and _normalized_pdf_revision(unit_detail.get("document_revision"))
+        == active_revision
+        and _normalized_pdf_revision(progress.document_revision) == active_revision
+    )
+
+
 async def _build_page_continue_items(
     db: AsyncSession,
     user_id: str,
@@ -898,7 +932,7 @@ async def _build_page_continue_items(
             ContentProgress.anchor_kind == "page",
         )
         .order_by(ContentProgress.last_activity_at.desc())
-        .limit(3)
+        .limit(30 if source_type == "pdf" else 3)
     )
     progress_rows = result.scalars().all()
     if not progress_rows:
@@ -920,6 +954,12 @@ async def _build_page_continue_items(
         if not unit_row:
             continue
         unit, source_item = unit_row
+        if source_type == "pdf" and not _pdf_progress_matches_active_unit(
+            progress,
+            unit,
+            source_item,
+        ):
+            continue
         page_count = int(unit.progress_total or 0)
         if page_count <= 0:
             continue
@@ -954,6 +994,8 @@ async def _build_page_continue_items(
                 "source_card_id": f"{id_prefix}:{parsed.item_id}{source_card_suffix}",
             }
         )
+        if len(items) >= 3:
+            break
 
     return items
 

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.models.orm import VocabLearningLog
+from app.services.content.subscription import source_title_service
 from app.services.learning.lexical_item import canonicalize_lexical_item
 
 
@@ -154,7 +155,10 @@ async def record_vocabulary_lookup(
     normalized_source_type = _identity_text(source_type) or "sentence_study"
     normalized_source_id = canonicalize_lookup_source_id(source_id)
     normalized_context = _display_text(context_sentence)
-    normalized_source_title = _display_text(source_title) or None
+    normalized_source_title = source_title_service.normalize_source_title_hint(
+        normalized_source_type,
+        _display_text(source_title),
+    )
     normalized_chapter_title = _display_text(chapter_title) or None
     lookup_key = build_vocabulary_lookup_key(
         word=normalized_word,
@@ -181,6 +185,13 @@ async def record_vocabulary_lookup(
         lookup_count = max(1, int(existing.lookup_count or 1))
         changed = False
 
+        existing_source_title = source_title_service.normalize_source_title_hint(
+            normalized_source_type,
+            existing.source_title_snapshot,
+        )
+        if existing.source_title_snapshot and existing_source_title is None:
+            existing.source_title_snapshot = None
+            changed = True
         if not existing.source_title_snapshot and normalized_source_title:
             existing.source_title_snapshot = normalized_source_title
             changed = True

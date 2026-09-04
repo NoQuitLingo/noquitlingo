@@ -95,7 +95,14 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  getActionFailureDiagnostics: vi.fn((_failure, context) => ({
+    category: "unknown",
+    event: "client.action_failure",
+    operation: context.operation,
+    severity: context.severity ?? "error",
+  })),
   notifyContentProgressChanged: vi.fn(),
+  PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
 vi.mock("../features/podcast/media3Audio", () => ({
@@ -476,7 +483,7 @@ describe("AudioService queue planning", () => {
     }
   });
 
-  it("warns when the Media3 autoplay queue is under-seeded", async () => {
+  it("reports a bounded warning when the Media3 autoplay queue is under-seeded", async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -523,15 +530,15 @@ describe("AudioService queue planning", () => {
       await playPromise;
 
       expect(warn).toHaveBeenCalledWith(
-        "[AudioService] Media3 autoplay queue under-seeded",
+        "[client.action_failure:warning]",
         expect.objectContaining({
-          contextMode: "playlist",
-          episodeId: 42,
-          nativeQueueEpisodeIds: [42, 43],
-          nativeQueueLength: 2,
-          planItemCount: 2,
-          sourceType: "playlist",
+          event: "client.action_failure",
+          operation: "podcast.media3_queue.under_seeded",
+          severity: "warning",
         }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(
+        "under-seeded-current.mp3",
       );
     } finally {
       warn.mockRestore();
@@ -1111,7 +1118,7 @@ describe("AudioService queue planning", () => {
     }
   });
 
-  it("logs source exhaustion instead of fabricating Media3 queue items", async () => {
+  it("reports bounded source exhaustion instead of fabricating queue items", async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -1183,10 +1190,11 @@ describe("AudioService queue planning", () => {
         "43",
       ]);
       expect(warn).toHaveBeenCalledWith(
-        "[AudioService] Media3 autoplay queue under-seeded",
+        "[client.action_failure:warning]",
         expect.objectContaining({
-          nativeQueueLength: 2,
-          reason: "source_exhausted",
+          event: "client.action_failure",
+          operation: "podcast.media3_queue.under_seeded",
+          severity: "warning",
         }),
       );
     } finally {
@@ -1267,7 +1275,14 @@ describe("AudioService queue planning", () => {
         "43",
       ]);
       expect(warn).toHaveBeenCalledWith(
-        "[AudioService] Failed to repair Media3 autoplay queue from current-list-next:",
+        "[client.action_failure:warning]",
+        expect.objectContaining({
+          event: "client.action_failure",
+          operation: "podcast.media3_queue.next_item.repair",
+          severity: "warning",
+        }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(
         "next lookup failed",
       );
     } finally {

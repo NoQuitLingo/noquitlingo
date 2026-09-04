@@ -121,6 +121,7 @@ vi.mock("../../components/layout/AppTopNav", () => ({
 }));
 
 import {
+  PDF_DOCUMENT_REVISION,
   renderReader,
   createPdfDocumentMock,
   createPdfBundleMock,
@@ -466,6 +467,7 @@ describe("PdfReaderView learning highlights and OCR", () => {
       source_id: "pdf:sample-pdf:0",
       result: {
         source_id: "pdf:sample-pdf:0",
+        document_revision: PDF_DOCUMENT_REVISION,
         target: { kind: "page", id: "0", index: 0 },
         status: "ready",
         image_width: 800,
@@ -496,6 +498,8 @@ describe("PdfReaderView learning highlights and OCR", () => {
       expect(pdfApiMocks.scanPdfOcrPage).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         0,
+        PDF_DOCUMENT_REVISION,
+        expect.objectContaining({ signal: expect.anything() }),
       ),
     );
     expect(screen.getByRole("button", { name: "Scanned text" })).toBeVisible();

@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 import NavScreen from "./screens/NavScreen";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -141,19 +141,6 @@ vi.mock("@legendapp/list/react-native", async () => {
   );
   LegendList.displayName = "LegendList";
   return { LegendList };
-});
-
-vi.mock("react-native-svg", async () => {
-  const React = await import("react");
-  const { createReactNativeMock } =
-    await import("../../test/reactNativeTestingMocks");
-  const base = createReactNativeMock(React);
-
-  return {
-    __esModule: true,
-    default: base.View,
-    Circle: base.View,
-  };
 });
 
 vi.mock("expo-router", () => ({
@@ -454,7 +441,7 @@ describe("mobile nav collection renderers", () => {
       });
 
       expect(screen.getByLabelText(loadingLabel)).toBeTruthy();
-      expect(screen.getByLabelText("Back to Home")).toBeTruthy();
+      expect(screen.getByLabelText("Go home")).toBeTruthy();
       expect(
         screen.getByTestId("nav-collection-header").props.className,
       ).toContain("items-center");
@@ -554,7 +541,7 @@ describe("mobile nav collection renderers", () => {
 
     await renderNavScreen();
 
-    expect(screen.getByLabelText("Loading more reading sources")).toBeTruthy();
+    expect(screen.getByLabelText("Loading more sources...")).toBeTruthy();
     const sourceList = screen.UNSAFE_getByType(FlatList);
     await act(async () => {
       sourceList.props.onEndReached();
@@ -611,7 +598,7 @@ describe("mobile nav collection renderers", () => {
       "mobile-home-collection-rail-reading",
     );
     expect(readingRail.props.contentContainerStyle).toEqual(
-      expect.objectContaining({ paddingLeft: 0 }),
+      expect.objectContaining({ paddingStart: 0 }),
     );
     expect(readingRail.props.maintainVisibleContentPosition).toBe(false);
     expect(readingRail.props.initialContainerPoolRatio).toBeUndefined();
@@ -774,6 +761,7 @@ describe("mobile nav collection renderers", () => {
       expect.objectContaining({
         opacity: expect.closeTo(0.71, 2),
         transform: expect.arrayContaining([
+          expect.objectContaining({ translateX: expect.closeTo(-5.54, 2) }),
           expect.objectContaining({ scale: expect.closeTo(0.99, 2) }),
         ]),
       }),
@@ -786,7 +774,9 @@ describe("mobile nav collection renderers", () => {
     const progressRing = screen.getByTestId(
       "mobile-home-collection-pull-progress-ring-reading",
     );
-    expect(progressRing.props.stroke).toBe(colorTokens.action.primaryBg);
+    expect(progressRing.props.stroke).toBe(
+      colorTokensByTheme.light.action.primaryBg,
+    );
     const affordance = screen.getByTestId(
       "mobile-home-collection-pull-affordance-reading",
     );
@@ -902,15 +892,21 @@ describe("mobile nav collection renderers", () => {
     });
     const ocrButton = screen.getByLabelText("Start OCR for Book One");
     expect(ocrButton.props.style).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.66,
+      ),
+      borderColor: rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.32),
       borderRadius: 999,
       borderWidth: 1,
       height: 34,
       width: 34,
     });
     expect(
-      ocrButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
+      ocrButton.findByProps({
+        color: colorTokensByTheme.light.text.inverse,
+        size: 16,
+      }),
     ).toBeTruthy();
     fireEvent.press(ocrButton);
 

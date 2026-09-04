@@ -1,37 +1,59 @@
-import { ChevronLeft, Mic, MicOff, PlugZap, Trash2 } from "lucide-react";
+import { Mic, MicOff, PlugZap, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 
 import {
   createAppendAudioEvent,
   createCommitAudioEvent,
   floatTo16BitPcm,
+  parseVoxtralRealtimeEvent,
   resampleLinear,
+  type VoxtralRealtimeEvent,
   VOXTRAL_DEFAULT_MODEL,
   VOXTRAL_DEFAULT_WS_URL,
   VOXTRAL_TARGET_SAMPLE_RATE,
   VOXTRAL_WEB_AUDIO_BUFFER_SIZE,
 } from "./voxtralRealtime";
+import {
+  getVoiceLabFailureDescriptor,
+  reportVoiceLabFailure,
+} from "../../components/VoiceLab/voiceLabFailure";
 
-type ConnectionStatus = "idle" | "connecting" | "recording" | "stopping" | "error";
+type ConnectionStatus =
+  "idle" | "connecting" | "recording" | "stopping" | "error";
+
+type LogDirection = "client" | "server" | "system";
 
 interface LogEntry {
   id: number;
-  at: string;
-  direction: "client" | "server" | "system";
-  message: string;
+  at: number;
+  direction: LogDirection;
+  messageDescriptor: MessageDescriptor;
 }
 
-interface RealtimeEvent {
-  type?: string;
-  delta?: string;
-  text?: string;
-  message?: string;
-  error?: { message?: string; code?: string };
-  [key: string]: unknown;
-}
+const STATUS_KEYS: Record<ConnectionStatus, MessageKey> = {
+  idle: "diagnostics:voxtral.status.idle",
+  connecting: "diagnostics:voxtral.status.connecting",
+  recording: "diagnostics:voxtral.status.recording",
+  stopping: "diagnostics:voxtral.status.stopping",
+  error: "diagnostics:voxtral.status.error",
+};
+
+const DIRECTION_KEYS: Record<LogDirection, MessageKey> = {
+  client: "diagnostics:voxtral.events.directions.client",
+  server: "diagnostics:voxtral.events.directions.server",
+  system: "diagnostics:voxtral.events.directions.system",
+};
 
 export default function VoxtralRealtimeDebugView() {
+  const { formatMessage, formatter, t } = useI18n();
   const navigate = useNavigate();
   const [wsUrl, setWsUrl] = useState(VOXTRAL_DEFAULT_WS_URL);
   const [model, setModel] = useState(VOXTRAL_DEFAULT_MODEL);
@@ -51,12 +73,15 @@ export default function VoxtralRealtimeDebugView() {
   const audioChunkCountRef = useRef(0);
   const partialTranscriptRef = useRef("");
 
-  const addLog = (direction: LogEntry["direction"], message: string) => {
+  const addLog = (
+    direction: LogDirection,
+    messageDescriptor: MessageDescriptor,
+  ) => {
     const entry: LogEntry = {
       id: logIdRef.current,
-      at: new Date().toLocaleTimeString(),
+      at: Date.now(),
       direction,
-      message,
+      messageDescriptor,
     };
     logIdRef.current += 1;
     setLogs((current) => [entry, ...current].slice(0, 120));
@@ -111,8 +136,11 @@ export default function VoxtralRealtimeDebugView() {
     };
   }, [cleanup]);
 
-  const handleRealtimeEvent = (event: RealtimeEvent) => {
-    if (event.type === "transcription.delta" && typeof event.delta === "string") {
+  const handleRealtimeEvent = (event: VoxtralRealtimeEvent) => {
+    if (
+      event.type === "transcription.delta" &&
+      typeof event.delta === "string"
+    ) {
       setPartialTranscript((current) => {
         const next = current + event.delta;
         partialTranscriptRef.current = next;
@@ -122,9 +150,14 @@ export default function VoxtralRealtimeDebugView() {
     }
 
     if (event.type === "transcription.done") {
-      const text = typeof event.text === "string" ? event.text : partialTranscriptRef.current;
+      const text =
+        typeof event.text === "string"
+          ? event.text
+          : partialTranscriptRef.current;
       if (text.trim()) {
-        setFinalTranscript((current) => `${current}${current ? "\n" : ""}${text}`);
+        setFinalTranscript(
+          (current) => `${current}${current ? "\n" : ""}${text}`,
+        );
       }
       partialTranscriptRef.current = "";
       setPartialTranscript("");
@@ -134,9 +167,12 @@ export default function VoxtralRealtimeDebugView() {
     }
 
     if (event.type === "error") {
-      const message = event.error?.message ?? event.message ?? "Realtime server error";
+      reportVoiceLabFailure({ code: event.code }, "voice_lab.voxtral.stream");
       setStatus("error");
-      addLog("system", message);
+      addLog(
+        "system",
+        describeMessage("diagnostics:voxtral.logs.serviceError"),
+      );
       void cleanup();
     }
   };
@@ -150,32 +186,40 @@ export default function VoxtralRealtimeDebugView() {
     partialTranscriptRef.current = "";
     audioChunkCountRef.current = 0;
     setPartialTranscript("");
-    addLog("system", `Connecting to ${wsUrl}`);
+    addLog("system", describeMessage("diagnostics:voxtral.logs.connecting"));
 
     try {
       const protocols = bearerToken.trim()
         ? ["openai-insecure-api-key", bearerToken.trim()]
         : undefined;
-      const ws = protocols ? new WebSocket(wsUrl, protocols) : new WebSocket(wsUrl);
+      const ws = protocols
+        ? new WebSocket(wsUrl, protocols)
+        : new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onmessage = (messageEvent) => {
-        const raw = String(messageEvent.data);
-        addLog("server", raw);
-        try {
-          handleRealtimeEvent(JSON.parse(raw) as RealtimeEvent);
-        } catch {
-          addLog("system", "Received non-JSON server message");
-        }
+        const event = parseVoxtralRealtimeEvent(String(messageEvent.data));
+        const eventLabel =
+          event.type === "other" ? event.eventType : event.type;
+        addLog(
+          "server",
+          describeMessage("diagnostics:voxtral.logs.received", {
+            event: eventLabel,
+          }),
+        );
+        handleRealtimeEvent(event);
       };
 
       ws.onerror = () => {
         setStatus("error");
-        addLog("system", "WebSocket error");
+        addLog(
+          "system",
+          describeMessage("diagnostics:voxtral.logs.interrupted"),
+        );
       };
 
-      ws.onclose = (event) => {
-        addLog("system", `WebSocket closed (${event.code}) ${event.reason}`.trim());
+      ws.onclose = () => {
+        addLog("system", describeMessage("diagnostics:voxtral.logs.closed"));
         setStatus((current) => (current === "stopping" ? "idle" : current));
       };
 
@@ -186,11 +230,17 @@ export default function VoxtralRealtimeDebugView() {
 
       const updateEvent = { type: "session.update", model };
       ws.send(JSON.stringify(updateEvent));
-      addLog("client", JSON.stringify(updateEvent));
+      addLog(
+        "client",
+        describeMessage("diagnostics:voxtral.logs.sessionSettingsSent"),
+      );
 
       const primeCommitEvent = createCommitAudioEvent(false);
       ws.send(JSON.stringify(primeCommitEvent));
-      addLog("client", JSON.stringify(primeCommitEvent));
+      addLog(
+        "client",
+        describeMessage("diagnostics:voxtral.logs.audioPrepared"),
+      );
 
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -226,19 +276,39 @@ export default function VoxtralRealtimeDebugView() {
         const pcm = floatTo16BitPcm(resampled);
         socket.send(JSON.stringify(createAppendAudioEvent(pcm)));
         audioChunkCountRef.current += 1;
-        if (audioChunkCountRef.current === 1 || audioChunkCountRef.current % 100 === 0) {
-          addLog("client", `sent ${audioChunkCountRef.current} audio chunks`);
+        if (
+          audioChunkCountRef.current === 1 ||
+          audioChunkCountRef.current % 100 === 0
+        ) {
+          addLog(
+            "client",
+            describeMessage("diagnostics:voxtral.logs.chunksSent", {
+              count: formatter.formatNumber(audioChunkCountRef.current),
+            }),
+          );
         }
       };
 
       source.connect(processor);
       processor.connect(audioContext.destination);
       setStatus("recording");
-      addLog("system", `Recording at ${audioContext.sampleRate}Hz -> 16kHz PCM16`);
+      addLog(
+        "system",
+        describeMessage("diagnostics:voxtral.logs.recordingFormat", {
+          sampleRate: formatter.formatNumber(audioContext.sampleRate),
+        }),
+      );
     } catch (error) {
       await cleanup();
       setStatus("error");
-      addLog("system", error instanceof Error ? error.message : String(error));
+      addLog(
+        "system",
+        getVoiceLabFailureDescriptor(
+          error,
+          "voice_lab.voxtral.connect",
+          describeMessage("voice:lab.failure.liveTranscriptionStart"),
+        ),
+      );
     }
   };
 
@@ -248,18 +318,25 @@ export default function VoxtralRealtimeDebugView() {
     if (ws && ws.readyState === WebSocket.OPEN) {
       const commitEvent = createCommitAudioEvent(true);
       ws.send(JSON.stringify(commitEvent));
-      addLog("client", JSON.stringify(commitEvent));
+      addLog(
+        "client",
+        describeMessage("diagnostics:voxtral.logs.audioFinished"),
+      );
     }
     await stopAudioCapture();
-    addLog("system", "Microphone stopped; waiting for transcription.done");
+    addLog(
+      "system",
+      describeMessage("diagnostics:voxtral.logs.microphoneStopped"),
+    );
     responseTimeoutRef.current = window.setTimeout(() => {
-      addLog("system", "Timed out waiting for transcription.done; closing WebSocket");
+      addLog("system", describeMessage("diagnostics:voxtral.logs.timeout"));
       setStatus("idle");
       void cleanup();
     }, 15000);
   };
 
-  const isBusy = status === "connecting" || status === "recording" || status === "stopping";
+  const isBusy =
+    status === "connecting" || status === "recording" || status === "stopping";
 
   return (
     <div className="min-h-screen bg-surface-canvas text-text-primary">
@@ -267,26 +344,37 @@ export default function VoxtralRealtimeDebugView() {
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button
+              type="button"
+              aria-label={t("diagnostics:voxtral.back")}
               onClick={() => navigate("/debug")}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <BackChevronIcon className="h-5 w-5" />
             </button>
             <div>
               <p className="text-xs font-mono uppercase tracking-[0.3em] text-text-muted">
-                Realtime ASR Debug
+                {t("diagnostics:voxtral.eyebrow")}
               </p>
-              <h1 className="text-3xl font-serif font-bold">Voxtral Realtime</h1>
+              <h1 className="text-3xl font-serif font-bold">
+                {t("diagnostics:voxtral.title")}
+              </h1>
             </div>
           </div>
-          <div className="rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-mono uppercase text-text-secondary">
-            {status}
+          <div
+            role={status === "error" ? "alert" : "status"}
+            aria-live={status === "error" ? "assertive" : "polite"}
+            className="rounded-full border border-border bg-surface-card px-4 py-2 text-sm font-mono uppercase text-text-secondary"
+          >
+            {t(STATUS_KEYS[status])}
           </div>
         </div>
 
-        <section className="grid gap-4 rounded-2xl border border-border bg-surface-card p-5 md:grid-cols-2">
+        <section
+          aria-busy={isBusy}
+          className="grid gap-4 rounded-2xl border border-border bg-surface-card p-5 md:grid-cols-2"
+        >
           <label className="space-y-2 text-sm font-medium text-text-secondary md:col-span-2">
-            WebSocket URL
+            {t("diagnostics:voxtral.fields.websocketUrl")}
             <input
               value={wsUrl}
               onChange={(event) => setWsUrl(event.target.value)}
@@ -295,7 +383,7 @@ export default function VoxtralRealtimeDebugView() {
             />
           </label>
           <label className="space-y-2 text-sm font-medium text-text-secondary">
-            Model
+            {t("diagnostics:voxtral.fields.model")}
             <input
               value={model}
               onChange={(event) => setModel(event.target.value)}
@@ -304,34 +392,37 @@ export default function VoxtralRealtimeDebugView() {
             />
           </label>
           <label className="space-y-2 text-sm font-medium text-text-secondary">
-            Bearer token / API key protocol value (optional)
+            {t("diagnostics:voxtral.fields.token")}
             <input
               value={bearerToken}
               onChange={(event) => setBearerToken(event.target.value)}
               disabled={isBusy}
               type="password"
-              placeholder="Leave blank if vLLM has no API key"
+              placeholder={t("diagnostics:voxtral.fields.tokenPlaceholder")}
               className="w-full rounded-xl border border-border bg-surface-canvas px-4 py-3 font-mono text-sm text-text-primary outline-none transition focus:border-action-primary-bg disabled:opacity-60"
             />
           </label>
           <div className="flex flex-wrap gap-3 md:col-span-2">
             <button
+              type="button"
               onClick={() => void startRecording()}
               disabled={isBusy || !wsUrl.trim() || !model.trim()}
               className="inline-flex items-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 font-semibold text-text-inverse transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Mic className="h-4 w-4" />
-              Start mic transcription
+              {t("diagnostics:voxtral.actions.start")}
             </button>
             <button
+              type="button"
               onClick={() => void stopRecording()}
               disabled={status !== "recording"}
               className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-primary transition hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50"
             >
               <MicOff className="h-4 w-4" />
-              Stop
+              {t("diagnostics:voxtral.actions.stop")}
             </button>
             <button
+              type="button"
               onClick={() => {
                 partialTranscriptRef.current = "";
                 setPartialTranscript("");
@@ -341,7 +432,7 @@ export default function VoxtralRealtimeDebugView() {
               className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-canvas px-5 py-3 font-semibold text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
               <Trash2 className="h-4 w-4" />
-              Clear
+              {t("diagnostics:voxtral.actions.clear")}
             </button>
           </div>
         </section>
@@ -349,35 +440,59 @@ export default function VoxtralRealtimeDebugView() {
         <section className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-border bg-surface-card p-5">
             <div className="mb-3 flex items-center gap-2 text-sm font-mono uppercase tracking-[0.2em] text-text-muted">
-              <PlugZap className="h-4 w-4" /> Partial
+              <PlugZap className="h-4 w-4" />{" "}
+              {t("diagnostics:voxtral.transcript.partial")}
             </div>
-            <div className="min-h-32 whitespace-pre-wrap rounded-xl bg-surface-canvas p-4 text-lg leading-8">
-              {partialTranscript || "Speak into the mic to see live deltas..."}
+            <div
+              aria-live="polite"
+              className="min-h-32 whitespace-pre-wrap rounded-xl bg-surface-canvas p-4 text-lg leading-8"
+            >
+              {partialTranscript ||
+                t("diagnostics:voxtral.transcript.partialEmpty")}
             </div>
           </div>
           <div className="rounded-2xl border border-border bg-surface-card p-5">
             <div className="mb-3 text-sm font-mono uppercase tracking-[0.2em] text-text-muted">
-              Final transcript
+              {t("diagnostics:voxtral.transcript.final")}
             </div>
             <div className="min-h-32 whitespace-pre-wrap rounded-xl bg-surface-canvas p-4 leading-7 text-text-primary">
-              {finalTranscript || "Final committed transcript appears here."}
+              {finalTranscript ||
+                t("diagnostics:voxtral.transcript.finalEmpty")}
             </div>
           </div>
         </section>
 
         <section className="rounded-2xl border border-border bg-surface-card p-5">
           <div className="mb-3 text-sm font-mono uppercase tracking-[0.2em] text-text-muted">
-            Event log
+            {t("diagnostics:voxtral.events.title")}
           </div>
-          <div className="max-h-96 overflow-y-auto rounded-xl bg-surface-canvas p-4 font-mono text-xs leading-6">
+          <div
+            aria-label={t("diagnostics:voxtral.events.a11y")}
+            className="max-h-96 overflow-y-auto rounded-xl bg-surface-canvas p-4 font-mono text-xs leading-6"
+          >
             {logs.length === 0 ? (
-              <p className="text-text-muted">No events yet.</p>
+              <p className="text-text-muted">
+                {t("diagnostics:voxtral.events.empty")}
+              </p>
             ) : (
               logs.map((entry) => (
-                <div key={entry.id} className="border-b border-border/50 py-2 last:border-0">
-                  <span className="text-text-muted">[{entry.at}]</span>{" "}
-                  <span className="text-action-primary-bg">{entry.direction}</span>{" "}
-                  <span className="break-all text-text-secondary">{entry.message}</span>
+                <div
+                  key={entry.id}
+                  className="border-b border-border/50 py-2 last:border-0"
+                >
+                  <span className="text-text-muted">
+                    [
+                    {formatter.formatInstant(entry.at, {
+                      timeStyle: "medium",
+                    })}
+                    ]
+                  </span>{" "}
+                  <span className="text-action-primary-bg">
+                    {t(DIRECTION_KEYS[entry.direction])}
+                  </span>{" "}
+                  <span className="break-all text-text-secondary">
+                    {formatMessage(entry.messageDescriptor)}
+                  </span>
                 </div>
               ))
             )}

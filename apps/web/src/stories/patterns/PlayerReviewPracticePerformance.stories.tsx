@@ -568,7 +568,7 @@ const practiceDay: PracticeDay = {
 
 const settings: PracticeSettings = {
   user_id: "storybook-user",
-  feedback_language: "mixed",
+  feedback_mode: "bilingual",
   difficulty_preference: "auto",
   reflection_prompt_enabled: true,
   skeleton_hints_enabled: true,

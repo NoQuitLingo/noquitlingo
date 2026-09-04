@@ -15,6 +15,8 @@ export const LONG_CHAPTER_SCALE = {
 export const longChapterScaleSentence =
   "Distance runners learn to keep a steady rhythm through difficult miles while noticing changes in breathing and weather.";
 
+const longChapterScaleTitle = "Long Chapter Scale Fixture";
+
 // 10 * 9 + 21 * 7 + 22 * 6 = 369 sentences. With the reader's
 // two-sentences-per-node split this yields exactly 200 paragraph nodes.
 const paragraphSentenceCounts = [
@@ -58,7 +60,7 @@ export function createLongChapterScaleArticle(): NativeReadingArticle {
     id: "benchmark:long-chapter",
     source_id: "benchmark:long-chapter:2",
     source_type: "epub",
-    title: "Long Chapter Scale Fixture",
+    title: longChapterScaleTitle,
     content: "",
     blocks,
     sentence_count: LONG_CHAPTER_SCALE.sentenceCount,

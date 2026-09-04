@@ -311,10 +311,7 @@ async def _run_load(args: argparse.Namespace) -> dict[str, object]:
             for worker_id in range(max(1, min(args.users, 4)))
         )
         await asyncio.sleep(args.duration_seconds)
-        for worker in workers:
-            if not worker.done():
-                worker.cancel()
-        await asyncio.gather(*workers, return_exceptions=True)
+        await asyncio.gather(*workers)
 
     report = build_report(
         samples,

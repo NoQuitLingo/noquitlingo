@@ -38,27 +38,18 @@ const isQueryEnabled = (options?: PodcastQueryScopeOptions) =>
   options?.enabled ?? true;
 
 function getPodcastDiscoveryError(error: unknown): {
-  message: string;
   code: string | null;
   retryAfter: number | null;
 } | null {
   if (!error) return null;
   if (!(error instanceof ApiError)) {
-    return {
-      message:
-        error instanceof Error
-          ? error.message
-          : "Podcast discovery unavailable",
-      code: null,
-      retryAfter: null,
-    };
+    return { code: null, retryAfter: null };
   }
   const details =
     error.details && typeof error.details === "object"
       ? (error.details as Record<string, unknown>)
       : null;
   return {
-    message: error.message,
     code: typeof details?.code === "string" ? details.code : null,
     retryAfter:
       typeof details?.retry_after === "number" ? details.retry_after : null,
@@ -138,9 +129,11 @@ export function usePodcastSearch(
   return {
     results: q.data || [],
     isLoading: q.isLoading,
-    error: error?.message ?? null,
+    hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
+    failure: q.error ?? null,
+    refetch: q.refetch,
   };
 }
 
@@ -162,9 +155,11 @@ export function useTrendingPodcasts(
   return {
     trending: q.data || [],
     isLoading: q.isLoading,
-    error: error?.message ?? null,
+    hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
+    failure: q.error ?? null,
+    refetch: q.refetch,
   };
 }
 
@@ -179,7 +174,8 @@ export function usePodcastCategories(options: PodcastQueryScopeOptions = {}) {
   return {
     categories: q.data || [],
     isLoading: q.isLoading,
-    error: q.error ? (q.error as Error).message : null,
+    hasError: Boolean(q.error),
+    failure: q.error ?? null,
   };
 }
 
@@ -193,7 +189,8 @@ export function useSubscriptions(options: PodcastQueryScopeOptions = {}) {
   return {
     feeds: q.data || [],
     isLoading: q.isLoading,
-    error: q.error ? (q.error as Error).message : null,
+    hasError: Boolean(q.error),
+    failure: q.error ?? null,
     refetch: q.refetch,
   };
 }
@@ -213,7 +210,8 @@ export function usePodcastFeed(
     data: q.data,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
-    error: q.error ? (q.error as Error).message : null,
+    hasError: Boolean(q.error),
+    failure: q.error ?? null,
     refetch: q.refetch,
   };
 }
@@ -277,7 +275,8 @@ export function usePodcastFeedDetailQuery(
     isFetching: q.isFetching,
     isFetchingNextPage: q.isFetchingNextPage,
     hasNextPage: q.hasNextPage,
-    error: q.error ? (q.error as Error).message : null,
+    hasError: Boolean(q.error),
+    failure: q.error ?? null,
     refetch: q.refetch,
     fetchNextPage: q.fetchNextPage,
   };
@@ -293,7 +292,8 @@ export function useFavoriteEpisodeIds(options: PodcastQueryScopeOptions = {}) {
   return {
     ids: q.data || [],
     isLoading: q.isLoading,
-    error: q.error ? (q.error as Error).message : null,
+    hasError: Boolean(q.error),
+    failure: q.error ?? null,
     refetch: q.refetch,
   };
 }
@@ -312,7 +312,8 @@ export function usePodcastFavorites(
   return {
     items: q.data || [],
     isLoading: q.isLoading,
-    error: q.error ? (q.error as Error).message : null,
+    hasError: Boolean(q.error),
+    failure: q.error ?? null,
     refetch: q.refetch,
   };
 }
@@ -330,7 +331,9 @@ export function usePodcastPreview(
   return {
     data: q.data,
     isLoading: q.isLoading,
-    error: q.error ? (q.error as Error).message : null,
+    hasError: Boolean(q.error),
+    failure: q.error ?? null,
+    refetch: q.refetch,
   };
 }
 

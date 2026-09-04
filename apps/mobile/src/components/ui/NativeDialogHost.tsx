@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, type AppStateStatus } from "react-native";
+import { isMessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { NativeDialogRenderer } from "./NativeDialogRenderer";
 import {
@@ -9,6 +11,7 @@ import {
 } from "./nativeDialog";
 
 export function NativeDialogHost() {
+  const { formatMessage, t } = useI18n();
   const request = useSyncExternalStore(
     subscribeToNativeDialogs,
     getActiveNativeDialog,
@@ -29,7 +32,24 @@ export function NativeDialogHost() {
   return (
     <NativeDialogRenderer
       key={request.id}
-      request={request}
+      request={{
+        ...request,
+        title: isMessageDescriptor(request.title)
+          ? formatMessage(request.title)
+          : request.title,
+        message: isMessageDescriptor(request.message)
+          ? formatMessage(request.message)
+          : request.message,
+        confirmLabel: isMessageDescriptor(request.confirmLabel)
+          ? formatMessage(request.confirmLabel)
+          : (request.confirmLabel ?? t("common:actions.ok")),
+        cancelLabel:
+          request.kind === "confirm"
+            ? isMessageDescriptor(request.cancelLabel)
+              ? formatMessage(request.cancelLabel)
+              : (request.cancelLabel ?? t("common:actions.cancel"))
+            : undefined,
+      }}
       visible={appState === "active"}
       onResolve={(confirmed) => resolveNativeDialog(request.id, confirmed)}
     />

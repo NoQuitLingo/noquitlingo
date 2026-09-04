@@ -36,12 +36,19 @@ describe("usePdfDocumentResource", () => {
 
   it("loads the current source and destroys it on unmount", async () => {
     const documentProxy = createDocument(3);
+    const loadPolicy = {
+      version: 1 as const,
+      mode: "verified_flat_direct" as const,
+      page_count: 3,
+    };
     loaderMocks.loadPdfDocument.mockResolvedValue(documentProxy);
 
     const { result, unmount } = renderHook(() =>
       usePdfDocumentResource({
         sourceId: "pdf:book:0",
         documentAssetPath: "document",
+        documentRevision: `sha256:${"a".repeat(64)}`,
+        loadPolicy,
       }),
     );
 
@@ -49,7 +56,11 @@ describe("usePdfDocumentResource", () => {
     expect(loaderMocks.loadPdfDocument).toHaveBeenCalledWith(
       "pdf:book:0",
       "document",
-      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        documentRevision: `sha256:${"a".repeat(64)}`,
+        loadPolicy,
+      }),
     );
 
     unmount();

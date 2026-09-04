@@ -129,7 +129,6 @@ export type ContextualLookupSseEvent =
 
 export interface ContextualLookupTransportError {
   code: ContextualLookupErrorCode;
-  message: string;
   retryable: boolean;
 }
 

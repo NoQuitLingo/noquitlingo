@@ -49,7 +49,17 @@ async function mockLoginFailureApis(page: Page) {
 
       if (url.pathname === "/api/auth/login") {
         loginRequests.push(await readJsonBody(route));
-        await fulfillJson(route, { detail: "Invalid credentials" }, 401);
+        await fulfillJson(
+          route,
+          {
+            error: "auth.authentication_required",
+            message: "Sign-in is required.",
+            params: {},
+            retryable: false,
+            request_id: "e2e-login-failure",
+          },
+          401,
+        );
         return true;
       }
 
@@ -119,12 +129,12 @@ test("protected route redirects to login and login enters the nav shell", async 
   await page.goto("/reading");
 
   await expect(
-    page.getByRole("heading", { name: "Welcome Back" }),
+    page.getByRole("heading", { name: "Welcome back" }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
 
   await page.getByLabel("Email Address").fill("reader@example.com");
-  await page.getByLabel("Password").fill("secret123");
+  await page.getByLabel("Password", { exact: true }).fill("secret123");
   await page.getByRole("button", { name: /sign in/i }).click();
 
   await expect(page).toHaveURL(/\/nav/);
@@ -144,10 +154,10 @@ test("login failure keeps the user on the login page with server feedback", asyn
   await page.goto("/login");
 
   await page.getByLabel("Email Address").fill("reader@example.com");
-  await page.getByLabel("Password").fill("wrong-password");
+  await page.getByLabel("Password", { exact: true }).fill("wrong-password");
   await page.getByRole("button", { name: /sign in/i }).click();
 
-  await expect(page.getByText("Invalid credentials")).toBeVisible();
+  await expect(page.getByText("Email or password is incorrect.")).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
   expect(loginRequests).toEqual([
     {

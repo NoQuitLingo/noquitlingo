@@ -79,7 +79,7 @@ describe("ReaderView toolbar", () => {
     expect(screen.queryByText(/No wordbook imported/i)).not.toBeInTheDocument();
 
     const actions = screen.getByRole("group", { name: "Reader actions" });
-    expect(actions).toHaveClass("ml-auto");
+    expect(actions).toHaveClass("ms-auto");
 
     const toggle = within(actions).getByRole("button", {
       name: "Toggle wordbook highlights",
@@ -116,7 +116,7 @@ describe("ReaderView toolbar", () => {
     });
 
     const article = container.querySelector("main");
-    expect(article).toHaveClass("lg:pl-[20rem]");
-    expect(article).not.toHaveClass("lg:pr-[21rem]", "xl:pr-[23rem]");
+    expect(article).toHaveClass("lg:ps-[20rem]");
+    expect(article).not.toHaveClass("lg:pe-[21rem]", "xl:pe-[23rem]");
   });
 });

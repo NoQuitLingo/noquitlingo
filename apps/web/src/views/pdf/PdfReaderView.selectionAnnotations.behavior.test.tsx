@@ -127,6 +127,7 @@ import {
   renderReader,
   createPdfDocumentMock,
   createPdfBundleMock,
+  PDF_DOCUMENT_REVISION,
   findPdfTextLayerText,
   selectText,
   mockRangeClientRects,
@@ -302,21 +303,30 @@ describe("PdfReaderView selection and annotations", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.createContentAnnotation,
-      ).toHaveBeenCalledWith({
-        source_type: "pdf",
-        source_id: "pdf:sample-pdf:0",
-        annotation_type: "highlight",
-        page_index: 0,
-        text: "opaque",
-        rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
-        color: "blue",
-        coordinate_space: "page_normalized_top_left_v1",
-        page_box: "cropBox",
-        page_width: 800,
-        page_height: 1000,
-        page_rotation: 0,
-        selector: { kind: "pdf-text-range", exact: "opaque" },
-      }),
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source_type: "pdf",
+          source_id: "pdf:sample-pdf:0",
+          annotation_type: "highlight",
+          document_revision: PDF_DOCUMENT_REVISION,
+          page_index: 0,
+          text: "opaque",
+          rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+          color: "blue",
+          coordinate_space: "page_normalized_top_left_v1",
+          page_box: "cropBox",
+          page_width: 800,
+          page_height: 1000,
+          page_rotation: 0,
+          pdf_quad_points: null,
+          selector: expect.objectContaining({
+            kind: "pdf-text-range",
+            exact: "opaque",
+            prefix: null,
+            suffix: null,
+          }),
+        }),
+      ),
     );
     expect(
       await waitFor(() =>
@@ -458,7 +468,7 @@ describe("PdfReaderView selection and annotations", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
     );
     expect(document.querySelector('[data-saved-highlight-id="7"]')).toBeNull();
   });
@@ -499,7 +509,7 @@ describe("PdfReaderView selection and annotations", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
     );
   });
 

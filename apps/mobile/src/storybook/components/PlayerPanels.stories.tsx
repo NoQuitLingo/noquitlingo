@@ -1,7 +1,6 @@
 import { Text, View } from "react-native";
 
 import {
-  FocusUnclearPanel,
   SavedSentencesPanel,
   StudyBasketDrawerContent,
   StudyBasketPanel,
@@ -59,6 +58,9 @@ const unclearMarks: UnclearMark[] = [
     id: "unclear-1",
     text: "The speaker reduces the vowel before the stressed word.",
     markTime: 64,
+    sentenceIndex: 6,
+    markCount: 2,
+    jumpCount: 3,
   },
 ];
 
@@ -74,8 +76,11 @@ export const StudyBasketDrawerStates = {
   render: () => (
     <View className="gap-4">
       <SurfaceCard variant="default" className="gap-3">
-        <Text className="text-text-primary text-base font-bold">Populated drawer</Text>
+        <Text className="text-text-primary text-base font-bold">
+          Populated drawer
+        </Text>
         <StudyBasketDrawerContent
+          transcriptVisibility="mask"
           lookupItems={lookups}
           bookmarkedSentences={saved}
           unclearMarks={unclearMarks}
@@ -88,7 +93,9 @@ export const StudyBasketDrawerStates = {
         />
       </SurfaceCard>
       <SurfaceCard variant="subtle" className="gap-3">
-        <Text className="text-text-primary text-base font-bold">Empty drawer</Text>
+        <Text className="text-text-primary text-base font-bold">
+          Empty drawer
+        </Text>
         <StudyBasketDrawerContent
           lookupItems={[]}
           bookmarkedSentences={[]}
@@ -101,29 +108,6 @@ export const StudyBasketDrawerStates = {
           onRemoveUnclearMark={() => {}}
         />
       </SurfaceCard>
-    </View>
-  ),
-};
-
-export const FocusPanels = {
-  render: () => (
-    <View className="gap-4">
-      <FocusUnclearPanel
-        unclearMarkAutoReplayCount={2}
-        focusListeningQuickMarkEnabled
-        normalizedSourceType="podcast"
-        unclearMarks={unclearMarks}
-        enqueuePodcastReviewPending={false}
-        onEnqueuePodcastReview={() => {}}
-        onMarkUnclear={() => {}}
-        onFocusReplay={async () => {}}
-        onReplayNextUnclear={async () => {}}
-        onSetUnclearMarkAutoReplayCount={() => {}}
-        onClearUnclearMarks={() => {}}
-        findSegmentForMark={() => segment}
-        startSegmentReplay={async () => {}}
-        removeUnclearMark={() => {}}
-      />
     </View>
   ),
 };
@@ -166,7 +150,7 @@ export const SegmentRowStates = {
         selected
         isBookmarked
         wordbookHighlights={new Set(["attention", "weak"])}
-        focusListeningTranscriptRevealOnDemand={false}
+        transcriptVisibility="show"
         onPress={() => {}}
         onToggleBookmark={() => {}}
       />
@@ -174,9 +158,8 @@ export const SegmentRowStates = {
         segment={{ ...segment, id: "seg-2", startTime: 41, endTime: 49 }}
         selected={false}
         wordbookHighlights={new Set(["context"])}
-        focusListeningTranscriptRevealOnDemand
+        transcriptVisibility="mask"
         onPress={() => {}}
-        onToggleBookmark={() => {}}
       />
     </SurfaceCard>
   ),

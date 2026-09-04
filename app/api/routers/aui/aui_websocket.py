@@ -14,6 +14,12 @@ from app.services.aui import aui_streaming_service
 from app.services.aui.aui_input import input_service
 from app.core.db import AsyncSessionLocal
 from app.api.security.websocket_auth import require_websocket_auth
+from app.models.core.message_schemas import AUILocaleSnapshot
+from app.services.core.observability import (
+    fingerprint_text,
+    log_event,
+    report_exception,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +38,8 @@ async def websocket_ping(websocket: WebSocket):
     await websocket.send_json(
         {
             "type": "pong",
-            "message": "AUI WebSocket is alive",
+            "message": "AUI WebSocket is available.",
+            "message_descriptor": {"id": "aui:websocket.available"},
             "user_id": user_id,
         }
     )
@@ -122,10 +129,18 @@ async def aui_websocket_stream(
         return
 
     await websocket.accept()
-    logger.info(f"WebSocket connected: stream_type={stream_type}, user_id={user_id}")
+    log_event(
+        logger,
+        "aui.websocket.connected",
+        fields={
+            "stream_type": stream_type,
+            "user_id_hash": fingerprint_text(str(user_id)),
+        },
+    )
 
     session_id = str(uuid.uuid4())
     params = {}
+    locale_snapshot = AUILocaleSnapshot()
 
     try:
         # Wait for optional params message (with timeout)
@@ -138,7 +153,14 @@ async def aui_websocket_stream(
                 data = json.loads(msg)
                 if data.get("type") == "params":
                     params = data.get("data", {})
-                    logger.info(f"Received params: {params}")
+                    locale_snapshot = AUILocaleSnapshot.model_validate(
+                        data.get("locale") or {}
+                    )
+                    log_event(
+                        logger,
+                        "aui.websocket.parameters_received",
+                        fields={"stream_type": stream_type},
+                    )
             except asyncio.TimeoutError:
                 pass  # No params message, use defaults
             except json.JSONDecodeError:
@@ -151,8 +173,11 @@ async def aui_websocket_stream(
             await websocket.send_json(
                 {
                     "type": "aui_error",
-                    "error_code": "INVALID_STREAM_TYPE",
-                    "message": f"Unknown stream type: {stream_type}. Valid types: {list(STREAM_TYPE_MAP.keys())}",
+                    "error_code": "aui.stream.invalid_type",
+                    "message": "The requested AUI stream is not available.",
+                    "message_descriptor": {"id": "aui:errors.invalidStreamType"},
+                    "params": {"stream_type": stream_type},
+                    "retryable": False,
                 }
             )
             await websocket.close(code=4000)
@@ -162,35 +187,70 @@ async def aui_websocket_stream(
 
         # Start bidirectional handling for interactive streams
         if stream_type in ("interactive", "interrupt", "contexts"):
-            await handle_interactive_stream(websocket, stream_generator, session_id)
+            await handle_interactive_stream(
+                websocket,
+                stream_generator,
+                session_id,
+                locale_snapshot,
+            )
         else:
             # Standard unidirectional stream
-            await handle_standard_stream(websocket, stream_generator)
+            await handle_standard_stream(
+                websocket,
+                stream_generator,
+                locale_snapshot,
+            )
 
         # Close normally
         await websocket.close(code=1000)
 
     except WebSocketDisconnect:
         logger.info(f"WebSocket disconnected: session_id={session_id}")
-    except Exception as e:
-        logger.error(f"WebSocket error: {e}")
+    except Exception as exc:
+        report_exception(
+            logger,
+            "aui.websocket.stream_failed",
+            exc,
+            fields={"stream_type": stream_type},
+        )
         try:
             await websocket.send_json(
-                {"type": "aui_error", "error_code": "STREAM_ERROR", "message": str(e)}
+                {
+                    "type": "aui_error",
+                    "error_code": "aui.stream.failed",
+                    "message": "The AUI stream stopped unexpectedly.",
+                    "message_descriptor": {"id": "aui:errors.streamFailed"},
+                    "params": {},
+                    "retryable": True,
+                }
             )
             await websocket.close(code=1011)
         except Exception:
             pass
 
 
-async def handle_standard_stream(websocket: WebSocket, stream_generator):
+def _event_payload(event, locale_snapshot: AUILocaleSnapshot) -> dict:
+    payload = event.model_dump(mode="json")
+    if payload.get("type") == "aui_stream_start":
+        payload["locale"] = locale_snapshot.model_dump(mode="json")
+    return payload
+
+
+async def handle_standard_stream(
+    websocket: WebSocket,
+    stream_generator,
+    locale_snapshot: AUILocaleSnapshot,
+):
     """Handle standard unidirectional streaming."""
     async for event in stream_generator:
-        await websocket.send_json(event.model_dump())
+        await websocket.send_json(_event_payload(event, locale_snapshot))
 
 
 async def handle_interactive_stream(
-    websocket: WebSocket, stream_generator, session_id: str
+    websocket: WebSocket,
+    stream_generator,
+    session_id: str,
+    locale_snapshot: AUILocaleSnapshot,
 ):
     """
     Handle bidirectional streaming for Human-in-the-Loop scenarios.
@@ -203,7 +263,7 @@ async def handle_interactive_stream(
     async def stream_events():
         """Stream events to client."""
         async for event in stream_generator:
-            await websocket.send_json(event.model_dump())
+            await websocket.send_json(_event_payload(event, locale_snapshot))
 
     async def listen_for_input():
         """Listen for client input messages."""

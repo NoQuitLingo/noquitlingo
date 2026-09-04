@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const mobileRoot = join(import.meta.dirname, "../../..");
 const rendererPath = "src/components/ui/NativeDialogRenderer.tsx";
+const consoleTestSetupPath = "src/test/setupRntl.ts";
 
 function collectSourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -26,6 +27,23 @@ describe("native dialog usage", () => {
       .filter(
         ({ path, source }) =>
           path !== rendererPath && /\bAlert\s*\.\s*alert\s*\(/.test(source),
+      )
+      .map(({ path }) => path);
+
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps product failures out of the development LogBox", () => {
+    const violations = ["app", "src"]
+      .flatMap((root) => collectSourceFiles(join(mobileRoot, root)))
+      .map((path) => ({
+        path: relative(mobileRoot, path).replaceAll("\\", "/"),
+        source: readFileSync(path, "utf8"),
+      }))
+      .filter(
+        ({ path, source }) =>
+          path !== consoleTestSetupPath &&
+          /\bconsole\s*\.\s*error\s*\(/.test(source),
       )
       .map(({ path }) => path);
 

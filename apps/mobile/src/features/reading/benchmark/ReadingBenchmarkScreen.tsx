@@ -1,3 +1,5 @@
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   Profiler,
   useCallback,
@@ -20,8 +22,6 @@ import type {
   NormalizedArticleNodes,
   ReadingScrollDirection,
 } from "../native/types";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../../styles/surfaces";
 import {
   markMobilePerformance,
   measureMobilePerformance,
@@ -55,6 +55,7 @@ import {
   type ReadingBenchmarkRenderMode,
   type ReadingBenchmarkScrollRunStats,
 } from "./readingBenchmarkReport";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 type ReadingBenchmarkTapEvent = Extract<
   NativeReadingBenchmarkEvent,
@@ -207,8 +208,16 @@ const initialStats: ReadingBenchmarkProfileStats = {
   lastBaseMs: null,
 };
 
-const formatMs = (value: number | null): string =>
-  value === null ? "-" : `${value.toFixed(1)} ms`;
+const STRESS_MODE_KEYS: Record<BenchmarkStressMode, MessageKey> = {
+  static: "diagnostics:readingBenchmark.actions.static",
+  "async-burst": "diagnostics:readingBenchmark.actions.asyncBurst",
+  "scroll-down-loading":
+    "diagnostics:readingBenchmark.actions.scrollDownLoading",
+  "scroll-up-loading": "diagnostics:readingBenchmark.actions.scrollUpLoading",
+  "tap-while-loading": "diagnostics:readingBenchmark.actions.tapWhileLoading",
+  "pinned-chunks": "diagnostics:readingBenchmark.actions.pinnedChunks",
+  "real-resume": "diagnostics:readingBenchmark.actions.realResume",
+};
 
 const getBenchmarkNow = () =>
   typeof performance !== "undefined" && typeof performance.now === "function"
@@ -344,6 +353,7 @@ const shouldLogBenchmarkEvent = (
 };
 
 function MetricPill({ label, value }: { label: string; value: string }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="rounded-xl border border-border-default bg-surface-raised px-3 py-2"
@@ -358,6 +368,17 @@ function MetricPill({ label, value }: { label: string; value: string }) {
 }
 
 export default function ReadingBenchmarkScreen() {
+  const { formatter, t } = useI18n();
+  const { surfaces, nativeWindFallbacks } = useMobileTheme();
+  const formatMilliseconds = (value: number | null): string =>
+    value === null
+      ? "-"
+      : t("diagnostics:readingBenchmark.milliseconds", {
+          value: formatter.formatNumber(value, {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          }),
+        });
   const router = useRouter();
   const [benchmarkRepeatCount, setBenchmarkRepeatCount] = useState(1);
   const [stressMode, setStressMode] = useState<BenchmarkStressMode>("static");
@@ -412,13 +433,23 @@ export default function ReadingBenchmarkScreen() {
   const latestVisibleSentenceRef = useRef<number | null>(null);
   const latestItemRangeRef = useRef<ReadingBenchmarkItemRange>(emptyItemRange);
   const statsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const profileLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scrollRunFinishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const restoreProbeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const profileLockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const scrollRunFinishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const restoreProbeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const replayTimerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
   const backgroundLoadTimerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const stressSummaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stressHeartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stressSummaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const stressHeartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(
+    null,
+  );
   const stressEventsRef = useRef<NativeReadingBenchmarkEvent[]>([]);
   const stressActiveRef = useRef(false);
   const lastHeartbeatAtRef = useRef(0);
@@ -433,10 +464,7 @@ export default function ReadingBenchmarkScreen() {
       nodeCount: normalized.nodes.length,
       renderMode,
     });
-    console.info(
-      "[ReadingBenchmark] data",
-      JSON.stringify(dataReport),
-    );
+    console.info("[ReadingBenchmark] data", JSON.stringify(dataReport));
     console.info(
       "[ReadingBenchmark] health",
       JSON.stringify(buildReadingBenchmarkHealthReport({ dataReport })),
@@ -993,7 +1021,10 @@ export default function ReadingBenchmarkScreen() {
       });
 
       if (mode === "scroll-down-loading") {
-        rendererRef.current?.jumpToSentence(0, { animated: false, align: "center" });
+        rendererRef.current?.jumpToSentence(0, {
+          animated: false,
+          align: "center",
+        });
         const timer = setTimeout(() => {
           rendererRef.current?.jumpToSentence(
             Math.max(0, Math.floor(sentences.length * 0.82)),
@@ -1027,9 +1058,10 @@ export default function ReadingBenchmarkScreen() {
       batches.forEach((batch, index) => {
         const delayMs = stressBatchDelayMs * (index + 1);
         const timer = setTimeout(() => {
-          backgroundLoadTimerRefs.current = backgroundLoadTimerRefs.current.filter(
-            (currentTimer) => currentTimer !== timer,
-          );
+          backgroundLoadTimerRefs.current =
+            backgroundLoadTimerRefs.current.filter(
+              (currentTimer) => currentTimer !== timer,
+            );
           const report = asyncCollocationStore.publishBatch(batch, {
             batchId: index + 1,
             delayMs,
@@ -1154,7 +1186,7 @@ export default function ReadingBenchmarkScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <View
         className="border-b border-border-default bg-surface-card px-4 pb-3 pt-3"
@@ -1167,7 +1199,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={() => router.back()}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Back
+              {t("diagnostics:readingBenchmark.back")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1176,13 +1208,13 @@ export default function ReadingBenchmarkScreen() {
             onPress={resetBenchmark}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Reset Run
+              {t("diagnostics:readingBenchmark.resetRun")}
             </Text>
           </TouchableOpacity>
         </View>
 
         <Text className="mt-3 text-text-primary text-xl font-bold">
-          Reading Benchmark
+          {t("diagnostics:readingBenchmark.title")}
         </Text>
         <Text className="mt-1 text-text-muted text-xs leading-5">
           {data.harSummary.title}
@@ -1194,81 +1226,115 @@ export default function ReadingBenchmarkScreen() {
           className="mt-3"
           contentContainerStyle={{ gap: 8, paddingRight: 12 }}
         >
-          <MetricPill label="corpus" value={data.corpusVariant} />
-          <MetricPill label="sentences" value={String(data.allSentences.length)} />
-          <MetricPill label="nodes" value={String(normalized.nodes.length)} />
-          <MetricPill label="lookups" value={String(data.lookupItems.length)} />
           <MetricPill
-            label="collocations"
-            value={`${data.collocationCount}/${data.collocationSentenceCount}`}
+            label={t("diagnostics:readingBenchmark.metrics.corpus")}
+            value={data.corpusVariant}
           />
           <MetricPill
-            label="commits"
-            value={String(profileStats.commitCount)}
+            label={t("diagnostics:readingBenchmark.metrics.sentences")}
+            value={formatter.formatNumber(data.allSentences.length)}
           />
           <MetricPill
-            label="mount"
-            value={formatMs(profileStats.mountActualMs)}
+            label={t("diagnostics:readingBenchmark.metrics.nodes")}
+            value={formatter.formatNumber(normalized.nodes.length)}
           />
           <MetricPill
-            label="last"
-            value={formatMs(profileStats.lastActualMs)}
+            label={t("diagnostics:readingBenchmark.metrics.lookups")}
+            value={formatter.formatNumber(data.lookupItems.length)}
           />
-          <MetricPill label="max" value={formatMs(profileStats.maxActualMs)} />
           <MetricPill
-            label="avg"
-            value={formatMs(profileStats.averageActualMs)}
+            label={t("diagnostics:readingBenchmark.metrics.collocations")}
+            value={`${formatter.formatNumber(data.collocationCount)}/${formatter.formatNumber(data.collocationSentenceCount)}`}
           />
-          <MetricPill label="base" value={formatMs(profileStats.lastBaseMs)} />
           <MetricPill
-            label="initial"
-            value={isInitialProfileLocked ? "locked" : "capturing"}
+            label={t("diagnostics:readingBenchmark.metrics.commits")}
+            value={formatter.formatNumber(profileStats.commitCount)}
           />
-          <MetricPill label="stress" value={stressMode} />
           <MetricPill
-            label="visible"
+            label={t("diagnostics:readingBenchmark.metrics.mount")}
+            value={formatMilliseconds(profileStats.mountActualMs)}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.last")}
+            value={formatMilliseconds(profileStats.lastActualMs)}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.max")}
+            value={formatMilliseconds(profileStats.maxActualMs)}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.average")}
+            value={formatMilliseconds(profileStats.averageActualMs)}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.base")}
+            value={formatMilliseconds(profileStats.lastBaseMs)}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.initial")}
+            value={t(
+              isInitialProfileLocked
+                ? "diagnostics:readingBenchmark.states.locked"
+                : "diagnostics:readingBenchmark.states.capturing",
+            )}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.stress")}
+            value={t(STRESS_MODE_KEYS[stressMode])}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.visible")}
             value={
               currentVisibleSentence === null
                 ? "-"
-                : String(currentVisibleSentence)
+                : formatter.formatNumber(currentVisibleSentence)
             }
           />
           <MetricPill
-            label="items"
+            label={t("diagnostics:readingBenchmark.metrics.items")}
             value={
               currentItemRange.firstIndex === null
                 ? "-"
-                : `${currentItemRange.firstIndex}-${currentItemRange.lastIndex}`
+                : `${formatter.formatNumber(currentItemRange.firstIndex)}-${formatter.formatNumber(currentItemRange.lastIndex ?? currentItemRange.firstIndex)}`
             }
           />
-          <MetricPill label="capture" value={captureId} />
           <MetricPill
-            label="scroll run"
+            label={t("diagnostics:readingBenchmark.metrics.capture")}
+            value={captureId}
+          />
+          <MetricPill
+            label={t("diagnostics:readingBenchmark.metrics.scrollRun")}
             value={
               latestScrollRunStats
-                ? `#${latestScrollRunStats.runId} ${latestScrollRunStats.deltaY ?? 0}`
+                ? `#${formatter.formatNumber(latestScrollRunStats.runId)} ${formatter.formatNumber(latestScrollRunStats.deltaY ?? 0)}`
                 : "-"
             }
           />
           <MetricPill
-            label="scroll max"
+            label={t("diagnostics:readingBenchmark.metrics.scrollMax")}
             value={
               latestScrollRunStats
-                ? formatMs(latestScrollRunStats.profileStats.maxActualMs)
+                ? formatMilliseconds(
+                    latestScrollRunStats.profileStats.maxActualMs,
+                  )
                 : "-"
             }
           />
           <MetricPill
-            label="layout shifts"
-            value={String(latestScrollRunStats?.layoutShiftCount ?? 0)}
+            label={t("diagnostics:readingBenchmark.metrics.layoutShifts")}
+            value={formatter.formatNumber(
+              latestScrollRunStats?.layoutShiftCount ?? 0,
+            )}
           />
           <MetricPill
-            label="hydrate"
-            value={String(latestScrollRunStats?.hydratedRows ?? 0)}
+            label={t("diagnostics:readingBenchmark.metrics.hydrate")}
+            value={formatter.formatNumber(
+              latestScrollRunStats?.hydratedRows ?? 0,
+            )}
           />
           <MetricPill
-            label="tap c/c"
-            value={`${latestScrollRunStats?.tapCommits ?? 0}/${latestScrollRunStats?.tapCancels ?? 0}`}
+            label={t("diagnostics:readingBenchmark.metrics.tapCommitCancel")}
+            value={`${formatter.formatNumber(latestScrollRunStats?.tapCommits ?? 0)}/${formatter.formatNumber(latestScrollRunStats?.tapCancels ?? 0)}`}
           />
         </ScrollView>
 
@@ -1279,7 +1345,11 @@ export default function ReadingBenchmarkScreen() {
             onPress={switchCorpusVariant}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              {benchmarkRepeatCount === 1 ? "Long x4" : "Baseline"}
+              {t(
+                benchmarkRepeatCount === 1
+                  ? "diagnostics:readingBenchmark.actions.longX4"
+                  : "diagnostics:readingBenchmark.actions.baseline",
+              )}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1288,7 +1358,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={switchToStaticMode}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Static
+              {t("diagnostics:readingBenchmark.actions.static")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1297,7 +1367,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={() => startStressRun("async-burst")}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Async Burst
+              {t("diagnostics:readingBenchmark.actions.asyncBurst")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1306,7 +1376,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={() => startStressRun("scroll-down-loading")}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Scroll Down Loading
+              {t("diagnostics:readingBenchmark.actions.scrollDownLoading")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1315,7 +1385,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={() => startStressRun("scroll-up-loading")}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Scroll Up Loading
+              {t("diagnostics:readingBenchmark.actions.scrollUpLoading")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1324,7 +1394,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={() => startStressRun("tap-while-loading")}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Tap While Loading
+              {t("diagnostics:readingBenchmark.actions.tapWhileLoading")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1333,7 +1403,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={switchToRealResumeHarness}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Real Resume
+              {t("diagnostics:readingBenchmark.actions.realResume")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1342,7 +1412,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={switchToPinnedChunks}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Pinned Chunks
+              {t("diagnostics:readingBenchmark.actions.pinnedChunks")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1351,7 +1421,7 @@ export default function ReadingBenchmarkScreen() {
             onPress={runRestoreProbe}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Restore Probe
+              {t("diagnostics:readingBenchmark.actions.restoreProbe")}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1360,17 +1430,16 @@ export default function ReadingBenchmarkScreen() {
             onPress={runReplayProbe}
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              Replay Probe
+              {t("diagnostics:readingBenchmark.actions.replayProbe")}
             </Text>
           </TouchableOpacity>
           <Text className="self-center text-text-muted text-[11px] leading-4">
-            Swipe after initial lock to emit scroll-run; tap words to emit tap
-            probes.
+            {t("diagnostics:readingBenchmark.hint")}
           </Text>
         </View>
       </View>
 
-      <View className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <View className="flex-1 bg-surface-canvas" style={surfaces.page}>
         {stressMode === "real-resume" ? (
           <ReadingBenchmarkResumeHarness
             captureId={captureId}

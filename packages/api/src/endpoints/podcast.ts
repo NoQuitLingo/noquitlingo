@@ -1,4 +1,19 @@
-import { apiGet, apiPost, apiDelete, apiPatch, authFetch } from "../auth";
+import {
+  apiGet,
+  apiPost,
+  apiDelete,
+  apiPatch,
+  authFetch,
+  ApiError,
+} from "../auth";
+
+export function resolveClientTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone?.trim() || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
 
 export type PodcastArtworkVariant = "thumb" | "large";
 
@@ -212,9 +227,8 @@ export interface PodcastPlaybackTokenBatchResponse {
 }
 
 export interface StartMobileTranscriptionJobOptions {
-  fileUri: string;
+  file: Blob;
   fileName?: string;
-  mimeType?: string;
   force?: boolean;
   sourceHash?: string;
 }
@@ -321,12 +335,7 @@ function normalizePlaybackSourceOrder(context: PodcastPlaybackContext) {
 }
 
 export type ListeningSnapshotReason =
-  | "heartbeat"
-  | "pause"
-  | "hidden"
-  | "pagehide"
-  | "end"
-  | "manual";
+  "heartbeat" | "pause" | "hidden" | "pagehide" | "end" | "manual";
 
 export interface ListeningSessionStartV2Response {
   session_id: number;
@@ -368,10 +377,7 @@ export interface PodcastPositionState {
 }
 
 export type PodcastPositionSyncOutcome =
-  | "applied"
-  | "equivalent"
-  | "conflict"
-  | "ignored";
+  "applied" | "equivalent" | "conflict" | "ignored";
 
 export interface PositionSyncResponse {
   success: boolean;
@@ -420,6 +426,7 @@ export interface NativeListeningCatchupPayload {
   occurred_at: number;
   playback_rate?: number;
   listening_mode?: ListeningMode;
+  timezone?: string;
 }
 
 export interface NativeListeningCatchupResponse {
@@ -729,6 +736,12 @@ export const podcastApi = {
     ) as Promise<PodcastTranscriptionJobState | null>;
   },
 
+  async getTranscriptionJob(jobId: string) {
+    return apiGet(
+      `/api/podcast/transcription-jobs/${encodeURIComponent(jobId)}`,
+    ) as Promise<PodcastTranscriptionJobState>;
+  },
+
   async getTranscriptionJobsBatch(episodeIds: number[]) {
     return apiPost("/api/podcast/transcription-jobs/batch", {
       episode_ids: episodeIds,
@@ -740,11 +753,11 @@ export const podcastApi = {
     options: StartMobileTranscriptionJobOptions,
   ) {
     const formData = new FormData();
-    formData.append("file", {
-      uri: options.fileUri,
-      name: options.fileName || `${episodeId}.mp3`,
-      type: options.mimeType || "audio/mpeg",
-    } as any);
+    formData.append(
+      "file",
+      options.file,
+      options.fileName || `${episodeId}.mp3`,
+    );
     formData.append("force", String(options.force ?? false));
     if (options.sourceHash) {
       formData.append("source_hash", options.sourceHash);
@@ -763,8 +776,10 @@ export const podcastApi = {
 
     if (!response.ok) {
       const text = await response.text();
-      throw new Error(
+      throw new ApiError(
+        response.status,
         parseApiErrorMessage(text, "Failed to start mobile transcription"),
+        response,
       );
     }
 
@@ -857,6 +872,7 @@ export const podcastApi = {
         occurred_at: payload.occurred_at,
         playback_rate: payload.playback_rate ?? 1,
         listening_mode: payload.listening_mode ?? "normal",
+        timezone: payload.timezone ?? resolveClientTimezone(),
       },
     ) as Promise<NativeListeningCatchupResponse>;
   },
@@ -867,6 +883,7 @@ export const podcastApi = {
       episodeId: number,
       listeningMode: ListeningMode = "normal",
       playbackContext: PodcastPlaybackContext = { mode: "single" },
+      timezone = resolveClientTimezone(),
     ) {
       const contextPayload = toSessionPlaybackPayload(
         episodeId,
@@ -875,6 +892,7 @@ export const podcastApi = {
       return apiPost("/api/podcast/session/start-v2", {
         episode_id: episodeId,
         listening_mode: listeningMode,
+        timezone,
         ...contextPayload,
       }) as Promise<ListeningSessionStartV2Response>;
     },

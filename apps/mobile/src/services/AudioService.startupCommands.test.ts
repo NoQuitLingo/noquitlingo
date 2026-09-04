@@ -95,7 +95,14 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  getActionFailureDiagnostics: vi.fn((_failure, context) => ({
+    category: "unknown",
+    event: "client.action_failure",
+    operation: context.operation,
+    severity: context.severity ?? "error",
+  })),
   notifyContentProgressChanged: vi.fn(),
+  PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
 vi.mock("../features/podcast/media3Audio", () => ({
@@ -819,6 +826,36 @@ describe("AudioService startup and commands", () => {
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("exposes recovery when an episode has no playable audio", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: false });
+      await audioService.playEpisode({
+        id: 42,
+        title: "Unavailable episode",
+        audio_url: "",
+        duration_seconds: 60,
+      } as any);
+
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+      expect(usePodcastStore.getState().isBuffering).toBe(false);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().playbackError).toEqual({
+        category: "source",
+        recoverable: true,
+        positionMillis: 0,
+      });
+      expect(warning).toHaveBeenCalledWith(
+        "[client.action_failure:error]",
+        expect.objectContaining({
+          operation: "podcast.audio.source.resolve",
+        }),
+      );
+    } finally {
+      warning.mockRestore();
     }
   });
 
@@ -1777,7 +1814,14 @@ describe("AudioService startup and commands", () => {
       expect((audioService as any).media3PlaybackSession).toBeNull();
       expect((audioService as any).playbackHandle?.id).toBe("expo-audio");
       expect(warn).toHaveBeenCalledWith(
-        "[AudioService] Media3 podcast playback failed, falling back to Expo:",
+        "[client.action_failure:warning]",
+        expect.objectContaining({
+          event: "client.action_failure",
+          operation: "podcast.media3_playback.start",
+          severity: "warning",
+        }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(
         "native media3 start failed",
       );
     } finally {
@@ -2032,6 +2076,12 @@ describe("AudioService startup and commands", () => {
       expect(usePodcastStore.getState().isPlaying).toBe(false);
       expect((audioService as any).pendingInitialPlayback).toBe(false);
       expect(createAudioPlayer).toHaveBeenCalledTimes(1);
+      expect(usePodcastStore.getState().playbackError).toEqual(
+        expect.objectContaining({
+          category: "network_timeout",
+          recoverable: true,
+        }),
+      );
     } finally {
       vi.useRealTimers();
     }

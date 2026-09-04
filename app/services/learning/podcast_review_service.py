@@ -1,0 +1,1049 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+import hashlib
+from typing import Any, Iterable, Mapping
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.db.upsert import with_for_update_if_supported
+from app.models.content.podcast_orm import PodcastEpisode, PodcastListeningSession
+from app.models.learning.learning_orm import StudyBasketState, UserActionEvent
+from app.models.learning.podcast_review_orm import (
+    PodcastClipPlan,
+    PodcastReviewAnswer,
+    PodcastReviewClip,
+    PodcastReviewEvidence,
+    PodcastReviewItem,
+    PodcastReviewSession,
+    PodcastReviewSessionItem,
+)
+from app.models.learning.review_scheduling_orm import ReviewSchedule
+from app.services.learning.podcast_review_planner import (
+    ALGORITHM_VERSION,
+    ClipCandidate,
+    build_clip_candidates,
+    candidate_from_dict,
+    select_clip_candidates,
+    selected_candidate_count,
+)
+from app.services.learning.review_scheduling_service import (
+    accept_rating_on_locked_schedule,
+    create_schedule,
+    lock_schedule,
+)
+
+
+RATING_MAPPER_VERSION = "podcast-comprehension-v1"
+PODCAST_EPISODE_SCOPE_KEY_PREFIX = "podcast-episode:"
+PODCAST_SESSION_KEY_PREFIX = "podcast-session:"
+
+
+class PodcastReviewNotFoundError(ValueError):
+    pass
+
+
+class PodcastReviewConflictError(ValueError):
+    pass
+
+
+class PodcastReviewEmptyQueueError(ValueError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class PodcastReviewInventory:
+    due_count: int
+    new_count: int
+    pending_sync_count: int
+    upload_failed_count: int
+    next_due_at: datetime | None
+    first_due_clip: PodcastReviewClip | None
+    first_new_clip: PodcastReviewClip | None
+
+
+def _evidence_values(value: Any) -> dict[str, Any]:
+    if hasattr(value, "model_dump"):
+        # Evidence is domain input, not a JSON-column payload. Preserve parsed
+        # datetimes so UTC normalization receives the type promised by the
+        # Pydantic boundary.
+        return dict(value.model_dump())
+    if isinstance(value, Mapping):
+        return dict(value)
+    raise TypeError("Podcast review evidence must be a mapping or Pydantic model")
+
+
+def _clip_key(*, episode_id: int, candidate: ClipCandidate) -> str:
+    payload = f"{episode_id}:{candidate.candidate_key}"
+    return f"podcast-clip-v2:{hashlib.sha256(payload.encode()).hexdigest()}"
+
+
+def _overlaps_existing_clip(
+    candidate: ClipCandidate, *, start_seconds: float, end_seconds: float
+) -> bool:
+    overlap = max(
+        0.0,
+        min(candidate.end_seconds, end_seconds)
+        - max(candidate.start_seconds, start_seconds),
+    )
+    shorter_duration = min(
+        candidate.end_seconds - candidate.start_seconds,
+        end_seconds - start_seconds,
+    )
+    return shorter_duration > 0 and overlap / shorter_duration >= 0.8
+
+
+def _study_basket_evidence(state: StudyBasketState | None) -> list[dict[str, Any]]:
+    if state is None:
+        return []
+    values: list[dict[str, Any]] = []
+    for item in state.lookup_items or []:
+        values.append(
+            {
+                "evidence_key": f"basket:lookup:{item.get('key')}",
+                "kind": "lookup",
+                "sentence_index": item.get("sentence_index"),
+                "sentence_text": item.get("sentence"),
+                "occurrence_count": item.get("count") or 1,
+            }
+        )
+    for item in state.bookmarked_sentences or []:
+        values.append(
+            {
+                "evidence_key": f"basket:bookmark:{item.get('key')}",
+                "kind": "bookmark",
+                "sentence_index": item.get("sentence_index"),
+                "sentence_text": item.get("sentence"),
+            }
+        )
+    for item in state.unclear_marks or []:
+        values.append(
+            {
+                "evidence_key": f"basket:unclear:{item.get('key')}",
+                "kind": "unclear",
+                "position_seconds": item.get("marked_at_time"),
+                "start_seconds": item.get("start_time"),
+                "end_seconds": item.get("end_time"),
+                "sentence_index": item.get("sentence_index"),
+                "sentence_text": item.get("sentence"),
+                "occurrence_count": (item.get("mark_count") or 1)
+                + (item.get("jump_count") or 0),
+            }
+        )
+    return values
+
+
+def _action_event_evidence(events: Iterable[UserActionEvent]) -> list[dict[str, Any]]:
+    kind_by_action = {
+        "seek_backward": "replay",
+        "sentence_prev": "replay",
+        "replay_start": "replay",
+        "lookup": "lookup",
+        "quick_jump_lookup": "lookup",
+        "save_sentence": "bookmark",
+        "bookmark_add": "bookmark",
+        "mark_unclear": "unclear",
+    }
+    # Keep compatibility with the structured events already persisted by the
+    # Web intensive player before action names were normalized for Clip V1.
+    kind_by_event_name = {
+        "study_lookup_add": "lookup",
+        "study_bookmark_toggle": "bookmark",
+        "study_unclear_mark": "unclear",
+        "podcast_speed_change": "slow_playback",
+    }
+    values: list[dict[str, Any]] = []
+    for event in events:
+        kind = kind_by_action.get(event.action) or kind_by_event_name.get(
+            event.event_name
+        )
+        attributes = dict(event.attributes or {})
+        if kind == "bookmark" and (
+            event.action in {"remove", "bookmark_remove"}
+            or attributes.get("bookmark_action") == "remove"
+        ):
+            continue
+        if kind == "slow_playback" or (
+            kind is None
+            and event.action in {"playback_rate", "speed_change", "rate_change"}
+        ):
+            try:
+                rate = float(attributes.get("playback_rate", attributes.get("rate")))
+            except (TypeError, ValueError):
+                rate = 1.0
+            if rate < 1.0:
+                kind = "slow_playback"
+            elif kind == "slow_playback":
+                kind = None
+        if kind is None:
+            continue
+        values.append(
+            {
+                "evidence_key": f"action:{event.id}",
+                "kind": kind,
+                "position_seconds": event.position_seconds,
+                "start_seconds": attributes.get("start_time"),
+                "end_seconds": attributes.get("end_time"),
+                "sentence_index": attributes.get("sentence_index"),
+                "occurrence_count": attributes.get("repeat_count") or event.count or 1,
+            }
+        )
+    return values
+
+
+async def get_episode_for_review(
+    db: AsyncSession, *, episode_id: int
+) -> PodcastEpisode:
+    episode = await db.get(PodcastEpisode, episode_id)
+    if episode is None:
+        raise PodcastReviewNotFoundError("Podcast episode not found")
+    if episode.transcript_status != "completed" or not episode.transcript_segments:
+        raise PodcastReviewConflictError(
+            "Podcast Clip requires a completed time-aligned transcript"
+        )
+    return episode
+
+
+async def upsert_evidence(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    episode_id: int,
+    evidence: Any,
+) -> PodcastReviewEvidence:
+    await get_episode_for_review(db, episode_id=episode_id)
+    value = _evidence_values(evidence)
+    session_key = str(value["session_key"]).strip()
+    evidence_key = str(value["evidence_key"]).strip()
+    statement = with_for_update_if_supported(
+        select(PodcastReviewEvidence).where(
+            PodcastReviewEvidence.user_id == user_id,
+            PodcastReviewEvidence.episode_id == episode_id,
+            PodcastReviewEvidence.session_key == session_key,
+            PodcastReviewEvidence.evidence_key == evidence_key,
+        ),
+        db,
+    )
+    row = (await db.execute(statement)).scalar_one_or_none()
+    observed_at = ensure_utc_datetime(value.get("observed_at")) or utc_now()
+    metadata = dict(value.get("metadata") or {})
+    if row is None:
+        row = PodcastReviewEvidence(
+            user_id=user_id,
+            episode_id=episode_id,
+            session_key=session_key,
+            evidence_key=evidence_key,
+            kind=str(value["kind"]),
+            observed_at=observed_at,
+            position_seconds=value.get("position_seconds"),
+            start_seconds=value.get("start_seconds"),
+            end_seconds=value.get("end_seconds"),
+            sentence_index=value.get("sentence_index"),
+            sentence_text=value.get("sentence_text"),
+            occurrence_count=max(1, int(value.get("occurrence_count") or 1)),
+            metadata_json=metadata,
+        )
+        db.add(row)
+    else:
+        row.kind = str(value["kind"])
+        row.observed_at = max(
+            ensure_utc_datetime(row.observed_at) or observed_at, observed_at
+        )
+        row.position_seconds = value.get("position_seconds")
+        row.start_seconds = value.get("start_seconds")
+        row.end_seconds = value.get("end_seconds")
+        row.sentence_index = value.get("sentence_index")
+        row.sentence_text = value.get("sentence_text")
+        row.occurrence_count = max(
+            row.occurrence_count, int(value.get("occurrence_count") or 1)
+        )
+        row.metadata_json = metadata
+    await db.flush()
+    return row
+
+
+async def remove_evidence(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    episode_id: int,
+    session_key: str,
+    evidence_key: str,
+) -> bool:
+    row = await db.scalar(
+        select(PodcastReviewEvidence).where(
+            PodcastReviewEvidence.user_id == user_id,
+            PodcastReviewEvidence.episode_id == episode_id,
+            PodcastReviewEvidence.session_key == session_key.strip(),
+            PodcastReviewEvidence.evidence_key == evidence_key,
+        )
+    )
+    if row is None:
+        return False
+    await db.delete(row)
+    await db.flush()
+    return True
+
+
+async def list_evidence(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    episode_id: int,
+    session_key: str,
+) -> list[PodcastReviewEvidence]:
+    await get_episode_for_review(db, episode_id=episode_id)
+    return list(
+        (
+            await db.scalars(
+                select(PodcastReviewEvidence)
+                .where(
+                    PodcastReviewEvidence.user_id == user_id,
+                    PodcastReviewEvidence.episode_id == episode_id,
+                    PodcastReviewEvidence.session_key == session_key.strip(),
+                )
+                .order_by(
+                    PodcastReviewEvidence.observed_at,
+                    PodcastReviewEvidence.id,
+                )
+            )
+        ).all()
+    )
+
+
+async def build_plan(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    episode_id: int,
+    session_key: str,
+    coverage: int,
+    audio_duration_seconds: float | None = None,
+    observations: Iterable[Any] = (),
+) -> PodcastClipPlan:
+    episode = await get_episode_for_review(db, episode_id=episode_id)
+    session_key = session_key.strip()
+    if not session_key:
+        raise PodcastReviewConflictError("Podcast Clip session key is required")
+    # A short Episode row lock serializes draft creation and confirmation across
+    # devices without keeping a transaction open over any media work.
+    await db.execute(
+        with_for_update_if_supported(
+            select(PodcastEpisode.id).where(PodcastEpisode.id == episode_id),
+            db,
+        )
+    )
+    for observation in observations:
+        observation_value = _evidence_values(observation)
+        if str(observation_value.get("session_key") or "").strip() != session_key:
+            raise PodcastReviewConflictError(
+                "Podcast Clip evidence belongs to a different listening session"
+            )
+        await upsert_evidence(
+            db,
+            user_id=user_id,
+            episode_id=episode_id,
+            evidence=observation,
+        )
+
+    persisted = list(
+        (
+            await db.scalars(
+                select(PodcastReviewEvidence).where(
+                    PodcastReviewEvidence.user_id == user_id,
+                    PodcastReviewEvidence.episode_id == episode_id,
+                    PodcastReviewEvidence.session_key == session_key,
+                )
+            )
+        ).all()
+    )
+    listening_session: PodcastListeningSession | None = None
+    if session_key.startswith(PODCAST_EPISODE_SCOPE_KEY_PREFIX):
+        raw_episode_id = session_key.removeprefix(PODCAST_EPISODE_SCOPE_KEY_PREFIX)
+        try:
+            scoped_episode_id = int(raw_episode_id)
+        except ValueError as exc:
+            raise PodcastReviewConflictError(
+                "Podcast Clip episode scope key is invalid"
+            ) from exc
+        if scoped_episode_id != episode_id:
+            raise PodcastReviewConflictError(
+                "Podcast Clip episode scope belongs to another episode"
+            )
+    elif session_key.startswith(PODCAST_SESSION_KEY_PREFIX):
+        raw_session_id = session_key.removeprefix(PODCAST_SESSION_KEY_PREFIX)
+        try:
+            listening_session_id = int(raw_session_id)
+        except ValueError as exc:
+            raise PodcastReviewConflictError(
+                "Podcast Clip session key is invalid"
+            ) from exc
+        listening_session = await db.scalar(
+            select(PodcastListeningSession).where(
+                PodcastListeningSession.id == listening_session_id,
+                PodcastListeningSession.user_id == user_id,
+                PodcastListeningSession.episode_id == episode_id,
+                PodcastListeningSession.listening_mode == "intensive",
+            )
+        )
+        if listening_session is None:
+            raise PodcastReviewConflictError(
+                "Podcast Clip listening session was not found"
+            )
+    evidence_values = [
+        {
+            "evidence_key": item.evidence_key,
+            "session_key": item.session_key,
+            "kind": item.kind,
+            "position_seconds": item.position_seconds,
+            "start_seconds": item.start_seconds,
+            "end_seconds": item.end_seconds,
+            "sentence_index": item.sentence_index,
+            "sentence_text": item.sentence_text,
+            "occurrence_count": item.occurrence_count,
+            "metadata": item.metadata_json,
+        }
+        for item in persisted
+    ]
+    # Episode-scoped Plans deliberately retain useful, unmaterialized learning
+    # signals across listening visits. Real listening-session keys remain
+    # bounded to that session, while legacy synthetic callers keep the same
+    # episode-wide fallback for compatibility.
+    if listening_session is None:
+        basket = await db.scalar(
+            select(StudyBasketState).where(
+                StudyBasketState.user_id == user_id,
+                StudyBasketState.source_type == "podcast",
+                StudyBasketState.content_id == str(episode_id),
+            )
+        )
+        evidence_values.extend(_study_basket_evidence(basket))
+    action_event_query = select(UserActionEvent).where(
+        UserActionEvent.user_id == user_id,
+        UserActionEvent.source_type == "podcast",
+        UserActionEvent.content_id == str(episode_id),
+        UserActionEvent.module.in_(("player", "podcast")),
+    )
+    if listening_session is not None:
+        legacy_session_window = [
+            UserActionEvent.occurred_at >= listening_session.started_at
+        ]
+        if listening_session.ended_at is not None:
+            legacy_session_window.append(
+                UserActionEvent.occurred_at <= listening_session.ended_at
+            )
+        action_event_query = action_event_query.where(
+            or_(
+                UserActionEvent.session_id == str(listening_session.id),
+                and_(
+                    UserActionEvent.session_id.is_(None),
+                    *legacy_session_window,
+                ),
+            )
+        )
+    action_events = list(
+        (
+            await db.scalars(action_event_query.order_by(UserActionEvent.occurred_at))
+        ).all()
+    )
+    evidence_values.extend(_action_event_evidence(action_events))
+    transcript_end_seconds = max(
+        (
+            float(segment.get("end_time", segment.get("end", 0)) or 0)
+            for segment in episode.transcript_segments or []
+            if isinstance(segment, dict)
+        ),
+        default=0.0,
+    )
+    fallback_duration_seconds = max(
+        float(episode.duration_seconds or 0), transcript_end_seconds
+    )
+    effective_audio_duration_seconds = (
+        float(audio_duration_seconds)
+        if audio_duration_seconds is not None and audio_duration_seconds > 0
+        else fallback_duration_seconds or None
+    )
+    candidates = build_clip_candidates(
+        transcript_segments=episode.transcript_segments,
+        evidence=evidence_values,
+        episode_duration=effective_audio_duration_seconds,
+    )
+    existing_windows = list(
+        (
+            await db.execute(
+                select(
+                    PodcastReviewClip.start_seconds,
+                    PodcastReviewClip.end_seconds,
+                ).where(
+                    PodcastReviewClip.user_id == user_id,
+                    PodcastReviewClip.episode_id == episode_id,
+                )
+            )
+        ).all()
+    )
+    candidates = [
+        candidate
+        for candidate in candidates
+        if not any(
+            _overlaps_existing_clip(
+                candidate,
+                start_seconds=float(start_seconds),
+                end_seconds=float(end_seconds),
+            )
+            for start_seconds, end_seconds in existing_windows
+        )
+    ]
+    confirmed_plans = list(
+        (
+            await db.scalars(
+                select(PodcastClipPlan).where(
+                    PodcastClipPlan.user_id == user_id,
+                    PodcastClipPlan.episode_id == episode_id,
+                    PodcastClipPlan.session_key == session_key,
+                    PodcastClipPlan.status == "confirmed",
+                )
+            )
+        ).all()
+    )
+    considered_candidate_keys = {
+        str(value.get("candidate_key"))
+        for confirmed_plan in confirmed_plans
+        for value in (confirmed_plan.candidate_snapshot or [])
+        if value.get("candidate_key")
+    }
+    candidates = [
+        candidate
+        for candidate in candidates
+        if candidate.is_manual
+        or candidate.candidate_key not in considered_candidate_keys
+    ]
+    draft = await db.scalar(
+        select(PodcastClipPlan).where(
+            PodcastClipPlan.user_id == user_id,
+            PodcastClipPlan.episode_id == episode_id,
+            PodcastClipPlan.session_key == session_key,
+            PodcastClipPlan.status == "draft",
+        )
+    )
+    if not candidates:
+        latest_confirmed = await db.scalar(
+            select(PodcastClipPlan)
+            .where(
+                PodcastClipPlan.user_id == user_id,
+                PodcastClipPlan.episode_id == episode_id,
+                PodcastClipPlan.session_key == session_key,
+                PodcastClipPlan.status == "confirmed",
+            )
+            .order_by(
+                PodcastClipPlan.confirmed_at.desc(),
+                PodcastClipPlan.id.desc(),
+            )
+            .limit(1)
+        )
+        if latest_confirmed is not None:
+            return latest_confirmed
+    manual_count = sum(candidate.is_manual for candidate in candidates)
+    snapshot = [candidate.to_dict() for candidate in candidates]
+    selected_count = selected_candidate_count(
+        total_candidates=len(candidates),
+        manual_count=manual_count,
+        coverage=coverage,
+    )
+    if draft is not None:
+        changed = (
+            draft.coverage != coverage
+            or draft.algorithm_version != ALGORITHM_VERSION
+            or draft.candidate_snapshot != snapshot
+        )
+        draft.coverage = coverage
+        draft.algorithm_version = ALGORITHM_VERSION
+        draft.candidate_snapshot = snapshot
+        draft.selected_count = selected_count
+        if changed:
+            draft.revision += 1
+        await db.flush()
+        return draft
+    latest_batch = int(
+        await db.scalar(
+            select(func.max(PodcastClipPlan.batch_number)).where(
+                PodcastClipPlan.user_id == user_id,
+                PodcastClipPlan.episode_id == episode_id,
+                PodcastClipPlan.session_key == session_key,
+            )
+        )
+        or 0
+    )
+    plan = PodcastClipPlan(
+        user_id=user_id,
+        episode_id=episode_id,
+        session_key=session_key,
+        batch_number=latest_batch + 1,
+        coverage=coverage,
+        algorithm_version=ALGORITHM_VERSION,
+        candidate_snapshot=snapshot,
+        selected_count=selected_count,
+    )
+    db.add(plan)
+    await db.flush()
+    return plan
+
+
+async def confirm_plan(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    plan_id: int,
+    coverage: int,
+    plan_revision: int,
+    idempotency_key: str,
+    selected_candidate_keys: Iterable[str],
+) -> tuple[PodcastClipPlan, list[PodcastReviewClip]]:
+    statement = with_for_update_if_supported(
+        select(PodcastClipPlan).where(
+            PodcastClipPlan.id == plan_id,
+            PodcastClipPlan.user_id == user_id,
+        ),
+        db,
+    )
+    plan = (await db.execute(statement)).scalar_one_or_none()
+    if plan is None:
+        raise PodcastReviewNotFoundError("Podcast Clip Plan not found")
+    candidates = [candidate_from_dict(value) for value in plan.candidate_snapshot]
+    requested_keys = list(
+        dict.fromkeys(str(value).strip() for value in selected_candidate_keys)
+    )
+    if any(not key for key in requested_keys):
+        raise PodcastReviewConflictError("Podcast Clip selection contains an empty key")
+    normalized_confirmation_key = idempotency_key.strip()
+    if plan.status == "confirmed":
+        if (
+            plan.confirmation_key != normalized_confirmation_key
+            or requested_keys != list(plan.selected_candidate_keys or [])
+        ):
+            raise PodcastReviewConflictError(
+                "Podcast Clip Plan was already confirmed with another selection"
+            )
+        clip_keys = [
+            _clip_key(episode_id=plan.episode_id, candidate=candidate)
+            for candidate in candidates
+            if candidate.candidate_key in set(plan.selected_candidate_keys or [])
+        ]
+        existing = list(
+            (
+                await db.scalars(
+                    select(PodcastReviewClip)
+                    .where(
+                        PodcastReviewClip.user_id == user_id,
+                        PodcastReviewClip.clip_key.in_(clip_keys),
+                    )
+                    .order_by(PodcastReviewClip.id)
+                )
+            ).all()
+        )
+        return plan, existing
+    if plan.revision != plan_revision:
+        raise PodcastReviewConflictError(
+            "Podcast Clip Plan changed; reopen it before confirming"
+        )
+
+    # Different devices can create different draft plans for the same Episode.
+    # Serialize their short confirmation sections so the user-level Clip key
+    # remains idempotent instead of surfacing a unique-constraint race.
+    await db.execute(
+        with_for_update_if_supported(
+            select(PodcastEpisode.id).where(PodcastEpisode.id == plan.episode_id),
+            db,
+        )
+    )
+    candidates_by_key = {candidate.candidate_key: candidate for candidate in candidates}
+    unknown_keys = [key for key in requested_keys if key not in candidates_by_key]
+    if unknown_keys:
+        raise PodcastReviewConflictError(
+            "Podcast Clip Plan changed; one or more selected Clips are unavailable"
+        )
+    selected_key_set = set(requested_keys)
+    missing_manual = [
+        candidate.candidate_key
+        for candidate in candidates
+        if candidate.is_manual and candidate.candidate_key not in selected_key_set
+    ]
+    if missing_manual:
+        raise PodcastReviewConflictError(
+            "Manual Clips must be included unless their evidence is removed"
+        )
+    expected_selection = select_clip_candidates(candidates, coverage=coverage)
+    expected_keys = [candidate.candidate_key for candidate in expected_selection]
+    if requested_keys != expected_keys:
+        raise PodcastReviewConflictError(
+            "Podcast Clip selection does not match the requested coverage"
+        )
+    selected = [
+        candidate
+        for candidate in candidates
+        if candidate.candidate_key in selected_key_set
+    ]
+    created: list[PodcastReviewClip] = []
+    for candidate in selected:
+        key = _clip_key(episode_id=plan.episode_id, candidate=candidate)
+        existing = await db.scalar(
+            select(PodcastReviewClip).where(
+                PodcastReviewClip.user_id == user_id,
+                PodcastReviewClip.clip_key == key,
+            )
+        )
+        if existing is not None:
+            created.append(existing)
+            continue
+        clip = PodcastReviewClip(
+            plan_id=plan.id,
+            user_id=user_id,
+            episode_id=plan.episode_id,
+            clip_key=key,
+            candidate_key=candidate.candidate_key,
+            start_seconds=candidate.start_seconds,
+            end_seconds=candidate.end_seconds,
+            transcript=candidate.transcript,
+            previous_context=candidate.previous_context,
+            next_context=candidate.next_context,
+            reasons=list(candidate.reasons),
+            score=candidate.score,
+            is_manual=candidate.is_manual,
+            status="awaiting_upload",
+        )
+        db.add(clip)
+        created.append(clip)
+
+    plan.coverage = coverage
+    plan.selected_count = len(selected)
+    plan.selected_candidate_keys = expected_keys
+    plan.status = "confirmed"
+    plan.confirmation_key = normalized_confirmation_key
+    plan.confirmed_at = utc_now()
+    await db.flush()
+    return plan, created
+
+
+async def get_inventory(
+    db: AsyncSession, *, user_id: str, now: datetime | None = None
+) -> PodcastReviewInventory:
+    now = ensure_utc_datetime(now) or utc_now()
+    new_query = (
+        select(PodcastReviewClip)
+        .options(selectinload(PodcastReviewClip.asset))
+        .where(
+            PodcastReviewClip.user_id == user_id,
+            PodcastReviewClip.status == "ready_new",
+            ~PodcastReviewClip.review_item.has(),
+        )
+    )
+    new_clips = list(
+        (await db.scalars(new_query.order_by(PodcastReviewClip.ready_at))).all()
+    )
+    due_query = (
+        select(PodcastReviewClip, ReviewSchedule)
+        .options(selectinload(PodcastReviewClip.asset))
+        .join(PodcastReviewItem, PodcastReviewItem.clip_id == PodcastReviewClip.id)
+        .join(ReviewSchedule, ReviewSchedule.id == PodcastReviewItem.schedule_id)
+        .where(
+            PodcastReviewItem.user_id == user_id,
+            ReviewSchedule.status == "active",
+            ReviewSchedule.due_at <= now,
+        )
+        .order_by(ReviewSchedule.due_at, PodcastReviewClip.id)
+    )
+    due_rows = list((await db.execute(due_query)).all())
+    pending_sync_count = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(PodcastReviewClip)
+            .where(
+                PodcastReviewClip.user_id == user_id,
+                PodcastReviewClip.status == "awaiting_upload",
+            )
+        )
+        or 0
+    )
+    upload_failed_count = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(PodcastReviewClip)
+            .where(
+                PodcastReviewClip.user_id == user_id,
+                PodcastReviewClip.status == "upload_failed",
+            )
+        )
+        or 0
+    )
+    next_due_at = await db.scalar(
+        select(func.min(ReviewSchedule.due_at))
+        .select_from(PodcastReviewItem)
+        .join(ReviewSchedule, ReviewSchedule.id == PodcastReviewItem.schedule_id)
+        .where(
+            PodcastReviewItem.user_id == user_id,
+            ReviewSchedule.status == "active",
+            ReviewSchedule.due_at > now,
+        )
+    )
+    return PodcastReviewInventory(
+        due_count=len(due_rows),
+        new_count=len(new_clips),
+        pending_sync_count=pending_sync_count,
+        upload_failed_count=upload_failed_count,
+        next_due_at=ensure_utc_datetime(next_due_at),
+        first_due_clip=due_rows[0][0] if due_rows else None,
+        first_new_clip=new_clips[0] if new_clips else None,
+    )
+
+
+async def _load_session(
+    db: AsyncSession, *, user_id: str, session_id: int
+) -> PodcastReviewSession:
+    session = await db.scalar(
+        select(PodcastReviewSession)
+        .options(
+            selectinload(PodcastReviewSession.items)
+            .selectinload(PodcastReviewSessionItem.clip)
+            .selectinload(PodcastReviewClip.asset),
+            selectinload(PodcastReviewSession.items).selectinload(
+                PodcastReviewSessionItem.answer
+            ),
+        )
+        .where(
+            PodcastReviewSession.id == session_id,
+            PodcastReviewSession.user_id == user_id,
+        )
+    )
+    if session is None:
+        raise PodcastReviewNotFoundError("Podcast Review session not found")
+    return session
+
+
+async def get_session(
+    db: AsyncSession, *, user_id: str, session_id: int
+) -> PodcastReviewSession:
+    return await _load_session(db, user_id=user_id, session_id=session_id)
+
+
+async def start_session(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    queue_kind: str,
+    limit: int,
+    now: datetime | None = None,
+) -> PodcastReviewSession:
+    now = ensure_utc_datetime(now) or utc_now()
+    active = await db.scalar(
+        select(PodcastReviewSession).where(
+            PodcastReviewSession.user_id == user_id,
+            PodcastReviewSession.queue_kind == queue_kind,
+            PodcastReviewSession.status == "active",
+        )
+    )
+    if active is not None:
+        return await _load_session(db, user_id=user_id, session_id=active.id)
+
+    if queue_kind == "new":
+        clips = list(
+            (
+                await db.scalars(
+                    select(PodcastReviewClip)
+                    .where(
+                        PodcastReviewClip.user_id == user_id,
+                        PodcastReviewClip.status == "ready_new",
+                        ~PodcastReviewClip.review_item.has(),
+                    )
+                    .order_by(PodcastReviewClip.ready_at, PodcastReviewClip.id)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        review_items: dict[int, int] = {}
+    elif queue_kind == "due":
+        rows = list(
+            (
+                await db.execute(
+                    select(PodcastReviewClip, PodcastReviewItem)
+                    .join(
+                        PodcastReviewItem,
+                        PodcastReviewItem.clip_id == PodcastReviewClip.id,
+                    )
+                    .join(
+                        ReviewSchedule,
+                        ReviewSchedule.id == PodcastReviewItem.schedule_id,
+                    )
+                    .where(
+                        PodcastReviewItem.user_id == user_id,
+                        ReviewSchedule.status == "active",
+                        ReviewSchedule.due_at <= now,
+                    )
+                    .order_by(ReviewSchedule.due_at, PodcastReviewClip.id)
+                    .limit(limit)
+                )
+            ).all()
+        )
+        clips = [row[0] for row in rows]
+        review_items = {row[0].id: row[1].id for row in rows}
+    else:
+        raise ValueError("Unsupported Podcast Review queue kind")
+
+    if not clips:
+        raise PodcastReviewEmptyQueueError("No Podcast Review clips are available")
+    session = PodcastReviewSession(user_id=user_id, queue_kind=queue_kind)
+    db.add(session)
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        concurrent = await db.scalar(
+            select(PodcastReviewSession).where(
+                PodcastReviewSession.user_id == user_id,
+                PodcastReviewSession.queue_kind == queue_kind,
+                PodcastReviewSession.status == "active",
+            )
+        )
+        if concurrent is None:
+            raise
+        return await _load_session(db, user_id=user_id, session_id=concurrent.id)
+    for position, clip in enumerate(clips):
+        db.add(
+            PodcastReviewSessionItem(
+                session_id=session.id,
+                clip_id=clip.id,
+                review_item_id=review_items.get(clip.id),
+                position=position,
+            )
+        )
+    await db.flush()
+    return await _load_session(db, user_id=user_id, session_id=session.id)
+
+
+def map_comprehension_rating(
+    *, outcome: str, assistance: Mapping[str, bool] | None = None
+) -> str:
+    if outcome == "still_unclear":
+        return "Again"
+    if outcome != "understood":
+        raise ValueError("Unsupported Podcast Review outcome")
+    return (
+        "Hard" if any(bool(value) for value in (assistance or {}).values()) else "Good"
+    )
+
+
+async def answer_session_item(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    session_id: int,
+    session_item_id: int,
+    outcome: str,
+    assistance: Mapping[str, bool],
+    answered_at: datetime | None = None,
+) -> tuple[PodcastReviewAnswer, ReviewSchedule, PodcastReviewSession]:
+    answered_at = ensure_utc_datetime(answered_at) or utc_now()
+    statement = with_for_update_if_supported(
+        select(PodcastReviewSessionItem)
+        .join(PodcastReviewSession)
+        .where(
+            PodcastReviewSessionItem.id == session_item_id,
+            PodcastReviewSessionItem.session_id == session_id,
+            PodcastReviewSession.user_id == user_id,
+        ),
+        db,
+    )
+    session_item = (await db.execute(statement)).scalar_one_or_none()
+    if session_item is None:
+        raise PodcastReviewNotFoundError("Podcast Review session item not found")
+    existing_answer = await db.scalar(
+        select(PodcastReviewAnswer).where(
+            PodcastReviewAnswer.session_item_id == session_item.id
+        )
+    )
+    if existing_answer is not None:
+        existing_item = await db.get(PodcastReviewItem, existing_answer.review_item_id)
+        assert existing_item is not None
+        schedule = await db.get(ReviewSchedule, existing_item.schedule_id)
+        assert schedule is not None
+        return (
+            existing_answer,
+            schedule,
+            await _load_session(db, user_id=user_id, session_id=session_id),
+        )
+
+    session = await db.get(PodcastReviewSession, session_id)
+    if session is None or session.status != "active":
+        raise PodcastReviewConflictError("Podcast Review session is not active")
+    clip = await db.get(PodcastReviewClip, session_item.clip_id)
+    if clip is None or clip.user_id != user_id:
+        raise PodcastReviewNotFoundError("Podcast Review Clip not found")
+    rating = map_comprehension_rating(outcome=outcome, assistance=assistance)
+
+    if session_item.review_item_id is None:
+        schedule = await create_schedule(db=db, enrolled_at=answered_at)
+        review_item = PodcastReviewItem(
+            clip_id=clip.id,
+            schedule_id=schedule.id,
+            user_id=user_id,
+            enrolled_at=answered_at,
+        )
+        db.add(review_item)
+        await db.flush()
+        session_item.review_item_id = review_item.id
+        clip.status = "scheduled"
+        accepted = await accept_rating_on_locked_schedule(
+            db=db,
+            schedule=schedule,
+            rating=rating,
+            rating_mapper_version=RATING_MAPPER_VERSION,
+            answered_at=answered_at,
+            require_due=False,
+        )
+    else:
+        review_item = await db.get(PodcastReviewItem, session_item.review_item_id)
+        if review_item is None or review_item.user_id != user_id:
+            raise PodcastReviewNotFoundError("Podcast Review item not found")
+        schedule = await lock_schedule(db, review_item.schedule_id)
+        accepted = await accept_rating_on_locked_schedule(
+            db=db,
+            schedule=schedule,
+            rating=rating,
+            rating_mapper_version=RATING_MAPPER_VERSION,
+            answered_at=answered_at,
+            require_due=True,
+        )
+
+    answer = PodcastReviewAnswer(
+        session_item_id=session_item.id,
+        review_item_id=review_item.id,
+        transition_id=accepted.transition.id,
+        outcome=outcome,
+        assistance=dict(assistance),
+        rating=rating,
+        rating_mapper_version=RATING_MAPPER_VERSION,
+        answered_at=answered_at,
+    )
+    db.add(answer)
+    session_item.status = "answered"
+    await db.flush()
+    pending_count = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(PodcastReviewSessionItem)
+            .where(
+                PodcastReviewSessionItem.session_id == session_id,
+                PodcastReviewSessionItem.status == "pending",
+            )
+        )
+        or 0
+    )
+    if pending_count == 0:
+        session.status = "completed"
+        session.completed_at = answered_at
+    await db.flush()
+    loaded = await _load_session(db, user_id=user_id, session_id=session_id)
+    return answer, accepted.schedule, loaded

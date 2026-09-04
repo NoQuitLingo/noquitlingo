@@ -1,0 +1,577 @@
+{
+  "sentenceAssistance": {
+    "stage": "第 {{stage}} 阶段",
+    "stageProgress": "第 {{stage}}/{{total}} 阶段",
+    "stageA11y": "{{stageLabel}}：{{description}}",
+    "analysis": "AI 分析",
+    "processing": "正在分析语境…",
+    "generating": "正在生成讲解…",
+    "readingStages": {
+      "1": "简明解释",
+      "2": "详细拆解",
+      "3": "深度讲解"
+    },
+    "studyStages": {
+      "1": "词汇速查",
+      "2": "结构分析",
+      "3": "英文拆解",
+      "4": "深度讲解"
+    },
+    "types": {
+      "vocabulary": "词汇",
+      "grammar": "结构",
+      "meaning": "语境",
+      "both": "全部",
+      "structure": "结构",
+      "fundamental": "全部",
+      "collocation": "搭配",
+      "sentence": "句子"
+    },
+    "inspector": {
+      "title": "{{type}}辅助",
+      "analysisTitle": "{{type}}分析",
+      "sentenceFallback": "句子",
+      "close": "关闭句子讲解",
+      "closeAnalysis": "关闭句子分析",
+      "detailLabel": "讲解详细程度",
+      "empty": "请选择一个阶段来分析这句话。",
+      "goDeeper": "还是不清楚？继续深入",
+      "deepestReached": "已到最深入讲解阶段"
+    },
+    "errors": {
+      "title": "暂时无法讲解",
+      "message": "无法生成这段讲解，请重试。"
+    }
+  },
+  "sentenceStudy": {
+    "title": "逐句学习",
+    "library": {
+      "pageTitle": "逐句学习资料库",
+      "bookshelfTitle": "我的书架",
+      "description": "选择一本书开始逐句学习。",
+      "loading": "正在加载资料库…",
+      "epubFormat": "EPUB 格式",
+      "empty": "资料库中还没有书籍。",
+      "refresh": "刷新资料库",
+      "back": "返回上一页"
+    },
+    "studying": {
+      "exit": "退出",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "第 {{current}} / {{total}} 句",
+      "sentenceNumber": "第 {{number}} 句",
+      "simplifying": "正在简化",
+      "undo": "撤销",
+      "previousSentenceUndo": "返回上一句（撤销）",
+      "context": "上下文",
+      "previousSentence": "上一句",
+      "noSentence": "暂无可学习的句子",
+      "inspected": "已查询：",
+      "clear": "清楚",
+      "unclear": "不清楚"
+    },
+    "completed": {
+      "back": "返回",
+      "status": "本次学习已完成",
+      "headline": "本次学习已完成！",
+      "sentences": "句子",
+      "clearRate": "清楚率",
+      "lookups": "查询次数",
+      "reviewContent": "回顾内容",
+      "explanationHint": "点击查看讲解",
+      "readFullArticle": "阅读全文",
+      "backToLibrary": "返回资料库",
+      "clear": "清楚",
+      "unclear": "不清楚",
+      "returnToSources": "返回资源"
+    },
+    "actions": {
+      "goToSources": "前往资源",
+      "tryAgain": "重试",
+      "dismiss": "关闭"
+    },
+    "success": {
+      "markedKnown": "已将“{{word}}”标记为已掌握"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "暂时无法加载文章",
+      "articlesUnavailableMessage": "无法加载这本书的文章，请重试。",
+      "unavailableTitle": "暂时无法使用逐句学习",
+      "unavailableMessage": "无法加载逐句学习，请重试。",
+      "sessionUnavailableMessage": "无法加载本次逐句学习，请重试。",
+      "contentUnavailableMessage": "此内容无法在逐句学习中打开。",
+      "notSupportedMessage": "此内容不支持逐句学习，请改用阅读模式打开。",
+      "articleUnavailableTitle": "暂时无法打开文章",
+      "articleUnavailableMessage": "无法打开这篇逐句学习文章，请重试。",
+      "audioUnavailableTitle": "暂时无法播放音频",
+      "audioUnavailableMessage": "无法播放这段发音，请重试。",
+      "reviewItemNotSavedTitle": "未能保存复习项",
+      "reviewItemNotSavedMessage": "无法保存这条复习项，请重试。",
+      "explanationUnavailableTitle": "暂时无法生成讲解",
+      "explanationUnavailableMessage": "无法生成这段讲解，请重试。",
+      "statusNotSavedTitle": "未能保存状态",
+      "statusNotSavedMessage": "无法将这个词保存为已掌握，请重试。",
+      "missingArticleTitle": "缺少文章 ID",
+      "missingArticleMessage": "无法加载文章，请从资源页重新打开。",
+      "wordNotUpdatedTitle": "未能更新单词",
+      "wordNotUpdatedMessage": "单词状态未更改，请重试。",
+      "wordNotAddedTitle": "未能添加单词",
+      "wordNotAddedMessage": "未能将这个词加入复习，请重试。",
+      "responseNotSavedTitle": "未能保存回答",
+      "responseNotSavedMessage": "你的回答尚未保存，请留在此页重试。",
+      "invalidHelpResponse": "句子辅助返回了无效内容，请重试。",
+      "helpUnavailable": "无法加载句子辅助，请检查网络连接后重试。"
+    }
+  },
+  "sentenceReview": {
+    "title": "句子复习",
+    "queueTitle": "复习队列",
+    "loadingQueue": "正在加载复习队列…",
+    "queueSummary": "{{current}} / {{total}} · 待复习：{{due}}",
+    "cardPosition": "卡片 {{current}} / {{total}}",
+    "pendingCount": "待复习 {{count}}",
+    "cardLabel": "卡片",
+    "pendingLabel": "待复习",
+    "context": "上下文",
+    "tapHighlights": "点击高亮内容查看释义",
+    "firstReview": "首次复习",
+    "scheduledReview": "计划复习",
+    "helpStage": "AI 辅助（第 {{stage}}/{{total}} 阶段）",
+    "stillUnclear": "还是不清楚",
+    "nextStage": "下一阶段",
+    "understandNow": "现在明白了",
+    "continue": "继续",
+    "skipForNow": "暂时跳过",
+    "forgot": "忘记了",
+    "remembered": "记得",
+    "easy": "简单",
+    "next": "下一条",
+    "back": "返回",
+    "backToHub": "返回复习中心",
+    "playSentence": "播放句子音频",
+    "toggleContext": "显示或隐藏句子上下文",
+    "refreshQueue": "刷新队列",
+    "emptyTitle": "暂时全部完成",
+    "emptyMessage": "你已经完成当前复习队列，做得很棒！",
+    "randomReview": "随机复习",
+    "errors": {
+      "audio": "暂时无法播放音频，请重试。",
+      "action": "复习操作失败，请重试。",
+      "answerNotSavedTitle": "回答尚未保存",
+      "answerNotSavedMessage": "无法保存你的回答，请重试。",
+      "audioUnavailableTitle": "音频暂时不可用",
+      "audioUnavailableMessage": "无法播放这个句子，请重试。",
+      "audioBlocked": "浏览器阻止了音频播放，请检查音频权限后重试。"
+    }
+  },
+  "study": {
+    "understood": "我明白了",
+    "gotIt": "明白了",
+    "stillUnclear": "还是不清楚",
+    "maxLevel": "已到最深层级",
+    "retry": "重试"
+  },
+  "performance": {
+    "title": "学习洞察",
+    "activityTitle": "学习洞察",
+    "granularity": {
+      "day": "按天",
+      "week": "按周",
+      "month": "按月"
+    },
+    "actions": {
+      "refresh": "刷新学习洞察",
+      "retry": "重试",
+      "events": "事件",
+      "openVoicePractice": "打开口语练习",
+      "voicePractice": "口语练习",
+      "openVoiceLab": "打开语音实验室",
+      "voiceLab": "语音实验室",
+      "export": "导出学习趋势"
+    },
+    "errors": {
+      "detailsTitle": "部分趋势暂时不可用",
+      "detailsMessage": "无法加载详细学习时长趋势，但学习摘要仍然可用。",
+      "unavailableTitle": "暂时无法加载学习洞察",
+      "unavailableMessage": "无法加载你的学习洞察，请检查网络连接后重试。",
+      "previousShown": "当前仍显示上一次加载的学习洞察。"
+    },
+    "export": {
+      "dialogTitle": "导出学习趋势",
+      "readyTitle": "导出文件已就绪",
+      "readyMessage": "学习趋势已准备好，可在系统分享面板中使用。",
+      "unavailableTitle": "当前无法分享",
+      "unavailableMessage": "CSV 已临时保存在此设备上，但当前无法调用系统分享。",
+      "failedTitle": "未能完成导出",
+      "failedMessage": "学习趋势未能导出，请重试。"
+    },
+    "kpis": {
+      "totalTime": "学习总时长",
+      "wordsRead": "阅读词数",
+      "articles": "文章数",
+      "clearRate": "理解率"
+    },
+    "sections": {
+      "trends": "学习趋势",
+      "activity": "学习活跃度",
+      "podcastRanking": "播客收听排行"
+    },
+    "loading": {
+      "statistics": "正在加载学习统计",
+      "dashboard": "正在加载学习统计面板",
+      "trends": "正在加载趋势"
+    },
+    "series": {
+      "reading": "阅读",
+      "sentence": "逐句学习",
+      "visual": "视觉阅读",
+      "youtube": "YouTube",
+      "voice": "口语",
+      "review": "复习",
+      "podcastNormal": "播客常规收听",
+      "podcastIntensive": "播客精听"
+    },
+    "chart": {
+      "noData": ">> 暂无数据",
+      "totalLabel": "总计",
+      "total": "总计 {{duration}}",
+      "viewDetails": "查看 {{period}} 的学习详情",
+      "showSeries": "显示{{series}}",
+      "hideSeries": "隐藏{{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "按你的活跃学习日比较",
+      "less": "较少",
+      "more": "较多",
+      "intensity": "学习活跃强度",
+      "studiedMinutes_one": "{{date}}，学习了 {{formattedCount}} 分钟",
+      "studiedMinutes_other": "{{date}}，学习了 {{formattedCount}} 分钟",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> 暂无播客收听数据",
+      "topChannels": "收听最多的频道",
+      "total": "总计 {{duration}}",
+      "percentOfTotal": "占总时长 {{percent}}",
+      "coverUnavailable": "{{title}} 的播客封面不可用",
+      "rank": "第 {{rank}} 名",
+      "rankingA11y": "播客频道排行"
+    },
+    "memory": {
+      "insufficient": ">> 数据不足",
+      "continueForData": ">> 数据还不够，继续学习后即可查看记忆曲线。",
+      "index": "记忆指数",
+      "better": "高于理论值 {{percent}}",
+      "below": "低于理论值 {{percent}}",
+      "onTrack": "符合理论值",
+      "latest": "最新",
+      "actual": "实际",
+      "theoretical": "理论",
+      "actualCurve": "你的记忆曲线",
+      "theoreticalCurve": "艾宾浩斯遗忘曲线",
+      "today": "今天",
+      "day": "第 {{day}} 天",
+      "shortDay": "{{day}} 天",
+      "tooltipDay": "第 {{day}} 天",
+      "wordsAnalyzed_one": "来自 {{formattedCount}} 个词的复习数据",
+      "wordsAnalyzed_other": "来自 {{formattedCount}} 个词的复习数据"
+    },
+    "csv": {
+      "period": "周期",
+      "totalMinutes": "总时长（分钟）",
+      "readingMinutes": "阅读（分钟）",
+      "visualReadingMinutes": "视觉阅读（分钟）",
+      "youtubeMinutes": "YouTube（分钟）",
+      "sentenceMinutes": "逐句学习（分钟）",
+      "voiceMinutes": "口语（分钟）",
+      "reviewMinutes": "复习（分钟）",
+      "podcastNormalMinutes": "播客常规收听（分钟）",
+      "podcastIntensiveMinutes": "播客精听（分钟）"
+    }
+  },
+  "practice": {
+    "eyebrow": "口语表达练习",
+    "title": "情境对话练习",
+    "description": "先自然表达。Lumora 会结合你的学习语境，选择下一步最有帮助的练习。",
+    "tabs": {
+      "conversation": "对话",
+      "history": "历史",
+      "context": "语境",
+      "preferences": "偏好设置"
+    },
+    "actions": {
+      "retry": "重试",
+      "dismiss": "关闭"
+    },
+    "loading": "正在加载练习…",
+    "restoring": "正在恢复练习会话…",
+    "settingsUnavailable": "练习设置暂时不可用。",
+    "errors": {
+      "unavailableTitle": "练习暂时不可用",
+      "unavailableMessage": "无法加载练习，请重试。",
+      "conversationUnavailableTitle": "对话暂时不可用",
+      "conversationUnavailableMessage": "无法恢复该练习对话，请重试。",
+      "continueTitle": "未能继续对话",
+      "continueMessage": "无法继续该练习对话，请重试。",
+      "historyContinueMessage": "无法继续该对话，请重试。",
+      "preferencesTitle": "未能更新偏好设置",
+      "preferencesMessage": "无法更新你的练习偏好，请重试。",
+      "contextTitle": "语境暂时不可用",
+      "contextMessage": "无法加载本次练习语境，请重试。",
+      "historyTitle": "练习历史暂时不可用",
+      "historyMessage": "无法加载你的练习历史，请重试。",
+      "messageTitle": "消息未发送",
+      "messageMessage": "无法发送这条消息。草稿已恢复，请重试。",
+      "startTitle": "未能开始练习",
+      "startMessage": "无法开始这次练习对话，请重试。"
+    },
+    "context": {
+      "eyebrow": "weAI 语境",
+      "title": "Lumora 当前使用的信息",
+      "description": "这里展示注入语境的可读摘要，而不是隐藏提示词的原文。",
+      "loading": "正在加载语境…",
+      "summary": "摘要"
+    },
+    "settings": {
+      "eyebrow": "练习偏好",
+      "title": "偏好设置",
+      "description": "设置反馈的默认方式；你也可以随时直接自然表达。",
+      "feedbackMode": "反馈模式",
+      "feedbackModes": {
+        "explanation": "讲解语言",
+        "target": "全英文沉浸",
+        "bilingual": "双语"
+      },
+      "difficulty": "难度",
+      "difficulties": {
+        "auto": "自动",
+        "easy": "简单",
+        "core": "核心",
+        "stretch": "进阶"
+      },
+      "reflectionPrompt": "反思提示",
+      "skeletonHints": "表达框架提示",
+      "enabled": "已开启",
+      "disabled": "已关闭"
+    },
+    "history": {
+      "eyebrow": "练习历史",
+      "title": "历史对话",
+      "description": "重新打开之前的练习对话，并在同一会话中继续交流。",
+      "loading": "正在加载历史…",
+      "empty": "还没有练习历史。",
+      "dayMeta_one": "{{date}} · {{formattedCount}} 次对话 · {{duration}}",
+      "dayMeta_other": "{{date}} · {{formattedCount}} 次对话 · {{duration}}",
+      "dayFallback": "练习日",
+      "sessionTimeFallback": "练习会话",
+      "sessionTitleFallback": "练习对话",
+      "feedbackFallback": "暂无反馈摘要。",
+      "continueConversation": "继续对话",
+      "resumeConversation": "恢复对话",
+      "starting": "正在开始…",
+      "startFromThis": "从这里开始新对话"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "你",
+      "fallback": "告诉我你今天想用英语表达什么。我会让练习保持聚焦，并帮助你完成下一步最有用的表达。",
+      "a11y": "练习对话",
+      "thinking": "Lumora 正在读取语境并选择下一步…",
+      "composerA11y": "练习对话输入区",
+      "messageLabel": "消息",
+      "placeholder": "自然作答、寻求帮助，或告诉 Lumora 你想表达什么。",
+      "sending": "正在发送…",
+      "send": "发送"
+    },
+    "restore": {
+      "eyebrow": "已保存的句子",
+      "sessionFallback": "练习会话",
+      "task": "任务",
+      "taskFallback": "未保存任务提示。",
+      "feedback": "反馈",
+      "feedbackFallback": "暂无反馈摘要。",
+      "original": "原句",
+      "originalFallback": "未保存原始表达。",
+      "revision": "修改稿",
+      "revisionFallback": "还没有保存修改稿。",
+      "practiceAgain": "再次从这里练习",
+      "pastPractice": "返回历史练习"
+    },
+    "today": {
+      "coach": "练习教练",
+      "preparing": "正在根据你最近的练习准备一个简短提示…"
+    },
+    "coach": {
+      "eyebrow": "AI 教练",
+      "title": "保持轻量",
+      "description": "先尝试自己表达，再让教练提供提示、追问或更深入的讲解。",
+      "actions": {
+        "skeleton": "帮我搭建表达框架",
+        "followUp": "向我追问",
+        "deepAnalysis": "深入分析",
+        "alternatives": "提供其他表达",
+        "recommendNext": "推荐下一步"
+      },
+      "notConnected": "完整教练功能接通后，“{{action}}”会使用你当前的表达。"
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "复习",
+    "reviewModes": "复习模式",
+    "loading": "正在加载复习队列…",
+    "loadingShort": "正在加载队列",
+    "unavailableTitle": "复习暂时不可用",
+    "unavailableMessage": "无法加载复习内容，请重试。",
+    "mobileUnavailableTitle": "复习暂时不可用",
+    "mobileUnavailableMessage": "无法加载复习队列，请重试。",
+    "retry": "重试",
+    "coverA11y": "首个复习项封面",
+    "mockCover": "复习项默认封面",
+    "allCaughtUp": "当前已全部完成",
+    "noItems": "目前没有待复习内容",
+    "allDoneDescription": "你已经完成当前全部待复习内容。新的复习项会在计划时间到达后显示在这里。",
+    "clear": "已清空",
+    "statusClear": "状态：已清空",
+    "nothingDue": "此模式目前没有待复习内容",
+    "openLibrary": "打开资料库",
+    "openPodcasts": "打开播客",
+    "due_one": "待复习 {{formattedCount}} 项",
+    "due_other": "待复习 {{formattedCount}} 项",
+    "dueNew": "待复习 {{due}} 项 · 新内容 {{newCount}} 项",
+    "modeSubtitle": "{{title}} · 待复习 {{due}} 项",
+    "modeSubtitleClear": "{{title}} · 已清空",
+    "modes": {
+      "sentence": {
+        "title": "句子复习",
+        "short": "句子",
+        "eyebrow": "主动回忆",
+        "description": "通过现有的回忆流程、音频、上下文和辅助功能复习到期句子。",
+        "emptyTitle": "句子队列已清空",
+        "emptyDescription": "目前没有到期的句子卡片。你可以切换到其他有待复习内容的模式。",
+        "start": "继续句子复习",
+        "fallback": "打开句子复习"
+      },
+      "reading": {
+        "title": "文章复习",
+        "short": "文章",
+        "eyebrow": "内容复习",
+        "description": "在阅读体验中重温到期文章，并记录本次仍不清楚的单词或短语。",
+        "emptyTitle": "文章队列已清空",
+        "emptyDescription": "目前没有到期的文章复习项。下一篇文章会在计划时间到达后出现。",
+        "start": "继续文章复习",
+        "fallback": "留在文章复习"
+      },
+      "podcast": {
+        "title": "播客复习",
+        "short": "播客",
+        "eyebrow": "听力复习",
+        "description": "先回忆短片段，只在需要时再查看字幕或上下文。",
+        "mobileDescription": "重播精听会话中保存的固定短片段，然后判断自己现在是否已经理解。",
+        "emptyTitle": "播客队列已清空",
+        "emptyDescription": "目前没有可复习的播客片段。",
+        "mobileEmptyDescription": "目前没有可复习的播客片段。完成一次精听会话即可创建片段。",
+        "start": "继续播客复习",
+        "fallback": "留在播客复习"
+      }
+    },
+    "podcast": {
+      "partialWarning": "部分复习队列未能刷新，当前仍显示已有内容。",
+      "syncFailed": "片段同步未完成。你保存的片段仍在队列中，可以稍后重试。",
+      "waitingToSync_one": "有 {{formattedCount}} 个片段等待同步。",
+      "waitingToSync_other": "有 {{formattedCount}} 个片段等待同步。",
+      "needsSync_one": "有 {{formattedCount}} 个片段需要再次同步。",
+      "needsSync_other": "有 {{formattedCount}} 个片段需要再次同步。",
+      "waiting": "等待同步",
+      "syncNeeded": "需要同步",
+      "reviewDue": "复习到期片段",
+      "learnNew": "学习新片段",
+      "retrySync": "重试片段同步",
+      "pendingSync_one": "{{formattedCount}} 个等待同步",
+      "pendingSync_other": "{{formattedCount}} 个等待同步",
+      "needSync_one": "{{formattedCount}} 个需要同步",
+      "needSync_other": "{{formattedCount}} 个需要同步"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "薄弱点",
+    "eyebrow": "个人学习数据",
+    "title": "薄弱点",
+    "search": "搜索薄弱点",
+    "searchMobile": "搜索薄弱点…",
+    "filterType": "类型",
+    "filterSort": "排序",
+    "types": {
+      "all": "全部类型",
+      "allShort": "全部",
+      "word": "单词",
+      "wordShort": "单词",
+      "phrase": "短语",
+      "phraseShort": "短语"
+    },
+    "sort": {
+      "recent": "最近出现",
+      "recentShort": "最近",
+      "count": "出现最多"
+    },
+    "stats": {
+      "words": "单词",
+      "phrases": "短语",
+      "inQueue": "复习队列中"
+    },
+    "loading": "正在加载…",
+    "building": "正在生成你的薄弱点图谱…",
+    "loadedSummary": "已加载 {{loaded}} 项 / 共 {{total}} 项陌生内容",
+    "collapseAll": "全部收起",
+    "expandAll": "全部展开",
+    "emptyFiltered": "当前筛选条件下没有内容。",
+    "empty": "没有找到薄弱点",
+    "loadMore": "加载更多",
+    "loadMoreProgress": "加载更多（{{loaded}} / {{total}}）",
+    "loadingMore": "正在加载更多…",
+    "showing_one": "正在显示 {{formattedCount}} 项",
+    "showing_other": "正在显示 {{formattedCount}} 项",
+    "retry": "重试",
+    "tryAgain": "重试",
+    "errors": {
+      "title": "薄弱点暂时不可用",
+      "message": "无法加载你的薄弱点，请重试。",
+      "moreTitle": "更多薄弱点暂时不可用",
+      "moreMessage": "无法加载更多薄弱点，请重试。",
+      "mobileMessage": "无法加载薄弱点。"
+    },
+    "item": {
+      "inReviewQueue": "在复习队列中",
+      "inQueue": "队列中",
+      "encounters": "{{formattedCount}} 次",
+      "seen_one": "出现过 {{formattedCount}} 次",
+      "seen_other": "出现过 {{formattedCount}} 次",
+      "last": "最近：{{date}}",
+      "reviews": "复习：{{count}} 次",
+      "reviewsMobile": "复习 {{count}} 次",
+      "next": "下次：{{date}}",
+      "nextMobile": "下次 {{date}}",
+      "details": "详情",
+      "noDate": "无日期",
+      "noContexts": "还没有可用的示例语境。",
+      "showLess": "收起",
+      "showMore": "展开"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "快速解释",
+      "simple": "简明解释",
+      "deep": "深度讲解"
+    },
+    "actions": {
+      "close": "关闭词典",
+      "simpler": "更简单",
+      "goDeeper": "深入讲解",
+      "playPronunciation": "播放发音",
+      "markKnown": "标记为已掌握",
+      "addToReview": "加入复习",
+      "generateImage": "生成视觉辅助"
+    }
+  }
+}

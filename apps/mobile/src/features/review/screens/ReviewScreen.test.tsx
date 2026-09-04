@@ -68,7 +68,7 @@ vi.mock("lucide-react-native", () => {
     RefreshCw: Icon,
     RotateCcw: Icon,
     SkipForward: Icon,
-    Sparkles: Icon,
+    TextQuote: Icon,
     Volume2: Icon,
     X: Icon,
     Zap: Icon,

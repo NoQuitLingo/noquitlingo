@@ -6,6 +6,10 @@
  */
 
 import { apiGet } from "../auth";
+import type { components } from "../schema";
+
+export type ContentBundleResponse =
+  components["schemas"]["ContentBundleResponse"];
 
 /**
  * Reading API client
@@ -36,23 +40,33 @@ export const readingApi = {
   /**
    * Get single article detail
    */
-  async getArticleDetail(id: string, options?: { includeSentences?: boolean }) {
-    console.log("[readingApi.getArticleDetail] Requesting source_id:", id);
-    try {
-      const params = new URLSearchParams({ source_id: id });
-      if (options?.includeSentences === false) {
-        params.set("include_sentences", "false");
-      }
-      const data = await apiGet(`/api/content/bundle?${params.toString()}`);
-      console.log(
-        "[readingApi.getArticleDetail] Response preview:",
-        JSON.stringify(data).substring(0, 200),
-      );
-      return data;
-    } catch (error) {
-      console.error("[readingApi.getArticleDetail] Error:", error);
-      throw error;
+  async getArticleDetail(
+    id: string,
+    options?: {
+      includeSentences?: boolean;
+      includeCollocationBootstrap?: boolean;
+      collocationAnchorIndex?: number;
+    },
+  ) {
+    const params = new URLSearchParams({ source_id: id });
+    if (options?.includeSentences === false) {
+      params.set("include_sentences", "false");
     }
+    if (options?.includeCollocationBootstrap === true) {
+      params.set("include_collocation_bootstrap", "true");
+      if (
+        typeof options.collocationAnchorIndex === "number" &&
+        Number.isFinite(options.collocationAnchorIndex)
+      ) {
+        params.set(
+          "collocation_anchor_index",
+          String(Math.max(0, Math.floor(options.collocationAnchorIndex))),
+        );
+      }
+    }
+    return (await apiGet(
+      `/api/content/bundle?${params.toString()}`,
+    )) as ContentBundleResponse;
   },
 
   /**

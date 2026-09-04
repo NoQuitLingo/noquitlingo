@@ -8,11 +8,18 @@ import {
   type GestureResponderEvent,
 } from "react-native";
 import { Play, X } from "lucide-react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 interface PodcastPlaylistRailRowProps {
   coverImageUrls?: string[];
@@ -33,6 +40,9 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
   onPlayFromTop,
   playlist,
 }: PodcastPlaylistRailRowProps) {
+  const { colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const [isDeleting, setIsDeleting] = useState(false);
   const episodeCount = playlist.items.length;
   const canPlay = episodeCount > 0;
@@ -45,9 +55,11 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
     if (!onDeletePlaylist || isDeleting) return;
 
     const confirmed = await confirmNativeDialog({
-      title: `Delete ${playlist.name}?`,
-      message: "This removes the playlist. Downloaded episodes stay on this device.",
-      confirmLabel: "Delete",
+      title: describeMessage("podcast:playlists.deleteConfirmTitle", {
+        name: playlist.name,
+      }),
+      message: describeMessage("podcast:playlists.deleteConfirmMessage"),
+      confirmLabel: describeMessage("common:actions.delete"),
       role: "destructive",
     });
     if (!confirmed) return;
@@ -60,28 +72,31 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
     }
   };
 
-  const deleteLabel = isDeleting
-    ? `Deleting playlist ${playlist.name}`
-    : `Delete playlist ${playlist.name}`;
+  const deleteLabel = t(
+    isDeleting
+      ? "podcast:playlists.deleting"
+      : "podcast:actions.deletePlaylist",
+    { name: playlist.name, title: playlist.name },
+  );
 
   return (
     <Pressable
       accessible={false}
-      android_ripple={{ color: rgbaToken(colorTokens.surface.cardRgb, 0.72) }}
+      android_ripple={{ color: rgbaToken(colors.surface.cardRgb, 0.72) }}
       testID={`playlist-row-${playlist.id}`}
       onPress={() => {
         onOpenPlaylist(playlist);
       }}
-      style={styles.row}
+      style={themedStyles.row}
     >
       <Pressable
         android_ripple={{
-          color: rgbaToken(colorTokens.overlay.scrimRgb, 0.12),
+          color: rgbaToken(colors.overlay.scrimRgb, 0.12),
         }}
         accessibilityLabel={
           canPlay
-            ? `Play playlist ${playlist.name} from top`
-            : `No episodes in playlist ${playlist.name}`
+            ? t("podcast:playlists.playFromTop", { name: playlist.name })
+            : t("podcast:playlists.noEpisodes", { name: playlist.name })
         }
         accessibilityRole="button"
         accessibilityState={{ disabled: !canPlay || isPlaybackDisabled }}
@@ -91,7 +106,10 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
           event?.stopPropagation();
           onPlayFromTop(playlist);
         }}
-        style={[styles.coverButton, !canPlay ? styles.disabled : null]}
+        style={[
+          themedStyles.coverButton,
+          !canPlay ? themedStyles.disabled : null,
+        ]}
       >
         <PlaylistCoverStack
           coverImageUrls={visibleCoverUrls}
@@ -99,9 +117,11 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
         />
       </Pressable>
 
-      <View style={styles.nameArea}>
+      <View style={themedStyles.nameArea}>
         <Pressable
-          accessibilityLabel={`Open playlist ${playlist.name}`}
+          accessibilityLabel={t("podcast:playlists.open", {
+            name: playlist.name,
+          })}
           accessibilityRole="button"
           hitSlop={4}
           onPressIn={(event) => event?.stopPropagation()}
@@ -109,7 +129,7 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
             event?.stopPropagation();
             onOpenPlaylist(playlist);
           }}
-          style={styles.nameButton}
+          style={themedStyles.nameButton}
         >
           <Text
             className="text-text-secondary text-base font-semibold"
@@ -120,9 +140,13 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
         </Pressable>
       </View>
 
-      <View style={styles.countArea}>
-        <Text style={styles.count}>{episodeCount}</Text>
-        <Text style={styles.countLabel}>Episodes</Text>
+      <View style={themedStyles.countArea}>
+        <Text style={themedStyles.count}>
+          {formatter.formatNumber(episodeCount)}
+        </Text>
+        <Text style={themedStyles.countLabel}>
+          {t("podcast:playlists.episodeLabel", { count: episodeCount })}
+        </Text>
       </View>
 
       {onDeletePlaylist ? (
@@ -133,12 +157,12 @@ export const PodcastPlaylistRailRow = memo(function PodcastPlaylistRailRow({
           disabled={isDeleting}
           hitSlop={4}
           onPress={(event) => void handleDeletePress(event)}
-          style={styles.deleteButton}
+          style={themedStyles.deleteButton}
         >
           {isDeleting ? (
-            <ActivityIndicator color={colorTokens.status.error} size="small" />
+            <ActivityIndicator color={colors.status.error} size="small" />
           ) : (
-            <X size={17} color={colorTokens.text.muted} />
+            <X size={17} color={colors.text.muted} />
           )}
         </Pressable>
       ) : null}
@@ -153,25 +177,27 @@ function PlaylistCoverStack({
   coverImageUrls: string[];
   isPlaying: boolean;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [frontCover, middleCover, backCover] = coverImageUrls;
   const coverCount = coverImageUrls.length;
 
   if (!frontCover) {
     return (
-      <View style={styles.coverFallback}>
+      <View style={themedStyles.coverFallback}>
         {isPlaying ? (
-          <ActivityIndicator color={colorTokens.text.muted} size="small" />
+          <ActivityIndicator color={colors.text.muted} size="small" />
         ) : (
-          <Play size={18} color={colorTokens.text.muted} />
+          <Play size={18} color={colors.text.muted} />
         )}
       </View>
     );
   }
 
   return (
-    <View style={styles.coverStack}>
+    <View style={themedStyles.coverStack}>
       {backCover ? (
-        <View style={[styles.coverLayer, styles.coverBack]}>
+        <View style={[themedStyles.coverLayer, themedStyles.coverBack]}>
           <PodcastArtworkImage
             className="h-full w-full"
             fallbackIconSize={14}
@@ -183,8 +209,10 @@ function PlaylistCoverStack({
       {middleCover ? (
         <View
           style={[
-            styles.coverLayer,
-            coverCount === 2 ? styles.coverTwoBack : styles.coverMiddle,
+            themedStyles.coverLayer,
+            coverCount === 2
+              ? themedStyles.coverTwoBack
+              : themedStyles.coverMiddle,
           ]}
         >
           <PodcastArtworkImage
@@ -197,12 +225,12 @@ function PlaylistCoverStack({
       ) : null}
       <View
         style={[
-          styles.coverLayer,
+          themedStyles.coverLayer,
           coverCount === 1
-            ? styles.coverSingle
+            ? themedStyles.coverSingle
             : coverCount === 2
-              ? styles.coverTwoFront
-              : styles.coverFront,
+              ? themedStyles.coverTwoFront
+              : themedStyles.coverFront,
         ]}
       >
         <PodcastArtworkImage
@@ -211,11 +239,11 @@ function PlaylistCoverStack({
           testID={`playlist-cover-${frontCover}`}
           uri={frontCover}
         />
-        <View style={styles.coverOverlay}>
+        <View style={themedStyles.coverOverlay}>
           {isPlaying ? (
-            <ActivityIndicator color={colorTokens.text.inverse} size="small" />
+            <ActivityIndicator color={colors.text.inverse} size="small" />
           ) : (
-            <Play size={15} color={colorTokens.text.inverse} />
+            <Play size={15} color={colors.text.inverse} />
           )}
         </View>
       </View>
@@ -223,10 +251,10 @@ function PlaylistCoverStack({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   row: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.5),
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.5),
     flexDirection: "row",
     gap: 10,
     minHeight: 80,
@@ -252,8 +280,8 @@ const styles = StyleSheet.create({
     width: 64,
   },
   coverLayer: {
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.default,
     borderRadius: 8,
     borderWidth: StyleSheet.hairlineWidth,
     bottom: 4,
@@ -287,7 +315,7 @@ const styles = StyleSheet.create({
   coverOverlay: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.34),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.34),
     justifyContent: "center",
   },
   nameArea: {
@@ -301,20 +329,20 @@ const styles = StyleSheet.create({
   },
   countArea: {
     alignItems: "flex-end",
-    borderLeftColor: colorTokens.border.subtle,
-    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderStartColor: colors.border.subtle,
+    borderStartWidth: StyleSheet.hairlineWidth,
     minWidth: 54,
-    paddingLeft: 10,
+    paddingStart: 10,
   },
   count: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontFamily: "monospace",
     fontSize: 17,
     fontWeight: "600",
     lineHeight: 19,
   },
   countLabel: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontFamily: "monospace",
     fontSize: 8,
     letterSpacing: 1.1,
@@ -327,4 +355,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 34,
   },
-});
+}));

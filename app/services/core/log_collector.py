@@ -1,23 +1,25 @@
-"""
-Unified Log Collector Service
+"""Development-only frontend log bridge.
 
-Collects logs from both frontend and backend.
-Provides color-coded terminal output and file-based logging.
+The backend uses standard structured logging through ``observability.py``.
+This module exists solely to make browser logs visible in local development and
+to persist those frontend entries in ``logs/unified.log`` for the current dev
+session. Production must never enable this collector.
 """
 
 from dataclasses import dataclass
 from enum import Enum
 from datetime import datetime
-from typing import Optional
 import logging
 import threading
+from typing import Optional
+
+from app.config import settings
 
 
 class LogSource(str, Enum):
     """Source of the log entry"""
 
     FRONTEND = "frontend"
-    BACKEND = "backend"
 
 
 class LogLevel(str, Enum):
@@ -83,10 +85,10 @@ class LogEntry:
 
 class LogCollector:
     """
-    File-based log collector with color-coded terminal output.
+    Development-only frontend file collector with color-coded terminal output.
 
     Features:
-    - Collects logs from frontend (via API) and backend (via direct calls)
+    - Collects frontend logs received by the local ``/api/logs`` bridge
     - Color-coded terminal output for easy visual debugging
     - File-based logging (logs/unified.log) - cleared on each server restart
     """
@@ -94,9 +96,11 @@ class LogCollector:
     # Log file path (relative to project root)
     LOG_FILE = "logs/unified.log"
 
-    def __init__(self):
+    def __init__(self, *, enabled: bool = True):
+        self.enabled = bool(enabled)
         self._file_lock = threading.RLock()
-        self._init_log_file()
+        if self.enabled:
+            self._init_log_file()
 
     def _init_log_file(self) -> None:
         """Initialize log file - create directory and clear existing file on startup"""
@@ -121,7 +125,7 @@ class LogCollector:
             try:
                 # Format: TIMESTAMP [SOURCE] [LEVEL] [CATEGORY] MESSAGE
                 ts = entry.timestamp.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-                src = entry.source.value.upper()[:2]  # FE or BA
+                src = entry.source.value.upper()[:2]  # FE
                 lvl = entry.level.value.upper()[:4]  # INFO, WARN, ERRO, DEBU
                 cat = entry.category.value[:8]  # First 8 chars
 
@@ -144,28 +148,13 @@ class LogCollector:
                 logger.info(f"[LogCollector] File write error: {e}")
 
     def add(self, entry: LogEntry) -> None:
-        """Add a log entry - print to terminal and write to file"""
+        """Add one frontend entry when the development bridge is enabled."""
+        if not self.enabled:
+            return
+        if entry.source is not LogSource.FRONTEND:
+            raise ValueError("unified.log accepts frontend log entries only")
         self._print_colored(entry)
         self._write_to_file(entry)
-
-    def log(
-        self,
-        message: str,
-        level: LogLevel = LogLevel.INFO,
-        category: LogCategory = LogCategory.GENERAL,
-        source: LogSource = LogSource.BACKEND,
-        data: Optional[dict] = None,
-    ) -> None:
-        """Convenience method for backend logging"""
-        entry = LogEntry(
-            timestamp=datetime.now(),
-            source=source,
-            level=level,
-            category=category,
-            message=message,
-            data=data,
-        )
-        self.add(entry)
 
     def _print_colored(self, entry: LogEntry) -> None:
         """Print log entry to terminal with color coding"""
@@ -181,7 +170,7 @@ class LogCollector:
         ts = entry.timestamp.strftime("%H:%M:%S.%f")[:-3]
 
         # Format source tag
-        src_tag = "FE" if entry.source == LogSource.FRONTEND else "BE"
+        src_tag = "FE"
 
         # Format category tag (abbreviated)
         cat_abbrev = {
@@ -264,7 +253,6 @@ class LogCollector:
 
         source_map = {
             "FE": LogSource.FRONTEND,
-            "BA": LogSource.BACKEND,
         }
 
         try:
@@ -297,7 +285,7 @@ class LogCollector:
                             continue
 
                         level = level_map.get(lvl_code, LogLevel.INFO)
-                        source = source_map.get(src_code, LogSource.BACKEND)
+                        source = source_map.get(src_code, LogSource.FRONTEND)
 
                         # Apply filters
                         if levels and level not in levels:
@@ -444,109 +432,9 @@ def detect_category(message: str, data: Optional[dict] = None) -> LogCategory:
     return LogCategory.GENERAL
 
 
-# =============================================================================
-# Python Logging Handler Bridge
-# =============================================================================
-
 logger = logging.getLogger(__name__)
-_HTTP_CLIENT_LOGGERS = ("httpx", "httpcore")
 
 
-def _suppress_http_client_info_logs() -> None:
-    for logger_name in _HTTP_CLIENT_LOGGERS:
-        logging.getLogger(logger_name).setLevel(logging.WARNING)
-
-
-class LogCollectorHandler(logging.Handler):
-    """
-    Python logging.Handler that bridges standard logging to LogCollector.
-
-    This allows all backend logger.info(), logger.error() etc. calls
-    to be captured in the unified log file.
-    """
-
-    def __init__(self, collector: LogCollector):
-        super().__init__()
-        self._collector = collector
-        # Track logged records to prevent duplicates from propagation
-        self._logged_records = set()
-
-    def emit(self, record: logging.LogRecord) -> None:
-        """Called by Python logging framework for each log record"""
-        try:
-            # Deduplicate: use (timestamp, message) as key
-            record_key = (record.created, record.getMessage())
-            if record_key in self._logged_records:
-                return
-            self._logged_records.add(record_key)
-
-            # Keep set size bounded (clear old entries periodically)
-            if len(self._logged_records) > 1000:
-                self._logged_records.clear()
-
-            # Map Python log level to our LogLevel
-            level_map = {
-                logging.DEBUG: LogLevel.DEBUG,
-                logging.INFO: LogLevel.INFO,
-                logging.WARNING: LogLevel.WARN,
-                logging.ERROR: LogLevel.ERROR,
-                logging.CRITICAL: LogLevel.ERROR,
-            }
-            level = level_map.get(record.levelno, LogLevel.INFO)
-
-            # Format message
-            message = self.format(record)
-
-            # Detect category from message
-            category = detect_category(message)
-
-            # Create log entry
-            entry = LogEntry(
-                timestamp=datetime.fromtimestamp(record.created),
-                source=LogSource.BACKEND,
-                level=level,
-                category=category,
-                message=message,
-                data=None,
-            )
-
-            # Write to file only (don't print again, Python logging already prints)
-            self._collector._write_to_file(entry)
-
-        except Exception:
-            # Never crash on logging errors
-            pass
-
-
-def setup_logging(collector: LogCollector = None) -> None:
-    """
-    Set up Python logging to also write to the unified log file.
-
-    Call this once at application startup to bridge all logger.xxx() calls
-    to the LogCollector.
-    """
-    if collector is None:
-        collector = log_collector
-
-    _suppress_http_client_info_logs()
-
-    # Check if handler already exists (prevents duplicates on uvicorn reload)
-    root_logger = logging.getLogger()
-    for handler in root_logger.handlers:
-        if isinstance(handler, LogCollectorHandler):
-            return  # Already set up
-
-    # Create handler
-    handler = LogCollectorHandler(collector)
-    handler.setLevel(logging.DEBUG)
-
-    # Simple format - just the message since LogCollector adds timestamp/level
-    formatter = logging.Formatter("%(name)s: %(message)s")
-    handler.setFormatter(formatter)
-
-    # Add to root logger only (child loggers inherit handlers)
-    root_logger.addHandler(handler)
-
-
-# Singleton instance
-log_collector = LogCollector()
+# Import-time configuration is intentional: Settings reads the process env before
+# the app is created. With DEBUG false this object performs no filesystem writes.
+log_collector = LogCollector(enabled=settings.DEBUG)

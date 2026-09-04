@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  PODCAST_SESSION_HEARTBEAT_MS,
   type AudioPlayerActions,
   type AudioPlayerState,
 } from "@lumoralingo/shared";
@@ -7,6 +8,7 @@ import type { ContentBundle } from "../../components/content/types";
 import * as podcastApi from "../../api/podcast";
 import { savePositionLocal } from "../../utils/localProgress";
 import { PodcastSessionTracker } from "../../context/podcast/PodcastSessionTracker";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const PODCAST_INTENSIVE_IDLE_MS = 60_000;
 const PODCAST_INTERACTION_SNAPSHOT_INTERVAL_MS = 5_000;
@@ -47,8 +49,9 @@ export function resolvePodcastInitialSeekPosition({
 function isPodcastInteractionActiveAt({
   idleUntilMs,
   nowMs = Date.now(),
-  isDocumentHidden =
-    typeof document !== "undefined" ? Boolean(document.hidden) : false,
+  isDocumentHidden = typeof document !== "undefined"
+    ? Boolean(document.hidden)
+    : false,
 }: Omit<ShouldHeartbeatPodcastSessionArgs, "isPlaying">): boolean {
   return !isDocumentHidden && nowMs <= idleUntilMs;
 }
@@ -57,8 +60,9 @@ export function shouldHeartbeatPodcastSession({
   isPlaying,
   idleUntilMs,
   nowMs = Date.now(),
-  isDocumentHidden =
-    typeof document !== "undefined" ? Boolean(document.hidden) : false,
+  isDocumentHidden = typeof document !== "undefined"
+    ? Boolean(document.hidden)
+    : false,
 }: ShouldHeartbeatPodcastSessionArgs): boolean {
   return (
     isPlaying ||
@@ -174,7 +178,10 @@ export function usePodcastSessionLifecycle({
     void podcastSessionTrackerRef.current
       ?.recordInteraction()
       .catch((error: unknown) => {
-        console.warn("[UnifiedPlayer] Failed to record podcast interaction:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.session.interaction",
+          severity: "warning",
+        });
       });
   }, [markPodcastInteractionWindow, sourceType]);
 
@@ -193,7 +200,10 @@ export function usePodcastSessionLifecycle({
       try {
         await tracker.end(isFinished);
       } catch (error) {
-        console.warn("[UnifiedPlayer] Failed to end podcast session:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.session.end",
+          severity: "warning",
+        });
       } finally {
         tracker.dispose();
       }
@@ -258,8 +268,11 @@ export function usePodcastSessionLifecycle({
         durationSeconds: Math.round(audioState.duration || 0),
         desktopLocal,
       }).catch((error: unknown) => {
-          console.warn("[UnifiedPlayer] Position sync failed:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.progress.intensive_sync",
+          severity: "warning",
         });
+      });
     }, 5000);
 
     return () => {
@@ -288,7 +301,10 @@ export function usePodcastSessionLifecycle({
     const tracker = podcastSessionTrackerRef.current;
     if (tracker) {
       void tracker.ingest("pause").catch((error: unknown) => {
-        console.warn("[UnifiedPlayer] Failed to flush session:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.session.intensive_pause",
+          severity: "warning",
+        });
       });
     }
 
@@ -305,8 +321,11 @@ export function usePodcastSessionLifecycle({
       durationSeconds: Math.round(audioState.duration || 0),
       desktopLocal,
     }).catch((error: unknown) => {
-        console.warn("[UnifiedPlayer] Pause sync failed:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.progress.intensive_pause_sync",
+        severity: "warning",
       });
+    });
   }, [
     sourceType,
     bundle?.metadata?.episode_id,
@@ -355,19 +374,19 @@ export function usePodcastSessionLifecycle({
 
           if (audioState.isPlaying) {
             void tracker.ingest("manual").catch((error: unknown) => {
-              console.warn(
-                "[UnifiedPlayer] Failed to anchor resumed playback:",
-                error,
-              );
+              reportWebActionFailure(error, {
+                operation: "podcast.session.intensive_resume_anchor",
+                severity: "warning",
+              });
             });
           }
         })
         .catch((error: unknown) => {
           podcastSessionTrackerRef.current = null;
-          console.warn(
-            "[UnifiedPlayer] Failed to start podcast session:",
-            error,
-          );
+          reportWebActionFailure(error, {
+            operation: "podcast.session.intensive_start",
+            severity: "warning",
+          });
         });
     }
   }, [
@@ -393,7 +412,10 @@ export function usePodcastSessionLifecycle({
     if (!tracker) return;
 
     void tracker.ingest("manual").catch((error: unknown) => {
-      console.warn("[UnifiedPlayer] Failed to anchor resumed playback:", error);
+      reportWebActionFailure(error, {
+        operation: "podcast.session.intensive_resume_anchor",
+        severity: "warning",
+      });
     });
   }, [sourceType, bundle?.metadata?.episode_id, audioState.isPlaying]);
 
@@ -420,9 +442,12 @@ export function usePodcastSessionLifecycle({
       const tracker = podcastSessionTrackerRef.current;
       if (!tracker) return;
       void tracker.ingest("heartbeat").catch((error: unknown) => {
-        console.warn("[UnifiedPlayer] Failed to update session:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast.session.intensive_heartbeat",
+          severity: "warning",
+        });
       });
-    }, 5000);
+    }, PODCAST_SESSION_HEARTBEAT_MS);
 
     return () => {
       window.clearInterval(timer);

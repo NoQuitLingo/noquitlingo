@@ -1,12 +1,35 @@
-import { describe, expect, it } from "vitest";
+import {
+  createI18nRuntime,
+  type I18nRuntime,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { getActivityFactDefinitions } from "../domains/registry";
 import {
   createActivityNarrationProjector,
-  formatOngoingActivityText,
-  formatRecentActivityItemText,
+  formatOngoingActivityMessage,
+  formatRecentActivityItemMessage,
 } from "../narration";
 import type { ActivityHubSnapshotV1 } from "../types";
+
+let english: I18nRuntime;
+let chinese: I18nRuntime;
+
+beforeAll(async () => {
+  [english, chinese] = await Promise.all([
+    createI18nRuntime({ locale: "en-US" }),
+    createI18nRuntime({ locale: "zh-CN" }),
+  ]);
+});
+
+function zh(descriptor: MessageDescriptor): string {
+  return chinese.formatMessage(descriptor);
+}
+
+function en(descriptor: MessageDescriptor): string {
+  return english.formatMessage(descriptor);
+}
 
 const snapshot = (): ActivityHubSnapshotV1 => ({
   version: 1,
@@ -89,12 +112,18 @@ const snapshot = (): ActivityHubSnapshotV1 => ({
 });
 
 describe("Current Activity narration", () => {
-  it("describes foreground Downloads and Podcast playback together", () => {
+  it("projects locale-neutral foreground and companion messages", () => {
     const projector = createActivityNarrationProjector({
       minimumIntervalMs: 0,
     });
-    expect(projector.project(snapshot(), 1_000)?.text).toBe(
+    const narration = projector.project(snapshot(), 1_000);
+
+    expect(narration?.message.id).toBe("activity:narration.combined");
+    expect(narration && zh(narration.message)).toBe(
       "正在浏览 Podcast Downloads，同时播放《Episode A》，02:31 / 30:00 · 1.5× · Live CC 已同步",
+    );
+    expect(narration && en(narration.message)).toBe(
+      "Browsing Podcast Downloads, Also playing “Episode A” — 02:31 / 30:00 · 1.5× · Live CC synced",
     );
   });
 
@@ -115,14 +144,22 @@ describe("Current Activity narration", () => {
       },
     ];
     const narration = projector.project(next, 1_000);
+
     expect(narration).toMatchObject({
       kind: "recent_activity",
-      text: "播放速度调整为 1.5×",
+      message: {
+        id: "activity:recent.podcast.playbackRateChanged",
+        values: { rate: 1.5 },
+      },
     });
+    expect(narration && zh(narration.message)).toBe("播放速度调整为 1.5×");
+    expect(narration && en(narration.message)).toBe(
+      "Playback speed changed to 1.5×",
+    );
   });
 
-  it("renders a single segment replay as friendly text, never its versioned type", () => {
-    const text = formatRecentActivityItemText({
+  it("renders a single segment replay without its versioned type", () => {
+    const descriptor = formatRecentActivityItemMessage({
       id: "action-1",
       kind: "action",
       type: "media.segment_replayed.v1",
@@ -132,35 +169,39 @@ describe("Current Activity narration", () => {
       payload: { segmentNumber: 3 },
     });
 
-    expect(text).toBe("回听了第 3 个片段");
-    expect(text).not.toContain(".v1");
+    expect(zh(descriptor)).toBe("回听了第 3 个片段");
+    expect(en(descriptor)).toBe("Replayed segment 3");
+    expect(descriptor.id).not.toContain(".v1");
   });
 
-  it("describes the active lookup target, section, and explanation style", () => {
-    expect(
-      formatOngoingActivityText({
-        domain: "lookup",
-        activity: "inspecting_term",
-        title: "Lookup Inspector",
-        source: {
-          producerId: "desktop-renderer",
-          sourceId: "web:lookup-inspector",
-          platform: "desktop",
-          role: "companion",
-          attention: "focused",
+  it("describes the lookup target, section, and explanation style", () => {
+    const descriptor = formatOngoingActivityMessage({
+      domain: "lookup",
+      activity: "inspecting_term",
+      title: "Lookup Inspector",
+      source: {
+        producerId: "desktop-renderer",
+        sourceId: "web:lookup-inspector",
+        platform: "desktop",
+        role: "companion",
+        attention: "focused",
+      },
+      state: {
+        type: "generic",
+        kind: "lookup",
+        data: {
+          term: "subtle",
+          activeSection: "history",
+          explanationStyle: "simple",
         },
-        state: {
-          type: "generic",
-          kind: "lookup",
-          data: {
-            term: "subtle",
-            activeSection: "history",
-            explanationStyle: "simple",
-          },
-        },
-        updatedAt: "2026-08-24T00:00:00.000Z",
-      }),
-    ).toBe("正在查询“subtle”（查询历史 · 简明解释）");
+      },
+      updatedAt: "2026-08-24T00:00:00.000Z",
+    });
+
+    expect(zh(descriptor)).toBe("正在查询“subtle”（查询历史 · 简明解释）");
+    expect(en(descriptor)).toBe(
+      "Looking up “subtle” (lookup history · simple explanation)",
+    );
   });
 
   it("names accepted Podcast favorites and playlist membership changes", () => {
@@ -178,17 +219,21 @@ describe("Current Activity narration", () => {
     };
 
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "podcast.favorite_added.v1",
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "podcast.favorite_added.v1",
+        }),
+      ),
     ).toBe("收藏了 Podcast《The Daily English Brief》");
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "podcast.episode_added_to_playlist.v1",
-        payload: { playlistName: "Morning Practice" },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "podcast.episode_added_to_playlist.v1",
+          payload: { playlistName: "Morning Practice" },
+        }),
+      ),
     ).toBe(
       "将 Podcast《The Daily English Brief》添加到了 Playlist《Morning Practice》",
     );
@@ -203,35 +248,41 @@ describe("Current Activity narration", () => {
     };
 
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "pdf.highlight_created.v1",
-        domain: "pdf",
-        resource: { type: "pdf", id: "pdf-1", title: "Design Notes" },
-        payload: { pageNumber: 3 },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "pdf.highlight_created.v1",
+          domain: "pdf",
+          resource: { type: "pdf", id: "pdf-1", title: "Design Notes" },
+          payload: { pageNumber: 3 },
+        }),
+      ),
     ).toBe("在《Design Notes》第 3 页创建了高亮");
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "visual.ocr_completed.v1",
-        domain: "visual",
-        resource: { type: "comic", id: "comic-1", title: "Book One" },
-        payload: { processedCount: 8, totalCount: 10 },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "visual.ocr_completed.v1",
+          domain: "visual",
+          resource: { type: "comic", id: "comic-1", title: "Book One" },
+          payload: { processedCount: 8, totalCount: 10 },
+        }),
+      ),
     ).toBe("完成了《Book One》的文字识别（8/10 项）");
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "library.index_refresh_completed.v1",
-        domain: "library",
-        resource: {
-          type: "library_collection",
-          id: "reading",
-          title: "Reading library index",
-        },
-        payload: { indexedCount: 12 },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "library.index_refresh_completed.v1",
+          domain: "library",
+          resource: {
+            type: "library_collection",
+            id: "reading",
+            title: "Reading library index",
+          },
+          payload: { indexedCount: 12 },
+        }),
+      ),
     ).toBe("完成了 Reading library index 更新（12 项）");
   });
 
@@ -240,7 +291,7 @@ describe("Current Activity narration", () => {
       .filter((definition) => definition.projection === "recent_action")
       .filter(
         (definition) =>
-          formatRecentActivityItemText({
+          formatRecentActivityItemMessage({
             id: `action-${definition.type}`,
             kind: "action",
             type: definition.type,
@@ -253,7 +304,7 @@ describe("Current Activity narration", () => {
               title: "Fixture title",
             },
             payload: {},
-          }) === "完成了一项近期活动",
+          }).id === "activity:recent.fallback.action",
       )
       .map((definition) => definition.type);
 
@@ -270,39 +321,49 @@ describe("Current Activity narration", () => {
     };
 
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "reading.lookup_opened.v1",
-        payload: { term: "subtle" },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "reading.lookup_opened.v1",
+          payload: { term: "subtle" },
+        }),
+      ),
     ).toBe("查询了“subtle”");
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "lookup.section_viewed.v1",
-        payload: { term: "subtle", section: "history" },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "lookup.section_viewed.v1",
+          payload: { term: "subtle", section: "history" },
+        }),
+      ),
     ).toBe("查看了“subtle”的查询历史");
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "lookup.explanation_style_selected.v1",
-        payload: { term: "subtle", style: "simple" },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "lookup.explanation_style_selected.v1",
+          payload: { term: "subtle", style: "simple" },
+        }),
+      ),
     ).toBe("将“subtle”的解释切换为简明解释");
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "lookup.related_term_selected.v1",
-        payload: { term: "subtle", selectedTerm: "nuanced" },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "lookup.related_term_selected.v1",
+          payload: { term: "subtle", selectedTerm: "nuanced" },
+        }),
+      ),
     ).toBe("从“subtle”切换到相关词“nuanced”");
     expect(
-      formatRecentActivityItemText({
-        ...base,
-        type: "reading.lookup_opened.v1",
-        resource: { type: "article", title: "Article title" },
-      }),
+      zh(
+        formatRecentActivityItemMessage({
+          ...base,
+          type: "reading.lookup_opened.v1",
+          resource: { type: "article", title: "Article title" },
+        }),
+      ),
     ).toBe("打开了上下文查词");
   });
 });

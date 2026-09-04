@@ -40,7 +40,17 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { contentProgressApi, lexicalMasteryApi } from "@lumoralingo/api";
+import {
+  ApiError,
+  contentProgressApi,
+  lexicalMasteryApi,
+} from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   notifyContentProgressChanged,
   type LookupOrigin,
@@ -52,15 +62,17 @@ import {
 } from "@lumoralingo/shared/current-activity";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
+import { showNativeAlert } from "../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import {
   appendComicAssetRetryParam,
   buildComicImageSource,
@@ -83,8 +95,8 @@ import {
   buildComicProgressRequest,
   buildPdfProgressRequest,
   buildVisualReadingActivityRequest,
-  formatComicPageLabel,
   getAdjacentComicPageIndexes,
+  getComicPagePosition,
   getBoundedComicPageIndex,
   getComicPageAspectRatio,
   getComicPageIndexFromProgressRatio,
@@ -110,6 +122,11 @@ import {
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { useComicZoomGesture } from "./useComicZoomGesture";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
@@ -130,31 +147,35 @@ type VisualPageReaderConfig = {
   sourceType: VisualPageReaderKind;
   sourceId: string;
   readerModeStorageKey: string;
-  fallbackTitle: string;
-  loadingLabel: string;
-  openErrorTitle: string;
-  openErrorFallback: string;
-  unreadableTitle: string;
-  unreadableDescription: string;
-  pageTypeLabel: string;
+  fallbackTitleKey: MessageKey;
+  loadingLabelKey: MessageKey;
+  openErrorTitleKey: MessageKey;
+  openErrorFallbackKey: MessageKey;
+  unreadableTitleKey: MessageKey;
+  unreadableDescriptionKey: MessageKey;
+  pageTypeLabelKey: MessageKey;
   libraryFallbackPath: string;
-  libraryFallbackLabel: string;
+  libraryFallbackLabelKey: MessageKey;
   screenName: string;
   analyticsModule: string;
   analyticsOpenEvent: string;
   analyticsCompleteEvent: string;
   analyticsImageFailureEvent: string;
   analyticsOcrScanEvent: string;
+  ocrControlsEnabled: boolean;
   getBundle: (sourceId: string) => Promise<ComicBundle>;
-  getProgress: (sourceId: string) => Promise<ContentProgressResponse>;
+  getProgress: (
+    sourceId: string,
+    bundle?: ComicBundle,
+  ) => Promise<ContentProgressResponse>;
   getOcrStatus: typeof getComicOcrStatus;
   scanOcrPage: typeof scanComicOcrPage;
-  buildProgressRequest: typeof buildComicProgressRequest;
+  buildProgressRequest: (
+    sourceId: string,
+    pageIndex: number,
+    documentRevision?: string,
+  ) => ReturnType<typeof buildComicProgressRequest>;
 };
-
-const ICON_PRIMARY = colorTokens.text.primary;
-const ICON_MUTED = colorTokens.text.secondary;
-const ICON_DISABLED = colorTokens.text.muted;
 
 type ComicPage = {
   index: number;
@@ -166,52 +187,48 @@ type ComicPage = {
 
 type ComicMeasuredPageDimensions = { width: number; height: number };
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   canvas: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
-    borderColor: colorTokens.border.default,
-    shadowColor: colorTokens.text.primary,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
+    borderColor: colors.border.default,
+    shadowColor: colors.text.primary,
     shadowOpacity: 0.08,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
     elevation: 2,
   },
   fullscreenCanvas: {
-    backgroundColor: "#050505",
+    backgroundColor: colors.surface.mediaCanvas,
     borderColor: "transparent",
     elevation: 0,
     shadowOpacity: 0,
   },
   fullscreenRoot: {
-    backgroundColor: "#050505",
+    backgroundColor: colors.surface.mediaCanvas,
   },
   pagedLoadingCanvas: {
-    backgroundColor: "#050505",
+    backgroundColor: colors.surface.mediaCanvas,
   },
   readerTapLayer: {
     ...StyleSheet.absoluteFill,
     zIndex: 5,
   },
   pagePlaceholder: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   pageLoadingBackdrop: {
-    backgroundColor: "#050505",
+    backgroundColor: colors.surface.mediaCanvas,
   },
   pageLoadingCard: {
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.72),
-    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.18),
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.24,
-    shadowRadius: 24,
-    elevation: 3,
+    ...shadows.mediaOverlay,
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.72),
+    borderColor: rgbaToken(colors.surface.cardRgb, 0.18),
   },
   pageLoadingTitle: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
   },
   pageLoadingMeta: {
-    color: rgbaToken(colorTokens.surface.cardRgb, 0.72),
+    color: rgbaToken(colors.surface.cardRgb, 0.72),
   },
   zoomContainer: {
     flex: 1,
@@ -222,20 +239,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   progressTrack: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   progressFill: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   readerBadgeSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
   },
   readerBadgeDisabled: {
     opacity: 0.42,
   },
   ocrRegion: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.04),
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.72),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.04),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.72),
     borderWidth: StyleSheet.hairlineWidth,
   },
   ocrTextBackdrop: {
@@ -243,22 +260,39 @@ const styles = StyleSheet.create({
     zIndex: 40,
   },
   ocrInlineToken: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
     fontWeight: "700",
   },
   ocrStudyInlineToken: {
-    backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
-    borderBottomColor: colorTokens.learning.wordHighlightBorder,
+    backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.1),
+    borderBottomColor: colors.learning.wordHighlightBorder,
     borderBottomWidth: 1.5,
     borderRadius: 4,
     borderStyle: "solid",
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontWeight: "700",
     paddingHorizontal: 2,
   },
-});
+}));
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
+const OCR_STATUS_POLL_INTERVAL_MS = 1500;
+
+const isPendingOcrResponse = (response: ContentOcrResponse) =>
+  response.status === "queued" || response.status === "scanning";
+
+const waitForOcrPollInterval = () =>
+  new Promise<void>((resolve) =>
+    setTimeout(resolve, OCR_STATUS_POLL_INTERVAL_MS),
+  );
+
+const hasExpectedPdfOcrRevision = (
+  response: ContentOcrResponse,
+  documentRevision?: string,
+) =>
+  !documentRevision ||
+  (response.status !== "ready" && response.status !== "no_text") ||
+  response.result?.document_revision === documentRevision;
 
 const normalizeOcrStudyToken = (token: string) =>
   token.replace(/[’]/g, "'").toLowerCase().trim();
@@ -377,7 +411,7 @@ const getContainedImageLayout = ({
   };
 };
 
-const getOcrControlLabel = ({
+const getOcrControlLabelKey = ({
   response,
   overlay,
   isLoading,
@@ -387,14 +421,13 @@ const getOcrControlLabel = ({
   overlay?: ComicOcrOverlayResult | null;
   isLoading: boolean;
   isScanning: boolean;
-}) => {
-  if (isScanning) return "OCR...";
-  if (response?.status === "ready" && overlay) return "OCR On";
-  if (response?.status === "no_text") return "No Text";
-  if (response?.status === "failed") return "OCR Failed";
-  if (response?.status === "unavailable") return "OCR Off";
-  if (isLoading) return "OCR...";
-  return "OCR Scan";
+}): MessageKey => {
+  if (isScanning || isLoading) return "content:comic.ocrWorking";
+  if (response?.status === "ready" && overlay) return "content:comic.ocrOn";
+  if (response?.status === "no_text") return "content:comic.ocrNoText";
+  if (response?.status === "failed") return "content:comic.ocrFailed";
+  if (response?.status === "unavailable") return "content:comic.ocrOff";
+  return "content:comic.ocrScan";
 };
 
 const getPageProtocolIndex = (
@@ -416,6 +449,9 @@ function ComicOcrTextPanel({
   onClose: () => void;
   onTokenPress: (token: string) => void;
 }) {
+  const { t } = useI18n();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const displayText = useMemo(
     () => normalizeComicOcrDisplayText(region.text),
     [region.text],
@@ -428,10 +464,10 @@ function ComicOcrTextPanel({
   return (
     <>
       <Pressable
-        accessibilityLabel="Close OCR text panel"
+        accessibilityLabel={t("content:comic.closeOcrPanel")}
         testID="comic-ocr-text-panel-backdrop"
         onPress={onClose}
-        style={styles.ocrTextBackdrop}
+        style={themedStyles.ocrTextBackdrop}
       />
       <View
         testID="comic-ocr-text-panel"
@@ -451,8 +487,8 @@ function ComicOcrTextPanel({
                 onPress={() => onTokenPress(token)}
                 style={
                   isStudyWord
-                    ? styles.ocrStudyInlineToken
-                    : styles.ocrInlineToken
+                    ? themedStyles.ocrStudyInlineToken
+                    : themedStyles.ocrInlineToken
                 }
               >
                 {segment.text}
@@ -463,12 +499,12 @@ function ComicOcrTextPanel({
           })}
         </Text>
         <TouchableOpacity
-          accessibilityLabel="Close OCR text panel"
+          accessibilityLabel={t("content:comic.closeOcrPanel")}
           className="absolute -right-1 -top-3 h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-raised"
           style={nativeWindFallbacks.borderDefault}
           onPress={onClose}
         >
-          <X size={16} color={ICON_MUTED} />
+          <X size={16} color={colors.text.secondary} />
         </TouchableOpacity>
       </View>
     </>
@@ -484,11 +520,12 @@ function SegmentButton({
   selected: boolean;
   onPress: () => void;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <TouchableOpacity
       className="rounded-full px-3 py-1.5"
       onPress={onPress}
-      style={selected ? undefined : styles.readerBadgeSurface}
+      style={selected ? undefined : themedStyles.readerBadgeSurface}
     >
       <Text
         className={`text-[11px] font-bold uppercase ${
@@ -503,13 +540,18 @@ function SegmentButton({
 
 function PageProgressPill({
   label,
+  pageTypeLabel,
   percent,
   onSeekRatio,
 }: {
   label: string;
+  pageTypeLabel: string;
   percent: number;
   onSeekRatio: (ratio: number) => void;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [controlWidth, setControlWidth] = useState(0);
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
@@ -526,23 +568,32 @@ function PageProgressPill({
 
   return (
     <Pressable
-      accessibilityLabel={`Jump to comic page. ${label}`}
+      accessibilityLabel={t("content:comic.jumpToPage", {
+        pageType: pageTypeLabel,
+        label,
+      })}
       accessibilityRole="button"
       className="min-w-[132px] rounded-full border border-border-subtle px-3 py-2"
       onLayout={handleLayout}
       onPress={handlePress}
-      style={[styles.readerBadgeSurface, nativeWindFallbacks.borderSubtle]}
+      style={[
+        themedStyles.readerBadgeSurface,
+        nativeWindFallbacks.borderSubtle,
+      ]}
     >
       <Text className="text-text-primary text-center text-xs font-bold">
         {label}
       </Text>
       <View
         className="mt-1 h-1 overflow-hidden rounded-full"
-        style={styles.progressTrack}
+        style={themedStyles.progressTrack}
       >
         <View
           className="h-full rounded-full"
-          style={[styles.progressFill, { width: `${Math.max(percent, 4)}%` }]}
+          style={[
+            themedStyles.progressFill,
+            { width: `${Math.max(percent, 4)}%` },
+          ]}
         />
       </View>
     </Pressable>
@@ -554,6 +605,7 @@ function ScrollComicPage({
   pageCount,
   width,
   sourceId,
+  documentRevision,
   imageAuthToken,
   assetRetryKey,
   isLoaded,
@@ -568,6 +620,7 @@ function ScrollComicPage({
   pageCount: number;
   width: number;
   sourceId: string;
+  documentRevision?: string | null;
   imageAuthToken: string | null;
   assetRetryKey: number;
   isLoaded: boolean;
@@ -584,15 +637,24 @@ function ScrollComicPage({
   onImageLoad: (assetPath: string, event: unknown) => void;
   onImageError: (pageIndex: number) => void;
 }) {
+  const { formatter, t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const [failed, setFailed] = useState(false);
   const height = getPageDisplayHeight(page, width, measuredShape);
   const imageUrl = appendComicAssetRetryParam(
-    buildMobileContentAssetUrl(sourceId, page.assetPath),
+    buildMobileContentAssetUrl(sourceId, page.assetPath, {
+      documentRevision,
+    }),
     assetRetryKey,
   );
   const imageSource = buildComicImageSource(imageUrl, imageAuthToken);
   const contentFit =
     page.width && page.height ? "fill" : measuredShape ? "fill" : "contain";
+  const pagePosition = getComicPagePosition(page.index, pageCount);
+  const pageLabel = t("content:comic.pagePosition", {
+    page: formatter.formatNumber(pagePosition.current),
+    total: formatter.formatNumber(pagePosition.total),
+  });
 
   useEffect(() => {
     setFailed(false);
@@ -601,9 +663,9 @@ function ScrollComicPage({
   return (
     <View style={{ width, height }}>
       <Pressable
-        accessibilityLabel="Show comic controls"
+        accessibilityLabel={t("content:comic.showControls")}
         onPress={onBlankPress}
-        style={styles.readerTapLayer}
+        style={themedStyles.readerTapLayer}
       />
       {isLoaded && imageSource && !failed ? (
         <Image
@@ -618,14 +680,14 @@ function ScrollComicPage({
           }}
         />
       ) : (
-        <View style={[StyleSheet.absoluteFill, styles.pagePlaceholder]}>
+        <View style={[StyleSheet.absoluteFill, themedStyles.pagePlaceholder]}>
           {failed ? (
             <View className="flex-1 items-center justify-center px-4">
               <Text className="text-text-primary text-center text-sm font-bold">
-                Page image failed to load
+                {t("content:comic.pageLoadFailed")}
               </Text>
               <Text className="text-text-muted mt-1 text-center text-xs">
-                {formatComicPageLabel(page.index, pageCount)}
+                {pageLabel}
               </Text>
             </View>
           ) : null}
@@ -649,6 +711,9 @@ function VisualPageReaderScreen({
 }: {
   config: VisualPageReaderConfig;
 }) {
+  const { formatMessage, formatter, locale, t } = useI18n();
+  const { nativeWindFallbacks, colors, surfaces } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, height: viewportHeight } =
@@ -665,8 +730,8 @@ function VisualPageReaderScreen({
     isInspecting,
     isExplaining,
     contextExplanation,
+    explanationStore,
     currentSentenceContext,
-    isPhrase,
     explainStyle,
     generatedImage,
     isGeneratingImage,
@@ -690,12 +755,14 @@ function VisualPageReaderScreen({
     Set<number>
   >(new Set());
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [imageError, setImageError] = useState(false);
   const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
   const [assetRetryKey, setAssetRetryKey] = useState(0);
   const [saveWarningCount, setSaveWarningCount] = useState(0);
+  const [progressRevisionChanged, setProgressRevisionChanged] = useState(false);
   const [measuredPageShapes, setMeasuredPageShapes] = useState<
     Record<string, ComicMeasuredPageDimensions>
   >({});
@@ -737,6 +804,7 @@ function VisualPageReaderScreen({
   const dirtyProgressRef = useRef(false);
   const progressSaveInFlightRef = useRef(false);
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progressRetryCountRef = useRef(0);
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
@@ -746,35 +814,53 @@ function VisualPageReaderScreen({
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
   const prefetchedPageUrisRef = useRef<Set<string>>(new Set());
   const currentImageUriRef = useRef("");
+  const ocrRequestSequenceRef = useRef(0);
+  const ocrStatusRequestsRef = useRef<Map<number, number>>(new Map());
+  const ocrScanRequestsRef = useRef<Map<number, number>>(new Map());
+  const ocrResourceKeyRef = useRef("");
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   if (!ttsSessionRef.current) {
     ttsSessionRef.current = new TtsPlaybackSession();
   }
 
   const pageCount = pages.length;
-  const pageLabel = formatComicPageLabel(currentPage, pageCount);
+  const pagePosition = getComicPagePosition(currentPage, pageCount);
+  const pageLabel = t("content:comic.pagePosition", {
+    page: formatter.formatNumber(pagePosition.current),
+    total: formatter.formatNumber(pagePosition.total),
+  });
+  const pageTypeLabel = t(config.pageTypeLabelKey);
   const progressPercent =
     pageCount > 0 ? ((currentPage + 1) / pageCount) * 100 : 0;
   const canvasWidth = Math.max(260, viewportWidth);
   const pageContentWidth = canvasWidth;
   const fitPageHeight = Math.max(240, viewportHeight);
   const currentPageData = pages[currentPage];
-  const currentOcrResponse = ocrResponses[currentPage];
+  const documentRevision = bundle?.metadata?.document_revision;
+  const ocrResourceKey = `${sourceId}:${documentRevision || "unversioned"}`;
+  ocrResourceKeyRef.current = ocrResourceKey;
+  const currentOcrResponse = config.ocrControlsEnabled
+    ? ocrResponses[currentPage]
+    : undefined;
   const currentOcrOverlay = useMemo(
     () => mapContentOcrResultToComicOverlay(currentOcrResponse?.result),
     [currentOcrResponse?.result],
   );
   const isCurrentOcrLoading = ocrLoadingPages.has(currentPage);
   const isCurrentOcrScanning = ocrScanningPages.has(currentPage);
-  const currentOcrControlLabel = getOcrControlLabel({
-    response: currentOcrResponse,
-    overlay: currentOcrOverlay,
-    isLoading: isCurrentOcrLoading,
-    isScanning: isCurrentOcrScanning,
-  });
+  const currentOcrControlLabel = t(
+    getOcrControlLabelKey({
+      response: currentOcrResponse,
+      overlay: currentOcrOverlay,
+      isLoading: isCurrentOcrLoading,
+      isScanning: isCurrentOcrScanning,
+    }),
+  );
   const currentImageUrl = currentPageData
     ? appendComicAssetRetryParam(
-        buildMobileContentAssetUrl(sourceId, currentPageData.assetPath),
+        buildMobileContentAssetUrl(sourceId, currentPageData.assetPath, {
+          documentRevision,
+        }),
         assetRetryKey + imageRetryKey,
       )
     : "";
@@ -798,12 +884,12 @@ function VisualPageReaderScreen({
             id: `mobile:visual-${config.sourceType}-reader`,
             platform: "mobile",
             kind: config.sourceType,
-            title: bundle?.title || config.fallbackTitle,
+            title: bundle?.title || t(config.fallbackTitleKey),
             priority: 50,
             resource: {
               type: config.sourceType,
               id: sourceId,
-              title: bundle?.title || config.fallbackTitle,
+              title: bundle?.title || t(config.fallbackTitleKey),
               sourceId: config.contentId,
             },
             pageIndex: currentPage,
@@ -826,12 +912,14 @@ function VisualPageReaderScreen({
       activeOcrRegion,
       bundle?.title,
       config.contentId,
-      config.fallbackTitle,
+      config.fallbackTitleKey,
       config.sourceType,
       currentPage,
       currentSentenceContext,
+      locale,
       selectedWord,
       sourceId,
+      t,
     ],
   );
 
@@ -1015,7 +1103,11 @@ function VisualPageReaderScreen({
       progressSaveInFlightRef.current = true;
       try {
         const response = await contentProgressApi.putProgress(
-          config.buildProgressRequest(sourceId, pageIndex),
+          config.buildProgressRequest(
+            sourceId,
+            pageIndex,
+            bundle?.metadata?.document_revision,
+          ),
         );
         if (
           !completedTrackedRef.current &&
@@ -1032,7 +1124,9 @@ function VisualPageReaderScreen({
             attributes: { page_count: pageCountRef.current },
           });
         }
+        progressRetryCountRef.current = 0;
         setSaveWarningCount(0);
+        setProgressRevisionChanged(false);
         notifyContentProgressChanged({
           sourceType: config.sourceType,
           contentId: config.contentId,
@@ -1040,19 +1134,38 @@ function VisualPageReaderScreen({
           status: "progress",
           origin: "mobile",
         });
-      } catch {
+      } catch (error) {
         dirtyProgressRef.current = true;
+        const isRevisionFailure =
+          error instanceof ApiError &&
+          (error.status === 409 || error.status === 422);
         setSaveWarningCount((value) => value + 1);
+        setProgressRevisionChanged(isRevisionFailure);
+        if (
+          !isRevisionFailure &&
+          progressRetryCountRef.current < 1 &&
+          !progressTimerRef.current
+        ) {
+          progressRetryCountRef.current += 1;
+          progressTimerRef.current = setTimeout(
+            () => {
+              progressTimerRef.current = null;
+              void flushProgress(currentPageRef.current);
+            },
+            Math.max(1000, getComicProgressSaveDelay(readerModeRef.current)),
+          );
+        }
       } finally {
         progressSaveInFlightRef.current = false;
       }
     },
-    [config, sourceId],
+    [bundle?.metadata?.document_revision, config, sourceId],
   );
 
   const scheduleProgressSave = useCallback(
     (pageIndex: number) => {
       dirtyProgressRef.current = true;
+      progressRetryCountRef.current = 0;
       if (progressTimerRef.current) {
         clearTimeout(progressTimerRef.current);
       }
@@ -1107,39 +1220,104 @@ function VisualPageReaderScreen({
   const loadComicOcrStatus = useCallback(
     async (pageIndex: number) => {
       if (ocrResponses[pageIndex] || ocrLoadingPages.has(pageIndex)) return;
+      const pageProtocolIndex = getPageProtocolIndex(
+        pages[pageIndex],
+        pageIndex,
+      );
+      const requestResourceKey = ocrResourceKey;
+      const requestGeneration = ++ocrRequestSequenceRef.current;
+      ocrStatusRequestsRef.current.set(pageIndex, requestGeneration);
+      const isCurrentRequest = () =>
+        ocrResourceKeyRef.current === requestResourceKey &&
+        ocrStatusRequestsRef.current.get(pageIndex) === requestGeneration;
+      const requestStatus = () =>
+        documentRevision
+          ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision)
+          : config.getOcrStatus(sourceId, pageProtocolIndex);
+
       setOcrPageLoading(pageIndex, true);
       try {
-        const pageProtocolIndex = getPageProtocolIndex(
-          pages[pageIndex],
-          pageIndex,
-        );
-        const response = await config.getOcrStatus(sourceId, pageProtocolIndex);
+        let response = await requestStatus();
+        while (isPendingOcrResponse(response)) {
+          await waitForOcrPollInterval();
+          if (!isCurrentRequest()) return;
+          response = await requestStatus();
+        }
+        if (
+          !isCurrentRequest() ||
+          !hasExpectedPdfOcrRevision(response, documentRevision)
+        )
+          return;
         setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       } catch {
+        if (!isCurrentRequest()) return;
         setOcrResponses((previous) => ({
           ...previous,
           [pageIndex]: {
             status: "unavailable",
             source_id: sourceId,
-            target: { kind: "page", id: String(pageIndex), index: pageIndex },
+            target: {
+              kind: "page",
+              id: String(pageProtocolIndex),
+              index: pageProtocolIndex,
+            },
             result: null,
             retry_eligible: true,
           },
         }));
       } finally {
-        setOcrPageLoading(pageIndex, false);
+        if (isCurrentRequest()) {
+          ocrStatusRequestsRef.current.delete(pageIndex);
+          setOcrPageLoading(pageIndex, false);
+        }
       }
     },
-    [config, ocrLoadingPages, ocrResponses, pages, setOcrPageLoading, sourceId],
+    [
+      config,
+      documentRevision,
+      ocrLoadingPages,
+      ocrResourceKey,
+      ocrResponses,
+      pages,
+      setOcrPageLoading,
+      sourceId,
+    ],
   );
 
   const scanCurrentComicOcrPage = useCallback(async () => {
     const pageIndex = currentPageRef.current;
     const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
+    const requestResourceKey = ocrResourceKey;
+    const requestGeneration = ++ocrRequestSequenceRef.current;
+    ocrScanRequestsRef.current.set(pageIndex, requestGeneration);
+    const isCurrentRequest = () =>
+      ocrResourceKeyRef.current === requestResourceKey &&
+      ocrScanRequestsRef.current.get(pageIndex) === requestGeneration;
+    const requestStatus = () =>
+      documentRevision
+        ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision)
+        : config.getOcrStatus(sourceId, pageProtocolIndex);
+
     setActiveOcrRegion(null);
     setOcrPageScanning(pageIndex, true);
     try {
-      const response = await config.scanOcrPage(sourceId, pageProtocolIndex);
+      let response = documentRevision
+        ? await config.scanOcrPage(
+            sourceId,
+            pageProtocolIndex,
+            documentRevision,
+          )
+        : await config.scanOcrPage(sourceId, pageProtocolIndex);
+      while (isPendingOcrResponse(response)) {
+        await waitForOcrPollInterval();
+        if (!isCurrentRequest()) return;
+        response = await requestStatus();
+      }
+      if (
+        !isCurrentRequest() ||
+        !hasExpectedPdfOcrRevision(response, documentRevision)
+      )
+        return;
       setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       trackEvent({
         event_name: config.analyticsOcrScanEvent,
@@ -1150,21 +1328,36 @@ function VisualPageReaderScreen({
         attributes: { page_index: pageIndex, status: response.status },
       });
     } catch {
+      if (!isCurrentRequest()) return;
       setOcrResponses((previous) => ({
         ...previous,
         [pageIndex]: {
           status: "failed",
           source_id: sourceId,
-          target: { kind: "page", id: String(pageIndex), index: pageIndex },
+          target: {
+            kind: "page",
+            id: String(pageProtocolIndex),
+            index: pageProtocolIndex,
+          },
           result: null,
           error_code: "scan_failed",
           retry_eligible: true,
         },
       }));
     } finally {
-      setOcrPageScanning(pageIndex, false);
+      if (isCurrentRequest()) {
+        ocrScanRequestsRef.current.delete(pageIndex);
+        setOcrPageScanning(pageIndex, false);
+      }
     }
-  }, [config, pages, setOcrPageScanning, sourceId]);
+  }, [
+    config,
+    documentRevision,
+    ocrResourceKey,
+    pages,
+    setOcrPageScanning,
+    sourceId,
+  ]);
 
   const handleComicOcrControlPress = useCallback(() => {
     if (isCurrentOcrScanning || isCurrentOcrLoading) return;
@@ -1200,7 +1393,7 @@ function VisualPageReaderScreen({
           sourceId: `${sourceId}:page:${currentPage}${
             regionId ? `:region:${regionId}` : ""
           }`,
-          sourceTitle: bundle?.title || config.fallbackTitle,
+          sourceTitle: bundle?.title || t(config.fallbackTitleKey),
         },
         location: { pageIndex: currentPage },
         contextWindow: [{ text: context }],
@@ -1213,7 +1406,7 @@ function VisualPageReaderScreen({
         resource: {
           type: config.sourceType,
           id: sourceId,
-          title: bundle?.title || config.fallbackTitle,
+          title: bundle?.title || t(config.fallbackTitleKey),
         },
         pageIndex: currentPage,
         term: keyWord || text,
@@ -1223,11 +1416,12 @@ function VisualPageReaderScreen({
     },
     [
       bundle?.title,
-      config.fallbackTitle,
+      config.fallbackTitleKey,
       config.sourceType,
       currentPage,
       openLookup,
       sourceId,
+      t,
     ],
   );
 
@@ -1256,7 +1450,11 @@ function VisualPageReaderScreen({
       await ttsSessionRef.current!.play(text);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
-      console.error("Failed to play comic OCR dictionary audio", e);
+      showNativeNotice({
+        message: describeMessage("content:comic.pronunciationFailed"),
+        tone: "warning",
+        dedupeKey: "comic-dictionary-audio-failed",
+      });
     }
   }, []);
 
@@ -1283,7 +1481,18 @@ function VisualPageReaderScreen({
         });
         closeInspector();
       } catch (error) {
-        console.error("Failed to mark comic OCR term as known", error);
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage("content:comic.wordNotUpdated"),
+              messageDescriptor: describeMessage(
+                "content:comic.wordKnownFailed",
+              ),
+            },
+            { operation: "comic.lookup.mark_known" },
+          ),
+        );
       }
     },
     [closeInspector, recordLookupInteraction],
@@ -1363,7 +1572,9 @@ function VisualPageReaderScreen({
             return (
               <Pressable
                 key={region.id}
-                accessibilityLabel={`OCR region ${region.text}`}
+                accessibilityLabel={t("content:comic.ocrRegion", {
+                  text: region.text,
+                })}
                 accessibilityRole="button"
                 className="rounded-[2px]"
                 onPress={() => {
@@ -1371,7 +1582,7 @@ function VisualPageReaderScreen({
                   recordInteraction();
                 }}
                 style={[
-                  styles.ocrRegion,
+                  themedStyles.ocrRegion,
                   {
                     position: "absolute",
                     left: rect.left - borderOutset,
@@ -1386,13 +1597,21 @@ function VisualPageReaderScreen({
         </View>
       );
     },
-    [recordInteraction],
+    [recordInteraction, t, themedStyles],
   );
 
   useEffect(() => {
-    if (!currentPageData || loading || error) return;
+    if (!config.ocrControlsEnabled || !currentPageData || loading || error)
+      return;
     void loadComicOcrStatus(currentPage);
-  }, [currentPage, currentPageData, error, loadComicOcrStatus, loading]);
+  }, [
+    config.ocrControlsEnabled,
+    currentPage,
+    currentPageData,
+    error,
+    loadComicOcrStatus,
+    loading,
+  ]);
 
   const rememberMeasuredPageShape = useCallback(
     (assetPath: string, event: unknown) => {
@@ -1540,14 +1759,19 @@ function VisualPageReaderScreen({
     setImageError(false);
     setImageRetryKey(0);
     setAssetRetryKey(0);
+    setSaveWarningCount(0);
+    setProgressRevisionChanged(false);
     setMeasuredPageShapes({});
     setOcrResponses({});
     setOcrLoadingPages(new Set());
     setOcrScanningPages(new Set());
+    ocrStatusRequestsRef.current.clear();
+    ocrScanRequestsRef.current.clear();
     setActiveOcrRegion(null);
     closeInspector();
     progressHydratedRef.current = false;
     dirtyProgressRef.current = false;
+    progressRetryCountRef.current = 0;
     currentPageRef.current = 0;
     lastInteractionAtRef.current = null;
     lastImageAuthRefreshAtRef.current = 0;
@@ -1557,12 +1781,13 @@ function VisualPageReaderScreen({
 
     void (async () => {
       try {
-        const [bundlePayload, progressPayload, persistedMode] =
-          await Promise.all([
-            config.getBundle(sourceId),
-            config.getProgress(sourceId).catch(() => null),
-            mobileStorageAsync.getItem(readerModeStorageKey).catch(() => null),
-          ]);
+        const [bundlePayload, persistedMode] = await Promise.all([
+          config.getBundle(sourceId),
+          mobileStorageAsync.getItem(readerModeStorageKey).catch(() => null),
+        ]);
+        const progressPayload = await config
+          .getProgress(sourceId, bundlePayload)
+          .catch(() => null);
         if (cancelled) return;
         const normalizedPages = normalizeComicPages(bundlePayload);
         const savedIndex =
@@ -1608,10 +1833,17 @@ function VisualPageReaderScreen({
           content_id: config.contentId,
           attributes: { restored_page_index: startIndex },
         });
-      } catch (err) {
+      } catch (error) {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : config.openErrorFallback,
+            getMobileActionFailureFeedback(
+              error,
+              {
+                titleDescriptor: describeMessage(config.openErrorTitleKey),
+                messageDescriptor: describeMessage(config.openErrorFallbackKey),
+              },
+              { operation: `${config.sourceType}.reader.open` },
+            ).messageDescriptor,
           );
         }
       } finally {
@@ -1622,7 +1854,7 @@ function VisualPageReaderScreen({
     return () => {
       cancelled = true;
     };
-  }, [closeInspector, config, readerModeStorageKey, sourceId]);
+  }, [closeInspector, config, loadAttempt, readerModeStorageKey, sourceId]);
 
   useEffect(() => {
     trackScreenView(config.screenName, { source_id: sourceId });
@@ -1664,7 +1896,9 @@ function VisualPageReaderScreen({
     adjacentPages.forEach((page) => {
       const source = buildComicImageSource(
         appendComicAssetRetryParam(
-          buildMobileContentAssetUrl(sourceId, page.assetPath),
+          buildMobileContentAssetUrl(sourceId, page.assetPath, {
+            documentRevision,
+          }),
           assetRetryKey,
         ),
         imageAuthToken,
@@ -1686,6 +1920,7 @@ function VisualPageReaderScreen({
     assetRetryKey,
     currentPage,
     currentPageData,
+    documentRevision,
     imageAuthToken,
     pageCount,
     pages,
@@ -1811,7 +2046,7 @@ function VisualPageReaderScreen({
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-primary text-base font-bold">
-            Page image failed to load
+            {t("content:comic.pageLoadFailed")}
           </Text>
           <Text className="text-text-muted mt-1 text-xs">{pageLabel}</Text>
           <TouchableOpacity
@@ -1824,9 +2059,9 @@ function VisualPageReaderScreen({
               recordInteraction();
             }}
           >
-            <RotateCcw size={15} color={colorTokens.text.inverse} />
+            <RotateCcw size={15} color={colors.text.inverse} />
             <Text className="text-text-inverse ml-1.5 text-sm font-semibold">
-              Retry page
+              {t("content:comic.retryPage")}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1838,22 +2073,27 @@ function VisualPageReaderScreen({
         <View
           pointerEvents="none"
           className="absolute inset-0 items-center justify-center px-6"
-          style={styles.pageLoadingBackdrop}
+          style={themedStyles.pageLoadingBackdrop}
+          testID="visual-page-loading-backdrop"
         >
           <View
             className="items-center rounded-3xl border border-border-default px-6 py-5"
-            style={[nativeWindFallbacks.borderDefault, styles.pageLoadingCard]}
+            style={[
+              nativeWindFallbacks.borderDefault,
+              themedStyles.pageLoadingCard,
+            ]}
+            testID="visual-page-loading-card"
           >
-            <ActivityIndicator size="small" color={colorTokens.text.inverse} />
+            <ActivityIndicator size="small" color={colors.text.inverse} />
             <Text
               className="mt-4 text-center text-sm font-bold"
-              style={styles.pageLoadingTitle}
+              style={themedStyles.pageLoadingTitle}
             >
-              Loading page image...
+              {t("content:comic.loadingPage")}
             </Text>
             <Text
               className="mt-1 text-center text-[11px] font-semibold uppercase"
-              style={styles.pageLoadingMeta}
+              style={themedStyles.pageLoadingMeta}
             >
               {pageLabel}
             </Text>
@@ -1874,13 +2114,16 @@ function VisualPageReaderScreen({
           >
             <View style={{ width: pageContentWidth, height: fitWidthHeight }}>
               <Pressable
-                accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
+                accessibilityLabel={t("content:comic.showPageTypeControls", {
+                  pageType: pageTypeLabel,
+                })}
                 onPress={toggleControlsFromBlankArea}
-                style={styles.readerTapLayer}
+                style={themedStyles.readerTapLayer}
               />
               <Image
                 key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
                 source={currentImageSource}
+                testID="visual-page-image"
                 style={[
                   StyleSheet.absoluteFill,
                   { opacity: currentPageImageReady ? 1 : 0 },
@@ -1913,13 +2156,16 @@ function VisualPageReaderScreen({
     return (
       <View style={{ width: pageContentWidth, height: fitPageHeight }}>
         <Pressable
-          accessibilityLabel={`Show ${config.pageTypeLabel} controls`}
+          accessibilityLabel={t("content:comic.showPageTypeControls", {
+            pageType: pageTypeLabel,
+          })}
           onPress={toggleControlsFromBlankArea}
-          style={styles.readerTapLayer}
+          style={themedStyles.readerTapLayer}
         />
         <Image
           key={`${currentPageData.assetPath}:${imageRetryKey}:page`}
           source={currentImageSource}
+          testID="visual-page-image"
           style={[
             StyleSheet.absoluteFill,
             { opacity: currentPageImageReady ? 1 : 0 },
@@ -1950,7 +2196,8 @@ function VisualPageReaderScreen({
   return (
     <View
       className="flex-1"
-      style={[surfaceStyles.page, styles.fullscreenRoot]}
+      style={[surfaces.page, themedStyles.fullscreenRoot]}
+      testID="visual-page-reader-root"
     >
       {controlsVisible ? (
         <View
@@ -1965,9 +2212,9 @@ function VisualPageReaderScreen({
             style={nativeWindFallbacks.borderDefault}
             onPress={() => router.back()}
           >
-            <ChevronLeft size={16} color={ICON_MUTED} />
-            <Text className="text-text-secondary ml-1 text-xs font-bold uppercase">
-              Back
+            <BackChevronIcon size={16} color={colors.text.secondary} />
+            <Text className="text-text-secondary ms-1 text-xs font-bold uppercase">
+              {t("common:actions.back")}
             </Text>
           </TouchableOpacity>
 
@@ -1976,10 +2223,10 @@ function VisualPageReaderScreen({
               className="text-text-primary text-sm font-bold"
               numberOfLines={1}
             >
-              {bundle?.title || config.fallbackTitle}
+              {bundle?.title || t(config.fallbackTitleKey)}
             </Text>
             <Text className="text-text-muted text-[11px] font-semibold uppercase">
-              {loading ? "Loading" : pageLabel}
+              {loading ? t("content:comic.readerLoading") : pageLabel}
             </Text>
           </View>
 
@@ -1991,7 +2238,11 @@ function VisualPageReaderScreen({
             }
           >
             <Text className="text-text-secondary text-[11px] font-bold uppercase">
-              {readerMode === "scroll" ? "Scroll" : "Page"}
+              {t(
+                readerMode === "scroll"
+                  ? "content:comic.scroll"
+                  : "content:pdf.page",
+              )}
             </Text>
           </TouchableOpacity>
         </View>
@@ -2001,55 +2252,75 @@ function VisualPageReaderScreen({
         <View
           className="min-h-0 flex-1 overflow-hidden"
           style={[
-            styles.canvas,
-            styles.fullscreenCanvas,
-            isPagedImageLoading ? styles.pagedLoadingCanvas : null,
+            themedStyles.canvas,
+            themedStyles.fullscreenCanvas,
+            isPagedImageLoading ? themedStyles.pagedLoadingCanvas : null,
             { alignSelf: "center", width: canvasWidth },
           ]}
           onLayout={(event) => setCanvasHeight(event.nativeEvent.layout.height)}
+          testID="visual-page-reader-canvas"
         >
           {loading ? (
             <View className="flex-1 items-center justify-center p-6">
-              <ActivityIndicator size="small" color={ICON_PRIMARY} />
+              <ActivityIndicator size="small" color={colors.text.primary} />
               <View
                 className="mt-5 h-56 w-36 rounded-2xl"
-                style={styles.pagePlaceholder}
+                style={themedStyles.pagePlaceholder}
               />
               <Text className="text-text-muted mt-4 text-xs">
-                {config.loadingLabel}
+                {t(config.loadingLabelKey)}
               </Text>
             </View>
           ) : error ? (
             <View className="flex-1 items-center justify-center px-6">
               <Text className="text-text-primary text-lg font-bold">
-                {config.openErrorTitle}
+                {t(config.openErrorTitleKey)}
               </Text>
-              <Text className="text-text-muted mt-2 text-center text-sm leading-6">
-                {error}
-              </Text>
-              <TouchableOpacity
-                className="mt-5 rounded-full bg-action-primary-bg px-4 py-2"
-                onPress={() =>
-                  router.replace(config.libraryFallbackPath as never)
-                }
+              <Text
+                accessibilityLiveRegion="polite"
+                accessibilityRole="alert"
+                className="text-text-muted mt-2 text-center text-sm leading-6"
               >
-                <Text className="text-text-inverse text-sm font-semibold">
-                  {config.libraryFallbackLabel}
-                </Text>
-              </TouchableOpacity>
+                {formatMessage(error)}
+              </Text>
+              <View className="mt-5 flex-row gap-3">
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  className="rounded-full bg-action-primary-bg px-4 py-2"
+                  onPress={() => setLoadAttempt((attempt) => attempt + 1)}
+                >
+                  <Text className="text-text-inverse text-sm font-semibold">
+                    {t("common:actions.retry")}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  className="rounded-full border border-border-default bg-surface-card px-4 py-2"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() =>
+                    router.replace(config.libraryFallbackPath as never)
+                  }
+                >
+                  <Text className="text-text-primary text-sm font-semibold">
+                    {t(config.libraryFallbackLabelKey)}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : pageCount === 0 || !currentPageData ? (
             <View className="flex-1 items-center justify-center px-6">
               <Text className="text-text-primary text-lg font-bold">
-                {config.unreadableTitle}
+                {t(config.unreadableTitleKey)}
               </Text>
               <Text className="text-text-muted mt-2 text-center text-sm leading-6">
-                {config.unreadableDescription}
+                {t(config.unreadableDescriptionKey)}
               </Text>
             </View>
           ) : readerMode === "scroll" ? (
             <GestureDetector gesture={zoomGesture}>
-              <Animated.View style={[styles.zoomContainer, zoomAnimatedStyle]}>
+              <Animated.View
+                style={[themedStyles.zoomContainer, zoomAnimatedStyle]}
+              >
                 <GestureDetector gesture={scrollNativeGesture}>
                   <FlatList
                     ref={flatListRef}
@@ -2061,6 +2332,7 @@ function VisualPageReaderScreen({
                         pageCount={pageCount}
                         width={canvasWidth}
                         sourceId={sourceId}
+                        documentRevision={documentRevision}
                         imageAuthToken={imageAuthToken}
                         assetRetryKey={assetRetryKey}
                         isLoaded={scrollLoadedPageIndexes.has(index)}
@@ -2123,7 +2395,7 @@ function VisualPageReaderScreen({
                 style={pageSwipeStyle}
               >
                 <Animated.View
-                  style={[styles.pagedZoomContent, zoomAnimatedStyle]}
+                  style={[themedStyles.pagedZoomContent, zoomAnimatedStyle]}
                 >
                   {renderPagedContent()}
                 </Animated.View>
@@ -2148,16 +2420,17 @@ function VisualPageReaderScreen({
             testID="comic-reader-bottom-controls"
           >
             <TouchableOpacity
+              accessibilityLabel={t("content:comic.previousPage")}
               className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
               style={[
-                styles.readerBadgeSurface,
+                themedStyles.readerBadgeSurface,
                 nativeWindFallbacks.borderSubtle,
               ]}
               disabled={currentPage <= 0}
               onPress={() => goToPage(currentPage - 1)}
               testID="comic-reader-previous-page"
             >
-              <ChevronLeft size={20} color={ICON_PRIMARY} />
+              <ChevronLeft size={20} color={colors.text.primary} />
             </TouchableOpacity>
 
             <View className="items-center">
@@ -2166,68 +2439,81 @@ function VisualPageReaderScreen({
                   <View
                     className="mb-2 flex-row rounded-full border border-border-subtle p-1"
                     style={[
-                      styles.readerBadgeSurface,
+                      themedStyles.readerBadgeSurface,
                       nativeWindFallbacks.borderSubtle,
                     ]}
                   >
                     <SegmentButton
-                      label="Fit page"
+                      label={t("content:comic.fitPage")}
                       selected={fitMode === "page"}
                       onPress={() => changeFitMode("page")}
                     />
                     <SegmentButton
-                      label="Fit width"
+                      label={t("content:comic.fitWidth")}
                       selected={fitMode === "width"}
                       onPress={() => changeFitMode("width")}
                     />
                   </View>
-                  <TouchableOpacity
-                    accessibilityLabel={`Scan current ${config.pageTypeLabel} page with OCR`}
-                    className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
-                    style={[
-                      styles.readerBadgeSurface,
-                      nativeWindFallbacks.borderSubtle,
-                      isCurrentOcrLoading || isCurrentOcrScanning
-                        ? styles.readerBadgeDisabled
-                        : null,
-                    ]}
-                    disabled={isCurrentOcrLoading || isCurrentOcrScanning}
-                    onPress={handleComicOcrControlPress}
-                  >
-                    {isCurrentOcrLoading || isCurrentOcrScanning ? (
-                      <ActivityIndicator size="small" color={ICON_MUTED} />
-                    ) : (
-                      <ScanText size={14} color={ICON_MUTED} />
-                    )}
-                    <Text className="text-text-secondary ml-1.5 text-[11px] font-bold uppercase">
-                      {currentOcrControlLabel}
-                    </Text>
-                  </TouchableOpacity>
+                  {config.ocrControlsEnabled ? (
+                    <TouchableOpacity
+                      accessibilityLabel={t("content:comic.scanPage", {
+                        pageType: pageTypeLabel,
+                      })}
+                      className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
+                      style={[
+                        themedStyles.readerBadgeSurface,
+                        nativeWindFallbacks.borderSubtle,
+                        isCurrentOcrLoading || isCurrentOcrScanning
+                          ? themedStyles.readerBadgeDisabled
+                          : null,
+                      ]}
+                      disabled={isCurrentOcrLoading || isCurrentOcrScanning}
+                      onPress={handleComicOcrControlPress}
+                    >
+                      {isCurrentOcrLoading || isCurrentOcrScanning ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.text.secondary}
+                        />
+                      ) : (
+                        <ScanText size={14} color={colors.text.secondary} />
+                      )}
+                      <Text className="text-text-secondary ml-1.5 text-[11px] font-bold uppercase">
+                        {currentOcrControlLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </>
               ) : null}
               <PageProgressPill
                 label={pageLabel}
+                pageTypeLabel={pageTypeLabel}
                 percent={progressPercent}
                 onSeekRatio={jumpToProgressRatio}
               />
-              {saveWarningCount >= 2 ? (
+              {progressRevisionChanged || saveWarningCount >= 2 ? (
                 <Text className="text-text-muted mt-1 text-[10px]">
-                  Progress will retry automatically.
+                  {t(
+                    progressRevisionChanged
+                      ? "content:pdf.progressRevisionChanged"
+                      : "content:pdf.progressSaveFailed",
+                  )}
                 </Text>
               ) : null}
             </View>
 
             <TouchableOpacity
+              accessibilityLabel={t("content:comic.nextPage")}
               className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
               style={[
-                styles.readerBadgeSurface,
+                themedStyles.readerBadgeSurface,
                 nativeWindFallbacks.borderSubtle,
               ]}
               disabled={currentPage >= pageCount - 1}
               onPress={() => goToPage(currentPage + 1)}
               testID="comic-reader-next-page"
             >
-              <ChevronRight size={20} color={ICON_PRIMARY} />
+              <ChevronRight size={20} color={colors.text.primary} />
             </TouchableOpacity>
           </View>
         ) : null}
@@ -2238,10 +2524,10 @@ function VisualPageReaderScreen({
         onClose={closeInspector}
         inspectorData={inspectorData}
         contextExplanation={contextExplanation}
+        explanationStore={explanationStore}
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
-        isPhrase={isPhrase}
         explainStyle={explainStyle}
         generatedImage={generatedImage}
         isGeneratingImage={isGeneratingImage}
@@ -2281,24 +2567,25 @@ const getVisualPageReaderConfig = (
       sourceType: "pdf",
       sourceId: getPdfSourceId(itemId),
       readerModeStorageKey: getPdfReaderModeStorageKey(itemId),
-      fallbackTitle: "PDF",
-      loadingLabel: "Loading PDF...",
-      openErrorTitle: "PDF could not be opened",
-      openErrorFallback: "PDF could not be opened",
-      unreadableTitle: "Unreadable PDF",
-      unreadableDescription:
-        "LumoraLingo found this PDF, but it does not contain readable page images.",
-      pageTypeLabel: "PDF",
+      fallbackTitleKey: "content:pdf.title",
+      loadingLabelKey: "content:pdf.loading",
+      openErrorTitleKey: "content:pdf.couldNotOpenTitle",
+      openErrorFallbackKey: "content:pdf.openFailed",
+      unreadableTitleKey: "content:pdf.unreadableTitle",
+      unreadableDescriptionKey: "content:pdf.unreadableMessage",
+      pageTypeLabelKey: "content:pdf.title",
       libraryFallbackPath: mobileRoutes.tabSources(),
-      libraryFallbackLabel: "Back to Sources",
+      libraryFallbackLabelKey: "content:pdf.backToSources",
       screenName: "pdf_reader",
       analyticsModule: "pdf",
       analyticsOpenEvent: "pdf_open_document",
       analyticsCompleteEvent: "pdf_complete_document",
       analyticsImageFailureEvent: "pdf_page_image_load_failure",
       analyticsOcrScanEvent: "pdf_scan_ocr_page",
+      ocrControlsEnabled: false,
       getBundle: getPdfBundle,
-      getProgress: getPdfProgress,
+      getProgress: (sourceId, bundle) =>
+        getPdfProgress(sourceId, bundle?.metadata?.document_revision),
       getOcrStatus: getPdfOcrStatus,
       scanOcrPage: scanPdfOcrPage,
       buildProgressRequest: buildPdfProgressRequest,
@@ -2310,27 +2597,28 @@ const getVisualPageReaderConfig = (
     sourceType: "comic",
     sourceId: getComicSourceId(itemId),
     readerModeStorageKey: getComicReaderModeStorageKey(itemId),
-    fallbackTitle: "Visual Reading",
-    loadingLabel: "Loading comic...",
-    openErrorTitle: "Comic could not be opened",
-    openErrorFallback: "Comic could not be opened",
-    unreadableTitle: "Unreadable archive",
-    unreadableDescription:
-      "LumoraLingo found this comic, but it does not contain readable image pages.",
-    pageTypeLabel: "comic",
+    fallbackTitleKey: "content:comic.visualReading",
+    loadingLabelKey: "content:comic.loading",
+    openErrorTitleKey: "content:comic.couldNotOpenTitle",
+    openErrorFallbackKey: "content:comic.openFailed",
+    unreadableTitleKey: "content:comic.unreadableArchive",
+    unreadableDescriptionKey: "content:comic.unreadableArchiveMessage",
+    pageTypeLabelKey: "content:comic.pageType",
     libraryFallbackPath: mobileRoutes.visualReadingLibrary(),
-    libraryFallbackLabel: "Back to Visual Reading",
+    libraryFallbackLabelKey: "content:comic.backToVisualReading",
     screenName: "visual_reading_reader",
     analyticsModule: "visual_reading",
     analyticsOpenEvent: "visual_reading_open_comic",
     analyticsCompleteEvent: "visual_reading_complete_comic",
     analyticsImageFailureEvent: "visual_reading_page_image_load_failure",
     analyticsOcrScanEvent: "visual_reading_scan_comic_ocr_page",
+    ocrControlsEnabled: true,
     getBundle: getComicBundle,
-    getProgress: getComicProgress,
+    getProgress: (sourceId) => getComicProgress(sourceId),
     getOcrStatus: getComicOcrStatus,
     scanOcrPage: scanComicOcrPage,
-    buildProgressRequest: buildComicProgressRequest,
+    buildProgressRequest: (sourceId, pageIndex) =>
+      buildComicProgressRequest(sourceId, pageIndex),
   };
 };
 

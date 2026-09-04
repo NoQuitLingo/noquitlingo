@@ -25,6 +25,112 @@ def _skip_builtin_reading_refresh(monkeypatch):
     skip_builtin_reading_refresh(monkeypatch)
 
 
+def test_pdf_unit_model_version_requires_verified_load_policy_units():
+    assert reading_content_indexer.PDF_UNIT_MODEL_VERSION == 3
+
+
+def test_pdf_index_manifest_persists_verified_flat_load_policy(monkeypatch):
+    class _Provider:
+        def get_units(self, *args, **kwargs):
+            assert args == ("book.pdf",)
+            assert kwargs["expected_document_revision"] == "sha256:" + "a" * 64
+            return {
+                "units": [
+                    {
+                        "source_id": "pdf:book.pdf:0",
+                        "index": 0,
+                        "title": "Book",
+                        "progress_unit": "page",
+                        "progress_total": 12,
+                        "content_profile": "fixed_layout",
+                        "capabilities": {},
+                        "pdf_load_policy": {
+                            "version": 1,
+                            "mode": "verified_flat_direct",
+                            "page_count": 12,
+                        },
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(reading_content_indexer, "PdfProvider", _Provider)
+    request = reading_content_indexer.PdfIndexManifestRequest(
+        item_id="book.pdf",
+        filename="book.pdf",
+        document_revision="sha256:" + "a" * 64,
+        source_size_bytes=123,
+        source_mtime_ns=456,
+    )
+
+    item_id, entries = (
+        reading_content_indexer._build_pdf_unit_index_entries_from_request(request)
+    )
+
+    assert item_id == "book.pdf"
+    assert entries[0]["detail_json"]["pdf_unit_model_version"] == 3
+    assert entries[0]["detail_json"]["pdf_load_policy"] == {
+        "version": 1,
+        "mode": "verified_flat_direct",
+        "page_count": 12,
+    }
+
+
+@pytest.mark.asyncio
+async def test_pdf_index_manifest_uses_bounded_fresh_process(monkeypatch):
+    item = SourceItem(
+        item_id="book.pdf",
+        title="Book",
+        item_type="book",
+        status="active",
+        checksum="sha256:" + "a" * 64,
+        size_bytes=123,
+        detail_json={
+            "source_format": "pdf",
+            "source_mtime_ns": 456,
+        },
+    )
+    sentinel = ("book.pdf", [{"source_id": "pdf:book.pdf:0"}])
+    calls = []
+
+    async def _run(func, *args, **kwargs):
+        calls.append((func, args, kwargs))
+        return sentinel
+
+    monkeypatch.setattr(reading_content_indexer, "run_in_fresh_process", _run)
+    monkeypatch.setattr(
+        reading_content_indexer.settings,
+        "CONTENT_INDEX_PDF_WORKER_TIMEOUT_SECONDS",
+        37,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        reading_content_indexer.settings,
+        "CONTENT_INDEX_PDF_WORKER_MAX_RSS_BYTES",
+        234_567,
+        raising=False,
+    )
+
+    result = await reading_content_indexer._build_pdf_manifest_in_fresh_process(
+        item,
+        "book.pdf",
+    )
+
+    assert result == sentinel
+    assert len(calls) == 1
+    func, args, kwargs = calls[0]
+    assert func is reading_content_indexer._build_pdf_unit_index_entries_from_request
+    request = args[0]
+    assert request.item_id == "book.pdf"
+    assert request.filename == "book.pdf"
+    assert request.document_revision == "sha256:" + "a" * 64
+    assert request.source_size_bytes == 123
+    assert request.source_mtime_ns == 456
+    assert kwargs == {
+        "timeout_seconds": 37,
+        "max_rss_bytes": 234_567,
+    }
+
+
 def test_epub_semantic_versions_cover_green_css_semantics_change():
     assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 8
     assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 4

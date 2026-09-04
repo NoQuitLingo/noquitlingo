@@ -10,9 +10,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.api.security import auth_deps
 from app.config import settings
 from app.models.orm import (
+    ContentSource,
     ContextExplanationCache,
     GeneratedImage,
     SentenceCollocationCache,
+    SourceItem,
+    SourceItemUnit,
     User,
 )
 from app.services.ai_tools.image_generation import ImageGenerationService
@@ -22,6 +25,7 @@ from app.services.learning.collocation_detection_service import (
     CollocationAdmission,
     CollocationDetectionCoordinator,
 )
+from app.services.content.subscription import source_subscription_service
 from app.services.learning.sentence_study_service import SentenceStudyService
 
 
@@ -46,6 +50,48 @@ async def _assert_second_operation_completes(engine, session_factory):
             await db.execute(text("SELECT 1"))
 
     await asyncio.wait_for(probe(), timeout=0.5)
+
+
+@pytest.mark.asyncio
+async def test_pdf_source_collection_releases_pool_connection(monkeypatch, tmp_path):
+    engine, session_factory = await _pool_one_factory(
+        tmp_path / "pdf-source-refresh-lifecycle.db",
+        ContentSource.__table__,
+        SourceItem.__table__,
+        SourceItemUnit.__table__,
+    )
+    collection_started = asyncio.Event()
+    release_collection = threading.Event()
+    loop = asyncio.get_running_loop()
+
+    def blocked_collection(_existing_cover_metadata):
+        loop.call_soon_threadsafe(collection_started.set)
+        assert release_collection.wait(timeout=2)
+        return []
+
+    monkeypatch.setattr(
+        source_subscription_service.refresh_ops,
+        "collect_reading_source_items_for_refresh",
+        blocked_collection,
+    )
+
+    async def refresh_source():
+        async with session_factory() as db:
+            await db.execute(text("SELECT 1"))
+            return await source_subscription_service.refresh_builtin_local_source_items(
+                db,
+                source_subscription_service.BUILTIN_READING_SOURCE_ID,
+            )
+
+    try:
+        task = asyncio.create_task(refresh_source())
+        await asyncio.wait_for(collection_started.wait(), timeout=1)
+        await _assert_second_operation_completes(engine, session_factory)
+        release_collection.set()
+        assert await asyncio.wait_for(task, timeout=1) == 0
+    finally:
+        release_collection.set()
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -220,6 +266,8 @@ async def test_streamed_explanation_wait_releases_pool_connection(
         text="take off",
         sentence="They take off at noon.",
         style="default",
+        learning_language="en",
+        explanation_locale="zh-CN",
     )
     async with session_factory() as db:
         cached = await service.load_explanation_from_db(db, identity.cache_key)
@@ -243,6 +291,9 @@ async def test_streamed_explanation_wait_releases_pool_connection(
             async for item in service.stream_word_explanation(
                 text="take off",
                 sentence="They take off at noon.",
+                style="default",
+                learning_language="en",
+                explanation_locale="zh-CN",
                 identity=identity,
                 cached_explanation=cached,
                 persist_complete=persist,

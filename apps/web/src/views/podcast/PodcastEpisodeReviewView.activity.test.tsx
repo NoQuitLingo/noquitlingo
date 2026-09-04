@@ -77,7 +77,7 @@ describe("PodcastEpisodeReviewView Current Activity", () => {
       }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Still unclear" }));
+    fireEvent.click(screen.getByRole("button", { name: "Still Unclear" }));
 
     expect(findRecentItem("review.response_recorded.v1")).toMatchObject({
       domain: "review",

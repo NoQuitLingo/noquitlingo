@@ -65,6 +65,7 @@ export interface ComicBundle {
   metadata?: {
     page_count?: number;
     page_refs?: ComicPageRef[];
+    document_revision?: string;
   };
 }
 
@@ -101,8 +102,8 @@ export const getPdfBundle = getComicBundle;
 export const getComicProgress = (sourceId: string) =>
   contentProgressApi.getProgress("comic", sourceId);
 
-export const getPdfProgress = (sourceId: string) =>
-  contentProgressApi.getProgress("pdf", sourceId);
+export const getPdfProgress = (sourceId: string, documentRevision?: string) =>
+  contentProgressApi.getProgress("pdf", sourceId, documentRevision);
 
 type PageOcrResourceType = "comic" | "pdf";
 type PageOcrActivityRef = {
@@ -118,7 +119,9 @@ const pageOcrKey = (
   resourceType: PageOcrResourceType,
   sourceId: string,
   pageIndex: number,
-) => `${resourceType}:${sourceId}:${pageIndex}`;
+  documentRevision?: string,
+) =>
+  `${resourceType}:${sourceId}:${documentRevision || "unversioned"}:${pageIndex}`;
 const hasPageOcrTask = (taskId: string) =>
   getSemanticBackgroundTasks().some((task) => task.id === taskId);
 
@@ -147,18 +150,21 @@ function schedulePageOcrPoll(
   resourceType: PageOcrResourceType,
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
 ): void {
-  const key = pageOcrKey(resourceType, sourceId, pageIndex);
+  const key = pageOcrKey(resourceType, sourceId, pageIndex, documentRevision);
   if (pageOcrPollTimers.has(key)) return;
   const poll = async () => {
     pageOcrPollTimers.delete(key);
     const activityRef = pageOcrRefs.get(key);
     if (!activityRef || !hasPageOcrTask(activityRef.taskId)) return;
     try {
-      const response = await contentOcrApi.getStatus(sourceId, {
-        kind: "page",
-        id: String(pageIndex),
-      });
+      const target = { kind: "page" as const, id: String(pageIndex) };
+      const response = documentRevision
+        ? await contentOcrApi.getStatus(sourceId, target, undefined, {
+            documentRevision,
+          })
+        : await contentOcrApi.getStatus(sourceId, target);
       observePageOcr(key, response);
       if (hasPageOcrTask(activityRef.taskId)) {
         pageOcrPollTimers.set(key, setTimeout(poll, 1500));
@@ -176,14 +182,19 @@ async function getPageOcrStatus(
   resourceType: PageOcrResourceType,
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
   options?: RequestInit,
 ) {
-  const response = await contentOcrApi.getStatus(
-    sourceId,
-    { kind: "page", id: String(pageIndex) },
-    options,
+  const target = { kind: "page" as const, id: String(pageIndex) };
+  const response = documentRevision
+    ? await contentOcrApi.getStatus(sourceId, target, options, {
+        documentRevision,
+      })
+    : await contentOcrApi.getStatus(sourceId, target, options);
+  observePageOcr(
+    pageOcrKey(resourceType, sourceId, pageIndex, documentRevision),
+    response,
   );
-  observePageOcr(pageOcrKey(resourceType, sourceId, pageIndex), response);
   return response;
 }
 
@@ -191,15 +202,19 @@ async function scanPageOcr(
   resourceType: PageOcrResourceType,
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
   options?: RequestInit,
 ) {
   const response = await contentOcrApi.scan(
     sourceId,
     { kind: "page", id: String(pageIndex), index: pageIndex },
     options,
-    { force: true },
+    {
+      force: true,
+      ...(documentRevision ? { documentRevision } : {}),
+    },
   );
-  const key = pageOcrKey(resourceType, sourceId, pageIndex);
+  const key = pageOcrKey(resourceType, sourceId, pageIndex, documentRevision);
   const activityRef: PageOcrActivityRef = {
     taskId: `visual-ocr-page:${sourceId}:${pageIndex}:${Date.now()}`,
     platform: "mobile",
@@ -213,7 +228,7 @@ async function scanPageOcr(
   });
   observePageOcr(key, response);
   if (hasPageOcrTask(activityRef.taskId)) {
-    schedulePageOcrPoll(resourceType, sourceId, pageIndex);
+    schedulePageOcrPoll(resourceType, sourceId, pageIndex, documentRevision);
   }
   return response;
 }
@@ -221,26 +236,30 @@ async function scanPageOcr(
 export const getComicOcrStatus = (
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
   options?: RequestInit,
-) => getPageOcrStatus("comic", sourceId, pageIndex, options);
+) => getPageOcrStatus("comic", sourceId, pageIndex, documentRevision, options);
 
 export const getPdfOcrStatus = (
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
   options?: RequestInit,
-) => getPageOcrStatus("pdf", sourceId, pageIndex, options);
+) => getPageOcrStatus("pdf", sourceId, pageIndex, documentRevision, options);
 
 export const scanComicOcrPage = (
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
   options?: RequestInit,
-) => scanPageOcr("comic", sourceId, pageIndex, options);
+) => scanPageOcr("comic", sourceId, pageIndex, documentRevision, options);
 
 export const scanPdfOcrPage = (
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
   options?: RequestInit,
-) => scanPageOcr("pdf", sourceId, pageIndex, options);
+) => scanPageOcr("pdf", sourceId, pageIndex, documentRevision, options);
 
 const comicOcrPollTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const comicOcrTitles = new Map<string, string>();

@@ -10,6 +10,7 @@ import {
   getActiveAccountBackendOrigin,
   readAccountRegistry,
 } from "../auth/accountProfiles";
+import { reportWebActionFailure } from "./actionFailureReporting";
 import { trackEvent } from "./analyticsTracker";
 
 const IDLE_THRESHOLD_MS = 30000;
@@ -42,7 +43,10 @@ interface PendingContentProgress {
   attempt_count: number;
 }
 
-function getStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
+function getStorage(): Pick<
+  Storage,
+  "getItem" | "setItem" | "removeItem"
+> | null {
   if (typeof window !== "undefined" && window.localStorage) {
     return window.localStorage;
   }
@@ -68,8 +72,8 @@ function getErrorStatus(error: unknown): number | null {
   if (typeof maybeStatus === "number") {
     return maybeStatus;
   }
-  const responseStatus = (error as { response?: { status?: unknown } })?.response
-    ?.status;
+  const responseStatus = (error as { response?: { status?: unknown } })
+    ?.response?.status;
   return typeof responseStatus === "number" ? responseStatus : null;
 }
 
@@ -88,7 +92,10 @@ function normalizeAnchor(anchor: unknown): ContentAnchor | null {
   };
 }
 
-function getPendingProgressKeyForSource(sourceType: string, sourceId: string): string {
+function getPendingProgressKeyForSource(
+  sourceType: string,
+  sourceId: string,
+): string {
   const registry = readAccountRegistry();
   const accountId = registry.activeAccountId || "anonymous";
   const backendOrigin = getActiveAccountBackendOrigin() || "default";
@@ -101,7 +108,9 @@ function getPendingProgressKeyForSource(sourceType: string, sourceId: string): s
   ].join(":");
 }
 
-export function getPendingReadingProgress(article: ReadingArticle): ContentAnchor | null {
+export function getPendingReadingProgress(
+  article: ReadingArticle,
+): ContentAnchor | null {
   const storage = getStorage();
   const sourceType = article.source_type || "epub";
   const sourceIds = Array.from(
@@ -118,7 +127,8 @@ export function getPendingReadingProgress(article: ReadingArticle): ContentAncho
   for (const sourceId of sourceIds) {
     try {
       const pending = JSON.parse(
-        storage.getItem(getPendingProgressKeyForSource(sourceType, sourceId)) || "null",
+        storage.getItem(getPendingProgressKeyForSource(sourceType, sourceId)) ||
+          "null",
       ) as PendingContentProgress | null;
       if (
         !pending ||
@@ -189,7 +199,11 @@ export default class ReadingTracker {
     this.progressSuppressed = suppressed;
   }
 
-  setContentSource(sourceId: string, sourceType = this.sourceType, title = this.title) {
+  setContentSource(
+    sourceId: string,
+    sourceType = this.sourceType,
+    title = this.title,
+  ) {
     const nextSourceId = sourceId.trim();
     if (!nextSourceId || nextSourceId === this.sourceId) {
       return;
@@ -329,10 +343,15 @@ export default class ReadingTracker {
         "/api/content/activity",
         request as unknown as Record<string, unknown>,
       );
+      this.pendingActivityMs = Math.max(
+        0,
+        this.pendingActivityMs - seconds * 1000,
+      );
     } catch (error) {
-      console.error("[ReadingTracker] Activity flush failed:", error);
-    } finally {
-      this.pendingActivityMs = Math.max(0, this.pendingActivityMs - seconds * 1000);
+      reportWebActionFailure(error, {
+        operation: "reading.activity.flush",
+        severity: "warning",
+      });
     }
   }
 
@@ -350,7 +369,10 @@ export default class ReadingTracker {
       clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
-    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    document.removeEventListener(
+      "visibilitychange",
+      this.handleVisibilityChange,
+    );
     this.recordActiveTime();
     await this.flushProgress();
     await this.flushActivity();

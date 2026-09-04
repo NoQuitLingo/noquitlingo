@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 import {
   DailyTrendChart,
   LearningActivityHeatmap,
@@ -49,6 +49,7 @@ describe("PerformanceWidgets", () => {
     );
 
     expect(screen.getAllByText(">> NO_DATA_AVAILABLE")).toHaveLength(1);
+    expect(screen.getByText("Compared with your active days")).toBeTruthy();
     expect(screen.getByText("Less")).toBeTruthy();
     expect(screen.getByText("More")).toBeTruthy();
     expect(screen.getByText(">> NO_PODCAST_LISTENING_DATA")).toBeTruthy();
@@ -82,7 +83,7 @@ describe("PerformanceWidgets", () => {
     expect(
       screen.getByTestId("daily-trend-segment-youtube").props.style,
     ).toMatchObject({
-      backgroundColor: colorTokens.data.studyTimeYoutube,
+      backgroundColor: colorTokensByTheme.light.data.studyTimeYoutube,
       height: "6.25%",
     });
     expect(screen.queryByText("Podcast")).toBeNull();
@@ -165,7 +166,7 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    expect(screen.getByText("TOTAL 50h 0m")).toBeTruthy();
+    expect(screen.getByText("TOTAL 50h")).toBeTruthy();
   });
 
   it("formats mixed hour+minute durations in daily trend", () => {
@@ -303,6 +304,61 @@ describe("PerformanceWidgets", () => {
     );
   });
 
+  it("selects an accessible activity day and shows its exact minutes", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-08-27T12:00:00"));
+
+    try {
+      render(
+        <LearningActivityHeatmap
+          dailyData={[
+            {
+              date: "2026-08-25",
+              total: 95 * 60,
+              reading: 95 * 60,
+              sentence_study: 0,
+              voice: 0,
+            },
+            {
+              date: "2026-08-26",
+              total: 120 * 60,
+              reading: 120 * 60,
+              sentence_study: 0,
+              voice: 0,
+            },
+            {
+              date: "2026-08-27",
+              total: 180 * 60,
+              reading: 180 * 60,
+              sentence_study: 0,
+              voice: 0,
+            },
+          ]}
+        />,
+      );
+
+      const day = screen.getByRole("button", {
+        name: "Aug 25, 2026, 95 minutes studied",
+      });
+      fireEvent.press(day);
+
+      expect(day.props.accessibilityState).toEqual({ selected: true });
+      expect(screen.getByText("Aug 25, 2026")).toBeTruthy();
+      expect(screen.getByText("1h 35m")).toBeTruthy();
+      expect(screen.getByText("Compared with your active days")).toBeTruthy();
+      expect(screen.getByText("Less")).toBeTruthy();
+      expect(screen.getByText("More")).toBeTruthy();
+      expect(screen.queryByText("1\u2013108 min")).toBeNull();
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("learning-activity-legend-items").props.style,
+        ),
+      ).toMatchObject({ flexDirection: "row", flexWrap: "nowrap" });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("shows sub-minute positive podcast listening time in seconds", () => {
     render(
       <PodcastRanking
@@ -343,8 +399,8 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    expect(screen.getByText("50h 0m total")).toBeTruthy();
-    expect(screen.getByText("50h 0m")).toBeTruthy();
+    expect(screen.getByText("50h total")).toBeTruthy();
+    expect(screen.getByText("50h")).toBeTruthy();
   });
 
   it("formats mixed hour+minute durations in podcast ranking", () => {
@@ -394,8 +450,11 @@ describe("PerformanceWidgets", () => {
 
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({
       alignItems: "flex-start",
-      backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
-      borderBottomColor: colorTokens.border.subtle,
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.surface.canvasRgb,
+        0.4,
+      ),
+      borderBottomColor: colorTokensByTheme.light.border.subtle,
       borderBottomWidth: StyleSheet.hairlineWidth,
       flexDirection: "row",
       minHeight: 96,
@@ -409,7 +468,7 @@ describe("PerformanceWidgets", () => {
     expect(badgeStyle).toMatchObject({
       bottom: 5,
       height: 24,
-      right: 5,
+      end: 5,
       width: 24,
     });
     expect(badgeStyle.borderColor).toBeUndefined();

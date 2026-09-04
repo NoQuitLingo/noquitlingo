@@ -4,7 +4,7 @@ For Android podcast Media3 queue, session, and ledger verification, use the focu
 
 For Storybook-specific story discovery, channel-driven traversal, screenshot and accessibility-tree batches, and before/after contact sheets, use the [Mobile Argent Batch Visual Review](storybook.md#mobile-argent-batch-visual-review). Keep that workflow in the Storybook playbook rather than duplicating it here.
 
-For the shared capture manifest, semantic/geometry gates, diagnostics, and artifact contract, use [Visual Automation Verification](visual-automation-verification.md).
+For the shared capture manifest, semantic/geometry gates, diagnostics, and artifact contract, use [Visual Automation Verification](visual-automation-verification.md). For performance timing, cache profiles, readiness signals, and report semantics, use [Application Performance Benchmarking](application-performance-benchmarking.md).
 
 ## 0. Tool Routing Policy
 
@@ -89,6 +89,19 @@ Use these ownership rules when turning the workflow into scripts or agent automa
 - Argent Lens is a human-in-the-loop design variant tool only when the feature flag is enabled. Do not make automated debug or CI depend on it.
 
 Do not hide fallback evidence behind Argent wrappers. If Argent cannot discover a device, continue with ADB/CDP and record that Argent device discovery failed. If only Argent device discovery fails but Metro has a React Native CDP target, Argent debugger tools may still be useful after the app runtime is ready.
+
+### Dedicated WebView Automation Pitfalls
+
+A dedicated WebView is part of a native navigation boundary, not a general browser tab:
+
+- Prove a real entry with three signals: the native component/action, creation of the expected WebView target, and its final allowed URL. A final URL alone does not prove how the user reached it.
+- Do not use CDP `page.goto(...)` to force the WebView onto a route that the native navigation allowlist would reject. Such a run may isolate Web code, but it must be labeled synthetic rather than reported as a native journey.
+- When attached to an app-owned Android WebView, disconnect the CDP session instead of calling Playwright/Puppeteer `browser.close()`. Closing the attached browser can destroy the inspected WebView rather than merely detach the debugger.
+- For repeated WebView-creation timing, first leave the screen and confirm the previous target disappeared. React Navigation may retain an off-screen WebView; restart the app between runs when target lifetime is uncertain.
+- Discover dynamic cards and controls from the RN component tree or semantic labels immediately before interaction. Home/Continue ordering can change with recent activity, so fixed tap coordinates are not a stable benchmark entry.
+- Use Canvas pixels, semantic state, CDP events, and native timing as readiness evidence. Do not add screenshot capture to a timed path; capture visual evidence separately only when required.
+
+If automation temporarily changes screen timeout or keep-awake state, record the previous values and restore them during teardown.
 
 ## 1. Check Device And Services
 

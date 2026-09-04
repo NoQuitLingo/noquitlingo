@@ -1,58 +1,52 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Dict, List, Optional, Any, Union
-from pydantic import BaseModel, Field, ConfigDict, field_serializer
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ErrorResponse(BaseModel):
-    """Standard API error response format."""
+    """Stable, locale-neutral API error envelope."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "error": "ValidationError",
-                "message": "Invalid email format",
-                "detail": {"field": "email", "value": "invalid-email"},
-                "timestamp": "2024-01-01T00:00:00Z",
+                "error": "request.validation",
+                "message": "Request validation failed.",
+                "params": {"fields": ["body.email"]},
+                "retryable": False,
                 "request_id": "abc123",
             }
         }
     )
 
-    error: str = Field(..., description="Error type/category")
-    message: str = Field(..., description="Human-readable error message")
-    detail: Optional[Any] = Field(None, description="Additional error details")
-    timestamp: Union[datetime, str] = Field(
-        default_factory=datetime.utcnow, description="Error timestamp"
+    error: str = Field(..., description="Stable lowercase dotted error code")
+    message: str = Field(..., description="Safe English fallback, not product copy")
+    params: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Bounded interpolation and recovery metadata",
     )
-    request_id: Optional[str] = Field(None, description="Request ID for tracing")
-
-    @field_serializer("timestamp")
-    def serialize_timestamp(self, value: datetime) -> str:
-        """Serialize datetime to ISO string for JSON compatibility."""
-        if isinstance(value, datetime):
-            return value.isoformat()
-        return str(value)
+    retryable: bool = Field(False, description="Whether retrying may succeed")
+    request_id: Optional[str] = Field(None, description="Request ID for support")
 
 
 class ValidationErrorResponse(ErrorResponse):
     """Validation error with field details."""
 
-    error: str = "ValidationError"
+    error: str = "request.validation"
 
 
 class NotFoundErrorResponse(ErrorResponse):
     """Resource not found error."""
 
-    error: str = "NotFoundError"
+    error: str = "resource.not_found"
 
 
 class InternalErrorResponse(ErrorResponse):
     """Internal server error (hides details in production)."""
 
-    error: str = "InternalError"
+    error: str = "service.unavailable"
 
 
 # --- Existing Dataclasses (Kept for backward compatibility with TUI/Legacy) ---

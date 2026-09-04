@@ -1,16 +1,23 @@
 import asyncio
+import hashlib
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pytest
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
+from starlette.responses import StreamingResponse
 
 from app.api.routers.content_interfaces import content_bundle as router
 from app.models.content.content_schemas import (
+    CollocationBootstrapSnapshot,
     ContentBlock,
     ContentBundle,
+    ContentBundleResponse,
     ContentSentence,
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
@@ -28,6 +35,20 @@ from tests.helpers.epub_fixtures import (
     EpubResource,
     write_epub_fixture,
 )
+
+
+def _pdf_revision_for_bytes(data: bytes) -> str:
+    return f"sha256:{hashlib.sha256(data).hexdigest()}"
+
+
+async def _response_body(response) -> bytes:
+    body = getattr(response, "body", None)
+    if isinstance(body, bytes):
+        return body
+    chunks = []
+    async for chunk in response.body_iterator:
+        chunks.append(chunk.encode() if isinstance(chunk, str) else chunk)
+    return b"".join(chunks)
 
 
 def _content_bundle_test_client() -> TestClient:
@@ -80,6 +101,11 @@ async def _seed_indexed_pdf_source_item(
     *,
     item_id: str = "pdf-item",
     filename: str = "sample.pdf",
+    document_revision: str = "sha256:" + "a" * 64,
+    unit_document_revision: str | None = None,
+    source_size_bytes: int | None = None,
+    source_mtime_ns: int | None = None,
+    pdf_load_policy: dict | None = None,
 ):
     source = ContentSource(
         source_id="builtin:reading:local",
@@ -95,6 +121,8 @@ async def _seed_indexed_pdf_source_item(
         item_id=item_id,
         title="Indexed PDF",
         item_type="book",
+        size_bytes=source_size_bytes,
+        checksum=document_revision,
         status="active",
         capabilities_json={"reading": "native", "sentence_study": "unsupported"},
         detail_json={
@@ -103,7 +131,13 @@ async def _seed_indexed_pdf_source_item(
             "source_format": "pdf",
             "index_status": "indexed",
             "indexed_pdf_item_id": item_id,
+            "indexed_pdf_revision": document_revision,
             "page_count": 2,
+            **(
+                {"source_mtime_ns": source_mtime_ns}
+                if source_mtime_ns is not None
+                else {}
+            ),
         },
         resources_json={},
     )
@@ -120,7 +154,26 @@ async def _seed_indexed_pdf_source_item(
             progress_total=2,
             content_profile="fixed_layout",
             capabilities_json={"supports_sentence_study": False},
-            detail_json={"filename": filename, "page_count": 2},
+            detail_json={
+                "filename": filename,
+                "page_count": 2,
+                "document_revision": unit_document_revision or document_revision,
+                **(
+                    {"pdf_load_policy": pdf_load_policy}
+                    if pdf_load_policy is not None
+                    else {}
+                ),
+                **(
+                    {"source_size_bytes": source_size_bytes}
+                    if source_size_bytes is not None
+                    else {}
+                ),
+                **(
+                    {"source_mtime_ns": source_mtime_ns}
+                    if source_mtime_ns is not None
+                    else {}
+                ),
+            },
             status="active",
             indexed_generation=1,
         )
@@ -258,7 +311,10 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
         await router.get_content_bundle("podcast:x:1", user_id="u1", db=object())
     assert exc2.value.status_code == 400
 
+    captured_article_kwargs = {}
+
     async def _fake_get_article_content(**kwargs):
+        captured_article_kwargs.update(kwargs)
         return {"ok": True, "source_id": kwargs["source_id"]}
 
     monkeypatch.setattr(
@@ -270,6 +326,8 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
     out = await router.get_content_bundle(
         "epub:book:1",
         include_sentences=False,
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=7,
         book_code="nce1",
         min_sequence=2,
         max_sequence=8,
@@ -277,6 +335,8 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
         db=object(),
     )
     assert out == {"ok": True, "source_id": "epub:book:1"}
+    assert captured_article_kwargs["include_collocation_bootstrap"] is True
+    assert captured_article_kwargs["collocation_anchor_index"] == 7
 
 
 def test_core_bundle_payload_omits_flat_sentences_but_counts_block_sentences():
@@ -299,6 +359,99 @@ def test_core_bundle_payload_omits_flat_sentences_but_counts_block_sentences():
     assert "sentences" not in payload
     assert payload["sentence_count"] == 2
     assert payload["full_text"] == "First sentence. Second sentence."
+
+
+def test_collocation_bootstrap_sentence_texts_match_native_normalization():
+    assert router._get_sentence_texts_from_bundle_payload(
+        {
+            "sentences": [
+                {"text": "  First sentence.  "},
+                {"text": "   "},
+                {"text": "Second sentence."},
+            ]
+        }
+    ) == ["First sentence.", "Second sentence."]
+    assert router._get_sentence_texts_from_bundle_payload(
+        {
+            "blocks": [
+                {
+                    "type": "paragraph",
+                    "sentences": ["  First sentence.  ", "", "Second sentence."],
+                }
+            ]
+        }
+    ) == ["First sentence.", "Second sentence."]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "expected"),
+    [
+        ({"progress_unit": "sentence", "content_profile": "prose"}, True),
+        ({"progress_unit": "page", "content_profile": "mixed"}, False),
+        ({"progress_unit": "region", "content_profile": "mixed"}, False),
+        ({"progress_unit": "sentence", "content_profile": "image_pages"}, False),
+        ({"content_profile": "fixed_layout"}, False),
+    ],
+)
+def test_collocation_bootstrap_supports_only_prose_bundles(metadata, expected):
+    assert router._supports_collocation_bootstrap({"metadata": metadata}) is expected
+
+
+def test_content_bundle_response_preserves_core_fields_without_null_decoration():
+    response = ContentBundleResponse.model_validate(
+        {
+            "id": "epub:book:1",
+            "title": "Chapter",
+            "full_text": None,
+            "metadata": {"resume_anchor": None},
+        }
+    )
+
+    assert response.model_dump(mode="json", exclude_unset=True) == {
+        "id": "epub:book:1",
+        "title": "Chapter",
+        "full_text": None,
+        "metadata": {"resume_anchor": None},
+    }
+
+
+def test_content_bundle_response_does_not_reintroduce_null_collocation_fields():
+    response = ContentBundleResponse.model_validate(
+        {
+            "collocation_bootstrap": {
+                "anchor_index": 0,
+                "anchor_source": "start",
+                "start_index": 0,
+                "end_index": 0,
+                "requested_sentence_count": 1,
+                "cache_hit_count": 1,
+                "cache_miss_count": 0,
+                "entries": [
+                    {
+                        "sentence_index": 0,
+                        "collocations": [
+                            {
+                                "text": "in context",
+                                "start_word_idx": 0,
+                                "end_word_idx": 1,
+                                "difficulty": 2,
+                            }
+                        ],
+                    }
+                ],
+            }
+        }
+    )
+
+    collocation = response.model_dump(mode="json", exclude_unset=True)[
+        "collocation_bootstrap"
+    ]["entries"][0]["collocations"][0]
+    assert collocation == {
+        "text": "in context",
+        "start_word_idx": 0,
+        "end_word_idx": 1,
+        "difficulty": 2,
+    }
 
 
 def test_core_bundle_payload_preserves_list_presentation_metadata():
@@ -424,8 +577,31 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
         _resume_metadata,
     )
 
+    async def _collocation_snapshot(**kwargs):
+        assert kwargs["sentences"] == ["A sentence."]
+        assert kwargs["anchor_hint"] == 0
+        assert kwargs["resume_anchor"] == {"kind": "sentence", "index": 0}
+        return CollocationBootstrapSnapshot(
+            anchor_index=0,
+            anchor_source="client_hint",
+            start_index=0,
+            end_index=0,
+            requested_sentence_count=1,
+            cache_hit_count=1,
+            cache_miss_count=0,
+            entries=[{"sentence_index": 0, "collocations": []}],
+        )
+
+    monkeypatch.setattr(
+        router.collocation_bootstrap_service,
+        "build_cached_snapshot",
+        _collocation_snapshot,
+    )
+
     result = await router.get_article_content(
         "epub:book:1",
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=0,
         user_id="u1",
         db=_CacheableDB(),
     )
@@ -433,9 +609,54 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
     assert result["study_highlights"] == ["overlayword"]
     assert result["unclear_sentences"] == [{"sentence_index": 0, "reason": "unclear"}]
     assert result["metadata"]["resume_anchor"] == {"kind": "sentence", "index": 0}
+    assert result["collocation_bootstrap"]["cache_hit_count"] == 1
     assert core_payload["study_highlights"] == []
     assert "unclear_sentences" not in core_payload
+    assert "collocation_bootstrap" not in core_payload
     assert core_payload["metadata"] == {"filename": "book.epub"}
+
+    async def _collocation_failure(**_kwargs):
+        raise RuntimeError("cache unavailable")
+
+    monkeypatch.setattr(
+        router.collocation_bootstrap_service,
+        "build_cached_snapshot",
+        _collocation_failure,
+    )
+    fail_open_result = await router.get_article_content(
+        "epub:book:1",
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=0,
+        user_id="u1",
+        db=_CacheableDB(),
+    )
+    assert "collocation_bootstrap" not in fail_open_result
+    assert fail_open_result["metadata"]["resume_anchor"] == {
+        "kind": "sentence",
+        "index": 0,
+    }
+
+    async def _unexpected_page_snapshot(**_kwargs):
+        raise AssertionError("page-mode EPUB must not query collocation caches")
+
+    monkeypatch.setattr(
+        router.collocation_bootstrap_service,
+        "build_cached_snapshot",
+        _unexpected_page_snapshot,
+    )
+    core_payload["metadata"] = {
+        "filename": "book.epub",
+        "progress_unit": "page",
+        "content_profile": "fixed_layout",
+    }
+    page_result = await router.get_article_content(
+        "epub:book:1",
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=0,
+        user_id="u1",
+        db=_CacheableDB(),
+    )
+    assert "collocation_bootstrap" not in page_result
 
 
 @pytest.mark.asyncio
@@ -549,7 +770,14 @@ async def test_get_content_bundle_resolves_indexed_comic_without_provider_scan(
 
 @pytest.mark.asyncio
 async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
-    await _seed_indexed_pdf_source_item(db_session)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        pdf_load_policy={
+            "version": 1,
+            "mode": "verified_flat_direct",
+            "page_count": 2,
+        },
+    )
 
     async def _fake_get_content(source_type, **params):
         assert source_type.value == "pdf"
@@ -560,6 +788,9 @@ async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
             "include_text_layer": False,
             "text_layer_min_page": None,
             "text_layer_max_page": None,
+            "document_revision": "sha256:" + "a" * 64,
+            "expected_source_size_bytes": None,
+            "expected_source_mtime_ns": None,
         }
         return ContentBundle(
             id="pdf:pdf-item:0",
@@ -590,7 +821,60 @@ async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
     assert result["id"] == "pdf:pdf-item:0"
     assert result["source_type"] == "pdf"
     assert result["metadata"]["progress_unit"] == "page"
+    assert result["metadata"]["document_revision"] == "sha256:" + "a" * 64
+    assert result["metadata"]["pdf_load_policy"] == {
+        "version": 1,
+        "mode": "verified_flat_direct",
+        "page_count": 2,
+    }
     assert result["sentence_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_get_content_bundle_maps_pdf_text_window_limit_to_bad_request(
+    db_session, monkeypatch
+):
+    await _seed_indexed_pdf_source_item(db_session)
+
+    async def _reject_text_window(*_args, **_kwargs):
+        raise ValueError("PDF text layer page limit exceeded")
+
+    monkeypatch.setattr(router.content_service, "get_content", _reject_text_window)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_bundle(
+            "pdf:pdf-item:0",
+            include_text_layer=True,
+            text_layer_min_page=0,
+            text_layer_max_page=99,
+            user_id="u1",
+            db=db_session,
+        )
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == "PDF text layer page limit exceeded"
+
+
+@pytest.mark.asyncio
+async def test_get_content_bundle_rejects_stale_pdf_unit_revision(
+    db_session, monkeypatch
+):
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision="sha256:" + "b" * 64,
+        unit_document_revision="sha256:" + "a" * 64,
+    )
+
+    async def _fake_get_content(*_args, **_kwargs):
+        raise AssertionError("stale PDF unit must not load provider content")
+
+    monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_bundle("pdf:pdf-item:0", user_id="u1", db=db_session)
+
+    assert exc.value.status_code == 409
+    assert exc.value.code == "pdf.revision.unavailable"
 
 
 @pytest.mark.asyncio
@@ -604,15 +888,15 @@ async def test_get_content_bundle_rejects_unindexed_pdf_without_provider_scan(
         def resolve_item_reference(self, item_reference):
             raise AssertionError("unindexed PDF bundle must not scan provider catalog")
 
-    async def _resolve_indexed_pdf_filename(*_args, **_kwargs):
+    async def _resolve_indexed_pdf_resource(*_args, **_kwargs):
         return None
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
     monkeypatch.setattr(
         router.content_index_query_service,
-        "resolve_indexed_pdf_filename",
-        _resolve_indexed_pdf_filename,
+        "resolve_indexed_pdf_resource",
+        _resolve_indexed_pdf_resource,
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -697,10 +981,22 @@ async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypat
         def resolve_item_reference(self, _item_reference):
             raise AssertionError("indexed PDF asset must not scan provider catalog")
 
-        def get_page_image(self, filename, asset_path, *, item_id=None):
+        def get_page_image(
+            self,
+            filename,
+            asset_path,
+            *,
+            item_id=None,
+            expected_document_revision=None,
+            expected_source_size_bytes=None,
+            expected_source_mtime_ns=None,
+        ):
             assert filename == "sample.pdf"
             assert asset_path == "pages/0"
             assert item_id == "pdf-item"
+            assert expected_document_revision == "sha256:" + "a" * 64
+            assert expected_source_size_bytes is None
+            assert expected_source_mtime_ns is None
             return b"png", "image/png"
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
@@ -711,16 +1007,144 @@ async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypat
 
     assert response.media_type == "image/png"
     assert response.body == b"png"
+    assert response.headers["cache-control"] == "private, no-cache"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_supports_indexed_pdf_thumbnail(
+    db_session, monkeypatch
+):
+    revision = "sha256:" + "a" * 64
+    await _seed_indexed_pdf_source_item(db_session, document_revision=revision)
+
+    class _Provider:
+        def get_page_image(
+            self,
+            filename,
+            asset_path,
+            *,
+            item_id=None,
+            expected_document_revision=None,
+            expected_source_size_bytes=None,
+            expected_source_mtime_ns=None,
+        ):
+            assert filename == "sample.pdf"
+            assert asset_path == "page-thumbnails/v1/0"
+            assert item_id == "pdf-item"
+            assert expected_document_revision == revision
+            assert expected_source_size_bytes is None
+            assert expected_source_mtime_ns is None
+            return b"webp", "image/webp"
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0",
+        "page-thumbnails/v1/0",
+        document_revision=revision,
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.media_type == "image/webp"
+    assert response.body == b"webp"
+    assert response.headers["cache-control"] == ("private, max-age=31536000, immutable")
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_returns_stable_pdf_runtime_overload(
+    db_session, monkeypatch
+):
+    await _seed_indexed_pdf_source_item(db_session)
+
+    class _Provider:
+        def get_page_image(self, *_args, **_kwargs):
+            raise router.PdfRuntimeBusyError()
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    with pytest.raises(router.ApplicationError) as exc:
+        await router.get_content_asset(
+            "pdf:pdf-item:0",
+            "pages/0",
+            user_id="u1",
+            db=db_session,
+        )
+
+    assert exc.value.status_code == 503
+    assert exc.value.code == "pdf.runtime.busy"
+    assert exc.value.retryable is True
+    assert int(exc.value.headers["Retry-After"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_uses_revision_addressed_pdf_page_cache(
+    db_session, monkeypatch
+):
+    revision = "sha256:" + "a" * 64
+    await _seed_indexed_pdf_source_item(db_session, document_revision=revision)
+
+    class _Provider:
+        def get_page_image(self, filename, asset_path, **_kwargs):
+            return b"png", "image/png"
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0",
+        "pages/0",
+        document_revision=revision,
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert response.headers["etag"] == '"' + "a" * 64 + '"'
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_rejects_requested_stale_pdf_revision(
+    db_session, monkeypatch
+):
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision="sha256:" + "b" * 64,
+    )
+
+    class _Provider:
+        def get_page_image(self, *_args, **_kwargs):
+            raise AssertionError("stale revision must be rejected before render")
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "pdf:pdf-item:0",
+            "pages/0",
+            document_revision="sha256:" + "a" * 64,
+            user_id="u1",
+            db=db_session,
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.code == "pdf.revision.changed"
+    assert exc.value.safe_params == {
+        "current_document_revision": "sha256:" + "b" * 64,
+    }
 
 
 @pytest.mark.asyncio
 async def test_get_content_asset_supports_indexed_pdf_document(
     db_session, monkeypatch, tmp_path
 ):
-    await _seed_indexed_pdf_source_item(db_session)
     pdf_path = tmp_path / "sample.pdf"
     pdf_bytes = b"%PDF-1.7\n0123456789\n%%EOF\n"
     pdf_path.write_bytes(pdf_bytes)
+    document_revision = _pdf_revision_for_bytes(pdf_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=document_revision,
+    )
 
     class _Provider:
         def resolve_item_reference(self, _item_reference):
@@ -737,20 +1161,94 @@ async def test_get_content_asset_supports_indexed_pdf_document(
         "pdf:pdf-item:0", "document", user_id="u1", db=db_session
     )
 
+    assert isinstance(response, StreamingResponse)
     assert response.media_type == "application/pdf"
-    assert response.body == pdf_bytes
+    assert await _response_body(response) == pdf_bytes
     assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-encoding"] == "identity"
     assert response.headers["content-length"] == str(len(pdf_bytes))
     assert response.headers["cache-control"].startswith("private")
+    assert response.headers["etag"] == (
+        '"' + document_revision.removeprefix("sha256:") + '"'
+    )
+
+
+def test_pdf_document_response_bypasses_gzip_middleware(tmp_path):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"%PDF-1.7\n" + b"0" * 2048 + b"\n%%EOF\n"
+    pdf_path.write_bytes(pdf_bytes)
+    document_revision = _pdf_revision_for_bytes(pdf_bytes)
+    app = FastAPI()
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+    @app.get("/document")
+    def get_document():
+        return router._serve_pdf_document_asset(
+            pdf_path,
+            range_header=None,
+            is_head=False,
+            document_revision=document_revision,
+        )
+
+    with TestClient(app) as client:
+        response = client.get(
+            "/document",
+            headers={"Accept-Encoding": "gzip"},
+        )
+
+    assert response.status_code == 200
+    assert response.content == pdf_bytes
+    assert response.headers["content-encoding"] == "identity"
+    assert response.headers["content-length"] == str(len(pdf_bytes))
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_rejects_pdf_file_changed_after_index(
+    db_session, monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_path.write_bytes(b"indexed bytes")
+    indexed_bytes = b"indexed bytes"
+    indexed_stat = pdf_path.stat()
+    indexed_revision = _pdf_revision_for_bytes(indexed_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=indexed_revision,
+        source_size_bytes=indexed_stat.st_size,
+        source_mtime_ns=indexed_stat.st_mtime_ns,
+    )
+    pdf_path.write_bytes(b"replacement bytes with another size")
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "pdf:pdf-item:0",
+            "document",
+            document_revision=indexed_revision,
+            user_id="u1",
+            db=db_session,
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.code == "pdf.revision.changed"
 
 
 @pytest.mark.asyncio
 async def test_get_content_asset_supports_indexed_pdf_document_range(
     db_session, monkeypatch, tmp_path
 ):
-    await _seed_indexed_pdf_source_item(db_session)
     pdf_path = tmp_path / "sample.pdf"
-    pdf_path.write_bytes(b"0123456789")
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=_pdf_revision_for_bytes(pdf_bytes),
+    )
 
     class _Provider:
         def get_document_file(self, filename, *, item_id=None):
@@ -768,20 +1266,211 @@ async def test_get_content_asset_supports_indexed_pdf_document_range(
         range_header="bytes=2-5",
     )
 
+    assert isinstance(response, StreamingResponse)
     assert response.status_code == 206
-    assert response.body == b"2345"
+    assert await _response_body(response) == b"2345"
     assert response.headers["accept-ranges"] == "bytes"
+    assert response.headers["content-encoding"] == "identity"
     assert response.headers["content-range"] == "bytes 2-5/10"
     assert response.headers["content-length"] == "4"
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_streams_pdf_document_in_bounded_chunks(
+    db_session, monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=_pdf_revision_for_bytes(pdf_bytes),
+    )
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    def _forbid_read_bytes(_path):
+        raise AssertionError("PDF document responses must not use Path.read_bytes")
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+    monkeypatch.setattr(router, "_PDF_STREAM_CHUNK_SIZE", 3)
+    monkeypatch.setattr(Path, "read_bytes", _forbid_read_bytes)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "document", user_id="u1", db=db_session
+    )
+    chunks = []
+    async for chunk in response.body_iterator:
+        chunks.append(chunk)
+
+    assert chunks == [b"012", b"345", b"678", b"9"]
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_keeps_verified_snapshot_when_source_changes_mid_stream(
+    db_session, monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=_pdf_revision_for_bytes(pdf_bytes),
+    )
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+    monkeypatch.setattr(router, "_PDF_STREAM_CHUNK_SIZE", 3)
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "document", user_id="u1", db=db_session
+    )
+    body_iterator = response.body_iterator
+
+    assert await body_iterator.__anext__() == b"012"
+    try:
+        pdf_path.write_bytes(b"abcdefghij")
+    except PermissionError:
+        await body_iterator.aclose()
+        pytest.skip("platform denies writes while the served descriptor is open")
+
+    remaining = []
+    async for chunk in body_iterator:
+        remaining.append(chunk)
+    assert b"".join(remaining) == b"3456789"
+
+
+@pytest.mark.asyncio
+async def test_pdf_streaming_response_releases_snapshot_on_disconnect(
+    db_session, monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=_pdf_revision_for_bytes(pdf_bytes),
+    )
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "document", user_id="u1", db=db_session
+    )
+    cleanup = response._cleanup
+
+    async def _receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def _send(message):
+        if message["type"] == "http.response.body":
+            raise OSError("client disconnected")
+
+    with pytest.raises(ClientDisconnect):
+        await response(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": "/api/content/asset",
+                "headers": [],
+                "asgi": {"version": "3.0", "spec_version": "2.4"},
+            },
+            _receive,
+            _send,
+        )
+
+    assert cleanup._file.closed is True
+    assert cleanup._snapshot._released is True
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_rejects_oversized_pdf_document(
+    db_session, monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=_pdf_revision_for_bytes(pdf_bytes),
+    )
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            return pdf_path
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+    monkeypatch.setattr(router, "_MAX_PDF_DOCUMENT_BYTES", 9)
+
+    with pytest.raises(router.ApplicationError) as exc:
+        await router.get_content_asset(
+            "pdf:pdf-item:0", "document", user_id="u1", db=db_session
+        )
+
+    assert exc.value.status_code == 413
+    assert exc.value.code == "pdf.document.too.large"
+    assert exc.value.safe_params == {"max_bytes": 9}
+
+
+@pytest.mark.asyncio
+async def test_get_content_asset_closes_db_before_pdf_file_work(monkeypatch, tmp_path):
+    pdf_path = tmp_path / "sample.pdf"
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    document_revision = _pdf_revision_for_bytes(pdf_bytes)
+    events: list[str] = []
+
+    class _DB:
+        async def close(self):
+            events.append("db_closed")
+
+    async def _resolve(_db, *, user_id, item_reference):
+        events.append("resolved")
+        return router.content_index_query_service.IndexedPdfResource(
+            filename="sample.pdf",
+            document_revision=document_revision,
+            source_size_bytes=None,
+            source_mtime_ns=None,
+            page_count=1,
+        )
+
+    class _Provider:
+        def get_document_file(self, filename, *, item_id=None):
+            assert events == ["resolved", "db_closed"]
+            return pdf_path
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_pdf_resource",
+        _resolve,
+    )
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0", "document", user_id="u1", db=_DB()
+    )
+
+    assert await _response_body(response) == b"0123456789"
 
 
 @pytest.mark.asyncio
 async def test_get_content_asset_rejects_invalid_pdf_document_range(
     db_session, monkeypatch, tmp_path
 ):
-    await _seed_indexed_pdf_source_item(db_session)
     pdf_path = tmp_path / "sample.pdf"
-    pdf_path.write_bytes(b"0123456789")
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    await _seed_indexed_pdf_source_item(
+        db_session,
+        document_revision=_pdf_revision_for_bytes(pdf_bytes),
+    )
 
     class _Provider:
         def get_document_file(self, filename, *, item_id=None):
@@ -789,7 +1478,7 @@ async def test_get_content_asset_rejects_invalid_pdf_document_range(
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_content_asset(
             "pdf:pdf-item:0",
             "document",
@@ -799,16 +1488,26 @@ async def test_get_content_asset_rejects_invalid_pdf_document_range(
         )
 
     assert exc.value.status_code == 416
+    assert exc.value.code == "pdf.range.not.satisfiable"
+    assert exc.value.safe_params == {"size_bytes": len(pdf_bytes)}
 
 
 def test_get_content_asset_route_supports_pdf_document_head(monkeypatch, tmp_path):
     pdf_path = tmp_path / "sample.pdf"
-    pdf_path.write_bytes(b"0123456789")
+    pdf_bytes = b"0123456789"
+    pdf_path.write_bytes(pdf_bytes)
+    document_revision = _pdf_revision_for_bytes(pdf_bytes)
 
     async def _resolve(_db, *, user_id, item_reference):
         assert user_id == "u1"
         assert item_reference == "pdf-item"
-        return "sample.pdf"
+        return router.content_index_query_service.IndexedPdfResource(
+            filename="sample.pdf",
+            document_revision=document_revision,
+            source_size_bytes=None,
+            source_mtime_ns=None,
+            page_count=2,
+        )
 
     class _Provider:
         def get_document_file(self, filename, *, item_id=None):
@@ -818,7 +1517,7 @@ def test_get_content_asset_route_supports_pdf_document_head(monkeypatch, tmp_pat
 
     monkeypatch.setattr(
         router.content_index_query_service,
-        "resolve_indexed_pdf_filename",
+        "resolve_indexed_pdf_resource",
         _resolve,
     )
     monkeypatch.setattr(router, "PdfProvider", _Provider)
@@ -1046,7 +1745,12 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         _FakeDB(
             [
                 _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
-                _ExecResult([("lookup phrase",), ("MasteredLookup",)]),
+                _ExecResult(
+                    [
+                        ("lookup phrase", "epub:book:0"),
+                        ("MasteredLookup", "epub:book:0"),
+                    ]
+                ),
                 _ExecResult(
                     [
                         (
@@ -1563,13 +2267,18 @@ async def test_get_article_content_surfaces_terminal_migration_blocker_without_r
     )
     monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_article_content(
             "epub:book:0", user_id="u1", db=cast(Any, object())
         )
 
     assert exc.value.status_code == 422
-    assert exc.value.detail == blocker
+    assert exc.value.code == "epub.migration.blocked"
+    assert exc.value.safe_params == {
+        "index_status": "migration_blocked",
+        "policy_version": None,
+    }
+    assert "error" not in exc.value.safe_params
     assert triggered == []
 
 

@@ -1,15 +1,16 @@
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useFocusEffect, useRouter } from "expo-router";
-import { ArrowLeft, Brain } from "lucide-react-native";
+import { Brain } from "lucide-react-native";
 import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../../styles/surfaces";
-import { colorTokens } from "../../../styles/tokens";
 import { DictionaryModal } from "../../../components/DictionaryModal";
+import { BackArrowIcon } from "../../../components/ui/DirectionalIcons";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   filterCollocationsByLevel,
   useCollocationLoader,
@@ -25,8 +26,15 @@ import {
   SentenceReviewEmptyState,
   sentenceReviewStyles,
 } from "../components/SentenceReviewParts";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
 
 export default function ReviewScreen() {
+  const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
+  const { t, formatter, locale } = useI18n();
+  const themedSentenceReviewStyles = useThemedStyles(sentenceReviewStyles);
   const router = useRouter();
   const [isScreenFocused, setIsScreenFocused] = useState(false);
   useFocusEffect(
@@ -73,8 +81,8 @@ export default function ReviewScreen() {
     isInspecting,
     isExplaining,
     contextExplanation,
+    explanationStore,
     currentSentenceContext,
-    isPhrase,
     explainStyle,
     generatedImage,
     isGeneratingImage,
@@ -94,7 +102,7 @@ export default function ReviewScreen() {
             id: "mobile:sentence-review",
             platform: "mobile",
             kind: "review",
-            title: "Sentence Review",
+            title: t("learning:sentenceReview.title"),
             priority: 50,
             resource: {
               type: "review_set",
@@ -145,6 +153,8 @@ export default function ReviewScreen() {
       selectedWord,
       showContext,
       showHelpPanel,
+      locale,
+      t,
     ],
   );
 
@@ -205,7 +215,13 @@ export default function ReviewScreen() {
         recordAudioPlayed(target, trigger);
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
-        console.error("Failed to play audio", e);
+        if (trigger === "explicit") {
+          showNativeNotice({
+            message: describeMessage("learning:sentenceReview.errors.audio"),
+            tone: "warning",
+            dedupeKey: "sentence-review-audio-failed",
+          });
+        }
       }
     },
     [recordAudioPlayed],
@@ -256,11 +272,11 @@ export default function ReviewScreen() {
     return (
       <View
         className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator color={colorTokens.text.primary} size="large" />
+        <ActivityIndicator color={colors.text.primary} size="large" />
         <Text className="text-text-muted text-xs font-mono uppercase tracking-widest mt-3">
-          Loading Queue...
+          {t("learning:sentenceReview.loadingQueue")}
         </Text>
       </View>
     );
@@ -271,7 +287,7 @@ export default function ReviewScreen() {
       <SafeAreaView
         edges={["top", "left", "right"]}
         className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <SentenceReviewEmptyState
           onBack={backToReviewHub}
@@ -288,13 +304,13 @@ export default function ReviewScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
       onTouchStart={recordReviewInteraction}
     >
       {/* Header */}
       <View
         className="flex-row justify-between items-center px-5 py-3 bg-surface-card"
-        style={sentenceReviewStyles.surfaceStrong}
+        style={themedSentenceReviewStyles.surfaceStrong}
       >
         <View className="flex-row items-center gap-3">
           <TouchableOpacity
@@ -302,18 +318,22 @@ export default function ReviewScreen() {
             style={nativeWindFallbacks.borderDefault}
             onPress={backToReviewHub}
             accessibilityRole="button"
-            accessibilityLabel="Back to review hub"
+            accessibilityLabel={t("learning:sentenceReview.backToHub")}
           >
-            <ArrowLeft size={16} color={colorTokens.text.secondary} />
+            <BackArrowIcon size={16} color={colors.text.secondary} />
           </TouchableOpacity>
           <View className="flex-row items-center gap-2">
-            <Brain size={14} color={colorTokens.text.primary} />
+            <Brain size={14} color={colors.text.primary} />
             <View>
               <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">
-                Review Queue
+                {t("learning:sentenceReview.queueTitle")}
               </Text>
               <Text className="text-text-muted text-[10px] uppercase tracking-wide">
-                {currentIndex + 1} / {queue.length} • Due: {stats.due_items}
+                {t("learning:sentenceReview.queueSummary", {
+                  current: formatter.formatNumber(currentIndex + 1),
+                  total: formatter.formatNumber(queue.length),
+                  due: formatter.formatNumber(stats.due_items),
+                })}
               </Text>
             </View>
           </View>
@@ -344,7 +364,7 @@ export default function ReviewScreen() {
           style={nativeWindFallbacks.dangerSoft}
         >
           <Text className="text-sm text-status-error-fg">
-            Review action failed. Please try again.
+            {t("learning:sentenceReview.errors.action")}
           </Text>
         </View>
       ) : null}
@@ -372,10 +392,10 @@ export default function ReviewScreen() {
         onClose={closeInspector}
         inspectorData={inspectorData}
         contextExplanation={contextExplanation}
+        explanationStore={explanationStore}
         isInspecting={isInspecting}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
-        isPhrase={isPhrase}
         explainStyle={explainStyle}
         generatedImage={generatedImage}
         isGeneratingImage={isGeneratingImage}

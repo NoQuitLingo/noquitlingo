@@ -1,0 +1,143 @@
+diff --git a/build/pdf.mjs b/build/pdf.mjs
+index 184f0cfc3275aff6d68b8abce5c6344d39887399..8e66c3d4621ff37298f4392ed8ae698174a37d9f 100644
+--- a/build/pdf.mjs
++++ b/build/pdf.mjs
+@@ -15232,6 +15232,10 @@ function getDocument(src = {}) {
+   const disableRange = src.disableRange === true;
+   const disableStream = src.disableStream === true;
+   const disableAutoFetch = src.disableAutoFetch === true;
++  const rawLumoraVerifiedFlatPageTree = src.lumoraVerifiedFlatPageTree;
++  const lumoraVerifiedFlatPageTree = rawLumoraVerifiedFlatPageTree && Number.isInteger(rawLumoraVerifiedFlatPageTree.pageCount) && rawLumoraVerifiedFlatPageTree.pageCount > 0 ? Object.freeze({
++    pageCount: rawLumoraVerifiedFlatPageTree.pageCount
++  }) : null;
+   const pdfBug = src.pdfBug === true;
+   const CanvasFactory = src.CanvasFactory || (isNodeJS ? NodeCanvasFactory : DOMCanvasFactory);
+   const FilterFactory = src.FilterFactory || (isNodeJS ? NodeFilterFactory : DOMFilterFactory);
+@@ -15276,6 +15280,7 @@ function getDocument(src = {}) {
+     rangeChunkSize,
+     docBaseUrl,
+     enableXfa,
++    lumoraVerifiedFlatPageTree,
+     evaluatorOptions: {
+       maxImageSize,
+       disableFontFace,
+diff --git a/build/pdf.worker.mjs b/build/pdf.worker.mjs
+index 66ae0d0b2282d6763eaa00b53983964e07b295dd..e9e56cd82b399fc6d266a3a7cd63f6b497dbbb5e 100644
+--- a/build/pdf.worker.mjs
++++ b/build/pdf.worker.mjs
+@@ -40271,6 +40271,7 @@ class Catalog {
+   globalColorSpaceCache = new GlobalColorSpaceCache();
+   globalImageCache = new GlobalImageCache();
+   nonBlendModesSet = new RefSet();
++  lumoraFlatPageTreeFastPathRejected = false;
+   pageDictCache = new RefSetCache();
+   pageIndexCache = new RefSetCache();
+   pageKidsCountCache = new RefSetCache();
+@@ -41216,7 +41217,56 @@ class Catalog {
+     this.standardFontDataCache.clear();
+     this.systemFontCache.clear();
+   }
++  async getLumoraVerifiedFlatPageDict(pageIndex) {
++    const trusted = this.pdfManager.lumoraVerifiedFlatPageTree;
++    if (!trusted || this.lumoraFlatPageTreeFastPathRejected || pageIndex < 0 || pageIndex >= trusted.pageCount) {
++      return null;
++    }
++    const rejectFastPath = () => {
++      this.lumoraFlatPageTreeFastPathRejected = true;
++      warn("LumoraLingo verified flat page-tree fast path rejected; using stock traversal.");
++      return null;
++    };
++    const pagesRef = this.#catDict.getRaw("Pages");
++    if (!(pagesRef instanceof Ref)) {
++      return rejectFastPath();
++    }
++    const pages = this.toplevelPagesDict;
++    const count = pages.getRaw("Count");
++    const kids = pages.getRaw("Kids");
++    if (!Number.isInteger(count) || count !== trusted.pageCount || !Array.isArray(kids) || kids.length !== trusted.pageCount) {
++      return rejectFastPath();
++    }
++    const pageRef = kids[pageIndex];
++    if (!(pageRef instanceof Ref)) {
++      return rejectFastPath();
++    }
++    let pagePromise = this.pageDictCache.get(pageRef);
++    if (!pagePromise) {
++      pagePromise = this.xref.fetchAsync(pageRef);
++      this.pageDictCache.put(pageRef, pagePromise);
++    }
++    const pageDict = await pagePromise;
++    if (!(pageDict instanceof Dict) || !isName(pageDict.getRaw("Type"), "Page") || pageDict.has("Kids")) {
++      return rejectFastPath();
++    }
++    const parentRef = pageDict.getRaw("Parent");
++    if (!(parentRef instanceof Ref) || parentRef.toString() !== pagesRef.toString()) {
++      return rejectFastPath();
++    }
++    if (!this.pageKidsCountCache.has(pageRef)) {
++      this.pageKidsCountCache.put(pageRef, 1);
++    }
++    if (!this.pageIndexCache.has(pageRef)) {
++      this.pageIndexCache.put(pageRef, pageIndex);
++    }
++    return [pageDict, pageRef];
++  }
+   async getPageDict(pageIndex) {
++    const verifiedFlatPage = await this.getLumoraVerifiedFlatPageDict(pageIndex);
++    if (verifiedFlatPage) {
++      return verifiedFlatPage;
++    }
+     const nodesToVisit = [this.toplevelPagesDict];
+     const visitedNodes = new RefSet();
+     const pagesRef = this.#catDict.getRaw("Pages");
+@@ -60579,12 +60629,14 @@ class BasePdfManager {
+     enableXfa,
+     evaluatorOptions,
+     handler,
++    lumoraVerifiedFlatPageTree,
+     password
+   }) {
+     this._docBaseUrl = parseDocBaseUrl(docBaseUrl);
+     this._docId = docId;
+     this._password = password;
+     this.enableXfa = enableXfa;
++    this.lumoraVerifiedFlatPageTree = lumoraVerifiedFlatPageTree;
+     evaluatorOptions.isOffscreenCanvasSupported &&= FeatureTest.isOffscreenCanvasSupported;
+     evaluatorOptions.isImageDecoderSupported &&= FeatureTest.isImageDecoderSupported;
+     this.evaluatorOptions = Object.freeze(evaluatorOptions);
+@@ -64207,7 +64259,8 @@ class WorkerMessageHandler {
+       rangeChunkSize,
+       docBaseUrl,
+       enableXfa,
+-      evaluatorOptions
++      evaluatorOptions,
++      lumoraVerifiedFlatPageTree
+     }) {
+       const pdfManagerArgs = {
+         source: null,
+@@ -64218,6 +64271,7 @@ class WorkerMessageHandler {
+         evaluatorOptions,
+         handler,
+         length: 0,
++        lumoraVerifiedFlatPageTree,
+         password,
+         rangeChunkSize
+       };
+diff --git a/types/src/display/api.d.ts b/types/src/display/api.d.ts
+index f2d1391deca004617c8494118c3970c3bccaa588..cd648e4fbae0238d03153286f3cb6ea56f962d35 100644
+--- a/types/src/display/api.d.ts
++++ b/types/src/display/api.d.ts
+@@ -190,6 +190,13 @@ export type DocumentInitParameters = {
+      * disabling of pre-fetching to work correctly.
+      */
+     disableAutoFetch?: boolean | undefined;
++    /**
++     * - LumoraLingo-only optimization for an exact PDF asset whose root
++     * `/Pages` node was verified to contain direct `/Page` references.
++     */
++    lumoraVerifiedFlatPageTree?: {
++        pageCount: number;
++    } | undefined;
+     /**
+      * - Enables special hooks for debugging PDF.js
+      * (see `web/debugger.js`). The default value is `false`.

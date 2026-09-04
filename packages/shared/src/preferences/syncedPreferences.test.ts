@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 
+import { SUPPORTED_UI_LOCALES } from "@lumoralingo/i18n";
 import {
+  SYNCED_PREFERENCE_DEFAULTS,
   buildSyncedPreferencesStorageKey,
   extractSyncableSettings,
   normalizeSyncedPreferencePatch,
 } from "./syncedPreferences";
 
 describe("synced preference primitives", () => {
+  it("uses system defaults for theme and UI locale", () => {
+    expect(SYNCED_PREFERENCE_DEFAULTS.theme).toBe("system");
+    expect(SYNCED_PREFERENCE_DEFAULTS.uiLocalePreference).toBe("system");
+  });
+
   it("builds account and backend scoped keys", () => {
     expect(
       buildSyncedPreferencesStorageKey({
@@ -37,13 +44,28 @@ describe("synced preference primitives", () => {
       podcastSubtitleOffsetSeconds: 1.2,
       enabledDictionarySourceIds: ["b", "a", "b"],
       contextualLookupMaxTurns: 8,
+      unclearMarkRevealContextOnFinalReplay: false,
     });
 
     expect(extracted).toEqual({
       autoPronounce: false,
       enabledDictionarySourceIds: ["b", "a"],
       contextualLookupMaxTurns: 8,
+      unclearMarkRevealContextOnFinalReplay: false,
     });
+  });
+
+  it("validates the final replay context preference as a boolean", () => {
+    expect(
+      normalizeSyncedPreferencePatch({
+        unclearMarkRevealContextOnFinalReplay: true,
+      }),
+    ).toEqual({ unclearMarkRevealContextOnFinalReplay: true });
+    expect(() =>
+      normalizeSyncedPreferencePatch({
+        unclearMarkRevealContextOnFinalReplay: "yes",
+      }),
+    ).toThrow("Invalid unclearMarkRevealContextOnFinalReplay");
   });
 
   it("ignores the retired Podcast offset in an older pending patch", () => {
@@ -62,6 +84,20 @@ describe("synced preference primitives", () => {
     expect(() =>
       normalizeSyncedPreferencePatch({ collocationDisplayLevel: "expert" }),
     ).toThrow();
+    expect(normalizeSyncedPreferencePatch({ theme: "system" })).toEqual({
+      theme: "system",
+    });
+    expect(() => normalizeSyncedPreferencePatch({ theme: "auto" })).toThrow(
+      "Invalid theme",
+    );
+    for (const locale of SUPPORTED_UI_LOCALES) {
+      expect(
+        normalizeSyncedPreferencePatch({ uiLocalePreference: locale }),
+      ).toEqual({ uiLocalePreference: locale });
+    }
+    expect(() =>
+      normalizeSyncedPreferencePatch({ uiLocalePreference: "en-GB" }),
+    ).toThrow("Invalid uiLocalePreference");
   });
 
   it("accepts only integer contextual lookup limits from 1 through 10", () => {

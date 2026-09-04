@@ -1,12 +1,12 @@
 import { apiGet, apiPost, apiPut } from "../auth";
 
 export type ContentAnchor =
-  | { kind: "sentence"; index: number }
-  | { kind: "page"; index: number };
+  { kind: "sentence"; index: number } | { kind: "page"; index: number };
 
 export interface ContentProgressResponse {
   source_type: string;
   source_id: string;
+  document_revision?: string | null;
   anchor: ContentAnchor | null;
   updated_at: string | null;
   is_completed?: boolean;
@@ -16,6 +16,7 @@ export interface ContentProgressResponse {
 export interface ContentProgressRequest {
   source_type: string;
   source_id: string;
+  document_revision?: string | null;
   anchor: ContentAnchor;
 }
 
@@ -32,14 +33,21 @@ export const contentProgressApi = {
   getProgress(
     sourceType: string,
     sourceId: string,
+    documentRevision?: string,
   ): Promise<ContentProgressResponse> {
+    const revisionQuery = documentRevision
+      ? `&document_revision=${encodeURIComponent(documentRevision)}`
+      : "";
     return apiGet(
-      `/api/content/progress?source_type=${encodeURIComponent(sourceType)}&source_id=${encodeURIComponent(sourceId)}`,
+      `/api/content/progress?source_type=${encodeURIComponent(sourceType)}&source_id=${encodeURIComponent(sourceId)}${revisionQuery}`,
     ) as Promise<ContentProgressResponse>;
   },
 
   putProgress(data: ContentProgressRequest): Promise<ContentProgressResponse> {
-    return apiPut("/api/content/progress", data) as Promise<ContentProgressResponse>;
+    return apiPut(
+      "/api/content/progress",
+      data,
+    ) as Promise<ContentProgressResponse>;
   },
 
   postActivity(data: ContentActivityRequest): Promise<{ status: "ok" }> {

@@ -192,6 +192,44 @@ describe("RealtimeConversationClient", () => {
     expect(createWebSocket).not.toHaveBeenCalled();
   });
 
+  it("keeps provider error details behind the transport boundary", async () => {
+    const onError = vi.fn();
+    const client = new RealtimeConversationClient(
+      { onError },
+      {
+        resolveUrl: async () => "wss://voice.test/conversation",
+        createWebSocket: () => socket as unknown as WebSocket,
+      },
+    );
+    const connecting = client.connect({});
+    await Promise.resolve();
+    socket.open();
+    socket.message(
+      JSON.stringify({
+        type: "error",
+        code: "provider_timeout",
+        message: "https://private.test?token=secret C:/private/audio.wav",
+        turn_id: "C:/private/turn.txt",
+        retryable: true,
+        provider_payload: { token: "secret" },
+      }),
+    );
+
+    await expect(connecting).rejects.toMatchObject({
+      code: "provider_timeout",
+      message: "realtime_conversation_error",
+    });
+    expect(onError).toHaveBeenCalledWith({
+      type: "error",
+      code: "provider_timeout",
+      message: "realtime_conversation_error",
+      retryable: true,
+    });
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("private.test");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("turn.txt");
+    expect(JSON.stringify(onError.mock.calls)).not.toContain("secret");
+  });
+
   it("rejects an incompatible input format", async () => {
     const client = new RealtimeConversationClient(
       {},

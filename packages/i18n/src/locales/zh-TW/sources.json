@@ -1,0 +1,261 @@
+{
+  "library": {
+    "title": "本機資料庫",
+    "subtitle": "瀏覽本機內容。",
+    "activityTitle": "資源庫",
+    "generatedCover": {
+      "accessibility": "{{title}} 的生成封面，類型為{{kind}}",
+      "kinds": {
+        "book": "書籍",
+        "audio": "音訊",
+        "comic": "漫畫",
+        "pdf": "PDF",
+        "podcast": "Podcast"
+      }
+    },
+    "shelves": "書架",
+    "sourceTypes": {
+      "reading": "書籍",
+      "podcast": "Podcast",
+      "visualReading": "漫畫",
+      "audiobook": "音訊",
+      "other": "資源"
+    },
+    "searchNouns": {
+      "reading": "書籍",
+      "podcast": "Podcast",
+      "visualReading": "漫畫",
+      "audiobook": "音訊",
+      "other": "項目"
+    },
+    "itemCount_other": "{{formattedCount}} 項",
+    "modeCount_other": "{{formattedCount}} 種模式",
+    "unitCount_other": "{{formattedCount}} 個單元",
+    "availableModeCount_other": "{{formattedCount}} 種可用模式",
+    "collections": {
+      "groupLabel": "資料庫分類",
+      "all": "全部分類"
+    },
+    "modes": {
+      "reading": {
+        "title": "閱讀",
+        "description": "在本機閱讀工作區中開啟這本書。"
+      },
+      "podcast": {
+        "title": "Podcast",
+        "description": "在本機Podcast庫中開啟這個頻道。"
+      },
+      "sentenceStudy": {
+        "title": "逐句學習",
+        "description": "通過逐句練習學習這本書。"
+      },
+      "visualReading": {
+        "title": "視覺閱讀",
+        "description": "開啟視覺閱讀器並儲存頁面進度。"
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "開啟 PDF 閱讀器並儲存頁面進度。"
+      },
+      "audiobookCasual": {
+        "title": "輕松聽讀",
+        "description": "在有聲書播放器中輕松收聽。"
+      },
+      "audiobookTimeline": {
+        "title": "時間軸學習",
+        "description": "結合時間軸字幕學習這本有聲書。"
+      },
+      "other": {
+        "title": "學習模式",
+        "description": "使用所選學習模式開啟這個項目。"
+      },
+      "sectionTitle": "學習模式",
+      "selectToStart": "選擇後開始",
+      "none": "沒有可用模式。"
+    },
+    "index": {
+      "indexing": "正在索引",
+      "indexingShelf": "正在索引書架",
+      "indexingProgress": "正在索引 {{processed}}/{{total}}",
+      "indexingCurrent": "正在索引 · {{title}}",
+      "indexingProgressCurrent": "正在索引 {{processed}}/{{total}} · {{title}}",
+      "indexingDetail": "正在生成閱讀單元。索引完成後即可開啟這本書。",
+      "queued": "已排隊",
+      "queuedDetail": "正在等待背景索引，完成後閱讀模式才會可用。",
+      "tooLarge": "內容過大",
+      "tooLargeDetail": "閱讀仍然可用，但這本書生成的閱讀單元過多，因此跳過了逐句學習索引。請拆分為更小的 EPUB，或提高索引上限後再逐句學習。",
+      "learningMigration": "學習資料遷移",
+      "learningMigrationDetail": "正在遷移已儲存的閱讀和複習位置。你的學習資料已保留；請在索引完成後重試。",
+      "drmBlocked": "受 DRM 限制",
+      "drmBlockedDetail": "這個檔案受 DRM 保護。請匯入不含 DRM 的 EPUB。",
+      "formatDrmBlockedDetail": "{{format}} 受 DRM 保護。請匯入不含 DRM 的 EPUB。",
+      "conversionFailed": "轉換失敗",
+      "conversionFailedDetail": "無法為這本本機書籍建立索引。請匯入有效且不含 DRM 的 EPUB。",
+      "formatConversionFailedDetail": "{{format}} 轉換失敗。請匯入不含 DRM 的 EPUB。",
+      "unsupported": "暫不支援",
+      "pdfUnsupportedDetail": "暫不支援 PDF 閱讀。",
+      "formatUnsupportedDetail": "暫不支援 {{format}} 閱讀。",
+      "unsupportedDetail": "閱讀暫不支援這本本機書籍的格式。",
+      "notReady": "尚未就緒",
+      "notReadyDetail": "這本書的閱讀模式尚未就緒。",
+      "statusA11y": "索引狀態：{{status}}"
+    },
+    "fallbackSummary": "本機資料庫項目已可用於學習。",
+    "noTimestamp": "沒有本機時間",
+    "actions": {
+      "back": "返回資料庫",
+      "refresh": "重新整理書架",
+      "refreshing": "正在重新整理…",
+      "tryAgain": "重試",
+      "dismissMessage": "關閉消息",
+      "clearSearch": "清除資料庫搜尋",
+      "clearSearchTitle": "清除搜尋",
+      "showAll": "顯示全部項目"
+    },
+    "search": {
+      "label": "搜尋{{noun}}",
+      "placeholder": "搜尋{{noun}}…",
+      "loading": "正在搜尋整個資料庫…",
+      "loadingMore": "正在載入更多匹配項…",
+      "noneTitle": "沒有匹配的{{noun}}",
+      "noneMessage": "請嘗試其他標題、格式或資料夾名稱。"
+    },
+    "loading": {
+      "sources": "正在載入資源…",
+      "sourcesDescription": "正在載入本機書籍、漫畫和有聲書。",
+      "shelfItems": "正在載入書架項目…"
+    },
+    "empty": {
+      "shelf": "這個資源書架中還沒有項目。",
+      "sourcesTitle": "沒有本機資料庫資源",
+      "sourcesMessage": "匯入本機文字，或將內容新增到已設定的本機資料庫資料夾，然後重新整理書架。"
+    },
+    "a11y": {
+      "sourceShelves": "資源書架",
+      "shelf": "{{type}}書架，{{count}}",
+      "collection": "{{label}}，{{count}}",
+      "openItem": "開啟{{title}}",
+      "openItemDetails": "開啟{{title}}的詳情",
+      "shelfItems": "{{title}}書架中的項目"
+    },
+    "errors": {
+      "sourcesTitle": "資源暫不可用",
+      "sourcesMessage": "無法載入你的資源，請重試。",
+      "itemsTitle": "書架項目暫不可用",
+      "itemsMessage": "無法載入更多書架項目，請重試。",
+      "searchTitle": "搜尋暫不可用",
+      "searchMessage": "無法搜尋你的書架，請重試。",
+      "refreshTitle": "未能重新整理書架",
+      "refreshMessage": "無法重新整理書架，但現有項目仍然可用。",
+      "modeTitle": "學習模式暫不可用",
+      "modeMessage": "無法開啟這個學習模式。請嘗試其他模式或重試。"
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "主題與系列",
+      "topicInstruction": "按主題分組，並將同一系列的書籍放在一起。",
+      "levelLabel": "英語水平",
+      "levelInstruction": "按英語水平分組：初級、中級和高級。",
+      "typeLabel": "書籍類型",
+      "typeInstruction": "將小說、非虛構作品、語言學習和參考書分開。"
+    },
+    "counts": {
+      "book_other": "{{formattedCount}} 本書",
+      "collection_other": "{{formattedCount}} 個分類",
+      "categorizedBook_other": "{{formattedCount}} 本已分類書籍",
+      "unclassifiedBook_other": "{{formattedCount}} 本未分類書籍",
+      "newBook_other": "{{formattedCount}} 本新書",
+      "existingCollection_other": "{{formattedCount}} 個現有分類",
+      "newCollection_other": "{{formattedCount}} 個新分類",
+      "joiningExisting": "{{formattedCount}} 本加入現有分類",
+      "categorized": "{{formattedCount}} 本已分類",
+      "unclassified": "{{formattedCount}} 本未分類"
+    },
+    "bookList": {
+      "empty": "目前沒有書籍。這個分類仍可用於將來新增的書籍。",
+      "keptUnclassified": "AI 檢查後仍保留為未分類"
+    },
+    "quality": {
+      "verifiedTitle": "二次檢查已完成",
+      "reviewTitle": "請仔細檢查這些建議",
+      "checked_other": "返回此預覽前已檢查 {{formattedCount}} 本書。",
+      "unverified": "部分分配結果無法獨立驗證。"
+    },
+    "initial": {
+      "description": "替換目前自動分類或 AI 分類前，請檢查建議的結構。",
+      "mobileDescription": "應用到書架前，請檢查這個結構。",
+      "title": "建議的分類"
+    },
+    "pending": {
+      "description": "現有書籍的分類關系不會改變。",
+      "title": "檢查分類決定"
+    },
+    "rows": {
+      "fallback": "兜底分類",
+      "unclassified": "未分類",
+      "unclassifiedSummary": "無法安全匹配到已確認分類的書籍。",
+      "joinExisting": "加入現有分類",
+      "createNew": "建立新分類",
+      "keepUnclassified": "保持未分類",
+      "keepUnclassifiedSummary": "這些書籍仍可從“全部書籍”和“未分類”中存取。"
+    },
+    "errorTitle": "未能整理書架",
+    "mobileErrorTitle": "AI 整理未完成",
+    "actions": {
+      "openSettings": "開啟設定",
+      "cancel": "取消",
+      "applying": "正在應用…",
+      "changeInstruction": "修改要求",
+      "editInstruction": "編輯要求",
+      "applyCollections": "應用分類",
+      "applyDecisions": "應用決定",
+      "tryAgain": "重試",
+      "preview": "預覽整理結果"
+    },
+    "loading": {
+      "creating": "正在生成並檢查建議…",
+      "creatingMessage": "在你檢查並應用結果前，不會更改任何內容。",
+      "applying": "正在應用已檢查的分類…"
+    },
+    "prompt": {
+      "label": "你希望如何整理這個書架？",
+      "placeholder": "例如：按主題分組，將系列書籍放在一起，並單獨整理參考書。",
+      "hint": "一句話就夠了。",
+      "examples": "示例",
+      "privacy": "AI 會接收書籍標題、作者、摘要、語言、格式和資料夾標簽等元資料，不會發送書籍正文或絕對路徑。"
+    },
+    "a11y": {
+      "expand": "展開書籍列表。",
+      "collapse": "收起書籍列表。",
+      "row": "{{title}}，{{count}}",
+      "openPreview": "開啟可檢查的 AI 分類預覽。",
+      "closeDialog": "關閉對話框",
+      "send": "發送要求",
+      "sendHint": "生成一個可檢查的 AI 整理預覽。",
+      "fill": "填入：{{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "檢查 {{formattedCount}} 本新書",
+      "reorganize": "使用 AI 重新整理",
+      "organize": "使用 AI 整理",
+      "pendingTitle": "檢查新書",
+      "reorganizeTitle": "使用 AI 重新整理書籍",
+      "organizeTitle": "使用 AI 整理書籍",
+      "limit": "每次 AI 整理預覽最多支援 {{formattedCount}} 本書。"
+    },
+    "errors": {
+      "conflict": "預覽開啟期間書架發生了變化。請建立新預覽後重試。",
+      "mobileConflict": "書架或分類方案發生了變化。請建立新預覽後再應用。",
+      "service": "AI 整理目前不可用。請檢查 AI 服務設定後重試。",
+      "mobileService": "AI 整理目前不可用。請檢查 AI 設定後重試。",
+      "tooLarge": "這個書架過大，無法一次整理。請改為整理較小的分類。",
+      "mobileTooLarge": "這個書架過大，無法生成一次 AI 整理預覽。請縮小書架范圍後重試。",
+      "default": "無法整理這個書架，請重試。",
+      "mobileTitle": "未能整理書籍",
+      "mobileMessage": "無法整理這些書籍，且未應用任何分類更改。請重試。"
+    },
+    "appliedInitial_other": "已應用 {{collections}}。未分類中還剩 {{unclassified}}。",
+    "appliedPending_other": "已檢查 {{reviewed}}。未分類中還剩 {{unclassified}}。"
+  }
+}

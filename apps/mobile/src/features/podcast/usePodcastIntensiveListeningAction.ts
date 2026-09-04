@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useRouter } from "expo-router";
+import { File } from "expo-file-system";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   podcastTaskActivity,
   type ActivityResourceRef,
@@ -20,6 +22,8 @@ import {
   getPodcastTranscriptStartRequirement,
   resolveCanonicalPodcastTranscriptAction,
 } from "./transcriptionAction";
+import { getPodcastTranscriptionFailureFeedback } from "./podcastTranscriptionFeedback";
+import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 
 type TranscriptStatusByEpisodeId = Record<number, string>;
 
@@ -74,10 +78,13 @@ export function usePodcastIntensiveListeningAction({
   }, []);
 
   const pollTranscriptStatus = useCallback(
-    async (episodeId: number) => {
+    async (episodeId: number, jobId?: string) => {
       try {
+        const jobById = jobId
+          ? await podcastApi.getTranscriptionJob(jobId).catch(() => null)
+          : null;
         const activeJob =
-          await podcastApi.getCurrentTranscriptionJob(episodeId);
+          jobById || (await podcastApi.getCurrentTranscriptionJob(episodeId));
         const items = activeJob
           ? null
           : await podcastApi.getEpisodesBatch([episodeId]);
@@ -125,7 +132,7 @@ export function usePodcastIntensiveListeningAction({
         if (status === "pending" || status === "processing") {
           clearTranscriptPollTimer(episodeId);
           transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
-            void pollTranscriptStatus(episodeId);
+            void pollTranscriptStatus(episodeId, activeJob?.id || jobId);
           }, 5000);
           return;
         }
@@ -139,20 +146,33 @@ export function usePodcastIntensiveListeningAction({
           router.push(
             mobileRoutes.unifiedPlayer("podcast", episodeId) as never,
           );
-        } else if (status === "failed" && activityRef) {
-          podcastTaskActivity.transcriptionFailed({
-            ...activityRef,
-            errorCode: "transcription_failed",
+        } else if (status === "failed") {
+          reportMobileActionFailure(activeJob, {
+            operation: "podcast.transcription.status",
           });
-          delete transcriptActivityRefsRef.current[episodeId];
+          if (activityRef) {
+            podcastTaskActivity.transcriptionFailed({
+              ...activityRef,
+              errorCode: activeJob?.error_code || "transcription_failed",
+            });
+            delete transcriptActivityRefsRef.current[episodeId];
+          }
+          void showNativeAlert({
+            ...getPodcastTranscriptionFailureFeedback(activeJob),
+            dedupeKey: `podcast-transcription-failed:${episodeId}:${activeJob?.id || "current"}`,
+          });
         }
-      } catch {
+      } catch (pollError) {
         if (!isStillActive(episodeId)) {
           return;
         }
+        reportMobileActionFailure(pollError, {
+          operation: "podcast.transcription.status_poll",
+          severity: "warning",
+        });
         clearTranscriptPollTimer(episodeId);
         transcriptPollTimersRef.current[episodeId] = setTimeout(() => {
-          void pollTranscriptStatus(episodeId);
+          void pollTranscriptStatus(episodeId, jobId);
         }, 5000);
       }
     },
@@ -179,22 +199,35 @@ export function usePodcastIntensiveListeningAction({
     async (episode: PodcastEpisode) => {
       const actionEpisodeId = episode.id;
       transcriptEpisodeTargetsRef.current[actionEpisodeId] = episode;
-      const action = await resolveCanonicalPodcastTranscriptAction({
-        episodeId: actionEpisodeId,
-        localStatus:
-          transcriptStatusByEpisodeId?.[actionEpisodeId] ||
-          episode.transcript_status,
-        fetchEpisodeStatus: async (episodeId) => {
-          const activeJob =
-            await podcastApi.getCurrentTranscriptionJob(episodeId);
-          if (activeJob) {
-            return activeJob.status;
-          }
-          const items = await podcastApi.getEpisodesBatch([episodeId]);
-          return items?.[0]?.episode?.transcript_status;
-        },
-        upsertEpisodeTranscriptStatus,
-      });
+      let action: Awaited<
+        ReturnType<typeof resolveCanonicalPodcastTranscriptAction>
+      >;
+      try {
+        action = await resolveCanonicalPodcastTranscriptAction({
+          episodeId: actionEpisodeId,
+          localStatus:
+            transcriptStatusByEpisodeId?.[actionEpisodeId] ||
+            episode.transcript_status,
+          fetchEpisodeStatus: async (episodeId) => {
+            const activeJob =
+              await podcastApi.getCurrentTranscriptionJob(episodeId);
+            if (activeJob) {
+              return activeJob.status;
+            }
+            const items = await podcastApi.getEpisodesBatch([episodeId]);
+            return items?.[0]?.episode?.transcript_status;
+          },
+          upsertEpisodeTranscriptStatus,
+        });
+      } catch (statusError) {
+        reportMobileActionFailure(statusError, {
+          operation: "podcast.transcription.resolve_action",
+        });
+        void showNativeAlert(
+          getPodcastTranscriptionFailureFeedback(statusError),
+        );
+        return;
+      }
 
       if (action.kind === "open") {
         router.push(
@@ -205,8 +238,8 @@ export function usePodcastIntensiveListeningAction({
 
       if (action.kind === "wait") {
         showNativeNotice({
-          title: "Transcription in progress",
-          message: "Please wait for the transcript to complete.",
+          title: describeMessage("podcast:transcription.inProgressTitle"),
+          message: describeMessage("podcast:transcription.inProgressMessage"),
           tone: "info",
         });
         void pollTranscriptStatus(actionEpisodeId);
@@ -215,8 +248,10 @@ export function usePodcastIntensiveListeningAction({
 
       if (!podcastScopeKey) {
         showNativeNotice({
-          title: "Preparing account",
-          message: "Podcast downloads are still loading.",
+          title: describeMessage("podcast:transcription.preparingAccountTitle"),
+          message: describeMessage(
+            "podcast:transcription.preparingAccountMessage",
+          ),
           tone: "info",
         });
         return;
@@ -240,9 +275,12 @@ export function usePodcastIntensiveListeningAction({
 
       if (startRequirement === "wait-for-download") {
         showNativeNotice({
-          title: "Download in progress",
-          message:
-            "Transcription will be available after the audio download finishes.",
+          title: describeMessage(
+            "podcast:transcription.downloadInProgressTitle",
+          ),
+          message: describeMessage(
+            "podcast:transcription.downloadInProgressMessage",
+          ),
           tone: "info",
         });
         return;
@@ -252,9 +290,10 @@ export function usePodcastIntensiveListeningAction({
         onStartingChange?.(true);
         if (startRequirement === "download-first") {
           showNativeNotice({
-            title: "Downloading audio",
-            message:
-              "The downloaded file keeps transcript timing aligned with playback.",
+            title: describeMessage("podcast:transcription.downloadingTitle"),
+            message: describeMessage(
+              "podcast:transcription.downloadingMessage",
+            ),
             tone: "info",
           });
           await downloadService.downloadEpisode(episode);
@@ -269,6 +308,12 @@ export function usePodcastIntensiveListeningAction({
         }
 
         if (!downloadedAudio?.localPath) {
+          if (startRequirement === "download-first") return;
+          throw new Error("Downloaded podcast audio is unavailable");
+        }
+
+        const transcriptionFile = new File(downloadedAudio.localPath);
+        if (!transcriptionFile.exists) {
           throw new Error("Downloaded podcast audio is unavailable");
         }
 
@@ -276,9 +321,8 @@ export function usePodcastIntensiveListeningAction({
         const response = await podcastApi.startMobileTranscriptionJob(
           actionEpisodeId,
           {
-            fileUri: downloadedAudio.localPath,
+            file: transcriptionFile as unknown as Blob,
             fileName: `${actionEpisodeId}.mp3`,
-            mimeType: "audio/mpeg",
             force: action.force,
           },
         );
@@ -321,29 +365,44 @@ export function usePodcastIntensiveListeningAction({
         }
 
         if (nextStatus === "failed") {
+          reportMobileActionFailure(response, {
+            operation: "podcast.transcription.start",
+          });
           podcastTaskActivity.transcriptionFailed({
             ...activityRef,
             errorCode: "transcription_failed",
           });
           delete transcriptActivityRefsRef.current[actionEpisodeId];
+          void showNativeAlert({
+            ...getPodcastTranscriptionFailureFeedback(response),
+            dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:${response.job_id || "start"}`,
+          });
+          return;
         }
 
         if (nextStatus === "pending" || nextStatus === "processing") {
-          void pollTranscriptStatus(actionEpisodeId);
+          void pollTranscriptStatus(
+            actionEpisodeId,
+            response.job_id || undefined,
+          );
         }
 
         showNativeNotice({
-          title:
-            action.kind === "retry" ? "Retry queued" : "Transcription queued",
-          message:
-            "We will open Intensive Listening when the transcript is ready.",
+          title: describeMessage(
+            action.kind === "retry"
+              ? "podcast:transcription.retryQueuedTitle"
+              : "podcast:transcription.queuedTitle",
+          ),
+          message: describeMessage("podcast:transcription.queuedMessage"),
           tone: "success",
         });
       } catch (error) {
         if (!isStillActive(actionEpisodeId)) {
           return;
         }
-        console.error(error);
+        reportMobileActionFailure(error, {
+          operation: "podcast.transcription.start",
+        });
         const activityRef = transcriptActivityRefsRef.current[actionEpisodeId];
         if (activityRef) {
           podcastTaskActivity.transcriptionFailed({
@@ -354,8 +413,8 @@ export function usePodcastIntensiveListeningAction({
         }
         upsertEpisodeTranscriptStatus?.(actionEpisodeId, "failed");
         void showNativeAlert({
-          title: "Transcription failed",
-          message: "Could not start transcription.",
+          ...getPodcastTranscriptionFailureFeedback(error),
+          dedupeKey: `podcast-transcription-failed:${actionEpisodeId}:start`,
         });
       } finally {
         if (isStillActive(actionEpisodeId)) {

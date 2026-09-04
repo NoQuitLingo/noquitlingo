@@ -1,10 +1,16 @@
 import { useEffect, useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
+import {
+  message as describeMessage,
+  type I18nRuntime,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { X } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
-import { colorTokens } from "../../styles/tokens";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 interface PodcastPlaylistEditorSheetProps {
   visible: boolean;
@@ -12,11 +18,34 @@ interface PodcastPlaylistEditorSheetProps {
   onCreate: (name: string) => Promise<void> | void;
 }
 
+const getPlaylistCreationErrorMessage = (
+  error: unknown,
+  t: I18nRuntime["t"],
+) => {
+  if (
+    error instanceof Error &&
+    /\bname already exists\b/i.test(error.message)
+  ) {
+    return t("podcast:playlists.duplicateName");
+  }
+
+  return getMobileActionFailureFeedback(
+    error,
+    {
+      titleDescriptor: describeMessage("podcast:playlists.notCreatedTitle"),
+      messageDescriptor: describeMessage("podcast:playlists.notCreatedMessage"),
+    },
+    { operation: "podcast.playlist.create" },
+  ).message;
+};
+
 export function PodcastPlaylistEditorSheet({
   visible,
   onClose,
   onCreate,
 }: PodcastPlaylistEditorSheetProps) {
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -37,11 +66,7 @@ export function PodcastPlaylistEditorSheet({
       setName("");
       onClose();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not create the playlist.",
-      );
+      setErrorMessage(getPlaylistCreationErrorMessage(error, t));
     } finally {
       setIsSaving(false);
     }
@@ -57,20 +82,23 @@ export function PodcastPlaylistEditorSheet({
       <View className="bg-surface-card p-4 pb-6">
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="flex-1">
-            <Text className="text-text-primary text-lg font-bold">
-              Create playlist
+            <Text
+              accessibilityRole="header"
+              className="text-text-primary text-lg font-bold"
+            >
+              {t("podcast:playlists.createTitle")}
             </Text>
             <Text className="mt-1 text-text-muted text-sm">
-              Give this listening queue a memorable name.
+              {t("podcast:playlists.createDescription")}
             </Text>
           </View>
           <TouchableOpacity
-            accessibilityLabel="Close playlist editor"
+            accessibilityLabel={t("podcast:playlists.closeEditor")}
             accessibilityRole="button"
             className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
             onPress={onClose}
           >
-            <X size={18} color={colorTokens.text.muted} />
+            <X size={18} color={colors.text.muted} />
           </TouchableOpacity>
         </View>
         <PodcastPlaylistCreateForm

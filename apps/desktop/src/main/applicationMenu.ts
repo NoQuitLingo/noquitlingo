@@ -5,6 +5,7 @@ import {
   type BrowserWindow,
   type MenuItemConstructorOptions,
 } from "electron";
+import { translateDesktopMessage } from "./i18n";
 import { createMacEditMenu } from "./macEditMenu";
 
 interface SetupApplicationMenuOptions {
@@ -40,10 +41,10 @@ export function setupApplicationMenu({
 
   template.push(
     {
-      label: "File",
+      label: translateDesktopMessage("desktop:menu.file"),
       submenu: [
         {
-          label: "Retry Load",
+          label: translateDesktopMessage("desktop:menu.retryLoad"),
           accelerator: "CmdOrCtrl+R",
           click: () => {
             const mainWindow = getMainWindow();
@@ -53,28 +54,28 @@ export function setupApplicationMenu({
           },
         },
         {
-          label: "Toggle Play/Pause",
+          label: translateDesktopMessage("desktop:menu.togglePlayback"),
           accelerator: "MediaPlayPause",
           click: () => {
             sendRendererKey("Space");
           },
         },
         {
-          label: "Previous Sentence",
+          label: translateDesktopMessage("desktop:menu.previousSentence"),
           accelerator: "Alt+Up",
           click: () => {
             sendRendererKey("k");
           },
         },
         {
-          label: "Next Sentence",
+          label: translateDesktopMessage("desktop:menu.nextSentence"),
           accelerator: "Alt+Down",
           click: () => {
             sendRendererKey("j");
           },
         },
         {
-          label: "Open Log Folder",
+          label: translateDesktopMessage("desktop:menu.openLogFolder"),
           accelerator: "CmdOrCtrl+Shift+L",
           click: async () => {
             await shell.openPath(getDesktopLogDir());
@@ -85,7 +86,7 @@ export function setupApplicationMenu({
       ],
     },
     {
-      label: "View",
+      label: translateDesktopMessage("desktop:menu.view"),
       submenu: [
         { role: "reload" },
         { role: "forceReload" },
@@ -99,16 +100,16 @@ export function setupApplicationMenu({
       ],
     },
     {
-      label: "Help",
+      label: translateDesktopMessage("desktop:menu.help"),
       submenu: [
         {
-          label: "Open Desktop Log File",
+          label: translateDesktopMessage("desktop:menu.openLogFile"),
           click: async () => {
             await shell.openPath(getDesktopLogPath());
           },
         },
         {
-          label: "Check for Updates",
+          label: translateDesktopMessage("desktop:menu.checkForUpdates"),
           click: () => {
             void checkForUpdatesFromMenu();
           },

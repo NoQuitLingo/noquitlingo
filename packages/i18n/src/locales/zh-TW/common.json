@@ -1,0 +1,49 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "集閱讀、聽力、口語與詞匯練習于一體的英語學習平臺"
+  },
+  "actions": {
+    "back": "返回",
+    "cancel": "取消",
+    "clear": "清除",
+    "close": "關閉",
+    "confirm": "確認",
+    "continue": "繼續",
+    "delete": "刪除",
+    "notNow": "暫不",
+    "ok": "確定",
+    "openSettings": "開啟設定",
+    "refresh": "重新整理",
+    "retry": "重試",
+    "save": "儲存",
+    "search": "搜尋"
+  },
+  "status": {
+    "loading": "正在載入…",
+    "loadingApp": "正在載入 LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "對話框",
+    "closeDialog": "關閉對話框",
+    "notifications": "通知",
+    "dismissNotification": "關閉通知"
+  },
+  "recovery": {
+    "title": "LumoraLingo 需要重新載入",
+    "message": "發生了意外問題。請重新載入應用，並從最近儲存的進度繼續。",
+    "action": "重新載入 LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "桌面版尚未設定完成",
+    "unavailableMessage": "LumoraLingo 無法開啟此裝置上的本機檔案。請前往設定檢查桌面版設定，或匯出診斷資訊。"
+  },
+  "placeholders": {
+    "learn": "學習功能（即將推出）",
+    "drill": "專項練習（即將推出）",
+    "apply": "應用練習（即將推出）",
+    "stats": "統計功能（即將推出）"
+  },
+  "itemsSelected_other": "已選擇 {{count}} 項"
+}

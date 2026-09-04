@@ -584,6 +584,7 @@ create_shared_directories() {
   done
   mkdir -p \
     "$data_root/app/logs" \
+    "$data_root/app/content/review/podcast-clips" \
     "$data_root/postgres" \
     "$data_root/acme" \
     "$cache_root/podcast" \
@@ -598,6 +599,7 @@ create_backup() {
   local release=$1
   local label=$2
   local identity_release=${3:-$release}
+  local validator_release=${4:-$identity_release}
   local backup_root output filename release_version expected_revision
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
   release_version=$(bootstrap_value "$identity_release" RELEASE_VERSION)
@@ -609,14 +611,14 @@ create_backup() {
     --entrypoint /bin/sh \
     backup-cron \
     /usr/local/bin/lumoralingo-backup); then
-    fail "Database backup failed."
+    fail "Backup failed."
   fi
   printf '%s\n' "$output"
   filename=$(printf '%s\n' "$output" | sed -n 's|^Database backup complete: /backups/||p' | tail -n 1)
   [[ -n "$filename" ]] || fail "Backup command did not report its output file."
   LAST_BACKUP="$backup_root/$filename"
   [[ -f "$LAST_BACKUP" && -f "$LAST_BACKUP.manifest.json" ]] || fail "Backup files are not visible under BACKUP_ROOT."
-  metadata_validate_backup "$identity_release" "$LAST_BACKUP"
+  metadata_validate_backup "$validator_release" "$LAST_BACKUP"
 }
 
 write_runtime_image() {
@@ -703,6 +705,7 @@ prepare_common_tools() {
   require_command gzip
   require_command realpath
   require_command sort
+  require_command tar
 }
 
 cmd_install() {
@@ -828,7 +831,7 @@ cmd_update() {
     echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
     enable_maintenance
     stop_writers "$source"
-    create_backup "$source" "pre-update-$target_version"
+    create_backup "$source" "pre-update-$target_version" "$source" "$target"
     echo "Safety backup: $LAST_BACKUP"
     select_target_release "$target"
     compose_for "$target" run --rm --no-deps app alembic upgrade "$target_revision" \
@@ -941,6 +944,43 @@ backup_field() {
     --field "$field"
 }
 
+restore_podcast_clip_assets() {
+  local backup=$1
+  local archive_filename=$2
+  local safety_backup=$3
+  local data_root archive_path target parent staging previous
+  data_root=$(env_value "$USER_ENV" DATA_ROOT) || fail "DATA_ROOT is required."
+  archive_path="$(dirname "$backup")/$archive_filename"
+  target="$data_root/app/content/review/podcast-clips"
+  parent=$(dirname "$target")
+  mkdir -p -- "$parent"
+  staging=$(mktemp -d "$parent/.podcast-clips.restore.XXXXXX")
+  previous="$parent/.podcast-clips.previous.$$"
+
+  if ! tar --extract --gzip --file "$archive_path" --directory "$staging" \
+    --no-same-owner --no-same-permissions; then
+    rm -rf -- "$staging"
+    fail "Podcast Clip restore failed. Safety backup: $safety_backup"
+  fi
+  if [[ -e "$target" ]]; then
+    if ! mv -- "$target" "$previous"; then
+      rm -rf -- "$staging"
+      fail "Unable to stage existing Podcast Clips. Safety backup: $safety_backup"
+    fi
+  fi
+  if ! mv -- "$staging" "$target"; then
+    if [[ -e "$previous" ]]; then
+      mv -- "$previous" "$target" || true
+    fi
+    rm -rf -- "$staging"
+    fail "Unable to activate restored Podcast Clips. Safety backup: $safety_backup"
+  fi
+  if [[ -e "$previous" ]]; then
+    rm -rf -- "$previous"
+  fi
+  echo "Restored Podcast Clip assets from $archive_filename."
+}
+
 cmd_restore() {
   local backup='' release_manifest='' image_archive='' auto_yes=false
   while [[ $# -gt 0 ]]; do
@@ -971,6 +1011,7 @@ cmd_restore() {
   backup=$(absolute_path "$backup")
   [[ -f "$backup" && -f "$backup.manifest.json" ]] || fail "Backup or manifest is missing."
   local source target_version target_revision backup_major target actual_revision backup_identity
+  local backup_manifest_version clip_archive_filename=''
   source=$(current_release) || fail "No current Release is selected."
   validate_release_path "$source"
   ensure_release_images "$source"
@@ -979,9 +1020,13 @@ cmd_restore() {
   backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
     "Active Alembic revision $actual_revision does not match current or previous Release."
   ensure_release_images "$backup_identity"
+  backup_manifest_version=$(backup_field "$source" "$backup" manifest_version)
   target_version=$(backup_field "$source" "$backup" release_version)
   target_revision=$(backup_field "$source" "$backup" alembic_revision)
   backup_major=$(backup_field "$source" "$backup" postgres_major)
+  if [[ "$backup_manifest_version" == 2 ]]; then
+    clip_archive_filename=$(backup_field "$source" "$backup" clip_archive_filename)
+  fi
   target="$RELEASES_ROOT/$target_version"
   [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
   if [[ ! -d "$target" ]]; then
@@ -1024,6 +1069,12 @@ cmd_restore() {
     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null \
     || fail "Database restore failed. Safety backup: $safety_backup"
   [[ "$(observed_revision "$target")" == "$target_revision" ]] || fail "Restored Alembic revision is incorrect. Safety backup: $safety_backup"
+  if [[ "$backup_manifest_version" == 2 ]]; then
+    restore_podcast_clip_assets \
+      "$backup" "$clip_archive_filename" "$safety_backup"
+  else
+    warn "Legacy backup has no Podcast Clip archive; existing Clip files were preserved."
+  fi
   start_application_services "$target"
   complete_health "$target"
   cleanup_releases
@@ -1073,6 +1124,9 @@ latest_complete_backup() {
   for manifest in "$backup_root"/lumoralingo-*.sql.gz.manifest.json; do
     backup=${manifest%.manifest.json}
     [[ -f "$backup" ]] || continue
+    if grep -Eq '"manifest_version"[[:space:]]*:[[:space:]]*2' "$manifest"; then
+      [[ -f "$backup.podcast-clips.tar.gz" ]] || continue
+    fi
     if [[ -z "$latest" || "$backup" > "$latest" ]]; then
       latest=$backup
     fi
@@ -1190,7 +1244,10 @@ cmd_cleanup() {
       -mtime "+$retention" -print | while IFS= read -r manifest; do
         local_backup=${manifest%.manifest.json}
         [[ -f "$local_backup" ]] || continue
-        rm -f -- "$local_backup" "$manifest"
+        rm -f -- \
+          "$local_backup" \
+          "$local_backup.podcast-clips.tar.gz" \
+          "$manifest"
       done
   fi
   echo "LumoraLingo cleanup complete."

@@ -27,11 +27,13 @@
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
     "test:desktop:podcast-intensive": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive",
     "test:desktop:podcast-intensive:full": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive:full",
+    "test:desktop:podcast-clip": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-clip",
     "dist:desktop": "pnpm --filter @lumoralingo/desktop dist",
     "dist:desktop:win": "pnpm --filter @lumoralingo/desktop dist:win",
     "dist:desktop:win:signed": "pnpm --filter @lumoralingo/desktop dist:win:signed",
     "publish:desktop:win": "pnpm --filter @lumoralingo/desktop publish:win",
     "lint": "turbo lint",
+    "lint:i18n": "pnpm --filter @lumoralingo/i18n lint",
     "tokens:validate": "pnpm --filter @lumoralingo/ui-tokens tokens:validate",
     "tokens:build": "pnpm --filter @lumoralingo/ui-tokens tokens:build",
     "tokens:check-generated": "pnpm --filter @lumoralingo/ui-tokens tokens:check-generated",
@@ -48,8 +50,8 @@
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
-    "openapi-typescript": "^7.10.1",
-    "prettier": "^3.2.5",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.9.6",
     "turbo": "2.10.9"
   },
   "engines": {

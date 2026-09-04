@@ -1,3 +1,4 @@
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 import type { SourceShelfItem } from "@lumoralingo/api";
 
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
@@ -10,10 +11,96 @@ import type {
   SourceCard,
 } from "./types";
 
+export type SourceCardLocalization = {
+  t: I18nRuntime["t"];
+  formatNumber: LocaleFormatter["formatNumber"];
+};
+
 export const safeTitle = (value: unknown, fallback = "Untitled") => {
   if (typeof value !== "string") return fallback;
   const trimmed = value.trim();
   return trimmed || fallback;
+};
+
+const getCollectionLabels = (
+  t: I18nRuntime["t"],
+): Record<CollectionId, string> => ({
+  reading: t("navigation:dashboard.source.readingSource"),
+  podcast: t("navigation:dashboard.source.podcastChannel"),
+  audiobook: t("navigation:dashboard.source.audiobookSource"),
+  "visual-reading": t("navigation:dashboard.source.visualReading"),
+});
+
+const localizeKnownStat = (
+  value: string | null | undefined,
+  { formatNumber, t }: SourceCardLocalization,
+): string | null => {
+  const stat = value?.trim();
+  if (!stat) return null;
+
+  const normalized = stat.toLowerCase();
+  if (normalized === "ready") {
+    return t("navigation:dashboard.source.ready");
+  }
+  if (normalized === "subscribed") {
+    return t("navigation:dashboard.source.subscribed");
+  }
+
+  const countMatch = /^(\d+)\s+(episodes?|pages?|tracks?)$/i.exec(stat);
+  if (countMatch) {
+    const count = Number(countMatch[1]);
+    const values = { count, formattedCount: formatNumber(count) };
+    const unit = countMatch[2].toLowerCase();
+    if (unit.startsWith("episode")) {
+      return t("navigation:dashboard.episodeCount", values);
+    }
+    if (unit.startsWith("page")) {
+      return t("navigation:dashboard.source.pageCount", values);
+    }
+    return t("navigation:dashboard.source.trackCount", values);
+  }
+
+  return stat;
+};
+
+const getPreviewProblemCopy = (
+  item: NonNullable<
+    SourceSummaryResponse["collections"][CollectionId]
+  >["previews"][number],
+  t: I18nRuntime["t"],
+) => {
+  const diagnosticText = [
+    item.problem_label,
+    item.problem_detail,
+    item.stat,
+    item.summary,
+  ]
+    .filter((value): value is string => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+
+  if (diagnosticText.includes("migration")) {
+    return {
+      label: t("navigation:dashboard.source.learningMigration"),
+      detail: t("navigation:dashboard.source.migrationMessage"),
+    };
+  }
+  if (diagnosticText.includes("drm")) {
+    return {
+      label: t("navigation:dashboard.source.drmBlocked"),
+      detail: t("navigation:dashboard.source.drmMessage"),
+    };
+  }
+  if (item.source_type === "comic") {
+    return {
+      label: t("navigation:dashboard.errors.unreadableArchive"),
+      detail: t("navigation:dashboard.errors.unreadableArchiveMessage"),
+    };
+  }
+  return {
+    label: t("navigation:dashboard.source.conversionFailed"),
+    detail: t("navigation:dashboard.errors.sourceUnavailableMessage"),
+  };
 };
 
 export const getReadingSourceCardId = (item: SourceShelfItem): string => {
@@ -25,6 +112,7 @@ export const getReadingSourceCardId = (item: SourceShelfItem): string => {
 
 export const buildReadingSourceCards = (
   items: SourceShelfItem[],
+  { t }: SourceCardLocalization,
 ): SourceCard[] =>
   items.map((item, index) => {
     const sourceFormat = item.source_format?.trim().toLowerCase();
@@ -35,32 +123,38 @@ export const buildReadingSourceCards = (
       indexStatus === "failed" ||
       indexStatus === "migration_blocked" ||
       indexStatus === "pending_materialization";
+    const isDrmBlocked = item.index_error?.toLowerCase().includes("drm");
     const problemLabel =
       indexStatus === "migration_blocked"
-        ? "Learning migration"
+        ? t("navigation:dashboard.source.learningMigration")
         : indexStatus === "pending_materialization"
-          ? "Unsupported"
-          : item.index_error?.toLowerCase().includes("drm")
-            ? "DRM blocked"
-            : "Conversion failed";
+          ? t("navigation:dashboard.source.unsupported")
+          : isDrmBlocked
+            ? t("navigation:dashboard.source.drmBlocked")
+            : t("navigation:dashboard.source.conversionFailed");
     const problemDetail =
-      item.index_error?.trim() ||
-      (indexStatus === "migration_blocked"
-        ? "Saved reading and review positions are being migrated. Try again after indexing finishes."
+      indexStatus === "migration_blocked"
+        ? t("navigation:dashboard.source.migrationMessage")
         : indexStatus === "pending_materialization"
-          ? `${sourceFormatLabel} reading is not ready yet.`
-          : `${sourceFormatLabel} could not be indexed.`);
+          ? t("navigation:dashboard.source.formatNotReady", {
+              format: sourceFormatLabel,
+            })
+          : isDrmBlocked
+            ? t("navigation:dashboard.source.drmMessage")
+            : t("navigation:dashboard.source.formatIndexFailed", {
+                format: sourceFormatLabel,
+              });
     const indexStat =
       indexStatus === "indexing"
-        ? "Indexing"
+        ? t("navigation:dashboard.source.indexing")
         : indexStatus === "discovered" ||
             indexStatus === "queued" ||
             indexStatus === "pending"
-          ? "Queued"
+          ? t("navigation:dashboard.source.queued")
           : indexStatus === "too_many_units"
-            ? "Too large"
+            ? t("navigation:dashboard.source.tooLarge")
             : indexStatus && indexStatus !== "indexed"
-              ? "Not ready"
+              ? t("navigation:dashboard.source.notReady")
               : null;
 
     return {
@@ -68,12 +162,19 @@ export const buildReadingSourceCards = (
       sourceType,
       itemId: item.item_id,
       collectionId: "reading",
-      title: safeTitle(item.title),
-      subtitle: sourceType === "pdf" ? "PDF document" : "EPUB source",
+      title: safeTitle(item.title, t("navigation:dashboard.source.untitled")),
+      subtitle:
+        sourceType === "pdf"
+          ? t("navigation:dashboard.source.pdfDocument")
+          : t("navigation:dashboard.source.epubSource"),
       summary:
         item.summary ||
-        (sourceType === "pdf" ? "PDF document" : "Reading source"),
-      stat: isProblem ? problemLabel : indexStat || "Ready",
+        (sourceType === "pdf"
+          ? t("navigation:dashboard.source.pdfDocument")
+          : t("navigation:dashboard.source.readingSource")),
+      stat: isProblem
+        ? problemLabel
+        : indexStat || t("navigation:dashboard.source.ready"),
       coverGlyph: titleGlyph(item.title),
       coverTone: withTone(index),
       coverImage: resolveListCoverImageUrl(item),
@@ -89,19 +190,28 @@ export const buildReadingSourceCards = (
 
 export const buildPodcastSourceCards = (
   podcastFeeds: PodcastFeedItem[],
+  { formatNumber, t }: SourceCardLocalization,
 ): SourceCard[] =>
   podcastFeeds.map((feed, index) => ({
     id: `podcast:feed:${feed.id}`,
     sourceType: "podcast" as const,
     itemId: String(feed.id),
     collectionId: "podcast" as const,
-    title: safeTitle(feed.title, "Podcast"),
-    subtitle: "Podcast channel",
-    summary: feed.description || "进入来源后选择剧集，精听模式支持转录字幕。",
+    title: safeTitle(
+      feed.title,
+      t("navigation:dashboard.continue.types.podcast"),
+    ),
+    subtitle: t("navigation:dashboard.source.podcastChannel"),
+    summary:
+      feed.description ||
+      t("navigation:dashboard.modes.channelFeed.description"),
     stat:
       typeof feed.episode_count === "number"
-        ? `${feed.episode_count} episodes`
-        : "Subscribed",
+        ? t("navigation:dashboard.episodeCount", {
+            count: feed.episode_count,
+            formattedCount: formatNumber(feed.episode_count),
+          })
+        : t("navigation:dashboard.source.subscribed"),
     coverGlyph: titleGlyph(feed.title),
     coverTone: withTone(index + 1),
     coverImage: resolveListCoverImageUrl(feed),
@@ -109,6 +219,7 @@ export const buildPodcastSourceCards = (
 
 export const buildComicSourceCards = (
   comicCatalog: ComicCatalogItem[] = [],
+  { formatNumber, t }: SourceCardLocalization,
 ): SourceCard[] =>
   comicCatalog.map((item, index) => {
     const itemId = safeTitle(item.id || item.filename, `comic-${index}`);
@@ -118,46 +229,50 @@ export const buildComicSourceCards = (
       : 0;
     const metadata =
       item.metadata && typeof item.metadata === "object" ? item.metadata : {};
-    const error =
-      typeof metadata.error === "string" ? metadata.error.trim() : "";
-    const problemLabel =
-      typeof metadata.problem_label === "string" &&
-      metadata.problem_label.trim()
-        ? metadata.problem_label.trim()
-        : "Unreadable archive";
-    const problemDetail =
-      typeof metadata.problem_detail === "string" &&
-      metadata.problem_detail.trim()
-        ? metadata.problem_detail.trim()
-        : error;
-    const isProblem = pageCount <= 0 || Boolean(error);
+    const hasDiagnosticError =
+      typeof metadata.error === "string" && metadata.error.trim().length > 0;
+    const isProblem = pageCount <= 0 || hasDiagnosticError;
+    const problemLabel = t("navigation:dashboard.errors.unreadableArchive");
+    const problemDetail = t(
+      "navigation:dashboard.errors.unreadableArchiveMessage",
+    );
 
     return {
       id: `comic:${itemId}`,
       sourceType: "comic" as const,
       itemId,
       collectionId: "visual-reading" as const,
-      title: safeTitle(item.title || item.filename, "Untitled comic"),
-      subtitle: isProblem ? problemLabel : `${format} comic`,
+      title: safeTitle(
+        item.title || item.filename,
+        t("navigation:dashboard.source.untitledComic"),
+      ),
+      subtitle: isProblem
+        ? problemLabel
+        : t("navigation:dashboard.source.comicFormat", { format }),
       summary: isProblem
-        ? problemDetail ||
-          "LumoraLingo found this file, but it cannot be opened as a readable Visual Reading comic."
-        : "Image-based story with saved page progress.",
+        ? problemDetail
+        : t("navigation:dashboard.source.comicSummary"),
       stat: isProblem
-        ? "Needs attention"
-        : `${pageCount} ${pageCount === 1 ? "page" : "pages"}`,
+        ? t("navigation:dashboard.source.needsAttention")
+        : t("navigation:dashboard.source.pageCount", {
+            count: pageCount,
+            formattedCount: formatNumber(pageCount),
+          }),
       coverGlyph: titleGlyph(item.title || item.filename),
       coverTone: withTone(index + 3),
       coverImage: resolveListCoverImageUrl(item),
       isProblem,
       problemLabel: isProblem ? problemLabel : undefined,
-      problemDetail: problemDetail || undefined,
+      problemDetail: isProblem ? problemDetail : undefined,
     };
   });
 
 export const buildSourceSummaryPreviewSources = (
   summary: SourceSummaryResponse | null,
+  localization: SourceCardLocalization,
 ): Record<CollectionId, SourceCard[]> => {
+  const { t } = localization;
+  const collectionLabels = getCollectionLabels(t);
   const result: Record<CollectionId, SourceCard[]> = {
     reading: [],
     podcast: [],
@@ -171,15 +286,20 @@ export const buildSourceSummaryPreviewSources = (
     const previews = summary.collections[collectionId]?.previews || [];
     result[collectionId] = previews.map((item, index) => {
       const isProblem = item.is_problem === true;
+      const problemCopy = isProblem ? getPreviewProblemCopy(item, t) : null;
       return {
         id: item.id,
         sourceType: item.source_type,
         itemId: item.item_id,
         collectionId,
-        title: safeTitle(item.title),
-        subtitle: safeTitle(item.subtitle, COLLECTION_LABELS[collectionId]),
-        summary: item.summary || COLLECTION_LABELS[collectionId],
-        stat: item.stat || "Ready",
+        title: safeTitle(item.title, t("navigation:dashboard.source.untitled")),
+        subtitle: safeTitle(item.subtitle, collectionLabels[collectionId]),
+        summary:
+          problemCopy?.detail || item.summary || collectionLabels[collectionId],
+        stat:
+          problemCopy?.label ||
+          localizeKnownStat(item.stat, localization) ||
+          t("navigation:dashboard.source.ready"),
         coverGlyph: titleGlyph(item.title),
         coverTone: withTone(index),
         coverImage: resolveListCoverImageUrl(item),
@@ -189,11 +309,11 @@ export const buildSourceSummaryPreviewSources = (
               audiobookAvailability: item.audiobook_availability ?? ["remote"],
             }
           : {}),
-        ...(isProblem
+        ...(problemCopy
           ? {
               isProblem: true,
-              problemLabel: safeTitle(item.problem_label, "FAILED"),
-              problemDetail: safeTitle(item.problem_detail, item.summary || ""),
+              problemLabel: problemCopy.label,
+              problemDetail: problemCopy.detail,
             }
           : {}),
       };
@@ -201,11 +321,4 @@ export const buildSourceSummaryPreviewSources = (
   }
 
   return result;
-};
-
-const COLLECTION_LABELS: Record<CollectionId, string> = {
-  reading: "Reading source",
-  podcast: "Podcast channel",
-  audiobook: "Audiobook source",
-  "visual-reading": "Visual reading",
 };

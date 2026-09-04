@@ -1,0 +1,261 @@
+{
+  "library": {
+    "title": "Pustaka Lokal",
+    "subtitle": "Jelajahi konten lokal.",
+    "activityTitle": "Pustaka sumber",
+    "generatedCover": {
+      "accessibility": "Sampul yang dibuat untuk {{title}}, {{kind}}",
+      "kinds": {
+        "book": "Buku",
+        "audio": "Audio",
+        "comic": "Komik",
+        "pdf": "PDF",
+        "podcast": "Podcast"
+      }
+    },
+    "shelves": "Rak",
+    "sourceTypes": {
+      "reading": "Buku",
+      "podcast": "Podcast",
+      "visualReading": "Komik",
+      "audiobook": "Audio",
+      "other": "Sumber"
+    },
+    "searchNouns": {
+      "reading": "buku",
+      "podcast": "podcast",
+      "visualReading": "komik",
+      "audiobook": "audio",
+      "other": "item"
+    },
+    "itemCount_other": "{{formattedCount}} item",
+    "modeCount_other": "{{formattedCount}} mode",
+    "unitCount_other": "{{formattedCount}} unit",
+    "availableModeCount_other": "{{formattedCount}} mode tersedia",
+    "collections": {
+      "groupLabel": "Koleksi pustaka",
+      "all": "Semua koleksi"
+    },
+    "modes": {
+      "reading": {
+        "title": "Membaca",
+        "description": "Buka ruang kerja membaca lokal untuk buku ini."
+      },
+      "podcast": {
+        "title": "Podcast",
+        "description": "Buka pustaka podcast lokal untuk feed ini."
+      },
+      "sentenceStudy": {
+        "title": "Studi Kalimat",
+        "description": "Pelajari buku ini melalui latihan tingkat kalimat."
+      },
+      "visualReading": {
+        "title": "Bacaan Visual",
+        "description": "Buka pembaca visual dengan progres halaman tersimpan."
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "Buka pembaca PDF dengan progres halaman tersimpan."
+      },
+      "audiobookCasual": {
+        "title": "Mendengarkan Santai",
+        "description": "Dengarkan dengan santai dari pemutar buku audio."
+      },
+      "audiobookTimeline": {
+        "title": "Studi Garis Waktu",
+        "description": "Pelajari buku audio dengan subtitel garis waktu."
+      },
+      "other": {
+        "title": "Mode belajar",
+        "description": "Buka item ini dalam mode belajar yang dipilih."
+      },
+      "sectionTitle": "Mode Belajar",
+      "selectToStart": "Pilih untuk memulai",
+      "none": "Tidak ada mode tersedia."
+    },
+    "index": {
+      "indexing": "Mengindeks",
+      "indexingShelf": "Mengindeks rak",
+      "indexingProgress": "Mengindeks {{processed}}/{{total}}",
+      "indexingCurrent": "Mengindeks · {{title}}",
+      "indexingProgressCurrent": "Mengindeks {{processed}}/{{total}} · {{title}}",
+      "indexingDetail": "Membuat unit bacaan. Buku ini akan tersedia setelah pengindeksan selesai.",
+      "queued": "Dalam antrean",
+      "queuedDetail": "Menunggu pengindeksan latar belakang sebelum mode membaca tersedia.",
+      "tooLarge": "Terlalu besar",
+      "tooLargeDetail": "Membaca tersedia, tetapi pengindeksan Studi Kalimat dilewati karena buku ini menghasilkan terlalu banyak unit bacaan. Bagi menjadi beberapa EPUB yang lebih kecil atau naikkan batas pengindeksan untuk mempelajarinya per kalimat.",
+      "learningMigration": "Migrasi pembelajaran",
+      "learningMigrationDetail": "Posisi membaca dan ulasan tersimpan sedang dimigrasikan. Data belajar Anda dipertahankan; coba buku ini lagi setelah pengindeksan selesai.",
+      "drmBlocked": "Diblokir DRM",
+      "drmBlockedDetail": "Berkas ini dilindungi DRM. Impor EPUB tanpa DRM sebagai gantinya.",
+      "formatDrmBlockedDetail": "{{format}} dilindungi DRM. Impor EPUB tanpa DRM sebagai gantinya.",
+      "conversionFailed": "Konversi gagal",
+      "conversionFailedDetail": "Buku lokal ini tidak dapat diindeks. Impor EPUB tanpa DRM yang valid sebagai gantinya.",
+      "formatConversionFailedDetail": "Konversi {{format}} gagal. Impor EPUB tanpa DRM sebagai gantinya.",
+      "unsupported": "Tidak didukung",
+      "pdfUnsupportedDetail": "Membaca PDF belum didukung.",
+      "formatUnsupportedDetail": "Membaca {{format}} belum didukung.",
+      "unsupportedDetail": "Format buku lokal ini belum didukung untuk Membaca.",
+      "notReady": "Belum siap",
+      "notReadyDetail": "Buku ini belum siap untuk mode membaca.",
+      "statusA11y": "Status indeks: {{status}}"
+    },
+    "fallbackSummary": "Item pustaka lokal siap untuk dipelajari.",
+    "noTimestamp": "Tidak ada waktu lokal",
+    "actions": {
+      "back": "Kembali ke Pustaka",
+      "refresh": "Segarkan Rak",
+      "refreshing": "Menyegarkan…",
+      "tryAgain": "Coba lagi",
+      "dismissMessage": "Tutup pesan",
+      "clearSearch": "Bersihkan pencarian pustaka",
+      "clearSearchTitle": "Bersihkan pencarian",
+      "showAll": "Tampilkan semua item"
+    },
+    "search": {
+      "label": "Cari {{noun}}",
+      "placeholder": "Cari {{noun}}…",
+      "loading": "Mencari di seluruh pustaka…",
+      "loadingMore": "Memuat hasil lainnya…",
+      "noneTitle": "Tidak ada {{noun}} yang cocok",
+      "noneMessage": "Coba judul, format, atau nama folder lain."
+    },
+    "loading": {
+      "sources": "Memuat sumber…",
+      "sourcesDescription": "Memuat buku, komik, dan buku audio lokal.",
+      "shelfItems": "Memuat item rak…"
+    },
+    "empty": {
+      "shelf": "Belum ada item di rak sumber ini.",
+      "sourcesTitle": "Tidak ada sumber pustaka lokal",
+      "sourcesMessage": "Impor teks lokal atau tambahkan konten ke folder pustaka lokal yang dikonfigurasi, lalu segarkan rak."
+    },
+    "a11y": {
+      "sourceShelves": "Rak sumber",
+      "shelf": "Rak {{type}}, {{count}}",
+      "collection": "{{label}}, {{count}}",
+      "openItem": "Buka {{title}}",
+      "openItemDetails": "Buka detail {{title}}",
+      "shelfItems": "Item rak {{title}}"
+    },
+    "errors": {
+      "sourcesTitle": "Sumber tidak tersedia",
+      "sourcesMessage": "Kami tidak dapat memuat sumber Anda. Coba lagi.",
+      "itemsTitle": "Item rak tidak tersedia",
+      "itemsMessage": "Kami tidak dapat memuat item rak lainnya. Coba lagi.",
+      "searchTitle": "Pencarian tidak tersedia",
+      "searchMessage": "Kami tidak dapat mencari di rak Anda. Coba lagi.",
+      "refreshTitle": "Rak tidak disegarkan",
+      "refreshMessage": "Kami tidak dapat menyegarkan rak Anda. Item yang ada tetap tersedia.",
+      "modeTitle": "Mode belajar tidak tersedia",
+      "modeMessage": "Kami tidak dapat membuka mode belajar ini. Coba mode lain atau coba lagi."
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "Topik & seri",
+      "topicInstruction": "Kelompokkan berdasarkan topik, dan satukan buku dari seri yang sama.",
+      "levelLabel": "Tingkat bahasa Inggris",
+      "levelInstruction": "Kelompokkan berdasarkan tingkat bahasa Inggris: pemula, menengah, dan mahir.",
+      "typeLabel": "Jenis buku",
+      "typeInstruction": "Pisahkan buku fiksi, nonfiksi, pembelajaran bahasa, dan referensi."
+    },
+    "counts": {
+      "book_other": "{{formattedCount}} buku",
+      "collection_other": "{{formattedCount}} koleksi",
+      "categorizedBook_other": "{{formattedCount}} buku terkategori",
+      "unclassifiedBook_other": "{{formattedCount}} buku belum diklasifikasikan",
+      "newBook_other": "{{formattedCount}} buku baru",
+      "existingCollection_other": "{{formattedCount}} koleksi yang ada",
+      "newCollection_other": "{{formattedCount}} koleksi baru",
+      "joiningExisting": "{{formattedCount}} masuk ke yang ada",
+      "categorized": "{{formattedCount}} terkategori",
+      "unclassified": "{{formattedCount}} belum diklasifikasikan"
+    },
+    "bookList": {
+      "empty": "Tidak ada buku saat ini. Koleksi ini tetap dapat digunakan untuk buku mendatang.",
+      "keptUnclassified": "Tetap belum diklasifikasikan setelah pemeriksaan AI"
+    },
+    "quality": {
+      "verifiedTitle": "Pemeriksaan tahap kedua selesai",
+      "reviewTitle": "Tinjau saran ini dengan cermat",
+      "checked_other": "{{formattedCount}} buku diperiksa sebelum pratinjau ini ditampilkan.",
+      "unverified": "Beberapa penetapan tidak dapat diverifikasi secara independen."
+    },
+    "initial": {
+      "description": "Tinjau struktur yang diusulkan sebelum mengganti koleksi otomatis atau AI saat ini.",
+      "mobileDescription": "Tinjau struktur ini sebelum menerapkannya ke rak Anda.",
+      "title": "Koleksi yang diusulkan"
+    },
+    "pending": {
+      "description": "Keanggotaan buku yang ada tidak akan berubah.",
+      "title": "Tinjau keputusan"
+    },
+    "rows": {
+      "fallback": "Cadangan",
+      "unclassified": "Belum diklasifikasikan",
+      "unclassifiedSummary": "Buku yang tidak dapat dicocokkan dengan aman ke koleksi yang dikonfirmasi.",
+      "joinExisting": "Gabung ke koleksi yang ada",
+      "createNew": "Buat koleksi baru",
+      "keepUnclassified": "Biarkan belum diklasifikasikan",
+      "keepUnclassifiedSummary": "Buku-buku ini akan tetap tersedia dari Semua buku dan Belum diklasifikasikan."
+    },
+    "errorTitle": "Rak tidak ditata",
+    "mobileErrorTitle": "Penataan AI tidak selesai",
+    "actions": {
+      "openSettings": "Buka Pengaturan",
+      "cancel": "Batal",
+      "applying": "Menerapkan…",
+      "changeInstruction": "Ubah instruksi",
+      "editInstruction": "Edit instruksi",
+      "applyCollections": "Terapkan koleksi",
+      "applyDecisions": "Terapkan keputusan",
+      "tryAgain": "Coba lagi",
+      "preview": "Pratinjau penataan"
+    },
+    "loading": {
+      "creating": "Membuat dan memeriksa saran…",
+      "creatingMessage": "Tidak ada yang berubah sampai Anda meninjau dan menerapkan hasilnya.",
+      "applying": "Menerapkan koleksi yang telah ditinjau…"
+    },
+    "prompt": {
+      "label": "Bagaimana rak ini harus ditata?",
+      "placeholder": "Contoh: kelompokkan berdasarkan topik, satukan seri, dan pisahkan buku referensi.",
+      "hint": "Satu kalimat sudah cukup.",
+      "examples": "Contoh",
+      "privacy": "AI menerima metadata buku seperti judul, penulis, ringkasan, bahasa, format, dan label folder. Isi buku dan jalur absolut tidak dikirim."
+    },
+    "a11y": {
+      "expand": "Memperluas daftar buku.",
+      "collapse": "Menciutkan daftar buku.",
+      "row": "{{title}}, {{count}}",
+      "openPreview": "Membuka pratinjau koleksi AI yang dapat ditinjau.",
+      "closeDialog": "Tutup dialog",
+      "send": "Kirim instruksi",
+      "sendHint": "Membuat pratinjau penataan AI yang dapat ditinjau.",
+      "fill": "Mengisi: {{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "Tinjau {{formattedCount}} baru",
+      "reorganize": "Tata ulang dengan AI",
+      "organize": "Tata dengan AI",
+      "pendingTitle": "Tinjau buku baru",
+      "reorganizeTitle": "Tata ulang buku dengan AI",
+      "organizeTitle": "Tata buku dengan AI",
+      "limit": "Penataan AI mendukung hingga {{formattedCount}} buku per pratinjau."
+    },
+    "errors": {
+      "conflict": "Rak Anda berubah saat pratinjau ini terbuka. Buat pratinjau baru, lalu coba lagi.",
+      "mobileConflict": "Rak buku atau skema koleksi berubah. Buat pratinjau baru sebelum menerapkan.",
+      "service": "Penataan AI tidak tersedia saat ini. Periksa pengaturan layanan AI, lalu coba lagi.",
+      "mobileService": "Penataan AI tidak tersedia saat ini. Periksa pengaturan AI, lalu coba lagi.",
+      "tooLarge": "Rak ini terlalu besar untuk ditata sekaligus. Tata koleksi yang lebih kecil sebagai gantinya.",
+      "mobileTooLarge": "Rak ini terlalu besar untuk satu pratinjau penataan AI. Tata rak yang lebih kecil lalu coba lagi.",
+      "default": "Kami tidak dapat menata rak ini. Coba lagi.",
+      "mobileTitle": "Buku tidak ditata",
+      "mobileMessage": "Kami tidak dapat menata buku-buku ini. Tidak ada perubahan koleksi yang diterapkan. Coba lagi."
+    },
+    "appliedInitial_other": "{{collections}} diterapkan. {{unclassified}} tetap dalam Belum diklasifikasikan.",
+    "appliedPending_other": "{{reviewed}} ditinjau. {{unclassified}} tetap dalam Belum diklasifikasikan."
+  }
+}

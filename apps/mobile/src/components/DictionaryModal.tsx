@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   View,
@@ -24,8 +25,9 @@ import {
   Volume2,
   X,
   Bookmark,
+  FileText,
+  Image as ImageIcon,
   Loader2,
-  Sparkles,
   BookOpen,
   Languages,
   Mic,
@@ -33,10 +35,9 @@ import {
   Puzzle,
 } from "lucide-react-native";
 import { vocabularyApi } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  DICTIONARY_UNAVAILABLE_DESCRIPTION,
-  DICTIONARY_UNAVAILABLE_TITLE,
   type ContextualLookupConversationViewModel,
   type LookupObservationDetail,
   type LookupOrigin,
@@ -48,6 +49,7 @@ import {
   DictionaryConversationSection,
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
+import { StreamingSimpleMarkdown } from "./StreamingSimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import {
   emphasizeVocabularyTermInMarkdown,
@@ -56,29 +58,42 @@ import {
   type VocabularyContextItem,
   type VocabularyUsageGroup,
 } from "./dictionaryContextItems";
-import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import type { MobileExplanationStore } from "../contextualLookup/mobileExplanationStore";
+import { rgbaToken } from "../styles/tokens";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 type ActiveTab = string;
 
 const SECONDARY_LOOKUP_DELAY_MS = 450;
 const SOURCE_TAB_SCROLL_STEP = 120;
 
-const dictionaryExplanationStyles = StyleSheet.create({
+const dictionaryExplanationStyles = createThemedStyles(({ colors }) => ({
   section: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+  },
+}));
+
+const dictionaryHeaderStyles = StyleSheet.create({
+  titleContainer: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  fixedAction: {
+    flexShrink: 0,
   },
 });
 
-const vocabularyContextStyles = StyleSheet.create({
+const vocabularyContextStyles = createThemedStyles(({ colors }) => ({
   sentence: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontFamily: "Merriweather",
     fontSize: 14,
     lineHeight: 24,
   },
-});
+}));
 
 const dictionaryTabStyles = StyleSheet.create({
   tabRow: {
@@ -128,10 +143,10 @@ interface DictionaryModalProps {
   onClose: () => void;
   inspectorData: any;
   contextExplanation: string | null;
+  explanationStore?: MobileExplanationStore;
   isInspecting: boolean;
   isExplaining: boolean;
   selectedWord: string | null;
-  isPhrase: boolean;
   explainStyle: string;
   generatedImage: string | null;
   isGeneratingImage: boolean;
@@ -161,10 +176,18 @@ interface DictionaryModalProps {
   conversation?: ContextualLookupConversationViewModel;
 }
 
-const formatContextDate = (value: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Unknown";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const subscribeToNothing = () => () => undefined;
+
+const useExplanationText = (
+  store: MobileExplanationStore | undefined,
+  fallback: string,
+) => {
+  const getFallbackSnapshot = useCallback(() => fallback, [fallback]);
+  return useSyncExternalStore(
+    store?.subscribe ?? subscribeToNothing,
+    store?.getSnapshot ?? getFallbackSnapshot,
+    store?.getSnapshot ?? getFallbackSnapshot,
+  );
 };
 
 export const getSourceIcon = (sourceType: string) => {
@@ -172,7 +195,7 @@ export const getSourceIcon = (sourceType: string) => {
   if (normalizedSourceType.includes("epub")) return BookOpen;
   if (normalizedSourceType.includes("podcast")) return Mic;
   if (normalizedSourceType.includes("browser_extension")) return Puzzle;
-  return Sparkles;
+  return FileText;
 };
 
 function VocabularyContextCard({
@@ -184,6 +207,11 @@ function VocabularyContextCard({
   selectedWord: string | null;
   contextCount?: number;
 }) {
+  const { t, formatter } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedVocabularyContextStyles = useThemedStyles(
+    vocabularyContextStyles,
+  );
   const SourceIcon = getSourceIcon(item.source_type || "");
   const { primaryTitle, secondaryTitle } = getVocabularySourceDisplay(item);
 
@@ -195,16 +223,21 @@ function VocabularyContextCard({
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center flex-1 mr-3">
           <View className="rounded bg-surface-card p-1 mr-2">
-            <SourceIcon size={12} color={colorTokens.text.muted} />
+            <SourceIcon size={12} color={colors.text.muted} />
           </View>
           <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
-            {(item.source_type || "source").replace(/_/g, " ")}
+            {item.source_type
+              ? item.source_type.replace(/_/g, " ")
+              : t("dictionary:sources.unknown")}
           </Text>
         </View>
         <View className="flex-row items-center">
-          <Calendar size={11} color={colorTokens.text.muted} />
+          <Calendar size={11} color={colors.text.muted} />
           <Text className="text-[10px] text-text-muted font-mono ml-1">
-            {formatContextDate(item.created_at)}
+            {formatter.formatInstant(item.created_at, {
+              month: "short",
+              day: "numeric",
+            }) || t("dictionary:context.dateUnknown")}
           </Text>
         </View>
       </View>
@@ -216,7 +249,10 @@ function VocabularyContextCard({
         >
           {primaryTitle}
           {contextCount && contextCount > 1
-            ? ` (${contextCount} contexts)`
+            ? ` ${t("dictionary:context.contextCount", {
+                count: contextCount,
+                formattedCount: formatter.formatNumber(contextCount),
+              })}`
             : ""}
         </Text>
         {secondaryTitle ? (
@@ -229,7 +265,7 @@ function VocabularyContextCard({
         ) : null}
       </View>
 
-      <SimpleMarkdown compact style={vocabularyContextStyles.sentence}>
+      <SimpleMarkdown compact style={themedVocabularyContextStyles.sentence}>
         {emphasizeVocabularyTermInMarkdown(item.context_sentence, selectedWord)}
       </SimpleMarkdown>
     </View>
@@ -251,6 +287,8 @@ function VocabularyContextSection({
   isHistoryLoading: boolean;
   isUsagesLoading: boolean;
 }) {
+  const { t, formatter } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   const isUsages = activeTab === "USAGES";
   const isLoading = isUsages ? isUsagesLoading : isHistoryLoading;
   const contextCount = isUsages
@@ -262,13 +300,22 @@ function VocabularyContextSection({
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
           <Text className="text-xs font-bold uppercase tracking-wider text-text-muted font-mono">
-            {isUsages ? "Other Usages" : "Lookup History"}
+            {isUsages
+              ? t("dictionary:context.otherUsages")
+              : t("dictionary:context.lookupHistory")}
           </Text>
         </View>
         <Text className="text-[10px] text-text-muted font-mono uppercase">
           {isUsages
-            ? `${contextCount} / 10 contexts`
-            : `${contextCount} encounters`}
+            ? t("dictionary:context.usageCapacity", {
+                count: contextCount,
+                formattedCount: formatter.formatNumber(contextCount),
+                formattedMaximum: formatter.formatNumber(10),
+              })
+            : t("dictionary:context.encounters", {
+                count: contextCount,
+                formattedCount: formatter.formatNumber(contextCount),
+              })}
         </Text>
       </View>
 
@@ -277,9 +324,11 @@ function VocabularyContextSection({
           className="rounded-xl border border-border bg-surface-raised p-4 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ActivityIndicator size="small" color={colorTokens.text.muted} />
+          <ActivityIndicator size="small" color={colors.text.muted} />
           <Text className="text-text-muted text-xs ml-2 font-mono">
-            {isUsages ? "Loading other usages..." : "Loading lookup history..."}
+            {isUsages
+              ? t("dictionary:context.loadingUsages")
+              : t("dictionary:context.loadingHistory")}
           </Text>
         </View>
       ) : isUsages ? (
@@ -289,8 +338,7 @@ function VocabularyContextSection({
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-muted text-xs leading-5">
-              No other usages found yet. Keep reading more articles to build
-              context coverage.
+              {t("dictionary:context.emptyUsages")}
             </Text>
           </View>
         ) : (
@@ -317,8 +365,7 @@ function VocabularyContextSection({
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-xs leading-5">
-            No history yet. Click words or collocations while reading, then
-            reopen this tab.
+            {t("dictionary:context.emptyHistory")}
           </Text>
         </View>
       ) : (
@@ -347,45 +394,66 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
   onPlayAudio: (text: string) => void;
   onPronunciationRequested?: () => void;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className="flex-row justify-between items-center p-4 pb-4 border-b border-border"
       style={nativeWindFallbacks.borderBottomDefault}
     >
       <View className="flex-row items-center flex-1 mr-3">
-        {/* RN Text defaults to flexShrink: 0; a long phrase would push the
-            TTS button out of this flex-1 box and under the close button. */}
-        <Text
-          className="text-2xl font-bold text-text-primary font-serif mr-3"
-          style={{ flexShrink: 1 }}
-          numberOfLines={2}
+        {/* Shrink a wrapper rather than the native Text itself. Some Android
+            densities round a phrase onto a second line only after Yoga has
+            measured the shrinkable Text as one line, clipping the last word. */}
+        <View
+          testID="dictionary-modal-title-container"
+          className="mr-3"
+          style={dictionaryHeaderStyles.titleContainer}
         >
-          {selectedWord || "Looking up..."}
-        </Text>
+          <Text
+            testID="dictionary-modal-title"
+            accessibilityRole="header"
+            className="text-2xl font-bold text-text-primary font-serif"
+            numberOfLines={2}
+          >
+            {selectedWord || t("dictionary:status.lookingUp")}
+          </Text>
+        </View>
         {selectedWord && (
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t("dictionary:actions.playPronunciationFor", {
+              term: selectedWord,
+            })}
+            accessibilityState={{ busy: isPlaying }}
             onPress={() => {
               onPronunciationRequested?.();
               onPlayAudio(selectedWord);
             }}
             className="p-2 bg-surface-card rounded-full border border-border"
-            style={nativeWindFallbacks.borderDefault}
+            style={[
+              nativeWindFallbacks.borderDefault,
+              dictionaryHeaderStyles.fixedAction,
+            ]}
           >
             <Volume2
               size={18}
-              color={
-                isPlaying ? colorTokens.text.primary : colorTokens.text.muted
-              }
+              color={isPlaying ? colors.text.primary : colors.text.muted}
             />
           </TouchableOpacity>
         )}
       </View>
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={t("dictionary:actions.closeDictionary")}
         onPress={onClose}
         className="p-2 bg-surface-card rounded-full border border-border"
-        style={nativeWindFallbacks.borderDefault}
+        style={[
+          nativeWindFallbacks.borderDefault,
+          dictionaryHeaderStyles.fixedAction,
+        ]}
       >
-        <X size={20} color={colorTokens.text.muted} />
+        <X size={20} color={colors.text.muted} />
       </TouchableOpacity>
     </View>
   );
@@ -394,8 +462,8 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
 export const DictionaryExplanationSection = memo(
   function DictionaryExplanationSection({
     contextExplanation,
+    explanationStore,
     isExplaining,
-    isPhrase,
     generatedImage,
     isGeneratingImage,
     imagePrompt,
@@ -404,10 +472,11 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle,
     onGenerateImage,
     onScrollToTop,
+    revealKey,
   }: {
     contextExplanation: string | null;
+    explanationStore?: MobileExplanationStore;
     isExplaining: boolean;
-    isPhrase: boolean;
     generatedImage: string | null;
     isGeneratingImage: boolean;
     imagePrompt: string | null;
@@ -416,8 +485,21 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle: (style: string) => void;
     onGenerateImage: () => void;
     onScrollToTop: () => void;
+    revealKey?: string;
   }) {
-    if (!contextExplanation && !isExplaining) {
+    const { t } = useI18n();
+    const { colors, nativeWindFallbacks } = useMobileTheme();
+    const themedDictionaryExplanationStyles = useThemedStyles(
+      dictionaryExplanationStyles,
+    );
+    const streamedExplanation = useExplanationText(
+      explanationStore,
+      contextExplanation || "",
+    );
+    const displayedExplanation =
+      streamedExplanation || contextExplanation || "";
+
+    if (!displayedExplanation && !isExplaining) {
       return null;
     }
 
@@ -425,35 +507,26 @@ export const DictionaryExplanationSection = memo(
       <View
         testID="dictionary-explanation-section"
         className="m-4 rounded-xl border p-4"
-        style={dictionaryExplanationStyles.section}
+        style={themedDictionaryExplanationStyles.section}
       >
-        <View className="flex-row items-center gap-2 mb-3">
-          <Sparkles size={14} color={colorTokens.text.primary} />
-          <Text className="text-action-primary-bg font-bold text-xs uppercase tracking-wider font-mono">
-            {isPhrase ? "Phrase Explanation" : "In This Context"}
-          </Text>
-          {isExplaining && (
-            <ActivityIndicator
-              size="small"
-              color={colorTokens.text.primary}
-              className="ml-auto"
-            />
-          )}
-        </View>
-        {contextExplanation ? (
-          <SimpleMarkdown
+        {displayedExplanation ? (
+          <StreamingSimpleMarkdown
             compact
+            isStreaming={isExplaining}
+            revealKey={
+              revealKey || `${selectedWord || "lookup"}:${explainStyle}`
+            }
             style={{
-              color: colorTokens.text.primary,
+              color: colors.text.primary,
               lineHeight: 22,
               fontSize: 16,
             }}
           >
-            {contextExplanation}
-          </SimpleMarkdown>
+            {displayedExplanation}
+          </StreamingSimpleMarkdown>
         ) : (
           <Text className="text-text-primary leading-7 font-serif text-base">
-            Analyzing...
+            {t("dictionary:status.analyzing")}
           </Text>
         )}
 
@@ -463,9 +536,9 @@ export const DictionaryExplanationSection = memo(
             style={nativeWindFallbacks.primaryTopBorder20}
           >
             <View className="flex-row items-center gap-2 mb-2">
-              <Sparkles size={12} color={colorTokens.status.warning} />
+              <ImageIcon size={12} color={colors.status.warning} />
               <Text className="text-status-warning-fg font-bold text-xs uppercase tracking-wider font-mono">
-                AI Visualization
+                {t("dictionary:media.visualizationTitle")}
               </Text>
             </View>
             {isGeneratingImage ? (
@@ -475,11 +548,11 @@ export const DictionaryExplanationSection = memo(
               >
                 <Loader2
                   size={20}
-                  color={colorTokens.status.warning}
+                  color={colors.status.warning}
                   className="animate-spin"
                 />
                 <Text className="text-text-muted text-xs ml-2 uppercase tracking-widest font-mono">
-                  Generating...
+                  {t("dictionary:status.generatingImage")}
                 </Text>
               </View>
             ) : generatedImage ? (
@@ -489,7 +562,9 @@ export const DictionaryExplanationSection = memo(
               >
                 <DictionaryGeneratedImage
                   imageUrl={generatedImage}
-                  altText={`AI visualization for ${selectedWord || "lookup"}`}
+                  altText={t("dictionary:media.visualizationAlt", {
+                    term: selectedWord || t("dictionary:result.lookupFallback"),
+                  })}
                 />
               </View>
             ) : imagePrompt ? (
@@ -498,9 +573,9 @@ export const DictionaryExplanationSection = memo(
                 className="py-2 bg-status-warning-fg/10 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-2"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <Sparkles size={12} color={colorTokens.status.warning} />
+                <ImageIcon size={12} color={colors.status.warning} />
                 <Text className="text-status-warning-fg text-xs font-bold uppercase tracking-wider font-mono">
-                  Generate Visualization
+                  {t("dictionary:actions.generateVisualization")}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -521,24 +596,24 @@ export const DictionaryExplanationSection = memo(
                 className="flex-1 py-1.5 border border-action-primary-bg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.primarySoft}
               >
-                <BookOpen size={12} color={colorTokens.action.primaryBg} />
+                <BookOpen size={12} color={colors.action.primaryBg} />
                 <Text className="text-action-primary-bg text-xs font-mono uppercase">
-                  Simpler
+                  {t("learning:dictionary.actions.simpler")}
                 </Text>
               </TouchableOpacity>
             )}
-            {explainStyle !== "chinese_deep" && (
+            {explainStyle !== "deep" && (
               <TouchableOpacity
                 onPress={() => {
-                  onExplainStyle("chinese_deep");
+                  onExplainStyle("deep");
                   onScrollToTop();
                 }}
                 className="flex-1 py-1.5 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.warningSoft}
               >
-                <Languages size={12} color={colorTokens.status.warning} />
+                <Languages size={12} color={colors.status.warning} />
                 <Text className="text-status-warning-fg text-xs font-mono uppercase">
-                  Deep Dive (CN)
+                  {t("learning:dictionary.actions.goDeeper")}
                 </Text>
               </TouchableOpacity>
             )}
@@ -554,13 +629,21 @@ const DictionaryLoadingState = memo(function DictionaryLoadingState({
 }: {
   isVisible: boolean;
 }) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
   if (!isVisible) return null;
 
   return (
-    <View className="flex-row items-center justify-center py-8 space-x-2">
-      <ActivityIndicator size="large" color={colorTokens.text.primary} />
+    <View
+      accessible
+      accessibilityLabel={t("dictionary:status.lookingUpDefinition")}
+      accessibilityLiveRegion="polite"
+      accessibilityRole="progressbar"
+      className="flex-row items-center justify-center py-8 space-x-2"
+    >
+      <ActivityIndicator size="large" color={colors.text.primary} />
       <Text className="text-text-muted text-sm ml-2 uppercase tracking-widest font-mono">
-        Consulting Dictionary...
+        {t("dictionary:status.lookingUpDefinition")}
       </Text>
     </View>
   );
@@ -581,6 +664,8 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   historyCount: number;
   onTabChange: (tab: ActiveTab) => void;
 }) {
+  const { t, formatter } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   const sourceTabsRef = useRef<ScrollView>(null);
   const loopedDictionaryTabs = useMemo(
     () => getLoopedDictionaryTabs(dictionaryTabs),
@@ -611,6 +696,12 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   ) => (
     <TouchableOpacity
       key={key}
+      accessible={!key.endsWith(":loop")}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: effectiveTab === tab.key }}
+      importantForAccessibility={
+        key.endsWith(":loop") ? "no-hide-descendants" : "auto"
+      }
       onPress={() => onTabChange(tab.key)}
       className={`py-3 px-2 ${
         effectiveTab === tab.key
@@ -645,6 +736,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 
   return (
     <View
+      accessibilityRole="tablist"
       className="border-b border-border mx-4"
       style={nativeWindFallbacks.borderBottomDefault}
     >
@@ -671,6 +763,8 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
           renderSourceTab(singleDictionaryTab, singleDictionaryTab.key, true)
         ) : null}
         <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: effectiveTab === "USAGES" }}
           onPress={() => onTabChange("USAGES")}
           className={`py-3 px-2 ${
             effectiveTab === "USAGES"
@@ -691,10 +785,14 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
                 : "text-text-muted"
             }`}
           >
-            Usages ({usagesCount})
+            {t("dictionary:tabs.usages", {
+              formattedCount: formatter.formatNumber(usagesCount),
+            })}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: effectiveTab === "HISTORY" }}
           onPress={() => onTabChange("HISTORY")}
           className={`py-3 px-2 ${
             effectiveTab === "HISTORY"
@@ -715,7 +813,9 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
                 : "text-text-muted"
             }`}
           >
-            History ({historyCount})
+            {t("dictionary:tabs.history", {
+              formattedCount: formatter.formatNumber(historyCount),
+            })}
           </Text>
         </TouchableOpacity>
       </View>
@@ -750,6 +850,8 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   isInspecting: boolean;
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
 }) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
   const isPhraseLookup = Boolean(selectedWord?.trim().includes(" "));
   const dictionaryUnavailable = Boolean(
     dictionaryState && dictionaryState !== "ready",
@@ -800,12 +902,12 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         effectiveTab !== "USAGES" &&
         effectiveTab !== "HISTORY" && (
           <View className="mx-4 mt-4 items-center py-8">
-            <BookOpen size={32} color={colorTokens.text.muted} />
+            <BookOpen size={32} color={colors.text.muted} />
             <Text className="mt-4 text-lg font-serif text-text-secondary">
-              {DICTIONARY_UNAVAILABLE_TITLE}
+              {t("dictionary:unavailable.title")}
             </Text>
             <Text className="mt-2 max-w-[280px] text-center text-xs leading-5 text-text-muted">
-              {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+              {t("dictionary:unavailable.description")}
             </Text>
           </View>
         )}
@@ -817,9 +919,13 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         effectiveTab !== "USAGES" &&
         effectiveTab !== "HISTORY" && (
           <View className="mx-4 mt-4 text-text-secondary text-center py-8">
-            <Text className="text-lg font-serif mb-2">Word not found</Text>
+            <Text className="text-lg font-serif mb-2">
+              {t("dictionary:notFound.title")}
+            </Text>
             <Text className="text-sm font-mono text-text-muted">
-              "{selectedWord}" is not in dictionaries.
+              {t("dictionary:notFound.description", {
+                term: selectedWord || "",
+              })}
             </Text>
           </View>
         )}
@@ -830,8 +936,12 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         !isPhraseLookup &&
         effectiveTab !== "USAGES" &&
         effectiveTab !== "HISTORY" && (
-          <Text className="text-action-destructive-bg text-center text-sm py-8 font-mono mx-4">
-            Failed to load definition
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="text-action-destructive-bg text-center text-sm py-8 font-mono mx-4"
+          >
+            {t("dictionary:notFound.loadError")}
           </Text>
         )}
     </>
@@ -849,6 +959,8 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
   onAddToReview?: (word: string) => void;
   bottomInset?: number;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className="flex-row gap-2 p-4 border-t border-border bg-surface-raised"
@@ -863,7 +975,7 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-text-secondary text-center text-xs font-bold uppercase tracking-wider">
-          Mark Known
+          {t("dictionary:actions.markKnown")}
         </Text>
       </TouchableOpacity>
       <TouchableOpacity
@@ -872,9 +984,9 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
         className="flex-[2] bg-text-primary py-3 rounded-xl flex-row items-center justify-center gap-2"
         style={!onAddToReview ? { opacity: 0.4 } : undefined}
       >
-        <Bookmark size={16} color={colorTokens.text.inverse} />
+        <Bookmark size={16} color={colors.text.inverse} />
         <Text className="text-text-inverse text-center text-xs font-bold uppercase tracking-wider">
-          Add to Review
+          {t("dictionary:actions.addToReview")}
         </Text>
       </TouchableOpacity>
     </View>
@@ -886,10 +998,10 @@ export function DictionaryModal({
   onClose,
   inspectorData,
   contextExplanation,
+  explanationStore,
   isInspecting,
   isExplaining,
   selectedWord,
-  isPhrase,
   explainStyle,
   generatedImage,
   isGeneratingImage,
@@ -908,6 +1020,8 @@ export function DictionaryModal({
   contextualLookupSessionKey = null,
   conversation,
 }: DictionaryModalProps) {
+  const { t, formatter, locale } = useI18n();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
   const insets = useSafeAreaInsets();
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -915,6 +1029,13 @@ export function DictionaryModal({
   const latestUserRelativeYRef = useRef<number | null>(null);
   const pendingLatestUserScrollRef = useRef(false);
   const usageFetchKeyRef = useRef<string | null>(null);
+  const onLookupTermRef = useRef(onLookupTerm);
+  onLookupTermRef.current = onLookupTerm;
+  const handleLookupTerm = useCallback(
+    (term: string, origin?: LookupOrigin) =>
+      onLookupTermRef.current?.(term, origin),
+    [],
+  );
   const latestConversationUserMessageId = conversation?.data.messages
     .slice()
     .reverse()
@@ -1068,7 +1189,12 @@ export function DictionaryModal({
       .filter((source: any) => source?.found)
       .map((source: any, index: number) => ({
         key: `source:${source.sourceId || source.displayName || index}`,
-        label: source.displayName || source.sourceId || `Source ${index + 1}`,
+        label:
+          source.displayName ||
+          source.sourceId ||
+          t("dictionary:sources.numbered", {
+            formattedNumber: formatter.formatNumber(index + 1),
+          }),
         entries: source.entries || (source.entry ? [source.entry] : []),
       }))
       .filter((source: DictionaryDisplayTab) => source.entries.length > 0);
@@ -1078,7 +1204,7 @@ export function DictionaryModal({
     }
 
     return [];
-  }, [inspectorData]);
+  }, [formatter, inspectorData, locale, t]);
 
   const defaultTab = useMemo<ActiveTab>(() => {
     return dictionaryTabs[0]?.key || "source:dictionary";
@@ -1119,7 +1245,10 @@ export function DictionaryModal({
           }
         })
         .catch((error) => {
-          console.error("Failed to load mobile lookup history", error);
+          reportMobileActionFailure(error, {
+            operation: "dictionary.lookup_history.load",
+            severity: "warning",
+          });
         })
         .finally(() => {
           if (!cancelled) setIsHistoryLoading(false);
@@ -1177,7 +1306,10 @@ export function DictionaryModal({
         }
       })
       .catch((error) => {
-        console.error("Failed to load mobile word usages", error);
+        reportMobileActionFailure(error, {
+          operation: "dictionary.word_usages.load",
+          severity: "warning",
+        });
       })
       .finally(() => {
         if (!cancelled) setIsUsagesLoading(false);
@@ -1210,17 +1342,19 @@ export function DictionaryModal({
           edge, so disabling KAV prevents that gap from becoming stale padding. */}
       <KeyboardAvoidingView
         testID="dictionary-modal-keyboard-avoiding"
+        accessibilityViewIsModal
         className="flex-1 justify-end"
         behavior="padding"
         enabled={Platform.OS !== "android" || isAndroidKeyboardVisible}
       >
         <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close dictionary popup"
+          testID="dictionary-modal-backdrop"
+          accessible={false}
+          importantForAccessibility="no"
           onPress={onClose}
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7) },
+            { backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.7) },
           ]}
         />
         <View
@@ -1251,8 +1385,8 @@ export function DictionaryModal({
           >
             <DictionaryExplanationSection
               contextExplanation={contextExplanation}
+              explanationStore={explanationStore}
               isExplaining={isExplaining}
-              isPhrase={isPhrase}
               generatedImage={generatedImage}
               isGeneratingImage={isGeneratingImage}
               imagePrompt={imagePrompt}
@@ -1261,6 +1395,10 @@ export function DictionaryModal({
               onExplainStyle={onExplainStyle}
               onGenerateImage={onGenerateImage}
               onScrollToTop={scrollToTop}
+              revealKey={
+                contextualLookupSessionKey ||
+                `${selectedWord || "lookup"}:${currentSentenceContext || ""}:${explainStyle}`
+              }
             />
 
             {conversation ? (
@@ -1300,7 +1438,7 @@ export function DictionaryModal({
               isHistoryLoading={isHistoryLoading}
               isUsagesLoading={isUsagesLoading}
               isInspecting={isInspecting}
-              onLookupTerm={onLookupTerm}
+              onLookupTerm={handleLookupTerm}
             />
           </ScrollView>
 

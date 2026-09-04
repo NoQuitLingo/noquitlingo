@@ -1,20 +1,27 @@
 import asyncio
+from collections.abc import Iterator
+import inspect
+import logging
+import os
 from email.utils import formatdate
 from pathlib import Path
-from typing import Optional
+from threading import Lock
+from typing import BinaryIO, Callable, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
-from app.models.content.content_schemas import SourceType
+from app.models.content.content_schemas import ContentBundleResponse, SourceType
 from app.services.content.subscription import source_subscription_service
 from app.services.content.core import (
     content_bundle_overlay_service,
     content_progress_service,
+    reading_bootstrap_service,
 )
 from app.services.content.core.content_service import content_service
 from app.services.content.index import content_index_query_service
@@ -33,23 +40,33 @@ from app.services.content_providers.epub.asset_service import resolve_document_h
 from app.services.content_providers.epub_provider import (
     EpubArtifactConsistencyError,
 )
-from app.services.content_providers.pdf.provider import PdfProvider
-from app.services.core.log_collector import (
-    LogCategory,
-    LogLevel,
-    LogSource,
-    log_collector,
+from app.services.content_providers.pdf.provider import (
+    PdfDocumentRevisionMismatchError,
+    PdfProvider,
+)
+from app.services.content_providers.pdf.runtime import PdfRuntimeBusyError
+from app.services.content_providers.pdf.source_identity import (
+    PdfSnapshotSizeLimitError,
+    VerifiedPdfSnapshot,
+    acquire_verified_pdf_snapshot,
 )
 from app.services.core.cache_service import cache_service
+from app.services.core.observability import ApplicationError, report_exception
 from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     parse_epub_source_id,
     parse_source_id,
 )
+from app.services.learning.collocation_bootstrap_service import (
+    collocation_bootstrap_service,
+)
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 _BUNDLE_CORE_SCHEMA_VERSION = 3
+_PDF_STREAM_CHUNK_SIZE = 64 * 1024
+_MAX_PDF_DOCUMENT_BYTES = 2 * 1024 * 1024 * 1024
 _bundle_core_singleflight_lock = asyncio.Lock()
 _bundle_core_singleflight_tasks: dict[str, asyncio.Task[dict]] = {}
 
@@ -74,14 +91,23 @@ def _comic_asset_cache_control(asset_path: str) -> str:
     return "public, max-age=86400"
 
 
-def _pdf_document_headers(pdf_path: Path, *, content_length: int) -> dict[str, str]:
-    stat = pdf_path.stat()
+def _pdf_document_etag(document_revision: str) -> str:
+    return f'"{document_revision.removeprefix("sha256:")}"'
+
+
+def _pdf_document_headers(
+    *,
+    content_length: int,
+    document_revision: str,
+    modified_at: float,
+) -> dict[str, str]:
     return {
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, no-cache",
+        "Content-Encoding": "identity",
         "Content-Length": str(content_length),
-        "ETag": f'W/"{stat.st_mtime_ns:x}-{stat.st_size:x}"',
-        "Last-Modified": formatdate(stat.st_mtime, usegmt=True),
+        "ETag": _pdf_document_etag(document_revision),
+        "Last-Modified": formatdate(modified_at, usegmt=True),
         "X-Content-Type-Options": "nosniff",
     }
 
@@ -109,11 +135,100 @@ def _parse_pdf_range(range_header: str, *, size: int) -> tuple[int, int]:
     return start, min(end, size - 1)
 
 
-def _pdf_range_not_satisfiable(size: int) -> HTTPException:
-    return HTTPException(
+def _pdf_range_not_satisfiable(size: int) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.range_not_satisfiable",
         status_code=416,
-        detail="PDF byte range not satisfiable",
+        safe_message="The requested PDF byte range is not available.",
+        safe_params={"size_bytes": size},
         headers={"Accept-Ranges": "bytes", "Content-Range": f"bytes */{size}"},
+    )
+
+
+def _open_pdf_file_identity(file: BinaryIO) -> tuple[int, int, int, int, int]:
+    stat = os.fstat(file.fileno())
+    return (
+        stat.st_dev,
+        stat.st_ino,
+        stat.st_size,
+        stat.st_mtime_ns,
+        stat.st_ctime_ns,
+    )
+
+
+class _PdfResponseCleanup:
+    def __init__(self, file: BinaryIO, snapshot: VerifiedPdfSnapshot) -> None:
+        self._file = file
+        self._snapshot = snapshot
+        self._lock = Lock()
+        self._closed = False
+
+    def __call__(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        self._file.close()
+        self._snapshot.release()
+
+
+class _PdfStreamingResponse(StreamingResponse):
+    def __init__(self, *args, cleanup: Callable[[], None], **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._cleanup = cleanup
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._cleanup()
+
+
+def _iter_pdf_file_range(
+    file: BinaryIO,
+    *,
+    start: int,
+    length: int,
+    expected_file_identity: tuple[int, int, int, int, int],
+    cleanup: Callable[[], None],
+) -> Iterator[bytes]:
+    remaining = length
+    try:
+        file.seek(start)
+        while remaining > 0:
+            if _open_pdf_file_identity(file) != expected_file_identity:
+                raise PdfDocumentRevisionMismatchError(
+                    "PDF document changed while it was streamed"
+                )
+            chunk = file.read(min(_PDF_STREAM_CHUNK_SIZE, remaining))
+            if _open_pdf_file_identity(file) != expected_file_identity:
+                raise PdfDocumentRevisionMismatchError(
+                    "PDF document changed while it was streamed"
+                )
+            if not chunk:
+                raise OSError("PDF document ended before the response range completed")
+            remaining -= len(chunk)
+            yield chunk
+    finally:
+        cleanup()
+
+
+def _pdf_runtime_busy(exc: PdfRuntimeBusyError) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.runtime_busy",
+        status_code=503,
+        safe_message="PDF rendering is busy. Try again shortly.",
+        retryable=True,
+        headers={"Retry-After": str(exc.retry_after_seconds)},
+    )
+
+
+def _pdf_document_too_large() -> ApplicationError:
+    return ApplicationError(
+        code="pdf.document_too_large",
+        status_code=413,
+        safe_message="The PDF exceeds the serving size limit.",
+        safe_params={"max_bytes": _MAX_PDF_DOCUMENT_BYTES},
     )
 
 
@@ -122,34 +237,91 @@ def _serve_pdf_document_asset(
     *,
     range_header: str | None,
     is_head: bool,
+    document_revision: str,
+    expected_source_size_bytes: int | None = None,
+    expected_source_mtime_ns: int | None = None,
 ) -> Response:
-    size = pdf_path.stat().st_size
-    if size <= 0:
-        raise HTTPException(status_code=404, detail="PDF document is empty")
+    try:
+        snapshot = acquire_verified_pdf_snapshot(
+            pdf_path,
+            expected_document_revision=document_revision,
+            expected_size_bytes=expected_source_size_bytes,
+            expected_mtime_ns=expected_source_mtime_ns,
+            max_bytes=_MAX_PDF_DOCUMENT_BYTES,
+        )
+    except PdfSnapshotSizeLimitError as exc:
+        raise _pdf_document_too_large() from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=404, detail="PDF document is unavailable"
+        ) from exc
 
-    if range_header:
-        try:
-            start, end = _parse_pdf_range(range_header, size=size)
-        except (TypeError, ValueError):
-            raise _pdf_range_not_satisfiable(size)
+    try:
+        file = snapshot.open()
+    except Exception:
+        snapshot.release()
+        raise
+    cleanup = _PdfResponseCleanup(file, snapshot)
+    try:
+        stat = os.fstat(file.fileno())
+        file_identity = _open_pdf_file_identity(file)
+        size = stat.st_size
+        if size <= 0:
+            raise HTTPException(status_code=404, detail="PDF document is empty")
+
+        status_code = 200
+        start = 0
+        end = size - 1
+        if range_header:
+            try:
+                start, end = _parse_pdf_range(range_header, size=size)
+            except (TypeError, ValueError):
+                raise _pdf_range_not_satisfiable(size)
+            status_code = 206
+
         length = end - start + 1
-        headers = _pdf_document_headers(pdf_path, content_length=length)
-        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-        body = b""
-        if not is_head:
-            with pdf_path.open("rb") as file:
-                file.seek(start)
-                body = file.read(length)
-        return Response(
-            content=body,
-            status_code=206,
+        headers = _pdf_document_headers(
+            content_length=length,
+            document_revision=document_revision,
+            modified_at=snapshot.source_mtime_ns / 1_000_000_000,
+        )
+        if status_code == 206:
+            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+
+        if is_head:
+            cleanup()
+            return Response(
+                content=b"",
+                status_code=status_code,
+                media_type="application/pdf",
+                headers=headers,
+            )
+
+        return _PdfStreamingResponse(
+            _iter_pdf_file_range(
+                file,
+                start=start,
+                length=length,
+                expected_file_identity=file_identity,
+                cleanup=cleanup,
+            ),
+            status_code=status_code,
             media_type="application/pdf",
             headers=headers,
+            cleanup=cleanup,
         )
+    except Exception:
+        cleanup()
+        raise
 
-    headers = _pdf_document_headers(pdf_path, content_length=size)
-    body = b"" if is_head else pdf_path.read_bytes()
-    return Response(content=body, media_type="application/pdf", headers=headers)
+
+async def _close_pdf_db_session_before_file_work(db: object) -> None:
+    close = getattr(db, "close", None)
+    if not callable(close):
+        return
+    result = close()
+    if inspect.isawaitable(result):
+        await result
 
 
 def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
@@ -254,6 +426,46 @@ def _get_progress_total_from_bundle_payload(payload: dict) -> int:
     return max(int(sentence_count or 0), 0)
 
 
+def _get_sentence_texts_from_bundle_payload(payload: dict) -> list[str]:
+    flattened = payload.get("sentences")
+    if isinstance(flattened, list):
+        texts = [
+            str(sentence.get("text") or "").strip()
+            for sentence in flattened
+            if isinstance(sentence, dict) and str(sentence.get("text") or "").strip()
+        ]
+        if texts:
+            return texts
+
+    texts: list[str] = []
+    for block in payload.get("blocks", []) or []:
+        if not isinstance(block, dict) or block.get("type") != "paragraph":
+            continue
+        block_sentences = block.get("sentences")
+        if not isinstance(block_sentences, list):
+            continue
+        texts.extend(
+            normalized
+            for sentence in block_sentences
+            if (normalized := str(sentence or "").strip())
+        )
+    return texts
+
+
+def _supports_collocation_bootstrap(payload: dict) -> bool:
+    """Keep sentence decoration snapshots out of page/region reader bundles."""
+    metadata = payload.get("metadata")
+    if not isinstance(metadata, dict):
+        return True
+
+    progress_unit = str(metadata.get("progress_unit") or "").strip().lower()
+    content_profile = str(metadata.get("content_profile") or "").strip().lower()
+    return progress_unit not in {"page", "region"} and content_profile not in {
+        "image_pages",
+        "fixed_layout",
+    }
+
+
 async def _build_epub_core_bundle_payload(
     *,
     core_cache_key: str,
@@ -335,21 +547,29 @@ async def _trigger_epub_reindex(reason: str) -> None:
 
         await content_index_coordinator.trigger("reading", reason=reason)
     except Exception as exc:
-        log_collector.log(
-            f"EPUB reindex scheduling failed: {exc}",
-            level=LogLevel.WARN,
-            category=LogCategory.GENERAL,
-            source=LogSource.BACKEND,
+        report_exception(
+            logger,
+            "content.epub_reindex_schedule.failed",
+            exc,
+            level=logging.WARNING,
+            fields={"reason": reason},
         )
 
 
-@router.get("/api/content/bundle")
+@router.get(
+    "/api/content/bundle",
+    response_model=ContentBundleResponse,
+    response_model_exclude_unset=True,
+)
 async def get_content_bundle(
     source_id: str,
     include_sentences: bool = True,
+    include_collocation_bootstrap: bool = False,
+    collocation_anchor_index: Optional[int] = None,
     include_text_layer: bool = False,
     text_layer_min_page: Optional[int] = None,
     text_layer_max_page: Optional[int] = None,
+    document_revision: Optional[str] = None,
     book_code: Optional[str] = None,
     min_sequence: Optional[int] = None,
     max_sequence: Optional[int] = None,
@@ -386,31 +606,57 @@ async def get_content_bundle(
         return _build_core_bundle_payload(bundle, include_sentences=False)
 
     if parsed.source_type == SourceType.PDF.value:
-        provider = PdfProvider()
-        resolved = await content_index_query_service.resolve_indexed_pdf_filename(
+        resource = await content_index_query_service.resolve_indexed_pdf_resource(
             db,
             user_id=user_id,
             item_reference=parsed.item_id,
         )
-        if not resolved:
+        if not resource:
             raise HTTPException(
                 status_code=404, detail="PDF not found or not accessible"
             )
-        provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
+        content_index_query_service.require_pdf_document_revision(
+            resource,
+            document_revision,
+        )
+        provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
         content_params = {
-            "filename": resolved,
+            "filename": resource.filename,
             "unit_index": parsed.unit_index,
             "include_text_layer": include_text_layer,
             "text_layer_min_page": text_layer_min_page,
             "text_layer_max_page": text_layer_max_page,
+            "document_revision": resource.document_revision,
+            "expected_source_size_bytes": resource.source_size_bytes,
+            "expected_source_mtime_ns": resource.source_mtime_ns,
         }
         if provider_item_id is not None:
             content_params["item_id"] = provider_item_id
-        bundle = await content_service.get_content(
-            SourceType.PDF,
-            **content_params,
-        )
-        return _build_core_bundle_payload(bundle, include_sentences=False)
+        await _close_pdf_db_session_before_file_work(db)
+        try:
+            bundle = await content_service.get_content(
+                SourceType.PDF,
+                **content_params,
+            )
+        except PdfDocumentRevisionMismatchError as exc:
+            raise content_index_query_service.pdf_revision_changed_error(
+                resource
+            ) from exc
+        except PdfRuntimeBusyError as exc:
+            raise _pdf_runtime_busy(exc) from exc
+        except (IndexError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        payload = _build_core_bundle_payload(bundle, include_sentences=False)
+        metadata = payload.get("metadata")
+        if not isinstance(metadata, dict):
+            metadata = {}
+            payload["metadata"] = metadata
+        metadata["document_revision"] = resource.document_revision
+        if resource.pdf_load_policy is not None:
+            metadata["pdf_load_policy"] = resource.pdf_load_policy
+        else:
+            metadata.pop("pdf_load_policy", None)
+        return payload
 
     if parsed.source_type == SourceType.PLAIN_TEXT.value:
         return await get_plain_text_bundle(
@@ -429,6 +675,8 @@ async def get_content_bundle(
     return await get_article_content(
         source_id=source_id,
         include_sentences=include_sentences,
+        include_collocation_bootstrap=include_collocation_bootstrap,
+        collocation_anchor_index=collocation_anchor_index,
         book_code=book_code,
         min_sequence=min_sequence,
         max_sequence=max_sequence,
@@ -441,6 +689,7 @@ async def get_content_bundle(
 async def get_content_asset(
     source_id: str,
     path: str,
+    document_revision: str | None = None,
     range_header: str | None = Header(default=None, alias="Range"),
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
@@ -507,47 +756,81 @@ async def get_content_asset(
         )
 
     if parsed.source_type == SourceType.PDF.value:
-        if path != "document" and not path.startswith("pages/"):
+        if (
+            path != "document"
+            and not path.startswith("pages/")
+            and not path.startswith("page-thumbnails/")
+        ):
             raise HTTPException(status_code=400, detail="Invalid PDF asset path")
         provider = PdfProvider()
-        resolved = await content_index_query_service.resolve_indexed_pdf_filename(
+        resource = await content_index_query_service.resolve_indexed_pdf_resource(
             db,
             user_id=user_id,
             item_reference=parsed.item_id,
         )
-        if not resolved:
+        if not resource:
             raise HTTPException(
                 status_code=404, detail="PDF not found or not accessible"
             )
-        provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
+        content_index_query_service.require_pdf_document_revision(
+            resource,
+            document_revision,
+        )
+        provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
+        await _close_pdf_db_session_before_file_work(db)
         if path == "document":
             try:
                 pdf_path = await run_in_threadpool(
                     provider.get_document_file,
-                    resolved,
+                    resource.filename,
                     item_id=provider_item_id,
                 )
             except (FileNotFoundError, ValueError) as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
-            return await run_in_threadpool(
-                _serve_pdf_document_asset,
-                Path(pdf_path),
-                range_header=normalized_range_header,
-                is_head=is_head,
-            )
+            try:
+                return await run_in_threadpool(
+                    _serve_pdf_document_asset,
+                    Path(pdf_path),
+                    range_header=normalized_range_header,
+                    is_head=is_head,
+                    document_revision=resource.document_revision,
+                    expected_source_size_bytes=resource.source_size_bytes,
+                    expected_source_mtime_ns=resource.source_mtime_ns,
+                )
+            except PdfDocumentRevisionMismatchError as exc:
+                raise content_index_query_service.pdf_revision_changed_error(
+                    resource
+                ) from exc
         try:
             image_data, content_type = await run_in_threadpool(
                 provider.get_page_image,
-                resolved,
+                resource.filename,
                 path,
                 item_id=provider_item_id,
+                expected_document_revision=resource.document_revision,
+                expected_source_size_bytes=resource.source_size_bytes,
+                expected_source_mtime_ns=resource.source_mtime_ns,
             )
+        except PdfDocumentRevisionMismatchError as exc:
+            raise content_index_query_service.pdf_revision_changed_error(
+                resource
+            ) from exc
+        except PdfRuntimeBusyError as exc:
+            raise _pdf_runtime_busy(exc) from exc
         except (FileNotFoundError, IndexError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        revision_addressed = document_revision == resource.document_revision
         return Response(
             content=image_data,
             media_type=content_type,
-            headers={"Cache-Control": "private, max-age=86400"},
+            headers={
+                "Cache-Control": (
+                    "private, max-age=31536000, immutable"
+                    if revision_addressed
+                    else "private, no-cache"
+                ),
+                "ETag": _pdf_document_etag(resource.document_revision),
+            },
         )
 
     if parsed.source_type == LOCAL_BOOK_SOURCE_TYPE:
@@ -611,6 +894,7 @@ async def get_content_asset(
 async def head_content_asset(
     source_id: str,
     path: str,
+    document_revision: str | None = None,
     range_header: str | None = Header(default=None, alias="Range"),
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
@@ -618,6 +902,7 @@ async def head_content_asset(
     return await get_content_asset(
         source_id,
         path,
+        document_revision=document_revision,
         range_header=range_header,
         user_id=user_id,
         db=db,
@@ -628,6 +913,8 @@ async def head_content_asset(
 async def get_article_content(
     source_id: str,
     include_sentences: bool = True,
+    include_collocation_bootstrap: bool = False,
+    collocation_anchor_index: Optional[int] = None,
     book_code: Optional[str] = None,
     min_sequence: Optional[int] = None,
     max_sequence: Optional[int] = None,
@@ -688,7 +975,20 @@ async def get_article_content(
                 item_reference=filename,
             )
             if migration_blocker is not None:
-                raise HTTPException(status_code=422, detail=migration_blocker)
+                raise ApplicationError(
+                    code="epub.migration_blocked",
+                    status_code=422,
+                    safe_message=(
+                        "Saved reading and review positions are being migrated. "
+                        "Learning data remains preserved."
+                    ),
+                    safe_params={
+                        "index_status": "migration_blocked",
+                        "policy_version": migration_blocker.get(
+                            "epub_reference_migration_policy_version"
+                        ),
+                    },
+                )
             await _trigger_epub_reindex("missing_active_epub_artifact")
             raise HTTPException(
                 status_code=409,
@@ -732,14 +1032,15 @@ async def get_article_content(
                 )
                 result["highlights"] = highlights
             except Exception as exc:
-                log_collector.log(
-                    f"Highlight identification failed: {exc}",
-                    level=LogLevel.WARN,
-                    category=LogCategory.GENERAL,
-                    source=LogSource.BACKEND,
+                report_exception(
+                    logger,
+                    "content.highlight_identification.failed",
+                    exc,
+                    level=logging.WARNING,
                 )
 
         content_ver = await cache_service.get_version("content", user_id)
+        overlay_source_id = str(result.get("id") or source_id)
         overlay_cache_key = cache_service.namespaced(
             "content",
             "bundle_overlay",
@@ -748,7 +1049,7 @@ async def get_article_content(
             "ver",
             str(content_ver),
             "sid",
-            source_id,
+            overlay_source_id,
         )
         overlay_cached = await cache_service.get(overlay_cache_key)
         if overlay_cached is None:
@@ -757,25 +1058,23 @@ async def get_article_content(
                     await content_bundle_overlay_service.build_study_overlay_for_source(
                         db=db,
                         user_id=user_id,
-                        source_id=source_id,
+                        source_id=overlay_source_id,
                     )
                 )
                 await cache_service.set(
                     overlay_cache_key, overlay_cached, ttl_seconds=30
                 )
             except Exception as exc:
-                import traceback
-
-                traceback.print_exc()
-                log_collector.log(
-                    f"Study highlights fetch failed: {exc}",
-                    level=LogLevel.ERROR,
-                    category=LogCategory.GENERAL,
-                    source=LogSource.BACKEND,
+                report_exception(
+                    logger,
+                    "content.study_highlights_fetch.failed",
+                    exc,
                 )
                 overlay_cached = {
                     "study_highlights": [],
                     "unclear_sentences": [],
+                    "lookup_count": 0,
+                    "lookup_count_capped": False,
                 }
 
         result["study_highlights"] = overlay_cached.get("study_highlights", [])
@@ -796,16 +1095,70 @@ async def get_article_content(
                 metadata.update(resume_metadata)
                 result["metadata"] = metadata
         except Exception as exc:
-            log_collector.log(
-                f"Reading cursor fetch failed: {exc}",
-                level=LogLevel.WARN,
-                category=LogCategory.GENERAL,
-                source=LogSource.BACKEND,
+            report_exception(
+                logger,
+                "content.reading_cursor_fetch.failed",
+                exc,
+                level=logging.WARNING,
             )
+
+        try:
+            indexed_navigation = (
+                await reading_bootstrap_service.fetch_indexed_reader_navigation(
+                    db,
+                    str(result.get("id") or source_id),
+                )
+            )
+            result["reader_bootstrap"] = (
+                reading_bootstrap_service.build_reader_bootstrap(
+                    payload=result,
+                    source_id=source_id,
+                    core_revision=active_artifact_key,
+                    study_revision=f"content:{content_ver}",
+                    lookup_count=int(overlay_cached.get("lookup_count") or 0),
+                    lookup_count_capped=bool(
+                        overlay_cached.get("lookup_count_capped", False)
+                    ),
+                    indexed_navigation=indexed_navigation,
+                )
+            )
+        except Exception as exc:
+            report_exception(
+                logger,
+                "content.reader_bootstrap.failed",
+                exc,
+                level=logging.WARNING,
+            )
+
+        if include_collocation_bootstrap and _supports_collocation_bootstrap(result):
+            try:
+                metadata = (
+                    result.get("metadata")
+                    if isinstance(result.get("metadata"), dict)
+                    else {}
+                )
+                snapshot = await collocation_bootstrap_service.build_cached_snapshot(
+                    db=db,
+                    sentences=_get_sentence_texts_from_bundle_payload(result),
+                    anchor_hint=collocation_anchor_index,
+                    resume_anchor=metadata.get("resume_anchor"),
+                )
+                if snapshot is not None:
+                    result["collocation_bootstrap"] = snapshot.model_dump(
+                        mode="json",
+                        exclude_none=True,
+                    )
+            except Exception as exc:
+                report_exception(
+                    logger,
+                    "content.collocation_bootstrap_fetch.failed",
+                    exc,
+                    level=logging.WARNING,
+                )
 
         return result
 
-    except HTTPException:
+    except (ApplicationError, HTTPException):
         raise
     except EpubArtifactConsistencyError as exc:
         await _trigger_epub_reindex("epub_artifact_consistency_failure")

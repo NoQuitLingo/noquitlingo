@@ -1,5 +1,12 @@
 name: ${COMPOSE_PROJECT_NAME:-lumoralingo}
 
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "${CONTAINER_LOG_MAX_SIZE:-20m}"
+    max-file: "${CONTAINER_LOG_MAX_FILES:-10}"
+    compress: "true"
+
 services:
   gateway:
     image: ${GATEWAY_IMAGE_REF:?GATEWAY_IMAGE_REF must come from the Release}
@@ -19,6 +26,7 @@ services:
       timeout: 5s
       retries: 8
       start_period: 10s
+    logging: *default-logging
     restart: unless-stopped
 
   app:
@@ -38,9 +46,11 @@ services:
       DICTIONARY_SERVICE_BASE_URL: http://dictionary-service:8011
       DICTIONARY_SERVICE_MANAGED: "false"
       USE_HTTPS: "${USE_HTTPS:-false}"
+      LOG_FORMAT: "${LOG_FORMAT:-json}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+      RELEASE_VERSION: ${RELEASE_VERSION}
     volumes:
       - ${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo
-      - ${DATA_ROOT:?DATA_ROOT must be configured}/app/logs:/app/logs
       - ${RESOURCE_DATA_PATH:?RESOURCE_DATA_PATH must be configured}:/app/resources:ro
     depends_on:
       dictionary-service:
@@ -69,6 +79,7 @@ services:
       timeout: 5s
       retries: 8
       start_period: 30s
+    logging: *default-logging
     restart: unless-stopped
 
   dictionary-service:
@@ -101,6 +112,7 @@ services:
       timeout: 5s
       retries: 8
       start_period: 10s
+    logging: *default-logging
     restart: unless-stopped
 
   postgres:
@@ -126,6 +138,7 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+    logging: *default-logging
     restart: unless-stopped
 
   backup-cron:
@@ -141,6 +154,7 @@ services:
       EXPECTED_ALEMBIC_REVISION: ${ALEMBIC_REVISION}
     volumes:
       - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app/content/review/podcast-clips:/podcast-clips:ro
       - ./scripts/backup.sh:/usr/local/bin/lumoralingo-backup:ro
     entrypoint:
       - /bin/sh
@@ -151,4 +165,5 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    logging: *default-logging
     restart: unless-stopped

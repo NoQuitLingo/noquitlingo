@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { PodcastSessionTrackerCore } from "./podcastSessionTracker";
+import {
+  PODCAST_SESSION_HEARTBEAT_MS,
+  PodcastSessionTrackerCore,
+} from "./podcastSessionTracker";
 
 describe("PodcastSessionTrackerCore", () => {
+  it("uses the shared 15-second heartbeat cadence", () => {
+    expect(PODCAST_SESSION_HEARTBEAT_MS).toBe(15_000);
+  });
+
   it("records paused media interaction as an active listening snapshot", async () => {
     const ingestMock = vi.fn(async (payload) => ({
       accepted: true,

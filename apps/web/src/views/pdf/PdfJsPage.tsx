@@ -1,8 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type TouchEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type TouchEvent,
+} from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { PdfTextPage } from "../../api/pdf";
-import { getPdfHighlightSwatch, type PdfHighlightColor } from "./pdfHighlightColors";
-import { renderPdfTextLayer, type PdfTextLayerRenderTask } from "./pdfTextLayer";
+import {
+  getPdfHighlightSwatch,
+  type PdfHighlightColor,
+} from "./pdfHighlightColors";
+import {
+  renderPdfTextLayer,
+  type PdfTextLayerRenderTask,
+} from "./pdfTextLayer";
 
 type PdfRenderTask = {
   promise: Promise<unknown>;
@@ -13,14 +28,23 @@ type PdfTextItem = {
   str?: string;
 };
 
+type PdfPoint = [number, number];
+
 type PdfViewportLike = {
   width: number;
   height: number;
+  rotation?: number;
+  userUnit?: number;
   clone?: (options?: { dontFlip?: boolean }) => PdfViewportLike;
+  convertToPdfPoint?: (x: number, y: number) => PdfPoint;
+  convertToViewportPoint?: (x: number, y: number) => PdfPoint;
 };
 
 type PdfPageProxyLike = {
   getViewport: (options: { scale: number }) => PdfViewportLike;
+  rotate?: number;
+  userUnit?: number;
+  view?: number[];
   render: (options: {
     canvas: HTMLCanvasElement;
     canvasContext: CanvasRenderingContext2D;
@@ -46,11 +70,80 @@ type OverlayRect = {
   highlighted: boolean;
 };
 
-type PdfSelectionRect = { left: number; top: number; width: number; height: number };
+type PdfSelectionRect = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
 const TOUCH_SELECTION_MOVE_THRESHOLD = 12;
 const TOUCH_SELECTION_STABLE_DELAY_MS = 350;
+export const PDF_CANVAS_MAX_PIXELS = 12_000_000;
+export const PDF_CANVAS_MAX_DIMENSION = 16_384;
+
+const normalizePageRotation = (rotation: number | undefined) => {
+  const normalized = ((Math.round(rotation || 0) % 360) + 360) % 360;
+  return (
+    normalized === 90 || normalized === 180 || normalized === 270
+      ? normalized
+      : 0
+  ) as 0 | 90 | 180 | 270;
+};
+
+export const convertSelectionRectsToPdfQuadPoints = (
+  rects: PdfSelectionRect[],
+  convertToPdfPoint: (x: number, y: number) => PdfPoint,
+): PdfNativeQuadPoint[] =>
+  rects.map((rect) => {
+    const [x1, y1] = convertToPdfPoint(rect.left, rect.top);
+    const [x2, y2] = convertToPdfPoint(rect.left + rect.width, rect.top);
+    const [x3, y3] = convertToPdfPoint(rect.left, rect.top + rect.height);
+    const [x4, y4] = convertToPdfPoint(
+      rect.left + rect.width,
+      rect.top + rect.height,
+    );
+    return { x1, y1, x2, y2, x3, y3, x4, y4 };
+  });
+
+export const calculatePdfCanvasOutputScale = (
+  viewport: Pick<PdfViewportLike, "width" | "height">,
+  devicePixelRatio: number,
+) => {
+  const width = Number(viewport.width);
+  const height = Number(viewport.height);
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    throw new RangeError("PDF canvas viewport dimensions are invalid.");
+  }
+  const desiredScale = Math.max(1, Number(devicePixelRatio) || 1);
+  const pixelScale = Math.sqrt(PDF_CANVAS_MAX_PIXELS / (width * height));
+  const dimensionScale = Math.min(
+    PDF_CANVAS_MAX_DIMENSION / width,
+    PDF_CANVAS_MAX_DIMENSION / height,
+  );
+  const outputScale = Math.min(desiredScale, pixelScale, dimensionScale);
+  if (!Number.isFinite(outputScale) || outputScale <= 0) {
+    throw new RangeError("PDF canvas viewport exceeds render limits.");
+  }
+  return outputScale;
+};
 
 export type { PdfHighlightColor };
+
+export type PdfNativeQuadPoint = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  x3: number;
+  y3: number;
+  x4: number;
+  y4: number;
+};
 
 export type PdfTextSelection = {
   text: string;
@@ -59,6 +152,24 @@ export type PdfTextSelection = {
   pageNumber: number;
   menuAnchor: { left: number; top: number };
   rects: Array<{ left: number; top: number; width: number; height: number }>;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  pageBox?: "cropBox";
+  pageX?: number;
+  pageY?: number;
+  pageWidth?: number;
+  pageHeight?: number;
+  pageUserUnit?: number;
+  pageRotation?: 0 | 90 | 180 | 270;
+  pdfQuadPoints?: PdfNativeQuadPoint[];
+  selector?: {
+    exact: string;
+    prefix?: string | null;
+    suffix?: string | null;
+    pageTextHash?: string | null;
+    startOffset?: number | null;
+    endOffset?: number | null;
+  };
 };
 
 export type PdfSavedHighlight = {
@@ -67,12 +178,79 @@ export type PdfSavedHighlight = {
   color: PdfHighlightColor;
   pageIndex: number;
   rects: Array<{ left: number; top: number; width: number; height: number }>;
+  coordinateSpace?: "page_normalized_top_left_v1" | "pdf_user_space_v1" | null;
+  pageBox?: "cropBox" | "mediaBox" | null;
+  pageX?: number | null;
+  pageY?: number | null;
+  pageWidth?: number | null;
+  pageHeight?: number | null;
+  pageUserUnit?: number | null;
+  pageRotation?: 0 | 90 | 180 | 270 | null;
+  pdfQuadPoints?: PdfNativeQuadPoint[] | null;
 };
 
 export type PdfSavedHighlightClick = {
   highlightId: number;
   pageIndex: number;
   menuAnchor: { left: number; top: number };
+};
+
+export type PdfPageGeometry = {
+  viewportWidth: number;
+  viewportHeight: number;
+  pageX: number;
+  pageY: number;
+  pageWidth: number;
+  pageHeight: number;
+  pageUserUnit: number;
+  pageRotation: 0 | 90 | 180 | 270;
+  convertToPdfPoint?: (x: number, y: number) => PdfPoint;
+  convertToViewportPoint?: (x: number, y: number) => PdfPoint;
+};
+
+const pdfGeometryValueMatches = (saved: number, current: number) => {
+  if (!Number.isFinite(saved) || !Number.isFinite(current)) return false;
+  const tolerance = Math.max(
+    1e-4,
+    Math.max(Math.abs(saved), Math.abs(current)) * 1e-6,
+  );
+  return Math.abs(saved - current) <= tolerance;
+};
+
+export const canReplayPdfNativeGeometry = (
+  highlight: PdfSavedHighlight,
+  pageGeometry: PdfPageGeometry | null,
+) => {
+  if (
+    highlight.coordinateSpace !== "pdf_user_space_v1" ||
+    highlight.pageBox !== "cropBox" ||
+    !highlight.pdfQuadPoints?.length ||
+    !pageGeometry?.convertToViewportPoint ||
+    highlight.pageX == null ||
+    highlight.pageY == null ||
+    highlight.pageWidth == null ||
+    highlight.pageHeight == null ||
+    highlight.pageUserUnit == null ||
+    highlight.pageRotation == null
+  ) {
+    return false;
+  }
+  if (
+    !pdfGeometryValueMatches(highlight.pageX, pageGeometry.pageX) ||
+    !pdfGeometryValueMatches(highlight.pageY, pageGeometry.pageY) ||
+    !pdfGeometryValueMatches(highlight.pageWidth, pageGeometry.pageWidth) ||
+    !pdfGeometryValueMatches(highlight.pageHeight, pageGeometry.pageHeight) ||
+    !pdfGeometryValueMatches(
+      highlight.pageUserUnit,
+      pageGeometry.pageUserUnit,
+    ) ||
+    highlight.pageRotation !== pageGeometry.pageRotation
+  ) {
+    return false;
+  }
+  return highlight.pdfQuadPoints.every((quad) =>
+    Object.values(quad).every(Number.isFinite),
+  );
 };
 
 interface PdfJsPageProps {
@@ -95,7 +273,10 @@ const normalizeLookupText = (value: string) =>
 const nodeBelongsTo = (node: Node, parent: HTMLElement) =>
   node === parent || parent.contains(node);
 
-const selectionBelongsToTextLayer = (selection: Selection, textLayer: HTMLElement) => {
+const selectionBelongsToTextLayer = (
+  selection: Selection,
+  textLayer: HTMLElement,
+) => {
   if (!selection.rangeCount) return false;
   const range = selection.getRangeAt(0);
   return (
@@ -104,18 +285,21 @@ const selectionBelongsToTextLayer = (selection: Selection, textLayer: HTMLElemen
   );
 };
 
-const eventTargetBelongsToTextLayer = (target: EventTarget | null, textLayer: HTMLElement) =>
-  target instanceof Node && nodeBelongsTo(target, textLayer);
+const eventTargetBelongsToTextLayer = (
+  target: EventTarget | null,
+  textLayer: HTMLElement,
+) => target instanceof Node && nodeBelongsTo(target, textLayer);
 
 const clearDomSelection = () => {
   if (typeof window.getSelection !== "function") return;
   const selection = window.getSelection();
   selection?.removeAllRanges();
-  (selection as Selection & { empty?: () => void } | null)?.empty?.();
+  (selection as (Selection & { empty?: () => void }) | null)?.empty?.();
 };
 
 const hasTouchSelectionFallback = () =>
-  (typeof navigator !== "undefined" && Number(navigator.maxTouchPoints || 0) > 0) ||
+  (typeof navigator !== "undefined" &&
+    Number(navigator.maxTouchPoints || 0) > 0) ||
   (typeof window !== "undefined" && "ontouchstart" in window);
 
 const createRangeRects = (
@@ -180,8 +364,14 @@ const renderStructuredTextLayer = (
 ) => {
   textLayer.replaceChildren();
   textLayer.classList.add("textLayer");
-  const sourceWidth = Math.max(1, Number(textPage.coordinate_space?.width ?? viewport.width));
-  const sourceHeight = Math.max(1, Number(textPage.coordinate_space?.height ?? viewport.height));
+  const sourceWidth = Math.max(
+    1,
+    Number(textPage.coordinate_space?.width ?? viewport.width),
+  );
+  const sourceHeight = Math.max(
+    1,
+    Number(textPage.coordinate_space?.height ?? viewport.height),
+  );
   const fragment = document.createDocumentFragment();
 
   (textPage.spans || []).forEach((span) => {
@@ -190,7 +380,7 @@ const renderStructuredTextLayer = (
       const text = String(token.text || "");
       if (!bbox || !text.trim()) return;
       const element = document.createElement("span");
-      element.textContent = `${text} `;
+      element.textContent = text + " ";
       element.style.position = "absolute";
       element.style.left = `${(bbox.x / sourceWidth) * viewport.width}px`;
       element.style.top = `${(bbox.y / sourceHeight) * viewport.height}px`;
@@ -209,7 +399,11 @@ const renderStructuredTextLayer = (
 };
 
 const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
-  const lines: Array<{ top: number; bottom: number; rects: PdfSelectionRect[] }> = [];
+  const lines: Array<{
+    top: number;
+    bottom: number;
+    rects: PdfSelectionRect[];
+  }> = [];
 
   rects
     .slice()
@@ -218,9 +412,16 @@ const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
       const rectBottom = rect.top + rect.height;
       const line = lines.find((candidate) => {
         const lineHeight = candidate.bottom - candidate.top;
-        const overlap = Math.min(rectBottom, candidate.bottom) - Math.max(rect.top, candidate.top);
-        const centerDistance = Math.abs(rect.top + rect.height / 2 - (candidate.top + lineHeight / 2));
-        return overlap >= Math.min(rect.height, lineHeight) * 0.5 || centerDistance <= Math.max(rect.height, lineHeight) * 0.5;
+        const overlap =
+          Math.min(rectBottom, candidate.bottom) -
+          Math.max(rect.top, candidate.top);
+        const centerDistance = Math.abs(
+          rect.top + rect.height / 2 - (candidate.top + lineHeight / 2),
+        );
+        return (
+          overlap >= Math.min(rect.height, lineHeight) * 0.5 ||
+          centerDistance <= Math.max(rect.height, lineHeight) * 0.5
+        );
       });
 
       if (line) {
@@ -247,11 +448,17 @@ const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
 
           const previousRight = previous.left + previous.width;
           const gap = rect.left - previousRight;
-          const mergeGap = Math.max(24, Math.max(previous.height, rect.height) * 1.5);
+          const mergeGap = Math.max(
+            24,
+            Math.max(previous.height, rect.height) * 1.5,
+          );
           if (gap <= mergeGap) {
             const right = Math.max(previousRight, rect.left + rect.width);
             const top = Math.min(previous.top, rect.top);
-            const bottom = Math.max(previous.top + previous.height, rect.top + rect.height);
+            const bottom = Math.max(
+              previous.top + previous.height,
+              rect.top + rect.height,
+            );
             previous.left = Math.min(previous.left, rect.left);
             previous.top = top;
             previous.width = right - previous.left;
@@ -263,6 +470,93 @@ const mergeSelectionRects = (rects: PdfSelectionRect[]) => {
       return merged;
     })
     .sort((a, b) => a.top - b.top || a.left - b.left);
+};
+
+const normalizeSelectionContext = (value: string) =>
+  value.trim().replace(/\s+/g, " ");
+
+const hashNormalizedPageText = (value: string) => {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a32-utf16:${(hash >>> 0).toString(16).padStart(8, "0")}`;
+};
+
+const getSelectionSelectorContext = (
+  selection: Selection,
+  textLayer: HTMLElement,
+  exact: string,
+  canonicalPageText: string,
+) => {
+  if (!selection.rangeCount) return { exact };
+  const selectedRange = selection.getRangeAt(0);
+  const prefixRange = document.createRange();
+  const suffixRange = document.createRange();
+  try {
+    prefixRange.selectNodeContents(textLayer);
+    prefixRange.setEnd(selectedRange.startContainer, selectedRange.startOffset);
+    suffixRange.selectNodeContents(textLayer);
+    suffixRange.setStart(selectedRange.endContainer, selectedRange.endOffset);
+    const normalizedExact = normalizeSelectionContext(exact);
+    const normalizedDomText = normalizeSelectionContext(
+      textLayer.textContent || "",
+    );
+    const normalizedPageText = normalizeSelectionContext(canonicalPageText);
+    const normalizedTextBefore = normalizeSelectionContext(
+      prefixRange.toString(),
+    );
+    const prefix = normalizedTextBefore.slice(-96);
+    const suffix = normalizeSelectionContext(suffixRange.toString()).slice(
+      0,
+      96,
+    );
+    if (normalizedPageText !== normalizedDomText) {
+      return {
+        exact: normalizedExact,
+        prefix: prefix || null,
+        suffix: suffix || null,
+        pageTextHash: null,
+        startOffset: null,
+        endOffset: null,
+      };
+    }
+    const candidateOffsets: number[] = [];
+    let candidate = normalizedPageText.indexOf(normalizedExact);
+    while (candidate >= 0) {
+      candidateOffsets.push(candidate);
+      candidate = normalizedPageText.indexOf(normalizedExact, candidate + 1);
+    }
+    const startOffset = candidateOffsets.reduce<number | null>(
+      (closest, offset) =>
+        closest === null ||
+        Math.abs(offset - normalizedTextBefore.length) <
+          Math.abs(closest - normalizedTextBefore.length)
+          ? offset
+          : closest,
+      null,
+    );
+    const endOffset =
+      startOffset === null ? null : startOffset + normalizedExact.length;
+    const offsetsVerified =
+      startOffset !== null &&
+      endOffset !== null &&
+      normalizedPageText.slice(startOffset, endOffset) === normalizedExact;
+    return {
+      exact: normalizedExact,
+      prefix: prefix || null,
+      suffix: suffix || null,
+      pageTextHash: offsetsVerified
+        ? hashNormalizedPageText(normalizedPageText)
+        : null,
+      startOffset: offsetsVerified ? startOffset : null,
+      endOffset: offsetsVerified ? endOffset : null,
+    };
+  } finally {
+    prefixRange.detach?.();
+    suffixRange.detach?.();
+  }
 };
 
 const getSelectionRects = (selection: Selection, pageElement: HTMLElement) => {
@@ -294,15 +588,24 @@ export function PdfJsPage({
   onRenderError,
   onRenderSuccess,
 }: PdfJsPageProps) {
+  const { formatter, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pageRef = useRef<HTMLDivElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const onRenderErrorRef = useRef(onRenderError);
   const onRenderSuccessRef = useRef(onRenderSuccess);
   const onSavedHighlightClickRef = useRef(onSavedHighlightClick);
-  const touchSelectionRef = useRef<{ x: number; y: number; moved: boolean; selectionChanged: boolean } | null>(null);
+  const touchSelectionRef = useRef<{
+    x: number;
+    y: number;
+    moved: boolean;
+    selectionChanged: boolean;
+  } | null>(null);
   const touchEndReportTimerRef = useRef<number | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [pageGeometry, setPageGeometry] = useState<PdfPageGeometry | null>(
+    null,
+  );
   const [pageText, setPageText] = useState("");
   const [overlayRects, setOverlayRects] = useState<OverlayRect[]>([]);
 
@@ -328,22 +631,73 @@ export function PdfJsPage({
         const page = await pdfDocument.getPage(pageNumber);
         if (cancelled) return;
         const viewport = page.getViewport({ scale });
+        const pageRotation = normalizePageRotation(
+          page.rotate ?? viewport.rotation,
+        );
+        const view = page.view;
+        const pageView =
+          Array.isArray(view) &&
+          view.length >= 4 &&
+          view.slice(0, 4).every((value) => Number.isFinite(value))
+            ? view
+            : null;
+        const rawUserUnit = Number(page.userUnit ?? viewport.userUnit ?? 1);
+        const pageUserUnit =
+          Number.isFinite(rawUserUnit) && rawUserUnit > 0 ? rawUserUnit : 1;
+        const scaledWidth =
+          viewport.width / Math.max(scale * pageUserUnit, Number.EPSILON);
+        const scaledHeight =
+          viewport.height / Math.max(scale * pageUserUnit, Number.EPSILON);
+        const pageX = pageView ? Number(pageView[0]) : 0;
+        const pageY = pageView ? Number(pageView[1]) : 0;
+        const pageWidth = pageView
+          ? Math.abs(pageView[2] - pageView[0])
+          : pageRotation === 90 || pageRotation === 270
+            ? scaledHeight
+            : scaledWidth;
+        const pageHeight = pageView
+          ? Math.abs(pageView[3] - pageView[1])
+          : pageRotation === 90 || pageRotation === 270
+            ? scaledWidth
+            : scaledHeight;
         const canvas = canvasRef.current;
         const context = canvas?.getContext("2d");
         if (!canvas || !context) return;
-        const outputScale = Math.max(1, window.devicePixelRatio || 1);
-        canvas.width = Math.floor(viewport.width * outputScale);
-        canvas.height = Math.floor(viewport.height * outputScale);
+        const outputScale = calculatePdfCanvasOutputScale(
+          viewport,
+          window.devicePixelRatio,
+        );
+        canvas.width = Math.max(1, Math.floor(viewport.width * outputScale));
+        canvas.height = Math.max(1, Math.floor(viewport.height * outputScale));
         canvas.style.width = `${viewport.width}px`;
         canvas.style.height = `${viewport.height}px`;
         setViewportSize({ width: viewport.width, height: viewport.height });
+        setPageGeometry({
+          viewportWidth: viewport.width,
+          viewportHeight: viewport.height,
+          pageX,
+          pageY,
+          pageWidth,
+          pageHeight,
+          pageUserUnit,
+          pageRotation,
+          convertToPdfPoint: viewport.convertToPdfPoint
+            ? (x, y) => viewport.convertToPdfPoint!(x, y)
+            : undefined,
+          convertToViewportPoint: viewport.convertToViewportPoint
+            ? (x, y) => viewport.convertToViewportPoint!(x, y)
+            : undefined,
+        });
         setOverlayRects([]);
 
         renderTask = page.render({
           canvas,
           canvasContext: context,
           viewport,
-          transform: outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined,
+          transform:
+            outputScale !== 1
+              ? [outputScale, 0, 0, outputScale, 0, 0]
+              : undefined,
         });
         await renderTask.promise;
         if (cancelled) return;
@@ -361,7 +715,13 @@ export function PdfJsPage({
           enableTextNodePointerEvents(textLayer);
           requestAnimationFrame(() => {
             if (!cancelled && textLayerRef.current && pageRef.current) {
-              setOverlayRects(createRangeRects(textLayerRef.current, pageRef.current, studyWords));
+              setOverlayRects(
+                createRangeRects(
+                  textLayerRef.current,
+                  pageRef.current,
+                  studyWords,
+                ),
+              );
               onRenderSuccessRef.current?.();
             }
           });
@@ -386,7 +746,13 @@ export function PdfJsPage({
         enableTextNodePointerEvents(textLayer);
         requestAnimationFrame(() => {
           if (!cancelled && textLayerRef.current && pageRef.current) {
-            setOverlayRects(createRangeRects(textLayerRef.current, pageRef.current, studyWords));
+            setOverlayRects(
+              createRangeRects(
+                textLayerRef.current,
+                pageRef.current,
+                studyWords,
+              ),
+            );
             onRenderSuccessRef.current?.();
           }
         });
@@ -396,6 +762,7 @@ export function PdfJsPage({
     };
 
     setPageText("");
+    setPageGeometry(null);
     setOverlayRects([]);
     textLayerRef.current?.replaceChildren();
     void renderPage();
@@ -407,93 +774,189 @@ export function PdfJsPage({
     };
   }, [fallbackTextPage, pageNumber, pdfDocument, scale, studyWords]);
 
-  const pageContext = useMemo(() => pageText.trim().replace(/\s+/g, " "), [pageText]);
+  const pageContext = useMemo(
+    () => pageText.trim().replace(/\s+/g, " "),
+    [pageText],
+  );
 
   const studyOverlayRects = useMemo(
-    () => overlayRects.map((item) => (
-      <rect
-        key={item.id}
-        data-pdf-highlight-text={item.text}
-        data-study-highlight={item.highlighted ? "true" : "false"}
-        className={`pointer-events-none ${item.highlighted ? "text-status-warning-fg" : "text-transparent"}`}
-        x={item.left}
-        y={item.top}
-        width={item.width}
-        height={item.height}
-        rx="2"
-        fill="currentColor"
-        opacity={item.highlighted ? 0.3 : 0}
-      />
-    )),
+    () =>
+      overlayRects.map((item) => (
+        <rect
+          key={item.id}
+          data-pdf-highlight-text={item.text}
+          data-study-highlight={item.highlighted ? "true" : "false"}
+          className={`pointer-events-none ${item.highlighted ? "text-status-warning-fg" : "text-transparent"}`}
+          x={item.left}
+          y={item.top}
+          width={item.width}
+          height={item.height}
+          rx="2"
+          fill="currentColor"
+          opacity={item.highlighted ? 0.3 : 0}
+        />
+      )),
     [overlayRects],
   );
 
   const savedHighlightRects = useMemo(
-    () => savedHighlights
-      .filter((highlight) => highlight.pageIndex === pageNumber - 1)
-      .flatMap((highlight) =>
-        highlight.rects.map((rect, rectIndex) => (
-          <rect
-            key={`${highlight.id}-${rectIndex}`}
-            data-saved-highlight-id={highlight.id}
-            data-saved-highlight-color={highlight.color}
-            pointerEvents="auto"
-            cursor="pointer"
-            onMouseDown={(event) => event.stopPropagation()}
-            onTouchStart={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              onSavedHighlightClickRef.current?.({
-                highlightId: highlight.id,
-                pageIndex: highlight.pageIndex,
-                menuAnchor: {
-                  left: rect.left * viewportSize.width + (rect.width * viewportSize.width) / 2,
-                  top: rect.top * viewportSize.height,
-                },
-              });
-            }}
-            x={rect.left * viewportSize.width}
-            y={rect.top * viewportSize.height}
-            width={rect.width * viewportSize.width}
-            height={rect.height * viewportSize.height}
-            rx="2"
-            fill={getPdfHighlightSwatch(highlight.color)}
-            opacity="0.46"
-          />
-        )),
-      ),
-    [pageNumber, savedHighlights, viewportSize.height, viewportSize.width],
+    () =>
+      savedHighlights
+        .filter((highlight) => highlight.pageIndex === pageNumber - 1)
+        .flatMap((highlight) => {
+          const canRenderNativeGeometry = canReplayPdfNativeGeometry(
+            highlight,
+            pageGeometry,
+          );
+          if (canRenderNativeGeometry) {
+            return (highlight.pdfQuadPoints || []).map((quad, quadIndex) => {
+              const convert = pageGeometry!.convertToViewportPoint!;
+              const points = [
+                convert(quad.x1, quad.y1),
+                convert(quad.x2, quad.y2),
+                convert(quad.x4, quad.y4),
+                convert(quad.x3, quad.y3),
+              ];
+              const menuAnchor = {
+                left: points.reduce((sum, [x]) => sum + x, 0) / points.length,
+                top: Math.min(...points.map(([, y]) => y)),
+              };
+              return (
+                <polygon
+                  key={`${highlight.id}-native-${quadIndex}`}
+                  data-saved-highlight-id={highlight.id}
+                  data-saved-highlight-color={highlight.color}
+                  data-pdf-coordinate-space="pdf_user_space_v1"
+                  pointerEvents="auto"
+                  cursor="pointer"
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onTouchStart={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onSavedHighlightClickRef.current?.({
+                      highlightId: highlight.id,
+                      pageIndex: highlight.pageIndex,
+                      menuAnchor,
+                    });
+                  }}
+                  points={points.map(([x, y]) => `${x},${y}`).join(" ")}
+                  fill={getPdfHighlightSwatch(highlight.color)}
+                  opacity="0.46"
+                />
+              );
+            });
+          }
+          return highlight.rects.map((rect, rectIndex) => (
+            <rect
+              key={`${highlight.id}-${rectIndex}`}
+              data-saved-highlight-id={highlight.id}
+              data-saved-highlight-color={highlight.color}
+              data-pdf-coordinate-space="page_normalized_top_left_v1"
+              pointerEvents="auto"
+              cursor="pointer"
+              onMouseDown={(event) => event.stopPropagation()}
+              onTouchStart={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSavedHighlightClickRef.current?.({
+                  highlightId: highlight.id,
+                  pageIndex: highlight.pageIndex,
+                  menuAnchor: {
+                    left:
+                      rect.left * viewportSize.width +
+                      (rect.width * viewportSize.width) / 2,
+                    top: rect.top * viewportSize.height,
+                  },
+                });
+              }}
+              x={rect.left * viewportSize.width}
+              y={rect.top * viewportSize.height}
+              width={rect.width * viewportSize.width}
+              height={rect.height * viewportSize.height}
+              rx="2"
+              fill={getPdfHighlightSwatch(highlight.color)}
+              opacity="0.46"
+            />
+          ));
+        }),
+    [
+      pageGeometry,
+      pageNumber,
+      savedHighlights,
+      viewportSize.height,
+      viewportSize.width,
+    ],
   );
 
-  const reportTextSelection = useCallback((target: EventTarget | null, options: { clearAfterReport?: boolean } = {}) => {
-    const textLayer = textLayerRef.current;
-    const pageElement = pageRef.current;
-    if (!textLayer || !pageElement || typeof window.getSelection !== "function") return;
-    const selection = window.getSelection();
-    if (!selection || !selection.rangeCount || !selectionBelongsToTextLayer(selection, textLayer)) return;
-    if (target && !eventTargetBelongsToTextLayer(target, textLayer)) {
-      clearDomSelection();
-      return;
-    }
-    const selectedText = selection.toString().trim().replace(/\s+/g, " ");
-    if (!selectedText) return;
-    const rects = getSelectionRects(selection, pageElement);
-    if (rects.length === 0) return;
-    const top = Math.min(...rects.map((rect) => rect.top));
-    const left = rects.reduce((sum, rect) => sum + rect.left + rect.width / 2, 0) / rects.length;
-    onTextSelection({
-      text: selectedText,
-      context: pageContext || selectedText,
-      pageIndex: pageNumber - 1,
-      pageNumber,
-      menuAnchor: { left, top },
-      rects,
-    });
-    if (options.clearAfterReport !== false) {
-      clearDomSelection();
-      window.setTimeout(clearDomSelection, 0);
-    }
-  }, [onTextSelection, pageContext, pageNumber]);
+  const reportTextSelection = useCallback(
+    (
+      target: EventTarget | null,
+      options: { clearAfterReport?: boolean } = {},
+    ) => {
+      const textLayer = textLayerRef.current;
+      const pageElement = pageRef.current;
+      if (
+        !textLayer ||
+        !pageElement ||
+        typeof window.getSelection !== "function"
+      )
+        return;
+      const selection = window.getSelection();
+      if (
+        !selection ||
+        !selection.rangeCount ||
+        !selectionBelongsToTextLayer(selection, textLayer)
+      )
+        return;
+      if (target && !eventTargetBelongsToTextLayer(target, textLayer)) {
+        clearDomSelection();
+        return;
+      }
+      const selectedText = selection.toString().trim().replace(/\s+/g, " ");
+      if (!selectedText) return;
+      const rects = getSelectionRects(selection, pageElement);
+      if (rects.length === 0) return;
+      const top = Math.min(...rects.map((rect) => rect.top));
+      const left =
+        rects.reduce((sum, rect) => sum + rect.left + rect.width / 2, 0) /
+        rects.length;
+      const pdfQuadPoints = pageGeometry?.convertToPdfPoint
+        ? convertSelectionRectsToPdfQuadPoints(
+            rects,
+            pageGeometry.convertToPdfPoint,
+          )
+        : undefined;
+      onTextSelection({
+        text: selectedText,
+        context: pageContext || selectedText,
+        pageIndex: pageNumber - 1,
+        pageNumber,
+        menuAnchor: { left, top },
+        rects,
+        viewportWidth: pageGeometry?.viewportWidth,
+        viewportHeight: pageGeometry?.viewportHeight,
+        pageBox: pageGeometry ? "cropBox" : undefined,
+        pageX: pageGeometry?.pageX,
+        pageY: pageGeometry?.pageY,
+        pageWidth: pageGeometry?.pageWidth,
+        pageHeight: pageGeometry?.pageHeight,
+        pageUserUnit: pageGeometry?.pageUserUnit,
+        pageRotation: pageGeometry?.pageRotation,
+        pdfQuadPoints,
+        selector: getSelectionSelectorContext(
+          selection,
+          textLayer,
+          selectedText,
+          pageContext,
+        ),
+      });
+      if (options.clearAfterReport !== false) {
+        clearDomSelection();
+        window.setTimeout(clearDomSelection, 0);
+      }
+    },
+    [onTextSelection, pageContext, pageGeometry, pageNumber],
+  );
 
   const handleSelectionMouseUp = (event: MouseEvent<HTMLDivElement>) => {
     reportTextSelection(event.target);
@@ -501,14 +964,24 @@ export function PdfJsPage({
 
   const handleSelectionTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     const touch = event.touches[0];
-    touchSelectionRef.current = touch ? { x: touch.clientX, y: touch.clientY, moved: false, selectionChanged: false } : null;
+    touchSelectionRef.current = touch
+      ? {
+          x: touch.clientX,
+          y: touch.clientY,
+          moved: false,
+          selectionChanged: false,
+        }
+      : null;
   };
 
   const handleSelectionTouchMove = (event: TouchEvent<HTMLDivElement>) => {
     const start = touchSelectionRef.current;
     const touch = event.touches[0];
     if (!start || !touch) return;
-    const distance = Math.hypot(touch.clientX - start.x, touch.clientY - start.y);
+    const distance = Math.hypot(
+      touch.clientX - start.x,
+      touch.clientY - start.y,
+    );
     if (distance > TOUCH_SELECTION_MOVE_THRESHOLD) start.moved = true;
   };
 
@@ -536,7 +1009,8 @@ export function PdfJsPage({
 
   useEffect(() => {
     return () => {
-      if (touchEndReportTimerRef.current !== null) window.clearTimeout(touchEndReportTimerRef.current);
+      if (touchEndReportTimerRef.current !== null)
+        window.clearTimeout(touchEndReportTimerRef.current);
     };
   }, []);
 
@@ -556,16 +1030,32 @@ export function PdfJsPage({
     };
 
     document.addEventListener("selectionchange", handleSelectionChange);
-    document.addEventListener("touchend", finishTouchSelection, { capture: true });
-    document.addEventListener("touchcancel", finishTouchSelection, { capture: true });
-    document.addEventListener("pointerup", finishTouchSelection, { capture: true });
-    document.addEventListener("pointercancel", finishTouchSelection, { capture: true });
+    document.addEventListener("touchend", finishTouchSelection, {
+      capture: true,
+    });
+    document.addEventListener("touchcancel", finishTouchSelection, {
+      capture: true,
+    });
+    document.addEventListener("pointerup", finishTouchSelection, {
+      capture: true,
+    });
+    document.addEventListener("pointercancel", finishTouchSelection, {
+      capture: true,
+    });
     return () => {
       document.removeEventListener("selectionchange", handleSelectionChange);
-      document.removeEventListener("touchend", finishTouchSelection, { capture: true });
-      document.removeEventListener("touchcancel", finishTouchSelection, { capture: true });
-      document.removeEventListener("pointerup", finishTouchSelection, { capture: true });
-      document.removeEventListener("pointercancel", finishTouchSelection, { capture: true });
+      document.removeEventListener("touchend", finishTouchSelection, {
+        capture: true,
+      });
+      document.removeEventListener("touchcancel", finishTouchSelection, {
+        capture: true,
+      });
+      document.removeEventListener("pointerup", finishTouchSelection, {
+        capture: true,
+      });
+      document.removeEventListener("pointercancel", finishTouchSelection, {
+        capture: true,
+      });
       if (selectionTimer !== null) window.clearTimeout(selectionTimer);
     };
   }, [finishTouchSelection, reportTextSelection]);
@@ -586,7 +1076,9 @@ export function PdfJsPage({
     >
       <canvas
         ref={canvasRef}
-        aria-label={`PDF page ${pageNumber} canvas`}
+        aria-label={t("content:pdf.pageCanvas", {
+          page: formatter.formatNumber(pageNumber),
+        })}
         className="block h-full w-full"
       />
       <div

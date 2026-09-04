@@ -35,12 +35,45 @@ describe("contentOcrApi", () => {
     const target = { kind: "page" as const, id: "2", index: 2 };
     apiPostMock.mockResolvedValue({ status: "ready" });
 
-    await contentOcrApi.scan("comic:book-one:0", target, undefined, { force: true });
+    await contentOcrApi.scan("comic:book-one:0", target, undefined, {
+      force: true,
+    });
 
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/content/ocr/scan",
       {
         source_id: "comic:book-one:0",
+        target,
+        trigger: "manual_current_target",
+        force: true,
+      },
+      undefined,
+    );
+  });
+
+  it("binds PDF OCR requests to the expected document revision", async () => {
+    const documentRevision = `sha256:${"a".repeat(64)}`;
+    const target = { kind: "page" as const, id: "2", index: 2 };
+    apiGetMock.mockResolvedValue({ status: "missing" });
+    apiPostMock.mockResolvedValue({ status: "ready" });
+
+    await contentOcrApi.getStatus("pdf:book-one:0", target, undefined, {
+      documentRevision,
+    });
+    await contentOcrApi.scan("pdf:book-one:0", target, undefined, {
+      force: true,
+      documentRevision,
+    });
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      `/api/content/ocr?source_id=pdf%3Abook-one%3A0&target_kind=page&target_id=2&document_revision=${encodeURIComponent(documentRevision)}`,
+      undefined,
+    );
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/content/ocr/scan",
+      {
+        source_id: "pdf:book-one:0",
+        document_revision: documentRevision,
         target,
         trigger: "manual_current_target",
         force: true,

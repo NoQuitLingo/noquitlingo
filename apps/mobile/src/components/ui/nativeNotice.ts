@@ -1,8 +1,11 @@
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+
 export type NativeNoticeTone = "info" | "success" | "warning";
+export type NativeNoticeText = string | MessageDescriptor;
 
 export interface NativeNoticeOptions {
-  message: string;
-  title?: string;
+  message: NativeNoticeText;
+  title?: NativeNoticeText;
   tone?: NativeNoticeTone;
   durationMs?: number;
   dedupeKey?: string;

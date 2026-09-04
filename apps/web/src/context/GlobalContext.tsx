@@ -10,10 +10,22 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import {
+  DEFAULT_UI_LOCALE_PREFERENCE,
+  normalizeUiLocalePreference,
+  resolveInitialExplanationLocale,
+  type UiLocalePreference,
+} from "@lumoralingo/i18n";
+import {
   DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
+  DEFAULT_THEME_PREFERENCE,
   SYNCED_PREFERENCE_KEYS,
+  isExplanationLocale,
   normalizeContextualLookupMaxTurns,
+  normalizeExplanationLocale,
+  normalizeThemePreference,
   useSyncedPreferences,
+  type ExplanationLocale,
+  type ThemePreference,
 } from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
 import {
@@ -25,8 +37,17 @@ import {
 import { getActiveWordbookEntries } from "../api/userSettings";
 import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 import { getActiveAccountProfile } from "../auth/accountProfiles";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
+import { WEB_SETTINGS_STORAGE_KEY, WebThemeProvider } from "../theme";
+import {
+  readWebPreferredLanguages,
+  resolveWebUiLocale,
+  synchronizeWebUiLocale,
+} from "../i18n/webI18n";
 
 export interface GlobalSettings {
+  theme: ThemePreference;
+  uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
@@ -36,6 +57,7 @@ export interface GlobalSettings {
   podcastKeymapMode: "standard" | "vim";
   focusListeningQuickMarkEnabled: boolean;
   unclearMarkAutoReplayCount: number;
+  unclearMarkRevealContextOnFinalReplay: boolean;
   focusListeningTranscriptRevealOnDemand: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   backendOverrideEnabled: boolean;
@@ -43,12 +65,11 @@ export interface GlobalSettings {
   desktopRuntimeMode: "unset" | "cloud" | "local-only" | "self-hosted";
   cloudSyncEnabled: boolean;
   localMergeRequired: boolean;
-  realtimeCaptionProvider: string;
-  realtimeCaptionWsUrl: string;
   transcriptionRemoteUrl: string;
   enabledDictionarySourceIds: string[];
   contextualLookupMaxTurns: number;
   learningLanguage: string;
+  explanationLocale: ExplanationLocale;
   desktopContentDownloadDir?: string;
 }
 
@@ -67,6 +88,8 @@ interface GlobalContextValue {
 const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
+  theme: DEFAULT_THEME_PREFERENCE,
+  uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
@@ -76,6 +99,7 @@ export const DEFAULT_SETTINGS = {
   podcastKeymapMode: "vim" as const,
   focusListeningQuickMarkEnabled: true,
   unclearMarkAutoReplayCount: 2,
+  unclearMarkRevealContextOnFinalReplay: true,
   focusListeningTranscriptRevealOnDemand: true,
   collocationDisplayLevel: "core" as const,
   backendOverrideEnabled: false,
@@ -83,12 +107,13 @@ export const DEFAULT_SETTINGS = {
   desktopRuntimeMode: "unset" as const,
   cloudSyncEnabled: false,
   localMergeRequired: false,
-  realtimeCaptionProvider: "",
-  realtimeCaptionWsUrl: "",
   transcriptionRemoteUrl: "",
   enabledDictionarySourceIds: [] as string[],
   contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
   learningLanguage: "en",
+  explanationLocale: resolveInitialExplanationLocale(
+    readWebPreferredLanguages(),
+  ),
   desktopContentDownloadDir: "",
 };
 
@@ -131,6 +156,15 @@ const readCachedWordbookSnapshot = (
 const syncedPreferenceKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
 const globalSettingKeySet = new Set<string>(Object.keys(DEFAULT_SETTINGS));
 
+function stripDeprecatedCaptionClientSettings(
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  const settings = { ...input };
+  delete settings.realtimeCaptionProvider;
+  delete settings.realtimeCaptionWsUrl;
+  return settings;
+}
+
 function toDesktopSettingsSnapshot(settings: GlobalSettings) {
   return {
     backendOverrideEnabled: settings.backendOverrideEnabled,
@@ -138,9 +172,13 @@ function toDesktopSettingsSnapshot(settings: GlobalSettings) {
     desktopRuntimeMode: settings.desktopRuntimeMode,
     cloudSyncEnabled: settings.cloudSyncEnabled,
     localMergeRequired: settings.localMergeRequired,
-    realtimeCaptionWsUrl: settings.realtimeCaptionWsUrl,
     transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
     desktopContentDownloadDir: settings.desktopContentDownloadDir,
+    uiLocalePreference: settings.uiLocalePreference,
+    resolvedUiLocale: resolveWebUiLocale(
+      settings.uiLocalePreference,
+      readWebPreferredLanguages(),
+    ).locale,
   };
 }
 
@@ -171,16 +209,26 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   // Load settings from localStorage
   const [settings, setSettings] = useState<GlobalSettings>(() => {
     try {
-      const saved = localStorage.getItem("user_settings");
+      const saved = localStorage.getItem(WEB_SETTINGS_STORAGE_KEY);
       const parsed = saved
-        ? (JSON.parse(saved) as Partial<GlobalSettings>)
+        ? (stripDeprecatedCaptionClientSettings(
+            JSON.parse(saved) as Record<string, unknown>,
+          ) as Partial<GlobalSettings>)
         : null;
       const cachedWordbookSnapshot = readCachedWordbookSnapshot();
       localStorage.removeItem("shared-wordbooks-active-v1");
       const normalized = parsed
         ? {
             ...parsed,
+            theme: normalizeThemePreference(parsed.theme),
+            uiLocalePreference: normalizeUiLocalePreference(
+              parsed.uiLocalePreference,
+            ),
             learningLanguage: DEFAULT_SETTINGS.learningLanguage,
+            explanationLocale: normalizeExplanationLocale(
+              parsed.explanationLocale,
+              DEFAULT_SETTINGS.explanationLocale,
+            ),
             activeWordbookWords: cachedWordbookSnapshot?.words || [],
             activeWordbookPhrases: cachedWordbookSnapshot?.phrases || [],
             enabledDictionarySourceIds: Array.isArray(
@@ -194,8 +242,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           }
         : null;
       return saved ? { ...DEFAULT_SETTINGS, ...normalized } : DEFAULT_SETTINGS;
-    } catch (e) {
-      console.warn("Failed to load settings:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "settings.local.load",
+        severity: "warning",
+      });
       return DEFAULT_SETTINGS;
     }
   });
@@ -203,7 +254,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   // Save settings to localStorage whenever they change
   useEffect(() => {
     try {
-      localStorage.setItem("user_settings", JSON.stringify(settings));
+      localStorage.setItem(WEB_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
       if (wordbookCacheKey) {
         const cached = readCachedWordbookSnapshot(wordbookCacheKey);
         localStorage.setItem(
@@ -215,8 +266,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           }),
         );
       }
-    } catch (e) {
-      console.warn("Failed to save settings:", e);
+    } catch (error) {
+      reportWebActionFailure(error, {
+        operation: "settings.local.save",
+        severity: "warning",
+      });
     }
   }, [settings, wordbookCacheKey]);
 
@@ -247,7 +301,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         setSettings((prev) => {
           const merged = {
             ...prev,
-            ...(desktopSnapshot as DesktopSettingsSnapshot),
+            ...(stripDeprecatedCaptionClientSettings(
+              desktopSnapshot as DesktopSettingsSnapshot,
+            ) as Partial<GlobalSettings>),
           };
 
           if (merged.desktopRuntimeMode === "local-only") {
@@ -262,8 +318,11 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
           return merged;
         });
-      } catch (e) {
-        console.warn("Failed to load desktop settings snapshot:", e);
+      } catch (error) {
+        reportWebActionFailure(error, {
+          operation: "settings.desktop_snapshot.load",
+          severity: "warning",
+        });
       }
     })();
 
@@ -289,14 +348,53 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
           continue;
         }
         const settingKey = key as keyof GlobalSettings;
-        if (next[settingKey] !== value) {
-          (next as Record<string, unknown>)[key] = value;
+        if (key === "explanationLocale" && value === null) {
+          continue;
+        }
+        const normalizedValue =
+          key === "theme"
+            ? normalizeThemePreference(value)
+            : key === "uiLocalePreference"
+              ? normalizeUiLocalePreference(value)
+              : key === "explanationLocale" && isExplanationLocale(value)
+                ? value
+                : value;
+        if (next[settingKey] !== normalizedValue) {
+          (next as Record<string, unknown>)[key] = normalizedValue;
           changed = true;
         }
       }
       return changed ? next : prev;
     });
   }, [syncedPreferences.data.hydrated, syncedPreferences.data.preferences]);
+
+  useEffect(() => {
+    if (
+      !activeAccount ||
+      !syncedPreferences.data.hydrated ||
+      syncedPreferences.data.preferences.explanationLocale !== null
+    ) {
+      return;
+    }
+
+    const initialLocale = resolveInitialExplanationLocale(
+      readWebPreferredLanguages(),
+    );
+    setSettings((current) =>
+      current.explanationLocale === initialLocale
+        ? current
+        : { ...current, explanationLocale: initialLocale },
+    );
+    void syncedPreferences.actions.updatePreference(
+      "explanationLocale",
+      initialLocale,
+    );
+  }, [
+    activeAccount,
+    syncedPreferences.actions,
+    syncedPreferences.data.hydrated,
+    syncedPreferences.data.preferences.explanationLocale,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -402,12 +500,45 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     });
   }, [settings.backendBaseUrl, settings.backendOverrideEnabled]);
 
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const synchronizeLocale = () => {
+      void synchronizeWebUiLocale(settings.uiLocalePreference).catch(
+        (error) => {
+          if (!cancelled) {
+            reportWebActionFailure(error, {
+              operation: "settings.ui_locale.apply",
+              severity: "warning",
+            });
+          }
+        },
+      );
+    };
+
+    synchronizeLocale();
+    if (settings.uiLocalePreference === "system") {
+      window.addEventListener("languagechange", synchronizeLocale);
+    }
+    return () => {
+      cancelled = true;
+      window.removeEventListener("languagechange", synchronizeLocale);
+    };
+  }, [settings.uiLocalePreference]);
+
   const updateSetting = <K extends keyof GlobalSettings>(
     key: K,
     value: GlobalSettings[K],
   ) => {
     const normalizedValue = (
-      key === "learningLanguage" ? "en" : value
+      key === "learningLanguage"
+        ? "en"
+        : key === "theme"
+          ? normalizeThemePreference(value)
+          : key === "uiLocalePreference"
+            ? normalizeUiLocalePreference(value)
+            : key === "explanationLocale"
+              ? normalizeExplanationLocale(value, settings.explanationLocale)
+              : value
     ) as GlobalSettings[K];
     setSettings((prev) => ({
       ...prev,
@@ -431,7 +562,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <GlobalContext.Provider value={value}>
-      <ToastProvider>{children}</ToastProvider>
+      <WebThemeProvider theme={settings.theme}>
+        <ToastProvider>{children}</ToastProvider>
+      </WebThemeProvider>
     </GlobalContext.Provider>
   );
 };

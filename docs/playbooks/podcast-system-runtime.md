@@ -90,11 +90,14 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 ## Performance Aggregation Contracts
 
 - `GET /api/performance/study-time` includes `podcast_channels` (Top 10 by study seconds with channel `image_url`).
-- Aggregation path remains `podcast -> episode -> feed`, but source differs by tracking version:
-  - v2 (`tracking_version=2`): aggregate from `podcast_listening_deltas.delta_seconds` grouped by `occurred_at` day in user timezone.
-  - v1 (`tracking_version=1`): fallback from `podcast_listening_sessions.total_active_seconds` grouped by `started_at`.
-- Do not double count: v2 sessions must not contribute via `podcast_listening_sessions.total_active_seconds` in performance queries.
-- `podcast_listening_sessions.listening_mode` still tags `normal` vs `intensive`; totals remain unified under `podcast` for now.
+- Podcast daily study time lives in the shared `content_activity_daily` aggregate:
+  - `source_type='podcast'`
+  - `source_id='<episode_id>'`
+  - `mode='podcast_normal'|'podcast_intensive'`
+  - `local_date` is derived from the IANA timezone frozen on the listening session.
+- Overall, daily, and top-channel Podcast totals read from `content_activity_daily`; channel ranking joins its episode `source_id` to `podcast_episodes -> podcast_feeds`.
+- The former `podcast_listening_deltas` heartbeat ledger is retired. Migration `e9a4c7d2b6f1` verifies v2 session/delta totals, splits historical v2 intervals across session-local midnight, backfills v1 and v2 history, verifies the aggregate total, and only then drops the ledger.
+- `podcast_listening_sessions.listening_mode` still tags `normal` vs `intensive`; API totals remain unified under `podcast` while detailed rows retain the split.
 
 ## Session Tracking V2 Contracts
 
@@ -102,23 +105,45 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
   - `POST /api/podcast/session/start-v2`
   - `POST /api/podcast/session/ingest-v2`
   - `POST /api/podcast/session/end-v2`
+- Start request includes the client-detected IANA `timezone`; omitted values default to `UTC` for old clients. Never derive it from the server or container timezone.
 - Start response provides `session_id`, `session_token`, `tracking_version=2`.
 - Ingest/end payload uses ordered snapshots: `session_id`, `session_token`, `seq`, `client_ts_ms`, `position_seconds`, `playback_rate`, `is_playing`, `reason`, optional `is_finished`.
 - Server-side rules:
   - `seq` must be strictly increasing per session.
   - duplicate/out-of-order (`seq <= last_seq`) are safe no-op and must never reduce totals.
-  - committed study time is derived from elapsed clock delta when the previous snapshot was study-active, then persisted to `podcast_listening_deltas`.
-  - intensive mode can mark a snapshot as active through bounded transcript interaction windows (`is_interacting`) even when audio is paused, so repeated jump/lookup work still contributes through the same committed delta ledger.
+  - committed study time is derived from elapsed clock delta when the previous snapshot was study-active, then upserted into `content_activity_daily` in the same transaction as the session and progress update.
+  - an interval crossing local midnight is split between both local dates before the aggregate upserts.
+  - zero-second snapshots update session/progress state but do not create an activity row.
+  - intensive mode can mark a snapshot as active through bounded transcript interaction windows (`is_interacting`) even when audio is paused.
   - `podcast_listening_sessions.total_active_seconds` is monotonic committed total.
-  - Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
+- Beacon/background updates (`hidden` / `pagehide`) must include valid `session_token`.
+- Session heartbeats run every 15 seconds. The independent resume-position sync remains every 5 seconds and does not write study activity.
+
+PostgreSQL migration verification is opt-in and must target an isolated test or rehearsal database:
+
+```powershell
+$env:LUMORA_TEST_POSTGRES_URL = "postgresql://.../lumora_rehearsal"
+uv run pytest tests/integration/test_podcast_daily_activity_migration_postgres.py -m integration -v
+```
+
+```mermaid
+flowchart LR
+  C[Web / Mobile player] -->|start + device IANA timezone| S[Podcast session]
+  C -->|immediate events + 15 s heartbeat| I[Ordered snapshot ingest]
+  I -->|row lock + seq check| S
+  I -->|split at session-local midnight| D[content_activity_daily]
+  I -->|same transaction| P[podcast_episode_progress]
+  D --> A[Overall / daily / channel stats]
+```
 
 ## Web Tracker Contract
 
 - Shared tracker: `apps/web/src/context/podcast/PodcastSessionTracker.ts`.
 - Both normal mode (`PodcastContext.tsx`) and intensive mode (`UnifiedPlayerView.tsx`) must use this tracker; avoid separate active-time implementations.
 - Trigger points to preserve:
-  - periodic heartbeat while playing
-  - periodic heartbeat while intensive transcript interaction is still active
+  - one immediate active snapshot when playback starts/resumes
+  - a 15-second periodic heartbeat while playing
+  - a 15-second periodic heartbeat while intensive transcript interaction is still active
   - pause
   - `visibilitychange` hidden
   - `pagehide` / `beforeunload`
@@ -210,19 +235,22 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 ## Podcast Live CC
 
-- Product naming stays aligned with web: use `Live CC` / `Live Captions`, `Transcript`, `Intensive Listening`, and `Focus Listening`; do not introduce separate mobile-only names such as `Study`, `Listen`, or `Prepared Transcript` in user-facing UI.
+- Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask`, allow only `Show`/`Mask`, and keep those controls in the same header row as episode identity and Session Tools.
+- In `Mask`, both sentence text and sentence timestamps stay hidden. `Mark` may replay the current sentence using the persisted total-play count, and the optional final-play reveal is bounded to the overlapping replay window.
 - Live CC belongs to normal podcast playback, not to Intensive Listening.
 - Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.
+- Live CC enabled lifecycle is distinct from its playback-coupled runtime status. Publish activation once when the current enabled session first reaches `listening` or `synced`, and publish deactivation once after an explicit shutdown. Playback pause/resume or seek may move status between `paused` and `listening`/`synced` in Ongoing Activity, but must not create default Recent Actions that repeatedly announce Live CC pause or activation.
 - For desktop-file playback, Web Live CC first reuses a completed timed transcript from `/api/content/player/podcast/{episode_id}` and synchronizes those segments to the local audio playhead. It starts the realtime caption controller only when no usable prepared transcript is available. The audio remains local even when the active account backend—and transcript bundle—is remote. Prepared-caption sync must sample the media clock as a fallback instead of relying only on `timeupdate`, which is not reliable enough for Electron local-file playback.
 - Prepared-caption loads must be aborted and discarded when Live CC is turned off or the episode changes. Until the audio-asset hash contract is implemented, this reuse is an episode-level best-effort optimization and must not be described as hash-verified.
 - Native mobile Live CC belongs in `apps/mobile/app/podcast/player.tsx`; when active, it may replace the large artwork/title stage with a live-caption stage while keeping playback controls stable.
-- Current non-Android mobile Live CC transport uses `expo-audio` `AudioPlayer` sample events through `AudioService.startLiveCaptionSampleStream`, then `apps/mobile/src/features/podcast/mobileLiveCaptionController.ts` streams resampled PCM to `/api/realtime-captions/ws`.
+- Current non-Android mobile Live CC transport uses `expo-audio` `AudioPlayer` sample events through `AudioService.startLiveCaptionSampleStream`, then `apps/mobile/src/features/podcast/mobileLiveCaptionController.ts` streams resampled binary PCM to `/api/voice/captions/ws` in `continuous` mode.
 - Mobile should only enable the `Live CC` control when the episode has a playable audio URI and the current native transport reports audio sampling support; otherwise show an unavailable reason such as `Live CC requires a playable audio source.`
 - Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap so captions consume decoded audio from the same playback pipeline.
-- Live CC provider routing is backend-owned through `/api/realtime-captions/ws?provider=...`; clients may select `voxtral`, `fun_asr`, `xfyun_rtasr`, or leave the provider empty for backend default.
+- Live CC provider routing is backend-owned by one explicitly configured default profile. Product clients do not select a provider or upstream URL; they use the same authenticated `/api/voice/captions/ws` contract as dictation.
+- Live partials are revisioned replacement snapshots per segment, not append-only deltas. Web and Mobile keep final segments and replace only the current partial. Mobile seek/re-anchor starts a fresh caption session because the public protocol intentionally has no vendor-shaped commit/reset control.
 - Live CC upstream WebSocket proxying is controlled by `REALTIME_CAPTION_USE_PROXY`; default `true` preserves use of global `PROXY_URL`, while `false` bypasses it for Live CC only.
-- Fun-ASR Live CC uses DashScope's realtime WebSocket protocol behind the backend adapter and reuses `DASHSCOPE_API_KEY`; enable it with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,fun_asr` and optionally set `REALTIME_CAPTION_PROVIDER=fun_asr` as the backend default.
-- Xfyun RTASR Live CC uses Xfyun's realtime WebSocket protocol behind the backend adapter and requires `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET`; enable it with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,xfyun_rtasr` and optionally set `REALTIME_CAPTION_PROVIDER=xfyun_rtasr` as the backend default.
+- Fun-ASR Live CC uses DashScope's realtime WebSocket protocol behind the backend adapter and reuses `DASHSCOPE_API_KEY`; select it with `REALTIME_CAPTION_PROVIDER=fun_asr` and include `fun_asr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`.
+- Xfyun RTASR Live CC uses Xfyun's realtime WebSocket protocol behind the backend adapter and requires `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET`; select it with `REALTIME_CAPTION_PROVIDER=xfyun_rtasr` and include `xfyun_rtasr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`.
 - Live CC output is ephemeral and must not be persisted as canonical `PodcastEpisode.transcript_segments` unless a later explicit draft-review/promotion workflow is designed.
 - Intensive Listening should not show Live CC controls; it uses completed transcript segments.
 
@@ -257,6 +285,7 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
 - Web intensive bundle loads must pass an `AbortSignal` so route disposal and development StrictMode remounts do not leave duplicate transcript responses running.
 - `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
+- Podcast Clip Plans use the stable `podcast-episode:{episode_id}` scope, independent of analytics listening-session IDs. This keeps unmaterialized Study Basket and structured behavior signals eligible across visits, while existing Clip windows prevent duplicate materialization. When local Clip-capable audio is available, the Study Basket Clip affordance must not require playback to start first.
 - Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
 - Study Basket item navigation uses `Shift+ArrowUp` / `Shift+ArrowDown`, with `Shift+K` / `Shift+J` aliases outside Quick Jump; activating an item must match its pointer-click behavior.
 - Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).

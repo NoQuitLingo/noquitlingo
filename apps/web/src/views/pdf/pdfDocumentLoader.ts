@@ -1,9 +1,15 @@
 import * as pdfjsLib from "pdfjs-dist";
+import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
 import { getAccessToken } from "../../api/auth";
+import type { PdfLoadPolicy } from "../../api/pdf";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 
 let workerConfigured = false;
+
+export const PDFJS_MAX_IMAGE_PIXELS = 20_000_000;
+export const PDFJS_CANVAS_MAX_AREA_BYTES = 80_000_000;
+export const PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE = 16 * 1024;
 
 type PromiseWithResolvers<T> = {
   promise: Promise<T>;
@@ -21,7 +27,7 @@ const ensurePromiseWithResolvers = () => {
   };
 
   if (typeof promiseConstructor.withResolvers !== "function") {
-    promiseConstructor.withResolvers = <T,>() => {
+    promiseConstructor.withResolvers = <T>() => {
       let resolve!: (value: T | PromiseLike<T>) => void;
       let reject!: (reason?: unknown) => void;
       const promise = new Promise<T>((nextResolve, nextReject) => {
@@ -36,7 +42,10 @@ const ensurePromiseWithResolvers = () => {
     promiseConstructor.try = <T, U extends unknown[]>(
       callback: (...args: U) => T | PromiseLike<T>,
       ...args: U
-    ) => new Promise<Awaited<T>>((resolve) => resolve(callback(...args) as Awaited<T>));
+    ) =>
+      new Promise<Awaited<T>>((resolve) =>
+        resolve(callback(...args) as Awaited<T>),
+      );
   }
 };
 
@@ -95,7 +104,10 @@ const ensureGetOrInsertComputed = () => {
     });
   }
 
-  const weakMapPrototype = WeakMap.prototype as InsertComputedWeakMap<object, unknown>;
+  const weakMapPrototype = WeakMap.prototype as InsertComputedWeakMap<
+    object,
+    unknown
+  >;
   if (typeof weakMapPrototype.getOrInsertComputed !== "function") {
     Object.defineProperty(WeakMap.prototype, "getOrInsertComputed", {
       value(key: object, callback: (key: object) => unknown) {
@@ -186,15 +198,32 @@ export const installPdfJsCompatibilityPolyfills = () => {
 const configurePdfWorker = () => {
   installPdfJsCompatibilityPolyfills();
   if (workerConfigured) return;
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    "./pdfWorkerCompat.mjs",
-    import.meta.url,
-  ).toString();
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   workerConfigured = true;
 };
 
 type PdfDocumentLoadOptions = {
   signal?: AbortSignal;
+  documentRevision?: string | null;
+  loadPolicy?: PdfLoadPolicy | null;
+  mobileWebView?: boolean;
+};
+
+const SHA256_DOCUMENT_REVISION_PATTERN = /^sha256:[0-9a-f]{64}$/i;
+
+const getVerifiedFlatPageTree = (options: PdfDocumentLoadOptions) => {
+  const policy = options.loadPolicy;
+  if (
+    !options.documentRevision ||
+    !SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision) ||
+    policy?.version !== 1 ||
+    policy.mode !== "verified_flat_direct" ||
+    !Number.isInteger(policy.page_count) ||
+    policy.page_count <= 0
+  ) {
+    return null;
+  }
+  return { pageCount: policy.page_count };
 };
 
 type DestroyablePdfDocument = {
@@ -222,12 +251,32 @@ export const loadPdfDocument = async (
   options: PdfDocumentLoadOptions = {},
 ) => {
   configurePdfWorker();
-  const url = buildContentAssetUrl(sourceId, assetPath);
+  const url = options.documentRevision
+    ? buildContentAssetUrl(sourceId, assetPath, {
+        documentRevision: options.documentRevision,
+      })
+    : buildContentAssetUrl(sourceId, assetPath);
   const token = await getAccessToken().catch(() => "");
   if (options.signal?.aborted) throw createAbortError();
 
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
-  const loadingTask = pdfjsLib.getDocument({ url, httpHeaders });
+  const verifiedFlatPageTree = getVerifiedFlatPageTree(options);
+  const loadingTask = pdfjsLib.getDocument({
+    url,
+    httpHeaders,
+    // The authenticated asset endpoint supports byte ranges. Avoid a
+    // competing full-document stream on slow mobile connections.
+    disableStream: true,
+    disableAutoFetch: true,
+    ...(verifiedFlatPageTree
+      ? { lumoraVerifiedFlatPageTree: verifiedFlatPageTree }
+      : {}),
+    ...(options.mobileWebView && verifiedFlatPageTree
+      ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
+      : {}),
+    maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
+    canvasMaxAreaInBytes: PDFJS_CANVAS_MAX_AREA_BYTES,
+  });
   const abortLoadingTask = () => {
     void loadingTask.destroy();
   };

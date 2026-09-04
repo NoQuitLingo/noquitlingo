@@ -1,0 +1,253 @@
+{
+  "fallback": {
+    "title": "Nội dung tương tác",
+    "loading": "Đang tải nội dung tương tác…"
+  },
+  "websocket": {
+    "available": "AUI WebSocket đang khả dụng."
+  },
+  "errors": {
+    "invalidStreamType": "Luồng tương tác được yêu cầu không khả dụng.",
+    "streamFailed": "Luồng tương tác đã dừng đột ngột."
+  },
+  "vocabulary": {
+    "beginner": "Đây là các từ: {{words}}",
+    "review": "Ôn lại các từ này: {{words}}",
+    "advanced": "Ôn tập nâng cao: {{words}}"
+  },
+  "story": {
+    "fallback": "Câu chuyện: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "Quy tắc cho {{tense}}: Chủ ngữ + have/has + V3",
+    "timeline": "Hãy trực quan hóa {{tense}} trên dòng thời gian."
+  },
+  "correction": {
+    "fallback": "Sửa lỗi: {{original}} → {{corrected}}",
+    "hint": "Gợi ý: Kiểm tra {{original}}"
+  },
+  "demo": {
+    "title": "Bản thử nghiệm truyền luồng AUI",
+    "subtitle": "Môi trường kiểm thử truyền sự kiện với lựa chọn phương thức",
+    "transport": "Đang dùng WebSocket (hai chiều)",
+    "selectWordBook": "Chọn Sổ Từ",
+    "selectDemo": "Chọn Bản thử nghiệm",
+    "reset": "Đặt lại Luồng",
+    "activeStream": "Luồng Đang hoạt động",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "Đầu ra Luồng",
+    "websocket": "WebSocket",
+    "awaitingSignal": "Đang chờ Tín hiệu",
+    "selectToStart": "Chọn một bản thử nghiệm để bắt đầu truyền",
+    "back": "Quay lại",
+    "items": {
+      "bookPractice": {
+        "label": "Luyện tập theo Sách",
+        "description": "Luyện các từ trong sách đã chọn"
+      },
+      "story": {
+        "label": "Luồng Câu chuyện",
+        "description": "Truyền văn bản tăng dần"
+      },
+      "vocabulary": {
+        "label": "Từ vựng",
+        "description": "Thẻ từ vựng"
+      },
+      "stateSync": {
+        "label": "Đồng bộ Trạng thái",
+        "description": "Cập nhật JSON Patch"
+      },
+      "vocabPatch": {
+        "label": "Bản vá Từ vựng",
+        "description": "Hiệu ứng lật thẻ"
+      },
+      "stateSnapshot": {
+        "label": "Ảnh chụp Trạng thái",
+        "description": "Mẫu Ảnh chụp + Phần chênh lệch"
+      },
+      "activity": {
+        "label": "Tiến độ Hoạt động",
+        "description": "Tiến độ tác vụ nhiều bước"
+      },
+      "toolCall": {
+        "label": "Lệnh gọi Công cụ",
+        "description": "Vòng đời thực thi công cụ"
+      },
+      "agentSuccess": {
+        "label": "Lượt chạy Tác nhân ✅",
+        "description": "Lượt chạy tác nhân thành công"
+      },
+      "agentError": {
+        "label": "Lượt chạy Tác nhân ❌",
+        "description": "Lượt chạy tác nhân thất bại"
+      },
+      "multiMessages": {
+        "label": "Nhiều Tin nhắn",
+        "description": "Các luồng văn bản đồng thời"
+      },
+      "interactive": {
+        "label": "Vòng lặp Con người",
+        "description": "Tạm dừng và chờ dữ liệu nhập"
+      },
+      "interrupt": {
+        "label": "Kế hoạch Học tập",
+        "description": "Huấn luyện viên yêu cầu xác nhận"
+      },
+      "contexts": {
+        "label": "Tài nguyên Ngữ cảnh",
+        "description": "Ví dụ từ điển và giọng nói"
+      },
+      "ldoce": {
+        "label": "Từ điển LDOCE",
+        "description": "Phân tích LDOCE có cấu trúc"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "Chúng tôi không thể tiếp tục bản cập nhật trực tiếp này. Hãy thử lại.",
+    "paused": "Đã tạm dừng cập nhật trực tiếp",
+    "retry": "Thử lại",
+    "connecting": "Đang kết nối với luồng…",
+    "streaming": "● đang truyền…",
+    "complete": "✓ hoàn tất",
+    "waitingContent": "đang chờ nội dung…",
+    "waiting": "Đang chờ…",
+    "activityStatuses": {
+      "completed": "Hoàn tất",
+      "running": "Đang chạy",
+      "failed": "Thất bại",
+      "pending": "Đang chờ"
+    },
+    "toolCalls": "Lệnh gọi Công cụ",
+    "helperAction": "Hành động hỗ trợ",
+    "completed": "Hoàn tất",
+    "stopped": "Đã dừng",
+    "resultReceived": "Đã nhận kết quả",
+    "durationMilliseconds": "{{duration}} ms",
+    "agentRun": "Lượt chạy Tác nhân:",
+    "agentRunning": "🔄 Đang chạy",
+    "agentFinished": "✅ Đã xong",
+    "agentFailed": "Không thể hoàn tất",
+    "agentFailedMessage": "Không thể hoàn tất tác vụ này. Hãy thử lại.",
+    "interrupt": {
+      "responseSubmitted": "Đã gửi Phản hồi",
+      "confirmationRequired": "Cần Xác nhận",
+      "id": "ID: {{id}}…",
+      "reason": "Lý do:",
+      "action": "Hành động:",
+      "plan": "Kế hoạch:",
+      "duration": "Thời lượng:",
+      "dailyTime": "Thời gian Hằng ngày:",
+      "focusAreas": "Lĩnh vực Trọng tâm:",
+      "expectedImprovement": "Mức cải thiện Dự kiến:",
+      "selected": "Đã chọn:",
+      "days_other": "{{formattedCount}} ngày",
+      "minutes_other": "{{formattedCount}} phút",
+      "sessions_other": "{{formattedCount}} buổi",
+      "confirm": "Xác nhận",
+      "cancel": "Hủy"
+    },
+    "component": {
+      "displayFailed": "Không thể hiển thị nội dung này.",
+      "loading": "Đang tải nội dung…",
+      "rendering": "Đang hiển thị {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "Nguồn",
+      "status": {
+        "unseen": "Chưa xem",
+        "learning": "Đang học",
+        "mastered": "Đã thành thạo"
+      },
+      "changeStatus": "Nhấp để thay đổi (hiện tại: {{status}})",
+      "hideTranslation": "Nhấp để ẩn",
+      "showTranslation": "Hiện Bản dịch",
+      "stopAudio": "Dừng",
+      "listen": "Nghe",
+      "dictionary": "Từ điển",
+      "gotIt": "Đã hiểu",
+      "audioUnavailableTitle": "Âm thanh không khả dụng",
+      "audioFailed": "Chúng tôi không thể phát âm thanh này. Hãy thử lại.",
+      "audioBlocked": "Trình duyệt đã chặn âm thanh. Hãy kiểm tra quyền âm thanh rồi thử lại.",
+      "selectWord": "Chọn một từ để xem ngữ cảnh",
+      "noneForWord": "Không có ngữ cảnh cho “{{word}}”",
+      "forWord": "Ngữ cảnh của “{{word}}”",
+      "total_other": "Tổng cộng {{formattedCount}}",
+      "masteredCount_other": "{{formattedCount}} đã thành thạo",
+      "learningCount_other": "{{formattedCount}} đang học",
+      "unseenCount_other": "{{formattedCount}} chưa xem"
+    },
+    "diff": {
+      "correction": "Sửa lỗi",
+      "youSaid": "Bạn đã nói",
+      "better": "Tốt hơn"
+    },
+    "flashcard": {
+      "definitionA11y": "Định nghĩa của {{word}}. Nhấn Enter để lật lại.",
+      "wordA11y": "Từ: {{word}}. Nhấn Enter để hiện định nghĩa.",
+      "position": "Từ {{current}} / {{total}}",
+      "tapReveal": "Chạm để hiện",
+      "translationPlaceholder": "Không có bản dịch",
+      "nextWord": "Từ Tiếp theo"
+    },
+    "sense": {
+      "hideMeaning": "Nhấp để ẩn",
+      "showMeaning": "Hiện Nghĩa",
+      "synonyms": "Từ đồng nghĩa"
+    },
+    "vocab": {
+      "review": "Ôn tập Từ vựng",
+      "recallChallenge": "Thử thách Ghi nhớ",
+      "learningLanguageOnly": "Chỉ Tiếng Anh",
+      "define": "Định nghĩa: {{word}}",
+      "translation": "Bản dịch",
+      "tapVerify": "Chạm để Kiểm tra",
+      "hint": "Di chuột qua thẻ để kiểm tra nghĩa"
+    },
+    "task": {
+      "statuses": {
+        "running": "Đang chạy",
+        "completed": "Hoàn tất",
+        "pending": "Đang chờ",
+        "idle": "Đang chờ"
+      },
+      "systemProgress": "Tiến độ Hệ thống",
+      "cpuLoad": "Tải CPU",
+      "memory": "Bộ nhớ",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "Tác vụ Con",
+      "terminalOutput": "Đầu ra Terminal"
+    },
+    "timeline": {
+      "now": "Hiện tại",
+      "past": "Quá khứ",
+      "future": "Tương lai",
+      "pastAction": "Hành động Quá khứ",
+      "pastActionTooltip": "Hành động đã xảy ra trong quá khứ",
+      "effectContinues": "Hiệu ứng Tiếp diễn",
+      "effectTooltip": "Mức độ liên quan kéo dài đến hiện tại",
+      "presentPerfectDescription": "Liên kết hành động quá khứ với sự liên quan ở hiện tại",
+      "earlierPast": "Quá khứ Trước đó",
+      "earlierPastTooltip": "Hành động đầu tiên đã hoàn tất",
+      "laterPast": "Quá khứ Sau đó",
+      "laterPastTooltip": "Hành động thứ hai (mốc tham chiếu)",
+      "pastPerfectDescription": "Hành động hoàn tất trước một hành động khác trong quá khứ",
+      "futurePoint": "Mốc Tương lai",
+      "futurePointTooltip": "Thời điểm tham chiếu trong tương lai",
+      "completion": "Hoàn thành",
+      "completionTooltip": "Hành động hoàn tất trước thời điểm tham chiếu",
+      "futurePerfectDescription": "Hành động sẽ hoàn tất trước một thời điểm trong tương lai",
+      "fallbackDescription": "Hình ảnh hóa dòng thời gian",
+      "notApplicable": "Không áp dụng",
+      "hoverHint": "Di chuột qua các điểm trên dòng thời gian để xem giải thích chi tiết",
+      "simplifiedTitle": "Chế độ xem Cấp 2 (Đơn giản)",
+      "simplifiedDescription": "Chỉ hiển thị sự kiện chính. Nâng lên Cấp 3 để xem toàn bộ dòng thời gian và chú giải tương tác."
+    },
+    "interactive": {
+      "initializing": "Đang khởi tạo…",
+      "waitingAgent": "Đang chờ tác nhân…"
+    }
+  }
+}

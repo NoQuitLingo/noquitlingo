@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import React from "react";
 import {
   ActivityIndicator,
@@ -7,10 +9,13 @@ import {
   View,
 } from "react-native";
 
-import { colorTokens } from "../../../styles/tokens";
-
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 type MobileReadingLoadStateProps = {
-  error: string | null;
+  error: MessageDescriptor | null;
   isMigrationBlocked?: boolean;
   onRetry: () => void;
   onBack: () => void;
@@ -22,48 +27,61 @@ export function MobileReadingLoadState({
   onRetry,
   onBack,
 }: MobileReadingLoadStateProps) {
+  const { colors } = useMobileTheme();
+  const { t, formatMessage } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   if (!error) {
     return (
-      <View style={styles.page}>
+      <View style={themedStyles.page}>
         <ActivityIndicator
           testID="mobile-reading-loading-indicator"
-          accessibilityLabel="Loading book"
+          accessibilityLabel={t("reading:loadState.loadingBook")}
           size="large"
-          color={colorTokens.text.primary}
+          color={colors.text.primary}
         />
       </View>
     );
   }
 
   return (
-    <View style={styles.page}>
+    <View style={themedStyles.page}>
       <View
         testID="mobile-reading-load-error"
-        accessibilityLabel="Book load error"
+        accessibilityLabel={t("reading:loadState.loadError")}
         accessibilityRole="alert"
-        style={styles.card}
+        style={themedStyles.card}
       >
-        <Text style={styles.eyebrow}>
-          {isMigrationBlocked ? "Learning migration" : "Reading"}
+        <Text style={themedStyles.eyebrow}>
+          {t(
+            isMigrationBlocked
+              ? "reading:loadState.migration"
+              : "reading:loadState.reading",
+          )}
         </Text>
-        <Text style={styles.title}>Book unavailable</Text>
-        <Text style={styles.message}>{error}</Text>
-        <View style={styles.actions}>
+        <Text style={themedStyles.title}>
+          {t("reading:loadState.unavailable")}
+        </Text>
+        <Text style={themedStyles.message}>{formatMessage(error)}</Text>
+        <View style={themedStyles.actions}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Try loading book again"
+            accessibilityLabel={t("reading:loadState.retryA11y")}
             onPress={onRetry}
-            style={styles.primaryButton}
+            style={themedStyles.primaryButton}
           >
-            <Text style={styles.primaryButtonText}>Try again</Text>
+            <Text style={themedStyles.primaryButtonText}>
+              {t("reading:actions.tryAgain")}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Back to library"
+            accessibilityLabel={t("reading:actions.backToLibrary")}
             onPress={onBack}
-            style={styles.secondaryButton}
+            style={themedStyles.secondaryButton}
           >
-            <Text style={styles.secondaryButtonText}>Back to library</Text>
+            <Text style={themedStyles.secondaryButtonText}>
+              {t("reading:actions.backToLibrary")}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -71,27 +89,27 @@ export function MobileReadingLoadState({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   page: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   card: {
     width: "100%",
     maxWidth: 480,
     alignItems: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 20,
     paddingHorizontal: 24,
     paddingVertical: 28,
-    backgroundColor: colorTokens.surface.card,
+    backgroundColor: colors.surface.card,
   },
   eyebrow: {
-    color: colorTokens.action.primaryBg,
+    color: colors.action.primaryBg,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 1.6,
@@ -99,14 +117,14 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: 10,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 24,
     fontWeight: "700",
     textAlign: "center",
   },
   message: {
     marginTop: 12,
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 15,
     lineHeight: 23,
     textAlign: "center",
@@ -121,10 +139,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   primaryButtonText: {
-    color: colorTokens.action.primaryFg,
+    color: colors.action.primaryFg,
     fontSize: 15,
     fontWeight: "700",
   },
@@ -133,13 +151,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 14,
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   secondaryButtonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "700",
   },
-});
+}));

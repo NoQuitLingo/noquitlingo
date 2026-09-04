@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   useCallback,
   useEffect,
@@ -11,6 +12,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
 import Reanimated, {
@@ -21,7 +24,12 @@ import Reanimated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { colorTokens, rgbaToken } from "../../../styles";
+import { PullProgressAffordance } from "../../../components/PullProgressAffordance";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 export type ReadingContinuationLink = {
   sourceId: string;
@@ -271,181 +279,164 @@ export const useReadingContinuation = ({
 };
 
 export function ReadingContinuationFooter({
+  containerStyle,
   nextSection,
   pullProgress,
   requestNextSection,
   status,
+  testIDPrefix = "reading",
 }: {
+  containerStyle?: StyleProp<ViewStyle>;
   nextSection: ReadingContinuationLink;
   pullProgress: SharedValue<number>;
   requestNextSection: () => Promise<void>;
   status: ContinuationStatus;
+  testIDPrefix?: string;
 }) {
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const isLoading = status === "loading";
   const didFail = status === "error";
-  const cardAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: pullProgress.value * -12 },
-      { scale: 1 + pullProgress.value * 0.012 },
-    ] as const,
-  }));
-  const fillAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: pullProgress.value > 0 ? 1 : 0,
-    transform: [{ scaleX: Math.max(pullProgress.value, 0.001) }] as const,
-  }));
   const idlePromptAnimatedStyle = useAnimatedStyle(() => ({
     opacity: Math.max(0, 1 - pullProgress.value * 4),
   }));
   const readyPromptAnimatedStyle = useAnimatedStyle(() => ({
     opacity: Math.max(0, Math.min(1, pullProgress.value * 4 - 3)),
   }));
-  const iconAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: 0.72 + pullProgress.value * 0.28,
-    transform: [
-      { translateY: pullProgress.value * -4 },
-      { scale: 0.92 + pullProgress.value * 0.12 },
-    ] as const,
-  }));
   const accessibilityLabel = isLoading
-    ? `Opening next section: ${nextSection.title}`
+    ? t("reading:continuation.openingA11y", { title: nextSection.title })
     : didFail
-      ? `Could not open next section: ${nextSection.title}. Swipe up or double tap to retry.`
-      : `Continue to next section: ${nextSection.title}. Swipe up at the end or double tap.`;
+      ? t("reading:continuation.errorA11y", { title: nextSection.title })
+      : t("reading:continuation.continueA11y", { title: nextSection.title });
 
   return (
-    <View style={styles.container} testID="reading-continuation">
+    <View
+      style={[themedStyles.container, containerStyle]}
+      testID={`${testIDPrefix}-continuation`}
+    >
       <Pressable
-        accessibilityHint="Swipe up once more at the end of the page, or double tap, to open the next section."
+        accessibilityHint={t("reading:continuation.hint")}
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ busy: isLoading, disabled: isLoading }}
         disabled={isLoading}
         onPress={() => void requestNextSection()}
-        testID="reading-next-section-trigger"
+        style={themedStyles.pressable}
+        testID={`${testIDPrefix}-next-section-trigger`}
       >
-        <Reanimated.View
-          style={[styles.trigger, cardAnimatedStyle]}
-          testID="reading-next-section-card"
+        <View
+          style={themedStyles.trigger}
+          testID={`${testIDPrefix}-next-section-card`}
         >
-          {isLoading ? (
-            <View style={styles.statusRow}>
-              <ActivityIndicator
-                color={colorTokens.status.warning}
-                size="small"
-              />
+          <PullProgressAffordance
+            direction="up"
+            idleVisible={isLoading || didFail}
+            progressRingTestID={`${testIDPrefix}-next-section-pull-progress-ring`}
+            pullValue={pullProgress}
+            testID={`${testIDPrefix}-next-section-pull-affordance`}
+            tone={didFail ? "error" : "primary"}
+            translateDistance={12}
+          >
+            {isLoading ? (
+              <ActivityIndicator color={colors.text.inverse} size="small" />
+            ) : didFail ? (
+              <Text style={themedStyles.errorIcon}>!</Text>
+            ) : (
+              <Text style={themedStyles.pullIconText}>↑</Text>
+            )}
+          </PullProgressAffordance>
+          <View style={themedStyles.promptSlot}>
+            {isLoading ? (
               <Text
                 accessibilityLiveRegion="polite"
-                style={[styles.eyebrow, styles.eyebrowPrimary]}
+                style={[themedStyles.eyebrow, themedStyles.eyebrowPrimary]}
               >
-                Opening next section…
+                {t("reading:continuation.opening")}
               </Text>
-            </View>
-          ) : didFail ? (
-            <View style={styles.statusRow}>
-              <Text style={styles.errorIcon}>!</Text>
+            ) : didFail ? (
               <Text
                 accessibilityLiveRegion="polite"
-                style={[styles.eyebrow, styles.eyebrowError]}
+                style={[themedStyles.eyebrow, themedStyles.eyebrowError]}
               >
-                Couldn’t open next section
+                {t("reading:continuation.failed")}
               </Text>
-            </View>
-          ) : (
-            <View style={styles.statusRow}>
-              <Reanimated.View style={[styles.pullIcon, iconAnimatedStyle]}>
-                <Text style={styles.pullIconText}>↑</Text>
-              </Reanimated.View>
-              <View style={styles.promptSlot}>
+            ) : (
+              <>
                 <Reanimated.Text
                   style={[
-                    styles.eyebrow,
-                    styles.eyebrowPrimary,
+                    themedStyles.eyebrow,
+                    themedStyles.eyebrowPrimary,
                     idlePromptAnimatedStyle,
                   ]}
                 >
-                  Keep scrolling to continue
+                  {t("reading:continuation.pull")}
                 </Reanimated.Text>
                 <Reanimated.Text
                   style={[
-                    styles.eyebrow,
-                    styles.eyebrowPrimary,
-                    styles.readyPrompt,
+                    themedStyles.eyebrow,
+                    themedStyles.eyebrowPrimary,
+                    themedStyles.readyPrompt,
                     readyPromptAnimatedStyle,
                   ]}
                 >
-                  Release to continue
+                  {t("reading:continuation.release")}
                 </Reanimated.Text>
-              </View>
-            </View>
-          )}
-          <Text style={styles.title}>{nextSection.title}</Text>
-          <View style={styles.track}>
-            <Reanimated.View style={[styles.fill, fillAnimatedStyle]} />
+              </>
+            )}
           </View>
-        </Reanimated.View>
+          <View style={themedStyles.sectionCopy}>
+            <Text style={themedStyles.sectionLabel}>
+              {t("reading:continuation.nextSection")}
+            </Text>
+            <Text style={themedStyles.title}>{nextSection.title}</Text>
+          </View>
+        </View>
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   container: {
     paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingTop: 12,
+  },
+  pressable: {
+    borderCurve: "continuous",
+    borderRadius: 20,
   },
   trigger: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
-    borderCurve: "continuous",
-    borderRadius: 20,
-    borderStyle: "dashed",
-    borderWidth: 1,
+    gap: 10,
     justifyContent: "center",
-    minHeight: 112,
+    minHeight: 126,
     paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingVertical: 18,
   },
   eyebrow: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     letterSpacing: 1.4,
+    textAlign: "center",
     textTransform: "uppercase",
   },
-  eyebrowPrimary: { color: colorTokens.status.warning },
-  eyebrowError: { color: colorTokens.status.error },
+  eyebrowPrimary: { color: colors.action.primaryBg },
+  eyebrowError: { color: colors.status.error },
   errorIcon: {
-    color: colorTokens.status.error,
-    fontSize: 16,
+    color: colors.text.inverse,
+    fontSize: 18,
     fontWeight: "800",
-    lineHeight: 20,
+    lineHeight: 22,
     textAlign: "center",
-    width: 24,
-  },
-  statusRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "center",
-    minHeight: 28,
-  },
-  pullIcon: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.28),
-    borderCurve: "continuous",
-    borderRadius: 12,
-    borderWidth: 1,
-    height: 24,
-    justifyContent: "center",
-    width: 24,
+    width: 22,
   },
   pullIconText: {
-    color: colorTokens.status.warning,
-    fontSize: 15,
+    color: colors.text.inverse,
+    fontSize: 20,
     fontWeight: "800",
-    lineHeight: 18,
+    lineHeight: 22,
   },
   promptSlot: {
     height: 16,
@@ -459,29 +450,22 @@ const styles = StyleSheet.create({
     right: 0,
     textAlign: "center",
   },
+  sectionLabel: {
+    color: colors.text.muted,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
+  sectionCopy: {
+    alignItems: "center",
+    gap: 2,
+  },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 21,
-    marginTop: 2,
+    textAlign: "center",
   },
-  track: {
-    alignSelf: "stretch",
-    backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.88),
-    borderCurve: "continuous",
-    borderRadius: 999,
-    height: 4,
-    marginTop: 12,
-    overflow: "hidden",
-  },
-  fill: {
-    alignSelf: "stretch",
-    backgroundColor: colorTokens.status.warning,
-    borderCurve: "continuous",
-    borderRadius: 999,
-    height: "100%",
-    transformOrigin: "left center",
-    width: "100%",
-  },
-});
+}));

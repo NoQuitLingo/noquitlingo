@@ -4,13 +4,10 @@ import { Card, Button } from "../../ui";
 import { Loader2, CheckCircle2, XCircle, RefreshCw } from "lucide-react";
 import { useAUI } from "../AUIContext";
 import { authFetch } from "../../../api/auth";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 type DemoStatus =
-  | "processing"
-  | "waiting_input"
-  | "success"
-  | "cancelled"
-  | "error";
+  "processing" | "waiting_input" | "success" | "cancelled" | "error";
 
 type DemoVariant = "primary" | "danger";
 
@@ -47,17 +44,20 @@ interface StatusConfig {
  */
 const InteractiveDemo = ({
   status = "processing",
-  message = "Initializing...",
+  message,
   sessionId,
   options = [],
 }: InteractiveDemoProps) => {
+  const { t } = useI18n();
   const [submitting, setSubmitting] = useState(false);
   const { transport, isConnected, send } = useAUI();
 
   // Status config map
   const config: Record<DemoStatus, StatusConfig> = {
     processing: {
-      icon: <Loader2 className="w-8 h-8 text-category-sentenceStudy-fg animate-spin" />,
+      icon: (
+        <Loader2 className="w-8 h-8 text-category-sentenceStudy-fg animate-spin" />
+      ),
       color: "border-status-info-fg/30 bg-status-info-fg/10",
     },
     waiting_input: {
@@ -140,10 +140,12 @@ const InteractiveDemo = ({
         </div>
 
         <div className="space-y-2">
-          <p className="font-medium text-lg">{message}</p>
+          <p className="font-medium text-lg">
+            {message ?? t("aui:components.interactive.initializing")}
+          </p>
           {status === "processing" && (
             <p className="text-xs text-text-muted animate-pulse">
-              Waiting for agent...
+              {t("aui:components.interactive.waitingAgent")}
             </p>
           )}
         </div>
@@ -163,7 +165,11 @@ const InteractiveDemo = ({
                 isLoading={submitting}
                 className="min-w-[100px]"
               >
-                {opt.label}
+                {opt.action === "confirm"
+                  ? t("aui:stream.interrupt.confirm")
+                  : opt.action === "cancel"
+                    ? t("aui:stream.interrupt.cancel")
+                    : opt.label}
               </Button>
             ))}
           </div>

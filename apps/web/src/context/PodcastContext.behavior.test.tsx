@@ -33,8 +33,6 @@ const mocks = vi.hoisted(() => ({
   settings: {
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
-    realtimeCaptionProvider: "",
-    realtimeCaptionWsUrl: "",
     desktopContentDownloadDir: "",
   },
 }));
@@ -67,10 +65,6 @@ vi.mock("../components/ui", () => ({
 
 vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: mocks.isDesktopRuntime,
-}));
-
-vi.mock("../utils/backendEndpoint", () => ({
-  resolveWsUrl: () => "ws://captions.test/api/realtime-captions/ws",
 }));
 
 vi.mock("./DesktopRuntimeContext", () => ({
@@ -357,8 +351,6 @@ describe("PodcastProvider playlist completion", () => {
     );
     mocks.settings.podcastSpeed = 1;
     mocks.settings.podcastProxyPlaybackEnabled = false;
-    mocks.settings.realtimeCaptionProvider = "";
-    mocks.settings.realtimeCaptionWsUrl = "";
     mocks.settings.desktopContentDownloadDir = "";
     mocks.usePodcastDownloadManager.mockReturnValue({
       downloadState: {},
@@ -522,7 +514,7 @@ describe("PodcastProvider playlist completion", () => {
     expect(latestPodcast?.liveCaptions.source).toBe("realtime");
   });
 
-  it("syncs a completed remote transcript to desktop-file playback without realtime ASR", async () => {
+  it("keeps Live CC as one action while rewinding and toggling playback", async () => {
     const transcribedEpisode = {
       ...firstEpisode,
       transcript_status: "completed",
@@ -604,16 +596,15 @@ describe("PodcastProvider playlist completion", () => {
       partialText: "Second prepared caption",
       recentSegments: ["First prepared caption"],
     });
-
-    act(() => {
-      latestPodcast?.pause();
-    });
-    expect(latestPodcast?.liveCaptions.status).toBe("paused");
-
-    await act(async () => {
-      await audio.play();
-    });
-    expect(latestPodcast?.liveCaptions.status).toBe("synced");
+    const liveCaptionRecentItems = () =>
+      activityProbe
+        .getContext()
+        .recent.filter((item) =>
+          item.type.startsWith("podcast.live_captions_"),
+        );
+    expect(liveCaptionRecentItems().map((item) => item.type)).toEqual([
+      "podcast.live_captions_activated.v1",
+    ]);
 
     act(() => {
       latestPodcast?.seek(1);
@@ -629,6 +620,30 @@ describe("PodcastProvider playlist completion", () => {
       partialText: "First prepared caption",
       recentSegments: [],
     });
+
+    act(() => {
+      latestPodcast?.pause();
+    });
+    expect(latestPodcast?.liveCaptions.status).toBe("paused");
+    expect(activityProbe.getContext().ongoing.companions).toContainEqual(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          type: "podcast_playback",
+          liveCaptions: expect.objectContaining({
+            enabled: true,
+            status: "paused",
+          }),
+        }),
+      }),
+    );
+
+    await act(async () => {
+      await audio.play();
+    });
+    expect(latestPodcast?.liveCaptions.status).toBe("synced");
+    expect(liveCaptionRecentItems().map((item) => item.type)).toEqual([
+      "podcast.live_captions_activated.v1",
+    ]);
 
     await act(async () => {
       await latestPodcast?.stopLiveCaptions();
@@ -1353,6 +1368,36 @@ describe("PodcastProvider playlist completion", () => {
     });
 
     expect(tracker?.ingest).not.toHaveBeenCalledWith("heartbeat");
+  });
+
+  it("keeps 5-second resume sync separate from the 15-second heartbeat", async () => {
+    await startPlaylist();
+    const tracker = mocks.trackerInstances[0];
+    tracker?.ingest.mockClear();
+    mocks.syncPosition.mockClear();
+
+    for (let step = 1; step <= 2; step += 1) {
+      await act(async () => {
+        audio.currentTime = step * 2.5;
+        audio.dispatch("timeupdate");
+        await vi.advanceTimersByTimeAsync(2_500);
+        await flushPromises();
+      });
+    }
+
+    expect(mocks.syncPosition).toHaveBeenCalled();
+    expect(tracker?.ingest).not.toHaveBeenCalledWith("heartbeat");
+
+    for (let step = 3; step <= 6; step += 1) {
+      await act(async () => {
+        audio.currentTime = step * 2.5;
+        audio.dispatch("timeupdate");
+        await vi.advanceTimersByTimeAsync(2_500);
+        await flushPromises();
+      });
+    }
+
+    expect(tracker?.ingest).toHaveBeenCalledWith("heartbeat");
   });
 
   it("does not heartbeat while an error retry is waiting without progress", async () => {

@@ -7,14 +7,15 @@ import {
   View,
 } from "react-native";
 import { BookOpen } from "lucide-react-native";
+import { useI18n } from "@lumoralingo/i18n/react";
 
-import {
-  STYLE_PLAYER_SPEED_OPTION,
-  STYLE_TINT_DANGER,
-  STYLE_TINT_PRIMARY,
-} from "../../components/podcast/podcastStyles";
-import { colorTokens } from "../../styles/tokens";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastTranscriptAction } from "./transcriptionAction";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 type PodcastTranscriptActionButtonProps = {
   action: PodcastTranscriptAction;
@@ -27,16 +28,23 @@ export function PodcastTranscriptActionButton({
   isStarting = false,
   onPress,
 }: PodcastTranscriptActionButtonProps) {
+  const { STYLE_TINT_PRIMARY, STYLE_TINT_DANGER, STYLE_PLAYER_SPEED_OPTION } =
+    usePodcastStyles();
+  const { colors } = useMobileTheme();
+  const { formatMessage, t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const isBusy = isStarting || action.kind === "wait";
   const isDisabled = isStarting || action.disabled;
   const stateLabel =
     action.kind === "open"
-      ? "Ready"
+      ? t("podcast:transcription.action.ready")
       : action.kind === "wait"
-        ? "Working"
+        ? t("podcast:transcription.action.working")
         : action.kind === "retry"
           ? null
-          : "AI";
+          : t("podcast:transcription.action.ai");
+  const label = formatMessage(action.labelDescriptor);
+  const description = formatMessage(action.descriptionDescriptor);
   const actionStyle =
     action.kind === "open"
       ? STYLE_TINT_PRIMARY
@@ -48,33 +56,36 @@ export function PodcastTranscriptActionButton({
     <TouchableOpacity
       testID="podcast-transcript-action"
       accessibilityRole="button"
-      accessibilityLabel={`${action.label}: ${action.description}${
-        stateLabel ? `. ${stateLabel}` : ""
-      }`}
+      accessibilityLabel={t(
+        stateLabel
+          ? "podcast:transcription.action.a11y"
+          : "podcast:transcription.action.a11yNoState",
+        { label, description, state: stateLabel || undefined },
+      )}
       accessibilityState={{ disabled: isDisabled, busy: isBusy }}
       disabled={isDisabled}
       onPress={() => {
         void onPress();
       }}
       className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-      style={[styles.actionButton, actionStyle]}
+      style={[themedStyles.actionButton, actionStyle]}
     >
       <View
         testID="podcast-transcript-action-icon-slot"
-        style={styles.actionIconSlot}
+        style={themedStyles.actionIconSlot}
       >
         {isBusy ? (
-          <ActivityIndicator size="small" color={colorTokens.text.primary} />
+          <ActivityIndicator size="small" color={colors.text.primary} />
         ) : (
-          <BookOpen size={18} color={colorTokens.text.primary} />
+          <BookOpen size={18} color={colors.text.primary} />
         )}
       </View>
       <Text
         className="font-mono text-[11px] font-bold"
-        style={styles.primaryActionText}
+        style={themedStyles.primaryActionText}
         numberOfLines={1}
       >
-        {action.label}
+        {label}
       </Text>
       {stateLabel ? (
         <Text className="font-mono text-[9px] font-bold uppercase text-text-muted">
@@ -85,7 +96,7 @@ export function PodcastTranscriptActionButton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   actionButton: {
     flexGrow: 0,
     flexShrink: 0,
@@ -99,6 +110,6 @@ const styles = StyleSheet.create({
     width: 18,
   },
   primaryActionText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
   },
-});
+}));

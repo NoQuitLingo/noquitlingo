@@ -15,15 +15,10 @@ import Sortable, {
   type SortableGridDragEndCallback,
   type SortableGridRenderItem,
 } from "react-native-sortables";
-import {
-  ChevronLeft,
-  Check,
-  GripVertical,
-  Pencil,
-  Play,
-  X,
-} from "lucide-react-native";
+import { Check, GripVertical, Pencil, Play, X } from "lucide-react-native";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   usePodcastStore,
   selectCurrentEpisode,
@@ -38,23 +33,26 @@ import {
   type PodcastPlaylist,
 } from "../../../utils/podcastPlaylists";
 import { audioService } from "../../../services/AudioService";
-import {
-  STYLE_BORDER_BOTTOM_DEFAULT,
-  STYLE_BORDER_DEFAULT,
-} from "../../../components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../../components/podcast/podcastStyles";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import {
   resolvePodcastEpisodeArtworkImageUrls,
   type PodcastArtworkCandidate,
 } from "../podcastHomeHelpers";
-import { surfaceStyles } from "../../../styles/surfaces";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { showNativeAlert } from "../../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
-
-const ICON_MUTED = colorTokens.text.muted;
-const ICON_PRIMARY = colorTokens.text.primary;
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
+import { BackChevronIcon } from "../../../components/ui/DirectionalIcons";
 
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
@@ -84,6 +82,11 @@ function sortEpisodeBatchItems(
 const getEpisodeKey = (item: EpisodeBatchItem) => item.episode.id.toString();
 
 export default function PodcastPlaylistDetailScreen() {
+  const { STYLE_BORDER_DEFAULT, STYLE_BORDER_BOTTOM_DEFAULT } =
+    usePodcastStyles();
+  const { surfaces, colors } = useMobileTheme();
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const { playlistId = "" } = useLocalSearchParams<{
     playlistId: string;
   }>();
@@ -92,8 +95,11 @@ export default function PodcastPlaylistDetailScreen() {
   const isPlaying = usePodcastStore(selectIsPlaying);
   const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
+  const [playlistLoadFailed, setPlaylistLoadFailed] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);
+  const [itemsLoadFailed, setItemsLoadFailed] = useState(false);
+  const [itemsLoadAttempt, setItemsLoadAttempt] = useState(0);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
@@ -111,6 +117,7 @@ export default function PodcastPlaylistDetailScreen() {
   const episodeDataKey = getEpisodeMembershipKey(episodeIds);
   const loadPlaylist = useCallback(async () => {
     setPlaylistLoaded(false);
+    setPlaylistLoadFailed(false);
     loadedEpisodeDataKeyRef.current = null;
     try {
       const current = await getPlaylistById(playlistId);
@@ -119,10 +126,14 @@ export default function PodcastPlaylistDetailScreen() {
       setPlaylist(current);
       setRenameValue(current?.name ?? "");
       setIsEditingName(false);
-    } catch {
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.playlist.load",
+      });
       setItems([]);
       setItemsLoading(false);
       setPlaylist(null);
+      setPlaylistLoadFailed(true);
     } finally {
       setPlaylistLoaded(true);
     }
@@ -147,6 +158,7 @@ export default function PodcastPlaylistDetailScreen() {
         loadedEpisodeDataKeyRef.current = episodeDataKey;
         setItems([]);
         setItemsLoading(false);
+        setItemsLoadFailed(false);
         return;
       }
 
@@ -161,6 +173,7 @@ export default function PodcastPlaylistDetailScreen() {
       }
 
       setItemsLoading(true);
+      setItemsLoadFailed(false);
       try {
         const data = (await podcastApi.getEpisodesBatch(
           episodeIds,
@@ -177,27 +190,30 @@ export default function PodcastPlaylistDetailScreen() {
         if (removedCount > 0) {
           setPlaylist(prunedPlaylist);
           showNativeNotice({
-            title: "Playlist updated",
-            message: `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed.`,
+            title: describeMessage("podcast:playlists.detail.updatedTitle"),
+            message: describeMessage(
+              "podcast:playlists.detail.unavailableRemoved",
+              {
+                count: removedCount,
+                formattedCount: removedCount,
+              },
+            ),
             tone: "info",
           });
         }
         setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error) {
-        void showNativeAlert({
-          title: "Unable to load playlist",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not load playlist episodes.",
+        reportMobileActionFailure(error, {
+          operation: "podcast.playlist.episodes_load",
         });
+        setItemsLoadFailed(true);
       } finally {
         setItemsLoading(false);
       }
     };
 
     void loadItems();
-  }, [episodeDataKey, episodeIdsKey, playlist?.id]);
+  }, [episodeDataKey, episodeIdsKey, itemsLoadAttempt, playlist?.id]);
 
   const handleRemove = useCallback(
     async (episodeId: number) => {
@@ -215,13 +231,20 @@ export default function PodcastPlaylistDetailScreen() {
           current.filter((item) => item.episode.id !== episodeId),
         );
       } catch (error) {
-        void showNativeAlert({
-          title: "Remove failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not remove this episode.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotRemovedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotRemovedMessage",
+              ),
+            },
+            { operation: "podcast.playlist.episode_remove" },
+          ),
+        );
       }
     },
     [playlist],
@@ -244,13 +267,20 @@ export default function PodcastPlaylistDetailScreen() {
       setRenameValue(renamedPlaylist.name);
       setIsEditingName(false);
     } catch (error) {
-      void showNativeAlert({
-        title: "Rename failed",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Could not rename this playlist.",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:playlists.detail.notRenamedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:playlists.detail.notRenamedMessage",
+            ),
+          },
+          { operation: "podcast.playlist.rename" },
+        ),
+      );
     } finally {
       setIsRenaming(false);
     }
@@ -306,7 +336,11 @@ export default function PodcastPlaylistDetailScreen() {
         try {
           restoredPlaylist =
             (await getPlaylistById(previousPlaylist.id)) ?? previousPlaylist;
-        } catch {
+        } catch (recoveryError) {
+          reportMobileActionFailure(recoveryError, {
+            operation: "podcast.playlist.reorder_recovery",
+            severity: "warning",
+          });
           // Fall back to the pre-drag snapshot when recovery is unavailable.
         }
         const restoredEpisodeIds = restoredPlaylist.items.map(
@@ -316,13 +350,20 @@ export default function PodcastPlaylistDetailScreen() {
           getEpisodeMembershipKey(restoredEpisodeIds);
         setPlaylist(restoredPlaylist);
         setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
-        void showNativeAlert({
-          title: "Reorder failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Could not reorder this episode.",
-        });
+        void showNativeAlert(
+          getMobileActionFailureFeedback(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotMovedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "podcast:playlists.detail.episodeNotMovedMessage",
+              ),
+            },
+            { operation: "podcast.playlist.episode_reorder" },
+          ),
+        );
       } finally {
         reorderInFlightRef.current = false;
         setIsReordering(false);
@@ -419,10 +460,19 @@ export default function PodcastPlaylistDetailScreen() {
     return (
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <ActivityIndicator size="large" color={ICON_PRIMARY} />
-        <Text className="text-text-secondary mt-4">Loading playlist...</Text>
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t("podcast:playlists.detail.loading")}
+          className="items-center"
+        >
+          <ActivityIndicator size="large" color={colors.text.primary} />
+          <Text className="text-text-secondary mt-4">
+            {t("podcast:playlists.detail.loading")}
+          </Text>
+        </View>
       </SafeAreaView>
     );
   }
@@ -431,54 +481,88 @@ export default function PodcastPlaylistDetailScreen() {
     return (
       <SafeAreaView
         className="flex-1 bg-surface-canvas items-center justify-center px-6"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
-        <Text className="text-text-secondary mb-4">Playlist not found</Text>
-        <TouchableOpacity
-          onPress={() => router.replace("/podcast/playlists")}
-          className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
-          style={STYLE_BORDER_DEFAULT}
+        <Text
+          accessibilityRole="header"
+          className="text-text-primary text-lg font-semibold"
         >
-          <Text className="text-text-primary">Back to Playlists</Text>
-        </TouchableOpacity>
+          {t(
+            playlistLoadFailed
+              ? "podcast:playlists.detail.unavailableTitle"
+              : "podcast:playlists.detail.notFoundTitle",
+          )}
+        </Text>
+        <Text className="text-text-secondary mt-2 mb-4 text-center">
+          {t(
+            playlistLoadFailed
+              ? "podcast:playlists.detail.loadFailedMessage"
+              : "podcast:playlists.detail.deletedMessage",
+          )}
+        </Text>
+        <View className="flex-row gap-3">
+          {playlistLoadFailed ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void loadPlaylist()}
+              className="px-4 py-2 rounded-lg bg-action-primary-bg"
+            >
+              <Text className="text-action-primary-fg font-semibold">
+                {t("podcast:actions.tryAgain")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => router.replace("/podcast/playlists")}
+            className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
+            style={STYLE_BORDER_DEFAULT}
+          >
+            <Text className="text-text-primary">
+              {t("podcast:playlists.detail.back")}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView
-      className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
-    >
+    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <View
         className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
         style={STYLE_BORDER_BOTTOM_DEFAULT}
       >
         <TouchableOpacity
+          accessibilityLabel={t("podcast:playlists.detail.back")}
+          accessibilityRole="button"
           onPress={() => router.back()}
-          className="p-2 -ml-2 mr-2"
+          className="p-2 -ms-2 me-2"
         >
-          <ChevronLeft size={24} color={ICON_PRIMARY} />
+          <BackChevronIcon size={24} color={colors.text.primary} />
         </TouchableOpacity>
         {isEditingName ? (
-          <View style={styles.titleEditor}>
+          <View style={themedStyles.titleEditor}>
             <TextInput
-              accessibilityLabel={`Playlist name for ${playlist.name}`}
+              accessibilityLabel={t("podcast:playlists.detail.nameFor", {
+                name: playlist.name,
+              })}
               autoFocus
               editable={!isRenaming}
               onChangeText={setRenameValue}
               onSubmitEditing={() => void handleRename()}
               returnKeyType="done"
               selectTextOnFocus
-              style={styles.titleInput}
+              style={themedStyles.titleInput}
               value={renameValue}
             />
             <Pressable
-              accessibilityLabel={
+              accessibilityLabel={t(
                 isRenaming
-                  ? `Renaming playlist ${playlist.name}`
-                  : `Confirm rename playlist ${playlist.name}`
-              }
+                  ? "podcast:playlists.detail.renaming"
+                  : "podcast:playlists.detail.confirmRename",
+                { name: playlist.name },
+              )}
               accessibilityRole="button"
               accessibilityState={{
                 disabled: !renameValue.trim() || isRenaming,
@@ -486,19 +570,21 @@ export default function PodcastPlaylistDetailScreen() {
               disabled={!renameValue.trim() || isRenaming}
               hitSlop={4}
               onPress={() => void handleRename()}
-              style={styles.headerAction}
+              style={themedStyles.headerAction}
             >
               {isRenaming ? (
                 <ActivityIndicator
-                  color={colorTokens.action.primaryBg}
+                  color={colors.action.primaryBg}
                   size="small"
                 />
               ) : (
-                <Check size={18} color={colorTokens.action.primaryBg} />
+                <Check size={18} color={colors.action.primaryBg} />
               )}
             </Pressable>
             <Pressable
-              accessibilityLabel={`Cancel rename playlist ${playlist.name}`}
+              accessibilityLabel={t("podcast:playlists.detail.cancelRename", {
+                name: playlist.name,
+              })}
               accessibilityRole="button"
               disabled={isRenaming}
               hitSlop={4}
@@ -506,21 +592,24 @@ export default function PodcastPlaylistDetailScreen() {
                 setRenameValue(playlist.name);
                 setIsEditingName(false);
               }}
-              style={styles.headerAction}
+              style={themedStyles.headerAction}
             >
-              <X size={18} color={ICON_MUTED} />
+              <X size={18} color={colors.text.muted} />
             </Pressable>
           </View>
         ) : (
           <>
             <Text
+              accessibilityRole="header"
               className="text-text-primary font-bold flex-1"
               numberOfLines={1}
             >
               {playlist.name}
             </Text>
             <Pressable
-              accessibilityLabel={`Rename playlist ${playlist.name}`}
+              accessibilityLabel={t("podcast:playlists.detail.rename", {
+                name: playlist.name,
+              })}
               accessibilityRole="button"
               accessibilityState={{ disabled: isReordering }}
               disabled={isReordering}
@@ -529,32 +618,60 @@ export default function PodcastPlaylistDetailScreen() {
                 setRenameValue(playlist.name);
                 setIsEditingName(true);
               }}
-              style={styles.headerAction}
+              style={themedStyles.headerAction}
             >
-              <Pencil size={17} color={ICON_MUTED} />
+              <Pencil size={17} color={colors.text.muted} />
             </Pressable>
           </>
         )}
       </View>
 
       {itemsLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={ICON_PRIMARY} />
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t("podcast:playlists.detail.loadingEpisodes")}
+          className="flex-1 items-center justify-center"
+        >
+          <ActivityIndicator size="large" color={colors.text.primary} />
+        </View>
+      ) : itemsLoadFailed ? (
+        <View className="flex-1 items-center justify-center px-6">
+          <Text
+            accessibilityRole="header"
+            className="text-text-primary font-semibold"
+          >
+            {t("podcast:playlists.detail.episodesUnavailableTitle")}
+          </Text>
+          <Text className="text-text-secondary mt-2 mb-4 text-center">
+            {t("podcast:playlists.detail.episodesUnavailableMessage")}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => setItemsLoadAttempt((attempt) => attempt + 1)}
+            className="px-4 py-2 rounded-lg bg-action-primary-bg"
+          >
+            <Text className="text-action-primary-fg font-semibold">
+              {t("podcast:actions.tryAgain")}
+            </Text>
+          </TouchableOpacity>
         </View>
       ) : (
         <ScrollView
           ref={scrollViewRef}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={themedStyles.listContent}
           keyboardShouldPersistTaps="handled"
-          style={styles.scroll}
+          style={themedStyles.scroll}
         >
           {items.length === 0 ? (
             <View className="items-center py-20">
-              <Text className="text-text-muted">This playlist is empty.</Text>
+              <Text className="text-text-muted">
+                {t("podcast:playlists.detail.empty")}
+              </Text>
             </View>
           ) : (
             <>
-              <View style={styles.boundary} />
+              <View style={themedStyles.boundary} />
               <Sortable.Grid
                 activeItemOpacity={1}
                 activeItemScale={1}
@@ -577,7 +694,7 @@ export default function PodcastPlaylistDetailScreen() {
                 sortEnabled={!isEditingName && !isReordering}
                 strategy="insert"
               />
-              <View style={styles.boundary} />
+              <View style={themedStyles.boundary} />
             </>
           )}
         </ScrollView>
@@ -609,6 +726,9 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
   onPlay,
   onRemove,
 }: PlaylistEpisodeRowProps) {
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const artworkUris = resolvePodcastEpisodeArtworkImageUrls(
     item.episode,
     item.feed,
@@ -633,55 +753,66 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
   return (
     <View
       accessibilityState={{ selected: isCurrent }}
-      style={[styles.episodeRow, isCurrent ? styles.episodeRowCurrent : null]}
+      style={[
+        themedStyles.episodeRow,
+        isCurrent ? themedStyles.episodeRowCurrent : null,
+      ]}
       testID={`playlist-episode-row-${item.episode.id}`}
     >
-      <Sortable.Handle
-        mode={hasReorderTarget ? "draggable" : "non-draggable"}
-      >
+      <Sortable.Handle mode={hasReorderTarget ? "draggable" : "non-draggable"}>
         <Pressable
           accessibilityActions={[
-            { label: "Move up", name: "decrement" },
-            { label: "Move down", name: "increment" },
+            {
+              label: t("podcast:playlists.detail.moveUp"),
+              name: "decrement",
+            },
+            {
+              label: t("podcast:playlists.detail.moveDown"),
+              name: "increment",
+            },
           ]}
-          accessibilityHint="Drag to reorder"
-          accessibilityLabel={`Reorder ${item.episode.title}`}
+          accessibilityHint={t("podcast:playlists.detail.dragHint")}
+          accessibilityLabel={t("podcast:playlists.detail.reorder", {
+            title: item.episode.title,
+          })}
           accessibilityRole="adjustable"
           accessibilityState={{ disabled: reorderInteractionDisabled }}
           delayLongPress={120}
           disabled={reorderInteractionDisabled}
           onAccessibilityAction={handleAccessibilityAction}
           style={[
-            styles.dragHandle,
-            !hasReorderTarget ? styles.controlDisabled : null,
+            themedStyles.dragHandle,
+            !hasReorderTarget ? themedStyles.controlDisabled : null,
           ]}
         >
-          <GripVertical size={18} color={ICON_MUTED} />
+          <GripVertical size={18} color={colors.text.muted} />
         </Pressable>
       </Sortable.Handle>
 
       <Pressable
-        android_ripple={{ color: rgbaToken(colorTokens.surface.cardRgb, 0.6) }}
-        accessibilityLabel={`Play episode ${item.episode.title}`}
+        android_ripple={{ color: rgbaToken(colors.surface.cardRgb, 0.6) }}
+        accessibilityLabel={t("podcast:actions.playEpisode", {
+          title: item.episode.title,
+        })}
         accessibilityRole="button"
         onPress={() => void onPlay(item, 0)}
-        style={styles.episodeMain}
+        style={themedStyles.episodeMain}
       >
-        <View style={styles.artworkShell}>
+        <View style={themedStyles.artworkShell}>
           <PodcastArtworkImage
             fallbackIconSize={17}
-            style={styles.artwork}
+            style={themedStyles.artwork}
             uris={artworkUris}
           />
-          <View style={styles.playBadge}>
+          <View style={themedStyles.playBadge}>
             {isCurrentAndPlaying ? (
-              <ActivityIndicator color={colorTokens.text.inverse} size={10} />
+              <ActivityIndicator color={colors.text.inverse} size={10} />
             ) : (
-              <Play size={10} color={colorTokens.text.inverse} />
+              <Play size={10} color={colors.text.inverse} />
             )}
           </View>
         </View>
-        <View style={styles.episodeCopy}>
+        <View style={themedStyles.episodeCopy}>
           <Text
             className={
               isCurrent
@@ -699,21 +830,23 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
       </Pressable>
 
       <Pressable
-        accessibilityLabel={`Remove ${item.episode.title}`}
+        accessibilityLabel={t("podcast:playlists.detail.removeEpisode", {
+          title: item.episode.title,
+        })}
         accessibilityRole="button"
         accessibilityState={{ disabled: isReordering }}
         disabled={isReordering}
         hitSlop={3}
         onPress={() => void onRemove(item.episode.id)}
-        style={styles.removeButton}
+        style={themedStyles.removeButton}
       >
-        <X size={17} color={ICON_MUTED} />
+        <X size={17} color={colors.text.muted} />
       </Pressable>
     </View>
   );
 });
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   scroll: {
     flex: 1,
   },
@@ -730,11 +863,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   titleInput: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 7,
     borderWidth: 1,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flex: 1,
     fontSize: 15,
     fontWeight: "700",
@@ -750,13 +883,13 @@ const styles = StyleSheet.create({
     width: 36,
   },
   boundary: {
-    backgroundColor: colorTokens.border.default,
+    backgroundColor: colors.border.default,
     height: StyleSheet.hairlineWidth,
   },
   episodeRow: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
-    borderBottomColor: colorTokens.border.subtle,
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.4),
+    borderBottomColor: colors.border.subtle,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     minHeight: 70,
@@ -764,7 +897,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   episodeRowCurrent: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
   },
   episodeMain: {
     alignItems: "center",
@@ -772,10 +905,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 9,
     minWidth: 0,
-    paddingRight: 5,
+    paddingEnd: 5,
   },
   artworkShell: {
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
     borderRadius: 8,
     height: 48,
     overflow: "hidden",
@@ -788,13 +921,13 @@ const styles = StyleSheet.create({
   },
   playBadge: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.58),
     borderRadius: 999,
     bottom: 4,
     height: 20,
     justifyContent: "center",
     position: "absolute",
-    right: 4,
+    end: 4,
     width: 20,
   },
   episodeCopy: {
@@ -805,7 +938,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     height: 44,
     justifyContent: "center",
-    marginRight: 4,
+    marginEnd: 4,
     width: 38,
   },
   controlDisabled: {
@@ -817,4 +950,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 34,
   },
-});
+}));

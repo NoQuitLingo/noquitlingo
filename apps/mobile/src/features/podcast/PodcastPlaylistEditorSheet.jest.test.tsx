@@ -59,7 +59,9 @@ describe("PodcastPlaylistEditorSheet", () => {
     );
     fireEvent.press(screen.getByTestId("playlist-editor-create-button"));
 
-    expect(await screen.findByText("Name already exists")).toBeTruthy();
+    expect(
+      await screen.findByText("A playlist with this name already exists."),
+    ).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
 });

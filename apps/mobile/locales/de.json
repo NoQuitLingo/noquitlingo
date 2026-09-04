@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "LumoraLingo",
+    "NSPhotoLibraryUsageDescription": "Erlaube LumoraLingo, ein Profilbild auszuwählen."
+  },
+  "android": {
+    "app_name": "LumoraLingo"
+  }
+}

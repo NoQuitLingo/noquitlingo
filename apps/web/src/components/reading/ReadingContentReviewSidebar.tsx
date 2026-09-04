@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { CheckCircle2, ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
 
 import type { ReadingReviewAgendaItem } from "@lumoralingo/shared";
@@ -32,6 +33,7 @@ export function ReadingContentReviewSidebar({
   onJumpToSentence,
   onMobileOpenChange,
 }: ReadingContentReviewSidebarProps) {
+  const { t, formatter } = useI18n();
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
   const previousDisabled = previousTarget === null;
@@ -47,51 +49,54 @@ export function ReadingContentReviewSidebar({
           type="button"
           aria-expanded={false}
           onClick={() => onMobileOpenChange(true)}
-          className={`fixed inset-x-3 bottom-[calc(var(--app-mobile-bottom-nav-height,0px)+0.75rem+env(safe-area-inset-bottom,0px))] ${READING_REVIEW_SIDEBAR_Z_CLASS} flex items-center justify-between gap-3 rounded-t-2xl border border-border border-b-0 bg-surface-card/95 px-4 py-3 text-left shadow-lg backdrop-blur-xl lg:hidden`}
+          className={`fixed inset-x-3 bottom-[calc(var(--app-mobile-bottom-nav-height,0px)+0.75rem+env(safe-area-inset-bottom,0px))] ${READING_REVIEW_SIDEBAR_Z_CLASS} flex items-center justify-between gap-3 rounded-t-2xl border border-border border-b-0 bg-surface-card/95 px-4 py-3 text-start shadow-lg backdrop-blur-xl lg:hidden`}
         >
           <span className="min-w-0">
             <span className="block text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
-              Open article review panel
+              {t("reading:review.openPanel")}
             </span>
             <span className="mt-1 block truncate text-sm font-semibold text-text-primary">
               {title}
             </span>
           </span>
           <span className="shrink-0 rounded-xl border border-border bg-surface-canvas/80 px-3 py-2 text-xs font-semibold text-text-secondary">
-            {targets.length} target{targets.length === 1 ? "" : "s"}
+            {t("reading:review.targetCount", {
+              count: targets.length,
+              formattedCount: formatter.formatNumber(targets.length),
+            })}
           </span>
         </button>
       ) : null}
 
       <aside
-        aria-label="Article review session"
+        aria-label={t("reading:review.sessionA11y")}
         className={`fixed inset-x-0 bottom-[calc(var(--app-mobile-bottom-nav-height,0px)+env(safe-area-inset-bottom,0px))] ${READING_REVIEW_SIDEBAR_Z_CLASS} flex max-h-[min(78vh,42rem)] flex-col overflow-hidden rounded-t-3xl border border-x-0 border-b-0 border-border bg-surface-card/95 shadow-xl backdrop-blur-xl transition-transform duration-200 ${
           isMobileOpen
             ? "translate-y-0"
             : "pointer-events-none translate-y-[calc(100%+1rem)]"
-        } lg:inset-x-auto lg:left-4 lg:right-auto lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-72 lg:translate-y-0 lg:rounded-2xl lg:border lg:pointer-events-auto lg:shadow-xl`}
+        } lg:inset-x-auto lg:start-4 lg:end-auto lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-72 lg:translate-y-0 lg:rounded-2xl lg:border lg:pointer-events-auto lg:shadow-xl`}
       >
         <div className="border-b border-border p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] uppercase tracking-[0.28em] text-text-muted">
-                Article Review
+                {t("reading:articleReview")}
               </div>
               <h2 className="mt-2 truncate text-lg font-semibold text-text-primary">
                 {title}
               </h2>
             </div>
-            <div className="rounded-xl border border-border bg-surface-canvas/70 px-3 py-2 text-right">
+            <div className="rounded-xl border border-border bg-surface-canvas/70 px-3 py-2 text-end">
               <div className="text-[10px] uppercase tracking-[0.2em] text-text-muted">
-                Targets
+                {t("reading:review.targets")}
               </div>
               <div className="mt-1 text-2xl font-semibold text-text-primary">
-                {targets.length}
+                {formatter.formatNumber(targets.length)}
               </div>
             </div>
             <button
               type="button"
-              aria-label="Close article review panel"
+              aria-label={t("reading:review.closePanel")}
               onClick={() => onMobileOpenChange(false)}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-canvas/80 text-text-muted transition-colors hover:text-text-primary lg:hidden"
             >
@@ -99,27 +104,27 @@ export function ReadingContentReviewSidebar({
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-text-secondary">
-            These are the saved targets for this review. Select one to jump to
-            its sentence. Any lookup you make is still saved immediately.
+            {t("reading:review.helper")}
           </p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h3 className="text-sm font-semibold text-text-primary">
-              Review targets
+              {t("reading:review.reviewTargets")}
             </h3>
             {targets.length > 0 ? (
               <span className="text-[11px] text-text-muted">
-                {revisitedTargetCount} looked up again
+                {t("reading:review.revisitedCount", {
+                  count: formatter.formatNumber(revisitedTargetCount),
+                })}
               </span>
             ) : null}
           </div>
 
           {targets.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-surface-canvas/50 p-4 text-sm leading-6 text-text-muted">
-              No review targets are available for this session. Lookups are
-              still saved automatically.
+              {t("reading:review.empty")}
             </div>
           ) : (
             <div className="space-y-2">
@@ -127,12 +132,15 @@ export function ReadingContentReviewSidebar({
                 <button
                   key={target.key}
                   type="button"
-                  aria-label={`Jump to ${target.text}, sentence ${target.sentenceIndex + 1}`}
+                  aria-label={t("reading:review.jumpToSentence", {
+                    target: target.text,
+                    sentence: formatter.formatNumber(target.sentenceIndex + 1),
+                  })}
                   onClick={() => {
                     onJumpToSentence(target.sentenceIndex);
                     onMobileOpenChange(false);
                   }}
-                  className="w-full rounded-xl border border-border bg-surface-canvas/65 p-3 text-left transition-colors hover:border-action-primary-bg/35 hover:bg-surface-raised"
+                  className="w-full rounded-xl border border-border bg-surface-canvas/65 p-3 text-start transition-colors hover:border-action-primary-bg/35 hover:bg-surface-raised"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -140,7 +148,16 @@ export function ReadingContentReviewSidebar({
                         {target.text}
                       </div>
                       <div className="mt-1 text-[11px] uppercase tracking-[0.16em] text-text-muted">
-                        {target.queryType} · sentence {target.sentenceIndex + 1}
+                        {t("reading:review.targetMeta", {
+                          type: t(
+                            target.queryType === "phrase"
+                              ? "reading:review.queryTypes.phrase"
+                              : "reading:review.queryTypes.word",
+                          ),
+                          sentence: formatter.formatNumber(
+                            target.sentenceIndex + 1,
+                          ),
+                        })}
                       </div>
                     </div>
                     <span
@@ -150,13 +167,16 @@ export function ReadingContentReviewSidebar({
                           : "border-border bg-surface-card text-text-muted"
                       }`}
                     >
-                      {target.wasLookedUpAgain
-                        ? "Looked up again"
-                        : "To review"}
+                      {t(
+                        target.wasLookedUpAgain
+                          ? "reading:review.lookedUpAgain"
+                          : "reading:review.toReview",
+                      )}
                     </span>
                   </div>
                   <p className="mt-2 line-clamp-2 text-xs leading-5 text-text-secondary">
-                    {target.sentenceText || "No sentence context"}
+                    {target.sentenceText ||
+                      t("reading:review.noSentenceContext")}
                   </p>
                 </button>
               ))}
@@ -168,7 +188,7 @@ export function ReadingContentReviewSidebar({
           <div className="mb-3 hidden grid-cols-2 gap-2 lg:grid">
             <button
               type="button"
-              aria-label="Previous article highlight"
+              aria-label={t("reading:review.previousHighlight")}
               disabled={previousDisabled}
               onClick={() => {
                 if (previousTarget !== null) {
@@ -178,11 +198,11 @@ export function ReadingContentReviewSidebar({
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-canvas/70 px-3 py-2.5 text-xs font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronUp className="h-4 w-4" />
-              Previous
+              {t("reading:review.previous")}
             </button>
             <button
               type="button"
-              aria-label="Next article highlight"
+              aria-label={t("reading:review.nextHighlight")}
               disabled={nextDisabled}
               onClick={() => {
                 if (nextTarget !== null) {
@@ -191,7 +211,7 @@ export function ReadingContentReviewSidebar({
               }}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-canvas/70 px-3 py-2.5 text-xs font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Next
+              {t("reading:review.next")}
               <ChevronDown className="h-4 w-4" />
             </button>
           </div>
@@ -200,18 +220,18 @@ export function ReadingContentReviewSidebar({
             {isReviewSessionLoading ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Starting review session...
+                {t("reading:review.starting")}
               </span>
             ) : reviewSessionId ? (
               <span>
-                Review session #{reviewSessionId} is active. {savedLookupCount}{" "}
-                lookup{savedLookupCount === 1 ? "" : "s"} saved this session.
+                {t("reading:review.activeSession", {
+                  count: savedLookupCount,
+                  sessionId: String(reviewSessionId),
+                  lookupCount: formatter.formatNumber(savedLookupCount),
+                })}
               </span>
             ) : (
-              <span>
-                Session unavailable. Reload this review if actions stay
-                disabled.
-              </span>
+              <span>{t("reading:review.unavailable")}</span>
             )}
           </div>
 
@@ -227,7 +247,7 @@ export function ReadingContentReviewSidebar({
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              Complete & Next
+              {t("reading:review.completeNext")}
             </button>
           </div>
         </div>

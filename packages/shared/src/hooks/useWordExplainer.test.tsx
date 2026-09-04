@@ -1,5 +1,4 @@
 import * as React from "react";
-// @ts-expect-error react-test-renderer types are not installed in this workspace.
 import { act, create } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +23,7 @@ import type {
   ContextualLookupStreamHandlers,
   ContextualLookupTurnRequest,
 } from "../contextualLookup";
-import { useWordExplainer } from "./useWordExplainer";
+import { useWordExplainer, type LookupObservation } from "./useWordExplainer";
 
 const flushPromises = async () => {
   await Promise.resolve();
@@ -961,7 +960,7 @@ describe("useWordExplainer lookup logging", () => {
   });
 
   it("emits ordered semantic observations and preserves mutation provenance after close", async () => {
-    const observations: Array<Record<string, unknown>> = [];
+    const observations: LookupObservation[] = [];
     const sessionIds = ["lookup-session-1", "lookup-session-2"];
     let hook!: ReturnType<typeof useWordExplainer>;
 
@@ -1030,7 +1029,7 @@ describe("useWordExplainer lookup logging", () => {
   });
 
   it("emits requested and terminal visualization observations", async () => {
-    const observations: Array<Record<string, unknown>> = [];
+    const observations: LookupObservation[] = [];
     const streamExplanation = vi.fn((_payload, handlers) => {
       handlers.onImagePrompt("A bounded image prompt");
       handlers.onDone();
@@ -1078,7 +1077,7 @@ describe("useWordExplainer lookup logging", () => {
   });
 
   it("keeps an in-flight visualization bound to its originating inspector", async () => {
-    const observations: Array<Record<string, unknown>> = [];
+    const observations: LookupObservation[] = [];
     let resolveImage!: (value: { image_url: string }) => void;
     apiPost.mockReturnValueOnce(
       new Promise<{ image_url: string }>((resolve) => {
@@ -1150,7 +1149,7 @@ describe("useWordExplainer lookup logging", () => {
   });
 
   it("projects contextual conversation telemetry through the lookup seam", async () => {
-    const observations: Array<Record<string, unknown>> = [];
+    const observations: LookupObservation[] = [];
     const turns: Array<{
       handlers: ContextualLookupStreamHandlers;
     }> = [];

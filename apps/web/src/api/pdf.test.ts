@@ -15,16 +15,18 @@ vi.mock("./auth", () => ({
   apiPut: vi.fn(),
 }));
 
+const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+
 describe("pdf api", () => {
   it("fetches PDF bundle and progress through content endpoints", async () => {
     await getPdfBundle("pdf:book-one:0");
-    await getPdfProgress("pdf:book-one:0");
+    await getPdfProgress("pdf:book-one:0", DOCUMENT_REVISION);
 
     expect(apiGet).toHaveBeenCalledWith(
       "/api/content/bundle?source_id=pdf%3Abook-one%3A0",
     );
     expect(apiGet).toHaveBeenCalledWith(
-      "/api/content/progress?source_type=pdf&source_id=pdf%3Abook-one%3A0",
+      `/api/content/progress?source_type=pdf&source_id=pdf%3Abook-one%3A0&document_revision=${encodeURIComponent(DOCUMENT_REVISION)}`,
     );
   });
 
@@ -41,16 +43,18 @@ describe("pdf api", () => {
   });
 
   it("writes PDF page progress", async () => {
-    await putPdfProgress("pdf:book-one:0", 3);
+    await putPdfProgress("pdf:book-one:0", 3, DOCUMENT_REVISION);
 
     expect(apiPut).toHaveBeenCalledWith("/api/content/progress", {
       source_type: "pdf",
       source_id: "pdf:book-one:0",
+      document_revision: DOCUMENT_REVISION,
       anchor: { kind: "page", index: 3 },
     });
   });
 
   it("checks and scans current-page PDF OCR", async () => {
+    const documentRevision = `sha256:${"a".repeat(64)}`;
     const readyOcr = {
       status: "ready",
       source_id: "pdf:book-one:0",
@@ -59,17 +63,22 @@ describe("pdf api", () => {
     vi.mocked(apiGet).mockResolvedValueOnce(readyOcr);
     vi.mocked(apiPost).mockResolvedValueOnce(readyOcr);
 
-    await getPdfOcrStatus("pdf:book-one:0", 2, { signal: undefined });
-    await scanPdfOcrPage("pdf:book-one:0", 2, { signal: undefined });
+    await getPdfOcrStatus("pdf:book-one:0", 2, documentRevision, {
+      signal: undefined,
+    });
+    await scanPdfOcrPage("pdf:book-one:0", 2, documentRevision, {
+      signal: undefined,
+    });
 
     expect(apiGet).toHaveBeenCalledWith(
-      "/api/content/ocr?source_id=pdf%3Abook-one%3A0&target_kind=page&target_id=2",
+      `/api/content/ocr?source_id=pdf%3Abook-one%3A0&target_kind=page&target_id=2&document_revision=${encodeURIComponent(documentRevision)}`,
       { signal: undefined },
     );
     expect(apiPost).toHaveBeenCalledWith(
       "/api/content/ocr/scan",
       {
         source_id: "pdf:book-one:0",
+        document_revision: documentRevision,
         target: { kind: "page", id: "2", index: 2 },
         trigger: "manual_current_target",
         force: true,

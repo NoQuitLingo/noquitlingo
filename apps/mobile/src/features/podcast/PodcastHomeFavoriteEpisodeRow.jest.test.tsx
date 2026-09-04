@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 import { PodcastHomeFavoriteEpisodeRow } from "./PodcastHomeSurfaces";
 
 jest.mock("lucide-react-native", () => {
@@ -84,8 +84,11 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
 
     expect(row.props.accessibilityState.selected).toBe(true);
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
-      borderBottomColor: colorTokens.border.subtle,
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.1,
+      ),
+      borderBottomColor: colorTokensByTheme.light.border.subtle,
       borderBottomWidth: StyleSheet.hairlineWidth,
       flexDirection: "row",
       minHeight: 96,
@@ -101,7 +104,7 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     expect(StyleSheet.flatten(playBadge.props.style)).toMatchObject({
       bottom: 5,
       height: 24,
-      right: 5,
+      end: 5,
       width: 24,
     });
     expect(StyleSheet.flatten(actions.props.style)).toMatchObject({
@@ -117,7 +120,9 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     expect(
       StyleSheet.flatten(favoriteAction.props.style).backgroundColor,
     ).toBeUndefined();
-    expect(StyleSheet.flatten(favoriteAction.props.style).borderColor).toBeUndefined();
+    expect(
+      StyleSheet.flatten(favoriteAction.props.style).borderColor,
+    ).toBeUndefined();
     expect(screen.queryByLabelText(`Reorder ${title}`)).toBeNull();
   });
 

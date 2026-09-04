@@ -2,6 +2,7 @@
  * Protected Route - Redirects to login if not authenticated
  */
 import type { ReactNode } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useDesktopRuntime } from "../context/DesktopRuntimeContext";
@@ -18,6 +19,7 @@ interface AuthState {
 }
 
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
+  const { t } = useI18n();
   const { isAuthenticated, loading } = useAuth() as AuthState;
   const desktopRuntime = useDesktopRuntime();
   const location = useLocation();
@@ -26,9 +28,16 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   if (loading || desktopRuntime.loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 border-4 border-action-primary-bg/30 border-t-action-primary-bg rounded-full animate-spin" />
-          <p className="text-text-muted">Loading...</p>
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col items-center gap-4"
+        >
+          <div
+            aria-hidden="true"
+            className="w-12 h-12 border-4 border-action-primary-bg/30 border-t-action-primary-bg rounded-full animate-spin"
+          />
+          <p className="text-text-muted">{t("common:status.loadingApp")}</p>
         </div>
       </div>
     );
@@ -41,8 +50,8 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     if (!desktopRuntime.localProfile) {
       return (
         <OfflineRequirementState
-          title="Local profile is not ready"
-          description="The desktop runtime did not return a local profile. Open Settings after retrying the desktop runtime."
+          title={t("common:desktopSetup.unavailableTitle")}
+          description={t("common:desktopSetup.unavailableMessage")}
         />
       );
     }
@@ -51,7 +60,11 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
       settings: desktopRuntime.settings,
     });
 
-    if (capability.canRead || capability.canWrite || capability.canQueueMutation) {
+    if (
+      capability.canRead ||
+      capability.canWrite ||
+      capability.canQueueMutation
+    ) {
       return children;
     }
 

@@ -6,6 +6,11 @@ type ContinueDisplayRecord = {
   native_progress_label?: unknown;
 };
 
+export type ContinueDisplayFallbacks = {
+  continueLearning: string;
+  untitled: string;
+};
+
 const safeText = (value: unknown, fallback: string) => {
   if (typeof value !== "string") return fallback;
   const trimmed = value.trim();
@@ -19,9 +24,12 @@ export const getEpubContinueChapterDisplay = (subtitle: unknown) => {
   return match?.[1]?.trim() || null;
 };
 
-export const getContinueDisplayText = (record: ContinueDisplayRecord) => {
-  const sourceTitle = safeText(record.title, "Untitled");
-  const subtitle = safeText(record.subtitle, "Continue learning");
+export const getContinueDisplayText = (
+  record: ContinueDisplayRecord,
+  fallbacks: ContinueDisplayFallbacks,
+) => {
+  const sourceTitle = safeText(record.title, fallbacks.untitled);
+  const subtitle = safeText(record.subtitle, fallbacks.continueLearning);
   const nativeProgressLabel = safeText(record.native_progress_label, "");
   const payloadChapterTitle = safeText(record.chapter_title, "");
   const chapterDisplay =

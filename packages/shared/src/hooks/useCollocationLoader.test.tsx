@@ -24,10 +24,13 @@ vi.mock("@lumoralingo/api", () => ({
 
 import {
   useCollocationLoader,
+  type InitialCollocationEntry,
   type UseCollocationLoaderReturn,
 } from "./useCollocationLoader";
 
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const originalConsoleError = console.error;
 const consoleErrorSpy = vi
@@ -50,16 +53,28 @@ afterAll(() => {
 function HookHarness({
   onValue,
   prefetchAhead = 5,
+  foregroundDemandPolicy,
   publishCacheVersion,
+  initialEntries,
+  cacheScopeKey,
+  publishDiagnostics,
 }: {
   onValue: (value: UseCollocationLoaderReturn) => void;
   prefetchAhead?: number;
+  foregroundDemandPolicy?: "replace" | "serialize";
   publishCacheVersion?: boolean;
+  initialEntries?: readonly InitialCollocationEntry[];
+  cacheScopeKey?: string;
+  publishDiagnostics?: boolean;
 }) {
   const value = useCollocationLoader({
     enabled: true,
     prefetchAhead,
+    foregroundDemandPolicy,
     publishCacheVersion,
+    initialEntries,
+    cacheScopeKey,
+    publishDiagnostics,
   });
   onValue(value);
   return null;
@@ -83,6 +98,182 @@ describe("useCollocationLoader", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("synchronously seeds cached and cached-empty entries when a scope appears", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const cachedSentence = "They carry out the plan.";
+    const emptySentence = "Nothing special happens here.";
+    let renderer!: ReturnType<typeof create>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness cacheScopeKey="" onValue={(value) => (loader = value)} />,
+      );
+    });
+    expect(loader.isLoaded(cachedSentence)).toBe(false);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="epub:book:1:bootstrap"
+          initialEntries={[
+            {
+              sentence: cachedSentence,
+              collocations: [
+                {
+                  text: "carry out",
+                  start_word_idx: 1,
+                  end_word_idx: 2,
+                },
+              ],
+            },
+            { sentence: emptySentence, collocations: [] },
+          ]}
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    expect(loader.collocationStore.getCollocations(cachedSentence)).toEqual([
+      {
+        text: "carry out",
+        start_word_idx: 1,
+        end_word_idx: 2,
+      },
+    ]);
+    expect(loader.collocationStore.getCollocations(emptySentence)).toEqual([]);
+    expect(loader.diagnostics.initialEntryCount).toBe(2);
+
+    await act(async () => {
+      await loader.loadCollocations([cachedSentence, emptySentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).not.toHaveBeenCalled();
+  });
+
+  it("clears seeded and asynchronously loaded data when the cache scope changes", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const oldSentence = "Old source sentence.";
+    let renderer!: ReturnType<typeof create>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness
+          cacheScopeKey="source-a"
+          initialEntries={[{ sentence: oldSentence, collocations: [] }]}
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    expect(loader.isLoaded(oldSentence)).toBe(true);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="source-b"
+          initialEntries={[]}
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    expect(loader.isLoaded(oldSentence)).toBe(false);
+    expect(loader.diagnostics.initialEntryCount).toBe(0);
+  });
+
+  it("does not coalesce a new scope onto a stale same-sentence request", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentence = "The same sentence appears in both sources.";
+    const oldRequest = deferred<{ results: Record<string, unknown[]> }>();
+    const newRequest = deferred<{ results: Record<string, unknown[]> }>();
+    apiMocks.detectCollocationsBatch
+      .mockReturnValueOnce(oldRequest.promise)
+      .mockReturnValueOnce(newRequest.promise);
+    let renderer!: ReturnType<typeof create>;
+    let oldLoad!: Promise<void>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness
+          cacheScopeKey="source-a"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    act(() => {
+      oldLoad = loader.loadCollocations([sentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="source-b"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    const newLoad = loader.loadCollocations([sentence]);
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      oldRequest.resolve({
+        results: {
+          [sentence]: [
+            { text: "old phrase", start_word_idx: 0, end_word_idx: 1 },
+          ],
+        },
+      });
+      newRequest.resolve({
+        results: {
+          [sentence]: [
+            { text: "new phrase", start_word_idx: 1, end_word_idx: 2 },
+          ],
+        },
+      });
+      await Promise.all([oldLoad, newLoad]);
+    });
+
+    expect(loader.collocationStore.getCollocations(sentence)).toEqual([
+      { text: "new phrase", start_word_idx: 1, end_word_idx: 2 },
+    ]);
+  });
+
+  it("resets published loading state when the owner scope changes", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const request = deferred<{ results: Record<string, unknown[]> }>();
+    apiMocks.detectCollocationsBatch.mockReturnValueOnce(request.promise);
+    let renderer!: ReturnType<typeof create>;
+    let load!: Promise<void>;
+
+    act(() => {
+      renderer = create(
+        <HookHarness
+          cacheScopeKey="source-a"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    act(() => {
+      load = loader.loadCollocations(["A pending sentence."]);
+    });
+    expect(loader.isLoading).toBe(true);
+
+    act(() => {
+      renderer.update(
+        <HookHarness
+          cacheScopeKey="source-b"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+    expect(loader.isLoading).toBe(false);
+
+    await act(async () => {
+      request.resolve({ results: {} });
+      await load;
+    });
+    expect(loader.isLoading).toBe(false);
   });
 
   it("makes prefetch yield while a foreground load is active", () => {
@@ -234,6 +425,34 @@ describe("useCollocationLoader", () => {
     unsubscribe();
   });
 
+  it("publishes Preview diagnostics for actual requests and cache waves", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentence = "They carry out the diagnostic plan.";
+    apiMocks.detectCollocationsBatch.mockResolvedValue({
+      results: { [sentence]: [] },
+    });
+
+    act(() => {
+      create(
+        <HookHarness
+          cacheScopeKey="diagnostic-source"
+          publishDiagnostics
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    await act(async () => {
+      await loader.loadCollocations([sentence]);
+    });
+
+    expect(loader.diagnostics).toEqual({
+      initialEntryCount: 0,
+      foregroundRequestCount: 1,
+      publishWaveCount: 1,
+    });
+  });
+
   it("coalesces duplicate foreground demand into one request", async () => {
     let loader!: UseCollocationLoaderReturn;
     const sentence = "They take off at noon.";
@@ -300,6 +519,70 @@ describe("useCollocationLoader", () => {
     expect(loader.isLoaded(latestSentence)).toBe(true);
   });
 
+  it("serializes shifted foreground windows and only requests the uncached remainder", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    let firstSignal!: AbortSignal;
+    const firstSentence = "The first window starts here.";
+    const overlappingSentence = "Both windows contain this sentence.";
+    const shiftedSentence = "The shifted window adds this sentence.";
+    const firstRequest = deferred<{ results: Record<string, unknown[]> }>();
+
+    apiMocks.detectCollocationsBatch.mockImplementation(
+      (sentences: string[], options: { signal: AbortSignal }) => {
+        if (sentences.includes(firstSentence)) {
+          firstSignal = options.signal;
+          return firstRequest.promise;
+        }
+        return Promise.resolve({
+          results: Object.fromEntries(
+            sentences.map((sentence) => [sentence, []]),
+          ),
+        });
+      },
+    );
+
+    act(() => {
+      create(
+        <HookHarness
+          foregroundDemandPolicy="serialize"
+          onValue={(value) => (loader = value)}
+        />,
+      );
+    });
+
+    let firstLoad!: Promise<void>;
+    let shiftedLoad!: Promise<void>;
+    act(() => {
+      firstLoad = loader.loadCollocations([firstSentence, overlappingSentence]);
+      shiftedLoad = loader.loadCollocations([
+        overlappingSentence,
+        shiftedSentence,
+      ]);
+    });
+
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(1);
+    expect(firstSignal.aborted).toBe(false);
+
+    firstRequest.resolve({
+      results: {
+        [firstSentence]: [],
+        [overlappingSentence]: [],
+      },
+    });
+    await act(async () => {
+      await Promise.all([firstLoad, shiftedLoad]);
+    });
+
+    expect(firstSignal.aborted).toBe(false);
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+    expect(apiMocks.detectCollocationsBatch.mock.calls[1][0]).toEqual([
+      shiftedSentence,
+    ]);
+    expect(loader.isLoaded(firstSentence)).toBe(true);
+    expect(loader.isLoaded(overlappingSentence)).toBe(true);
+    expect(loader.isLoaded(shiftedSentence)).toBe(true);
+  });
+
   it("runs at most one foreground batch and caps each request at ten", async () => {
     let loader!: UseCollocationLoaderReturn;
     const sentences = Array.from(
@@ -343,6 +626,132 @@ describe("useCollocationLoader", () => {
     await act(async () => {
       await load;
     });
+  });
+
+  it("caches only explicit partial results and continues with later chunks", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    let loader!: UseCollocationLoaderReturn;
+    const sentences = Array.from(
+      { length: 11 },
+      (_, index) => `Partial response sentence ${index}.`,
+    );
+    const failedSentence = sentences[4];
+    apiMocks.detectCollocationsBatch
+      .mockResolvedValueOnce({
+        results: Object.fromEntries(
+          sentences
+            .slice(0, 10)
+            .filter((sentence) => sentence !== failedSentence)
+            .map((sentence) => [sentence, []]),
+        ),
+        failures: {
+          [failedSentence]: {
+            code: "COLLOCATION_PROVIDER_OUTPUT_INVALID",
+            retryable: true,
+            retry_after_seconds: 5,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        results: { [sentences[10]]: [] },
+        failures: {},
+      })
+      .mockResolvedValueOnce({
+        results: { [failedSentence]: [] },
+        failures: {},
+      });
+
+    act(() => {
+      create(<HookHarness onValue={(value) => (loader = value)} />);
+    });
+
+    await act(async () => {
+      await loader.loadCollocations(sentences);
+    });
+
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+    expect(loader.isLoaded(sentences[0])).toBe(true);
+    expect(loader.isLoaded(failedSentence)).toBe(false);
+    expect(loader.getCollocations(failedSentence)).toBeUndefined();
+    expect(loader.isLoaded(sentences[10])).toBe(true);
+
+    await act(async () => {
+      await loader.loadCollocations([failedSentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+
+    now.mockReturnValue(6_001);
+    await act(async () => {
+      await loader.loadCollocations([failedSentence]);
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(3);
+    expect(loader.isLoaded(failedSentence)).toBe(true);
+    now.mockRestore();
+  });
+
+  it("isolates a legacy 503 sentence and continues with later chunks", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentences = Array.from(
+      { length: 11 },
+      (_, index) => `Legacy batch sentence ${index}.`,
+    );
+    const failedSentence = sentences[4];
+    const providerOutputError = Object.assign(new Error("invalid output"), {
+      status: 503,
+    });
+    apiMocks.detectCollocationsBatch.mockImplementation(
+      async (chunk: string[]) => {
+        if (chunk.includes(failedSentence)) {
+          throw providerOutputError;
+        }
+        return {
+          results: Object.fromEntries(chunk.map((sentence) => [sentence, []])),
+        };
+      },
+    );
+
+    act(() => {
+      create(<HookHarness onValue={(value) => (loader = value)} />);
+    });
+
+    await act(async () => {
+      await loader.loadCollocations(sentences);
+    });
+
+    expect(apiMocks.detectCollocationsBatch.mock.calls.length).toBeGreaterThan(
+      2,
+    );
+    sentences
+      .filter((sentence) => sentence !== failedSentence)
+      .forEach((sentence) => expect(loader.isLoaded(sentence)).toBe(true));
+    expect(loader.isLoaded(failedSentence)).toBe(false);
+    expect(loader.getCollocations(failedSentence)).toBeUndefined();
+  });
+
+  it("bounds legacy 503 split attempts across the whole foreground load", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const sentences = Array.from(
+      { length: 21 },
+      (_, index) => `Unavailable provider sentence ${index}.`,
+    );
+    apiMocks.detectCollocationsBatch.mockRejectedValue(
+      Object.assign(new Error("provider unavailable"), { status: 503 }),
+    );
+
+    act(() => {
+      create(<HookHarness onValue={(value) => (loader = value)} />);
+    });
+
+    await act(async () => {
+      await loader.loadCollocations(sentences);
+    });
+
+    // Three root chunks still run; recursive compatibility probes share eight
+    // additional calls instead of multiplying the outage per chunk.
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(11);
+    sentences.forEach((sentence) =>
+      expect(loader.isLoaded(sentence)).toBe(false),
+    );
   });
 
   it("retries 429 responses only within the bounded Retry-After policy", async () => {

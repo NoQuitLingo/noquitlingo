@@ -107,7 +107,11 @@ if [[ "$selected_version" == "$version" ]]; then
   done
 fi
 
-for required in lumora compose.yml compose.https.yml scripts/backup.sh; do
+for required in \
+  lumora \
+  compose.yml \
+  compose.https.yml \
+  scripts/backup.sh; do
   [[ -f "$target/$required" ]] || {
     echo "Installed Lumora runtime is incomplete: $target" >&2
     exit 1

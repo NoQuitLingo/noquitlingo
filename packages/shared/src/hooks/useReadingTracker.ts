@@ -14,6 +14,7 @@ import {
 import { getPlatformAdapter } from "../platform/adapter";
 import { readAccountRegistry } from "../utils/accountRegistry";
 import { notifyContentProgressChanged } from "../utils/contentProgressEvents";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 const IDLE_THRESHOLD_MS = 30000;
 const PROGRESS_DEBOUNCE_MS = 1000;
@@ -470,7 +471,11 @@ export function useReadingTracker({
     try {
       await contentProgressApi.postActivity(request);
     } catch (error) {
-      console.error("[ReadingTracker] Activity flush failed", error);
+      stateRef.current.pendingActivityMs += seconds * 1000;
+      reportSharedActionFailure(error, {
+        operation: "reading.activity.flush",
+        severity: "warning",
+      });
     }
   }, [recordActiveTime]);
 

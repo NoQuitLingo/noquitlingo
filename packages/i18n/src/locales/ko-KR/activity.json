@@ -1,0 +1,249 @@
+{
+  "narration": {
+    "updated": "현재 활동이 업데이트되었습니다",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "실시간 자막 대기 중",
+      "connecting": "실시간 자막 연결 중",
+      "listening": "실시간 자막 듣는 중",
+      "synced": "실시간 자막 동기화됨",
+      "paused": "실시간 자막 일시 정지됨",
+      "stopping": "실시간 자막 중지 중",
+      "error": "실시간 자막을 사용할 수 없음"
+    }
+  },
+  "entities": {
+    "lookup": { "current": "현재 항목", "term": "‘{{term}}’" },
+    "podcast": { "current": "이 팟캐스트", "titled": "팟캐스트 ‘{{title}}’" },
+    "podcastChannel": {
+      "current": "이 팟캐스트 채널",
+      "titled": "팟캐스트 채널 ‘{{title}}’"
+    },
+    "playlist": { "current": "재생목록", "titled": "재생목록 ‘{{title}}’" },
+    "episode": { "current": "현재 에피소드", "titled": "‘{{title}}’" },
+    "visual": {
+      "content": "현재 콘텐츠",
+      "comic": "현재 만화",
+      "pdf": "현재 PDF",
+      "titled": "‘{{title}}’"
+    },
+    "library": { "content": "학습 콘텐츠", "titled": "‘{{title}}’" }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "사전 정의",
+      "usages": "다른 문맥",
+      "history": "검색 기록",
+      "conversation": "후속 질문 기록",
+      "content": "검색 콘텐츠"
+    },
+    "styles": {
+      "default": "기본 설명",
+      "simple": "쉬운 설명",
+      "deep": "심층 설명",
+      "explanation": "설명"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "팟캐스트 검색 중",
+      "browsingView": "팟캐스트 {{view}} 탐색 중",
+      "browsingSource": "{{source}} 탐색 중",
+      "browsing": "팟캐스트 탐색 중"
+    },
+    "lookup": {
+      "active": "{{target}} 검색 중",
+      "activeWithDetails": "{{target}} 검색 중({{details}})"
+    },
+    "reading": { "active": "읽는 중", "withTitle": "‘{{title}}’ 읽는 중" },
+    "review": { "choosing": "복습 모드 선택 중", "active": "복습 중" },
+    "sentenceStudy": "문장별로 학습 중",
+    "audiobook": {
+      "browsing": "오디오북 탐색 중",
+      "listening": "오디오북 듣는 중",
+      "withTitle": "‘{{title}}’ 듣는 중"
+    },
+    "comic": {
+      "browsing": "만화 탐색 중",
+      "reading": "만화 읽는 중",
+      "withTitle": "‘{{title}}’ 읽는 중"
+    },
+    "pdf": { "reading": "PDF 읽는 중", "withTitle": "‘{{title}}’ 읽는 중" },
+    "media": {
+      "listening": "듣는 중",
+      "listeningWithTitle": "‘{{title}}’ 듣는 중",
+      "watching": "시청 중",
+      "watchingWithTitle": "‘{{title}}’ 시청 중",
+      "learning": "미디어로 학습 중",
+      "learningWithTitle": "‘{{title}}’로 학습 중"
+    },
+    "library": {
+      "browsing": "콘텐츠 라이브러리 탐색 중",
+      "withTitle": "‘{{title}}’ 탐색 중"
+    },
+    "settings": "학습 설정 조정 중",
+    "insights": "학습 인사이트 확인 중",
+    "account": "계정 관리 중",
+    "navigation": "LumoraLingo 탐색 중",
+    "voice": "말하기 연습 중",
+    "generic": "학습 활동 진행 중",
+    "genericWithTitle": "‘{{title}}’에서 활동 중"
+  },
+  "companion": {
+    "generic": "함께 진행: {{activity}}",
+    "podcast": {
+      "playing": "함께 재생 중: {{episode}}",
+      "playingWithDetails": "함께 재생 중: {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "재생 속도를 {{rate}}×로 변경함",
+      "liveCaptionsActivated": "실시간 자막을 켬",
+      "playbackStarted": "팟캐스트 재생을 시작함",
+      "playbackPaused": "팟캐스트를 일시 정지함",
+      "playbackCompleted": "팟캐스트 재생을 완료함",
+      "liveCaptionsPaused": "실시간 자막을 일시 정지함",
+      "liveCaptionsDeactivated": "실시간 자막을 끔",
+      "favoriteAdded": "{{target}}을(를) 즐겨찾기에 추가함",
+      "favoriteRemoved": "{{target}}을(를) 즐겨찾기에서 삭제함",
+      "episodeAddedToPlaylist": "{{target}}을(를) {{playlist}}에 추가함",
+      "episodeRemovedFromPlaylist": "{{target}}을(를) {{playlist}}에서 삭제함",
+      "playlistCreated": "{{playlist}}을(를) 만듦",
+      "playlistRenamed": "재생목록 이름을 변경함",
+      "playlistRenamedTo": "재생목록 이름을 ‘{{name}}’(으)로 변경함",
+      "playlistRenamedFromTo": "재생목록 ‘{{previousName}}’의 이름을 ‘{{name}}’(으)로 변경함",
+      "playlistDeleted": "{{playlist}}을(를) 삭제함",
+      "playlistReordered": "{{playlist}}의 에피소드 순서를 변경함",
+      "playlistReorderedPositions": "{{playlist}}의 에피소드를 {{from}}번에서 {{to}}번으로 이동함",
+      "feedSubscribed": "{{channel}}을(를) 구독함",
+      "feedUnsubscribed": "{{channel}} 구독을 취소함",
+      "subscriptionsImported_one": "팟캐스트 구독 {{count}}개를 가져옴",
+      "subscriptionsImported_other": "팟캐스트 구독 {{count}}개를 가져옴",
+      "subscriptionsImportedUnknown": "팟캐스트 구독을 가져옴",
+      "downloadStarted": "{{target}} 다운로드를 시작함",
+      "downloadCompleted": "{{target}} 다운로드를 완료함",
+      "downloadCancelled": "{{target}} 다운로드를 취소함",
+      "downloadFailed": "{{target}}을(를) 다운로드하지 못함",
+      "downloadRemoved": "{{target}}의 오프라인 파일을 삭제함",
+      "downloadsCleared_one": "팟캐스트 다운로드 {{count}}개를 지움",
+      "downloadsCleared_other": "팟캐스트 다운로드 {{count}}개를 지움",
+      "downloadsClearedUnknown": "팟캐스트 다운로드를 지움",
+      "transcriptionStarted": "{{target}} 받아쓰기를 시작함",
+      "retranscriptionStarted": "{{target}} 다시 받아쓰기를 시작함",
+      "transcriptionCompleted": "{{target}} 받아쓰기를 완료함",
+      "transcriptionFailed": "{{target}}을(를) 받아쓰지 못함"
+    },
+    "pdf": {
+      "highlightCreated": "{{target}}에 강조 표시를 만듦",
+      "highlightCreatedOnPage": "{{target}}의 {{page}}페이지에 강조 표시를 만듦",
+      "highlightRemoved": "{{target}}에서 강조 표시를 삭제함",
+      "highlightRemovedOnPage": "{{target}}의 {{page}}페이지에서 강조 표시를 삭제함"
+    },
+    "visual": {
+      "ocrStarted": "{{target}}의 텍스트 인식을 시작함",
+      "ocrCompleted": "{{target}}의 텍스트 인식을 완료함",
+      "ocrCompletedWithProgress": "{{target}}의 텍스트 인식을 완료함({{processed}}/{{total}}개 항목)",
+      "ocrFailed": "{{target}}의 텍스트를 인식하지 못함"
+    },
+    "library": {
+      "indexRefreshStarted": "콘텐츠 라이브러리 색인 새로 고침을 시작함",
+      "indexRefreshStartedFor": "{{title}} 새로 고침을 시작함",
+      "indexRefreshCompleted": "콘텐츠 라이브러리 색인 새로 고침을 완료함",
+      "indexRefreshCompletedFor": "{{title}} 새로 고침을 완료함",
+      "indexRefreshCompletedWithCount": "콘텐츠 라이브러리 색인 새로 고침을 완료함({{count}}개 항목)",
+      "indexRefreshCompletedForWithCount": "{{title}} 새로 고침을 완료함({{count}}개 항목)",
+      "indexRefreshFailed": "콘텐츠 라이브러리 색인을 새로 고치지 못함",
+      "indexRefreshFailedFor": "{{title}}을(를) 새로 고치지 못함",
+      "itemOpened": "학습 콘텐츠를 열었음",
+      "itemOpenedWithTitle": "‘{{title}}’을(를) 열었음"
+    },
+    "media": {
+      "segmentReplayed": "구간을 다시 재생함",
+      "segmentReplayedNumbered": "{{segment}}번 구간을 다시 재생함",
+      "segmentRepeated": "{{window}}초 동안 같은 구간을 {{count}}번 다시 재생함",
+      "rangeRepeated": "{{window}}초 동안 {{start}}초 부근을 {{count}}번 다시 재생함",
+      "playbackRewound": "{{from}}초에서 {{to}}초로 되감음",
+      "sentenceBookmarked": "문장을 북마크함",
+      "unclearMarked": "콘텐츠를 이해 안 됨으로 표시함"
+    },
+    "lookup": {
+      "pronunciationRequested": "검색한 항목의 발음을 재생함",
+      "pronunciationRequestedFor": "{{target}}의 발음을 재생함",
+      "opened": "문맥 검색을 열었음",
+      "openedFor": "{{target}}을(를) 검색함",
+      "sectionViewed": "검색 콘텐츠를 확인함",
+      "sectionViewedNamed": "{{section}}을(를) 확인함",
+      "sectionViewedFor": "{{target}}의 검색 콘텐츠를 확인함",
+      "sectionViewedNamedFor": "{{target}}의 {{section}}을(를) 확인함",
+      "styleSelected": "검색 설명 방식을 변경함",
+      "styleSelectedNamed": "검색 설명을 {{style}}(으)로 변경함",
+      "styleSelectedFor": "{{target}}의 설명 방식을 변경함",
+      "styleSelectedNamedFor": "{{target}}의 설명을 {{style}}(으)로 변경함",
+      "relatedTermSelected": "관련 용어를 확인함",
+      "relatedTermSelectedNamed": "관련 용어 {{selected}}을(를) 확인함",
+      "relatedTermSelectedFrom": "{{target}}에서 관련 용어 {{selected}}(으)로 전환함",
+      "visualizationRequested": "검색 시각 자료를 요청함",
+      "visualizationRequestedFor": "{{target}}의 시각 자료를 요청함",
+      "visualizationCompleted": "검색 시각 자료를 생성함",
+      "visualizationCompletedFor": "{{target}}의 시각 자료를 생성함",
+      "followUpSubmitted": "문맥 검색 후속 질문을 제출함",
+      "followUpSubmittedFor": "{{target}}에 관한 후속 질문을 제출함",
+      "followUpCompleted": "문맥 검색 후속 질문을 완료함",
+      "followUpCompletedFor": "{{target}}에 관한 후속 질문을 완료함"
+    },
+    "review": {
+      "helpRequested": "복습 도움을 요청함",
+      "stillUnclear": "도움을 사용한 뒤에도 이해하지 못함",
+      "continuedAfterHelp": "도움을 사용한 뒤 복습을 계속함",
+      "helpSkipped": "복습 도움을 건너뜀",
+      "contextRevealed": "추가 문맥을 확인함",
+      "audioPlayed": "복습 오디오를 재생함",
+      "responseRecorded": "복습 응답을 기록함",
+      "itemAdvanced": "다음 학습 항목으로 이동함",
+      "sessionStarted": "복습을 시작함",
+      "sessionCompleted": "복습을 완료함",
+      "sessionExited": "복습을 나감"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "문장 학습 응답을 기록함",
+      "itemAdvanced": "다음 학습 항목으로 이동함",
+      "itemRevisited": "이전 학습 항목으로 돌아감",
+      "sessionStarted": "문장 학습을 시작함",
+      "sessionCompleted": "문장 학습을 완료함",
+      "sessionExited": "문장 학습을 나감",
+      "assistanceRequested": "추가 설명을 요청함"
+    },
+    "reading": { "assistanceRequested": "추가 설명을 요청함" },
+    "vocabulary": {
+      "reviewEnrolled": "어휘 복습에 항목을 추가함",
+      "masteryChanged": "어휘 숙련도를 업데이트함"
+    },
+    "voice": { "practiceResponseRecorded": "말하기 연습 응답을 완료함" },
+    "fallback": {
+      "pattern": "최근 활동 패턴을 감지함",
+      "action": "최근 활동을 완료함"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "이 페이지에서 아직 영역 활동을 보고하지 않았습니다",
+    "producerStale": "활동 생성기 {{producer}}이(가) 오래되었습니다",
+    "producerDisconnected": "활동 생성기 {{producer}}의 연결이 끊겼습니다",
+    "sequenceGap_one": "활동 스트림에 프레임 {{count}}개가 없습니다",
+    "sequenceGap_other": "활동 스트림에 프레임 {{count}}개가 없습니다"
+  },
+  "inspector": {
+    "current": "현재",
+    "background": "백그라운드",
+    "noOngoing": "현재 진행 중인 학습 활동이 없습니다",
+    "noRecent": "최근 학습 활동이 없습니다",
+    "justNow": "방금"
+  }
+}

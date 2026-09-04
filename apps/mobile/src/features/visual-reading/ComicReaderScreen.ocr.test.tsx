@@ -10,7 +10,11 @@ import {
 } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import {
+  colorTokensByTheme,
+  rgbaToken,
+  shadowTokensByTheme,
+} from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 const activityProbe = createCurrentActivityTestProbe();
@@ -193,6 +197,8 @@ vi.mock("./comicApi", () => ({
   scanPdfOcrPage: comicReaderMocks.scanPdfOcrPage,
 }));
 
+const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+
 const comicBundle = {
   id: "book-one",
   source_type: "comic" as const,
@@ -300,6 +306,7 @@ describe("ComicReaderScreen OCR", () => {
       id: "pdf-one",
       source_type: "pdf",
       title: "PDF One",
+      metadata: { document_revision: PDF_DOCUMENT_REVISION },
     });
     comicReaderMocks.getPdfProgress.mockResolvedValue({
       source_type: "pdf",
@@ -307,18 +314,20 @@ describe("ComicReaderScreen OCR", () => {
       anchor: { kind: "page", index: 0 },
       updated_at: "2026-06-10T00:00:00Z",
     });
-    comicReaderMocks.getPdfOcrStatus.mockResolvedValue({
+    const readyPdfOcrResponse = {
       ...readyOcrResponse,
       source_id: "pdf:pdf-one:0",
       source_type: "pdf",
       target: { kind: "page" as const, id: "0", index: 0 },
-    });
-    comicReaderMocks.scanPdfOcrPage.mockResolvedValue({
-      ...readyOcrResponse,
-      source_id: "pdf:pdf-one:0",
-      source_type: "pdf",
-      target: { kind: "page" as const, id: "0", index: 0 },
-    });
+      result: {
+        ...readyOcrResponse.result,
+        source_type: "pdf",
+        source_id: "pdf:pdf-one:0",
+        document_revision: PDF_DOCUMENT_REVISION,
+      },
+    };
+    comicReaderMocks.getPdfOcrStatus.mockResolvedValue(readyPdfOcrResponse);
+    comicReaderMocks.scanPdfOcrPage.mockResolvedValue(readyPdfOcrResponse);
     comicReaderMocks.apiGet.mockImplementation(
       () => new Promise(() => undefined),
     );
@@ -330,6 +339,48 @@ describe("ComicReaderScreen OCR", () => {
     comicAnimationMocks.withSpring.mockClear();
     comicAnimationMocks.withTiming.mockClear();
     comicWorkletMocks.scheduleOnRN.mockClear();
+  });
+
+  it("keeps the visual reader canvas and loading overlay on exact generated tokens", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
+
+    const rootStyle = StyleSheet.flatten(
+      screen.getByTestId("visual-page-reader-root").props.style,
+    ) as Record<string, unknown>;
+    const canvasStyle = StyleSheet.flatten(
+      screen.getByTestId("visual-page-reader-canvas").props.style,
+    ) as Record<string, unknown>;
+    const backdropStyle = StyleSheet.flatten(
+      (await screen.findByTestId("visual-page-loading-backdrop")).props.style,
+    ) as Record<string, unknown>;
+    const loadingCardStyle = StyleSheet.flatten(
+      screen.getByTestId("visual-page-loading-card").props.style,
+    ) as Record<string, unknown>;
+
+    expect(rootStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(canvasStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(backdropStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(loadingCardStyle).toMatchObject(
+      shadowTokensByTheme.light.mediaOverlay,
+    );
+
+    await act(async () => {
+      screen.getByTestId("visual-page-image").props.onLoad({
+        source: { width: 1200, height: 1800 },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("visual-page-loading-backdrop")).toBeNull();
+    });
   });
 
   it("commits exactly one navigation in each swipe direction", async () => {
@@ -495,43 +546,6 @@ describe("ComicReaderScreen OCR", () => {
     COMIC_READER_OCR_FLOW_TIMEOUT_MS,
   );
 
-  it(
-    "routes visual PDF OCR selections through a bounded PDF lookup session",
-    async () => {
-      const { PdfReaderScreen } = await import("./ComicReaderScreen");
-
-      await renderReaderAndFlushEffects(<PdfReaderScreen itemId="pdf-one" />);
-
-      await waitFor(() => {
-        expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
-      });
-
-      await act(async () => {
-        fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
-      });
-      await act(async () => {
-        fireEvent.press(screen.getByText("Hello"));
-      });
-
-      expect(comicReaderMocks.openLookup).toHaveBeenCalledWith({
-        text: "Hello",
-        sentence: "Hello from OCR",
-        keyWord: "Hello",
-        sceneKind: "pdf",
-        source: {
-          sourceType: "pdf",
-          resourceId: "pdf:pdf-one:0",
-          sourceId: "pdf:pdf-one:0:page:0:region:region-1",
-          sourceTitle: "PDF One",
-        },
-        location: { pageIndex: 0 },
-        contextWindow: [{ text: "Hello from OCR" }],
-        lookupOrigin: undefined,
-      });
-    },
-    COMIC_READER_OCR_FLOW_TIMEOUT_MS,
-  );
-
   it("closes the OCR text panel on outside press while keeping overlay regions active", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
@@ -614,7 +628,7 @@ describe("ComicReaderScreen OCR", () => {
         screen.getByText("Hello").props.style,
       ) as Record<string, unknown> | undefined;
       expect(tokenStyle?.borderBottomColor).toBe(
-        colorTokens.learning.wordHighlightBorder,
+        colorTokensByTheme.light.learning.wordHighlightBorder,
       );
       expect(tokenStyle?.borderBottomWidth).toBe(1.5);
       expect(tokenStyle?.textDecorationLine).not.toBe("underline");
@@ -703,6 +717,21 @@ describe("ComicReaderScreen OCR", () => {
     });
   });
 
+  it("keeps PDF OCR hidden in the visual fallback reader", async () => {
+    const { PdfReaderScreen } = await import("./ComicReaderScreen");
+    await renderReaderAndFlushEffects(<PdfReaderScreen itemId="pdf-one" />);
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Show PDF controls"));
+    });
+
+    expect(
+      screen.queryByLabelText("Scan current PDF page with OCR"),
+    ).toBeNull();
+    expect(comicReaderMocks.getPdfOcrStatus).not.toHaveBeenCalled();
+    expect(comicReaderMocks.scanPdfOcrPage).not.toHaveBeenCalled();
+  });
+
   it("uses PDF labels on the PDF reader controls", async () => {
     const { PdfReaderScreen } = await import("./ComicReaderScreen");
 
@@ -714,9 +743,10 @@ describe("ComicReaderScreen OCR", () => {
     await act(async () => {
       fireEvent.press(screen.getByLabelText("Show PDF controls"));
     });
+    expect(screen.getByLabelText("Jump to PDF page. Page 1/1")).toBeTruthy();
     expect(
-      screen.getByLabelText("Scan current PDF page with OCR"),
-    ).toBeTruthy();
+      screen.queryByLabelText("Scan current PDF page with OCR"),
+    ).toBeNull();
     expect(screen.queryByLabelText("Show comic controls")).toBeNull();
   });
 
@@ -741,7 +771,7 @@ describe("ComicReaderScreen OCR", () => {
 
     expect(controlsSurface.backgroundColor).toBeUndefined();
     expect(progressPill.backgroundColor).toBe(
-      rgbaToken(colorTokens.surface.cardRgb, 0.94),
+      rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
     );
   });
 

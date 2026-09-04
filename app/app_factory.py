@@ -4,8 +4,6 @@ import logging
 import os
 import socket
 import time
-import traceback
-import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from urllib.parse import urlparse
@@ -38,6 +36,15 @@ from app.services.core.log_collector import (
     detect_category,
     log_collector,
 )
+from app.services.core.observability import (
+    ApplicationError,
+    bind_request_context,
+    get_request_id,
+    log_event,
+    new_request_id,
+    report_exception,
+    reset_request_context,
+)
 
 logger = logging.getLogger(__name__)
 request_duration_logger = logging.getLogger("app.request_duration")
@@ -54,6 +61,7 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "X-Lumora-Synthesis-Request-Id",
     "X-Lumora-Audio-Sample-Rate-Hz",
     "X-Lumora-Audio-Channels",
+    "X-Request-ID",
 ]
 CACHE_SWEEP_INTERVAL_SECONDS = 60
 
@@ -63,7 +71,7 @@ sweep_in_memory_caches = None
 
 
 def _is_debug_enabled() -> bool:
-    return os.getenv("DEBUG", "false").lower() == "true"
+    return bool(settings.DEBUG)
 
 
 def _database_target_label() -> str:
@@ -574,25 +582,117 @@ async def lifespan(app: FastAPI):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    @app.exception_handler(StarletteHTTPException)
-    async def http_exception_handler(request: Request, exc: StarletteHTTPException):
-        request_id = str(uuid.uuid4())[:8]
+    def _resolve_request_id(request: Request) -> str:
+        request_id = getattr(request.state, "request_id", None)
+        return str(request_id or get_request_id() or new_request_id())
 
-        if exc.status_code >= 500:
-            logger.error(
-                f"[{request_id}] HTTP {exc.status_code}: {exc.detail} - {request.url.path}"
+    def _route_path(request: Request) -> str:
+        route = request.scope.get("route")
+        return str(getattr(route, "path", None) or "<unresolved>")
+
+    def _http_error_contract(status_code: int) -> tuple[str, str, bool]:
+        contracts = {
+            400: ("request.invalid", "The request could not be completed.", False),
+            401: ("auth.authentication_required", "Sign-in is required.", False),
+            403: ("auth.forbidden", "This action is not allowed.", False),
+            404: ("resource.not_found", "The requested resource was not found.", False),
+            405: (
+                "request.method_not_allowed",
+                "This request method is not allowed.",
+                False,
+            ),
+            408: ("network.timeout", "The request timed out.", True),
+            409: (
+                "resource.conflict",
+                "The request conflicts with current state.",
+                False,
+            ),
+            413: ("upload.too_large", "The upload is too large.", False),
+            422: ("request.validation", "Request validation failed.", False),
+            429: (
+                "service.rate_limited",
+                "The service is busy. Try again later.",
+                True,
+            ),
+        }
+        if status_code >= 500:
+            return (
+                "service.unavailable",
+                "The service could not complete this request. Try again later.",
+                True,
             )
-        else:
-            logger.warning(
-                f"[{request_id}] HTTP {exc.status_code}: {exc.detail} - {request.url.path}"
-            )
+        return contracts.get(
+            status_code,
+            ("request.failed", "The request could not be completed.", False),
+        )
+
+    @app.exception_handler(ApplicationError)
+    async def application_error_handler(request: Request, exc: ApplicationError):
+        request_id = _resolve_request_id(request)
+        level = logging.ERROR if exc.status_code >= 500 else logging.WARNING
+        report_exception(
+            logger,
+            "http.application_error",
+            exc,
+            level=level,
+            fields={
+                "method": request.method,
+                "route": _route_path(request),
+            },
+        )
 
         return JSONResponse(
             status_code=exc.status_code,
+            headers={**exc.headers, "X-Request-ID": request_id},
             content=ErrorResponse(
-                error=f"HTTP_{exc.status_code}",
-                message=str(exc.detail),
-                detail=exc.detail,
+                error=exc.code,
+                message=exc.safe_message,
+                params=exc.safe_params,
+                retryable=exc.retryable,
+                request_id=request_id,
+            ).model_dump(mode="json"),
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+        request_id = _resolve_request_id(request)
+
+        if exc.status_code >= 500:
+            report_exception(
+                logger,
+                "http.handled_server_error",
+                exc,
+                fields={
+                    "method": request.method,
+                    "route": _route_path(request),
+                    "status_code": exc.status_code,
+                },
+            )
+        else:
+            log_event(
+                logger,
+                "http.expected_error",
+                level=logging.WARNING,
+                fields={
+                    "method": request.method,
+                    "route": _route_path(request),
+                    "status_code": exc.status_code,
+                },
+            )
+        response_code, response_message, retryable = _http_error_contract(
+            exc.status_code
+        )
+
+        return JSONResponse(
+            status_code=exc.status_code,
+            headers={
+                **dict(getattr(exc, "headers", None) or {}),
+                "X-Request-ID": request_id,
+            },
+            content=ErrorResponse(
+                error=response_code,
+                message=response_message,
+                retryable=retryable,
                 request_id=request_id,
             ).model_dump(mode="json"),
         )
@@ -601,47 +701,74 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def validation_exception_handler(
         request: Request, exc: RequestValidationError
     ):
-        request_id = str(uuid.uuid4())[:8]
+        request_id = _resolve_request_id(request)
         errors = redact_sensitive_validation_errors(request.url.path, exc.errors())
 
-        logger.warning(
-            f"[{request_id}] Validation error: {errors} - {request.url.path}"
+        log_event(
+            logger,
+            "http.validation_error",
+            level=logging.WARNING,
+            fields={
+                "method": request.method,
+                "route": _route_path(request),
+                "error_count": len(errors),
+                "error_fields": [
+                    ".".join(str(loc) for loc in err.get("loc", [])) for err in errors
+                ],
+                "error_types": [str(err.get("type", "")) for err in errors],
+            },
         )
 
-        detail = [
-            {
-                "field": ".".join(str(loc) for loc in err.get("loc", [])),
-                "message": err.get("msg", ""),
-                "type": err.get("type", ""),
-            }
-            for err in errors
-        ]
+        fields = [".".join(str(loc) for loc in err.get("loc", [])) for err in errors]
+        issue_types = [str(err.get("type", "")) for err in errors]
 
         return JSONResponse(
             status_code=422,
+            headers={"X-Request-ID": request_id},
             content=ErrorResponse(
-                error="ValidationError",
-                message="Request validation failed",
-                detail=detail,
+                error="request.validation",
+                message="Request validation failed.",
+                params={"fields": fields, "issue_types": issue_types},
                 request_id=request_id,
             ).model_dump(mode="json"),
         )
 
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):
-        request_id = str(uuid.uuid4())[:8]
-
-        error_msg = f"[{request_id}] Unhandled Exception: {str(exc)}\nURL: {request.url.path}\n{traceback.format_exc()}"
-        logger.error(error_msg)
+        request_id = _resolve_request_id(request)
+        # Starlette runs the catch-all handler outside user middleware, after
+        # RequestDurationMiddleware has unwound. Rebind the same request ID so
+        # the terminal exception record remains correlated with its response.
+        context_token = None
+        if get_request_id() != request_id:
+            context_token = bind_request_context(
+                request_id=request_id,
+                method=request.method,
+                path=request.url.path,
+                scope=request.scope,
+            )
+        try:
+            report_exception(
+                logger,
+                "http.unhandled_exception",
+                exc,
+                fields={
+                    "method": request.method,
+                    "route": _route_path(request),
+                    "status_code": 500,
+                },
+            )
+        finally:
+            if context_token is not None:
+                reset_request_context(context_token)
 
         return JSONResponse(
             status_code=500,
+            headers={"X-Request-ID": request_id},
             content=ErrorResponse(
-                error="InternalError",
-                message="An internal error occurred. Please check server logs.",
-                detail={"request_id": request_id}
-                if not _is_debug_enabled()
-                else str(exc),
+                error="service.unavailable",
+                message="The service could not complete this request. Try again later.",
+                retryable=True,
                 request_id=request_id,
             ).model_dump(mode="json"),
         )
@@ -739,6 +866,15 @@ class RequestDurationMiddleware:
             await self.app(scope, receive, send)
             return
 
+        request_id = new_request_id()
+        state = scope.setdefault("state", {})
+        state["request_id"] = request_id
+        context_token = bind_request_context(
+            request_id=request_id,
+            method=scope.get("method", ""),
+            path=scope.get("path", ""),
+            scope=scope,
+        )
         start = time.perf_counter()
         status_code = 500
         logged = False
@@ -753,6 +889,8 @@ class RequestDurationMiddleware:
                 headers.append(
                     (b"x-app-process-time-ms", f"{process_ms:.1f}".encode("ascii"))
                 )
+                if not any(key.lower() == b"x-request-id" for key, _ in headers):
+                    headers.append((b"x-request-id", request_id.encode("ascii")))
                 message = {**message, "headers": headers}
             elif message["type"] == "http.response.body" and not message.get(
                 "more_body", False
@@ -784,27 +922,30 @@ class RequestDurationMiddleware:
                 logged = True
 
         try:
-            await self.app(scope, receive, send_with_duration)
-        except (asyncio.CancelledError, ClientDisconnect):
-            if not logged:
-                duration_ms = (time.perf_counter() - start) * 1000
-                _log_request_duration(
-                    method=scope.get("method", ""),
-                    path=scope.get("path", ""),
-                    status_code=499,
-                    duration_ms=duration_ms,
-                )
-            raise
-        except Exception:
-            if not logged:
-                duration_ms = (time.perf_counter() - start) * 1000
-                _log_request_duration(
-                    method=scope.get("method", ""),
-                    path=scope.get("path", ""),
-                    status_code=500,
-                    duration_ms=duration_ms,
-                )
-            raise
+            try:
+                await self.app(scope, receive, send_with_duration)
+            except (asyncio.CancelledError, ClientDisconnect):
+                if not logged:
+                    duration_ms = (time.perf_counter() - start) * 1000
+                    _log_request_duration(
+                        method=scope.get("method", ""),
+                        path=scope.get("path", ""),
+                        status_code=499,
+                        duration_ms=duration_ms,
+                    )
+                raise
+            except Exception:
+                if not logged:
+                    duration_ms = (time.perf_counter() - start) * 1000
+                    _log_request_duration(
+                        method=scope.get("method", ""),
+                        path=scope.get("path", ""),
+                        status_code=500,
+                        duration_ms=duration_ms,
+                    )
+                raise
+        finally:
+            reset_request_context(context_token)
 
 
 def _log_request_duration(
@@ -820,13 +961,15 @@ def _log_request_duration(
     level = (
         logging.WARNING if status_code >= 500 or duration_ms >= 1000 else logging.INFO
     )
-    request_duration_logger.log(
-        level,
-        "HTTP request duration: method=%s path=%s status=%s duration_ms=%.1f",
-        method,
-        path,
-        status_code,
-        duration_ms,
+    log_event(
+        request_duration_logger,
+        "http.request.completed",
+        level=level,
+        fields={
+            "method": method,
+            "status_code": status_code,
+            "duration_ms": round(duration_ms, 1),
+        },
     )
 
 
@@ -835,6 +978,12 @@ def include_routers(app: FastAPI) -> None:
 
 
 def register_remote_log_route(app: FastAPI) -> None:
+    # ``unified.log`` is a local-development frontend bridge, not a production
+    # log sink. Omitting the route entirely keeps production from accepting or
+    # persisting browser log payloads even when a caller is authenticated.
+    if not _is_debug_enabled():
+        return
+
     def _normalize_origin(origin: str) -> str | None:
         raw = (origin or "").strip()
         if not raw:
@@ -932,7 +1081,7 @@ def register_remote_log_route(app: FastAPI) -> None:
 
         return await authenticate_token(token, expected_type="access") is not None
 
-    @app.post("/api/logs")
+    @app.post("/api/logs", include_in_schema=False)
     async def receive_remote_log(
         log: RemoteLog,
         request: Request,

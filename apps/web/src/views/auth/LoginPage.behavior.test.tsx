@@ -41,11 +41,13 @@ vi.mock("../../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("../../api/auth", () => ({
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
   activateAccountById: authMocks.activateAccountById,
   checkRegistrationStatus: authMocks.checkRegistrationStatus,
   getCurrentUser: authMocks.getCurrentUser,
-  initializeAuthBaseUrlFromSettings: authMocks.initializeAuthBaseUrlFromSettings,
+  initializeAuthBaseUrlFromSettings:
+    authMocks.initializeAuthBaseUrlFromSettings,
   initializeAuthBaseUrlFromStorage: authMocks.initializeAuthBaseUrlFromStorage,
 }));
 
@@ -87,7 +89,9 @@ describe("LoginPage behavior", () => {
     authMocks.readAccountRegistry.mockReset();
 
     authMocks.login.mockResolvedValue(undefined);
-    authMocks.beginLoginAccountAttempt.mockReturnValue({ accountId: "account-1" });
+    authMocks.beginLoginAccountAttempt.mockReturnValue({
+      accountId: "account-1",
+    });
     authMocks.checkRegistrationStatus.mockResolvedValue({
       registration_allowed: true,
     });
@@ -114,7 +118,7 @@ describe("LoginPage behavior", () => {
     );
 
     await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
-    await user.type(screen.getByLabelText(/password/i), "secret-password");
+    await user.type(screen.getByLabelText("Password"), "secret-password");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
     await waitFor(() => {
@@ -125,6 +129,40 @@ describe("LoginPage behavior", () => {
     });
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("account-1");
     expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+  });
+
+  it("reuses the backend selected during Desktop first-run setup", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://self-hosted.example.com",
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: /self-hosted server self-hosted\.example\.com/i,
+      }),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
+    await user.type(screen.getByLabelText("Password"), "secret-password");
+    await user.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() =>
+      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
+        email: "admin@test.com",
+        backendBaseUrl: "https://self-hosted.example.com",
+      }),
+    );
   });
 
   it("uses a desktop merged titlebar without authenticated navigation", () => {
@@ -154,9 +192,15 @@ describe("LoginPage behavior", () => {
     expect(
       screen.getByRole("button", { name: "Maximize window" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Close window" })).toBeInTheDocument();
-    expect(titlebar?.querySelector("[data-lumoralingo-top-nav-tabs]")).toBeNull();
-    expect(titlebar?.querySelector("[data-lumoralingo-top-nav-account]")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Close window" }),
+    ).toBeInTheDocument();
+    expect(
+      titlebar?.querySelector("[data-lumoralingo-top-nav-tabs]"),
+    ).toBeNull();
+    expect(
+      titlebar?.querySelector("[data-lumoralingo-top-nav-account]"),
+    ).toBeNull();
     expect(titlebar?.parentElement?.className).toContain("pt-20");
   });
 
@@ -205,6 +249,49 @@ describe("LoginPage behavior", () => {
     expect(screen.queryByText(/SYSTEM_READY/i)).not.toBeInTheDocument();
   });
 
+  it("uses the mobile-aligned sign-in hierarchy and password control", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Welcome back" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Continue where you left off."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /forgot/i })).toBeNull();
+    expect(screen.queryByText("Connection Settings")).toBeNull();
+
+    const passwordInput = screen.getByLabelText("Password");
+    expect(passwordInput).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(passwordInput).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(passwordInput).toHaveAttribute("type", "password");
+  });
+
+  it("explains missing credentials without submitting", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+
+    expect(screen.getByText("Enter your email.")).toBeInTheDocument();
+    expect(screen.getByText("Enter your password.")).toBeInTheDocument();
+    expect(authMocks.login).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/email address/i)).toHaveFocus();
+  });
+
   it("shows a login error and stays on the page when authentication fails", async () => {
     const user = userEvent.setup();
     authMocks.login.mockRejectedValueOnce(new Error("Invalid credentials"));
@@ -216,10 +303,15 @@ describe("LoginPage behavior", () => {
     );
 
     await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
-    await user.type(screen.getByLabelText(/password/i), "wrong-password");
+    await user.type(screen.getByLabelText("Password"), "wrong-password");
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
-    expect(await screen.findByText("Invalid credentials")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Email or password is incorrect."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Review sign-in options" }),
+    ).toBeNull();
     expect(authMocks.rollbackLoginAccountAttempt).toHaveBeenCalledWith({
       accountId: "account-1",
     });
@@ -239,7 +331,7 @@ describe("LoginPage behavior", () => {
     );
 
     await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
-    await user.type(screen.getByLabelText(/password/i), "secret-password");
+    await user.type(screen.getByLabelText("Password"), "secret-password");
 
     const submitButton = screen.getByRole("button", { name: /sign in/i });
     await user.click(submitButton);
@@ -255,7 +347,101 @@ describe("LoginPage behavior", () => {
     });
   });
 
-  it("shows saved accounts on the login page and switches to one", async () => {
+  it("opens sign-in options for a recoverable login failure", async () => {
+    const user = userEvent.setup();
+    authMocks.login.mockRejectedValueOnce(new Error("Network request failed"));
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
+    await user.type(screen.getByLabelText("Password"), "secret-password");
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }));
+
+    expect(
+      await screen.findByText(
+        "Unable to sign in. Check your connection and try again.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Review sign-in options" }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Sign-in options" }),
+    ).toBeInTheDocument();
+  });
+
+  it("saves only a validated self-hosted server origin", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /open sign-in options/i }),
+    );
+    await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
+    await user.type(
+      screen.getByLabelText("Server address"),
+      "https://learn.example.com/",
+    );
+    await user.click(screen.getByRole("button", { name: "Save server" }));
+
+    expect(authMocks.initializeAuthBaseUrlFromSettings).toHaveBeenCalledWith({
+      backendOverrideEnabled: true,
+      backendBaseUrl: "https://learn.example.com",
+    });
+    expect(authMocks.updateSetting).toHaveBeenCalledWith(
+      "backendOverrideEnabled",
+      true,
+    );
+    expect(authMocks.updateSetting).toHaveBeenCalledWith(
+      "backendBaseUrl",
+      "https://learn.example.com",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: /self-hosted server learn\.example\.com/i,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("rejects a backend path instead of silently stripping it", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /open sign-in options/i }),
+    );
+    await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
+    await user.type(
+      screen.getByLabelText("Server address"),
+      "https://learn.example.com/api",
+    );
+    await user.tab();
+
+    expect(
+      screen.getByText(
+        "Enter a server address such as https://learn.example.com, without /api.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save server" })).toBeDisabled();
+    expect(authMocks.initializeAuthBaseUrlFromSettings).not.toHaveBeenCalled();
+  });
+
+  it("shows saved accounts in sign-in options and switches to one", async () => {
     const user = userEvent.setup();
     authMocks.readAccountRegistry.mockReturnValue({
       version: 1,
@@ -291,19 +477,14 @@ describe("LoginPage behavior", () => {
       </MemoryRouter>,
     );
 
-    const signInButton = screen.getByRole("button", { name: /^sign in$/i });
-    const savedAccountsHeading = screen.getByRole("button", {
-      name: /signed in on this device/i,
-    });
-    expect(
-      signInButton.compareDocumentPosition(savedAccountsHeading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
     expect(screen.queryByText("active@test.com")).not.toBeInTheDocument();
     expect(screen.queryByText("reader@test.com")).not.toBeInTheDocument();
 
-    await user.click(savedAccountsHeading);
+    await user.click(
+      screen.getByRole("button", { name: /open sign-in options/i }),
+    );
 
+    expect(screen.getByText("Accounts on this device")).toBeInTheDocument();
     expect(screen.getByText("active@test.com")).toBeInTheDocument();
     expect(screen.getByText("reader@test.com")).toBeInTheDocument();
 
@@ -344,32 +525,38 @@ describe("LoginPage behavior", () => {
       </MemoryRouter>,
     );
 
-    const savedAccountsHeading = screen.getByRole("button", {
-      name: /signed in on this device/i,
+    const optionsButton = screen.getByRole("button", {
+      name: /open sign-in options/i,
     });
-    const root = savedAccountsHeading.closest(".relative.flex");
-    const cardWrapper = savedAccountsHeading.closest(".max-w-md");
+    const root = optionsButton.closest(".custom-scrollbar");
 
-    await user.click(savedAccountsHeading);
+    await user.click(optionsButton);
 
     expect(screen.getByText("reader-3@test.com")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Sign-in options" });
+    expect(dialog.className).toContain("max-h-[92dvh]");
+    const dialogScroller = screen
+      .getByText("reader-3@test.com")
+      .closest(".custom-scrollbar");
+    expect(dialogScroller?.className).toContain("overflow-y-auto");
+    expect(document.body).toHaveStyle({ overflow: "hidden" });
+
     expect(root?.className).toContain("overflow-y-auto");
-    expect(root?.className).not.toContain("overflow-hidden");
     expect(root?.className).toContain("items-start");
     expect(root?.className).toContain("h-screen");
     expect(root?.className).toContain("custom-scrollbar");
     expect(root).toHaveStyle({ scrollbarGutter: "stable" });
-    expect(root?.className).not.toContain("min-h-screen");
-    expect(cardWrapper?.className).toContain("my-auto");
 
-    const accountList = screen
-      .getByText("reader-3@test.com")
-      .closest(".max-h-44");
-    expect(accountList?.className).toContain("custom-scrollbar");
-    expect(accountList).toHaveStyle({ scrollbarGutter: "stable" });
+    await user.click(
+      screen.getByRole("button", { name: "Close sign-in options" }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.body.style.overflow).toBe("");
   });
 
-  it("shows an explicit return action in add-account mode", () => {
+  it("shows an explicit return action in add-account mode", async () => {
+    const user = userEvent.setup();
+
     render(
       <MemoryRouter initialEntries={["/login?mode=add-account"]}>
         <LoginPage />
@@ -377,7 +564,15 @@ describe("LoginPage behavior", () => {
     );
 
     expect(
-      screen.getByRole("link", { name: /back to account manager/i }),
-    ).toHaveAttribute("href", "/nav");
+      screen.getByRole("heading", { name: "Welcome" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Sign in with another account on this device."),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Back to account manager" }),
+    );
+    expect(authMocks.navigate).toHaveBeenCalledWith("/nav", { replace: true });
   });
 });

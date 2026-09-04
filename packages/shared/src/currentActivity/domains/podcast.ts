@@ -63,10 +63,10 @@ export const podcastActivityDefinition = defineActivityDomain({
     },
     liveCaptionsPaused: {
       type: "podcast.live_captions_paused.v1",
-      projection: "recent_action",
-      analytics: "emit",
+      projection: "diagnostic",
+      analytics: "none",
       privacy: "identifier_only",
-      test: "paused state follows an active caption session",
+      test: "playback-coupled pause is diagnostic, not a new caption action",
     },
     liveCaptionsDeactivated: {
       type: "podcast.live_captions_deactivated.v1",
@@ -243,7 +243,7 @@ export const podcastActivityDefinition = defineActivityDomain({
     liveCaptions: {
       projection: "ongoing_and_recent",
       authority:
-        "provider-neutral listening, synced, paused, idle, or error state",
+        "caption enabled lifecycle plus provider-neutral runtime status",
       platforms: ["web", "mobile", "desktop"],
       factKeys: [
         "liveCaptionsActivated",
@@ -252,7 +252,7 @@ export const podcastActivityDefinition = defineActivityDomain({
         "liveCaptionsFailed",
       ],
       coverage: "journey",
-      test: "connecting is state-only and terminal transitions are exact",
+      test: "connecting is state-only, playback pause is diagnostic, and enabled lifecycle transitions are exact",
     },
     favorites: {
       projection: "recent_action",

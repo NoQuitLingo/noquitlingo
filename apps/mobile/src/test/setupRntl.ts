@@ -1,6 +1,11 @@
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { installDefaultReactI18nRuntime } from "@lumoralingo/i18n/react";
 import Module from "node:module";
 import React from "react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
+
+const defaultTestI18nRuntime = await createI18nRuntime({ locale: "en-US" });
+installDefaultReactI18nRuntime(defaultTestI18nRuntime);
 
 import {
   createReactNativeMock,
@@ -53,12 +58,11 @@ const ignoredConsoleWarnPrefixes = [
   "[AudioService] Rebuilding stale Media3 playback session on resume",
   "[AudioService] Resume probe timed out without confirmed playback - check network",
 ];
-const ignoredConsoleErrorPrefixes = [
-  "react-test-renderer is deprecated.",
-];
+const ignoredConsoleErrorPrefixes = ["react-test-renderer is deprecated."];
 
 const startsWithIgnoredPrefix = (value: unknown, prefixes: string[]) =>
-  typeof value === "string" && prefixes.some((prefix) => value.startsWith(prefix));
+  typeof value === "string" &&
+  prefixes.some((prefix) => value.startsWith(prefix));
 
 const shouldIgnoreConsoleLog = (args: unknown[]) =>
   startsWithIgnoredPrefix(args[0], ignoredConsoleLogPrefixes);
@@ -169,6 +173,10 @@ if (!globalWithPatch[consolePatchKey]) {
   };
   globalWithPatch[consolePatchKey] = true;
 }
+
+beforeEach(async () => {
+  await defaultTestI18nRuntime.changeLocale("en-US");
+});
 
 afterEach(async () => {
   const { cleanup } = await import("@testing-library/react-native/pure");

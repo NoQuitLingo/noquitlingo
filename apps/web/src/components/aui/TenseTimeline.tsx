@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 type Complexity = "medium" | "high";
 
@@ -37,6 +38,7 @@ interface TenseTimelineProps {
 }
 
 const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
+  const { t } = useI18n();
   const [hoveredEvent, setHoveredEvent] = useState<number | null>(null);
 
   // Timeline configuration based on tense
@@ -45,64 +47,64 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
       "Present Perfect": {
         events: [
           {
-            label: "Past Action",
+            label: t("aui:components.timeline.pastAction"),
             time: -3,
             color: "rgb(var(--color-status-error-fg-rgb) / 1)",
             type: "point",
-            tooltip: "Action happened in the past",
+            tooltip: t("aui:components.timeline.pastActionTooltip"),
           },
           {
-            label: "Effect Continues",
+            label: t("aui:components.timeline.effectContinues"),
             time: 0,
             color: "rgb(var(--color-action-primary-bg-rgb) / 1)",
             type: "range",
             start: -3,
             end: 1,
-            tooltip: "Relevance extends to now",
+            tooltip: t("aui:components.timeline.effectTooltip"),
           },
         ],
         formula: "have/has + V3",
-        description: "Links past action to present relevance",
+        description: t("aui:components.timeline.presentPerfectDescription"),
       },
       "Past Perfect": {
         events: [
           {
-            label: "Earlier Past",
+            label: t("aui:components.timeline.earlierPast"),
             time: -4,
             color: "rgb(var(--color-status-error-fg-rgb) / 1)",
             type: "point",
-            tooltip: "First action completed",
+            tooltip: t("aui:components.timeline.earlierPastTooltip"),
           },
           {
-            label: "Later Past",
+            label: t("aui:components.timeline.laterPast"),
             time: -1,
             color: "rgb(var(--color-status-info-fg-rgb) / 1)",
             type: "point",
-            tooltip: "Second action (reference point)",
+            tooltip: t("aui:components.timeline.laterPastTooltip"),
           },
         ],
         formula: "had + V3",
-        description: "Action completed before another past action",
+        description: t("aui:components.timeline.pastPerfectDescription"),
       },
       "Future Perfect": {
         events: [
           {
-            label: "Future Point",
+            label: t("aui:components.timeline.futurePoint"),
             time: 3,
             color: "rgb(var(--color-status-info-fg-rgb) / 1)",
             type: "point",
-            tooltip: "Reference time in future",
+            tooltip: t("aui:components.timeline.futurePointTooltip"),
           },
           {
-            label: "Completion",
+            label: t("aui:components.timeline.completion"),
             time: 2,
             color: "rgb(var(--color-action-primary-bg-rgb) / 1)",
             type: "point",
-            tooltip: "Action completes before reference time",
+            tooltip: t("aui:components.timeline.completionTooltip"),
           },
         ],
         formula: "will have + V3",
-        description: "Action will be completed before a future time",
+        description: t("aui:components.timeline.futurePerfectDescription"),
       },
     };
 
@@ -110,14 +112,14 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
       configs[tenseName] || {
         events: [
           {
-            label: "Now",
+            label: t("aui:components.timeline.now"),
             time: 0,
             color: "var(--color-text-muted)",
             type: "marker" as const,
           },
         ],
-        formula: "N/A",
-        description: "Timeline visualization",
+        formula: t("aui:components.timeline.notApplicable"),
+        description: t("aui:components.timeline.fallbackDescription"),
       }
     );
   };
@@ -187,7 +189,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           textAnchor="middle"
           fontFamily="monospace"
         >
-          NOW
+          {t("aui:components.timeline.now")}
         </text>
 
         {/* Events */}
@@ -286,7 +288,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           fontSize="10"
           textAnchor="middle"
         >
-          PAST
+          {t("aui:components.timeline.past")}
         </text>
         <text
           x={width - padding}
@@ -295,7 +297,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           fontSize="10"
           textAnchor="middle"
         >
-          FUTURE
+          {t("aui:components.timeline.future")}
         </text>
       </svg>
 
@@ -304,7 +306,7 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
           <p className="text-xs text-text-muted font-mono">
             💡{" "}
             <span className="text-text-secondary">
-              Hover over timeline points to see detailed explanations
+              {t("aui:components.timeline.hoverHint")}
             </span>
           </p>
         </div>
@@ -312,11 +314,10 @@ const TenseTimeline = ({ tense, complexity = "high" }: TenseTimelineProps) => {
       {complexity === "medium" && (
         <div className="mt-4 bg-surface-raised border border-border rounded p-3">
           <p className="text-xs text-status-info-fg mb-2 font-mono uppercase tracking-wider">
-            Level 2 View (Simplified)
+            {t("aui:components.timeline.simplifiedTitle")}
           </p>
           <p className="text-xs text-text-secondary">
-            Key events only. Upgrade to Level 3 for full timeline + interactive
-            tooltips.
+            {t("aui:components.timeline.simplifiedDescription")}
           </p>
         </div>
       )}

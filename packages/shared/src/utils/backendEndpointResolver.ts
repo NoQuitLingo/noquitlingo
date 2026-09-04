@@ -5,6 +5,10 @@ export interface BackendResolver {
   isSameOriginBackend: (currentOrigin?: string) => boolean;
 }
 
+export type BackendOriginInputResult =
+  | { ok: true; origin: string }
+  | { ok: false; reason: "empty" | "invalid" };
+
 function ensureLeadingSlash(path: string): string {
   if (!path) {
     return "/";
@@ -38,6 +42,37 @@ export function normalizeBackendOrigin(input: string): string {
   }
 
   return `${url.protocol}//${url.host}`;
+}
+
+/**
+ * Validates user-entered backend settings without silently discarding a path,
+ * query, credentials, or fragment. Runtime callers that already own a trusted
+ * URL should continue to use normalizeBackendOrigin directly.
+ */
+export function validateBackendOriginInput(
+  input: string,
+): BackendOriginInputResult {
+  const trimmedInput = input.trim();
+  if (!trimmedInput) {
+    return { ok: false, reason: "empty" };
+  }
+
+  try {
+    const url = new URL(trimmedInput);
+    if (
+      (url.pathname && url.pathname !== "/") ||
+      url.search ||
+      url.hash ||
+      url.username ||
+      url.password
+    ) {
+      return { ok: false, reason: "invalid" };
+    }
+
+    return { ok: true, origin: normalizeBackendOrigin(trimmedInput) };
+  } catch {
+    return { ok: false, reason: "invalid" };
+  }
 }
 
 export function createBackendResolver(inputOrigin: string): BackendResolver {

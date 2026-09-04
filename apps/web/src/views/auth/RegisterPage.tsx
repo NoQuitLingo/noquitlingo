@@ -3,9 +3,12 @@
  */
 import { useState, useEffect, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { message } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { register, checkRegistrationStatus } from "../../api/auth";
 import { useAuth } from "../../context/AuthContext";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -20,6 +23,7 @@ interface RegisterFormData {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { login } = useAuth() as AuthContextValue;
   const [formData, setFormData] = useState<RegisterFormData>({
     email: "",
@@ -32,13 +36,42 @@ export default function RegisterPage() {
   const [passwordStrength, setPasswordStrength] = useState(0);
   const [registrationClosed, setRegistrationClosed] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
+  const [statusError, setStatusError] = useState("");
+  const [statusReloadVersion, setStatusReloadVersion] = useState(0);
 
   useEffect(() => {
-    checkRegistrationStatus().then((status) => {
-      setRegistrationClosed(!status.registration_allowed);
-      setCheckingStatus(false);
-    });
-  }, []);
+    let cancelled = false;
+    setCheckingStatus(true);
+    setStatusError("");
+
+    void checkRegistrationStatus()
+      .then((status) => {
+        if (!cancelled) {
+          setRegistrationClosed(!status.registration_allowed);
+        }
+      })
+      .catch((caughtError) => {
+        if (cancelled) return;
+        const feedback = resolveWebActionFailure(
+          caughtError,
+          {
+            title: t("auth:register.errors.statusTitle"),
+            message: t("auth:register.errors.statusMessage"),
+            titleDescriptor: message("auth:register.errors.statusTitle"),
+            messageDescriptor: message("auth:register.errors.statusMessage"),
+          },
+          { operation: "auth.registration_status.load" },
+        );
+        setStatusError(feedback.message);
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingStatus(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [statusReloadVersion, t]);
 
   const checkPasswordStrength = (password: string) => {
     let strength = 0;
@@ -67,17 +100,17 @@ export default function RegisterPage() {
 
     // Validation
     if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("auth:register.errors.passwordMismatch"));
       return;
     }
 
     if (formData.password.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError(t("auth:register.errors.passwordTooShort"));
       return;
     }
 
     if (!/[A-Za-z]/.test(formData.password) || !/\d/.test(formData.password)) {
-      setError("Password must contain at least one letter and one number");
+      setError(t("auth:register.errors.passwordComposition"));
       return;
     }
 
@@ -93,11 +126,17 @@ export default function RegisterPage() {
       await login(formData.email, formData.password);
       navigate("/nav");
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message || "Registration failed");
-      } else {
-        setError("Registration failed");
-      }
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          title: t("auth:register.errors.accountTitle"),
+          message: t("auth:register.errors.accountMessage"),
+          titleDescriptor: message("auth:register.errors.accountTitle"),
+          messageDescriptor: message("auth:register.errors.accountMessage"),
+        },
+        { operation: "auth.register" },
+      );
+      setError(feedback.message);
     } finally {
       setLoading(false);
     }
@@ -110,13 +149,48 @@ export default function RegisterPage() {
     "bg-status-success-fg",
     "bg-action-primary-bg",
   ];
-  const strengthLabels = ["Very Weak", "Weak", "Fair", "Strong", "Very Strong"];
+  const strengthLabels = [
+    t("auth:register.strength.veryWeak"),
+    t("auth:register.strength.weak"),
+    t("auth:register.strength.fair"),
+    t("auth:register.strength.strong"),
+    t("auth:register.strength.veryStrong"),
+  ];
 
   // Show loading while checking registration status
   if (checkingStatus) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
         <div className="w-12 h-12 border-4 border-action-primary-bg/30 border-t-action-primary-bg rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (statusError) {
+    return (
+      <div className="relative flex min-h-screen items-center justify-center bg-surface-canvas p-4">
+        <div role="alert" className="w-full max-w-md space-y-4 text-center">
+          <h1 className="text-xl font-semibold text-text-primary">
+            {t("auth:register.errors.statusTitle")}
+          </h1>
+          <p className="text-sm text-text-secondary">{statusError}</p>
+          <div className="flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setStatusReloadVersion((version) => version + 1)}
+              className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+            >
+              {t("auth:register.actions.retry")}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/login")}
+              className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+            >
+              {t("auth:register.actions.backToSignIn")}
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -156,10 +230,10 @@ export default function RegisterPage() {
             {/* Header */}
             <div className="text-center mb-8">
               <h1 className="text-3xl font-serif font-bold text-text-primary mb-2 tracking-tight">
-                Join <span className="text-action-primary-bg">LumoraLingo</span>
+                {t("auth:register.heroTitle")}
               </h1>
               <p className="text-text-muted text-sm font-light">
-                Start your personalized learning journey today.
+                {t("auth:register.subtitle")}
               </p>
             </div>
 
@@ -176,9 +250,9 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
-                  Email *
+                  {t("auth:register.emailLabel")}
                 </label>
                 <input
                   id="email"
@@ -188,16 +262,16 @@ export default function RegisterPage() {
                   onChange={handleChange}
                   required
                   className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
-                  placeholder="your@email.com"
+                  placeholder={t("auth:login.email.placeholder")}
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="username"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
-                  Username (optional)
+                  {t("auth:register.usernameLabel")}
                 </label>
                 <input
                   id="username"
@@ -206,16 +280,16 @@ export default function RegisterPage() {
                   value={formData.username}
                   onChange={handleChange}
                   className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
-                  placeholder="coollearner"
+                  placeholder={t("auth:register.usernamePlaceholder")}
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
-                  Password *
+                  {t("auth:register.passwordLabel")}
                 </label>
                 <input
                   id="password"
@@ -225,7 +299,7 @@ export default function RegisterPage() {
                   onChange={handleChange}
                   required
                   className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
-                  placeholder="Min. 8 characters"
+                  placeholder={t("auth:register.passwordPlaceholder")}
                 />
                 {/* Password strength indicator */}
                 {formData.password && (
@@ -242,7 +316,7 @@ export default function RegisterPage() {
                         />
                       ))}
                     </div>
-                    <p className="text-[10px] text-text-muted font-mono mt-2 text-right uppercase tracking-widest">
+                    <p className="text-[10px] text-text-muted font-mono mt-2 text-end uppercase tracking-widest">
                       {strengthLabels[passwordStrength]}
                     </p>
                   </div>
@@ -252,9 +326,9 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="confirmPassword"
-                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ml-1 tracking-widest"
+                  className="block text-[10px] font-bold font-mono text-text-muted uppercase mb-2 ms-1 tracking-widest"
                 >
-                  Confirm Password *
+                  {t("auth:register.confirmPasswordLabel")}
                 </label>
                 <input
                   id="confirmPassword"
@@ -264,7 +338,7 @@ export default function RegisterPage() {
                   onChange={handleChange}
                   required
                   className="w-full px-4 py-3 bg-surface-card border border-border rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50 transition-all hover:bg-surface-raised"
-                  placeholder="Confirm your password"
+                  placeholder={t("auth:register.confirmPasswordPlaceholder")}
                 />
               </div>
 
@@ -294,10 +368,10 @@ export default function RegisterPage() {
                         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                       />
                     </svg>
-                    Creating Account...
+                    {t("auth:register.actions.creating")}
                   </span>
                 ) : (
-                  "Create Account"
+                  t("auth:register.actions.create")
                 )}
               </button>
             </form>
@@ -306,19 +380,19 @@ export default function RegisterPage() {
             <div className="flex items-center my-8">
               <div className="flex-1 border-t border-border" />
               <span className="px-4 text-text-muted text-[10px] uppercase tracking-widest font-mono">
-                or
+                {t("auth:register.or")}
               </span>
               <div className="flex-1 border-t border-border" />
             </div>
 
             {/* Login Link */}
             <p className="text-center text-text-muted text-sm font-light">
-              Already have an account?{" "}
+              {t("auth:register.existingAccount")}{" "}
               <Link
                 to="/login"
                 className="text-action-primary-bg hover:text-text-primary transition-colors font-medium hover:underline decoration-action-primary-bg/50 underline-offset-4"
               >
-                Sign in
+                {t("auth:register.actions.signIn")}
               </Link>
             </p>
           </div>

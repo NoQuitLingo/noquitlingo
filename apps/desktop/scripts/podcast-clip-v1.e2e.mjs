@@ -1,0 +1,926 @@
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
+
+const HOST = "127.0.0.1";
+const episodeId = "9308";
+const clipPlanScopeKey = `podcast-episode:${episodeId}`;
+const sessionId = 930800;
+const clipId = 930801;
+const sourceDurationSeconds = 4.108;
+const staleRssDurationSeconds = 2.5;
+const resumePositionSeconds = 2.6;
+const candidateStartSeconds = 0.5;
+const candidateEndSeconds = 3.95;
+const podcastTitle = "Podcast Clip Desktop E2E";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const desktopRoot = join(__dirname, "..");
+const workspaceRoot = resolve(desktopRoot, "..", "..");
+const mainEntry = join(desktopRoot, "out", "main", "index.js");
+const webDistRoot = join(workspaceRoot, "apps", "web", "dist");
+const sourceFixturePath = join(
+  workspaceRoot,
+  "apps",
+  "web",
+  "e2e",
+  "fixtures",
+  "podcast-clip-source.webm.base64",
+);
+
+const transcriptSegments = Array.from({ length: 4 }, (_, index) => ({
+  type: "audio_segment",
+  text: `Clip verification sentence ${index + 1}.`,
+  sentences: [`Clip verification sentence ${index + 1}.`],
+  start_time: index,
+  end_time: index + 0.9,
+}));
+
+const mimeTypes = new Map([
+  [".css", "text/css; charset=utf-8"],
+  [".html", "text/html; charset=utf-8"],
+  [".ico", "image/x-icon"],
+  [".js", "text/javascript; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".map", "application/json; charset=utf-8"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".webmanifest", "application/manifest+json; charset=utf-8"],
+  [".woff", "font/woff"],
+  [".woff2", "font/woff2"],
+]);
+
+function isInsideRoot(root, candidate) {
+  return candidate === root || candidate.startsWith(`${root}${sep}`);
+}
+
+function resolveStaticFilePath(root, pathname) {
+  const decodedPath = decodeURIComponent(pathname);
+  const relativePath = decodedPath === "/" ? "./index.html" : `.${decodedPath}`;
+  let candidate = resolve(root, relativePath);
+  if (!isInsideRoot(root, candidate)) return null;
+  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+    candidate = join(candidate, "index.html");
+  }
+  if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+  return join(root, "index.html");
+}
+
+function startStaticServer(sourceAudioBytes, state) {
+  const waitHtml = `<!doctype html><html><head><meta charset="utf-8" />
+    <title>Desktop Podcast Clip E2E Wait</title></head>
+    <body><main id="app">desktop-podcast-clip-e2e-ready</main></body></html>`;
+  const root = resolve(webDistRoot);
+  const server = http.createServer((req, res) => {
+    try {
+      const url = new URL(req.url || "/", `http://${HOST}`);
+      if (url.pathname === "/__desktop_podcast_clip_wait__") {
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.end(waitHtml);
+        return;
+      }
+      if (url.pathname === "/api/podcast-review/assets/930802") {
+        state.assetPlaybackRequests += 1;
+        const assetBytes = state.uploadedAsset || sourceAudioBytes;
+        res.writeHead(200, {
+          "Content-Type": state.uploadedAsset ? "audio/mp4" : "audio/webm",
+          "Content-Length": String(assetBytes.byteLength),
+          "Cache-Control": "no-store",
+          "Accept-Ranges": "bytes",
+        });
+        res.end(assetBytes);
+        return;
+      }
+      const filePath = resolveStaticFilePath(root, url.pathname);
+      if (!filePath) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Forbidden");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type":
+          mimeTypes.get(extname(filePath).toLowerCase()) ||
+          "application/octet-stream",
+        "Cache-Control": "no-store",
+      });
+      res.end(readFileSync(filePath));
+    } catch (error) {
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(String(error?.stack || error));
+    }
+  });
+
+  return new Promise((resolveServer, reject) => {
+    server.once("error", reject);
+    server.listen(0, HOST, () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        reject(new Error("Desktop Clip static server did not expose a port"));
+        return;
+      }
+      resolveServer({
+        server,
+        baseUrl: `http://${HOST}:${address.port}`,
+      });
+    });
+  });
+}
+
+function planResponse(manual, confirmed = false) {
+  return {
+    id: 93081,
+    episode_id: Number(episodeId),
+    session_key: clipPlanScopeKey,
+    batch_number: 1,
+    revision: 1,
+    status: confirmed ? "confirmed" : "draft",
+    coverage: 1,
+    coverage_label: "Focused",
+    candidate_count: 1,
+    selected_count: confirmed ? 1 : 0,
+    manual_count: manual ? 1 : 0,
+    estimated_minutes: 1,
+    algorithm_version: "podcast-clip-plan-v3-semantic-window",
+    candidates: [
+      {
+        candidate_key: "clip-v3:e2e-segment-2",
+        start_seconds: candidateStartSeconds,
+        end_seconds: candidateEndSeconds,
+        transcript: "Clip verification sentence 3.",
+        previous_context: "Clip verification sentence 2.",
+        next_context: "Clip verification sentence 4.",
+        reasons: manual ? ["manual_clip"] : ["replay"],
+        score: manual ? 100 : 12,
+        is_manual: manual,
+      },
+    ],
+    created_at: "2026-08-29T00:00:00.000Z",
+    confirmed_at: confirmed ? "2026-08-29T00:01:00.000Z" : null,
+  };
+}
+
+function clipResponse(status) {
+  return {
+    id: clipId,
+    episode_id: Number(episodeId),
+    candidate_key: "clip-v3:e2e-segment-2",
+    title: "Clip verification sentence 3.",
+    source_title: podcastTitle,
+    start_seconds: candidateStartSeconds,
+    end_seconds: candidateEndSeconds,
+    duration_seconds: candidateEndSeconds - candidateStartSeconds,
+    transcript: "Clip verification sentence 3.",
+    previous_context: "Clip verification sentence 2.",
+    next_context: "Clip verification sentence 4.",
+    reasons: ["manual_clip"],
+    is_manual: true,
+    status,
+    upload_error: null,
+    asset_id: status === "ready_new" ? 930802 : null,
+    asset_sha256: status === "ready_new" ? "a".repeat(64) : null,
+    source_sha256: status === "ready_new" ? "b".repeat(64) : null,
+    asset_url:
+      status === "ready_new" ? "/api/podcast-review/assets/930802" : null,
+  };
+}
+
+function json(route, value, status = 200) {
+  return route.fulfill({ status, json: value });
+}
+
+function installApiRoutes(page, sourceAudioBytes, state) {
+  return page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+
+    if (url.pathname === "/api/auth/me") {
+      await json(route, {
+        id: "e2e-user",
+        email: "e2e@example.com",
+        username: "e2e",
+        role: "user",
+        is_active: true,
+        created_at: "2026-08-29T00:00:00.000Z",
+      });
+      return;
+    }
+    if (url.pathname === "/api/settings/preferences") {
+      await json(route, {
+        revision: 0,
+        preferences: {},
+        field_updated_at: {},
+        updated_at: null,
+      });
+      return;
+    }
+    if (url.pathname === "/api/logs") {
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    if (url.pathname === "/api/settings/wordbooks/active-entries") {
+      await json(route, { words: [] });
+      return;
+    }
+    if (url.pathname === "/api/learning/highlight-state") {
+      await json(route, {
+        schema_version: 2,
+        revision: "v2:desktop-clip-empty",
+        generated_at: "2026-08-29T00:00:00.000Z",
+        wordbook: { words: [], phrases: [] },
+        unfamiliar: { words: [], phrases: [] },
+        mastered: { words: [], phrases: [] },
+      });
+      return;
+    }
+    if (url.pathname === "/api/vocabulary/unfamiliar-items") {
+      await json(route, { items: [], total: 0, limit: 500, offset: 0 });
+      return;
+    }
+    if (url.pathname === "/api/vocabulary/contexts") {
+      await json(route, { contexts: [] });
+      return;
+    }
+    if (url.pathname === "/api/analytics/events/batch") {
+      await json(route, { accepted: 1, deduped: 0, rejected: 0, errors: [] });
+      return;
+    }
+    if (url.pathname === "/api/content/continue") {
+      await json(route, { items: [] });
+      return;
+    }
+    if (url.pathname === "/api/content/source-summary") {
+      await json(route, {
+        schema_version: "1",
+        collections: {
+          reading: { count: 0, previews: [] },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      });
+      return;
+    }
+    if (
+      url.pathname === "/api/content/catalog/epub" ||
+      url.pathname === "/api/content/catalog/comic" ||
+      url.pathname === "/api/content/catalog/plain_text"
+    ) {
+      await json(route, { items: [] });
+      return;
+    }
+    if (url.pathname === "/api/practice/today") {
+      await json(route, { day: { session_count: 0 }, active_session: null });
+      return;
+    }
+    if (url.pathname === "/api/podcast/feeds") {
+      await json(route, []);
+      return;
+    }
+    if (url.pathname === "/api/podcast/episodes/batch") {
+      const requestedIds = request.postDataJSON()?.episode_ids || [];
+      await json(
+        route,
+        requestedIds.includes(Number(episodeId))
+          ? [
+              {
+                episode: {
+                  id: Number(episodeId),
+                  title: podcastTitle,
+                  audio_url: `/api/podcast/episode/${episodeId}/audio`,
+                  duration_seconds: staleRssDurationSeconds,
+                  position_seconds: resumePositionSeconds,
+                  progress_percent: 83,
+                  is_finished: false,
+                  transcript_status: "completed",
+                  image_url: null,
+                },
+                feed: {
+                  id: 93,
+                  title: "Clip Verification Feed",
+                  image_url: null,
+                },
+              },
+            ]
+          : [],
+      );
+      return;
+    }
+    if (url.pathname === "/api/review/queue") {
+      await json(route, { items: [], count: 0 });
+      return;
+    }
+    if (url.pathname === "/api/reading-review/queue") {
+      await json(route, { items: [], due_count: 0, total_count: 0 });
+      return;
+    }
+    if (url.pathname === `/api/content/player/podcast/${episodeId}`) {
+      await json(route, {
+        id: episodeId,
+        source_type: "podcast",
+        title: podcastTitle,
+        audio_url: `/api/podcast/episode/${episodeId}/audio`,
+        blocks: transcriptSegments,
+        metadata: {
+          episode_id: Number(episodeId),
+          feed_id: 93,
+          feed_title: "Clip Verification Feed",
+          duration_seconds: staleRssDurationSeconds,
+          position_seconds: resumePositionSeconds,
+          is_finished: false,
+        },
+      });
+      return;
+    }
+    if (url.pathname === `/api/podcast/episode/${episodeId}/audio`) {
+      state.remoteSourceRequests += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "audio/webm",
+        body: sourceAudioBytes,
+      });
+      return;
+    }
+    if (url.pathname === `/api/podcast/episode/${episodeId}/position`) {
+      await json(route, {
+        position_seconds: resumePositionSeconds,
+        progress_percent: 83,
+        is_finished: false,
+      });
+      return;
+    }
+    if (url.pathname === `/api/study-basket/podcast/${episodeId}`) {
+      await json(route, {
+        lookup_items: [],
+        bookmarked_sentences: [],
+        unclear_marks: [],
+      });
+      return;
+    }
+    if (
+      url.pathname === "/api/sentence-study/detect-collocations-batch" ||
+      url.pathname === "/api/sentence-study/prefetch-collocations" ||
+      url.pathname === "/api/content/activity"
+    ) {
+      await json(route, url.pathname.endsWith("-batch") ? { results: {} } : {});
+      return;
+    }
+    if (url.pathname === "/api/podcast/session/start-v2") {
+      state.sessionStartCount += 1;
+      await json(route, {
+        session_id: sessionId,
+        session_token: "podcast-clip-desktop-token",
+        tracking_version: 2,
+        started_at: "2026-08-29T00:00:00.000Z",
+      });
+      return;
+    }
+    if (
+      url.pathname === "/api/podcast/session/ingest-v2" ||
+      url.pathname === "/api/podcast/session/end-v2"
+    ) {
+      await json(route, {
+        accepted: true,
+        applied_delta_seconds: 0,
+        server_total_active_seconds: 0,
+        last_seq: 1,
+      });
+      return;
+    }
+    if (url.pathname === `/api/podcast/episode/${episodeId}/position/sync`) {
+      await json(route, { ok: true });
+      return;
+    }
+    if (url.pathname === `/api/podcast-review/episodes/${episodeId}/evidence`) {
+      if (method === "GET") {
+        await json(route, []);
+      } else {
+        state.manualEvidence = true;
+        await json(route, {
+          id: 93083,
+          episode_id: Number(episodeId),
+          ...(request.postDataJSON() || {}),
+        });
+      }
+      return;
+    }
+    if (url.pathname === `/api/podcast-review/episodes/${episodeId}/plans`) {
+      state.planRequests.push(request.postDataJSON() || {});
+      await json(route, planResponse(state.manualEvidence));
+      return;
+    }
+    if (url.pathname === "/api/podcast-review/plans/93081/confirm") {
+      await json(route, {
+        plan: planResponse(true, true),
+        clips: [clipResponse("awaiting_upload")],
+      });
+      return;
+    }
+    if (url.pathname === `/api/podcast-review/clips/${clipId}/asset`) {
+      state.uploadedMultipart = request.postDataBuffer();
+      state.uploadContentType = request.headers()["content-type"] || "";
+      state.uploadedAsset = extractMultipartAudio(
+        state.uploadedMultipart,
+        state.uploadContentType,
+      );
+      state.assetReady = true;
+      await json(route, { clip: clipResponse("ready_new"), reused: false });
+      return;
+    }
+    if (url.pathname === "/api/podcast-review/inventory") {
+      await json(route, {
+        due_count: 0,
+        new_count: state.assetReady && !state.answered ? 1 : 0,
+        pending_sync_count: 0,
+        upload_failed_count: 0,
+        next_due_at: null,
+        first_due_clip: null,
+        first_new_clip:
+          state.assetReady && !state.answered
+            ? clipResponse("ready_new")
+            : null,
+      });
+      return;
+    }
+    if (url.pathname === "/api/podcast-review/sessions") {
+      await json(route, {
+        id: 93084,
+        queue_kind: "new",
+        status: "active",
+        started_at: "2026-08-29T00:02:00.000Z",
+        completed_at: null,
+        current_position: 0,
+        total_count: 1,
+        items: [
+          {
+            id: 93085,
+            position: 0,
+            status: "pending",
+            clip: clipResponse("ready_new"),
+          },
+        ],
+      });
+      return;
+    }
+    if (
+      url.pathname === "/api/podcast-review/sessions/93084/items/93085/answer"
+    ) {
+      state.answered = true;
+      await json(route, {
+        answer_id: 93086,
+        review_item_id: 93087,
+        transition_id: 93088,
+        rating: "Hard",
+        answered_at: "2026-08-29T00:03:00.000Z",
+        next_due_at: "2026-08-30T00:03:00.000Z",
+        session: {
+          id: 93084,
+          queue_kind: "new",
+          status: "completed",
+          started_at: "2026-08-29T00:02:00.000Z",
+          completed_at: "2026-08-29T00:03:00.000Z",
+          current_position: 1,
+          total_count: 1,
+          items: [
+            {
+              id: 93085,
+              position: 0,
+              status: "answered",
+              clip: clipResponse("ready_new"),
+            },
+          ],
+        },
+      });
+      return;
+    }
+    if (url.pathname === "/api/podcast-review/assets/930802") {
+      state.assetPlaybackRequests += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: state.uploadedAsset ? "audio/mp4" : "audio/webm",
+        body: state.uploadedAsset || sourceAudioBytes,
+      });
+      return;
+    }
+
+    state.unhandledRequests.push(`${method} ${url.pathname}${url.search}`);
+    await json(route, { detail: "Unhandled Desktop Clip E2E route" }, 500);
+  });
+}
+
+function extractMultipartAudio(body, contentType) {
+  if (!body) return null;
+  const boundary = /boundary="?([^";]+)"?/i.exec(contentType)?.[1];
+  if (!boundary) return null;
+  const fieldIndex = body.indexOf(Buffer.from('name="audio"'));
+  if (fieldIndex < 0) return null;
+  const dataStartMarker = Buffer.from("\r\n\r\n");
+  const headerEnd = body.indexOf(dataStartMarker, fieldIndex);
+  if (headerEnd < 0) return null;
+  const dataStart = headerEnd + dataStartMarker.byteLength;
+  const dataEnd = body.indexOf(Buffer.from(`\r\n--${boundary}`), dataStart);
+  return dataEnd > dataStart
+    ? Buffer.from(body.subarray(dataStart, dataEnd))
+    : null;
+}
+
+function isM4aAudio(body) {
+  return (
+    body?.indexOf(Buffer.from("ftyp")) === 4 &&
+    body.indexOf(Buffer.from("mp4a")) > 0 &&
+    body.indexOf(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) < 0
+  );
+}
+
+async function run() {
+  assert(existsSync(mainEntry), `Desktop main entry is missing: ${mainEntry}`);
+  assert(
+    existsSync(join(webDistRoot, "index.html")),
+    `Web build is missing: ${webDistRoot}`,
+  );
+  assert(
+    existsSync(sourceFixturePath),
+    `Clip fixture is missing: ${sourceFixturePath}`,
+  );
+
+  const sourceAudioBytes = Buffer.from(
+    readFileSync(sourceFixturePath, "utf8").replace(/\s+/g, ""),
+    "base64",
+  );
+  const state = {
+    answered: false,
+    assetReady: false,
+    assetPlaybackRequests: 0,
+    manualEvidence: false,
+    planRequests: [],
+    remoteSourceRequests: 0,
+    sessionStartCount: 0,
+    unhandledRequests: [],
+    uploadedAsset: null,
+    uploadedMultipart: null,
+    uploadContentType: "",
+  };
+  const { server, baseUrl } = await startStaticServer(sourceAudioBytes, state);
+  const waitUrl = `${baseUrl}/__desktop_podcast_clip_wait__`;
+  const userDataDir = mkdtempSync(
+    join(tmpdir(), "lumoralingo-desktop-podcast-clip-"),
+  );
+  const contentRoot = join(userDataDir, "content");
+  const podcastDownloadDir = join(contentRoot, "downloads", "podcasts");
+  const localAudioPath = join(
+    podcastDownloadDir,
+    `${episodeId}_${podcastTitle}.webm`,
+  );
+  mkdirSync(podcastDownloadDir, { recursive: true });
+  writeFileSync(localAudioPath, sourceAudioBytes);
+
+  const rendererErrors = [];
+  let electronApp;
+  let runError;
+
+  try {
+    electronApp = await electron.launch({
+      args: [
+        ...getElectronTestSandboxArgs(),
+        "--disable-gpu",
+        "--disable-gpu-compositing",
+        "--disable-software-rasterizer",
+        "--disable-dev-shm-usage",
+        `--user-data-dir=${userDataDir}`,
+        mainEntry,
+      ],
+      env: {
+        ...process.env,
+        LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
+        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+        LUMORALINGO_DESKTOP_TRAY: "false",
+        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+      },
+    });
+
+    const page = await electronApp.firstWindow();
+    page.on("pageerror", (error) => rendererErrors.push(error.message));
+    await page.waitForFunction(
+      (targetUrl) =>
+        window.location.href === targetUrl &&
+        document.querySelector("#app")?.textContent ===
+          "desktop-podcast-clip-e2e-ready",
+      waitUrl,
+      { timeout: 30_000 },
+    );
+
+    const configured = await page.evaluate(
+      async (desktopContentDownloadDir) => {
+        const settings = {
+          desktopRuntimeMode: "cloud",
+          backendBaseUrl: "",
+          backendOverrideEnabled: false,
+          cloudSyncEnabled: true,
+          localMergeRequired: false,
+          desktopContentDownloadDir,
+        };
+        const saved =
+          await window.lumoraDesktop?.saveSettingsSnapshot?.(settings);
+        window.localStorage.setItem("user_settings", JSON.stringify(settings));
+        window.localStorage.setItem(
+          "access_token",
+          "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJlMmUtdXNlciIsImVtYWlsIjoiZTJlQGV4YW1wbGUuY29tIiwidXNlcm5hbWUiOiJlMmUiLCJleHAiOjQxNDI0NDQ4MDB9.e2e",
+        );
+        window.localStorage.setItem(
+          "token_expiry",
+          String(Date.now() + 60 * 60 * 1000),
+        );
+        return saved === true;
+      },
+      contentRoot,
+    );
+    assert.equal(configured, true, "Desktop settings should save through IPC");
+
+    await page.addInitScript(() => {
+      const NativeAudio = window.Audio;
+      function TrackedAudio(...args) {
+        const audio = new NativeAudio(...args);
+        window.__desktopClipNativeAudios ??= [];
+        window.__desktopClipNativeAudios.push(audio);
+        return audio;
+      }
+      TrackedAudio.prototype = NativeAudio.prototype;
+      Object.setPrototypeOf(TrackedAudio, NativeAudio);
+      Object.defineProperty(window, "Audio", {
+        configurable: true,
+        writable: true,
+        value: TrackedAudio,
+      });
+    });
+    await installApiRoutes(page, sourceAudioBytes, state);
+
+    await page.goto(`${baseUrl}/player/podcast/${episodeId}?resume=1`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30_000,
+    });
+    await page
+      .getByRole("heading", { name: podcastTitle })
+      .waitFor({ state: "visible", timeout: 30_000 });
+    await page.getByText("0:04", { exact: true }).first().waitFor({
+      state: "visible",
+      timeout: 20_000,
+    });
+    await page.getByTitle("Expand study basket").click();
+    const planTrigger = page.getByRole("button", { name: "Open Clip Plan" });
+    await planTrigger.waitFor({ state: "visible", timeout: 20_000 });
+    assert.equal(
+      await planTrigger.isEnabled(),
+      true,
+      "Clip Plan must be available while the downloaded Podcast is paused",
+    );
+    await planTrigger.click();
+    await page
+      .getByRole("heading", { name: "Create review clips" })
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await page
+      .getByText("0 manual clips + 1 strongest signals")
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 });
+
+    await page.keyboard.press("Space");
+
+    const clipButton = page.getByRole("button", {
+      name: "Clip this moment (C)",
+    });
+    await clipButton.waitFor({ state: "visible", timeout: 20_000 });
+    try {
+      await page.waitForFunction(
+        () => {
+          const button = document.querySelector(
+            'button[aria-label="Clip this moment (C)"]',
+          );
+          return button instanceof HTMLButtonElement && !button.disabled;
+        },
+        undefined,
+        { timeout: 20_000 },
+      );
+    } catch (error) {
+      const diagnostics = await page.evaluate(async () => ({
+        nativeAudioSources: (window.__desktopClipNativeAudios || []).map(
+          (audio) => audio.src,
+        ),
+        userSettings: window.localStorage.getItem("user_settings"),
+        settingsSnapshot:
+          (await window.lumoraDesktop?.getSettingsSnapshot?.()) || null,
+        contentDirectory:
+          (await window.lumoraDesktop?.listDirectory?.(
+            `${
+              JSON.parse(window.localStorage.getItem("user_settings") || "{}")
+                .desktopContentDownloadDir
+            }/downloads/podcasts`,
+          )) || null,
+      }));
+      throw new Error(
+        `Desktop Clip stayed disabled: ${JSON.stringify({
+          diagnostics,
+          remoteSourceRequests: state.remoteSourceRequests,
+          sessionStartCount: state.sessionStartCount,
+          unhandledRequests: state.unhandledRequests,
+          rendererErrors,
+        })}`,
+        { cause: error },
+      );
+    }
+    await clipButton.click({ timeout: 20_000 });
+    await page.getByText("Clip marked", { exact: true }).waitFor({
+      state: "visible",
+      timeout: 15_000,
+    });
+
+    const nativeAudioSources = await page.evaluate(() =>
+      (window.__desktopClipNativeAudios || []).map((audio) => audio.src),
+    );
+    assert(
+      nativeAudioSources.some((src) =>
+        src.startsWith("lumoralingo-media://local-audio/"),
+      ),
+      `Expected native Desktop local media URL, got ${JSON.stringify(nativeAudioSources)}`,
+    );
+    assert.equal(
+      state.remoteSourceRequests,
+      0,
+      "Desktop Clip must not fetch the remote episode audio when a local download exists",
+    );
+
+    if ((await planTrigger.getAttribute("aria-pressed")) !== "true") {
+      await planTrigger.click();
+    }
+    await page
+      .getByRole("heading", { name: "Create review clips" })
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 });
+    await page.getByRole("button", { name: "Save 1 clips" }).first().click();
+    await page.getByText("1 Clips ready to review", { exact: true }).waitFor({
+      state: "visible",
+      timeout: 45_000,
+    });
+
+    assert(
+      state.planRequests.every(
+        (request) => request.session_key === clipPlanScopeKey,
+      ),
+      `Expected stable episode Clip scope: ${JSON.stringify(state.planRequests)}`,
+    );
+    assert(
+      state.planRequests.some(
+        (request) =>
+          Math.abs(
+            Number(request.audio_duration_seconds) - sourceDurationSeconds,
+          ) < 0.2,
+      ),
+      `Expected actual local audio duration in plan request: ${JSON.stringify(state.planRequests)}`,
+    );
+    assert(
+      state.uploadedMultipart,
+      "Desktop Clip did not upload multipart audio",
+    );
+    assert(
+      state.uploadedMultipart.byteLength > 4_000,
+      `Desktop Clip upload was unexpectedly small: ${state.uploadedMultipart.byteLength}`,
+    );
+    assert.match(state.uploadContentType, /multipart\/form-data/i);
+    assert(
+      state.uploadedMultipart
+        .toString("utf8")
+        .includes(`filename="podcast-clip-${clipId}.m4a"`),
+      "Desktop Clip upload did not use the canonical .m4a filename",
+    );
+    assert(state.uploadedAsset, "Desktop Clip multipart audio was not parsed");
+    assert(
+      state.uploadedAsset.byteLength > 4_000,
+      `Desktop Clip audio was unexpectedly small: ${state.uploadedAsset.byteLength}`,
+    );
+    assert(
+      isM4aAudio(state.uploadedAsset),
+      "Desktop Clip upload was not M4A/AAC audio",
+    );
+
+    await page.goto(`${baseUrl}/review/podcast-clips?queue=new`, {
+      waitUntil: "domcontentloaded",
+      timeout: 30_000,
+    });
+    await page
+      .getByRole("heading", { name: "Clip verification sentence 3." })
+      .waitFor({ state: "visible", timeout: 20_000 });
+    await page.getByRole("button", { name: "Play clip", exact: true }).click();
+    await page.waitForTimeout(750);
+    const reviewAudioState = await page.evaluate(() => {
+      const audio = document.querySelector("audio");
+      return audio
+        ? {
+            currentTime: audio.currentTime,
+            currentSrc: audio.currentSrc,
+            errorCode: audio.error?.code || null,
+            networkState: audio.networkState,
+            paused: audio.paused,
+            readyState: audio.readyState,
+            src: audio.src,
+          }
+        : null;
+    });
+    assert.equal(
+      state.assetPlaybackRequests > 0,
+      true,
+      `Desktop review did not request the persisted Clip asset: ${JSON.stringify(reviewAudioState)}`,
+    );
+    assert(
+      reviewAudioState &&
+        (reviewAudioState.currentTime > 0 || reviewAudioState.paused === false),
+      `Desktop review audio did not start: ${JSON.stringify(reviewAudioState)}`,
+    );
+    await page.getByRole("button", { name: "Reveal transcript" }).click();
+    await page
+      .getByRole("paragraph")
+      .filter({ hasText: "Clip verification sentence 3." })
+      .waitFor({ state: "visible", timeout: 10_000 });
+    await page.getByRole("button", { name: "Understood" }).click();
+    await page
+      .getByRole("heading", { name: "Review complete" })
+      .waitFor({ state: "visible", timeout: 10_000 });
+
+    assert.equal(
+      state.answered,
+      true,
+      "Desktop review answer was not accepted",
+    );
+    assert.equal(
+      state.sessionStartCount > 0,
+      true,
+      "Podcast session did not start",
+    );
+    assert.deepEqual(state.unhandledRequests, []);
+    assert.deepEqual(rendererErrors, []);
+
+    console.log(
+      JSON.stringify(
+        {
+          result: "passed",
+          localMediaProtocol: true,
+          remoteSourceRequests: state.remoteSourceRequests,
+          actualDurationSeconds: Number(
+            state.planRequests.at(-1)?.audio_duration_seconds,
+          ),
+          uploadedBytes: state.uploadedAsset.byteLength,
+          uploadFormat: "M4A/AAC-LC mono 32 kHz",
+          reviewCompleted: state.answered,
+        },
+        null,
+        2,
+      ),
+    );
+  } catch (error) {
+    runError = error;
+    throw error;
+  } finally {
+    if (electronApp) {
+      try {
+        await electronApp.close();
+      } catch (error) {
+        if (!runError) throw error;
+      }
+    }
+    await new Promise((resolveClose) => server.close(resolveClose));
+    try {
+      rmSync(userDataDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
+    } catch (error) {
+      console.warn(
+        `Desktop Clip E2E could not remove its temporary profile: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+}
+
+await run();

@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
@@ -10,7 +12,16 @@ from app.models.orm import (
     SourceItem,
     SourceItemUnit,
 )
+from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_source_id
+from app.services.content_providers.pdf.page_tree_policy import (
+    normalize_verified_flat_pdf_load_policy,
+)
+from app.services.content_providers.pdf.source_identity import (
+    PdfDocumentRevisionMismatchError,
+    validate_pdf_source_identity,
+)
+from app.services.content.core.pdf_revision_mutation import lock_pdf_source_item
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     ensure_shelf_cover_resource,
@@ -40,6 +51,76 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
 READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
 PLAIN_TEXT_SOURCE_FORMAT = "plain_text"
+PDF_DOCUMENT_REVISION_PREFIX = "sha256:"
+
+
+@dataclass(frozen=True)
+class IndexedPdfResource:
+    filename: str
+    document_revision: str
+    source_size_bytes: int | None
+    source_mtime_ns: int | None
+    page_count: int
+    pdf_load_policy: dict[str, Any] | None = None
+
+
+def _normalize_pdf_document_revision(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip().lower()
+    if not normalized.startswith(PDF_DOCUMENT_REVISION_PREFIX):
+        return None
+    digest = normalized.removeprefix(PDF_DOCUMENT_REVISION_PREFIX)
+    if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+        return None
+    return normalized
+
+
+def _pdf_revision_unavailable(item: SourceItem, reason: str) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.revision_unavailable",
+        status_code=409,
+        safe_message="The PDF index no longer matches the document.",
+        diagnostic_fields={"item_id": item.item_id, "reason": reason},
+        retryable=True,
+    )
+
+
+def pdf_revision_changed_error(resource: IndexedPdfResource) -> ApplicationError:
+    return ApplicationError(
+        code="pdf.revision_changed",
+        status_code=409,
+        safe_message="The PDF changed and must be reloaded.",
+        safe_params={"current_document_revision": resource.document_revision},
+        retryable=True,
+    )
+
+
+def require_pdf_document_revision(
+    resource: IndexedPdfResource,
+    requested_revision: str | None,
+) -> None:
+    if requested_revision is None:
+        return
+    normalized = _normalize_pdf_document_revision(requested_revision)
+    if normalized == resource.document_revision:
+        return
+    raise pdf_revision_changed_error(resource)
+
+
+def validate_indexed_pdf_file(
+    resource: IndexedPdfResource,
+    pdf_path: str | Path,
+) -> None:
+    try:
+        validate_pdf_source_identity(
+            pdf_path,
+            expected_document_revision=resource.document_revision,
+            expected_size_bytes=resource.source_size_bytes,
+            expected_mtime_ns=resource.source_mtime_ns,
+        )
+    except PdfDocumentRevisionMismatchError as exc:
+        raise pdf_revision_changed_error(resource) from exc
 
 
 def _detail(item: SourceItem) -> dict[str, Any]:
@@ -194,13 +275,11 @@ async def resolve_indexed_epub_filename(
             try:
                 return await materialize_local_book_epub(db, item, user_id=user_id)
             except ValueError as exc:
-                raise HTTPException(
+                raise ApplicationError(
+                    code="content.local_book_conversion_failed",
                     status_code=422,
-                    detail={
-                        "message": "Local book conversion failed",
-                        "item_id": item.item_id,
-                        "error": str(exc),
-                    },
+                    safe_message="The local book could not be converted.",
+                    safe_params={"item_id": item.item_id},
                 ) from exc
         return None
     return _filename(item)
@@ -214,15 +293,17 @@ def _raise_for_failed_local_book(
 ) -> None:
     index_error = detail.get("index_error")
     if detail.get("index_status") == "failed" and not has_active_artifact:
-        raise HTTPException(
+        raise ApplicationError(
+            code="content.local_book_conversion_failed",
             status_code=422,
-            detail={
-                "message": "Local book conversion failed",
+            safe_message="The local book could not be converted.",
+            diagnostic_fields={
                 "item_id": item.item_id,
-                "error": index_error
+                "index_error": index_error
                 if isinstance(index_error, str)
-                else "Local book couldn't be indexed.",
+                else "indexing failed",
             },
+            safe_params={"item_id": item.item_id},
         )
 
 
@@ -305,6 +386,38 @@ async def _indexed_pdf_items(
     return items
 
 
+async def _exact_indexed_pdf_item(
+    db: AsyncSession,
+    item_reference: str,
+) -> tuple[SourceItem, ContentSource] | None:
+    """Resolve the canonical item id without materializing the whole shelf.
+
+    Canonical source ids contain ``SourceItem.item_id``. Legacy filename/book-id
+    aliases still use the exhaustive fallback so ambiguous aliases fail closed.
+    """
+
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.source_type == "reading")
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.item_id == item_reference)
+        .where(SourceItem.status == "active")
+    )
+    row = result.one_or_none()
+    if row is None:
+        return None
+    item, source = row
+    detail = _detail(item)
+    if str(detail.get("source_format") or "").lower() != "pdf":
+        return None
+    if not is_instance_library_reading_book(source, item):
+        return None
+    return item, source
+
+
 async def list_indexed_pdf_catalog(
     db: AsyncSession,
     user_id: str,
@@ -363,27 +476,155 @@ async def list_indexed_plain_text_catalog(
     return items
 
 
+async def resolve_indexed_pdf_resource(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> IndexedPdfResource | None:
+    exact_match = await _exact_indexed_pdf_item(db, item_reference)
+    if exact_match is not None:
+        matches = [exact_match]
+    else:
+        rows = await _indexed_pdf_items(db, user_id)
+        matches = [
+            (candidate, source)
+            for candidate, source in rows
+            if _pdf_item_matches(candidate, item_reference)
+        ]
+    if not matches:
+        return None
+    if len(matches) != 1:
+        raise _pdf_revision_unavailable(
+            matches[0][0],
+            "ambiguous_source_mapping",
+        )
+
+    item, _source = matches[0]
+    detail = _detail(item)
+    if detail.get("index_status") != "indexed":
+        raise _pdf_revision_unavailable(
+            item,
+            str(detail.get("index_status") or "not_indexed"),
+        )
+
+    document_revision = _normalize_pdf_document_revision(item.checksum)
+    indexed_revision = _normalize_pdf_document_revision(
+        detail.get("indexed_pdf_revision")
+    )
+    if document_revision is None or indexed_revision != document_revision:
+        raise _pdf_revision_unavailable(item, "source_revision_mismatch")
+
+    unit = (
+        await db.execute(
+            select(SourceItemUnit).where(
+                SourceItemUnit.source_item_id == item.id,
+                SourceItemUnit.source_type == "pdf",
+                SourceItemUnit.unit_index == 0,
+                SourceItemUnit.status == "active",
+            )
+        )
+    ).scalar_one_or_none()
+    if unit is None:
+        raise _pdf_revision_unavailable(item, "active_unit_missing")
+
+    unit_detail = dict(unit.detail_json) if isinstance(unit.detail_json, dict) else {}
+    unit_revision = _normalize_pdf_document_revision(
+        unit_detail.get("document_revision")
+    )
+    if unit_revision != document_revision:
+        raise _pdf_revision_unavailable(item, "unit_revision_mismatch")
+
+    source_mtime_ns = unit_detail.get("source_mtime_ns")
+    if not isinstance(source_mtime_ns, int):
+        source_mtime_ns = None
+    item_mtime_ns = detail.get("source_mtime_ns")
+    if (
+        source_mtime_ns is not None
+        and isinstance(item_mtime_ns, int)
+        and source_mtime_ns != item_mtime_ns
+    ):
+        raise _pdf_revision_unavailable(item, "source_stat_mismatch")
+
+    source_size_bytes = unit_detail.get("source_size_bytes")
+    if not isinstance(source_size_bytes, int):
+        source_size_bytes = (
+            item.size_bytes if isinstance(item.size_bytes, int) else None
+        )
+    if (
+        source_size_bytes is not None
+        and isinstance(item.size_bytes, int)
+        and source_size_bytes != item.size_bytes
+    ):
+        raise _pdf_revision_unavailable(item, "source_stat_mismatch")
+
+    page_count = int(unit.progress_total or unit_detail.get("page_count") or 0)
+    if page_count <= 0:
+        raise _pdf_revision_unavailable(item, "page_count_missing")
+
+    pdf_load_policy = normalize_verified_flat_pdf_load_policy(
+        unit_detail.get("pdf_load_policy"),
+        expected_page_count=page_count,
+    )
+
+    return IndexedPdfResource(
+        filename=_filename(item),
+        document_revision=document_revision,
+        source_size_bytes=source_size_bytes,
+        source_mtime_ns=source_mtime_ns,
+        page_count=page_count,
+        pdf_load_policy=pdf_load_policy,
+    )
+
+
+async def lock_indexed_pdf_revision(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item_reference: str,
+    expected_revision: str,
+) -> IndexedPdfResource:
+    """Lock the source row and revalidate one short PDF mutation phase."""
+
+    exact_match = await _exact_indexed_pdf_item(db, item_reference)
+    if exact_match is not None:
+        matches = [exact_match[0]]
+    else:
+        rows = await _indexed_pdf_items(db, user_id)
+        matches = [
+            candidate
+            for candidate, _source in rows
+            if _pdf_item_matches(candidate, item_reference)
+        ]
+    if not matches:
+        raise HTTPException(status_code=404, detail="PDF source not found.")
+    if len(matches) != 1:
+        raise _pdf_revision_unavailable(matches[0], "ambiguous_source_mapping")
+    item = matches[0]
+    locked = await lock_pdf_source_item(db, source_item_id=item.id)
+    if locked is None:
+        raise HTTPException(status_code=404, detail="PDF source not found.")
+    resource = await resolve_indexed_pdf_resource(
+        db,
+        user_id=user_id,
+        item_reference=item_reference,
+    )
+    if resource is None:
+        raise HTTPException(status_code=404, detail="PDF source not found.")
+    require_pdf_document_revision(resource, expected_revision)
+    return resource
+
+
 async def resolve_indexed_pdf_filename(
     db: AsyncSession,
     user_id: str,
     item_reference: str,
 ) -> str | None:
-    rows = await _indexed_pdf_items(db, user_id)
-    row = next(
-        (
-            (candidate, source)
-            for candidate, source in rows
-            if _pdf_item_matches(candidate, item_reference)
-        ),
-        None,
+    resource = await resolve_indexed_pdf_resource(
+        db,
+        user_id=user_id,
+        item_reference=item_reference,
     )
-    if row is None:
-        return None
-    item, _source = row
-    detail = _detail(item)
-    if detail.get("index_status") in READING_INDEX_PENDING_STATUSES:
-        return None
-    return _filename(item)
+    return resource.filename if resource is not None else None
 
 
 async def list_indexed_epub_catalog(
@@ -593,7 +834,20 @@ async def list_indexed_units(
     if source_type == "epub" and source is not None:
         migration_blocker = _current_epub_migration_blocker(item)
         if migration_blocker is not None:
-            raise HTTPException(status_code=422, detail=migration_blocker)
+            raise ApplicationError(
+                code="epub.migration_blocked",
+                status_code=422,
+                safe_message=(
+                    "Saved reading and review positions are being migrated. "
+                    "Learning data remains preserved."
+                ),
+                safe_params={
+                    "index_status": "migration_blocked",
+                    "policy_version": migration_blocker.get(
+                        "epub_reference_migration_policy_version"
+                    ),
+                },
+            )
         if source.source_id == BUILTIN_READING_SOURCE_ID:
             detail = _detail(item)
             has_active_artifact = bool(item.active_epub_artifact_key)

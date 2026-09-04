@@ -24,15 +24,6 @@ export function isPodcastPlaybackErrorCategory(
   );
 }
 
-export const PODCAST_PLAYBACK_ERROR_MESSAGES = {
-  network_timeout: "Connection interrupted. Your place is saved.",
-  network_unavailable: "Connection interrupted. Your place is saved.",
-  http_status: "The audio server stopped responding. Your place is saved.",
-  decoder: "This audio could not be decoded.",
-  source: "This audio source is unavailable.",
-  unknown: "Playback stopped. Your place is saved.",
-} as const satisfies Readonly<Record<PodcastPlaybackErrorCategory, string>>;
-
 export interface PodcastPlaybackError {
   category: PodcastPlaybackErrorCategory;
   recoverable: boolean;

@@ -1,15 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
-    PodcastListeningDelta,
     PodcastListeningSession,
 )
-from app.services.content.podcast import podcast_session_service as podcast_session_service_module
+from app.models.learning.learning_orm import ContentActivityDaily
+from app.services.content.podcast import (
+    podcast_session_service as podcast_session_service_module,
+)
 from app.services.content.podcast.podcast_service import podcast_service
 
 
@@ -84,14 +86,22 @@ async def test_v2_ingest_in_order_accumulates(db_session):
     assert r3 is not None and r3["applied_delta_seconds"] == 5
     assert r3["server_total_active_seconds"] == 10
 
-    stmt = (
-        select(PodcastListeningDelta)
-        .where(PodcastListeningDelta.session_id == session.id)
-        .order_by(PodcastListeningDelta.seq.asc())
+    rows = (
+        (
+            await db_session.execute(
+                select(ContentActivityDaily).where(
+                    ContentActivityDaily.user_id == "u1",
+                    ContentActivityDaily.source_type == "podcast",
+                    ContentActivityDaily.source_id == str(episode.id),
+                    ContentActivityDaily.mode == "podcast_normal",
+                )
+            )
+        )
+        .scalars()
+        .all()
     )
-    rows = (await db_session.execute(stmt)).scalars().all()
-    assert [row.seq for row in rows] == [1, 2, 3]
-    assert [row.delta_seconds for row in rows] == [0, 5, 5]
+    assert len(rows) == 1
+    assert rows[0].active_seconds == 10
 
 
 @pytest.mark.asyncio
@@ -161,15 +171,18 @@ async def test_v2_ingest_duplicate_and_out_of_order_are_noop(db_session):
     assert session_row is not None
     assert session_row.last_seq == 3
 
-    delta_stmt = select(PodcastListeningDelta).where(
-        PodcastListeningDelta.session_id == session.id
+    activity_seconds = await db_session.scalar(
+        select(func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0)).where(
+            ContentActivityDaily.user_id == "u1",
+            ContentActivityDaily.source_type == "podcast",
+            ContentActivityDaily.source_id == str(episode.id),
+        )
     )
-    delta_count = len((await db_session.execute(delta_stmt)).scalars().all())
-    assert delta_count == 2
+    assert activity_seconds == 10
 
 
 @pytest.mark.asyncio
-async def test_native_catchup_idempotently_records_delta(db_session):
+async def test_native_catchup_idempotently_records_daily_activity(db_session):
     episode = await _create_episode(db_session, "native-catchup")
     occurred_at = datetime(2026, 6, 15, 16, 29, tzinfo=timezone.utc)
 
@@ -183,6 +196,7 @@ async def test_native_catchup_idempotently_records_delta(db_session):
         occurred_at=occurred_at,
         playback_rate=1.5,
         listening_mode="normal",
+        timezone_name="Asia/Shanghai",
     )
     duplicate = await podcast_service.record_native_listening_catchup(
         db_session,
@@ -194,6 +208,7 @@ async def test_native_catchup_idempotently_records_delta(db_session):
         occurred_at=occurred_at,
         playback_rate=1.5,
         listening_mode="normal",
+        timezone_name="Asia/Shanghai",
     )
 
     assert first == {
@@ -219,12 +234,13 @@ async def test_native_catchup_idempotently_records_delta(db_session):
         .scalars()
         .all()
     )
-    deltas = (
+    activity_rows = (
         (
             await db_session.execute(
-                select(PodcastListeningDelta).where(
-                    PodcastListeningDelta.user_id == "u1",
-                    PodcastListeningDelta.episode_id == episode.id,
+                select(ContentActivityDaily).where(
+                    ContentActivityDaily.user_id == "u1",
+                    ContentActivityDaily.source_type == "podcast",
+                    ContentActivityDaily.source_id == str(episode.id),
                 )
             )
         )
@@ -235,16 +251,16 @@ async def test_native_catchup_idempotently_records_delta(db_session):
     assert len(sessions) == 1
     assert sessions[0].tracking_version == 2
     assert sessions[0].listening_mode == "normal"
+    assert sessions[0].timezone == "Asia/Shanghai"
     assert sessions[0].total_active_seconds == 200
     assert sessions[0].started_at.replace(
         tzinfo=timezone.utc
     ) == occurred_at - timedelta(seconds=200)
     assert sessions[0].ended_at.replace(tzinfo=timezone.utc) == occurred_at
-    assert len(deltas) == 1
-    assert deltas[0].seq == 1
-    assert deltas[0].delta_seconds == 200
-    assert deltas[0].occurred_at.replace(tzinfo=timezone.utc) == occurred_at
-    assert deltas[0].ingest_source == "native_catchup"
+    assert len(activity_rows) == 1
+    assert activity_rows[0].mode == "podcast_normal"
+    assert activity_rows[0].local_date.isoformat() == "2026-06-16"
+    assert activity_rows[0].active_seconds == 200
 
 
 def test_session_token_hash_has_unique_user_index():
@@ -296,6 +312,14 @@ async def test_v2_ingest_previous_not_playing_yields_zero_delta(db_session):
     assert first is not None and first["applied_delta_seconds"] == 0
     assert second is not None and second["applied_delta_seconds"] == 0
     assert second["server_total_active_seconds"] == 0
+    activity_count = await db_session.scalar(
+        select(func.count(ContentActivityDaily.id)).where(
+            ContentActivityDaily.user_id == "u1",
+            ContentActivityDaily.source_type == "podcast",
+            ContentActivityDaily.source_id == str(episode.id),
+        )
+    )
+    assert activity_count == 0
 
 
 @pytest.mark.asyncio
@@ -698,3 +722,78 @@ async def test_v2_ingest_does_not_backfill_stale_paused_interaction_resume(db_se
     assert first is not None and first["applied_delta_seconds"] == 0
     assert second is not None and second["applied_delta_seconds"] == 0
     assert second["server_total_active_seconds"] == 0
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_splits_activity_across_session_local_midnight(db_session):
+    episode = await _create_episode(db_session, "local-midnight")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="intensive",
+        timezone_name="Asia/Shanghai",
+    )
+    before_midnight = datetime(2026, 6, 15, 15, 59, 55, tzinfo=timezone.utc)
+    after_midnight = datetime(2026, 6, 15, 16, 0, 10, tzinfo=timezone.utc)
+
+    await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=int(before_midnight.timestamp() * 1000),
+        position_seconds=100,
+        playback_rate=1.0,
+        is_playing=True,
+        reason="manual",
+        user_id="u1",
+    )
+    result = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=int(after_midnight.timestamp() * 1000),
+        position_seconds=115,
+        playback_rate=1.0,
+        is_playing=False,
+        reason="pause",
+        user_id="u1",
+    )
+
+    assert result is not None
+    assert result["applied_delta_seconds"] == 15
+    rows = (
+        (
+            await db_session.execute(
+                select(ContentActivityDaily)
+                .where(
+                    ContentActivityDaily.user_id == "u1",
+                    ContentActivityDaily.source_type == "podcast",
+                    ContentActivityDaily.source_id == str(episode.id),
+                    ContentActivityDaily.mode == "podcast_intensive",
+                )
+                .order_by(ContentActivityDaily.local_date.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [(row.local_date.isoformat(), row.active_seconds) for row in rows] == [
+        ("2026-06-15", 5),
+        ("2026-06-16", 10),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_start_v2_rejects_unknown_timezone(db_session):
+    episode = await _create_episode(db_session, "invalid-timezone")
+
+    with pytest.raises(ValueError, match="timezone"):
+        await podcast_service.start_listening_session_v2(
+            db_session,
+            user_id="u1",
+            episode_id=episode.id,
+            timezone_name="Mars/Olympus_Mons",
+        )

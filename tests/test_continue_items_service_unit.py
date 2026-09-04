@@ -58,7 +58,9 @@ async def _seed_indexed_source_item(
     progress_unit="sentence",
     progress_total=5,
     cover_url=None,
+    checksum=None,
     detail_json=None,
+    unit_detail_json=None,
 ):
     source = ContentSource(
         source_id=source_id,
@@ -75,6 +77,7 @@ async def _seed_indexed_source_item(
         item_type="book" if source_type == "reading" else f"{source_type}_book",
         status="active",
         cover_url=cover_url,
+        checksum=checksum,
         detail_json=detail_json or {},
     )
     db_session.add(item)
@@ -89,7 +92,7 @@ async def _seed_indexed_source_item(
         progress_total=progress_total,
         content_profile="prose",
         status="active",
-        detail_json={},
+        detail_json=unit_detail_json or {},
     )
     db_session.add(unit)
     await db_session.flush()
@@ -1421,6 +1424,7 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
 async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
     user_id = "pdf_continue_user"
     source_id = "pdf:design-patterns:0"
+    revision = "sha256:" + "a" * 64
 
     await _seed_indexed_source_item(
         db_session,
@@ -1433,7 +1437,13 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
         progress_unit="page",
         progress_total=395,
         cover_url="/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
-        detail_json={"source_format": "pdf", "page_count": 395},
+        checksum=revision,
+        detail_json={
+            "source_format": "pdf",
+            "page_count": 395,
+            "indexed_pdf_revision": revision,
+        },
+        unit_detail_json={"document_revision": revision},
     )
 
     db_session.add(
@@ -1441,6 +1451,7 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
             user_id=user_id,
             source_type="pdf",
             source_id=source_id,
+            document_revision=revision,
             anchor_kind="page",
             anchor_index=9,
             updated_at=datetime(2026, 5, 5, 10, 30, tzinfo=UTC),
@@ -1469,6 +1480,50 @@ async def test_pdf_continue_item_uses_page_progress_and_pdf_path(db_session):
             "source_card_id": "pdf:design-patterns:0",
         }
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "progress_revision",
+    [None, "sha256:" + "b" * 64],
+)
+async def test_pdf_continue_hides_unversioned_or_stale_progress(
+    db_session,
+    progress_revision,
+):
+    user_id = f"pdf_stale_continue_{progress_revision or 'legacy'}"
+    source_id = "pdf:revision-bound:0"
+    active_revision = "sha256:" + "a" * 64
+    await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:reading:local",
+        source_type="reading",
+        item_id="revision-bound",
+        title="Revision Bound PDF",
+        unit_source_id=source_id,
+        unit_source_type="pdf",
+        progress_unit="page",
+        progress_total=20,
+        checksum=active_revision,
+        detail_json={
+            "source_format": "pdf",
+            "indexed_pdf_revision": active_revision,
+        },
+        unit_detail_json={"document_revision": active_revision},
+    )
+    db_session.add(
+        ContentProgress(
+            user_id=user_id,
+            source_type="pdf",
+            source_id=source_id,
+            document_revision=progress_revision,
+            anchor_kind="page",
+            anchor_index=4,
+        )
+    )
+    await db_session.commit()
+
+    assert await _build_pdf_continue_items(db_session, user_id) == []
 
 
 @pytest.mark.asyncio

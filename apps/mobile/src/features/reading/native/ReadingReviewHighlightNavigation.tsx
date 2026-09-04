@@ -1,8 +1,12 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { colorTokens } from "../../../styles/tokens";
-
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 interface ReadingReviewHighlightNavigationProps {
   previousTarget: number | null;
   nextTarget: number | null;
@@ -14,18 +18,21 @@ export function ReadingReviewHighlightNavigation({
   nextTarget,
   onJumpToSentence,
 }: ReadingReviewHighlightNavigationProps) {
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const previousDisabled = previousTarget === null;
   const nextDisabled = nextTarget === null;
 
   return (
     <View
-      accessibilityLabel="Article highlight navigation"
-      style={styles.container}
+      accessibilityLabel={t("reading:review.highlightNavigation")}
+      style={themedStyles.container}
       testID="reading-review-highlight-navigation"
     >
       <Pressable
-        accessibilityHint="Jumps to the previous highlighted sentence"
-        accessibilityLabel="Previous article highlight"
+        accessibilityHint={t("reading:review.previousHighlightHint")}
+        accessibilityLabel={t("reading:review.previousHighlight")}
         accessibilityRole="button"
         accessibilityState={{ disabled: previousDisabled }}
         disabled={previousDisabled}
@@ -33,25 +40,23 @@ export function ReadingReviewHighlightNavigation({
           if (previousTarget !== null) onJumpToSentence(previousTarget);
         }}
         style={({ pressed }) => [
-          styles.button,
-          previousDisabled && styles.disabled,
-          pressed && !previousDisabled && styles.pressed,
+          themedStyles.button,
+          previousDisabled && themedStyles.disabled,
+          pressed && !previousDisabled && themedStyles.pressed,
         ]}
         testID="reading-review-previous-highlight"
       >
         <ChevronUp
           color={
-            previousDisabled
-              ? colorTokens.text.disabled
-              : colorTokens.text.secondary
+            previousDisabled ? colors.text.disabled : colors.text.secondary
           }
           size={18}
           strokeWidth={2.5}
         />
       </Pressable>
       <Pressable
-        accessibilityHint="Jumps to the next highlighted sentence"
-        accessibilityLabel="Next article highlight"
+        accessibilityHint={t("reading:review.nextHighlightHint")}
+        accessibilityLabel={t("reading:review.nextHighlight")}
         accessibilityRole="button"
         accessibilityState={{ disabled: nextDisabled }}
         disabled={nextDisabled}
@@ -59,18 +64,14 @@ export function ReadingReviewHighlightNavigation({
           if (nextTarget !== null) onJumpToSentence(nextTarget);
         }}
         style={({ pressed }) => [
-          styles.button,
-          nextDisabled && styles.disabled,
-          pressed && !nextDisabled && styles.pressed,
+          themedStyles.button,
+          nextDisabled && themedStyles.disabled,
+          pressed && !nextDisabled && themedStyles.pressed,
         ]}
         testID="reading-review-next-highlight"
       >
         <ChevronDown
-          color={
-            nextDisabled
-              ? colorTokens.text.disabled
-              : colorTokens.text.secondary
-          }
+          color={nextDisabled ? colors.text.disabled : colors.text.secondary}
           size={18}
           strokeWidth={2.5}
         />
@@ -79,11 +80,11 @@ export function ReadingReviewHighlightNavigation({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   button: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.default,
     borderRadius: 14,
     borderWidth: 1,
     height: 44,
@@ -101,4 +102,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.65,
   },
-});
+}));

@@ -131,7 +131,7 @@ describe("ttsAudio", () => {
     );
 
     await expect(requestAuthenticatedTtsAudio("hello")).rejects.toThrow(
-      "sample-rate",
+      "The speech service returned invalid audio metadata.",
     );
 
     expect(cancel).toHaveBeenCalledTimes(1);

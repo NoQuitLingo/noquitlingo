@@ -1,0 +1,442 @@
+{
+  "notifications": {
+    "dailyReminder": "Nhắc nhở hằng ngày",
+    "channelName": "Nhắc nhở hằng ngày",
+    "title": "Đến giờ luyện tập! 🧠",
+    "body": "Hãy duy trì chuỗi ngày học. Mười lăm phút luyện tập cũng có thể giúp bạn tiến bộ.",
+    "unavailableTitle": "Thông báo không khả dụng",
+    "unavailableMessage": "Thông báo không khả dụng trên thiết bị này. Hãy kiểm tra quyền thông báo trong cài đặt hệ thống rồi thử lại."
+  },
+  "screen": {
+    "title": "Cài đặt",
+    "groups": {
+      "appUi": "Ứng dụng & Giao diện",
+      "learning": "Học tập",
+      "contentPlayback": "Nội dung & Phát lại",
+      "system": "Hệ thống"
+    },
+    "categories": {
+      "preferences": "Tùy chọn",
+      "preferencesSummary": "Giao diện, phát âm, giọng nói và lời nhắc",
+      "learning": "Học tập & Trình phát Chuyên sâu",
+      "learningSummary": "Cụm từ kết hợp, ghi nhận ôn tập, cách phát lại",
+      "wordbooks": "Sổ Từ Dùng chung",
+      "dictionaries": "Từ điển",
+      "podcast": "Podcast",
+      "server": "Kết nối Máy chủ"
+    },
+    "version": "Lumora Lingo v1.0.0 (Di động)"
+  },
+  "theme": {
+    "title": "Giao diện",
+    "system": "Hệ thống",
+    "light": "Sáng",
+    "dark": "Tối"
+  },
+  "preferences": {
+    "autoPronounce": "Tự động Phát âm",
+    "speechSpeed": "Tốc độ Giọng nói",
+    "speedValue": "{{speed}}×"
+  },
+  "learning": {
+    "sectionTitle": "Học tập & Trình phát Chuyên sâu",
+    "markerPrefetch": "Tải trước Giải thích ở Chế độ Đánh dấu",
+    "collocationLevel": "Mức Hiển thị Cụm từ kết hợp",
+    "lookupLimit": "Giới hạn Câu hỏi Tiếp theo khi Tra cứu",
+    "podcastShortcutMode": "Chế độ Phím tắt Podcast",
+    "replayAfterMark": "Phát lại Sau khi Đánh dấu",
+    "revealContext": "Hiện Ngữ cảnh ở Lần phát lại Cuối",
+    "levelHelp": "Cơ bản chỉ hiện các cụm từ kết hợp khó, Cốt lõi thêm các cụm từ mức trung bình và Đầy đủ hiện tất cả cụm từ. Mức này áp dụng cho mọi chế độ học và đồng bộ với Web.",
+    "collocation": {
+      "basic": "Cơ bản",
+      "core": "Cốt lõi",
+      "full": "Đầy đủ"
+    },
+    "shortcut": {
+      "standard": "Tiêu chuẩn",
+      "vim": "Vim"
+    },
+    "questions_other": "{{count}} câu hỏi",
+    "replayOff": "Tắt",
+    "totalPlays_other": "Tổng cộng {{count}} lượt phát"
+  },
+  "account": {
+    "title": "Tài khoản",
+    "actionsTitle": "Thao tác Tài khoản",
+    "savedTitle": "Tài khoản Đã lưu",
+    "switching": "Đang chuyển…",
+    "tapToSwitch": "Chạm để chuyển tài khoản",
+    "switchTo": "Chuyển sang {{email}}",
+    "deleteNamed": "Xóa {{email}}",
+    "password": {
+      "current": "Mật khẩu Hiện tại",
+      "new": "Mật khẩu Mới",
+      "changedTitle": "Chưa đổi mật khẩu",
+      "changedMessage": "Chúng tôi không thể cập nhật mật khẩu của bạn. Hãy kiểm tra mật khẩu hiện tại rồi thử lại."
+    }
+  },
+  "wordbooks": {
+    "title": "Sổ Từ Dùng chung",
+    "count_other": "{{formattedCount}} sổ từ",
+    "entries_other": "{{formattedCount}} mục từ",
+    "working": "Đang xử lý…",
+    "importFile": "Nhập Tệp",
+    "empty": "Chưa có sổ từ. Hãy nhập một tệp để tạo sổ từ.",
+    "importedFileName": "Sổ Từ Đã nhập.txt",
+    "importSummary": "Đã nhập xong \"{{name}}\": thêm {{importedCount}}; bỏ qua {{duplicateCount}} mục trùng và {{skippedCount}} dòng không hợp lệ.",
+    "deleteTitle": "Xóa \"{{name}}\"?",
+    "deleteNamed": "Xóa {{name}}",
+    "label": "Sổ từ {{name}}",
+    "refresh": "Làm mới sổ từ",
+    "deleteMessage": "Thao tác này sẽ xóa sổ từ và các phần tô sáng liên quan khỏi tài khoản của bạn. Không thể hoàn tác.",
+    "unavailableTitle": "Sổ từ không khả dụng",
+    "refreshError": "Chúng tôi không thể làm mới sổ từ của bạn. Hãy thử lại.",
+    "loadError": "Chúng tôi không thể tải sổ từ của bạn. Hãy thử làm mới.",
+    "importErrorTitle": "Chưa nhập sổ từ",
+    "importErrorMessage": "Chúng tôi không thể nhập sổ từ này. Các sổ từ hiện có không bị thay đổi.",
+    "updateErrorTitle": "Chưa cập nhật sổ từ",
+    "updateErrorMessage": "Chúng tôi không thể lưu thay đổi này. Cài đặt trước đã được khôi phục.",
+    "deleteErrorTitle": "Chưa xóa sổ từ",
+    "deleteErrorMessage": "Chúng tôi không thể xóa sổ từ này. Sổ từ vẫn khả dụng."
+  },
+  "dictionaries": {
+    "title": "Từ điển",
+    "enabled": "Đã bật {{formattedCount}}",
+    "unavailableTitle": "Không có từ điển nào khả dụng",
+    "unavailableDescription": "Hãy cấu hình từ điển để tra cứu định nghĩa, ví dụ và cách phát âm.",
+    "source": {
+      "moveUp": "Chuyển lên",
+      "moveDown": "Chuyển xuống",
+      "reorder": "Sắp xếp lại nguồn từ điển {{name}}",
+      "label": "Nguồn từ điển {{name}}",
+      "entries_other": "{{formattedCount}} mục từ",
+      "summaryWithEntries_other": "{{kind}} — {{formattedCount}} mục từ",
+      "saveError": "Các thay đổi nguồn từ điển chưa được lưu. Lựa chọn của bạn vẫn ở đây để bạn có thể thử lại."
+    }
+  },
+  "server": {
+    "title": "Kết nối Máy chủ",
+    "sectionTitle": "Máy chủ",
+    "customToggle": "Dùng Máy chủ Tùy chỉnh",
+    "address": "Địa chỉ Máy chủ",
+    "addressPlaceholder": "https://your-domain.com",
+    "addressHelp": "Nhập địa chỉ gốc của máy chủ, chẳng hạn https://your-domain.com. Không thêm /api ở cuối.",
+    "customEnabled": "Đã bật máy chủ tùy chỉnh",
+    "default": "Máy chủ mặc định"
+  },
+  "podcast": {
+    "title": "Podcast",
+    "speed": "Tốc độ Podcast Mặc định",
+    "speedSummary": "Phát ở tốc độ {{speed}}×",
+    "proxyAudio": "Dùng Máy chủ cho Âm thanh Podcast",
+    "cache": {
+      "title": "Bộ nhớ đệm Phát lại",
+      "description": "Âm thanh podcast được giữ tạm thời để phát mượt hơn. Các tập đã tải xuống được quản lý riêng.",
+      "checking": "Đang kiểm tra…",
+      "unavailable": "Không khả dụng",
+      "usage": "{{used}} / {{maximum}}",
+      "controlsUnavailable": "Điều khiển bộ nhớ đệm phát lại không khả dụng trên thiết bị này.",
+      "unavailableTitle": "Bộ nhớ đệm phát lại không khả dụng",
+      "unavailableMessage": "Chúng tôi không thể đọc thông tin bộ nhớ đệm phát lại. Hãy thử lại.",
+      "clearTitle": "Xóa bộ nhớ đệm phát lại?",
+      "clearMessage": "Xóa âm thanh podcast được giữ tạm thời để phát? Các tập đã tải vẫn còn trên thiết bị này.",
+      "cleared": "Đã xóa bộ nhớ đệm phát lại. Các bản tải podcast không bị thay đổi.",
+      "clearErrorTitle": "Chưa xóa bộ nhớ đệm phát lại",
+      "clearErrorMessage": "Chúng tôi không thể xóa bộ nhớ đệm phát lại. Các bản tải podcast không bị thay đổi. Hãy thử lại."
+    }
+  },
+  "story": {
+    "learningHelp": "Các điều khiển này căn chỉnh vòng lặp học trên di động với mặc định của Web cho lọc cụm từ kết hợp, tải trước dấu và cách nghe chuyên sâu.",
+    "accountManager": "Trình quản lý Tài khoản",
+    "primaryLearner": "Người học Chính",
+    "user": "Người dùng",
+    "secure": "An toàn",
+    "active": "Đang hoạt động",
+    "switch": "Chuyển",
+    "deleting": "Đang xóa",
+    "connection": "Kết nối",
+    "podcastCache": "Bộ nhớ đệm Podcast",
+    "wordbooksDescription": "Nhập danh sách từ TXT hoặc CSV. Các sổ đang bật sẽ tô sáng từ phù hợp trong phần đọc trên di động và trình phát chuyên sâu.",
+    "activeWordbooks_other": "{{formattedCount}} sổ từ đang bật: {{names}}",
+    "wordSummary_other": "{{formattedCount}} từ",
+    "wordSummaryActive_other": "{{formattedCount}} từ — đang được tô sáng",
+    "enabled": "Đã bật",
+    "enable": "Bật",
+    "activeHighlightedWords": "Từ đang được tô sáng: {{formattedCount}}"
+  },
+  "developer": {
+    "designSystemTitle": "Hệ thống Thiết kế",
+    "designSystemDescription": "Mở Storybook gốc trong ứng dụng phát triển này."
+  },
+  "web": {
+    "actionFailure": {
+      "title": "Chưa hoàn tất thao tác cài đặt"
+    },
+    "accountSettings": "Cài đặt Tài khoản",
+    "preferences": {
+      "themeDescription": "Theo giao diện của thiết bị này hoặc chọn giao diện sáng hay tối cố định trên Web, Desktop và Mobile.",
+      "autoPronounceDescription": "Tự động phát âm thanh phát âm khi nhấp vào từ trong Chế độ Đọc hoặc Học Câu."
+    },
+    "learning": {
+      "markerPrefetchDescription": "Trong Chế độ Đánh dấu khi Đọc, tải trước giải thích ngữ cảnh giai đoạn 1 cho từ và cụm từ kết hợp đã đánh dấu để màn hình nhấp-để-học mở nhanh hơn.",
+      "collocationDescription": "Chọn số cụm từ kết hợp được phát hiện sẽ xuất hiện trong Đọc, Học Câu, Nghe Podcast Chuyên sâu, Sách nói và Ôn tập. Cơ bản chỉ hiện cụm từ khó, Cốt lõi thêm cụm từ trung bình và Đầy đủ hiện tất cả. Đồng bộ giữa Web và Mobile.",
+      "lookupDescription": "Số câu hỏi tiếp theo tối đa trong mỗi lượt tra cứu từ điển theo ngữ cảnh. Đồng bộ giữa Web và Mobile.",
+      "shortcutTitle": "Chế độ Phím tắt Chuyên sâu",
+      "shortcutDescription": "Chọn cách dùng bàn phím khi nghe podcast chuyên sâu. Tiêu chuẩn dùng các phím thông thường; Vim bật di chuyển j/k và luồng chuyển nhanh.",
+      "replayDescription": "Chọn tổng số lượt phát sau khi nhấn M hoặc Đánh dấu. Tắt sẽ ghi nhận thời điểm chưa rõ mà không phát lại.",
+      "revealDescription": "Trong chế độ Che, chỉ hiện phụ đề trùng với cửa sổ phát lại ở lần phát cuối. Ngữ cảnh đã hiện sẽ được đặt lại khi bắt đầu phiên che mới.",
+      "transcriptOnDemandTitle": "Bản chép lời Khi cần trong Ôn tập",
+      "transcriptOnDemandDescription": "Mặc định ẩn bản chép lời trong phần ôn tập dấu chưa rõ và chỉ hiện khi cần."
+    },
+    "wordbooks": {
+      "importErrorMessage": "Chúng tôi không thể nhập sổ từ này. Hãy kiểm tra tệp rồi thử lại.",
+      "updateErrorMessage": "Chúng tôi không thể cập nhật các sổ từ đang bật. Hãy thử lại.",
+      "deleteConfirmTitle": "Xóa sổ từ?",
+      "deleteConfirmMessage": "{{name}} sẽ bị xóa vĩnh viễn. Không thể hoàn tác.",
+      "deleting": "Đang xóa…",
+      "deleteAction": "Xóa sổ từ"
+    },
+    "dictionary": {
+      "unavailableTitle": "Không có từ điển nào khả dụng",
+      "unavailableDescription": "Hãy cấu hình từ điển để tra cứu định nghĩa, ví dụ và cách phát âm.",
+      "activeTitle": "Từ điển Đang bật",
+      "activeDescription": "Bật hoặc tắt các nguồn từ điển đã sẵn sàng để tra cứu. Thay đổi được tự động lưu; luôn có ít nhất một nguồn sẵn sàng được bật.",
+      "filesTitle": "Thư mục Tệp Từ điển",
+      "filesDescription": "Tải các tệp từ điển LumoraLingo đã chuẩn bị từ thư mục này. Tệp nguồn từ điển phải được chuẩn bị trước khi sử dụng.",
+      "defaultFilesFolder": "Thư mục tệp từ điển mặc định",
+      "choose": "Chọn",
+      "chooseProcessedFolder": "Chọn thư mục từ điển đã xử lý",
+      "folderLocalOnly": "Thư mục từ điển đã xử lý chỉ khả dụng khi LumoraLingo Desktop dùng dịch vụ từ điển cục bộ.",
+      "folderSaved": "Đã lưu thư mục từ điển. Các lượt tra cứu mới sẽ dùng từ điển đã xử lý trong thư mục này.",
+      "folderNotSaved": "Không thể lưu thư mục từ điển.",
+      "folderSaveError": "Chúng tôi không thể lưu thư mục từ điển. Hãy thử lại.",
+      "source": {
+        "reorder": "Sắp xếp lại nguồn từ điển {{name}}",
+        "dragToReorder": "Kéo để sắp xếp lại",
+        "label": "Nguồn từ điển {{name}}",
+        "entries_other": "{{formattedCount}} mục từ",
+        "mustStayActive": "Phải luôn bật ít nhất một nguồn từ điển.",
+        "turnOff": "Tắt nguồn từ điển",
+        "turnOn": "Bật nguồn từ điển",
+        "notReady": "Nguồn từ điển chưa sẵn sàng để tra cứu."
+      },
+      "import": {
+        "localRootPlaceholder": "Thư mục từ điển cục bộ không bắt buộc",
+        "serverRootPlaceholder": "Thư mục từ điển máy chủ không bắt buộc",
+        "localTitle": "Nhập và Xây dựng",
+        "serverTitle": "Nhập và Xây dựng trên Máy chủ",
+        "customTitle": "Từ điển Tùy chỉnh",
+        "localDescription": "Quét các thư mục từ điển cục bộ, chuẩn bị để tra cứu và xem lại từng bản dựng trước khi bật nguồn.",
+        "serverDescription": "Xây dựng từ điển từ các tệp nguồn đã có trong thư mục gốc từ điển phía máy chủ được cấu hình.",
+        "customDescription": "Bản dựng từ điển tùy chỉnh cần chế độ cục bộ của Desktop hoặc thiết lập nhập từ điển phía máy chủ tự lưu trữ.",
+        "unavailable": "Tính năng nhập từ điển không khả dụng trong thiết lập này.",
+        "notChecked": "Chưa kiểm tra khả năng nhập từ điển.",
+        "capabilityError": "Không thể kiểm tra khả năng nhập từ điển. Hãy thử lại.",
+        "jobsLoaded_other": "Đã tải {{count}} tác vụ xây dựng từ điển.",
+        "noJobs": "Chưa có tác vụ xây dựng từ điển.",
+        "jobsLoadError": "Chúng tôi không thể tải các tác vụ xây dựng từ điển. Hãy thử lại.",
+        "localFolderOnly": "Chỉ có thể chọn thư mục cục bộ trong chế độ từ điển cục bộ của Desktop.",
+        "chooseFolder": "Chọn thư mục từ điển",
+        "folderSelected": "Đã chọn thư mục từ điển.",
+        "blockingIssues_other": "Quá trình quét tìm thấy {{count}} sự cố chặn.",
+        "sourcesFound_other": "Quá trình quét tìm thấy {{count}} nguồn từ điển.",
+        "scanError": "Chúng tôi không thể quét thư mục từ điển đó. Hãy kiểm tra thư mục rồi thử lại.",
+        "selectSource": "Chọn ít nhất một nguồn từ điển.",
+        "buildStarted": "Đã bắt đầu tác vụ xây dựng từ điển.",
+        "startError": "Chúng tôi không thể bắt đầu xây dựng từ điển. Hãy thử lại.",
+        "cancelRequested": "Đã yêu cầu hủy xây dựng từ điển.",
+        "cancelError": "Chúng tôi không thể hủy bản dựng này. Hãy kiểm tra trạng thái rồi thử lại.",
+        "rebuildStarted": "Đã bắt đầu tác vụ xây dựng lại từ điển.",
+        "retryError": "Chúng tôi không thể khởi động lại bản dựng từ điển này. Hãy thử lại.",
+        "checkingCapability": "Đang kiểm tra khả năng nhập từ điển…",
+        "remoteDesktopHelp": "Phiên Desktop này đang kết nối với máy chủ khác và máy chủ đó không thể đọc thư mục trên máy tính này. Hãy thêm tệp từ điển vào thư mục được máy chủ cho phép hoặc chuyển Desktop sang chế độ chỉ trên thiết bị.",
+        "availabilityHelp": "Bản dựng từ điển tùy chỉnh khả dụng trong chế độ chỉ trên thiết bị của Desktop hoặc trên máy chủ tự lưu trữ đã bật nhập cục bộ. Bạn vẫn có thể bật và dùng các từ điển đã đăng ký trên máy chủ này.",
+        "serverEnabled": "Đã bật nhập phía máy chủ",
+        "serverHelp": "Đường dẫn được phân giải trên máy chủ dịch vụ từ điển. Để trống trường này để quét các thư mục gốc máy chủ đã cấu hình, hoặc nhập đường dẫn nằm trong một thư mục gốc được phép.",
+        "choose": "Chọn",
+        "scan": "Quét",
+        "planSummary_other": "{{formattedCount}} nguồn — {{size}}",
+        "selectAll": "Chọn Tất cả",
+        "buildSelected": "Xây dựng Mục đã chọn",
+        "noSources": "Không phát hiện nguồn từ điển nào.",
+        "mddCount": "{{formattedCount}} MDD",
+        "noMdd": "Không có MDD",
+        "buildJobs": "Tác vụ Xây dựng",
+        "noBuildJobs": "Chưa có tác vụ xây dựng.",
+        "rebuildOf": "xây dựng lại {{jobId}}",
+        "progressEntries": "{{formattedCount}} mục từ",
+        "progressResources": "{{formattedCount}} tài nguyên",
+        "progressErrors": "{{formattedCount}} lỗi",
+        "progressRate": "{{rate}}/giây",
+        "progressSources": "{{compiled}}/{{selected}} nguồn",
+        "warnings_other": "{{formattedCount}} cảnh báo",
+        "rebuild": "Xây dựng lại",
+        "issue": "Cần chú ý: {{subject}}",
+        "genericIssue": "Một nguồn từ điển cần được chú ý.",
+        "buildFailure": "Bản dựng từ điển này chưa hoàn tất. Hãy xem nhật ký dịch vụ cục bộ để biết chi tiết.",
+        "skippedSource": "Đã bỏ qua {{name}} trong bản dựng này.",
+        "statuses": {
+          "queued": "Trong hàng đợi",
+          "running": "Đang chạy",
+          "cancelling": "Đang hủy",
+          "succeeded": "Thành công",
+          "completedWithErrors": "Hoàn tất nhưng có lỗi",
+          "failed": "Thất bại",
+          "cancelled": "Đã hủy",
+          "unknown": "Không xác định"
+        }
+      }
+    },
+    "podcast": {
+      "sectionTitle": "Nội dung & Phát lại",
+      "defaultSpeedTitle": "Tốc độ Phát Mặc định",
+      "defaultSpeedDescription": "Đặt tốc độ phát ưu tiên cho tất cả các tập podcast. Tốc độ này được áp dụng khi bắt đầu tập mới.",
+      "proxyDescription": "Phát và tải âm thanh podcast qua máy chủ hiện tại. Hãy tắt nếu tải podcast trực tiếp hoạt động tốt hơn.",
+      "transcriptionTitle": "Địa chỉ Máy chủ Phiên âm",
+      "transcriptionDescription": "Địa chỉ không bắt buộc cho một dịch vụ phiên âm riêng. Để trống để dùng máy chủ hiện tại.",
+      "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
+    },
+    "server": {
+      "sectionTitle": "Hệ thống",
+      "customDescription": "Kết nối LumoraLingo với một máy chủ khác thay vì máy chủ mặc định của bản cài đặt này.",
+      "designSystemTitle": "Hệ thống Thiết kế",
+      "designSystemDescription": "Mở giao diện đánh giá Storybook cục bộ. Trước tiên hãy chạy pnpm --filter @lumoralingo/web storybook.",
+      "openDesignSystem": "Mở Hệ thống Thiết kế"
+    },
+    "desktop": {
+      "loading": "Đang tải thông tin máy tính…",
+      "appVersionTitle": "Phiên bản Ứng dụng",
+      "appVersionDescription": "Phiên bản LumoraLingo dành cho máy tính đã cài đặt.",
+      "operatingSystemTitle": "Hệ điều hành",
+      "operatingSystemDescription": "Hệ điều hành đang chạy LumoraLingo.",
+      "serviceModeTitle": "Chế độ Dịch vụ",
+      "serviceModeDescription": "Cách bản cài đặt máy tính này kết nối với các dịch vụ ứng dụng.",
+      "serviceModes": {
+        "sidecar": "Dịch vụ cục bộ tích hợp",
+        "managed": "Dịch vụ cục bộ được quản lý",
+        "external": "Máy chủ đã kết nối",
+        "off": "Không chạy",
+        "unknown": "Không xác định"
+      },
+      "logs": {
+        "title": "Mở Thư mục Nhật ký",
+        "description": "Mở nhật ký máy tính cục bộ để khắc phục sự cố và hỗ trợ.",
+        "opening": "Đang mở…",
+        "open": "Mở Nhật ký",
+        "opened": "Đã mở nhật ký cục bộ. Không có gì được tải lên.",
+        "openError": "Không thể mở thư mục nhật ký. Hãy xuất dữ liệu chẩn đoán thay thế."
+      },
+      "diagnostics": {
+        "title": "Xuất Dữ liệu Chẩn đoán",
+        "description": "Tạo gói hỗ trợ cục bộ gồm thông tin máy tính và nhật ký. Không có gì được tự động tải lên.",
+        "copied": "Đã sao chép",
+        "copyFailed": "Sao chép thất bại",
+        "copyDetails": "Sao chép Thông tin Máy tính",
+        "exportBundle": "Xuất Gói",
+        "infoCopied": "Đã sao chép thông tin môi trường.",
+        "copyError": "Chưa sao chép thông tin môi trường. Hãy thử lại.",
+        "exported": "Đã xuất dữ liệu chẩn đoán.",
+        "notExported": "Không có gói chẩn đoán nào được xuất. Hãy thử lại nếu cần.",
+        "exportError": "Chúng tôi không thể xuất dữ liệu chẩn đoán. Hãy thử lại."
+      },
+      "backup": {
+        "title": "Bản sao lưu Cục bộ",
+        "description": "Xuất dữ liệu học chỉ cục bộ, cài đặt, siêu dữ liệu, thay đổi ngoại tuyến và trạng thái xung đột dưới dạng JSON.",
+        "mediaNotice": "Tệp đa phương tiện không có trong bản sao lưu JSON này. Các tệp đã nhập và tải xuống vẫn ở trên thiết bị trừ khi có thêm thao tác lưu trữ đa phương tiện riêng.",
+        "loadingPreview": "Đang tải bản xem trước…",
+        "noPreview": "Không có bản xem trước sao lưu cục bộ.",
+        "exporting": "Đang xuất…",
+        "export": "Xuất Bản sao lưu Cục bộ",
+        "refreshPreview": "Làm mới Bản xem trước",
+        "pendingChanges": "Thay đổi đang chờ",
+        "mergeableMetadata": "Siêu dữ liệu có thể hợp nhất",
+        "localOnlyMedia": "Nội dung đa phương tiện chỉ cục bộ",
+        "conflicts": "Xung đột",
+        "mediaExcluded": "Không bao gồm nội dung đa phương tiện",
+        "mediaValue": "{{count}} tệp / {{size}}",
+        "onlyLocalMode": "Chỉ có thể xuất bản sao lưu cục bộ trong chế độ Chỉ Cục bộ của Desktop.",
+        "dialogTitle": "Xuất Bản sao lưu Cục bộ",
+        "jsonFiles": "Tệp JSON",
+        "exported": "Đã xuất bản sao lưu cục bộ. Không bao gồm tệp đa phương tiện.",
+        "canceled": "Đã hủy xuất bản sao lưu.",
+        "exportError": "Chúng tôi không thể xuất bản sao lưu. Hãy thử lại.",
+        "previewError": "Chúng tôi không thể làm mới tóm tắt sao lưu. Hãy thử lại."
+      },
+      "providers": {
+        "title": "Dịch vụ AI và Giọng nói",
+        "description": "Các cài đặt này chỉ áp dụng cho chế độ chỉ trên thiết bị của Desktop và được ưu tiên hơn cài đặt hệ thống. Mật khẩu và khóa truy cập không được lưu tại đây. Hãy khởi động lại Desktop sau khi lưu. Dịch vụ đã kết nối có thể nhận nội dung bạn chọn khi sử dụng.",
+        "unavailable": "Cài đặt dịch vụ cục bộ chỉ khả dụng khi LumoraLingo Desktop dùng chế độ chỉ trên thiết bị.",
+        "saved": "Đã lưu cài đặt dịch vụ cục bộ. Hãy khởi động lại LumoraLingo Desktop để áp dụng.",
+        "notSaved": "Không thể lưu cài đặt dịch vụ cục bộ.",
+        "saveError": "Chúng tôi không thể lưu cài đặt dịch vụ cục bộ. Hãy thử lại.",
+        "saving": "Đang lưu cài đặt dịch vụ…",
+        "mode": "Chế độ",
+        "serviceName": "Tên dịch vụ",
+        "serviceAddress": "Địa chỉ dịch vụ",
+        "optional": "không bắt buộc",
+        "modeA11y": "Chế độ dịch vụ {{service}}",
+        "nameA11y": "Tên dịch vụ {{service}}",
+        "addressA11y": "Địa chỉ dịch vụ {{service}}",
+        "modes": {
+          "disabled": "Đã tắt",
+          "local": "Dịch vụ trên thiết bị",
+          "remote": "Dịch vụ đã kết nối"
+        },
+        "domains": {
+          "ai": {
+            "label": "AI",
+            "description": "Giải thích AI, hướng dẫn và nội dung học tập được tạo."
+          },
+          "voice": {
+            "label": "Giọng nói",
+            "description": "Phiên âm, phát giọng nói và luyện nói."
+          },
+          "ocr": {
+            "label": "Văn bản Hình ảnh",
+            "description": "Nhận dạng văn bản trong nội dung đọc hình ảnh và nội dung dựa trên hình ảnh."
+          },
+          "transcription": {
+            "label": "Phiên âm",
+            "description": "Tạo bản chép lời podcast và sách nói."
+          },
+          "realtimeCaption": {
+            "label": "Phụ đề Trực tiếp",
+            "description": "Tạo phụ đề thời gian thực cho các giao diện phát được hỗ trợ."
+          }
+        }
+      },
+      "contentFolder": {
+        "title": "Thư mục Nội dung Học tập",
+        "description": "Chọn nơi LumoraLingo lưu nội dung học tập đã tải xuống trên thiết bị này. Thư viện, bộ nhớ đệm và tệp tạm được tự động sắp xếp.",
+        "chooseDialog": "Chọn thư mục nội dung học tập",
+        "choose": "Chọn Thư mục",
+        "updated": "Đã cập nhật thư mục nội dung học tập."
+      }
+    }
+  },
+  "language": {
+    "sectionTitle": "Ngôn ngữ",
+    "uiTitle": "Ngôn ngữ ứng dụng",
+    "uiDescription": "Chọn ngôn ngữ dùng cho trình đơn, nút điều khiển và thông báo.",
+    "explanationTitle": "Ngôn ngữ giải thích",
+    "explanationDescription": "Chọn ngôn ngữ hỗ trợ dùng ở giai đoạn trợ giúp học tập sâu nhất.",
+    "options": {
+      "system": "Theo ngôn ngữ hệ thống",
+      "enUS": "English (United States)",
+      "zhCN": "简体中文",
+      "zhTW": "繁體中文",
+      "jaJP": "日本語",
+      "koKR": "한국어",
+      "es419": "Español (Latinoamérica)",
+      "ptBR": "Português (Brasil)",
+      "frFR": "Français",
+      "deDE": "Deutsch",
+      "ruRU": "Русский",
+      "arSA": "العربية",
+      "hiIN": "हिन्दी",
+      "idID": "Bahasa Indonesia",
+      "viVN": "Tiếng Việt",
+      "thTH": "ไทย"
+    }
+  }
+}

@@ -1,0 +1,303 @@
+{
+  "library": {
+    "title": "Локальная библиотека",
+    "subtitle": "Просмотр локальных материалов.",
+    "activityTitle": "Библиотека источников",
+    "generatedCover": {
+      "accessibility": "Созданная обложка для {{title}}, {{kind}}",
+      "kinds": {
+        "book": "Книга",
+        "audio": "Аудио",
+        "comic": "Комикс",
+        "pdf": "PDF",
+        "podcast": "Подкаст"
+      }
+    },
+    "shelves": "Полки",
+    "sourceTypes": {
+      "reading": "Книги",
+      "podcast": "Подкасты",
+      "visualReading": "Комиксы",
+      "audiobook": "Аудио",
+      "other": "Источники"
+    },
+    "searchNouns": {
+      "reading": "книги",
+      "podcast": "подкасты",
+      "visualReading": "комиксы",
+      "audiobook": "аудио",
+      "other": "элементы"
+    },
+    "itemCount_one": "{{formattedCount}} элемент",
+    "itemCount_few": "{{formattedCount}} элемента",
+    "itemCount_many": "{{formattedCount}} элементов",
+    "itemCount_other": "{{formattedCount}} элемента",
+    "modeCount_one": "{{formattedCount}} режим",
+    "modeCount_few": "{{formattedCount}} режима",
+    "modeCount_many": "{{formattedCount}} режимов",
+    "modeCount_other": "{{formattedCount}} режима",
+    "unitCount_one": "{{formattedCount}} раздел",
+    "unitCount_few": "{{formattedCount}} раздела",
+    "unitCount_many": "{{formattedCount}} разделов",
+    "unitCount_other": "{{formattedCount}} раздела",
+    "availableModeCount_one": "{{formattedCount}} доступный режим",
+    "availableModeCount_few": "{{formattedCount}} доступных режима",
+    "availableModeCount_many": "{{formattedCount}} доступных режимов",
+    "availableModeCount_other": "{{formattedCount}} доступного режима",
+    "collections": {
+      "groupLabel": "Подборки библиотеки",
+      "all": "Все подборки"
+    },
+    "modes": {
+      "reading": {
+        "title": "Чтение",
+        "description": "Откройте локальное пространство чтения для этой книги."
+      },
+      "podcast": {
+        "title": "Подкаст",
+        "description": "Откройте локальную библиотеку подкастов для этой ленты."
+      },
+      "sentenceStudy": {
+        "title": "Изучение предложений",
+        "description": "Изучайте эту книгу с практикой на уровне предложений."
+      },
+      "visualReading": {
+        "title": "Визуальное чтение",
+        "description": "Откройте визуальное чтение с сохранённым прогрессом по страницам."
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "Откройте средство чтения PDF с сохранённым прогрессом по страницам."
+      },
+      "audiobookCasual": {
+        "title": "Обычное прослушивание",
+        "description": "Слушайте аудиокнигу в обычном режиме проигрывателя."
+      },
+      "audiobookTimeline": {
+        "title": "Изучение по временной шкале",
+        "description": "Изучайте аудиокнигу с субтитрами на временной шкале."
+      },
+      "other": {
+        "title": "Режим обучения",
+        "description": "Откройте этот элемент в выбранном режиме обучения."
+      },
+      "sectionTitle": "Режимы обучения",
+      "selectToStart": "Выберите, чтобы начать",
+      "none": "Нет доступных режимов."
+    },
+    "index": {
+      "indexing": "Индексирование",
+      "indexingShelf": "Индексирование полки",
+      "indexingProgress": "Индексирование {{processed}}/{{total}}",
+      "indexingCurrent": "Индексирование · {{title}}",
+      "indexingProgressCurrent": "Индексирование {{processed}}/{{total}} · {{title}}",
+      "indexingDetail": "Создаются разделы для чтения. Книга станет доступна после завершения индексирования.",
+      "queued": "В очереди",
+      "queuedDetail": "Ожидание фонового индексирования перед включением режимов чтения.",
+      "tooLarge": "Слишком большая",
+      "tooLargeDetail": "Чтение доступно, но индексирование для изучения предложений пропущено: книга создала слишком много разделов. Разделите её на EPUB меньшего размера или увеличьте предел индексирования, чтобы изучать по предложениям.",
+      "learningMigration": "Перенос учебных данных",
+      "learningMigrationDetail": "Сохранённые позиции чтения и повторения переносятся. Ваши учебные данные сохранены. Откройте книгу снова после завершения индексирования.",
+      "drmBlocked": "Заблокировано DRM",
+      "drmBlockedDetail": "Этот файл защищён DRM. Импортируйте EPUB без DRM.",
+      "formatDrmBlockedDetail": "Формат {{format}} защищён DRM. Импортируйте EPUB без DRM.",
+      "conversionFailed": "Ошибка преобразования",
+      "conversionFailedDetail": "Не удалось проиндексировать эту локальную книгу. Импортируйте корректный EPUB без DRM.",
+      "formatConversionFailedDetail": "Не удалось преобразовать {{format}}. Импортируйте EPUB без DRM.",
+      "unsupported": "Не поддерживается",
+      "pdfUnsupportedDetail": "Чтение PDF пока не поддерживается.",
+      "formatUnsupportedDetail": "Чтение формата {{format}} пока не поддерживается.",
+      "unsupportedDetail": "Этот формат локальной книги пока не поддерживается для чтения.",
+      "notReady": "Не готова",
+      "notReadyDetail": "Эта книга ещё не готова для режимов чтения.",
+      "statusA11y": "Состояние индекса: {{status}}"
+    },
+    "fallbackSummary": "Элемент локальной библиотеки готов к обучению.",
+    "noTimestamp": "Нет локальной отметки времени",
+    "actions": {
+      "back": "Назад в библиотеку",
+      "refresh": "Обновить полку",
+      "refreshing": "Обновление…",
+      "tryAgain": "Повторить",
+      "dismissMessage": "Закрыть сообщение",
+      "clearSearch": "Очистить поиск по библиотеке",
+      "clearSearchTitle": "Очистить поиск",
+      "showAll": "Показать все элементы"
+    },
+    "search": {
+      "label": "Искать: {{noun}}",
+      "placeholder": "Поиск: {{noun}}…",
+      "loading": "Поиск по всей библиотеке…",
+      "loadingMore": "Загрузка других совпадений…",
+      "noneTitle": "Нет совпадений: {{noun}}",
+      "noneMessage": "Попробуйте другое название, формат или имя папки."
+    },
+    "loading": {
+      "sources": "Загрузка источников…",
+      "sourcesDescription": "Загрузка локальных книг, комиксов и аудиокниг.",
+      "shelfItems": "Загрузка элементов полки…"
+    },
+    "empty": {
+      "shelf": "На этой полке источника пока нет элементов.",
+      "sourcesTitle": "Нет источников локальной библиотеки",
+      "sourcesMessage": "Импортируйте локальный текст или добавьте материалы в настроенные папки локальной библиотеки, затем обновите полку."
+    },
+    "a11y": {
+      "sourceShelves": "Полки источников",
+      "shelf": "Полка {{type}}, {{count}}",
+      "collection": "{{label}}, {{count}}",
+      "openItem": "Открыть {{title}}",
+      "openItemDetails": "Открыть сведения о {{title}}",
+      "shelfItems": "Элементы полки {{title}}"
+    },
+    "errors": {
+      "sourcesTitle": "Источники недоступны",
+      "sourcesMessage": "Не удалось загрузить источники. Повторите попытку.",
+      "itemsTitle": "Элементы полки недоступны",
+      "itemsMessage": "Не удалось загрузить дополнительные элементы полки. Повторите попытку.",
+      "searchTitle": "Поиск недоступен",
+      "searchMessage": "Не удалось выполнить поиск по полке. Повторите попытку.",
+      "refreshTitle": "Полка не обновлена",
+      "refreshMessage": "Не удалось обновить полку. Существующие элементы по-прежнему доступны.",
+      "modeTitle": "Режим обучения недоступен",
+      "modeMessage": "Не удалось открыть этот режим обучения. Выберите другой режим или повторите попытку."
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "Тема и серия",
+      "topicInstruction": "Группировать по темам и держать книги одной серии вместе.",
+      "levelLabel": "Уровень английского",
+      "levelInstruction": "Группировать по уровню английского: начальный, средний и продвинутый.",
+      "typeLabel": "Тип книги",
+      "typeInstruction": "Разделить художественную, документальную, учебную и справочную литературу."
+    },
+    "counts": {
+      "book_one": "{{formattedCount}} книга",
+      "book_few": "{{formattedCount}} книги",
+      "book_many": "{{formattedCount}} книг",
+      "book_other": "{{formattedCount}} книги",
+      "collection_one": "{{formattedCount}} подборка",
+      "collection_few": "{{formattedCount}} подборки",
+      "collection_many": "{{formattedCount}} подборок",
+      "collection_other": "{{formattedCount}} подборки",
+      "categorizedBook_one": "{{formattedCount}} распределённая книга",
+      "categorizedBook_few": "{{formattedCount}} распределённые книги",
+      "categorizedBook_many": "{{formattedCount}} распределённых книг",
+      "categorizedBook_other": "{{formattedCount}} распределённой книги",
+      "unclassifiedBook_one": "{{formattedCount}} нераспределённая книга",
+      "unclassifiedBook_few": "{{formattedCount}} нераспределённые книги",
+      "unclassifiedBook_many": "{{formattedCount}} нераспределённых книг",
+      "unclassifiedBook_other": "{{formattedCount}} нераспределённой книги",
+      "newBook_one": "{{formattedCount}} новая книга",
+      "newBook_few": "{{formattedCount}} новые книги",
+      "newBook_many": "{{formattedCount}} новых книг",
+      "newBook_other": "{{formattedCount}} новой книги",
+      "existingCollection_one": "{{formattedCount}} существующая подборка",
+      "existingCollection_few": "{{formattedCount}} существующие подборки",
+      "existingCollection_many": "{{formattedCount}} существующих подборок",
+      "existingCollection_other": "{{formattedCount}} существующей подборки",
+      "newCollection_one": "{{formattedCount}} новая подборка",
+      "newCollection_few": "{{formattedCount}} новые подборки",
+      "newCollection_many": "{{formattedCount}} новых подборок",
+      "newCollection_other": "{{formattedCount}} новой подборки",
+      "joiningExisting": "{{formattedCount}} добавляются к существующим",
+      "categorized": "распределено: {{formattedCount}}",
+      "unclassified": "не распределено: {{formattedCount}}"
+    },
+    "bookList": {
+      "empty": "Сейчас книг нет. Эту подборку всё равно можно использовать для будущих книг.",
+      "keptUnclassified": "Оставлено без подборки после проверок ИИ"
+    },
+    "quality": {
+      "verifiedTitle": "Повторная проверка завершена",
+      "reviewTitle": "Внимательно проверьте эти предложения",
+      "checked_one": "Перед показом результата проверена {{formattedCount}} книга.",
+      "checked_few": "Перед показом результата проверено {{formattedCount}} книги.",
+      "checked_many": "Перед показом результата проверено {{formattedCount}} книг.",
+      "checked_other": "Перед показом результата проверено {{formattedCount}} книги.",
+      "unverified": "Некоторые назначения не удалось проверить независимо."
+    },
+    "initial": {
+      "description": "Проверьте предложенную структуру перед заменой текущих автоматических подборок или подборок ИИ.",
+      "mobileDescription": "Проверьте эту структуру перед применением к полке.",
+      "title": "Предложенные подборки"
+    },
+    "pending": {
+      "description": "Текущее распределение книг не изменится.",
+      "title": "Проверьте решения"
+    },
+    "rows": {
+      "fallback": "Запасной вариант",
+      "unclassified": "Без подборки",
+      "unclassifiedSummary": "Книги, которые нельзя надёжно отнести к подтверждённой подборке.",
+      "joinExisting": "Добавить в существующую подборку",
+      "createNew": "Создать новую подборку",
+      "keepUnclassified": "Оставить без подборки",
+      "keepUnclassifiedSummary": "Эти книги останутся доступны в разделах «Все книги» и «Без подборки»."
+    },
+    "errorTitle": "Полка не организована",
+    "mobileErrorTitle": "Организация с помощью ИИ не завершена",
+    "actions": {
+      "openSettings": "Открыть параметры",
+      "cancel": "Отмена",
+      "applying": "Применение…",
+      "changeInstruction": "Изменить инструкцию",
+      "editInstruction": "Редактировать инструкцию",
+      "applyCollections": "Применить подборки",
+      "applyDecisions": "Применить решения",
+      "tryAgain": "Повторить",
+      "preview": "Предпросмотр организации"
+    },
+    "loading": {
+      "creating": "Создание и проверка предложений…",
+      "creatingMessage": "Ничего не изменится, пока вы не проверите и не примените результат.",
+      "applying": "Применение проверенных подборок…"
+    },
+    "prompt": {
+      "label": "Как организовать эту полку?",
+      "placeholder": "Например: группировать по темам, держать серии вместе и отделить справочники.",
+      "hint": "Достаточно одного предложения.",
+      "examples": "Примеры",
+      "privacy": "ИИ получает метаданные книг: название, автора, описание, язык, формат и метку папки. Содержимое книг и абсолютные пути не отправляются."
+    },
+    "a11y": {
+      "expand": "Разворачивает список книг.",
+      "collapse": "Сворачивает список книг.",
+      "row": "{{title}}, {{count}}",
+      "openPreview": "Открывает доступный для проверки предпросмотр подборок ИИ.",
+      "closeDialog": "Закрыть окно",
+      "send": "Отправить инструкцию",
+      "sendHint": "Создаёт доступный для проверки предпросмотр организации ИИ.",
+      "fill": "Заполнить: {{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "Проверить новые: {{formattedCount}}",
+      "reorganize": "Организовать заново с ИИ",
+      "organize": "Организовать с ИИ",
+      "pendingTitle": "Проверить новые книги",
+      "reorganizeTitle": "Организовать книги заново с ИИ",
+      "organizeTitle": "Организовать книги с ИИ",
+      "limit": "Организация с ИИ поддерживает до {{formattedCount}} книг в одном предпросмотре."
+    },
+    "errors": {
+      "conflict": "Полка изменилась, пока был открыт этот предпросмотр. Создайте новый предпросмотр и повторите попытку.",
+      "mobileConflict": "Книжная полка или схема подборок изменилась. Создайте новый предпросмотр перед применением.",
+      "service": "Организация с ИИ сейчас недоступна. Проверьте настройки сервиса ИИ и повторите попытку.",
+      "mobileService": "Организация с ИИ сейчас недоступна. Проверьте настройки ИИ и повторите попытку.",
+      "tooLarge": "Эта полка слишком велика, чтобы организовать её за один раз. Выберите меньшую подборку.",
+      "mobileTooLarge": "Эта полка слишком велика для одного предпросмотра организации ИИ. Выберите меньшую полку и повторите попытку.",
+      "default": "Не удалось организовать эту полку. Повторите попытку.",
+      "mobileTitle": "Книги не организованы",
+      "mobileMessage": "Не удалось организовать эти книги. Изменения подборок не применены. Повторите попытку."
+    },
+    "appliedInitial_one": "{{collections}} применена. {{unclassified}} остаётся без подборки.",
+    "appliedInitial_few": "{{collections}} применены. {{unclassified}} остаются без подборки.",
+    "appliedInitial_many": "{{collections}} применено. {{unclassified}} остаются без подборки.",
+    "appliedInitial_other": "{{collections}} применено. {{unclassified}} остаются без подборки.",
+    "appliedPending_one": "{{reviewed}} проверена. {{unclassified}} остаётся без подборки.",
+    "appliedPending_few": "{{reviewed}} проверены. {{unclassified}} остаются без подборки.",
+    "appliedPending_many": "{{reviewed}} проверено. {{unclassified}} остаются без подборки.",
+    "appliedPending_other": "{{reviewed}} проверено. {{unclassified}} остаются без подборки."
+  }
+}

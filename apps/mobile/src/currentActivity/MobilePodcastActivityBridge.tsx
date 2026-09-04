@@ -29,6 +29,12 @@ interface PlaybackObservation {
   playbackRate: number;
 }
 
+interface CaptionObservation {
+  episodeId: string;
+  status: LiveCaptionActivityStatus;
+  activated: boolean;
+}
+
 function toResource(
   episode: { id: number; title?: string } | null,
 ): ActivityResourceRef | null {
@@ -73,7 +79,7 @@ export function MobilePodcastActivityBridge() {
     (item) => String(item.episode.id) === String(currentEpisode?.id || ""),
   );
   const previousPlaybackRef = useRef<PlaybackObservation | null>(null);
-  const previousCaptionStatusRef = useRef<LiveCaptionActivityStatus>("idle");
+  const previousCaptionRef = useRef<CaptionObservation | null>(null);
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const roundedPositionSec = Math.floor(Math.max(0, positionMillis) / 1000);
@@ -350,38 +356,50 @@ export function MobilePodcastActivityBridge() {
 
   useEffect(() => {
     const resource = toResource(currentEpisode);
-    const nextStatus = captionStatus(metadata.liveCaptions?.status);
-    const previousStatus = previousCaptionStatusRef.current;
-    previousCaptionStatusRef.current = nextStatus;
-    if (!resource || previousStatus === nextStatus) return;
-
-    if (nextStatus === "listening" || nextStatus === "synced") {
-      podcastActivity.liveCaptionsActivated({
-        sourceId: SOURCE_ID,
-        resource,
-        status: nextStatus,
-        source: metadata.liveCaptions?.source ?? "realtime",
-      });
+    if (!resource) {
+      previousCaptionRef.current = null;
       return;
     }
-    if (nextStatus === "paused") {
+
+    const episodeId = resource.id!;
+    const nextStatus = captionStatus(metadata.liveCaptions?.status);
+    const previous = previousCaptionRef.current;
+    const sameEpisode = previous?.episodeId === episodeId;
+    const previousStatus = sameEpisode ? previous?.status : undefined;
+    let activated = Boolean(sameEpisode && previous?.activated);
+
+    if (nextStatus === "listening" || nextStatus === "synced") {
+      if (!activated) {
+        podcastActivity.liveCaptionsActivated({
+          sourceId: SOURCE_ID,
+          resource,
+          status: nextStatus,
+          source: metadata.liveCaptions?.source ?? "realtime",
+        });
+        activated = true;
+      }
+    } else if (
+      nextStatus === "paused" &&
+      activated &&
+      previousStatus !== "paused"
+    ) {
       podcastActivity.liveCaptionsPaused({
         sourceId: SOURCE_ID,
         resource,
         source: metadata.liveCaptions?.source,
       });
-      return;
-    }
-    if (nextStatus === "error") {
-      podcastActivity.liveCaptionsFailed({
-        sourceId: SOURCE_ID,
-        resource,
-        status: nextStatus,
-      });
-      return;
-    }
-    if (
+    } else if (nextStatus === "error") {
+      if (!sameEpisode || previousStatus !== "error") {
+        podcastActivity.liveCaptionsFailed({
+          sourceId: SOURCE_ID,
+          resource,
+          status: nextStatus,
+        });
+      }
+      activated = false;
+    } else if (
       nextStatus === "idle" &&
+      sameEpisode &&
       (previousStatus === "connecting" ||
         previousStatus === "listening" ||
         previousStatus === "synced" ||
@@ -392,7 +410,14 @@ export function MobilePodcastActivityBridge() {
         sourceId: SOURCE_ID,
         resource,
       });
+      activated = false;
     }
+
+    previousCaptionRef.current = {
+      episodeId,
+      status: nextStatus,
+      activated,
+    };
   }, [currentEpisode, metadata.liveCaptions]);
 
   return null;

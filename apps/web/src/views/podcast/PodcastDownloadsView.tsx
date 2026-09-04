@@ -5,6 +5,8 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate } from "react-router-dom";
 import {
   Trash2,
@@ -17,9 +19,9 @@ import {
   CheckCircle2,
   Heart,
   ListPlus,
-  ChevronLeft,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
@@ -98,6 +100,7 @@ import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface PodcastFeed {
   id: number;
@@ -136,15 +139,6 @@ interface EpisodeBatchItem {
 
 const TRANSCRIPTION_STATUS_POLL_INTERVAL_MS = 5000;
 
-function formatStorageUsedLabel(usedMB: string): string {
-  const value = usedMB.trim();
-  if (!value) {
-    return "Storage used";
-  }
-  const valueWithUnit = /[a-z]/i.test(value) ? value : `${value} MB`;
-  return `${valueWithUnit} used`;
-}
-
 interface ConfirmAction {
   isOpen: boolean;
   title: string;
@@ -173,12 +167,14 @@ export default function PodcastDownloadsView() {
   } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const { addToast } = useToast();
+  const { formatMessage, formatter, t } = useI18n();
   const {
     state: { settings },
   } = useGlobalState();
 
   const [episodes, setEpisodes] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
@@ -270,9 +266,9 @@ export default function PodcastDownloadsView() {
     (request: TranscriptConfirmRequest) => {
       setConfirmAction({
         isOpen: true,
-        title: request.title,
-        message: request.message,
-        confirmText: request.confirmText,
+        title: formatMessage(request.title),
+        message: formatMessage(request.message),
+        confirmText: formatMessage(request.confirmText),
         isDanger: false,
         onConfirm: async () => {
           try {
@@ -283,7 +279,7 @@ export default function PodcastDownloadsView() {
         },
       });
     },
-    [],
+    [formatMessage],
   );
 
   const loadFavoriteIds = useCallback(async () => {
@@ -311,6 +307,7 @@ export default function PodcastDownloadsView() {
     }
 
     setLoading(true);
+    setLoadError(null);
     try {
       const episodesData = localOnlyMode
         ? await getLocalPodcastEpisodesBatch(allIds)
@@ -364,7 +361,20 @@ export default function PodcastDownloadsView() {
         }));
       }
     } catch (e: unknown) {
-      console.error("Failed to load episodes:", e);
+      setLoadError(
+        getErrorMessage(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:downloads.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:downloads.unavailableMessage",
+            ),
+          },
+          "podcast.downloads.load",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -424,7 +434,14 @@ export default function PodcastDownloadsView() {
       },
       onFailed: (episodeId, error) => {
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
-        addToast(getErrorMessage(error), "error");
+        addToast(
+          getErrorMessage(
+            error,
+            describeMessage("podcast:feed.transcript.completeFailed"),
+            "podcast.transcription.complete",
+          ),
+          "error",
+        );
       },
     });
   }, [addToast, desktopRuntime, offlineEpisodes]);
@@ -455,7 +472,7 @@ export default function PodcastDownloadsView() {
         currentEpisode?.id === item.episode.id ? currentTime : null;
       playEpisode(item.episode, item.feed, resumePosition, null, {
         mode: "single",
-        sourceName: "Downloads",
+        sourceName: t("podcast:tabs.downloads"),
         entryPoint: "downloads",
         orderMode: "ordered",
       });
@@ -482,12 +499,26 @@ export default function PodcastDownloadsView() {
         // but we can optimistically filter locally to avoid flicker
         setEpisodes((prev) => prev.filter((ep) => ep.episode.id !== episodeId));
         setSwipedEpisodeId(null);
-        addToast("Episode removed", "success");
+        addToast(t("podcast:downloads.episodeRemoved"), "success");
       } else {
-        addToast("Failed to remove episode", "error");
+        addToast(
+          getErrorMessage(
+            { code: "podcast_download_remove_failed" },
+            describeMessage("podcast:downloads.removeFailed"),
+            "podcast.download.remove",
+          ),
+          "error",
+        );
       }
     } catch (e: unknown) {
-      addToast("Failed to remove: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          describeMessage("podcast:downloads.removeFailed"),
+          "podcast.download.remove",
+        ),
+        "error",
+      );
     } finally {
       setDeleting((prev) => ({ ...prev, [episodeId]: false }));
     }
@@ -671,7 +702,7 @@ export default function PodcastDownloadsView() {
           next.delete(episodeId);
           return next;
         });
-        addToast("Removed from favorites", "info");
+        addToast(t("podcast:favorite.removed"), "info");
       } else {
         await addPodcastFavoriteEpisode(item?.episode || episodeId, item?.feed);
         setFavoriteEpisodeIds((prev) => {
@@ -679,11 +710,18 @@ export default function PodcastDownloadsView() {
           next.add(episodeId);
           return next;
         });
-        addToast("Added to favorites", "success");
+        addToast(t("podcast:favorite.added"), "success");
       }
       setSwipedEpisodeId(null);
     } catch (e: unknown) {
-      addToast("Favorite update failed: " + getErrorMessage(e), "error");
+      addToast(
+        getErrorMessage(
+          e,
+          describeMessage("podcast:errors.favoriteUpdate"),
+          "podcast.favorite.update",
+        ),
+        "error",
+      );
     } finally {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: false }));
     }
@@ -707,15 +745,12 @@ export default function PodcastDownloadsView() {
       }
 
       if (isTranscriptActiveStatus(status) && !forceRestart) {
-        addToast("Transcription in progress. Please wait...", "info");
+        addToast(t("podcast:transcription.inProgressMessage"), "info");
         return;
       }
 
       if (!desktopRuntime) {
-        addToast(
-          "Podcast transcript generation currently requires desktop local audio.",
-          "info",
-        );
+        addToast(t("podcast:feed.transcript.desktopRequired"), "info");
         return;
       }
 
@@ -757,9 +792,11 @@ export default function PodcastDownloadsView() {
           onStage: (stage) => {
             if (stage === "downloading") {
               addToast(
-                forceRestart
-                  ? "Downloading audio for retranscription..."
-                  : "Downloading audio for transcription...",
+                t(
+                  forceRestart
+                    ? "podcast:feed.transcript.downloadingAgain"
+                    : "podcast:feed.transcript.downloading",
+                ),
                 "info",
               );
               return;
@@ -770,17 +807,21 @@ export default function PodcastDownloadsView() {
                 [episode.id]: "processing",
               }));
               addToast(
-                forceRestart
-                  ? "Regenerating transcript from local audio..."
-                  : "Generating transcript from local audio...",
+                t(
+                  forceRestart
+                    ? "podcast:feed.transcript.regenerating"
+                    : "podcast:feed.transcript.generating",
+                ),
                 "info",
               );
               return;
             }
             addToast(
-              forceRestart
-                ? "Saving regenerated transcript..."
-                : "Saving transcript...",
+              t(
+                forceRestart
+                  ? "podcast:feed.transcript.savingAgain"
+                  : "podcast:feed.transcript.saving",
+              ),
               "info",
             );
           },
@@ -815,7 +856,11 @@ export default function PodcastDownloadsView() {
           ),
         );
         addToast(
-          forceRestart ? "Transcript regenerated." : "Transcript ready.",
+          t(
+            forceRestart
+              ? "podcast:feed.transcript.regeneratedToast"
+              : "podcast:feed.transcript.readyToast",
+          ),
           "success",
         );
       } catch (e: unknown) {
@@ -826,7 +871,14 @@ export default function PodcastDownloadsView() {
           { ...episode, transcript_status: "failed" },
           feed,
         );
-        addToast(getErrorMessage(e), "error");
+        addToast(
+          getErrorMessage(
+            e,
+            describeMessage("podcast:feed.transcript.startFailed"),
+            "podcast.transcription.start",
+          ),
+          "error",
+        );
       }
     },
     [
@@ -863,10 +915,7 @@ export default function PodcastDownloadsView() {
         },
         showProgress: () => {
           closeInteractions();
-          addToast(
-            "Transcription in progress. Press and hold to force restart if it seems stuck.",
-            "info",
-          );
+          addToast(t("podcast:feed.transcript.progressHint"), "info");
         },
         startTranscription: (forceRestart) => {
           closeInteractions();
@@ -941,18 +990,27 @@ export default function PodcastDownloadsView() {
           );
 
           if (status === "completed") {
-            addToast(
-              "Transcript ready. Tap to enter intensive listening, press and hold to retranscribe.",
-              "success",
-            );
+            addToast(t("podcast:feed.transcript.readyPollingHint"), "success");
           } else if (status === "failed") {
-            addToast("Transcription failed. Please try again.", "error");
+            addToast(t("podcast:feed.transcript.failedMessage"), "error");
           } else if (status === "pending" || status === "processing") {
             // Continue polling
             setTimeout(poll, 5000);
           }
-        } catch (e: unknown) {
-          console.error("Failed to poll transcript status:", e);
+        } catch (error: unknown) {
+          reportWebActionFailure(error, {
+            operation: "podcast.transcript.status_poll",
+            severity: "warning",
+          });
+          addToast(
+            t("podcast:feed.transcript.statusCheckFailed"),
+            "warning",
+            undefined,
+            {
+              label: t("common:actions.retry"),
+              onClick: () => void poll(),
+            },
+          );
         }
       };
 
@@ -975,8 +1033,8 @@ export default function PodcastDownloadsView() {
     const pressHandlers = createTranscriptPressHandlers(episode, status);
     const title =
       status === "none"
-        ? "Generate transcript for intensive listening"
-        : getTranscriptActionMeta(status).title;
+        ? t("podcast:feed.transcript.generateForIntensive")
+        : formatMessage(getTranscriptActionMeta(status).title);
 
     return (
       <button
@@ -1003,9 +1061,9 @@ export default function PodcastDownloadsView() {
     ownerId: "web:podcast-downloads",
     domain: "podcast",
     activity: "browsing",
-    title: "Podcast downloads",
+    title: t("podcast:downloads.activityTitle"),
     data: {
-      view: "Downloads",
+      view: "downloads",
       loading,
       episodeCount: episodes.length,
       offlineCount: offlineEpisodes.size,
@@ -1045,40 +1103,94 @@ export default function PodcastDownloadsView() {
   });
 
   return (
-    <PodcastLayout title="Downloads">
+    <PodcastLayout title={t("podcast:tabs.downloads")}>
       <div className="space-y-5 sm:space-y-6 animate-in slide-in-from-bottom-5 duration-700">
         <div className="flex flex-col items-center gap-1.5 text-center">
           <div
             role="status"
-            aria-label="Offline downloads status"
+            aria-label={t("podcast:downloads.statusA11y")}
             className="flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-text-muted"
           >
             <span>
-              {episodes.length} {episodes.length === 1 ? "Episode" : "Episodes"}
+              {t("podcast:counts.episode", {
+                count: episodes.length,
+                formattedCount: formatter.formatNumber(episodes.length),
+              })}
             </span>
             {storageInfo && (
               <>
                 <span className="h-1 w-1 rounded-full bg-text-muted/40" />
-                <span>{formatStorageUsedLabel(storageInfo.usedMB)}</span>
+                <span>
+                  {t("podcast:downloads.storageUsed", {
+                    size: formatter.formatFileSize(storageInfo.used),
+                  })}
+                </span>
               </>
             )}
             {storagePercent !== null && (
               <>
                 <span className="h-1 w-1 rounded-full bg-text-muted/40" />
-                <span>{storagePercent}% storage</span>
+                <span>
+                  {t("podcast:downloads.storagePercent", {
+                    percent: formatter.formatNumber(storagePercent / 100, {
+                      style: "percent",
+                      maximumFractionDigits: 0,
+                    }),
+                  })}
+                </span>
               </>
             )}
           </div>
         </div>
 
+        {loadError && episodes.length > 0 ? (
+          <section
+            role="status"
+            className="rounded-2xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
+          >
+            <p>
+              {t("podcast:downloads.currentListShown", {
+                message: loadError,
+              })}
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadEpisodes()}
+              className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
+            >
+              {t("common:actions.retry")}
+            </button>
+          </section>
+        ) : null}
+
         {/* Episode list */}
         {loading && episodes.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 gap-4 opacity-50">
-            <Loader2 className="w-10 h-10 animate-spin text-action-primary-bg" />
+          <div
+            role="status"
+            className="flex flex-col items-center justify-center gap-4 py-24 opacity-50"
+          >
+            <Loader2
+              aria-hidden="true"
+              className="h-10 w-10 animate-spin text-action-primary-bg"
+            />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              Loading Downloads...
+              {t("podcast:downloads.loading")}
             </span>
           </div>
+        ) : loadError && episodes.length === 0 ? (
+          <section
+            role="alert"
+            className="mx-auto max-w-xl rounded-2xl border border-status-error-fg/30 bg-status-error-fg/10 p-5 text-center text-status-error-fg"
+          >
+            <p>{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadEpisodes()}
+              className="mt-3 rounded-lg border border-status-error-fg/40 px-3 py-2 text-sm font-semibold hover:bg-status-error-fg/10"
+            >
+              {t("common:actions.retry")}
+            </button>
+          </section>
         ) : episodes.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 gap-6">
             <div className="p-6 bg-surface-raised/60 border border-border/60 rounded-full">
@@ -1086,26 +1198,25 @@ export default function PodcastDownloadsView() {
             </div>
             <div className="text-center">
               <p className="text-lg font-serif text-text-primary">
-                No downloads yet
+                {t("podcast:downloads.emptyTitle")}
               </p>
               <p className="text-sm text-text-muted mt-2 font-light max-w-xs mx-auto">
-                Downloads are stored on this device only. Download episodes from
-                your subscribed podcasts to listen offline.
+                {t("podcast:downloads.emptyMessage")}
               </p>
             </div>
             <button
               onClick={() => navigate("/podcast")}
               className="px-8 py-3 bg-action-primary-bg text-text-inverse font-bold uppercase tracking-wider text-xs rounded-xl hover:bg-action-primary-bg/90 transition-all shadow-lg shadow-action-primary-bg/20"
             >
-              Browse Library
+              {t("podcast:downloads.browseLibrary")}
             </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-2">
             {showSwipeHint && (
               <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card/90 border border-border rounded-xl px-3 py-2">
-                <ChevronLeft className="w-3.5 h-3.5" />
-                Swipe left on an episode for quick actions
+                <BackChevronIcon className="w-3.5 h-3.5" />
+                {t("podcast:downloads.swipeHint")}
               </div>
             )}
             {episodes.map((item) => {
@@ -1169,16 +1280,18 @@ export default function PodcastDownloadsView() {
                       ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
                       : "text-text-secondary bg-surface-raised border-border"
                   } border`,
-                  title: favoriteEpisodeIds.has(ep.id)
-                    ? "Remove from favorites"
-                    : "Add to favorites",
+                  title: t(
+                    favoriteEpisodeIds.has(ep.id)
+                      ? "podcast:actions.removeFromFavorites"
+                      : "podcast:actions.addToFavorites",
+                  ),
                 },
                 {
                   icon: <ListPlus className="w-4 h-4" />,
                   onClick: () => setPlaylistDialogEpisode(ep),
                   className:
                     "text-text-secondary bg-surface-raised border-border border",
-                  title: "Add to playlist",
+                  title: t("podcast:actions.addEpisodeToPlaylist"),
                 },
                 {
                   icon:
@@ -1202,8 +1315,8 @@ export default function PodcastDownloadsView() {
                   // 移动端始终显示转录按钮，允许用户在下载时继续操作
                   title:
                     mobileTranscriptStatus === "none"
-                      ? "Generate transcript"
-                      : transcriptActionMeta.title,
+                      ? t("podcast:feed.transcript.generate")
+                      : formatMessage(transcriptActionMeta.title),
                 },
                 ...(isError
                   ? [
@@ -1216,7 +1329,9 @@ export default function PodcastDownloadsView() {
                         },
                         className:
                           "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25 border",
-                        title: "Retry download",
+                        title: t("podcast:actions.retryDownload", {
+                          title: ep.title,
+                        }),
                       },
                     ]
                   : []),
@@ -1230,7 +1345,11 @@ export default function PodcastDownloadsView() {
                   disabled: deleting[ep.id],
                   className:
                     "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25 border",
-                  title: isDownloading ? "Cancel download" : "Remove download",
+                  title: t(
+                    isDownloading
+                      ? "podcast:feed.download.cancel"
+                      : "podcast:actions.deleteDownloadedEpisode",
+                  ),
                 },
               ];
 
@@ -1288,7 +1407,7 @@ export default function PodcastDownloadsView() {
                         {ep.duration_seconds && (
                           <span className="flex items-center gap-1.5">
                             <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-                            {formatDuration(ep.duration_seconds)}
+                            {formatDuration(ep.duration_seconds, formatter)}
                           </span>
                         )}
 
@@ -1296,12 +1415,12 @@ export default function PodcastDownloadsView() {
                         {isDownloading ? (
                           <span className="flex items-center gap-1 text-action-primary-bg animate-pulse bg-action-primary-bg/5 px-2 py-0.5 rounded-md border border-action-primary-bg/10">
                             <Download className="w-3 h-3" />
-                            Downloading
+                            {t("podcast:feed.download.downloading")}
                           </span>
                         ) : isError ? (
                           <span className="flex items-center gap-1 text-status-error-fg bg-status-error-fg/5 px-2 py-0.5 rounded-md border border-status-error-fg/10">
                             <AlertCircle className="w-3 h-3" />
-                            Failed
+                            {t("podcast:feed.episodeState.downloadFailed")}
                           </span>
                         ) : null}
 
@@ -1320,20 +1439,28 @@ export default function PodcastDownloadsView() {
                               ) : (
                                 <CheckCircle2 className="w-3 h-3" />
                               )}
-                              {transcriptBadgeMeta.label}
+                              {formatMessage(transcriptBadgeMeta.label)}
                             </span>
                           )}
                         {showTranscriptActionHint &&
                           transcriptHintEpisodeId === ep.id &&
                           mobileTranscriptStatus === "completed" && (
                             <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
-                              Tap to open. Press and hold to retranscribe.
+                              {t("podcast:feed.transcript.readyLongPressHint")}
                             </span>
                           )}
 
                         {!isFinished && progressPercent > 0 && (
-                          <span className="text-action-primary-bg ml-auto font-bold animate-in fade-in duration-500">
-                            {progressPercent}% COMPLETE
+                          <span className="text-action-primary-bg ms-auto font-bold animate-in fade-in duration-500">
+                            {t("podcast:feed.episodeState.progress", {
+                              progress: formatter.formatNumber(
+                                progressPercent / 100,
+                                {
+                                  style: "percent",
+                                  maximumFractionDigits: 0,
+                                },
+                              ),
+                            })}
                           </span>
                         )}
                       </div>
@@ -1355,8 +1482,8 @@ export default function PodcastDownloadsView() {
                         }`}
                         title={
                           favoriteEpisodeIds.has(ep.id)
-                            ? "Remove from favorites"
-                            : "Add to favorites"
+                            ? t("podcast:actions.removeFromFavorites")
+                            : t("podcast:actions.addToFavorites")
                         }
                       >
                         <Heart
@@ -1375,7 +1502,7 @@ export default function PodcastDownloadsView() {
                           setPlaylistDialogEpisode(ep);
                         }}
                         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
-                        title="Add to playlist"
+                        title={t("podcast:actions.addEpisodeToPlaylist")}
                       >
                         <ListPlus
                           className={PODCAST_EPISODE_ACTION_ICON_CLASS}
@@ -1395,8 +1522,12 @@ export default function PodcastDownloadsView() {
                             void startDownload(ep);
                           }}
                           className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-action-primary-bg hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10`}
-                          title="Retry download"
-                          aria-label="Retry download"
+                          title={t("podcast:actions.retryDownload", {
+                            title: ep.title,
+                          })}
+                          aria-label={t("podcast:actions.retryDownload", {
+                            title: ep.title,
+                          })}
                         >
                           <RefreshCw
                             className={PODCAST_EPISODE_ACTION_ICON_CLASS}
@@ -1412,9 +1543,11 @@ export default function PodcastDownloadsView() {
                         }}
                         disabled={deleting[ep.id]}
                         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} relative z-10 text-text-muted/70 hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg`}
-                        title={
-                          isDownloading ? "Cancel download" : "Remove download"
-                        }
+                        title={t(
+                          isDownloading
+                            ? "podcast:feed.download.cancel"
+                            : "podcast:actions.deleteDownloadedEpisode",
+                        )}
                       >
                         {deleting[ep.id] ? (
                           <Loader2
@@ -1454,13 +1587,13 @@ export default function PodcastDownloadsView() {
                 variant="ghost"
                 onClick={() => setConfirmAction(null)}
               >
-                Cancel
+                {t("common:actions.cancel")}
               </DialogButton>
               <DialogButton
                 variant={confirmAction?.isDanger ? "danger" : "primary"}
                 onClick={confirmAction?.onConfirm}
               >
-                {confirmAction?.confirmText || "Confirm"}
+                {confirmAction?.confirmText || t("common:actions.confirm")}
               </DialogButton>
             </>
           }

@@ -98,7 +98,9 @@ async def test_position_sync_and_resolution(monkeypatch):
         )
 
     monkeypatch.setattr(router.podcast_service, "get_episode_state", old_server)
-    server_authoritative = await router.resolve_position(1, req, user_id="u1", db=object())
+    server_authoritative = await router.resolve_position(
+        1, req, user_id="u1", db=object()
+    )
     assert server_authoritative.message == "Server is authoritative"
     assert server_authoritative.position_seconds == 3.0
 
@@ -167,7 +169,9 @@ async def test_typed_position_sync_endpoints(monkeypatch):
             message="Server progress changed after preflight",
         )
 
-    monkeypatch.setattr(router.podcast_service, "sync_completion_position", fake_completion)
+    monkeypatch.setattr(
+        router.podcast_service, "sync_completion_position", fake_completion
+    )
     monkeypatch.setattr(
         router.podcast_service,
         "repair_progress_if_unchanged",
@@ -252,6 +256,7 @@ async def test_native_listening_catchup_route(monkeypatch):
             occurred_at=1780653600000,
             playback_rate=1.25,
             listening_mode="normal",
+            timezone="America/Los_Angeles",
         ),
         user_id="u1",
         db=object(),
@@ -268,6 +273,7 @@ async def test_native_listening_catchup_route(monkeypatch):
         "occurred_at": datetime.fromtimestamp(1780653600000 / 1000, tz=UTC),
         "playback_rate": 1.25,
         "listening_mode": "normal",
+        "timezone_name": "America/Los_Angeles",
     }
 
 

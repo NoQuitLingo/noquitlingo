@@ -1,5 +1,10 @@
 # Podcast Study Time V2 Implementation Plan
 
+> Historical implementation plan: migration `e9a4c7d2b6f1` later retired the
+> per-heartbeat delta ledger in favor of transactional Podcast rows in
+> `content_activity_daily`. The current runtime contract is documented in
+> `docs/playbooks/podcast-system-runtime.md`.
+
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
 **Goal:** Deliver a committed-only, monotonic, sequence-safe podcast study-time pipeline for web normal + intensive playback.

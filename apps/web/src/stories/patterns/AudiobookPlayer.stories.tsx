@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   AudiobookPlayerShell,
@@ -19,7 +20,11 @@ const tracks: AudiobookTrack[] = [
   { index: 0, title: "Opening: The Signal At Dawn", start_time: 0 },
   { index: 1, title: "Chapter 1: A Slow Listening Habit", start_time: 742 },
   { index: 2, title: "Chapter 2: Shadowing Under Pressure", start_time: 1534 },
-  { index: 3, title: "Chapter 3: Recall Without Translation", start_time: 2461 },
+  {
+    index: 3,
+    title: "Chapter 3: Recall Without Translation",
+    start_time: 2461,
+  },
   { index: 4, title: "Epilogue: Keeping The Loop Alive", start_time: 3198 },
 ];
 
@@ -45,7 +50,9 @@ function MockAudiobookRenderer() {
             <span>31:15</span>
           </div>
           <p className="mt-8 text-lg leading-8 text-text-secondary">
-            The narrator pauses after each sentence, leaving enough space for the learner to repeat the phrase and notice where stress changes the meaning.
+            The narrator pauses after each sentence, leaving enough space for
+            the learner to repeat the phrase and notice where stress changes the
+            meaning.
           </p>
         </div>
       </div>
@@ -120,7 +127,7 @@ export const ErrorShell: Story = {
       currentTrack={0}
       showTrackList={false}
       isLoading={false}
-      error="The local audiobook bundle is missing its manifest."
+      error={describeMessage("content:audiobook.openFailed")}
       onBack={noop}
       onToggleTrackList={noop}
       onCloseTrackList={noop}

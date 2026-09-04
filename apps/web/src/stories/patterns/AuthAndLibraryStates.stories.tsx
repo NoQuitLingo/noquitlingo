@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 
 import { Button, Input } from "../../components/ui";
+import {
+  LoginSurface,
+  type LoginSurfaceState,
+} from "../../views/auth/LoginSurface";
 import { RegistrationClosedPanel } from "../../views/auth/RegistrationClosedPanel";
 import {
   CoverCard,
@@ -102,48 +106,107 @@ const comicItems: CoverCardStoryItem[] = [
   },
 ];
 
-function AuthCard({
-  mode,
-  state,
+const storySavedAccounts = [
+  {
+    id: "account-1",
+    email: "maya@example.com",
+    backendBaseUrl: "https://api.lumoralingo.example",
+  },
+  {
+    id: "account-2",
+    email: "reader@example.com",
+    backendBaseUrl: "https://learning.example.com",
+  },
+];
+
+const baseLoginState: LoginSurfaceState = {
+  activeSavedAccountId: "account-1",
+  advancedOpen: false,
+  backendBaseUrl: "",
+  backendOverrideEnabled: false,
+  connectionError: null,
+  email: "maya@example.com",
+  error: null,
+  loading: false,
+  mode: "normal",
+  password: "correct horse battery staple",
+  registrationAllowed: true,
+  reviewOptionsForError: false,
+  savedAccounts: storySavedAccounts,
+  savedAccountError: null,
+  switchingAccountId: null,
+};
+
+function LoginFixture({
+  advancedOpen = false,
+  mode = "normal",
+  withError = false,
 }: {
-  mode: "login" | "register";
-  state: "default" | "loading" | "error" | "closed";
+  advancedOpen?: boolean;
+  mode?: LoginSurfaceState["mode"];
+  withError?: boolean;
 }) {
-  const isRegister = mode === "register";
+  const [state, setState] = useState<LoginSurfaceState>(() => ({
+    ...baseLoginState,
+    advancedOpen,
+    error: withError
+      ? "Unable to sign in. Check your connection and try again."
+      : null,
+    mode,
+    reviewOptionsForError: withError,
+  }));
+
+  return (
+    <div className="flex min-h-[640px] items-center justify-center rounded-2xl border border-border bg-surface-canvas p-6">
+      <LoginSurface
+        state={state}
+        actions={{
+          changeEmail: (email) =>
+            setState((current) => ({ ...current, email, error: null })),
+          changePassword: (password) =>
+            setState((current) => ({ ...current, password, error: null })),
+          closeAdvanced: () =>
+            setState((current) => ({ ...current, advancedOpen: false })),
+          openAccountManager: noop,
+          openAdvanced: () =>
+            setState((current) => ({ ...current, advancedOpen: true })),
+          openRegistration: noop,
+          saveServerSettings: (settings) =>
+            setState((current) => ({
+              ...current,
+              ...settings,
+              advancedOpen: false,
+              connectionError: null,
+            })),
+          submit: noop,
+          useSavedAccount: (switchingAccountId) =>
+            setState((current) => ({ ...current, switchingAccountId })),
+        }}
+      />
+    </div>
+  );
+}
+
+function RegistrationCard({ state }: { state: "loading" | "closed" }) {
   const isClosed = state === "closed";
 
   return (
     <div className="relative min-h-[520px] overflow-hidden rounded-2xl border border-border bg-surface-canvas p-5">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_22%_18%,rgb(var(--color-action-primary-bg-rgb)/0.14),transparent_32%),radial-gradient(circle_at_82%_74%,rgb(var(--color-status-info-fg-rgb)/0.12),transparent_30%)]" />
       <div className="relative mx-auto flex min-h-[480px] max-w-md items-center">
         {isClosed ? (
           <RegistrationClosedPanel onBackToLogin={noop} />
         ) : (
-          <div className="w-full rounded-2xl border border-border bg-surface-card/95 p-6 shadow-xl backdrop-blur-xl">
+          <div className="w-full rounded-2xl border border-border bg-surface-card p-6 shadow-xl">
             <div className="mb-6 text-center">
               <h3 className="text-2xl font-bold tracking-tight text-text-primary">
-                {isRegister ? "Join LumoraLingo" : "Welcome Back"}
+                Join LumoraLingo
               </h3>
               <p className="mt-2 text-sm text-text-muted">
-                {isRegister
-                  ? "Create an account with password feedback."
-                  : "Sign in with saved account and backend controls nearby."}
+                Create an account with password feedback.
               </p>
             </div>
-            {state === "error" ? (
-              <div className="mb-4 rounded-xl border border-status-error-fg/20 bg-status-error-fg/10 p-3 text-xs font-semibold text-status-error-fg">
-                Saved session expired. Sign in again to continue.
-              </div>
-            ) : null}
             <div className="space-y-4">
-              {isRegister ? (
-                <Input
-                  icon={User}
-                  value="Maya"
-                  readOnly
-                  aria-label="Username"
-                />
-              ) : null}
+              <Input icon={User} value="Maya" readOnly aria-label="Username" />
               <Input
                 icon={Mail}
                 value="maya@example.com"
@@ -157,31 +220,23 @@ function AuthCard({
                 readOnly
                 aria-label="Password"
               />
-              {isRegister ? (
-                <>
-                  <Input
-                    icon={Lock}
-                    type="password"
-                    value="correct horse battery staple"
-                    readOnly
-                    aria-label="Confirm password"
+              <Input
+                icon={Lock}
+                type="password"
+                value="correct horse battery staple"
+                readOnly
+                aria-label="Confirm password"
+              />
+              <div className="grid grid-cols-4 gap-1">
+                {[0, 1, 2, 3].map((item) => (
+                  <div
+                    key={item}
+                    className="h-1.5 rounded-full bg-action-primary-bg"
                   />
-                  <div className="grid grid-cols-4 gap-1">
-                    {[0, 1, 2, 3].map((item) => (
-                      <div
-                        key={item}
-                        className="h-1.5 rounded-full bg-action-primary-bg"
-                      />
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <div className="rounded-xl border border-border bg-surface-raised p-3 text-xs text-text-secondary">
-                  2 saved accounts available · custom backend off
-                </div>
-              )}
+                ))}
+              </div>
               <Button fullWidth isLoading={state === "loading"} onClick={noop}>
-                {isRegister ? "Create Account" : "Sign In"}
+                Create Account
               </Button>
             </div>
           </div>
@@ -199,7 +254,7 @@ function LibraryGrid({ items }: { items: CoverCardStoryItem[] }) {
           key={item.id}
           type="button"
           onClick={noop}
-          className="group text-left"
+          className="group text-start"
         >
           <CoverCard item={item} />
           <p className="mt-3 line-clamp-2 text-sm font-bold text-text-primary">
@@ -216,19 +271,26 @@ export const AuthEntryStates: Story = {
   render: () => (
     <StoryGrid>
       <StorySection title="Login default">
-        <AuthCard mode="login" state="default" />
+        <LoginFixture />
       </StorySection>
       <StorySection title="Login error">
-        <AuthCard mode="login" state="error" />
+        <LoginFixture withError />
+      </StorySection>
+      <StorySection title="Login add-account">
+        <LoginFixture mode="add-account" />
       </StorySection>
       <StorySection title="Register loading">
-        <AuthCard mode="register" state="loading" />
+        <RegistrationCard state="loading" />
       </StorySection>
       <StorySection title="Registration closed">
-        <AuthCard mode="register" state="closed" />
+        <RegistrationCard state="closed" />
       </StorySection>
     </StoryGrid>
   ),
+};
+
+export const LoginOptionsState: Story = {
+  render: () => <LoginFixture advancedOpen />,
 };
 
 export const LibraryCollectionStates: Story = {
@@ -277,7 +339,8 @@ export const PodcastListShellStates: Story = {
                 Podcast subscriptions
               </p>
               <p className="text-xs text-text-muted">
-                OPML import completed with partial failures.
+                Subscription list import completed with some items needing
+                attention.
               </p>
             </div>
             <Button
@@ -286,7 +349,7 @@ export const PodcastListShellStates: Story = {
               icon={Headphones}
               onClick={noop}
             >
-              Import OPML
+              Import list
             </Button>
           </div>
           <div className="space-y-2 rounded-xl border border-status-warning-fg/25 bg-status-warning-fg/10 p-3 text-xs text-text-secondary">
@@ -294,7 +357,7 @@ export const PodcastListShellStates: Story = {
               <strong className="text-text-primary">18 imported</strong> · 3
               skipped · 2 failed
             </p>
-            <p>Broken feed URL · Private channel requires authentication</p>
+            <p>Unavailable podcast · Access required</p>
           </div>
         </div>
       </StorySection>

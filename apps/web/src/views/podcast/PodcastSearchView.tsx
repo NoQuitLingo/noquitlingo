@@ -1,40 +1,37 @@
 /**
- * Podcast Search View - Search and subscribe to podcasts via iTunes.
+ * Podcast Search View - Discover podcasts or open a publisher RSS feed.
  */
 
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
+import { useI18n } from "@lumoralingo/i18n/react";
 import * as podcastApi from "../../api/podcast";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
 import { useToast } from "../../components/ui";
 
-interface PreviewResponse {
-  feed: {
-    id: number;
-  };
-}
-
 export default function PodcastSearchView() {
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
-  async function handlePreview(podcast: PodcastDiscoveryEntry) {
-    if (!podcast.rss_url) {
-      throw new Error("Cannot preview this podcast (missing RSS)");
-    }
-
-    const result = (await podcastApi.previewPodcast(
-      podcast.rss_url,
-    )) as PreviewResponse;
+  async function openFeedFromRss(rssUrl: string, feedTitle?: string) {
+    const result = await podcastApi.previewPodcast(rssUrl);
     navigate(`/podcast/feed/${result.feed.id}`, {
-      state: { feedTitle: podcast.title },
+      state: { feedTitle: result.feed.title || feedTitle },
     });
   }
 
+  async function handlePreview(podcast: PodcastDiscoveryEntry) {
+    if (!podcast.rss_url) {
+      throw new Error("This podcast doesn't provide a feed link.");
+    }
+    await openFeedFromRss(podcast.rss_url, podcast.title);
+  }
+
   return (
-    <PodcastLayout title="Search">
+    <PodcastLayout title={t("podcast:tabs.search")}>
       <PodcastChannelDiscovery
         initialQuery={searchParams.get("q") || ""}
         onQuerySubmit={(query) => {
@@ -46,6 +43,7 @@ export default function PodcastSearchView() {
         }}
         onNotify={(message, type) => addToast(message, type)}
         onPreview={handlePreview}
+        onFeedUrlSubmit={openFeedFromRss}
       />
     </PodcastLayout>
   );

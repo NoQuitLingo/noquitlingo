@@ -2,7 +2,7 @@ import {
   buildComicProgressRequest,
   buildVisualReadingActivityRequest,
   buildPdfProgressRequest,
-  formatComicPageLabel,
+  getComicPagePosition,
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
   getComicPageIndexFromProgressRatio,
@@ -77,7 +77,7 @@ describe("mobile comic reader state under Jest", () => {
         assetPath: "canonical/pages/0",
         width: 1200,
         height: 1800,
-        alt: "Page 1",
+        alt: null,
       },
     ]);
   });
@@ -87,9 +87,13 @@ describe("mobile comic reader state under Jest", () => {
     expect(getPdfReaderModeStorageKey("pdf-id")).toBe(
       "lumoralingo:pdf-reader-mode:pdf-id",
     );
-    expect(buildPdfProgressRequest("pdf:pdf-id:0", 5)).toEqual({
+    const documentRevision = `sha256:${"a".repeat(64)}`;
+    expect(
+      buildPdfProgressRequest("pdf:pdf-id:0", 5, documentRevision),
+    ).toEqual({
       source_type: "pdf",
       source_id: "pdf:pdf-id:0",
+      document_revision: documentRevision,
       anchor: { kind: "page", index: 5 },
     });
   });
@@ -97,7 +101,7 @@ describe("mobile comic reader state under Jest", () => {
   it("clamps page indexes and formats Web-matching page labels", () => {
     expect(getBoundedComicPageIndex(99, 4)).toBe(3);
     expect(getBoundedComicPageIndex(-1, 4)).toBe(0);
-    expect(formatComicPageLabel(3, 4)).toBe("Page 4/4");
+    expect(getComicPagePosition(3, 4)).toEqual({ current: 4, total: 4 });
   });
 
   it("keeps a small adjacent preload window for paged reading", () => {
@@ -127,7 +131,10 @@ describe("mobile comic reader state under Jest", () => {
   });
 
   it("restores persisted reader mode before automatic mode detection", () => {
-    const squarePages = Array.from({ length: 5 }, () => ({ width: 100, height: 100 }));
+    const squarePages = Array.from({ length: 5 }, () => ({
+      width: 100,
+      height: 100,
+    }));
     expect(
       getInitialComicReaderMode({ pages: squarePages, persistedMode: "paged" }),
     ).toBe("paged");

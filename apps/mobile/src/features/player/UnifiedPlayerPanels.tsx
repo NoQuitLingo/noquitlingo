@@ -1,53 +1,46 @@
-import { memo, type ReactNode, useState } from "react";
-import { Image } from "expo-image";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { memo, type ReactNode, useEffect, useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import {
   Bookmark,
   ChevronDown,
-  ChevronRight,
   Flag,
   Plus,
-  Repeat,
+  Scissors,
   Trash2,
 } from "lucide-react-native";
 
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
-import { getMobileUnifiedFocusPanelPresentation } from "./mobileUnifiedPlayerLayout";
+import type { MobileTranscriptVisibility } from "./mobileUnifiedPlayerLayout";
 import {
   type BookmarkedSentence,
   type LookupItem,
   type SegmentItem,
   type StudyBasketItem,
-  type UnifiedSourceType,
   type UnclearMark,
 } from "./unifiedPlayerTypes";
+import { HighlightedText } from "./unifiedPlayerUtils";
 import {
-  clamp,
-  DEFAULT_UNCLEAR_REWIND_SECONDS,
-  renderHighlightedText,
-} from "./unifiedPlayerUtils";
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 
-type SegmentReplayHandler = (
-  segment: SegmentItem,
-  targetId: string,
-  offsetStart?: boolean,
-) => Promise<void>;
-
-type FocusSaveSentenceButtonProps = {
-  canUseActions: boolean;
-  sentenceSaved: boolean;
-  onSaveSentence: () => void;
-};
-
-const transcriptRowStyles = StyleSheet.create({
+const transcriptRowStyles = createThemedStyles(({ colors }) => ({
   base: {
     borderLeftWidth: 4,
   },
   active: {
-    backgroundColor: colorTokens.surface.card,
-    borderLeftColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.surface.card,
+    borderLeftColor: colors.action.primaryBg,
   },
   inactive: {
     backgroundColor: "transparent",
@@ -59,31 +52,58 @@ const transcriptRowStyles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
   },
-});
+  maskedTextFrame: {
+    position: "relative",
+  },
+  maskedContent: {
+    opacity: 0.78,
+  },
+  maskedContentBlurred: {
+    filter: [{ blur: 4 }],
+  },
+  maskedContentFallback: {
+    opacity: 0,
+  },
+  maskedVeil: {
+    bottom: 0,
+    left: 0,
+    position: "absolute",
+    right: 0,
+    top: 0,
+  },
+  maskedVeilActive: {
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.16),
+  },
+  maskedVeilInactive: {
+    backgroundColor: rgbaToken(colors.surface.canvasRgb, 0.16),
+  },
+}));
 
-const focusPanelPresentation = getMobileUnifiedFocusPanelPresentation();
+const playerControlStyles = createThemedStyles(({ colors }) => ({
+  raised: {
+    backgroundColor: colors.surface.raised,
+  },
+}));
 
-const focusPanelStyles = StyleSheet.create({
-  artwork: {
-    width: focusPanelPresentation.artworkSize,
-    height: focusPanelPresentation.artworkSize,
-    borderRadius: 24,
-    backgroundColor: colorTokens.surface.raised,
+const studyBasketDrawerStyles = createThemedStyles(({ colors }) => ({
+  actionButton: {
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderWidth: 1,
   },
-  content: {
-    alignSelf: "center",
-    maxWidth: 360,
-    width: "100%",
+  itemCard: {
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+    borderWidth: 1,
   },
-  statSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.42),
-    borderColor: colorTokens.border.subtle,
+  itemCardSelected: {
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.1),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.6),
   },
-  actionSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.24),
-    borderColor: colorTokens.border.subtle,
-  },
-});
+}));
+
+const supportsNativeTranscriptBlur =
+  Platform.OS !== "android" || Number(Platform.Version) >= 31;
 
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
@@ -100,144 +120,8 @@ function EmptyBasketSection({ children }: { children: string }) {
   return <Text className="text-text-muted text-xs">{children}</Text>;
 }
 
-export function FocusListeningPanel({
-  artworkUrl,
-  currentTimeLabel,
-  activeSentenceLabel,
-  unclearCount,
-  replayLeadSeconds,
-  replayCount,
-  canUseActions,
-  sentenceSaved,
-  onMarkUnclear,
-  onSaveSentence,
-}: {
-  artworkUrl?: string | null;
-  currentTimeLabel: string;
-  activeSentenceLabel: string;
-  unclearCount: number;
-  replayLeadSeconds: number;
-  replayCount: number;
-  canUseActions: boolean;
-  sentenceSaved: boolean;
-  onMarkUnclear: () => void;
-  onSaveSentence: () => void;
-}) {
-  return (
-    <View className="flex-1 px-5 py-2 justify-center">
-      <View className="items-center" style={focusPanelStyles.content}>
-        {artworkUrl ? (
-          <Image
-            source={{ uri: artworkUrl }}
-            style={focusPanelStyles.artwork}
-            contentFit="cover"
-          />
-        ) : (
-          <View
-            className="items-center justify-center border border-border-default"
-            style={[
-              focusPanelStyles.artwork,
-              nativeWindFallbacks.borderDefault,
-            ]}
-          >
-            <Text className="text-text-muted text-[10px] uppercase font-bold">
-              Podcast
-            </Text>
-          </View>
-        )}
-
-        <Text className="mt-4 text-action-primary-bg text-[10px] uppercase font-bold tracking-widest text-center">
-          Focus Listening
-        </Text>
-        <Text className="mt-2 text-text-primary text-2xl font-bold text-center">
-          Listen first, read later
-        </Text>
-        <Text className="mt-2 text-text-muted text-sm leading-5 text-center">
-          Transcript is intentionally hidden to keep your ear in charge.
-        </Text>
-
-        <View className="mt-5 flex-row gap-2 self-stretch">
-          <FocusStat label="Time" value={currentTimeLabel} />
-          <FocusStat label="Sentence" value={activeSentenceLabel} />
-          <FocusStat label="Unclear" value={String(unclearCount)} />
-        </View>
-
-        <Text className="mt-5 self-start text-text-muted text-[10px] uppercase font-bold tracking-wider">
-          Quick Action
-        </Text>
-        <View className="mt-3 flex-row gap-2 self-stretch">
-          <TouchableOpacity
-            disabled={!canUseActions}
-            onPress={onMarkUnclear}
-            className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
-            style={[
-              focusPanelStyles.actionSurface,
-              !canUseActions ? { opacity: 0.45 } : null,
-            ]}
-          >
-            <Flag size={16} color={colorTokens.text.secondary} />
-            <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
-              Mark
-            </Text>
-          </TouchableOpacity>
-          <FocusSaveSentenceButton
-            canUseActions={canUseActions}
-            sentenceSaved={sentenceSaved}
-            onSaveSentence={onSaveSentence}
-          />
-        </View>
-        <Text className="mt-3 text-text-muted text-[11px] leading-4 text-center">
-          Mark rewinds {replayLeadSeconds}s and replays x
-          {Math.max(1, replayCount)}. Save bookmarks the current sentence.
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-export const FocusSaveSentenceButton = memo(function FocusSaveSentenceButton({
-  canUseActions,
-  sentenceSaved,
-  onSaveSentence,
-}: FocusSaveSentenceButtonProps) {
-  return (
-    <TouchableOpacity
-      testID="focus-save-sentence-button"
-      disabled={!canUseActions}
-      onPress={onSaveSentence}
-      className="flex-1 h-10 rounded-full border flex-row items-center justify-center px-3"
-      style={[
-        focusPanelStyles.actionSurface,
-        !canUseActions ? { opacity: 0.45 } : null,
-      ]}
-    >
-      <Bookmark
-        size={16}
-        color={colorTokens.text.secondary}
-        fill={sentenceSaved ? colorTokens.text.secondary : "none"}
-      />
-      <Text className="ml-2 text-text-secondary text-[11px] uppercase font-bold">
-        {sentenceSaved ? "Saved" : "Save"}
-      </Text>
-    </TouchableOpacity>
-  );
-});
-
-function FocusStat({ label, value }: { label: string; value: string }) {
-  return (
-    <View
-      className="flex-1 rounded-lg border px-3 py-2"
-      style={focusPanelStyles.statSurface}
-    >
-      <Text className="text-text-muted text-[9px] uppercase font-bold">
-        {label}
-      </Text>
-      <Text className="mt-1 text-text-primary text-sm font-mono">{value}</Text>
-    </View>
-  );
-}
-
 export function StudyBasketDrawerContent({
+  transcriptVisibility = "show",
   lookupItems,
   bookmarkedSentences,
   unclearMarks,
@@ -248,6 +132,7 @@ export function StudyBasketDrawerContent({
   onPlayUnclearMark,
   onRemoveUnclearMark,
 }: {
+  transcriptVisibility?: MobileTranscriptVisibility;
   lookupItems: LookupItem[];
   bookmarkedSentences: BookmarkedSentence[];
   unclearMarks: UnclearMark[];
@@ -255,405 +140,400 @@ export function StudyBasketDrawerContent({
   onRemoveLookup: (key: string) => void;
   onFocusBookmark: (item: BookmarkedSentence) => void;
   onRemoveBookmark: (id: string) => void;
-  onPlayUnclearMark: (mark: UnclearMark) => void;
+  onPlayUnclearMark: (mark: UnclearMark, playbackRate?: number) => void;
   onRemoveUnclearMark: (id: string) => void;
 }) {
+  const { formatter, t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStudyBasketDrawerStyles = useThemedStyles(
+    studyBasketDrawerStyles,
+  );
   const [lookupsExpanded, setLookupsExpanded] = useState(true);
   const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
   const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
+  const [selectedItemKey, setSelectedItemKey] = useState<string | null>(null);
+  const [revealedUnclearMarkIds, setRevealedUnclearMarkIds] = useState(
+    () => new Set<string>(),
+  );
+
+  useEffect(() => {
+    if (transcriptVisibility === "mask") {
+      setRevealedUnclearMarkIds(new Set());
+    }
+  }, [transcriptVisibility]);
+
+  const toggleUnclearTranscript = (id: string) => {
+    setRevealedUnclearMarkIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
 
   return (
-    <View className="gap-4">
+    <View className="gap-3">
       <Text className="text-text-muted text-xs leading-5">
-        Collect lookup history, saved lines, and unclear marks while you study.
+        {t("player:basket.description")}
       </Text>
 
       <View>
         <TouchableOpacity
-          accessibilityLabel={`${lookupsExpanded ? "Collapse" : "Expand"} Lookups`}
+          accessibilityLabel={t(
+            lookupsExpanded
+              ? "player:basket.collapseLookups"
+              : "player:basket.expandLookups",
+          )}
           accessibilityRole="button"
           accessibilityState={{ expanded: lookupsExpanded }}
           onPress={() => setLookupsExpanded((expanded) => !expanded)}
           className="mb-2 flex-row items-center justify-between gap-2"
         >
           <Text className="text-text-muted text-[11px] uppercase tracking-wider">
-            Lookups ({lookupItems.length})
+            {t("player:basket.lookupsCount", {
+              count: formatter.formatNumber(lookupItems.length),
+            })}
           </Text>
           {lookupsExpanded ? (
-            <ChevronDown size={15} color={colorTokens.text.muted} />
+            <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colorTokens.text.muted} />
+            <ForwardChevronIcon size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {lookupsExpanded ? (
           <View>
             {lookupItems.length === 0 ? (
               <EmptyBasketSection>
-                Click words/collocations in active subtitle lines.
+                {t("player:transcript.clickWordsHint")}
               </EmptyBasketSection>
             ) : null}
-            {lookupItems.map((item) => (
-              <View
-                key={item.key}
-                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="flex-row items-center justify-between gap-2">
-                  <View className="flex-1 min-w-0">
-                    <Text
-                      className="text-text-primary text-sm font-medium"
-                      numberOfLines={1}
-                    >
-                      {item.text}
-                      {item.count > 1 ? ` x${item.count}` : ""}
-                    </Text>
-                    <Text
-                      className="text-text-muted text-[10px] mt-1"
-                      numberOfLines={2}
-                    >
-                      {item.sentence || "(No context sentence)"}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() => onRemoveLookup(item.key)}
-                  >
-                    <Trash2 size={12} color={colorTokens.text.muted} />
-                  </TouchableOpacity>
-                </View>
+            {lookupItems.map((item) => {
+              const selectionKey = `lookup:${item.key}`;
+              const selected = selectedItemKey === selectionKey;
+              return (
                 <TouchableOpacity
-                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => onFocusLookup(item)}
+                  key={item.key}
+                  accessibilityLabel={t("player:basket.openLookupA11y", {
+                    text: item.text,
+                  })}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  activeOpacity={0.82}
+                  className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
+                  style={[
+                    themedStudyBasketDrawerStyles.itemCard,
+                    selected
+                      ? themedStudyBasketDrawerStyles.itemCardSelected
+                      : null,
+                  ]}
+                  testID={`study-basket-lookup-${item.key}`}
+                  onPress={() => {
+                    setSelectedItemKey(selectionKey);
+                    onFocusLookup(item);
+                  }}
                 >
-                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Focus
-                  </Text>
+                  <View className="flex-row items-start justify-between gap-2">
+                    <View className="flex-1 min-w-0">
+                      <Text
+                        className="text-text-primary text-sm font-medium"
+                        numberOfLines={1}
+                      >
+                        {item.text}
+                      </Text>
+                      <Text
+                        className="text-text-muted text-[10px] mt-1"
+                        numberOfLines={2}
+                      >
+                        {item.sentence || t("player:basket.noContextSentence")}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      accessibilityLabel={t("player:basket.removeLookupA11y", {
+                        text: item.text,
+                      })}
+                      accessibilityRole="button"
+                      className="h-8 w-8 items-center justify-center"
+                      hitSlop={6}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        if (selected) setSelectedItemKey(null);
+                        onRemoveLookup(item.key);
+                      }}
+                    >
+                      <Trash2 size={14} color={colors.text.muted} />
+                    </TouchableOpacity>
+                  </View>
                 </TouchableOpacity>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : null}
       </View>
 
       <View>
         <TouchableOpacity
-          accessibilityLabel={`${savedSentencesExpanded ? "Collapse" : "Expand"} Saved Sentences`}
+          accessibilityLabel={t(
+            savedSentencesExpanded
+              ? "player:basket.collapseSentences"
+              : "player:basket.expandSentences",
+          )}
           accessibilityRole="button"
           accessibilityState={{ expanded: savedSentencesExpanded }}
           onPress={() => setSavedSentencesExpanded((expanded) => !expanded)}
           className="mb-2 flex-row items-center justify-between gap-2"
         >
           <Text className="text-text-muted text-[11px] uppercase tracking-wider">
-            Saved Sentences ({bookmarkedSentences.length})
+            {t("player:basket.savedSentencesCount", {
+              count: formatter.formatNumber(bookmarkedSentences.length),
+            })}
           </Text>
           {savedSentencesExpanded ? (
-            <ChevronDown size={15} color={colorTokens.text.muted} />
+            <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colorTokens.text.muted} />
+            <ForwardChevronIcon size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {savedSentencesExpanded ? (
           <View>
             {bookmarkedSentences.length === 0 ? (
               <EmptyBasketSection>
-                Bookmark useful subtitle sentences first.
+                {t("player:basket.bookmarkHint")}
               </EmptyBasketSection>
             ) : null}
-            {bookmarkedSentences.map((item) => (
-              <View
-                key={item.id}
-                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="flex-row items-start justify-between gap-2">
-                  <Text className="flex-1 text-text-secondary text-sm leading-5">
-                    {item.text}
-                  </Text>
-                  <TouchableOpacity
-                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() => onRemoveBookmark(item.id)}
-                  >
-                    <Trash2 size={12} color={colorTokens.text.muted} />
-                  </TouchableOpacity>
-                </View>
+            {bookmarkedSentences.map((item) => {
+              const selectionKey = `sentence:${item.id}`;
+              const selected = selectedItemKey === selectionKey;
+              return (
                 <TouchableOpacity
-                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => onFocusBookmark(item)}
+                  key={item.id}
+                  accessibilityLabel={t("player:basket.openSentenceA11y", {
+                    text: item.text,
+                  })}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  activeOpacity={0.82}
+                  className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
+                  style={[
+                    themedStudyBasketDrawerStyles.itemCard,
+                    selected
+                      ? themedStudyBasketDrawerStyles.itemCardSelected
+                      : null,
+                  ]}
+                  testID={`study-basket-saved-${item.id}`}
+                  onPress={() => {
+                    setSelectedItemKey(selectionKey);
+                    onFocusBookmark(item);
+                  }}
                 >
-                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Focus
-                  </Text>
+                  <View className="flex-row items-start justify-between gap-2">
+                    <Text className="flex-1 text-text-secondary text-sm leading-5">
+                      {item.text}
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityLabel={t(
+                        "player:basket.removeSentenceA11y",
+                        { text: item.text },
+                      )}
+                      accessibilityRole="button"
+                      className="h-8 w-8 items-center justify-center"
+                      hitSlop={6}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        if (selected) setSelectedItemKey(null);
+                        onRemoveBookmark(item.id);
+                      }}
+                    >
+                      <Trash2 size={14} color={colors.text.muted} />
+                    </TouchableOpacity>
+                  </View>
                 </TouchableOpacity>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : null}
       </View>
 
       <View>
         <TouchableOpacity
-          accessibilityLabel={`${unclearMarksExpanded ? "Collapse" : "Expand"} Unclear Marks`}
+          accessibilityLabel={t(
+            unclearMarksExpanded
+              ? "player:basket.collapseMarks"
+              : "player:basket.expandMarks",
+          )}
           accessibilityRole="button"
           accessibilityState={{ expanded: unclearMarksExpanded }}
           onPress={() => setUnclearMarksExpanded((expanded) => !expanded)}
           className="mb-2 flex-row items-center justify-between gap-2"
         >
           <Text className="text-text-muted text-[11px] uppercase tracking-wider">
-            Unclear Marks ({unclearMarks.length})
+            {t("player:basket.unclearMarksCount", {
+              count: formatter.formatNumber(unclearMarks.length),
+            })}
           </Text>
           {unclearMarksExpanded ? (
-            <ChevronDown size={15} color={colorTokens.text.muted} />
+            <ChevronDown size={15} color={colors.text.muted} />
           ) : (
-            <ChevronRight size={15} color={colorTokens.text.muted} />
+            <ForwardChevronIcon size={15} color={colors.text.muted} />
           )}
         </TouchableOpacity>
         {unclearMarksExpanded ? (
           <View>
             {unclearMarks.length === 0 ? (
               <EmptyBasketSection>
-                Mark unclear moments in Focus mode first.
+                {t("player:basket.markHint")}
               </EmptyBasketSection>
             ) : null}
-            {unclearMarks.map((mark) => (
-              <View
-                key={mark.id}
-                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="flex-row items-center justify-between gap-2">
-                  <Text className="text-text-muted text-[11px] font-mono">
-                    {formatStudyBasketTime(mark.markTime)}
-                  </Text>
-                  <TouchableOpacity
-                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
-                    style={nativeWindFallbacks.borderDefault}
-                    onPress={() => onRemoveUnclearMark(mark.id)}
-                  >
-                    <Trash2 size={12} color={colorTokens.text.muted} />
-                  </TouchableOpacity>
-                </View>
-                <Text className="mt-1 text-text-secondary text-sm leading-5">
-                  {mark.text || "(No transcript text)"}
-                </Text>
+            {unclearMarks.map((mark) => {
+              const selectionKey = `unclear:${mark.id}`;
+              const selected = selectedItemKey === selectionKey;
+              const showTranscript =
+                transcriptVisibility === "show" ||
+                revealedUnclearMarkIds.has(mark.id);
+              const timeLabel = formatStudyBasketTime(mark.markTime);
+              const play = (playbackRate = 1) => {
+                setSelectedItemKey(selectionKey);
+                onPlayUnclearMark(mark, playbackRate);
+              };
+
+              return (
                 <TouchableOpacity
-                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => onPlayUnclearMark(mark)}
+                  key={mark.id}
+                  accessibilityLabel={t("player:basket.playMarkA11y", {
+                    time: timeLabel,
+                  })}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  activeOpacity={0.9}
+                  className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
+                  style={[
+                    themedStudyBasketDrawerStyles.itemCard,
+                    selected
+                      ? themedStudyBasketDrawerStyles.itemCardSelected
+                      : null,
+                  ]}
+                  testID={`study-basket-unclear-${mark.id}`}
+                  onPress={() => play()}
                 >
-                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                    Play
-                  </Text>
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text
+                      className="flex-1 text-text-muted text-[11px] font-mono"
+                      numberOfLines={1}
+                    >
+                      #{mark.sentenceIndex ?? "—"} · {timeLabel} ·{" "}
+                      {t("player:basket.markCount", {
+                        count: formatter.formatNumber(mark.markCount ?? 1),
+                      })}{" "}
+                      ·{" "}
+                      {t("player:basket.jumpCount", {
+                        count: formatter.formatNumber(mark.jumpCount ?? 0),
+                      })}
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityLabel={t("player:basket.removeMarkA11y", {
+                        time: timeLabel,
+                      })}
+                      accessibilityRole="button"
+                      className="h-8 w-8 items-center justify-center"
+                      hitSlop={6}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        if (selected) setSelectedItemKey(null);
+                        onRemoveUnclearMark(mark.id);
+                      }}
+                    >
+                      <Trash2 size={14} color={colors.text.muted} />
+                    </TouchableOpacity>
+                  </View>
+
+                  {showTranscript ? (
+                    <Text className="mt-1 text-text-secondary text-sm leading-5">
+                      {mark.text || t("player:basket.noTranscriptText")}
+                    </Text>
+                  ) : (
+                    <Text className="mt-1 text-text-muted text-xs">
+                      {t("player:transcript.showWhenNeeded")}
+                    </Text>
+                  )}
+
+                  <View className="mt-2 flex-row flex-wrap items-center gap-1.5">
+                    <TouchableOpacity
+                      accessibilityLabel={t("player:basket.replayMarkA11y", {
+                        time: timeLabel,
+                      })}
+                      accessibilityRole="button"
+                      className="rounded border border-border-default px-2 py-1"
+                      style={themedStudyBasketDrawerStyles.actionButton}
+                      testID={`study-basket-unclear-play-${mark.id}`}
+                      onPress={(event) => {
+                        event?.stopPropagation();
+                        play();
+                      }}
+                    >
+                      <Text className="text-text-secondary text-[11px]">
+                        {t("player:actions.play")}
+                      </Text>
+                    </TouchableOpacity>
+                    {[0.8, 0.6].map((playbackRate) => (
+                      <TouchableOpacity
+                        key={playbackRate}
+                        accessibilityLabel={t(
+                          "player:basket.replayMarkRateA11y",
+                          {
+                            time: timeLabel,
+                            rate: t("player:basket.rate", {
+                              rate: formatter.formatNumber(playbackRate),
+                            }),
+                          },
+                        )}
+                        accessibilityRole="button"
+                        className="rounded border border-border-default px-2 py-1"
+                        style={themedStudyBasketDrawerStyles.actionButton}
+                        onPress={(event) => {
+                          event?.stopPropagation();
+                          play(playbackRate);
+                        }}
+                      >
+                        <Text className="text-text-secondary text-[11px]">
+                          {t("player:basket.rate", {
+                            rate: formatter.formatNumber(playbackRate),
+                          })}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                    {transcriptVisibility === "mask" ? (
+                      <TouchableOpacity
+                        accessibilityLabel={t(
+                          showTranscript
+                            ? "player:transcript.hideUnclear"
+                            : "player:transcript.showUnclear",
+                        )}
+                        accessibilityRole="button"
+                        className="rounded border border-border-default px-2 py-1"
+                        style={themedStudyBasketDrawerStyles.actionButton}
+                        onPress={(event) => {
+                          event?.stopPropagation();
+                          toggleUnclearTranscript(mark.id);
+                        }}
+                      >
+                        <Text className="text-text-secondary text-[11px]">
+                          {t(
+                            showTranscript
+                              ? "player:transcript.hideUnclear"
+                              : "player:transcript.showUnclear",
+                          )}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                 </TouchableOpacity>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-export function FocusUnclearPanel({
-  unclearMarkAutoReplayCount,
-  focusListeningQuickMarkEnabled,
-  normalizedSourceType,
-  unclearMarks,
-  enqueuePodcastReviewPending,
-  onEnqueuePodcastReview,
-  onMarkUnclear,
-  onFocusReplay,
-  onReplayNextUnclear,
-  onSetUnclearMarkAutoReplayCount,
-  onClearUnclearMarks,
-  findSegmentForMark,
-  onMissingSegment,
-  startSegmentReplay,
-  removeUnclearMark,
-}: {
-  unclearMarkAutoReplayCount: number;
-  focusListeningQuickMarkEnabled: boolean;
-  normalizedSourceType: UnifiedSourceType;
-  unclearMarks: UnclearMark[];
-  enqueuePodcastReviewPending: boolean;
-  onEnqueuePodcastReview: () => void;
-  onMarkUnclear: () => void;
-  onFocusReplay: () => Promise<void>;
-  onReplayNextUnclear: () => Promise<void>;
-  onSetUnclearMarkAutoReplayCount: (value: number) => void;
-  onClearUnclearMarks: () => void;
-  findSegmentForMark: (mark: UnclearMark) => SegmentItem | null;
-  onMissingSegment?: (startAt?: number) => void;
-  startSegmentReplay: SegmentReplayHandler;
-  removeUnclearMark: (markId: string) => void;
-}) {
-  return (
-    <View
-      className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-text-primary font-semibold">Focus + Unclear</Text>
-        <View className="items-end">
-          <Text className="text-text-muted text-xs">
-            Replay x{Math.max(0, unclearMarkAutoReplayCount)}
-          </Text>
-          <Text className="text-text-muted text-[10px] uppercase">
-            Quick mark {focusListeningQuickMarkEnabled ? "on" : "off"}
-          </Text>
-        </View>
-      </View>
-      <View className="flex-row flex-wrap gap-2 mb-3">
-        {focusListeningQuickMarkEnabled ? (
-          <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-status-warning-fg/10 border border-status-warning-fg/30"
-            style={nativeWindFallbacks.warningSoft}
-            onPress={onMarkUnclear}
-          >
-            <Text className="text-status-warning-fg text-xs font-bold uppercase">
-              Mark Unclear
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-action-info-bg/10 border border-action-info-bg/30"
-          style={nativeWindFallbacks.infoSoft}
-          onPress={() => void onFocusReplay()}
-        >
-          <View className="flex-row items-center">
-            <Repeat size={12} color={colorTokens.status.info} />
-            <Text className="text-action-info-bg text-xs font-bold uppercase ml-1">
-              Focus Replay
-            </Text>
-          </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() => void onReplayNextUnclear()}
-        >
-          <Text className="text-text-secondary text-xs font-bold uppercase">
-            Replay Next
-          </Text>
-        </TouchableOpacity>
-        {normalizedSourceType === "podcast" && unclearMarks.length > 0 ? (
-          <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/30"
-            style={nativeWindFallbacks.primarySoft}
-            disabled={enqueuePodcastReviewPending}
-            onPress={onEnqueuePodcastReview}
-          >
-            <Text className="text-action-primary-bg text-xs font-bold uppercase">
-              Add To Podcast Review
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-      {!focusListeningQuickMarkEnabled ? (
-        <Text className="text-text-muted text-xs mb-3">
-          Quick mark is disabled in Settings. Replay controls remain available.
-        </Text>
-      ) : null}
-
-      <View className="flex-row items-center gap-2">
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() =>
-            onSetUnclearMarkAutoReplayCount(
-              clamp(unclearMarkAutoReplayCount - 1, 0, 5),
-            )
-          }
-        >
-          <Text className="text-text-secondary text-xs font-bold uppercase">
-            Replay -1
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-surface-raised border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={() =>
-            onSetUnclearMarkAutoReplayCount(
-              clamp(unclearMarkAutoReplayCount + 1, 0, 5),
-            )
-          }
-        >
-          <Text className="text-text-secondary text-xs font-bold uppercase">
-            Replay +1
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {unclearMarks.length > 0 ? (
-        <View
-          className="mt-3 border-t border-border-default pt-3"
-          style={nativeWindFallbacks.borderTopDefault}
-        >
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-text-muted text-[10px] uppercase font-bold">
-              Queue persists for this content
-            </Text>
-            <TouchableOpacity
-              className="px-2 py-1 rounded border border-border-default bg-surface-raised"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={onClearUnclearMarks}
-            >
-              <Text className="text-text-secondary text-[10px] uppercase font-bold">
-                Clear
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {unclearMarks.map((mark) => (
-            <View
-              key={mark.id}
-              className="mb-2 bg-surface-raised border border-border-default rounded-lg p-2.5"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted text-[10px] mb-0.5">
-                {Math.floor(mark.markTime)}s
-              </Text>
-              <Text className="text-text-secondary text-xs" numberOfLines={2}>
-                {mark.text}
-              </Text>
-              <View className="flex-row flex-wrap gap-2 mt-2">
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-action-info-bg/10 border border-action-info-bg/30"
-                  style={nativeWindFallbacks.infoSoft}
-                  onPress={async () => {
-                    const target = findSegmentForMark(mark);
-                    if (!target) {
-                      onMissingSegment?.(
-                        Math.max(
-                          0,
-                          mark.markTime - DEFAULT_UNCLEAR_REWIND_SECONDS,
-                        ),
-                      );
-                      return;
-                    }
-                    await startSegmentReplay(target, target.id);
-                  }}
-                >
-                  <Text className="text-action-info-bg text-[10px] font-bold uppercase">
-                    Replay
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  className="px-2.5 py-1.5 rounded bg-surface-canvas border border-border-default"
-                  style={nativeWindFallbacks.borderDefault}
-                  onPress={() => removeUnclearMark(mark.id)}
-                >
-                  <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                    Remove
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -673,39 +553,49 @@ function CollectedSentenceCard({
   onFocus?: () => void;
   onRemove: () => void;
 }) {
+  const { formatter, t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className="mb-2 bg-surface-raised border border-border-default rounded-lg p-2.5"
       style={nativeWindFallbacks.borderDefault}
     >
       <Text className="text-text-muted text-[10px] mb-1">
-        {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
+        {t("player:basket.timeRange", {
+          start: formatter.formatNumber(Math.floor(item.startTime)),
+          end: formatter.formatNumber(Math.floor(item.endTime)),
+        })}
       </Text>
       <Text className="text-text-secondary text-xs mb-2" numberOfLines={2}>
-        {renderHighlightedText(
-          item.text,
-          extractCustomWordbookHighlights(item.text, activeWordbookSet),
-        )}
+        <HighlightedText
+          highlights={extractCustomWordbookHighlights(
+            item.text,
+            activeWordbookSet,
+          )}
+          text={item.text}
+        />
       </Text>
       <View className="flex-row flex-wrap gap-2">
         <TouchableOpacity
-          className="px-2.5 py-1.5 rounded bg-action-info-bg/10 border border-action-info-bg/30"
+          className="px-2.5 py-1.5 rounded border"
           style={nativeWindFallbacks.infoSoft}
           disabled={addToReviewPending}
           onPress={onAddToReview}
+          testID={`player-add-item-to-review-${item.id}`}
         >
           <Text className="text-action-info-bg text-[10px] font-bold uppercase">
-            Add to Review
+            {t("player:actions.addToReview")}
           </Text>
         </TouchableOpacity>
         {onFocus ? (
           <TouchableOpacity
-            className="px-2.5 py-1.5 rounded bg-action-primary-bg/10 border border-action-primary-bg/30"
+            className="px-2.5 py-1.5 rounded border"
             style={nativeWindFallbacks.primarySoft}
             onPress={onFocus}
+            testID={`player-focus-item-${item.id}`}
           >
             <Text className="text-action-primary-bg text-[10px] font-bold uppercase">
-              Focus
+              {t("player:actions.focus")}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -715,9 +605,9 @@ function CollectedSentenceCard({
           onPress={onRemove}
         >
           <View className="flex-row items-center">
-            <Trash2 size={11} color={colorTokens.text.muted} />
+            <Trash2 size={11} color={colors.text.muted} />
             <Text className="text-text-secondary text-[10px] font-bold uppercase ml-1">
-              Remove
+              {t("player:actions.remove")}
             </Text>
           </View>
         </TouchableOpacity>
@@ -755,50 +645,59 @@ export function StudyBasketPanel({
   onClearStudyBasket: () => void;
   onRemoveStudyBasketItem: (id: string) => void;
 }) {
+  const { formatter, t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedPlayerControlStyles = useThemedStyles(playerControlStyles);
   return (
     <View
       className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-text-primary font-semibold">Basket</Text>
+        <Text className="text-text-primary font-semibold">
+          {t("player:basket.shortTitle")}
+        </Text>
         <Text className="text-text-muted text-xs">
-          {studyBasket.length} items
+          {t("player:basket.itemCount", {
+            count: studyBasket.length,
+            formattedCount: formatter.formatNumber(studyBasket.length),
+          })}
         </Text>
       </View>
       <View className="flex-row flex-wrap gap-2 mb-3">
         <TouchableOpacity
-          className="px-3 py-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/30"
+          className="px-3 py-2 rounded-lg border"
           style={nativeWindFallbacks.primarySoft}
           onPress={onAddSelectionToBasket}
+          testID="player-add-selection"
         >
           <View className="flex-row items-center">
-            <Plus size={12} color={colorTokens.text.primary} />
+            <Plus size={12} color={colors.text.primary} />
             <Text className="text-action-primary-bg text-xs font-bold uppercase ml-1">
-              Add Selection
+              {t("player:actions.addSelection")}
             </Text>
           </View>
         </TouchableOpacity>
         <TouchableOpacity
-          className={`px-3 py-2 rounded-lg border ${
-            selectedSegmentBookmarked
-              ? "bg-action-info-bg/10 border-action-info-bg/30"
-              : "bg-surface-raised border-border-default"
-          }`}
+          className="px-3 py-2 rounded-lg border bg-surface-raised border-border-default"
           style={
             selectedSegmentBookmarked
               ? nativeWindFallbacks.infoSoft
-              : nativeWindFallbacks.borderDefault
+              : [
+                  themedPlayerControlStyles.raised,
+                  nativeWindFallbacks.borderDefault,
+                ]
           }
           onPress={onToggleSelectedBookmark}
+          testID="player-toggle-bookmark"
         >
           <View className="flex-row items-center">
             <Bookmark
               size={12}
               color={
                 selectedSegmentBookmarked
-                  ? colorTokens.status.info
-                  : colorTokens.text.secondary
+                  ? colors.status.info
+                  : colors.text.secondary
               }
             />
             <Text
@@ -808,19 +707,24 @@ export function StudyBasketPanel({
                   : "text-text-secondary"
               }`}
             >
-              {selectedSegmentBookmarked ? "Saved" : "Save Sentence"}
+              {t(
+                selectedSegmentBookmarked
+                  ? "player:basket.saved"
+                  : "player:basket.saveSentence",
+              )}
             </Text>
           </View>
         </TouchableOpacity>
         {studyBasket.length > 0 || bookmarkedSentencesCount > 0 ? (
           <TouchableOpacity
-            className="px-3 py-2 rounded-lg bg-action-info-bg/10 border border-action-info-bg/30"
+            className="px-3 py-2 rounded-lg border"
             style={nativeWindFallbacks.infoSoft}
             disabled={addCollectedToReviewPending}
             onPress={onAddCollectedToReview}
+            testID="player-add-all-to-review"
           >
             <Text className="text-action-info-bg text-xs font-bold uppercase">
-              Add All To Review
+              {t("player:actions.addAllToReview")}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -831,7 +735,7 @@ export function StudyBasketPanel({
             onPress={onClearStudyBasket}
           >
             <Text className="text-text-secondary text-xs font-bold uppercase">
-              Clear Basket
+              {t("player:actions.clearBasket")}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -866,23 +770,30 @@ export function SavedSentencesPanel({
   onFocusItem?: (item: BookmarkedSentence) => void;
   onRemoveBookmark: (id: string) => void;
 }) {
+  const { formatter, t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
       style={nativeWindFallbacks.borderDefault}
     >
       <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-text-primary font-semibold">Saved Sentences</Text>
+        <Text className="text-text-primary font-semibold">
+          {t("player:basket.savedSentences")}
+        </Text>
         <Text className="text-text-muted text-xs">
-          {bookmarkedSentences.length} items
+          {t("player:basket.itemCount", {
+            count: bookmarkedSentences.length,
+            formattedCount: formatter.formatNumber(bookmarkedSentences.length),
+          })}
         </Text>
       </View>
       <Text className="text-text-muted text-xs mb-3">
-        Keep important transcript lines for later review.
+        {t("player:basket.keepHint")}
       </Text>
       {bookmarkedSentences.length === 0 ? (
         <Text className="text-text-muted text-sm">
-          Save a selected sentence to keep it across re-entry.
+          {t("player:basket.saveHint")}
         </Text>
       ) : null}
       {bookmarkedSentences.map((item) => (
@@ -900,113 +811,205 @@ export function SavedSentencesPanel({
   );
 }
 
-export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
-  segment,
-  selected,
-  playbackActive,
-  collocationPreviewActive,
-  isBookmarked,
-  wordbookHighlights,
-  focusListeningTranscriptRevealOnDemand,
-  onPress,
-  onToggleBookmark,
-  renderText,
-}: {
+type UnifiedPlayerSegmentRowProps = {
   segment: SegmentItem;
   selected: boolean;
   playbackActive?: boolean;
   collocationPreviewActive?: boolean;
   isBookmarked?: boolean;
+  isClipped?: boolean;
   wordbookHighlights: Set<string>;
-  focusListeningTranscriptRevealOnDemand: boolean;
+  transcriptVisibility: MobileTranscriptVisibility;
+  transcriptRevealed?: boolean;
   onPress: (segment: SegmentItem) => void;
   onToggleBookmark?: (segment: SegmentItem) => void;
+  onToggleClip?: (segment: SegmentItem) => void;
   renderText?: (
     segment: SegmentItem,
     selected: boolean,
     index: number,
     state: { playbackActive: boolean; collocationPreviewActive: boolean },
   ) => ReactNode;
-}) {
+};
+
+export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
+  segment,
+  selected,
+  playbackActive,
+  collocationPreviewActive,
+  isBookmarked,
+  isClipped,
+  wordbookHighlights,
+  transcriptVisibility,
+  transcriptRevealed = false,
+  onPress,
+  onToggleBookmark,
+  onToggleClip,
+  renderText,
+}: UnifiedPlayerSegmentRowProps) {
+  const { formatter, t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedTranscriptRowStyles = useThemedStyles(transcriptRowStyles);
+  const transcriptMasked = transcriptVisibility === "mask";
+  const transcriptVisible = !transcriptMasked || transcriptRevealed;
+  const renderedTranscriptText = renderText ? (
+    renderText(segment, selected, segment.segmentIndex, {
+      playbackActive: Boolean(playbackActive),
+      collocationPreviewActive: Boolean(collocationPreviewActive),
+    })
+  ) : (
+    <Text
+      testID={transcriptVisible ? undefined : "masked-transcript-text"}
+      accessible={transcriptVisible ? undefined : false}
+      selectable={transcriptVisible}
+      className={`text-base leading-6 ${
+        selected ? "text-text-primary" : "text-text-secondary"
+      }`}
+    >
+      <HighlightedText highlights={wordbookHighlights} text={segment.text} />
+    </Text>
+  );
+
   return (
     <TouchableOpacity
+      accessibilityLabel={
+        transcriptMasked && !transcriptVisible
+          ? t("player:transcript.maskedSentence")
+          : undefined
+      }
+      accessibilityHint={
+        transcriptMasked && !transcriptVisible
+          ? t("player:transcript.revealHint")
+          : undefined
+      }
       className="mb-1.5 px-3 py-2.5 rounded-lg"
       style={[
-        transcriptRowStyles.base,
-        selected ? transcriptRowStyles.active : transcriptRowStyles.inactive,
+        themedTranscriptRowStyles.base,
+        selected
+          ? themedTranscriptRowStyles.active
+          : themedTranscriptRowStyles.inactive,
       ]}
       onPress={() => onPress(segment)}
       activeOpacity={0.82}
     >
-      <View className="flex-row items-center justify-between gap-2 mb-0.5">
-        <View className="flex-row items-center gap-2">
-          <Text
-            className={`text-xs font-mono ${
-              selected ? "text-action-primary-bg font-bold" : "text-text-muted"
-            }`}
-          >
-            {Math.floor(segment.startTime)}s
-          </Text>
-          {selected ? (
-            <View className="h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
-          ) : null}
-        </View>
-        <View className="flex-row items-center gap-2">
-          {selected ? (
-            <Text className="text-text-muted text-[10px] font-mono">
-              {Math.floor(segment.endTime)}s
-            </Text>
-          ) : null}
-          {onToggleBookmark ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={
-                isBookmarked ? "Remove saved sentence" : "Save sentence"
-              }
-              className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
-              style={
-                isBookmarked
-                  ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderDefault
-              }
-              onPress={(event) => {
-                event.stopPropagation();
-                onToggleBookmark(segment);
-              }}
-            >
-              <Bookmark
-                size={13}
-                color={
-                  isBookmarked
-                    ? colorTokens.text.primary
-                    : colorTokens.text.muted
-                }
-                fill={isBookmarked ? colorTokens.text.primary : "none"}
-              />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      </View>
-      {focusListeningTranscriptRevealOnDemand && !selected ? (
-        <Text className="text-text-muted text-sm italic">
-          Hidden until selected
-        </Text>
-      ) : (
-        <View style={transcriptRowStyles.textWrap}>
-          {renderText ? (
-            renderText(segment, selected, segment.segmentIndex, {
-              playbackActive: Boolean(playbackActive),
-              collocationPreviewActive: Boolean(collocationPreviewActive),
-            })
-          ) : (
+      {!transcriptMasked ? (
+        <View className="flex-row items-center justify-between gap-2 mb-0.5">
+          <View className="flex-row items-center gap-2">
             <Text
-              className={`text-base leading-6 ${
-                selected ? "text-text-primary" : "text-text-secondary"
+              className={`text-xs font-mono ${
+                selected
+                  ? "text-action-primary-bg font-bold"
+                  : "text-text-muted"
               }`}
             >
-              {renderHighlightedText(segment.text, wordbookHighlights)}
+              {t("player:basket.timePoint", {
+                time: formatter.formatNumber(Math.floor(segment.startTime)),
+              })}
             </Text>
-          )}
+            {selected ? (
+              <View className="h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
+            ) : null}
+          </View>
+          <View className="flex-row items-center gap-2">
+            {selected ? (
+              <Text className="text-text-muted text-[10px] font-mono">
+                {t("player:basket.timePoint", {
+                  time: formatter.formatNumber(Math.floor(segment.endTime)),
+                })}
+              </Text>
+            ) : null}
+            {selected && onToggleClip ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  isClipped
+                    ? "player:actions.removeClip"
+                    : "player:actions.clipMoment",
+                )}
+                accessibilityState={{ selected: isClipped }}
+                className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
+                style={
+                  isClipped
+                    ? nativeWindFallbacks.primarySoft
+                    : nativeWindFallbacks.borderDefault
+                }
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onToggleClip(segment);
+                }}
+              >
+                <Scissors
+                  size={13}
+                  color={
+                    isClipped ? colors.action.primaryBg : colors.text.muted
+                  }
+                />
+              </TouchableOpacity>
+            ) : null}
+            {onToggleBookmark ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  isBookmarked
+                    ? "player:actions.removeSavedSentence"
+                    : "player:basket.saveSentence",
+                )}
+                className="h-7 w-7 rounded-md border bg-surface-card border-border-default items-center justify-center"
+                style={
+                  isBookmarked
+                    ? nativeWindFallbacks.primarySoft
+                    : nativeWindFallbacks.borderDefault
+                }
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onToggleBookmark(segment);
+                }}
+              >
+                <Bookmark
+                  size={13}
+                  color={isBookmarked ? colors.text.primary : colors.text.muted}
+                  fill={isBookmarked ? colors.text.primary : "none"}
+                />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+
+      {transcriptVisible ? (
+        <View style={themedTranscriptRowStyles.textWrap}>
+          {renderedTranscriptText}
+        </View>
+      ) : (
+        <View
+          testID="masked-transcript-placeholder"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={themedTranscriptRowStyles.maskedTextFrame}
+        >
+          <View
+            testID="masked-transcript-content"
+            pointerEvents="none"
+            style={[
+              themedTranscriptRowStyles.textWrap,
+              themedTranscriptRowStyles.maskedContent,
+              supportsNativeTranscriptBlur
+                ? themedTranscriptRowStyles.maskedContentBlurred
+                : themedTranscriptRowStyles.maskedContentFallback,
+            ]}
+          >
+            {renderedTranscriptText}
+          </View>
+          <View
+            testID="masked-transcript-veil"
+            pointerEvents="none"
+            style={[
+              themedTranscriptRowStyles.maskedVeil,
+              selected
+                ? themedTranscriptRowStyles.maskedVeilActive
+                : themedTranscriptRowStyles.maskedVeilInactive,
+            ]}
+          />
         </View>
       )}
     </TouchableOpacity>
@@ -1014,40 +1017,8 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
 }, areUnifiedPlayerSegmentRowPropsEqual);
 
 function areUnifiedPlayerSegmentRowPropsEqual(
-  prev: {
-    segment: SegmentItem;
-    selected: boolean;
-    playbackActive?: boolean;
-    collocationPreviewActive?: boolean;
-    isBookmarked?: boolean;
-    wordbookHighlights: Set<string>;
-    focusListeningTranscriptRevealOnDemand: boolean;
-    onPress: (segment: SegmentItem) => void;
-    onToggleBookmark?: (segment: SegmentItem) => void;
-    renderText?: (
-      segment: SegmentItem,
-      selected: boolean,
-      index: number,
-      state: { playbackActive: boolean; collocationPreviewActive: boolean },
-    ) => ReactNode;
-  },
-  next: {
-    segment: SegmentItem;
-    selected: boolean;
-    playbackActive?: boolean;
-    collocationPreviewActive?: boolean;
-    isBookmarked?: boolean;
-    wordbookHighlights: Set<string>;
-    focusListeningTranscriptRevealOnDemand: boolean;
-    onPress: (segment: SegmentItem) => void;
-    onToggleBookmark?: (segment: SegmentItem) => void;
-    renderText?: (
-      segment: SegmentItem,
-      selected: boolean,
-      index: number,
-      state: { playbackActive: boolean; collocationPreviewActive: boolean },
-    ) => ReactNode;
-  },
+  prev: UnifiedPlayerSegmentRowProps,
+  next: UnifiedPlayerSegmentRowProps,
 ) {
   return (
     prev.segment === next.segment &&
@@ -1055,11 +1026,13 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     prev.playbackActive === next.playbackActive &&
     prev.collocationPreviewActive === next.collocationPreviewActive &&
     prev.isBookmarked === next.isBookmarked &&
+    prev.isClipped === next.isClipped &&
     prev.wordbookHighlights === next.wordbookHighlights &&
-    prev.focusListeningTranscriptRevealOnDemand ===
-      next.focusListeningTranscriptRevealOnDemand &&
+    prev.transcriptVisibility === next.transcriptVisibility &&
+    prev.transcriptRevealed === next.transcriptRevealed &&
     prev.onPress === next.onPress &&
     prev.onToggleBookmark === next.onToggleBookmark &&
+    prev.onToggleClip === next.onToggleClip &&
     prev.renderText === next.renderText
   );
 }

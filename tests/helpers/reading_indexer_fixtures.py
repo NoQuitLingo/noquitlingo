@@ -194,12 +194,37 @@ def patch_epub_indexing(
 def patch_pdf_indexing(monkeypatch, calls, entries_by_filename):
     def fake_builder(item, filename):
         calls.append((item.item_id, filename))
-        return f"stable-{item.item_id}", entries_by_filename[filename]
+        entries = []
+        for source_entry in entries_by_filename[filename]:
+            entry = dict(source_entry)
+            detail = dict(entry.get("detail_json") or {})
+            detail["pdf_unit_model_version"] = (
+                reading_content_indexer.PDF_UNIT_MODEL_VERSION
+            )
+            if item.checksum:
+                detail["document_revision"] = item.checksum
+            if item.size_bytes is not None:
+                detail["source_size_bytes"] = item.size_bytes
+            source_mtime_ns = (item.detail_json or {}).get("source_mtime_ns")
+            if isinstance(source_mtime_ns, int):
+                detail["source_mtime_ns"] = source_mtime_ns
+            entry["detail_json"] = detail
+            entries.append(entry)
+        return f"stable-{item.item_id}", entries
+
+    async def fake_fresh_process_builder(item, filename):
+        return fake_builder(item, filename)
 
     monkeypatch.setattr(
         reading_content_indexer,
         "_build_pdf_unit_index_entries",
         fake_builder,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "_build_pdf_manifest_in_fresh_process",
+        fake_fresh_process_builder,
         raising=False,
     )
 

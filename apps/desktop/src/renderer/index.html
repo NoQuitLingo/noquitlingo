@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-US">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>LumoraLingo Desktop Diagnostics</title>
+    <title></title>
     <style>
       :root {
         --bg-1: #09203f;
@@ -13,6 +13,7 @@
         --text-main: #f8fafc;
         --text-muted: #dbeafe;
         --accent: #ffd166;
+        --status-bg: rgba(2, 6, 23, 0.3);
       }
 
       * {
@@ -37,62 +38,59 @@
       }
 
       .card {
-        width: min(760px, 100%);
+        width: min(680px, 100%);
         border: 1px solid var(--card-border);
         border-radius: 20px;
-        padding: 24px;
+        padding: 28px;
         background: var(--card-bg);
         backdrop-filter: blur(8px);
         box-shadow: 0 24px 60px rgba(3, 7, 18, 0.35);
       }
 
+      .eyebrow {
+        margin: 0 0 8px;
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
       h1 {
         margin: 0;
-        font-size: clamp(24px, 2.6vw, 34px);
+        font-size: clamp(26px, 3vw, 36px);
         letter-spacing: 0.01em;
       }
 
-      .subtitle {
-        margin: 8px 0 0;
+      .subtitle,
+      .guidance,
+      .privacy {
         color: var(--text-muted);
         line-height: 1.6;
       }
 
-      .grid {
-        margin-top: 18px;
-        display: grid;
-        gap: 10px;
+      .subtitle {
+        margin: 10px 0 0;
+        font-size: 16px;
       }
 
-      .row {
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        border-radius: 12px;
-        padding: 10px 12px;
-        background: rgba(2, 6, 23, 0.3);
+      .guidance {
+        margin: 18px 0 0;
       }
 
-      .key {
-        color: #bfdbfe;
-        font-size: 12px;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-      }
-
-      .value {
-        margin-top: 4px;
+      .guidance strong {
         color: var(--text-main);
-        font-family: "JetBrains Mono", Consolas, monospace;
-        word-break: break-word;
       }
 
       .actions {
-        margin-top: 18px;
+        margin-top: 22px;
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
       }
 
       button {
+        min-height: 42px;
         border: 1px solid rgba(255, 255, 255, 0.34);
         border-radius: 10px;
         background: rgba(2, 6, 23, 0.42);
@@ -100,6 +98,7 @@
         padding: 10px 14px;
         cursor: pointer;
         font: inherit;
+        font-weight: 600;
       }
 
       button.primary {
@@ -108,93 +107,79 @@
         color: #fff7df;
       }
 
-      .tip {
-        margin-top: 14px;
-        color: var(--text-muted);
-        line-height: 1.55;
+      button:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      button:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      button:disabled {
+        cursor: wait;
+        opacity: 0.62;
+      }
+
+      .status {
+        margin: 18px 0 0;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 12px;
+        padding: 11px 12px;
+        background: var(--status-bg);
+        color: var(--text-main);
+        line-height: 1.5;
+      }
+
+      .status[data-tone="warning"] {
+        border-color: rgba(255, 209, 102, 0.65);
+      }
+
+      .privacy {
+        margin: 16px 0 0;
+        font-size: 13px;
+      }
+
+      html:not([data-i18n-ready="true"]) body {
+        visibility: hidden;
+      }
+
+      [hidden] {
+        display: none !important;
       }
 
       @media (max-width: 640px) {
         .card {
-          padding: 18px;
+          padding: 20px;
+        }
+
+        .actions {
+          align-items: stretch;
+          flex-direction: column;
         }
       }
     </style>
   </head>
   <body>
-    <section class="card">
-      <h1 id="title">LumoraLingo Desktop Diagnostics</h1>
-      <p class="subtitle" id="message">
-        Startup issue detected. Check details below, fix the dependency, and try
-        loading again.
+    <main class="card" aria-labelledby="title">
+      <p id="eyebrow" class="eyebrow"></p>
+      <h1 id="title"></h1>
+      <p class="subtitle" id="message"></p>
+      <p class="guidance">
+        <strong id="data-safe"></strong> <span id="guidance"></span>
       </p>
 
-      <div class="grid" id="details"></div>
-
-      <div class="actions">
-        <button id="retry" class="primary">Retry Load</button>
-        <button id="openLogs">Open Log Folder</button>
-        <button id="close">Close App</button>
+      <div id="actions" class="actions">
+        <button id="retry" class="primary" type="button"></button>
+        <button id="exportDiagnostics" type="button"></button>
+        <button id="openLogs" type="button"></button>
+        <button id="close" type="button"></button>
       </div>
 
-      <p class="tip">
-        Tip: when backend mode is <strong>sidecar</strong>, package a backend
-        launcher under <code>resources/backend</code>.
-      </p>
-    </section>
+      <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+      <p id="privacy" class="privacy"></p>
+    </main>
 
-    <script>
-      const params = new URLSearchParams(window.location.search);
-      const title = params.get("title") || "LumoraLingo Desktop Diagnostics";
-      const message = params.get("message") || "Startup issue detected.";
-
-      document.getElementById("title").textContent = title;
-      document.getElementById("message").textContent = message;
-
-      const detailRows = [
-        ["Detail", params.get("detail") || "n/a"],
-        ["App URL", params.get("appUrl") || "n/a"],
-        ["Backend Mode", params.get("backendMode") || "n/a"],
-        ["Health URL", params.get("healthUrl") || "n/a"],
-        ["Log Path", params.get("logPath") || "n/a"],
-      ];
-
-      const details = document.getElementById("details");
-      for (const [key, value] of detailRows) {
-        const row = document.createElement("div");
-        row.className = "row";
-        const keyNode = document.createElement("div");
-        keyNode.className = "key";
-        keyNode.textContent = key;
-
-        const valueNode = document.createElement("div");
-        valueNode.className = "value";
-        valueNode.textContent = value;
-
-        row.append(keyNode, valueNode);
-        details.appendChild(row);
-      }
-
-      const desktopApi = window.lumoraDesktop || {};
-
-      document.getElementById("retry").addEventListener("click", () => {
-        if (desktopApi.retryLoad) {
-          desktopApi.retryLoad();
-        } else {
-          window.location.reload();
-        }
-      });
-
-      document
-        .getElementById("openLogs")
-        .addEventListener("click", async () => {
-          if (!desktopApi.openLogDir) return;
-          await desktopApi.openLogDir();
-        });
-
-      document.getElementById("close").addEventListener("click", () => {
-        window.close();
-      });
-    </script>
+    <script type="module" src="./recovery.ts"></script>
   </body>
 </html>

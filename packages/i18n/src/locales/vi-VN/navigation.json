@@ -1,0 +1,278 @@
+{
+  "tabs": {
+    "home": "Trang chủ",
+    "sources": "Nguồn",
+    "review": "Ôn tập",
+    "stats": "Thống kê",
+    "settings": "Cài đặt",
+    "dictionary": "Từ điển",
+    "podcast": "Podcast",
+    "audiobook": "Sách nói"
+  },
+  "actions": {
+    "goHome": "Về trang chủ",
+    "back": "Quay lại",
+    "openAccountMenu": "Mở trình đơn tài khoản",
+    "openAccountMenuFor": "Mở trình đơn tài khoản của {{name}}"
+  },
+  "account": {
+    "learnerFallback": "Người học"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "Nguồn Đọc",
+        "subtitle": "Sách EPUB và PDF",
+        "description": "Chọn một tệp EPUB hoặc PDF, rồi mở quy trình đọc."
+      },
+      "podcast": {
+        "title": "Nguồn Podcast",
+        "subtitle": "Các kênh đã đăng ký",
+        "description": "Mở nguồn cấp kênh và vào các buổi học chuyên sâu với bản chép lời."
+      },
+      "audiobook": {
+        "title": "Nguồn Sách nói",
+        "subtitle": "Sách có thuyết minh",
+        "description": "Dùng một nguồn để nghe thông thường và học theo dòng thời gian."
+      },
+      "visualReading": {
+        "title": "Đọc Hình ảnh",
+        "subtitle": "Truyện tranh và truyện bằng hình",
+        "description": "Truyện bằng hình và truyện tranh có lưu tiến độ trang."
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "Thêm EPUB để đọc và học câu, hoặc PDF để đọc theo bố cục cố định.",
+        "setup": "Mở Nguồn",
+        "browse": "Duyệt tất cả Nguồn Đọc",
+        "hero": "Chọn Nguồn Đọc"
+      },
+      "podcast": {
+        "description": "Tìm một kênh podcast để nghe thông thường hoặc chuyên sâu.",
+        "setup": "Tìm Podcast",
+        "browse": "Mở Trung tâm Podcast",
+        "hero": "Mở Trung tâm Podcast"
+      },
+      "audiobook": {
+        "description": "Thêm sách nói để nghe thông thường hoặc học với phụ đề.",
+        "setup": "Mở Nguồn",
+        "browse": "Duyệt tất cả Sách nói",
+        "hero": "Chọn Sách nói"
+      },
+      "visualReading": {
+        "description": "Thêm truyện tranh hoặc EPUB dạng trang ảnh để đọc hình ảnh.",
+        "setup": "Mở Đọc Hình ảnh",
+        "browse": "Mở Đọc Hình ảnh",
+        "hero": "Mở Đọc Hình ảnh"
+      }
+    },
+    "home": {
+      "continueTitle": "Tiếp tục từ chỗ bạn dừng lại.",
+      "allEmptyTitle": "Thêm một nguồn để bắt đầu học",
+      "allEmptyDescription": "Chọn nguồn đọc, podcast, sách nói hoặc truyện tranh. Các buổi học sẽ xuất hiện ở đây sau khi bạn bắt đầu.",
+      "firstSessionTitle": "Bắt đầu buổi học 5 phút đầu tiên",
+      "firstSessionDescription": "Chọn một nguồn và LumoraLingo sẽ ghi nhớ tiến độ của bạn tại đây.",
+      "oneTapDescription": "Một lần chạm sẽ mở không gian học tập.",
+      "quickActions": "Thao tác nhanh"
+    },
+    "actions": {
+      "findPodcasts": "Tìm Podcast",
+      "openSources": "Mở Nguồn",
+      "openVisualReading": "Mở Đọc Hình ảnh",
+      "browse": "Duyệt",
+      "startSetup": "Bắt đầu thiết lập",
+      "startReading": "Bắt đầu Đọc",
+      "startPodcast": "Bắt đầu Podcast",
+      "startAudiobook": "Bắt đầu Sách nói",
+      "retrySources": "Thử lại Nguồn",
+      "loadMoreSources": "Tải thêm nguồn",
+      "retryLoadingSources": "Thử tải lại nguồn"
+    },
+    "a11y": {
+      "openCollection": "Mở {{title}}",
+      "openSource": "Mở {{title}}",
+      "scrollCollectionLeft": "Cuộn {{title}} sang trái",
+      "scrollCollectionRight": "Cuộn {{title}} sang phải",
+      "enterCollection": "Vào {{title}}",
+      "showFailureReason": "Hiện lý do {{title}} thất bại"
+    },
+    "sourceCount_other": "{{formattedCount}} nguồn",
+    "sourceAvailable_other": "Có {{formattedCount}} nguồn.",
+    "modeCount_other": "{{formattedCount}} chế độ",
+    "episodeCount_other": "{{formattedCount}} tập",
+    "activityProgress": "{{studied}}/{{total}} đang hoạt động",
+    "openingPodcast": {
+      "title": "Đang mở Nguồn Podcast",
+      "message": "Đang chuẩn bị không gian podcast..."
+    },
+    "errors": {
+      "homeTitle": "Trang chủ không khả dụng",
+      "homeMessage": "Chúng tôi không thể tải màn hình chính của bạn. Hãy thử lại.",
+      "dashboardTitle": "Bảng điều khiển không khả dụng",
+      "dashboardMessage": "Không thể tải bảng điều khiển. Vui lòng thử lại.",
+      "sourcesTitle": "Nguồn không khả dụng",
+      "sourcesMessage": "Chúng tôi không thể tải các nguồn của bạn. Hãy thử lại.",
+      "sourceNotFoundTitle": "Không tìm thấy nguồn",
+      "sourceNotFoundMessage": "Nguồn này có thể đã bị xóa hoặc không có trong bộ sưu tập hiện tại.",
+      "sourceUnavailable": "Nguồn không khả dụng",
+      "unreadableArchive": "Không thể đọc tệp lưu trữ",
+      "unreadableArchiveMessage": "LumoraLingo đã tìm thấy truyện tranh này nhưng không có trang ảnh nào có thể đọc.",
+      "sourceUnavailableMessage": "Hiện không thể mở nguồn này.",
+      "archiveUnreadable": "LumoraLingo đã tìm thấy tệp lưu trữ này nhưng không thể đọc.",
+      "readingSourceTitle": "Nguồn đọc không khả dụng",
+      "readingDetailsMessage": "Chúng tôi không thể tải thông tin sách này. Hãy thử lại.",
+      "readingSourcesMessage": "Chúng tôi không thể tải các nguồn đọc của bạn. Hãy thử lại.",
+      "readingLoadMoreMessage": "Chúng tôi không thể tải thêm nguồn đọc. Hãy thử lại.",
+      "readingSourceMessage": "Chúng tôi không thể tải nguồn đọc này. Hãy thử lại.",
+      "audiobooksTitle": "Sách nói không khả dụng",
+      "audiobooksMessage": "Chúng tôi không thể tải các nguồn sách nói của bạn. Hãy thử lại."
+    },
+    "source": {
+      "collection": "Bộ sưu tập",
+      "backToCollections": "Quay lại Bộ sưu tập",
+      "backToSources": "Quay lại Nguồn",
+      "studyModes": "Chế độ Học",
+      "chooseBookMode": "Chọn một cách học cho sách này.",
+      "chooseSourceMode": "Chọn một cách học cho nguồn này.",
+      "continueSession": "Tiếp tục buổi học",
+      "loadingChapterStatus": "Đang tải trạng thái chương...",
+      "loadingMore": "Đang tải thêm nguồn...",
+      "loading": "Đang tải nguồn",
+      "loadingReading": "Đang tải nguồn đọc",
+      "loadingAudiobook": "Đang tải nguồn sách nói",
+      "loadingVisualReading": "Đang tải nguồn đọc hình ảnh",
+      "loadingCollections": "Đang tải bộ sưu tập nguồn",
+      "loadingHome": "Đang tải bảng điều khiển trang chủ",
+      "noneTitle": "Không tìm thấy nguồn",
+      "noneMessage": "Thêm hoặc đăng ký một nguồn để bắt đầu học từ bộ sưu tập này.",
+      "ready": "Sẵn sàng",
+      "subscribed": "Đã đăng ký",
+      "untitled": "Không có tiêu đề",
+      "continueLearning": "Tiếp tục học",
+      "readingSource": "Nguồn đọc",
+      "podcastChannel": "Kênh podcast",
+      "audiobookSource": "Nguồn sách nói",
+      "visualReading": "Đọc hình ảnh",
+      "generic": "Nguồn",
+      "learningSource": "Nguồn học tập",
+      "pdfDocument": "Tài liệu PDF",
+      "epubSource": "Nguồn EPUB",
+      "failed": "THẤT BẠI",
+      "sourceFailed": "Nguồn bị lỗi",
+      "learningMigration": "Di chuyển dữ liệu học tập",
+      "unsupported": "Không được hỗ trợ",
+      "drmBlocked": "Bị DRM chặn",
+      "drmMessage": "Tệp này được bảo vệ bằng DRM. Hãy thêm một bản sao không có DRM để tiếp tục.",
+      "conversionFailed": "Chuyển đổi thất bại",
+      "migrationMessage": "Vị trí đọc và ôn tập đã lưu đang được di chuyển. Hãy thử lại sau khi lập chỉ mục xong.",
+      "formatNotReady": "Tính năng đọc {{format}} chưa sẵn sàng.",
+      "formatIndexFailed": "Không thể lập chỉ mục {{format}}.",
+      "indexing": "Đang lập chỉ mục",
+      "queued": "Trong hàng đợi",
+      "tooLarge": "Quá lớn",
+      "notReady": "Chưa sẵn sàng",
+      "untitledComic": "Truyện tranh không có tiêu đề",
+      "comicFormat": "Truyện tranh {{format}}",
+      "comicSummary": "Truyện bằng hình có lưu tiến độ trang.",
+      "comicUnavailableMessage": "LumoraLingo đã tìm thấy tệp này nhưng không thể mở dưới dạng truyện hình ảnh có thể đọc.",
+      "needsAttention": "Cần chú ý",
+      "pageCount_other": "{{formattedCount}} trang",
+      "trackCount_other": "{{formattedCount}} track",
+      "podcastHubTitle": "Trung tâm Podcast",
+      "podcastHubSubtitle": "Thư viện / Khám phá / Bản tải xuống",
+      "podcastHubSummary": "Mở toàn bộ không gian podcast với tất cả tính năng.",
+      "podcastHubAction": "Mở không gian podcast"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "Đọc Chuyên sâu",
+        "description": "Mở danh sách chương, rồi vào chế độ đọc."
+      },
+      "sentenceMastery": {
+        "title": "Nắm vững Câu",
+        "description": "Mở danh sách chương và học từng câu."
+      },
+      "resumeChapter": {
+        "title": "Tiếp tục Chương gần nhất",
+        "description": "Chuyển thẳng đến chương chưa hoàn tất gần nhất."
+      },
+      "pdfReading": {
+        "title": "Đọc PDF",
+        "description": "Mở trình đọc PDF bố cục cố định với tiến độ trang đã lưu."
+      },
+      "pdfReader": {
+        "title": "Trình đọc PDF",
+        "description": "Mở trình đọc trang gốc và duy trì đồng bộ tiến độ trang PDF."
+      },
+      "channelFeed": {
+        "title": "Nguồn cấp Kênh",
+        "description": "Vào kênh nguồn và chọn tập."
+      },
+      "interactiveTranscript": {
+        "title": "Bản chép lời Tương tác",
+        "description": "Dùng chế độ nghe chuyên sâu với quy trình bản chép lời."
+      },
+      "visualReader": {
+        "title": "Trình đọc Hình ảnh",
+        "description": "Mở trình đọc trang ảnh và duy trì đồng bộ tiến độ trang."
+      },
+      "casualListening": {
+        "title": "Nghe Thông thường",
+        "description": "Mở trình phát sách nói theo chương."
+      },
+      "timelineStudy": {
+        "title": "Học Phụ đề theo Dòng thời gian",
+        "description": "Mở trình phát phụ đề chuyên sâu theo dòng thời gian."
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "Đọc",
+        "podcast": "Podcast",
+        "visualReading": "Đọc Hình ảnh",
+        "pdf": "PDF",
+        "audiobook": "Sách nói"
+      },
+      "badges": {
+        "sentence": "Câu",
+        "intensive": "Chuyên sâu",
+        "timeline": "Dòng thời gian",
+        "casual": "Thông thường",
+        "comic": "Truyện tranh",
+        "playlist": "DANH SÁCH PHÁT",
+        "channel": "KÊNH",
+        "single": "ĐƠN LẺ"
+      },
+      "actions": {
+        "playlist": "Tiếp tục danh sách phát",
+        "channel": "Tiếp tục kênh",
+        "podcast": "Tiếp tục podcast"
+      },
+      "chapter": "Chương {{number}}",
+      "next": "Tiếp theo: {{title}}",
+      "handoff": "{{completed}} đã hoàn tất. {{next}} đã sẵn sàng.",
+      "chapterFallback": "Chương",
+      "nextChapterFallback": "Chương tiếp theo",
+      "stackA11y_other": "{{title}}, {{formattedCount}} chương chưa hoàn tất",
+      "nextBadge": "Tiếp theo"
+    },
+    "visualReading": {
+      "emptyTitle": "Thêm truyện tranh hoặc EPUB dạng trang ảnh để bắt đầu đọc hình ảnh.",
+      "emptyMessage": "LumoraLingo quét các thư viện cục bộ và lưu tiến độ trang trên Web và Mobile.",
+      "formats": "Định dạng được hỗ trợ: .cbz, .zip, .cbr, .rar, .epub dạng trang ảnh",
+      "unavailableTitle": "Đọc hình ảnh không khả dụng",
+      "unavailableMessage": "Chúng tôi không thể tải các nguồn đọc hình ảnh của bạn. Hãy thử lại.",
+      "ocrStartTitle": "Không thể bắt đầu OCR",
+      "ocrStartMessage": "Không thể bắt đầu OCR cho truyện tranh này. Hãy thử lại.",
+      "ocrStartA11y": "Bắt đầu OCR cho {{title}}",
+      "retryOcr": "Thử lại OCR",
+      "ocrAllPages": "OCR tất cả các trang",
+      "closeActions": "Đóng các thao tác truyện tranh",
+      "comicActions": "Thao tác truyện tranh",
+      "ocrFailed": "OCR thất bại",
+      "ocrReady": "OCR đã sẵn sàng",
+      "ocrProgress": "OCR {{percent}}%"
+    }
+  }
+}

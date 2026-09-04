@@ -1,0 +1,254 @@
+{
+  "narration": {
+    "updated": "現在のアクティビティを更新しました",
+    "combined": "{{primary}}、{{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "ライブ字幕 待機中",
+      "connecting": "ライブ字幕 接続中",
+      "listening": "ライブ字幕 聞き取り中",
+      "synced": "ライブ字幕 同期済み",
+      "paused": "ライブ字幕 一時停止",
+      "stopping": "ライブ字幕 停止中",
+      "error": "ライブ字幕 利用不可"
+    }
+  },
+  "entities": {
+    "lookup": { "current": "現在の項目", "term": "「{{term}}」" },
+    "podcast": { "current": "この Podcast", "titled": "Podcast「{{title}}」" },
+    "podcastChannel": {
+      "current": "この Podcast チャンネル",
+      "titled": "Podcast チャンネル「{{title}}」"
+    },
+    "playlist": {
+      "current": "プレイリスト",
+      "titled": "プレイリスト「{{title}}」"
+    },
+    "episode": { "current": "現在のエピソード", "titled": "「{{title}}」" },
+    "visual": {
+      "content": "現在のコンテンツ",
+      "comic": "現在のコミック",
+      "pdf": "現在の PDF",
+      "titled": "「{{title}}」"
+    },
+    "library": { "content": "学習コンテンツ", "titled": "「{{title}}」" }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "辞書の定義",
+      "usages": "その他の文脈",
+      "history": "検索履歴",
+      "conversation": "追加質問の履歴",
+      "content": "検索コンテンツ"
+    },
+    "styles": {
+      "default": "標準の解説",
+      "simple": "やさしい解説",
+      "deep": "詳しい解説",
+      "explanation": "解説"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "Podcast を検索中",
+      "browsingView": "Podcast の{{view}}を閲覧中",
+      "browsingSource": "{{source}}を閲覧中",
+      "browsing": "Podcast を閲覧中"
+    },
+    "lookup": {
+      "active": "{{target}}を検索中",
+      "activeWithDetails": "{{target}}を検索中（{{details}}）"
+    },
+    "reading": {
+      "active": "リーディング中",
+      "withTitle": "「{{title}}」をリーディング中"
+    },
+    "review": { "choosing": "復習モードを選択中", "active": "復習中" },
+    "sentenceStudy": "一文ずつ学習中",
+    "audiobook": {
+      "browsing": "オーディオブックを閲覧中",
+      "listening": "オーディオブックをリスニング中",
+      "withTitle": "「{{title}}」をリスニング中"
+    },
+    "comic": {
+      "browsing": "コミックを閲覧中",
+      "reading": "コミックを読書中",
+      "withTitle": "「{{title}}」を読書中"
+    },
+    "pdf": { "reading": "PDF を読書中", "withTitle": "「{{title}}」を読書中" },
+    "media": {
+      "listening": "リスニング中",
+      "listeningWithTitle": "「{{title}}」をリスニング中",
+      "watching": "視聴中",
+      "watchingWithTitle": "「{{title}}」を視聴中",
+      "learning": "メディアで学習中",
+      "learningWithTitle": "「{{title}}」で学習中"
+    },
+    "library": {
+      "browsing": "コンテンツライブラリを閲覧中",
+      "withTitle": "「{{title}}」を閲覧中"
+    },
+    "settings": "学習設定を調整中",
+    "insights": "学習分析を確認中",
+    "account": "アカウントを管理中",
+    "navigation": "LumoraLingo を閲覧中",
+    "voice": "スピーキング練習中",
+    "generic": "学習アクティビティが進行中",
+    "genericWithTitle": "「{{title}}」で進行中"
+  },
+  "companion": {
+    "generic": "同時進行: {{activity}}",
+    "podcast": {
+      "playing": "同時に{{episode}}を再生中",
+      "playingWithDetails": "同時に{{episode}}を再生中 — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "再生速度を {{rate}}× に変更しました",
+      "liveCaptionsActivated": "ライブ字幕をオンにしました",
+      "playbackStarted": "Podcast の再生を開始しました",
+      "playbackPaused": "Podcast を一時停止しました",
+      "playbackCompleted": "Podcast の再生を完了しました",
+      "liveCaptionsPaused": "ライブ字幕を一時停止しました",
+      "liveCaptionsDeactivated": "ライブ字幕をオフにしました",
+      "favoriteAdded": "{{target}}をお気に入りに追加しました",
+      "favoriteRemoved": "{{target}}をお気に入りから削除しました",
+      "episodeAddedToPlaylist": "{{target}}を{{playlist}}に追加しました",
+      "episodeRemovedFromPlaylist": "{{target}}を{{playlist}}から削除しました",
+      "playlistCreated": "{{playlist}}を作成しました",
+      "playlistRenamed": "プレイリスト名を変更しました",
+      "playlistRenamedTo": "プレイリスト名を「{{name}}」に変更しました",
+      "playlistRenamedFromTo": "プレイリスト「{{previousName}}」を「{{name}}」に変更しました",
+      "playlistDeleted": "{{playlist}}を削除しました",
+      "playlistReordered": "{{playlist}}内のエピソードを並べ替えました",
+      "playlistReorderedPositions": "{{playlist}}内のエピソードを位置 {{from}} から {{to}} へ移動しました",
+      "feedSubscribed": "{{channel}}を購読しました",
+      "feedUnsubscribed": "{{channel}}の購読を解除しました",
+      "subscriptionsImported_other": "Podcast の購読を {{count}} 件インポートしました",
+      "subscriptionsImportedUnknown": "Podcast の購読をインポートしました",
+      "downloadStarted": "{{target}}のダウンロードを開始しました",
+      "downloadCompleted": "{{target}}のダウンロードを完了しました",
+      "downloadCancelled": "{{target}}のダウンロードをキャンセルしました",
+      "downloadFailed": "{{target}}をダウンロードできませんでした",
+      "downloadRemoved": "{{target}}のオフラインファイルを削除しました",
+      "downloadsCleared_other": "Podcast のダウンロードを {{count}} 件削除しました",
+      "downloadsClearedUnknown": "Podcast のダウンロードを削除しました",
+      "transcriptionStarted": "{{target}}の文字起こしを開始しました",
+      "retranscriptionStarted": "{{target}}の再文字起こしを開始しました",
+      "transcriptionCompleted": "{{target}}の文字起こしを完了しました",
+      "transcriptionFailed": "{{target}}を文字起こしできませんでした"
+    },
+    "pdf": {
+      "highlightCreated": "{{target}}にハイライトを作成しました",
+      "highlightCreatedOnPage": "{{target}}の {{page}} ページにハイライトを作成しました",
+      "highlightRemoved": "{{target}}からハイライトを削除しました",
+      "highlightRemovedOnPage": "{{target}}の {{page}} ページからハイライトを削除しました"
+    },
+    "visual": {
+      "ocrStarted": "{{target}}の文字認識を開始しました",
+      "ocrCompleted": "{{target}}の文字認識を完了しました",
+      "ocrCompletedWithProgress": "{{target}}の文字認識を完了しました（{{processed}}/{{total}} 項目）",
+      "ocrFailed": "{{target}}の文字を認識できませんでした"
+    },
+    "library": {
+      "indexRefreshStarted": "コンテンツライブラリのインデックス更新を開始しました",
+      "indexRefreshStartedFor": "{{title}}の更新を開始しました",
+      "indexRefreshCompleted": "コンテンツライブラリのインデックス更新を完了しました",
+      "indexRefreshCompletedFor": "{{title}}の更新を完了しました",
+      "indexRefreshCompletedWithCount": "コンテンツライブラリのインデックス更新を完了しました（{{count}} 項目）",
+      "indexRefreshCompletedForWithCount": "{{title}}の更新を完了しました（{{count}} 項目）",
+      "indexRefreshFailed": "コンテンツライブラリのインデックスを更新できませんでした",
+      "indexRefreshFailedFor": "{{title}}を更新できませんでした",
+      "itemOpened": "学習コンテンツを開きました",
+      "itemOpenedWithTitle": "「{{title}}」を開きました"
+    },
+    "media": {
+      "segmentReplayed": "区間を再生しました",
+      "segmentReplayedNumbered": "区間 {{segment}} を再生しました",
+      "segmentRepeated": "{{window}} 秒以内に同じ区間を {{count}} 回再生しました",
+      "rangeRepeated": "{{start}} 秒付近を {{window}} 秒以内に {{count}} 回再生しました",
+      "playbackRewound": "{{from}} 秒から {{to}} 秒へ巻き戻しました",
+      "sentenceBookmarked": "文をブックマークしました",
+      "unclearMarked": "コンテンツを不明瞭としてマークしました"
+    },
+    "lookup": {
+      "pronunciationRequested": "検索結果の発音を再生しました",
+      "pronunciationRequestedFor": "{{target}}の発音を再生しました",
+      "opened": "文脈検索を開きました",
+      "openedFor": "{{target}}を検索しました",
+      "sectionViewed": "検索コンテンツを表示しました",
+      "sectionViewedNamed": "{{section}}を表示しました",
+      "sectionViewedFor": "{{target}}の検索コンテンツを表示しました",
+      "sectionViewedNamedFor": "{{target}}の{{section}}を表示しました",
+      "styleSelected": "検索解説のスタイルを変更しました",
+      "styleSelectedNamed": "検索解説を{{style}}に変更しました",
+      "styleSelectedFor": "{{target}}の解説スタイルを変更しました",
+      "styleSelectedNamedFor": "{{target}}の解説を{{style}}に変更しました",
+      "relatedTermSelected": "関連語を表示しました",
+      "relatedTermSelectedNamed": "関連語{{selected}}を表示しました",
+      "relatedTermSelectedFrom": "{{target}}から関連語{{selected}}へ切り替えました",
+      "visualizationRequested": "検索の視覚イメージをリクエストしました",
+      "visualizationRequestedFor": "{{target}}の視覚イメージをリクエストしました",
+      "visualizationCompleted": "検索の視覚イメージを生成しました",
+      "visualizationCompletedFor": "{{target}}の視覚イメージを生成しました",
+      "followUpSubmitted": "文脈検索の追加質問を送信しました",
+      "followUpSubmittedFor": "{{target}}について追加質問を送信しました",
+      "followUpCompleted": "文脈検索の追加質問を完了しました",
+      "followUpCompletedFor": "{{target}}についての追加質問を完了しました"
+    },
+    "review": {
+      "helpRequested": "復習のヒントを求めました",
+      "stillUnclear": "ヒントを使っても不明なままです",
+      "continuedAfterHelp": "ヒントを使って復習を続けました",
+      "helpSkipped": "復習のヒントをスキップしました",
+      "contextRevealed": "さらに文脈を表示しました",
+      "audioPlayed": "復習音声を再生しました",
+      "responseRecorded": "復習の回答を録音しました",
+      "itemAdvanced": "次の学習項目へ進みました",
+      "sessionStarted": "復習を開始しました",
+      "sessionCompleted": "復習を完了しました",
+      "sessionExited": "復習を終了しました"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "文の学習の回答を録音しました",
+      "itemAdvanced": "次の学習項目へ進みました",
+      "itemRevisited": "前の学習項目に戻りました",
+      "sessionStarted": "文の学習を開始しました",
+      "sessionCompleted": "文の学習を完了しました",
+      "sessionExited": "文の学習を終了しました",
+      "assistanceRequested": "さらに詳しい解説を求めました"
+    },
+    "reading": { "assistanceRequested": "さらに詳しい解説を求めました" },
+    "vocabulary": {
+      "reviewEnrolled": "語彙の復習に項目を追加しました",
+      "masteryChanged": "語彙の習熟度を更新しました"
+    },
+    "voice": {
+      "practiceResponseRecorded": "スピーキング練習の回答を完了しました"
+    },
+    "fallback": {
+      "pattern": "最近のアクティビティパターンを検出しました",
+      "action": "最近のアクティビティを完了しました"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "このページからドメインアクティビティがまだ報告されていません",
+    "producerStale": "アクティビティ生成元 {{producer}} は古くなっています",
+    "producerDisconnected": "アクティビティ生成元 {{producer}} が切断されました",
+    "sequenceGap_other": "アクティビティストリームで {{count}} フレームが欠落しています"
+  },
+  "inspector": {
+    "current": "現在",
+    "background": "バックグラウンド",
+    "noOngoing": "現在進行中の学習アクティビティはありません",
+    "noRecent": "最近の学習アクティビティはありません",
+    "justNow": "たった今"
+  }
+}

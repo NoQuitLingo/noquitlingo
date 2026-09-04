@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate } from "react-router-dom";
 import { ListMusic, Plus } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
@@ -23,6 +25,7 @@ import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface EpisodeBatchItem {
   episode: {
@@ -53,9 +56,11 @@ interface EpisodeBatchItem {
 export default function PodcastPlaylistsView() {
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const { formatter, t } = useI18n();
   const { playEpisode } = usePodcast();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [playlistCoverUrls, setPlaylistCoverUrls] = useState<
     Record<string, string[]>
   >({});
@@ -76,9 +81,16 @@ export default function PodcastPlaylistsView() {
   const loadPlaylists = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       setPlaylists(await getPlaylists());
     } catch (error: unknown) {
-      addToast("Failed to load playlists: " + getErrorMessage(error), "error");
+      setLoadError(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:playlists.unavailableMessage"),
+          "podcast.playlists.load",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -106,8 +118,14 @@ export default function PodcastPlaylistsView() {
         if (!cancelled) {
           setPlaylistCoverUrls(buildPodcastPlaylistCoverMap(playlists, data));
         }
-      } catch {
-        if (!cancelled) setPlaylistCoverUrls({});
+      } catch (error) {
+        if (!cancelled) {
+          reportWebActionFailure(error, {
+            operation: "podcast.playlists.covers.load",
+            severity: "warning",
+          });
+          setPlaylistCoverUrls({});
+        }
       }
     }
 
@@ -123,12 +141,19 @@ export default function PodcastPlaylistsView() {
     try {
       const playlist = await createPlaylist(name);
       await loadPlaylists();
-      addToast("Playlist created", "success");
+      addToast(t("podcast:playlists.created"), "success");
       setIsCreateOpen(false);
       setNewPlaylistName("");
       navigate(`/podcast/playlist/${playlist.id}`);
     } catch (error: unknown) {
-      addToast("Failed to create playlist: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:playlists.createAndAddFailedMessage"),
+          "podcast.playlist.create",
+        ),
+        "error",
+      );
     }
   }
 
@@ -141,9 +166,16 @@ export default function PodcastPlaylistsView() {
       setPlaylists((current) =>
         current.filter((item) => item.id !== playlist.id),
       );
-      addToast("Playlist deleted", "info");
+      addToast(t("podcast:playlists.deleted"), "info");
     } catch (error: unknown) {
-      addToast("Failed to delete playlist: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:playlists.deleteFailedRetained"),
+          "podcast.playlist.delete",
+        ),
+        "error",
+      );
     } finally {
       setDeletingPlaylistId(null);
     }
@@ -157,9 +189,16 @@ export default function PodcastPlaylistsView() {
           item.id === renamedPlaylist.id ? renamedPlaylist : item,
         ),
       );
-      addToast("Playlist renamed", "success");
+      addToast(t("podcast:playlists.renamed"), "success");
     } catch (error: unknown) {
-      addToast("Rename failed: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:playlists.renameFailed"),
+          "podcast.playlist.rename",
+        ),
+        "error",
+      );
       throw error;
     }
   }
@@ -198,7 +237,14 @@ export default function PodcastPlaylistsView() {
         },
       );
     } catch (error: unknown) {
-      addToast("Failed to play playlist: " + getErrorMessage(error), "error");
+      addToast(
+        getErrorMessage(
+          error,
+          describeMessage("podcast:playlists.playStartFailed"),
+          "podcast.playlist.play",
+        ),
+        "error",
+      );
     } finally {
       setPlayingPlaylistId(null);
     }
@@ -208,9 +254,9 @@ export default function PodcastPlaylistsView() {
     ownerId: "web:podcast-playlists",
     domain: "podcast",
     activity: "browsing",
-    title: "Podcast playlists",
+    title: t("podcast:playlists.activityTitle"),
     data: {
-      view: "Playlists",
+      view: "playlists",
       loading,
       playlistCount: playlists.length,
       playlists: playlists.slice(0, 12).map((playlist) => ({
@@ -227,30 +273,56 @@ export default function PodcastPlaylistsView() {
   });
 
   return (
-    <PodcastLayout title="Playlists">
+    <PodcastLayout title={t("podcast:tabs.playlists")}>
       <div className="flex items-center justify-between mb-6">
-        <p className="text-sm text-text-muted">{playlists.length} playlists</p>
+        <p className="text-sm text-text-muted">
+          {t("podcast:counts.playlist", {
+            count: playlists.length,
+            formattedCount: formatter.formatNumber(playlists.length),
+          })}
+        </p>
         <button
           onClick={() => setIsCreateOpen(true)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-action-primary-bg px-3 py-1.5 text-sm font-semibold text-text-inverse"
         >
           <Plus className="h-3.5 w-3.5" />
-          New Playlist
+          {t("podcast:playlists.newPlaylist")}
         </button>
       </div>
 
       {loading && playlists.length === 0 ? (
         <div className="min-h-5" aria-live="polite">
           {showLoading ? (
-            <span className="text-text-muted">Loading...</span>
+            <span className="text-text-muted">
+              {t("podcast:playlists.loading")}
+            </span>
           ) : null}
+        </div>
+      ) : loadError && playlists.length === 0 ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-status-error-fg/25 bg-status-error-fg/5 p-6 text-center"
+        >
+          <h2 className="font-semibold text-text-primary">
+            {t("podcast:playlists.unavailableTitle")}
+          </h2>
+          <p className="mt-2 text-sm text-text-secondary">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void loadPlaylists()}
+            className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+          >
+            {t("common:actions.retry")}
+          </button>
         </div>
       ) : playlists.length === 0 ? (
         <div className="text-center py-16 space-y-4">
           <ListMusic className="mx-auto h-12 w-12 text-text-muted" />
-          <h3 className="text-lg text-text-primary">No playlists yet</h3>
+          <h3 className="text-lg text-text-primary">
+            {t("podcast:playlists.emptyTitle")}
+          </h3>
           <p className="text-sm text-text-muted">
-            Create a playlist and add episodes from feed pages.
+            {t("podcast:playlists.emptyFeedMessage")}
           </p>
         </div>
       ) : (
@@ -277,27 +349,27 @@ export default function PodcastPlaylistsView() {
       <Dialog
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
-        title="Create Playlist"
+        title={t("podcast:playlists.createTitle")}
         footer={
           <>
             <DialogButton
               variant="ghost"
               onClick={() => setIsCreateOpen(false)}
             >
-              Cancel
+              {t("common:actions.cancel")}
             </DialogButton>
             <DialogButton
               variant="primary"
               onClick={() => void handleCreate()}
               disabled={!newPlaylistName.trim()}
             >
-              Create
+              {t("podcast:playlists.createAction")}
             </DialogButton>
           </>
         }
       >
         <Input
-          placeholder="Playlist name"
+          placeholder={t("podcast:playlists.playlistName")}
           value={newPlaylistName}
           onChange={(e) => setNewPlaylistName(e.target.value)}
           onKeyDown={(e) => {

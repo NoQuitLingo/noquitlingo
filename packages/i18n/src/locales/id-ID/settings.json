@@ -1,0 +1,442 @@
+{
+  "notifications": {
+    "dailyReminder": "Pengingat harian",
+    "channelName": "Pengingat harian",
+    "title": "Waktunya berlatih! 🧠",
+    "body": "Pertahankan rentetan Anda. Lima belas menit latihan dapat membawa Anda lebih maju.",
+    "unavailableTitle": "Notifikasi tidak tersedia",
+    "unavailableMessage": "Notifikasi tidak tersedia di perangkat ini. Periksa izin notifikasi di pengaturan sistem lalu coba lagi."
+  },
+  "screen": {
+    "title": "Pengaturan",
+    "groups": {
+      "appUi": "Aplikasi & Antarmuka",
+      "learning": "Pembelajaran",
+      "contentPlayback": "Konten & Pemutaran",
+      "system": "Sistem"
+    },
+    "categories": {
+      "preferences": "Preferensi",
+      "preferencesSummary": "Tema, pelafalan, suara, dan pengingat",
+      "learning": "Pembelajaran & Pemutar Intensif",
+      "learningSummary": "Kolokasi, tangkapan ulasan, perilaku putar ulang",
+      "wordbooks": "Buku Kata Bersama",
+      "dictionaries": "Kamus",
+      "podcast": "Podcast",
+      "server": "Koneksi Server"
+    },
+    "version": "Lumora Lingo v1.0.0 (Seluler)"
+  },
+  "theme": {
+    "title": "Tampilan",
+    "system": "Sistem",
+    "light": "Terang",
+    "dark": "Gelap"
+  },
+  "preferences": {
+    "autoPronounce": "Pelafalan Otomatis",
+    "speechSpeed": "Kecepatan Bicara",
+    "speedValue": "{{speed}}×"
+  },
+  "learning": {
+    "sectionTitle": "Pembelajaran & Pemutar Intensif",
+    "markerPrefetch": "Muat Awal Penjelasan Mode Penanda",
+    "collocationLevel": "Tingkat Tampilan Kolokasi",
+    "lookupLimit": "Batas Pertanyaan Lanjutan Pencarian",
+    "podcastShortcutMode": "Mode Pintasan Podcast",
+    "replayAfterMark": "Putar Ulang Setelah Menandai",
+    "revealContext": "Tampilkan Konteks pada Putar Ulang Terakhir",
+    "levelHelp": "Dasar hanya menampilkan kolokasi sulit, Inti menambahkan frasa tingkat menengah, dan Lengkap menampilkan semua frasa. Tingkat ini berlaku di semua mode belajar dan disinkronkan dengan Web.",
+    "collocation": {
+      "basic": "Dasar",
+      "core": "Inti",
+      "full": "Lengkap"
+    },
+    "shortcut": {
+      "standard": "Standar",
+      "vim": "Vim"
+    },
+    "questions_other": "{{count}} pertanyaan",
+    "replayOff": "Mati",
+    "totalPlays_other": "Total {{count}} pemutaran"
+  },
+  "account": {
+    "title": "Akun",
+    "actionsTitle": "Tindakan Akun",
+    "savedTitle": "Akun Tersimpan",
+    "switching": "Beralih…",
+    "tapToSwitch": "Ketuk untuk beralih akun",
+    "switchTo": "Beralih ke {{email}}",
+    "deleteNamed": "Hapus {{email}}",
+    "password": {
+      "current": "Kata Sandi Saat Ini",
+      "new": "Kata Sandi Baru",
+      "changedTitle": "Kata sandi tidak diubah",
+      "changedMessage": "Kami tidak dapat memperbarui kata sandi Anda. Periksa kata sandi saat ini lalu coba lagi."
+    }
+  },
+  "wordbooks": {
+    "title": "Buku Kata Bersama",
+    "count_other": "{{formattedCount}} buku kata",
+    "entries_other": "{{formattedCount}} entri",
+    "working": "Memproses…",
+    "importFile": "Impor Berkas",
+    "empty": "Belum ada buku kata. Impor berkas untuk membuatnya.",
+    "importedFileName": "Buku Kata yang Diimpor.txt",
+    "importSummary": "Impor \"{{name}}\" selesai: {{importedCount}} ditambahkan; {{duplicateCount}} duplikat dan {{skippedCount}} baris tidak valid dilewati.",
+    "deleteTitle": "Hapus \"{{name}}\"?",
+    "deleteNamed": "Hapus {{name}}",
+    "label": "Buku kata {{name}}",
+    "refresh": "Segarkan buku kata",
+    "deleteMessage": "Ini menghapus buku kata dan sorotannya dari akun Anda. Tindakan ini tidak dapat dibatalkan.",
+    "unavailableTitle": "Buku kata tidak tersedia",
+    "refreshError": "Kami tidak dapat menyegarkan buku kata Anda. Coba lagi.",
+    "loadError": "Kami tidak dapat memuat buku kata Anda. Coba segarkan.",
+    "importErrorTitle": "Buku kata tidak diimpor",
+    "importErrorMessage": "Kami tidak dapat mengimpor buku kata ini. Buku kata yang ada tidak diubah.",
+    "updateErrorTitle": "Buku kata tidak diperbarui",
+    "updateErrorMessage": "Kami tidak dapat menyimpan perubahan ini. Pengaturan sebelumnya dipulihkan.",
+    "deleteErrorTitle": "Buku kata tidak dihapus",
+    "deleteErrorMessage": "Kami tidak dapat menghapus buku kata ini. Buku kata tetap tersedia."
+  },
+  "dictionaries": {
+    "title": "Kamus",
+    "enabled": "{{formattedCount}} aktif",
+    "unavailableTitle": "Tidak ada kamus yang tersedia",
+    "unavailableDescription": "Konfigurasikan kamus untuk mencari definisi, contoh, dan pelafalan.",
+    "source": {
+      "moveUp": "Pindah ke atas",
+      "moveDown": "Pindah ke bawah",
+      "reorder": "Ubah urutan sumber kamus {{name}}",
+      "label": "Sumber kamus {{name}}",
+      "entries_other": "{{formattedCount}} entri",
+      "summaryWithEntries_other": "{{kind}} — {{formattedCount}} entri",
+      "saveError": "Perubahan sumber kamus tidak disimpan. Pilihan Anda tetap di sini agar dapat dicoba lagi."
+    }
+  },
+  "server": {
+    "title": "Koneksi Server",
+    "sectionTitle": "Server",
+    "customToggle": "Gunakan Server Khusus",
+    "address": "Alamat Server",
+    "addressPlaceholder": "https://your-domain.com",
+    "addressHelp": "Masukkan origin server, seperti https://your-domain.com. Jangan tambahkan /api di bagian akhir.",
+    "customEnabled": "Server khusus aktif",
+    "default": "Server bawaan"
+  },
+  "podcast": {
+    "title": "Podcast",
+    "speed": "Kecepatan Podcast Bawaan",
+    "speedSummary": "Pemutaran {{speed}}×",
+    "proxyAudio": "Gunakan Server untuk Audio Podcast",
+    "cache": {
+      "title": "Cache Pemutaran",
+      "description": "Audio podcast disimpan sementara agar pemutaran lebih lancar. Episode yang diunduh dikelola secara terpisah.",
+      "checking": "Memeriksa…",
+      "unavailable": "Tidak tersedia",
+      "usage": "{{used}} / {{maximum}}",
+      "controlsUnavailable": "Kontrol cache pemutaran tidak tersedia di perangkat ini.",
+      "unavailableTitle": "Cache pemutaran tidak tersedia",
+      "unavailableMessage": "Kami tidak dapat membaca detail cache pemutaran. Coba lagi.",
+      "clearTitle": "Bersihkan cache pemutaran?",
+      "clearMessage": "Hapus audio podcast yang disimpan sementara untuk pemutaran? Episode yang diunduh tetap ada di perangkat ini.",
+      "cleared": "Cache pemutaran dibersihkan. Unduhan podcast tidak diubah.",
+      "clearErrorTitle": "Cache pemutaran tidak dibersihkan",
+      "clearErrorMessage": "Kami tidak dapat membersihkan cache pemutaran. Unduhan podcast tidak diubah. Coba lagi."
+    }
+  },
+  "story": {
+    "learningHelp": "Kontrol ini menyelaraskan alur belajar mobile dengan pengaturan bawaan Web untuk filter kolokasi, muat awal penanda, dan perilaku mendengarkan intensif.",
+    "accountManager": "Pengelola Akun",
+    "primaryLearner": "Pelajar Utama",
+    "user": "Pengguna",
+    "secure": "Aman",
+    "active": "Aktif",
+    "switch": "Beralih",
+    "deleting": "Menghapus",
+    "connection": "Koneksi",
+    "podcastCache": "Cache Podcast",
+    "wordbooksDescription": "Impor daftar kata TXT atau CSV. Buku aktif menyorot kata yang cocok di bacaan mobile dan pemutar intensif.",
+    "activeWordbooks_other": "{{formattedCount}} buku kata aktif: {{names}}",
+    "wordSummary_other": "{{formattedCount}} kata",
+    "wordSummaryActive_other": "{{formattedCount}} kata — aktif dalam sorotan",
+    "enabled": "Aktif",
+    "enable": "Aktifkan",
+    "activeHighlightedWords": "Kata sorotan aktif: {{formattedCount}}"
+  },
+  "developer": {
+    "designSystemTitle": "Sistem Desain",
+    "designSystemDescription": "Buka Storybook native di dalam klien pengembangan ini."
+  },
+  "web": {
+    "actionFailure": {
+      "title": "Tindakan pengaturan tidak selesai"
+    },
+    "accountSettings": "Pengaturan Akun",
+    "preferences": {
+      "themeDescription": "Ikuti tampilan perangkat ini atau pilih tema terang atau gelap tetap untuk Web, Desktop, dan Mobile.",
+      "autoPronounceDescription": "Putar pelafalan audio secara otomatis saat mengklik kata dalam Mode Membaca atau Studi Kalimat."
+    },
+    "learning": {
+      "markerPrefetchDescription": "Dalam Mode Penanda Membaca, muat awal penjelasan konteks tahap 1 untuk kata dan kolokasi yang ditandai agar tampilan klik-untuk-belajar terbuka lebih cepat.",
+      "collocationDescription": "Pilih jumlah kolokasi terdeteksi yang muncul di Membaca, Studi Kalimat, Mendengarkan Podcast Intensif, Buku Audio, dan Ulasan. Dasar hanya menampilkan frasa sulit, Inti menambahkan frasa menengah, dan Lengkap menampilkan semua frasa. Disinkronkan antara Web dan Mobile.",
+      "lookupDescription": "Jumlah maksimum pertanyaan lanjutan dalam setiap pencarian kamus kontekstual. Disinkronkan antara Web dan Mobile.",
+      "shortcutTitle": "Mode Pintasan Intensif",
+      "shortcutDescription": "Pilih perilaku papan ketik untuk mendengarkan podcast intensif. Standar menggunakan tombol umum; Vim mengaktifkan gerakan j/k dan alur lompat cepat.",
+      "replayDescription": "Pilih total pemutaran setelah menekan M atau Tandai. Mati mencatat momen yang belum jelas tanpa memutarnya ulang.",
+      "revealDescription": "Saat Disamarkan, tampilkan hanya subtitel yang tumpang tindih dengan jendela putar ulang pada pemutaran terakhir. Konteks yang ditampilkan direset saat sesi tersamarkan baru dimulai.",
+      "transcriptOnDemandTitle": "Transkrip Sesuai Permintaan dalam Ulasan",
+      "transcriptOnDemandDescription": "Sembunyikan transkrip secara bawaan dalam ulasan tanda belum jelas dan tampilkan hanya saat diperlukan."
+    },
+    "wordbooks": {
+      "importErrorMessage": "Kami tidak dapat mengimpor buku kata ini. Periksa berkas lalu coba lagi.",
+      "updateErrorMessage": "Kami tidak dapat memperbarui buku kata aktif Anda. Coba lagi.",
+      "deleteConfirmTitle": "Hapus buku kata?",
+      "deleteConfirmMessage": "{{name}} akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.",
+      "deleting": "Menghapus…",
+      "deleteAction": "Hapus buku kata"
+    },
+    "dictionary": {
+      "unavailableTitle": "Tidak ada kamus yang tersedia",
+      "unavailableDescription": "Konfigurasikan kamus untuk mencari definisi, contoh, dan pelafalan.",
+      "activeTitle": "Kamus Aktif",
+      "activeDescription": "Aktifkan atau nonaktifkan sumber kamus yang siap untuk pencarian. Perubahan disimpan otomatis; setidaknya satu sumber siap tetap aktif.",
+      "filesTitle": "Folder Berkas Kamus",
+      "filesDescription": "Muat berkas kamus LumoraLingo yang telah disiapkan dari folder ini. Berkas sumber kamus harus disiapkan sebelum digunakan.",
+      "defaultFilesFolder": "Folder berkas kamus bawaan",
+      "choose": "Pilih",
+      "chooseProcessedFolder": "Pilih folder kamus yang telah diproses",
+      "folderLocalOnly": "Folder kamus yang telah diproses hanya tersedia saat LumoraLingo Desktop menggunakan layanan kamus lokalnya.",
+      "folderSaved": "Folder kamus disimpan. Pencarian baru akan menggunakan kamus yang telah diproses dari folder ini.",
+      "folderNotSaved": "Folder kamus tidak dapat disimpan.",
+      "folderSaveError": "Kami tidak dapat menyimpan folder kamus. Coba lagi.",
+      "source": {
+        "reorder": "Ubah urutan sumber kamus {{name}}",
+        "dragToReorder": "Seret untuk mengubah urutan",
+        "label": "Sumber kamus {{name}}",
+        "entries_other": "{{formattedCount}} entri",
+        "mustStayActive": "Setidaknya satu sumber kamus harus tetap aktif.",
+        "turnOff": "Nonaktifkan sumber kamus",
+        "turnOn": "Aktifkan sumber kamus",
+        "notReady": "Sumber kamus belum siap untuk pencarian."
+      },
+      "import": {
+        "localRootPlaceholder": "Folder kamus lokal opsional",
+        "serverRootPlaceholder": "Folder kamus server opsional",
+        "localTitle": "Impor dan Bangun",
+        "serverTitle": "Impor dan Bangun di Server",
+        "customTitle": "Kamus Khusus",
+        "localDescription": "Pindai folder kamus lokal, siapkan untuk pencarian, dan tinjau setiap build sebelum mengaktifkan sumber.",
+        "serverDescription": "Bangun kamus dari berkas sumber yang sudah tersedia di root kamus sisi server yang dikonfigurasi.",
+        "customDescription": "Build kamus khusus memerlukan mode lokal Desktop atau penyiapan impor kamus sisi server yang di-host sendiri.",
+        "unavailable": "Impor kamus tidak tersedia dalam penyiapan ini.",
+        "notChecked": "Ketersediaan impor kamus belum diperiksa.",
+        "capabilityError": "Ketersediaan impor kamus tidak dapat diperiksa. Coba lagi.",
+        "jobsLoaded_other": "{{count}} tugas build kamus dimuat.",
+        "noJobs": "Belum ada tugas build kamus.",
+        "jobsLoadError": "Kami tidak dapat memuat tugas build kamus. Coba lagi.",
+        "localFolderOnly": "Pemilihan folder lokal hanya tersedia dalam mode kamus lokal Desktop.",
+        "chooseFolder": "Pilih folder kamus",
+        "folderSelected": "Folder kamus dipilih.",
+        "blockingIssues_other": "Pemindaian menemukan {{count}} masalah penghambat.",
+        "sourcesFound_other": "Pemindaian menemukan {{count}} sumber kamus.",
+        "scanError": "Kami tidak dapat memindai folder kamus tersebut. Periksa folder lalu coba lagi.",
+        "selectSource": "Pilih setidaknya satu sumber kamus.",
+        "buildStarted": "Tugas build kamus dimulai.",
+        "startError": "Kami tidak dapat memulai build kamus. Coba lagi.",
+        "cancelRequested": "Pembatalan build kamus diminta.",
+        "cancelError": "Kami tidak dapat membatalkan build ini. Periksa statusnya lalu coba lagi.",
+        "rebuildStarted": "Tugas build ulang kamus dimulai.",
+        "retryError": "Kami tidak dapat memulai ulang build kamus ini. Coba lagi.",
+        "checkingCapability": "Memeriksa kemampuan impor kamus…",
+        "remoteDesktopHelp": "Sesi Desktop ini terhubung ke server lain yang tidak dapat membaca folder di komputer ini. Tambahkan berkas kamus ke folder yang diizinkan server tersebut, atau alihkan Desktop ke mode hanya-perangkat.",
+        "availabilityHelp": "Build kamus khusus tersedia dalam mode hanya-perangkat Desktop atau pada server yang di-host sendiri dengan impor lokal aktif. Anda tetap dapat mengaktifkan dan menggunakan kamus yang sudah terdaftar di server ini.",
+        "serverEnabled": "Impor sisi server aktif",
+        "serverHelp": "Jalur diselesaikan pada host layanan kamus. Biarkan bidang kosong untuk memindai root server yang dikonfigurasi, atau masukkan jalur di bawah root yang diizinkan.",
+        "choose": "Pilih",
+        "scan": "Pindai",
+        "planSummary_other": "{{formattedCount}} sumber — {{size}}",
+        "selectAll": "Pilih Semua",
+        "buildSelected": "Bangun yang Dipilih",
+        "noSources": "Tidak ada sumber kamus yang ditemukan.",
+        "mddCount": "{{formattedCount}} MDD",
+        "noMdd": "Tidak ada MDD",
+        "buildJobs": "Tugas Build",
+        "noBuildJobs": "Belum ada tugas build.",
+        "rebuildOf": "build ulang {{jobId}}",
+        "progressEntries": "{{formattedCount}} entri",
+        "progressResources": "{{formattedCount}} sumber daya",
+        "progressErrors": "{{formattedCount}} kesalahan",
+        "progressRate": "{{rate}}/d",
+        "progressSources": "{{compiled}}/{{selected}} sumber",
+        "warnings_other": "{{formattedCount}} peringatan",
+        "rebuild": "Bangun Ulang",
+        "issue": "Perlu perhatian: {{subject}}",
+        "genericIssue": "Sebuah sumber kamus memerlukan perhatian.",
+        "buildFailure": "Build kamus ini tidak selesai. Tinjau log layanan lokal untuk detail.",
+        "skippedSource": "{{name}} dilewati selama build ini.",
+        "statuses": {
+          "queued": "Dalam antrean",
+          "running": "Berjalan",
+          "cancelling": "Membatalkan",
+          "succeeded": "Berhasil",
+          "completedWithErrors": "Selesai dengan Kesalahan",
+          "failed": "Gagal",
+          "cancelled": "Dibatalkan",
+          "unknown": "Tidak diketahui"
+        }
+      }
+    },
+    "podcast": {
+      "sectionTitle": "Konten & Pemutaran",
+      "defaultSpeedTitle": "Kecepatan Pemutaran Bawaan",
+      "defaultSpeedDescription": "Atur kecepatan pemutaran pilihan untuk semua episode podcast. Kecepatan diterapkan saat episode baru dimulai.",
+      "proxyDescription": "Putar dan unduh audio podcast melalui server saat ini. Matikan jika unduhan podcast langsung bekerja lebih baik.",
+      "transcriptionTitle": "Alamat Server Transkripsi",
+      "transcriptionDescription": "Alamat opsional untuk layanan transkripsi terpisah. Biarkan kosong untuk menggunakan server saat ini.",
+      "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
+    },
+    "server": {
+      "sectionTitle": "Sistem",
+      "customDescription": "Hubungkan LumoraLingo ke server lain, bukan server bawaan instalasi ini.",
+      "designSystemTitle": "Sistem Desain",
+      "designSystemDescription": "Buka area ulasan Storybook lokal. Jalankan pnpm --filter @lumoralingo/web storybook terlebih dahulu.",
+      "openDesignSystem": "Buka Sistem Desain"
+    },
+    "desktop": {
+      "loading": "Memuat detail desktop…",
+      "appVersionTitle": "Versi Aplikasi",
+      "appVersionDescription": "Versi desktop LumoraLingo yang terinstal.",
+      "operatingSystemTitle": "Sistem Operasi",
+      "operatingSystemDescription": "Sistem operasi yang menjalankan LumoraLingo.",
+      "serviceModeTitle": "Mode Layanan",
+      "serviceModeDescription": "Cara instalasi desktop ini terhubung ke layanan aplikasi.",
+      "serviceModes": {
+        "sidecar": "Layanan lokal bawaan",
+        "managed": "Layanan lokal terkelola",
+        "external": "Server terhubung",
+        "off": "Tidak berjalan",
+        "unknown": "Tidak diketahui"
+      },
+      "logs": {
+        "title": "Buka Folder Log",
+        "description": "Buka log desktop lokal untuk pemecahan masalah dan dukungan.",
+        "opening": "Membuka…",
+        "open": "Buka Log",
+        "opened": "Log lokal dibuka. Tidak ada yang diunggah.",
+        "openError": "Folder log tidak dapat dibuka. Ekspor diagnostik sebagai gantinya."
+      },
+      "diagnostics": {
+        "title": "Ekspor Diagnostik",
+        "description": "Buat paket dukungan lokal berisi detail desktop dan log. Tidak ada yang diunggah secara otomatis.",
+        "copied": "Disalin",
+        "copyFailed": "Penyalinan Gagal",
+        "copyDetails": "Salin Detail Desktop",
+        "exportBundle": "Ekspor Paket",
+        "infoCopied": "Informasi lingkungan disalin.",
+        "copyError": "Informasi lingkungan tidak disalin. Coba lagi.",
+        "exported": "Diagnostik diekspor.",
+        "notExported": "Tidak ada paket diagnostik yang diekspor. Coba lagi jika diperlukan.",
+        "exportError": "Kami tidak dapat mengekspor diagnostik. Coba lagi."
+      },
+      "backup": {
+        "title": "Cadangan Lokal",
+        "description": "Ekspor data belajar hanya-lokal, pengaturan, metadata, perubahan offline, dan status konflik sebagai JSON.",
+        "mediaNotice": "Berkas media tidak termasuk dalam cadangan JSON ini. Berkas yang diimpor dan diunduh tetap di perangkat ini kecuali tindakan arsip media terpisah ditambahkan.",
+        "loadingPreview": "Memuat pratinjau…",
+        "noPreview": "Tidak ada pratinjau cadangan lokal.",
+        "exporting": "Mengekspor…",
+        "export": "Ekspor Cadangan Lokal",
+        "refreshPreview": "Segarkan Pratinjau",
+        "pendingChanges": "Perubahan tertunda",
+        "mergeableMetadata": "Metadata yang dapat digabung",
+        "localOnlyMedia": "Media hanya-lokal",
+        "conflicts": "Konflik",
+        "mediaExcluded": "Media tidak disertakan",
+        "mediaValue": "{{count}} berkas / {{size}}",
+        "onlyLocalMode": "Ekspor cadangan lokal hanya tersedia dalam mode Hanya-Lokal Desktop.",
+        "dialogTitle": "Ekspor Cadangan Lokal",
+        "jsonFiles": "Berkas JSON",
+        "exported": "Cadangan lokal diekspor. Berkas media tidak disertakan.",
+        "canceled": "Ekspor cadangan dibatalkan.",
+        "exportError": "Kami tidak dapat mengekspor cadangan. Coba lagi.",
+        "previewError": "Kami tidak dapat menyegarkan ringkasan cadangan. Coba lagi."
+      },
+      "providers": {
+        "title": "Layanan AI dan Suara",
+        "description": "Pengaturan ini hanya berlaku untuk mode hanya-perangkat Desktop dan diprioritaskan di atas pengaturan sistem. Kata sandi dan kunci akses tidak disimpan di sini. Mulai ulang Desktop setelah menyimpan. Layanan terhubung dapat menerima konten yang Anda pilih saat digunakan.",
+        "unavailable": "Pengaturan layanan lokal hanya tersedia saat LumoraLingo Desktop menggunakan mode hanya-perangkat.",
+        "saved": "Pengaturan layanan lokal disimpan. Mulai ulang LumoraLingo Desktop untuk menerapkannya.",
+        "notSaved": "Pengaturan layanan lokal tidak dapat disimpan.",
+        "saveError": "Kami tidak dapat menyimpan pengaturan layanan lokal. Coba lagi.",
+        "saving": "Menyimpan pengaturan layanan…",
+        "mode": "Mode",
+        "serviceName": "Nama layanan",
+        "serviceAddress": "Alamat layanan",
+        "optional": "opsional",
+        "modeA11y": "Mode layanan {{service}}",
+        "nameA11y": "Nama layanan {{service}}",
+        "addressA11y": "Alamat layanan {{service}}",
+        "modes": {
+          "disabled": "Dinonaktifkan",
+          "local": "Layanan di perangkat",
+          "remote": "Layanan terhubung"
+        },
+        "domains": {
+          "ai": {
+            "label": "AI",
+            "description": "Penjelasan AI, pelatihan, dan konten belajar yang dibuat."
+          },
+          "voice": {
+            "label": "Suara",
+            "description": "Transkripsi, pemutaran suara, dan latihan suara."
+          },
+          "ocr": {
+            "label": "Teks Gambar",
+            "description": "Kenali teks dalam bacaan visual dan konten berbasis gambar."
+          },
+          "transcription": {
+            "label": "Transkripsi",
+            "description": "Pembuatan transkrip podcast dan buku audio."
+          },
+          "realtimeCaption": {
+            "label": "Teks Langsung",
+            "description": "Teks waktu nyata untuk area pemutaran yang didukung."
+          }
+        }
+      },
+      "contentFolder": {
+        "title": "Folder Konten Pembelajaran",
+        "description": "Pilih tempat LumoraLingo menyimpan konten pembelajaran yang diunduh di perangkat ini. Pustaka, cache, dan berkas sementara ditata secara otomatis.",
+        "chooseDialog": "Pilih folder konten pembelajaran",
+        "choose": "Pilih Folder",
+        "updated": "Folder konten pembelajaran diperbarui."
+      }
+    }
+  },
+  "language": {
+    "sectionTitle": "Bahasa",
+    "uiTitle": "Bahasa aplikasi",
+    "uiDescription": "Pilih bahasa yang digunakan untuk menu, kontrol, dan pesan.",
+    "explanationTitle": "Bahasa penjelasan",
+    "explanationDescription": "Pilih bahasa pendukung yang digunakan pada tahap bantuan belajar terdalam.",
+    "options": {
+      "system": "Ikuti bahasa sistem",
+      "enUS": "English (United States)",
+      "zhCN": "简体中文",
+      "zhTW": "繁體中文",
+      "jaJP": "日本語",
+      "koKR": "한국어",
+      "es419": "Español (Latinoamérica)",
+      "ptBR": "Português (Brasil)",
+      "frFR": "Français",
+      "deDE": "Deutsch",
+      "ruRU": "Русский",
+      "arSA": "العربية",
+      "hiIN": "हिन्दी",
+      "idID": "Bahasa Indonesia",
+      "viVN": "Tiếng Việt",
+      "thTH": "ไทย"
+    }
+  }
+}

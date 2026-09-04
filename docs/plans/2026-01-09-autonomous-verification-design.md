@@ -1,181 +1,184 @@
 # Autonomous Verification System Design
 
-> **Goal**: 让 AI 在代码变更后自动验证，减少人工检查的依赖。
+> **Goal:** Make AI agents verify code changes automatically and reduce reliance on manual checks.
 
-## 问题陈述
+## Problem Statement
 
-当前 AI Coding 流程中，代码变更后缺乏"验证意识"：
-- AI 完成变更后不主动验证
-- 用户需要手动检查后再反馈问题
-- 验证覆盖范围不完整（编译错误、运行时错误、功能回归、UI问题）
+The original AI coding workflow lacked a consistent verification habit after changes:
 
-## 解决方案概览
+- the agent did not proactively verify completed work;
+- users had to inspect changes manually and report defects;
+- verification did not consistently cover compile errors, runtime errors, regressions, and UI defects.
 
+## Solution Overview
+
+```text
+complete code changes -> run verification skill -> pass -> notify user
+                              |
+                              v
+                            fail -> fix -> verify again
 ```
-完成代码变更 → 运行验证 Skill → 通过 → 通知用户
-                    ↓
-                  失败 → 修复 → 重新验证
-```
 
-## 核心组件
+## Core Components
 
-| 组件 | 路径 | 优先级 | 描述 |
-|------|------|--------|------|
-| **验证 Skill** | `docs/skills/post-change-verification.md` | P0 | 强制 AI 在任务完成前执行验证 |
-| **健康检查 API** | `app/api/routers/verify.py` | P0 | 聚合前后端错误信息 |
-| **日志读取接口** | `app/services/log_collector.py` (扩展) | P0 | 提供获取最近错误的接口 |
-| **CLAUDE.md 更新** | 添加 Skill 引用 | P0 | 让 AI 知道有这个 Skill |
+| Component                | Path                                      | Priority | Description                                   |
+| ------------------------ | ----------------------------------------- | -------- | --------------------------------------------- |
+| **Verification skill**   | `docs/skills/post-change-verification.md` | P0       | Requires verification before task completion  |
+| **Health-check API**     | `app/api/routers/verify.py`               | P0       | Aggregates frontend and Backend error signals |
+| **Log-reader extension** | `app/services/log_collector.py`           | P0       | Exposes recent errors                         |
+| **CLAUDE.md update**     | Add the skill reference                   | P0       | Makes the verification workflow discoverable  |
 
 ---
 
-## 详细设计
+## Detailed Design
 
-### 1. 验证 Skill
+### 1. Verification Skill
 
-**路径**: `docs/skills/post-change-verification.md`
+**Path:** `docs/skills/post-change-verification.md`
 
-**触发时机**: 任务完成后、通知用户前
+**Trigger:** After completing a task and before notifying the user.
 
-**核心原则**: 
-- 🎯 **只验证本次变更涉及的范围**，不做全量检查
-- 🧠 **灵活使用多模态验证**，像真正的工程师一样按需判断
+**Core principles:**
 
-**验证步骤**:
+- Verify only the scope affected by the current change instead of running every possible check.
+- Choose multimodal verification intelligently, as a human engineer would.
 
-1. **等待 HMR (3秒)** - 让 Vite 和后端重新加载完成
+**Steps:**
 
-2. **快速健康检查** (必做) - 调用 `GET /api/verify/health`
-   - 检查最近 60 秒的错误日志
-   - 若无错误 → 继续
-   - 若有错误 → 分析是否与本次变更相关
+1. **Wait for HMR for three seconds** so Vite and the Backend can finish reloading.
+2. **Run the quick health check**, always calling `GET /api/verify/health`.
+   - Inspect errors from the last 60 seconds.
+   - Continue when none exist.
+   - When errors exist, determine whether they relate to the current change.
+3. **Run visual verification when appropriate** through Chrome DevTools MCP.
+   - Use it for UI components, styles, and layout changes.
+   - Skip it for Backend-only logic, utility functions, and configuration-only changes.
+   - Inspect only affected pages rather than taking screenshots of the entire site.
+4. **Run interaction verification when appropriate.**
+   - Use it for buttons, forms, navigation, and other user flows.
+   - Skip it for static content and read-only presentation changes.
 
-3. **视觉验证** (按需) - 使用 Chrome DevTools MCP
-   - **何时使用**: 变更涉及 UI 组件、样式、布局时
-   - **何时跳过**: 纯后端逻辑、工具函数、配置文件变更
-   - 只验证受影响的页面，不做全站截图
+**Infer scope without a configuration file:**
 
-4. **交互验证** (按需)
-   - **何时使用**: 变更涉及用户交互流程（按钮、表单、导航）
-   - **何时跳过**: 静态内容、只读展示变更
-
-**变更范围判断** (无需配置文件):
-- 根据修改的文件路径推断影响范围
-- 修改 `frontend/src/components/reading/*` → 只验证 `/reading`
-- 修改 `app/api/routers/review.py` → 只验证 `/review`
-- 修改 `app/services/*.py` → 健康检查即可，通常无需视觉验证
+- use changed file paths to infer affected pages;
+- a change under `frontend/src/components/reading/*` maps to `/reading`;
+- a change to `app/api/routers/review.py` maps to `/review`;
+- a change under `app/services/*.py` normally needs health and focused tests but no visual check.
 
 ---
 
-### 2. 健康检查 API
+### 2. Health-Check API
 
-**路径**: `app/api/routers/verify.py`
+**Path:** `app/api/routers/verify.py`
 
-**端点**: `GET /api/verify/health`
+**Endpoint:** `GET /api/verify/health`
 
-**响应结构**:
+**Response:**
 
 ```python
 class HealthCheckResult(BaseModel):
     status: Literal["healthy", "unhealthy"]
     timestamp: str
-    
-    # 前端错误 (从 unified.log 读取最近 60 秒)
+
+    # Frontend errors read from unified.log for the last 60 seconds
     frontend_errors: list[LogEntry]
-    
-    # 后端错误 (最近的 500 响应)
+
+    # Recent Backend HTTP 500 responses
     backend_errors: list[dict]
-    
-    # 系统状态
+
+    # System status
     db_connected: bool
     vite_healthy: bool
-    
-    # 摘要
+
+    # Summary
     error_count: int
     warning_count: int
 ```
 
-**实现要点**:
-- 读取 `logs/unified.log` 最近 60 秒的条目
-- 过滤 `level=error` 或 `level=warn`
-- 检查数据库连接
-- 返回聚合结果
+Implementation notes:
+
+- read entries from the last 60 seconds of `logs/unified.log`;
+- retain `level=error` and `level=warn` entries;
+- check database connectivity;
+- return one aggregated result.
 
 ---
 
-### 3. 日志读取接口扩展
+### 3. Log-Reader Extension
 
-**修改文件**: `app/services/log_collector.py`
+**File:** `app/services/log_collector.py`
 
-**新增方法**:
+**New method:**
 
 ```python
 def get_recent_errors(seconds: int = 60) -> list[LogEntry]:
-    """获取最近 N 秒的错误日志"""
-    # 读取日志文件，过滤时间范围内的 error/warn 条目
+    """Return error and warning log entries from the preceding interval."""
+    # Read the log file and filter error/warn entries by timestamp.
 ```
 
 ---
 
-## 验证流程图
+## Verification Flow
 
-```
+```text
 ┌─────────────────────────────────────────────────────┐
-│                  AI 代码变更                         │
+│                  AI code change                     │
 └──────────────────────┬──────────────────────────────┘
-                       ▼
+                       v
 ┌─────────────────────────────────────────────────────┐
-│           Skill 强制触发验证流程                     │
-│  (触发: 任务完成后、notify_user 前)                  │
+│          Skill requires verification                │
+│       after task completion, before notify          │
 └──────────────────────┬──────────────────────────────┘
-                       ▼
+                       v
           ┌────────────┴────────────┐
-          ▼                         ▼
+          v                         v
 ┌─────────────────────┐   ┌─────────────────────┐
-│  快速健康检查        │   │  视觉交互验证        │
-│  /api/verify/health │   │  Chrome DevTools    │
-│  (编译/运行时错误)   │   │  (功能/UI验证)       │
+│ Quick health check  │   │ Visual/interaction  │
+│ /api/verify/health  │   │ Chrome DevTools     │
+│ compile/runtime     │   │ behavior and UI     │
 └─────────┬───────────┘   └─────────┬───────────┘
           │                         │
           └────────────┬────────────┘
-                       ▼
+                       v
 ┌─────────────────────────────────────────────────────┐
-│                   结果判断                           │
-│  ✅ 全部通过 → 继续通知用户                          │
-│  ❌ 有错误 → 自动分析并修复，重新验证                 │
+│                 Evaluate results                    │
+│  all pass -> notify user                            │
+│  failure  -> analyze, fix, and verify again         │
 └─────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 实现顺序
+## Implementation Order
 
-1. **扩展 log_collector.py** - 添加 `get_recent_errors()` 方法
-2. **创建 verify.py router** - 实现 `/api/verify/health` 端点
-3. **创建验证 Skill** - `docs/skills/post-change-verification.md`
-4. **更新 CLAUDE.md** - 添加 Skill 引用
-
----
-
-## 设计决策
-
-### 为什么不用静态页面配置 (pages.yaml)?
-
-| 问题 | 影响 |
-|------|------|
-| 维护成本高 | 每新增页面都要更新配置 |
-| 选择器易过时 | UI 重构后选择器失效 |
-| 文件映射脆弱 | 目录结构变化就要更新 |
-
-**替代方案**: 动态推断 + 智能判断
-- 根据目录结构约定推断相关页面
-- 用 AI 多模态能力判断"页面是否正常"
-- 错误信号驱动（console.error、空白页面）
+1. Extend `log_collector.py` with `get_recent_errors()`.
+2. Create the `verify.py` router and `/api/verify/health` endpoint.
+3. Create `docs/skills/post-change-verification.md`.
+4. Add the skill reference to `CLAUDE.md`.
 
 ---
 
-## 成功标准
+## Design Decision: No Static Page Configuration
 
-- [ ] AI 变更代码后自动执行验证，无需人工提醒
-- [ ] 编译错误、运行时错误能在通知用户前被发现
-- [ ] 关键页面有截图验证，UI 问题能被识别
-- [ ] 验证失败时 AI 能自动尝试修复
+### Why Not `pages.yaml`?
+
+| Problem                | Impact                                       |
+| ---------------------- | -------------------------------------------- |
+| High maintenance cost  | Every new page requires a configuration edit |
+| Selectors become stale | UI refactors invalidate them                 |
+| Fragile file mappings  | Directory changes break the mapping          |
+
+**Alternative: dynamic inference and judgment**
+
+- infer related pages from directory conventions;
+- use multimodal reasoning to decide whether a page looks and behaves correctly;
+- prioritize error signals such as `console.error` and blank pages.
+
+---
+
+## Success Criteria
+
+- [ ] Agents verify code changes automatically without a manual reminder.
+- [ ] Compile and runtime errors are found before users are notified.
+- [ ] Critical pages receive visual verification capable of detecting UI defects.
+- [ ] Agents attempt a repair and repeat verification after a failure.

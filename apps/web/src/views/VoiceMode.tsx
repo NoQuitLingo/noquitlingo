@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, Mic } from "lucide-react";
+import { Mic } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../components/ui/DirectionalIcons";
 import VoicePracticeInterface from "../components/voice/VoicePracticeInterface";
 import { navigateBackOr } from "../utils/navigation";
 
@@ -8,6 +10,7 @@ import { navigateBackOr } from "../utils/navigation";
  * compatibility; do not add new navigation entries or features here.
  */
 const VoiceMode = () => {
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   return (
@@ -23,17 +26,17 @@ const VoiceMode = () => {
       <header className="relative z-10 flex h-16 items-center border-b border-border-default bg-surface-canvas/90 px-6 backdrop-blur-xl">
         <button
           onClick={() => navigateBackOr(navigate)}
-          className="flex items-center justify-center w-10 h-10 -ml-2 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-card transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
-          aria-label="Back to dashboard"
+          className="flex items-center justify-center w-10 h-10 -ms-2 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-card transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+          aria-label={t("voice:legacyPractice.backToDashboard")}
         >
-          <ChevronLeft className="w-5 h-5" />
+          <BackChevronIcon className="w-5 h-5" />
         </button>
-        <div className="flex items-center gap-3 ml-2">
+        <div className="flex items-center gap-3 ms-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-action-primary-bg/25 bg-action-primary-bg">
             <Mic className="w-4 h-4 text-text-inverse" />
           </div>
           <h1 className="text-lg font-semibold tracking-tight text-text-primary">
-            Voice Practice
+            {t("voice:practice.title")}
           </h1>
         </div>
       </header>

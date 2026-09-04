@@ -6,8 +6,13 @@ import {
   View,
 } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 
 export function NativeBottomSheet({
   visible,
@@ -17,10 +22,13 @@ export function NativeBottomSheet({
   dismissible = true,
   maxDynamicHeightRatio,
   showDragIndicator = true,
-  backgroundColor = colorTokens.surface.card,
+  backgroundColor,
   testID,
   backdropTestID,
 }: NativeBottomSheetProps) {
+  const { colors } = useMobileTheme();
+  const resolvedBackgroundColor = backgroundColor ?? colors.surface.card;
+  const themedStyles = useThemedStyles(styles);
   const { height: windowHeight } = useWindowDimensions();
   const requestsFullHeight = snapPoints?.some(
     (point) => point === "100%" || point === 1,
@@ -37,27 +45,27 @@ export function NativeBottomSheet({
       transparent
       visible={visible}
     >
-      <View accessibilityViewIsModal style={styles.root}>
+      <View accessibilityViewIsModal style={themedStyles.root}>
         <Pressable
           accessibilityLabel={dismissible ? "Close sheet" : undefined}
           accessibilityRole={dismissible ? "button" : undefined}
           disabled={!dismissible}
           onPress={dismissible ? onDismiss : undefined}
-          style={styles.backdrop}
+          style={themedStyles.backdrop}
           testID={backdropTestID}
         />
         <View
           style={[
-            styles.sheet,
-            { backgroundColor },
+            themedStyles.sheet,
+            { backgroundColor: resolvedBackgroundColor },
             maxHeight == null ? null : { maxHeight },
-            requestsFullHeight ? styles.fullSheet : null,
+            requestsFullHeight ? themedStyles.fullSheet : null,
           ]}
           testID={testID}
         >
           {showDragIndicator ? (
-            <View style={styles.handleArea}>
-              <View style={styles.handle} />
+            <View style={themedStyles.handleArea}>
+              <View style={themedStyles.handle} />
             </View>
           ) : null}
           {children}
@@ -67,17 +75,17 @@ export function NativeBottomSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   root: {
     flex: 1,
     justifyContent: "flex-end",
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
+    backgroundColor: rgbaToken(colors.overlay.scrimRgb, 0.58),
   },
   sheet: {
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: StyleSheet.hairlineWidth,
@@ -95,9 +103,9 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   handle: {
-    backgroundColor: colorTokens.border.strong,
+    backgroundColor: colors.border.strong,
     borderRadius: 999,
     height: 4,
     width: 38,
   },
-});
+}));

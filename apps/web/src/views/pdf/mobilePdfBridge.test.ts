@@ -2,20 +2,70 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { parseNativeToPdfReaderMessage, postPdfReaderMessage } from "./mobilePdfBridge";
+import { SUPPORTED_UI_LOCALES } from "@lumoralingo/i18n";
+import {
+  parseNativeToPdfReaderMessage,
+  postPdfReaderMessage,
+} from "./mobilePdfBridge";
 
 describe("mobile PDF bridge", () => {
   it("parses only known native-to-reader commands", () => {
-    expect(parseNativeToPdfReaderMessage(JSON.stringify({ type: "GO_TO_PAGE", pageIndex: 4 }))).toEqual({
+    expect(
+      parseNativeToPdfReaderMessage(
+        JSON.stringify({ type: "GO_TO_PAGE", pageIndex: 4 }),
+      ),
+    ).toEqual({
       type: "GO_TO_PAGE",
       pageIndex: 4,
     });
-    expect(parseNativeToPdfReaderMessage(JSON.stringify({ type: "SET_THEME", colorScheme: "dark" }))).toEqual({
+    expect(
+      parseNativeToPdfReaderMessage(
+        JSON.stringify({
+          type: "SET_AUTH",
+          accessToken: "fresh-token",
+          baseUrl: "https://api.example.test",
+          retry: true,
+        }),
+      ),
+    ).toEqual({
+      type: "SET_AUTH",
+      accessToken: "fresh-token",
+      baseUrl: "https://api.example.test",
+      retry: true,
+    });
+    expect(
+      parseNativeToPdfReaderMessage(
+        JSON.stringify({ type: "SET_THEME", colorScheme: "dark" }),
+      ),
+    ).toEqual({
       type: "SET_THEME",
       colorScheme: "dark",
     });
-    expect(parseNativeToPdfReaderMessage(JSON.stringify({ type: "GO_TO_PAGE", pageIndex: "4" }))).toBeNull();
-    expect(parseNativeToPdfReaderMessage(JSON.stringify({ type: "SET_THEME", colorScheme: "sepia" }))).toBeNull();
+    for (const locale of SUPPORTED_UI_LOCALES) {
+      expect(
+        parseNativeToPdfReaderMessage(
+          JSON.stringify({ type: "SET_LOCALE", locale }),
+        ),
+      ).toEqual({
+        type: "SET_LOCALE",
+        locale,
+      });
+    }
+    expect(
+      parseNativeToPdfReaderMessage(
+        JSON.stringify({ type: "GO_TO_PAGE", pageIndex: "4" }),
+      ),
+    ).toBeNull();
+    expect(
+      parseNativeToPdfReaderMessage(
+        JSON.stringify({ type: "SET_THEME", colorScheme: "sepia" }),
+      ),
+    ).toBeNull();
+    expect(
+      parseNativeToPdfReaderMessage(
+        JSON.stringify({ type: "SET_LOCALE", locale: "it-IT" }),
+      ),
+    ).toBeNull();
     expect(parseNativeToPdfReaderMessage("not json")).toBeNull();
   });
 
@@ -23,10 +73,18 @@ describe("mobile PDF bridge", () => {
     const postMessage = vi.fn();
     window.ReactNativeWebView = { postMessage };
 
-    postPdfReaderMessage({ type: "PAGE_CHANGED", sourceId: "pdf:item:0", pageIndex: 2 });
+    postPdfReaderMessage({
+      type: "PAGE_CHANGED",
+      sourceId: "pdf:item:0",
+      pageIndex: 2,
+    });
 
     expect(postMessage).toHaveBeenCalledWith(
-      JSON.stringify({ type: "PAGE_CHANGED", sourceId: "pdf:item:0", pageIndex: 2 }),
+      JSON.stringify({
+        type: "PAGE_CHANGED",
+        sourceId: "pdf:item:0",
+        pageIndex: 2,
+      }),
     );
 
     window.ReactNativeWebView = undefined;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiGet, apiPut } from "../../api/auth";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { trackEvent } from "../../utils/analyticsTracker";
 import {
   buildUnclearMarkKey,
@@ -197,6 +198,7 @@ export const useStudyBasket = ({
     setStudyBasketHydrated(false);
 
     const loadStudyBasket = async () => {
+      let loaded = false;
       try {
         const data = (await apiGet(
           `/api/study-basket/${studyBasketScope.sourceType}/${encodeURIComponent(studyBasketScope.contentId)}`,
@@ -219,18 +221,16 @@ export const useStudyBasket = ({
             ? data.unclear_marks.map(fromWireUnclearMark)
             : [],
         );
+        loaded = true;
       } catch (error) {
         if (cancelled) return;
-        console.warn(
-          "[UnifiedPlayer] Failed to load study basket from server:",
-          error,
-        );
-        setLookupItems([]);
-        setBookmarkedSentences([]);
-        setUnclearMarks([]);
+        reportWebActionFailure(error, {
+          operation: "study_basket.load",
+          severity: "warning",
+        });
       } finally {
         if (cancelled) return;
-        setStudyBasketHydrated(true);
+        setStudyBasketHydrated(loaded);
       }
     };
 
@@ -257,10 +257,10 @@ export const useStudyBasket = ({
           unclear_marks: unclearMarks.map(toWireUnclearMark),
         },
       ).catch((error) => {
-        console.warn(
-          "[UnifiedPlayer] Failed to sync study basket to server:",
-          error,
-        );
+        reportWebActionFailure(error, {
+          operation: "study_basket.sync",
+          severity: "warning",
+        });
       });
     }, 450);
 

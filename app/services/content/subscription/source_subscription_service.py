@@ -183,8 +183,48 @@ async def refresh_builtin_local_source_items(
     if entry is None:
         raise ValueError("Unsupported built-in source")
 
+    prepared_reading_items = None
+    if entry["source_type"] == DiscoverSourceType.READING:
+        # The caller may already have used this session for a short bookkeeping
+        # phase. Commit it before directory scanning, metadata extraction, and
+        # SHA-256 hashing so pooled connections never cross file work.
+        await db.commit()
+        existing_cover_metadata: dict[str, dict[str, Any]] = {}
+        existing_source = (
+            await db.execute(
+                select(ContentSource).where(ContentSource.source_id == source_id)
+            )
+        ).scalar_one_or_none()
+        if existing_source is not None:
+            existing_rows = (
+                (
+                    await db.execute(
+                        select(SourceItem).where(
+                            SourceItem.source_db_id == existing_source.id
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            existing_cover_metadata = {
+                item.item_id: dict(cover)
+                for item in existing_rows
+                if isinstance(item.detail_json, dict)
+                and isinstance((cover := item.detail_json.get("cover")), dict)
+            }
+        await db.commit()
+        prepared_reading_items = await run_in_threadpool(
+            refresh_ops.collect_reading_source_items_for_refresh,
+            existing_cover_metadata,
+        )
+
     source = await _ensure_builtin_local_source(db, entry)
-    changed = await _refresh_source_items_for_source(db, source)
+    changed = await _refresh_source_items_for_source(
+        db,
+        source,
+        prepared_reading_items=prepared_reading_items,
+    )
     if commit:
         await db.commit()
     else:
@@ -195,6 +235,8 @@ async def refresh_builtin_local_source_items(
 async def _refresh_source_items_for_source(
     db: AsyncSession,
     source: ContentSource,
+    *,
+    prepared_reading_items: list[dict[str, Any]] | None = None,
 ) -> int:
     item_stmt = select(SourceItem).where(SourceItem.source_db_id == source.id)
     item_result = await db.execute(item_stmt)
@@ -216,6 +258,7 @@ async def _refresh_source_items_for_source(
             source=source,
             existing_items=existing_items,
             builtin_local_provider=BUILTIN_LOCAL_PROVIDER,
+            prepared_items=prepared_reading_items,
         )
     elif source.source_type == DiscoverSourceType.AUDIOBOOK.value:
         changed, active_item_ids = await refresh_ops.refresh_audiobook_source_items(

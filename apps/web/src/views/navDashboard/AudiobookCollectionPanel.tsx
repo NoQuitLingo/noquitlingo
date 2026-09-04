@@ -1,3 +1,5 @@
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { getSourceSummary } from "../../api/navDashboard";
@@ -8,6 +10,7 @@ import { findSourceCardById } from "./sourceLookup";
 import { buildSourceModes } from "./sourceModes";
 import { SourceDetailPanel } from "./SourceDetailPanel";
 import type { SourceCard, SourceSummaryResponse } from "./types";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
 const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
 
@@ -26,6 +29,7 @@ export function AudiobookCollectionPanel({
   onOpenSource: (source: SourceCard) => void;
   sourceId: string | null;
 }) {
+  const { formatMessage, formatter, t } = useI18n();
   const [sourceSummary, setSourceSummary] =
     useState<SourceSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,14 +59,26 @@ export function AudiobookCollectionPanel({
         setLoaded(true);
       } catch (e: unknown) {
         if (requestVersion !== requestVersionRef.current) return;
-        setError(e instanceof Error ? e.message : "Failed to load sources");
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "navigation:dashboard.errors.audiobooksTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "navigation:dashboard.errors.audiobooksMessage",
+            ),
+          },
+          { operation: "home.audiobook_sources.load" },
+        );
+        setError(formatMessage(feedback.messageDescriptor));
       } finally {
         if (requestVersion === requestVersionRef.current) {
           setLoading(false);
         }
       }
     },
-    [loaded],
+    [formatMessage, loaded],
   );
 
   useEffect(() => {
@@ -70,16 +86,20 @@ export function AudiobookCollectionPanel({
   }, [loadData]);
 
   const sources = useMemo(
-    () => buildSourceSummaryPreviewSources(sourceSummary).audiobook,
-    [sourceSummary],
+    () =>
+      buildSourceSummaryPreviewSources(sourceSummary, {
+        formatNumber: formatter.formatNumber,
+        t,
+      }).audiobook,
+    [formatter, sourceSummary, t],
   );
   const activeSource = useMemo(
     () => findSourceCardById(sources, sourceId),
     [sourceId, sources],
   );
   const sourceModes = useMemo(
-    () => buildSourceModes({ activeSource, epubDetails: {} }),
-    [activeSource],
+    () => buildSourceModes({ activeSource, epubDetails: {}, t }),
+    [activeSource, t],
   );
 
   if (sourceId) {
@@ -104,7 +124,7 @@ export function AudiobookCollectionPanel({
       collectionDescription={collectionDescription}
       collectionTitle={collectionTitle}
       emptyAction={{
-        label: "Open Sources",
+        label: t("navigation:dashboard.actions.openSources"),
         onClick: () => onNavigateMode("/sources"),
       }}
       error={error}

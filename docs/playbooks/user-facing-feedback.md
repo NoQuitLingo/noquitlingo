@@ -1,0 +1,107 @@
+# User-Facing Feedback
+
+Use this playbook when adding or changing errors, warnings, confirmations, notices, empty states, permission guidance, or long-running task status on Web, Mobile, or Desktop.
+
+## Product Contract
+
+Every failure message answers three questions, in this order:
+
+1. **What happened?** Use the user's task, not an implementation component.
+2. **What happened to their work?** Say whether it was saved, kept locally, unchanged, or removed.
+3. **What can they do now?** Provide a direct action whenever recovery is possible.
+
+Keep the primary message short. Put request IDs, paths, provider names, status codes, and logs in an optional support detail, never in the main message.
+
+## Safe Error Boundary
+
+- Never render an unknown `Error.message`, backend `detail`, native exception, stack trace, URL, or file path as product copy.
+- Map known status/error codes to stable product language. For unknown failures, use a domain-specific fallback supplied by the caller.
+- Raw details belong in structured logs. A sanitized request/support ID may be shown separately as `Support code: ...`.
+- Authentication failures must not reveal whether an email address exists.
+- Do not promise that diagnostics were uploaded unless an explicit, consented upload succeeded.
+
+## User Copy Versus Developer Diagnostics
+
+The same failure has two outputs with different audiences:
+
+| Audience      | Include                                                                                                                 | Exclude                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| User          | task, consequence, recovery action, optional support code                                                               | raw exception, stack, status code, provider/runtime names, URL/path                             |
+| Developer log | stable event and operation, severity, category, HTTP status, structured error code, exception class, support/request ID | credentials, embedded URL auth, learning content, request/response body, audio, full local path |
+
+Severity policy:
+
+- **No warning/error log** for ordinary validation mistakes, expected empty states, or user cancellation.
+- **Warning** when the product recovered, retained the user's work, or can retry automatically.
+- **Error** when a requested operation failed, user work may not be saved, or a screen cannot load.
+- **Fatal** remains a platform crash record; the user still sees calm recovery copy.
+
+Client code uses `getActionFailureDiagnostics` through its platform reporter. Backend request failures remain authoritative in structured backend logs and are correlated by request ID. Do not send production frontend logs through the development-only log bridge, and do not turn diagnostic failures into analytics events.
+
+## Choosing the Surface
+
+| Situation                           | Surface                              | Required behavior                                                |
+| ----------------------------------- | ------------------------------------ | ---------------------------------------------------------------- |
+| Successful, non-critical completion | Notice/toast                         | Brief, non-blocking, dismissible                                 |
+| Recoverable action failure          | Inline feedback or actionable notice | Keep context; offer **Try again** when safe                      |
+| Whole-screen load failure           | Persistent error state               | Explain the task; offer **Try again** and a safe exit            |
+| Destructive or irreversible choice  | Confirmation dialog                  | Name the exact action and consequence                            |
+| Permission needed                   | Dialog or inline guidance            | Explain the benefit; offer **Open Settings** when applicable     |
+| Long-running task                   | Persistent progress/status           | Do not use a sequence of short-lived toasts as the only status   |
+| Fatal application failure           | Recovery screen                      | Calm language; **Reload/Relaunch** plus optional support details |
+
+Do not use a blocking alert merely to acknowledge an ordinary failure. Do not tell users to retry without presenting a retry control when the app can safely perform it.
+
+## Destructive Copy
+
+- The title and primary button must use the same accurate verb: **Remove**, **Unsubscribe**, **Delete**, **Clear**, or **Abandon**.
+- Distinguish device-only removal from account/cloud deletion.
+- State what is deleted and what remains.
+- Use destructive styling only when user data or access is actually removed.
+
+Example:
+
+- Title: `Remove account from this device?`
+- Message: `The saved session for name@example.com will be removed. Your account and synced learning data will not be deleted.`
+- Actions: `Cancel` / `Remove`
+
+## Copy Style
+
+- Use sentence case and plain language.
+- Prefer `We couldn't save this change` over `Request failed`.
+- Prefer platform-neutral verbs such as `Select` over `click` or `tap` in shared copy.
+- Avoid internal terms such as `signal`, `stage 0`, `source_id`, `runtime`, `provider`, and `sync scope` outside explicitly advanced tools.
+- Use real pluralization; never show `item(s)` or `1 episodes`.
+- English is the default UI language until a locale is explicitly selected. Chinese remains appropriate where it names a Chinese explanation/translation feature or localized content.
+
+## Accessibility
+
+- Web dialogs use the shared `Dialog` unless a documented platform constraint requires otherwise.
+- Every dialog has an accessible name, focus containment, Escape/back handling, focus restoration, and labeled close control.
+- Errors that appear after an action use an appropriate live region; do not rely on color alone.
+- Auto-dismissed feedback must be concise. Persistent or actionable information must not disappear on a timer.
+- Mobile bottom sheets set `accessibilityViewIsModal`; icon-only controls require accessibility labels.
+
+## Shared Error Mapping
+
+Use the shared action-failure mapper for transport and authorization categories, then provide domain-specific fallback copy at the callsite. A fallback describes the user's task and must not interpolate the raw failure.
+
+```ts
+getActionFailureFeedback(error, {
+  title: "Playlist not updated",
+  message: "We couldn't add this episode. Your playlist was not changed.",
+});
+```
+
+Domain-specific code may map known structured error codes to more precise copy before using the generic mapper. It must not fall through to raw provider/backend text.
+
+## Release Review
+
+For each affected flow, verify:
+
+- success, validation, offline, authorization, server, and unknown-error states;
+- retry/back/settings actions actually work;
+- destructive copy matches persisted behavior;
+- keyboard and screen-reader behavior on Web;
+- TalkBack/VoiceOver labels and Android back handling on Mobile;
+- packaged Desktop startup, update, crash, and diagnostics recovery.

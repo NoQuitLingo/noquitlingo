@@ -27,13 +27,16 @@ import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
+import { resolveWsUrl } from "../utils/backendEndpoint";
+import { getWebI18nRuntime } from "../i18n/webI18n";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
-export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY = "lumoralingo_mobile_pdf_backend_origin";
+export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY =
+  "lumoralingo_mobile_pdf_backend_origin";
 const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-interface BackendOverrideSettingsLike {
+export interface BackendOverrideSettingsLike {
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
 }
@@ -46,6 +49,62 @@ function resolveStorage(storage?: StorageLike): StorageLike | null {
     return null;
   }
   return window.localStorage;
+}
+
+export function readStoredBackendOverrideSettings(
+  storage?: StorageLike,
+): Required<BackendOverrideSettingsLike> {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return { backendOverrideEnabled: false, backendBaseUrl: "" };
+  }
+
+  try {
+    const raw = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
+    if (!raw) {
+      return { backendOverrideEnabled: false, backendBaseUrl: "" };
+    }
+    const parsed = JSON.parse(raw) as BackendOverrideSettingsLike;
+    return {
+      backendOverrideEnabled: Boolean(parsed.backendOverrideEnabled),
+      backendBaseUrl:
+        typeof parsed.backendBaseUrl === "string" ? parsed.backendBaseUrl : "",
+    };
+  } catch {
+    return { backendOverrideEnabled: false, backendBaseUrl: "" };
+  }
+}
+
+export function persistStoredBackendOverrideSettings(
+  settings: Required<BackendOverrideSettingsLike>,
+  storage?: StorageLike,
+): void {
+  const resolvedStorage = resolveStorage(storage);
+  if (!resolvedStorage) {
+    return;
+  }
+
+  let current: Record<string, unknown> = {};
+  const currentRaw = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
+  if (currentRaw) {
+    try {
+      const parsed = JSON.parse(currentRaw) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        current = parsed as Record<string, unknown>;
+      }
+    } catch {
+      current = {};
+    }
+  }
+
+  resolvedStorage.setItem(
+    USER_SETTINGS_STORAGE_KEY,
+    JSON.stringify({
+      ...current,
+      backendOverrideEnabled: settings.backendOverrideEnabled,
+      backendBaseUrl: settings.backendBaseUrl,
+    }),
+  );
 }
 
 function getActiveAccountBackendOriginFromStorage(
@@ -114,16 +173,9 @@ export function getResolvedBackendOriginFromStorage(
     return "";
   }
 
-  try {
-    const saved = resolvedStorage.getItem(USER_SETTINGS_STORAGE_KEY);
-    if (!saved) {
-      return "";
-    }
-    const parsed = JSON.parse(saved) as BackendOverrideSettingsLike;
-    return getSettingsBackendOrigin(parsed);
-  } catch {
-    return "";
-  }
+  return getSettingsBackendOrigin(
+    readStoredBackendOverrideSettings(resolvedStorage),
+  );
 }
 
 export function initializeAuthBaseUrlFromSettings(
@@ -156,12 +208,16 @@ export function initializeAuthBaseUrlFromStorage(
   return targetOrigin;
 }
 
-export function initializeMobilePdfAuthFromStorage(storage?: StorageLike): string {
+export function initializeMobilePdfAuthFromStorage(
+  storage?: StorageLike,
+): string {
   const resolvedStorage = resolveStorage(storage);
   if (!resolvedStorage) return "";
 
   authService.setStorage(resolvedStorage);
-  const rawOrigin = resolvedStorage.getItem(MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY);
+  const rawOrigin = resolvedStorage.getItem(
+    MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY,
+  );
   if (!rawOrigin) {
     authService.setBaseUrl("");
     return "";
@@ -253,7 +309,32 @@ export const logout = authService.logout.bind(authService);
 export const getCurrentUser = authService.getCurrentUser.bind(authService);
 export const changePassword = authService.changePassword.bind(authService);
 
-async function getDesktopLocalProfileHeaders(): Promise<Record<string, string>> {
+export async function resolveAuthenticatedWebSocketUrl(
+  path: string,
+): Promise<string> {
+  let token = await getAccessToken();
+  if (token?.trim() && (await isTokenExpired())) {
+    await refreshAccessToken();
+    token = await getAccessToken();
+  }
+  const socketUrl = new URL(resolveWsUrl(path));
+  if (token?.trim()) {
+    socketUrl.searchParams.set("token", token);
+    return socketUrl.toString();
+  }
+
+  const localHeaders = await getDesktopLocalProfileHeaders();
+  const localProfileId = localHeaders[LOCAL_PROFILE_ID_HEADER]?.trim();
+  if (localProfileId) {
+    socketUrl.searchParams.set("local_profile_id", localProfileId);
+    return socketUrl.toString();
+  }
+  throw new Error("Authentication is required.");
+}
+
+async function getDesktopLocalProfileHeaders(): Promise<
+  Record<string, string>
+> {
   try {
     if (!isDesktopRuntime()) {
       return {};
@@ -279,7 +360,17 @@ async function getDesktopLocalProfileHeaders(): Promise<Record<string, string>> 
   }
 }
 
-authService.setRequestHeadersProvider(getDesktopLocalProfileHeaders);
+async function getWebRequestHeaders(): Promise<Record<string, string>> {
+  const headers = await getDesktopLocalProfileHeaders();
+  try {
+    headers["Accept-Language"] = getWebI18nRuntime().locale;
+  } catch {
+    // Bootstrap requests can run before the locale runtime is ready.
+  }
+  return headers;
+}
+
+authService.setRequestHeadersProvider(getWebRequestHeaders);
 
 export function uploadAvatar(formData: FormData): Promise<UserProfile> {
   return authService.uploadAvatar(formData);

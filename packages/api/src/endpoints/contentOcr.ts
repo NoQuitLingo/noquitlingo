@@ -44,10 +44,7 @@ export interface ContentOcrLine {
   confidence?: number | null;
   geometry_quality?: "provider" | "estimated" | "untrusted" | "none";
   geometry_source?:
-    | "line_detector"
-    | "layout_block"
-    | "estimated_from_line"
-    | "none";
+    "line_detector" | "layout_block" | "estimated_from_line" | "none";
   words?: ContentOcrWord[];
 }
 
@@ -72,10 +69,7 @@ export interface ContentOcrRegion {
     | "none";
   provider_granularity?: "region" | "line" | "word" | "text";
   interaction_granularity?:
-    | "region_token_chooser"
-    | "line_token_chooser"
-    | "direct_word"
-    | "text_only";
+    "region_token_chooser" | "line_token_chooser" | "direct_word" | "text_only";
   text_consistency?: "normalized" | "provider_inconsistent" | "unknown";
   lines?: ContentOcrLine[];
   words?: ContentOcrWord[];
@@ -105,6 +99,7 @@ export interface ContentOcrTriggerPolicy {
 export interface ContentOcrResult {
   source_type: string;
   source_id: string;
+  document_revision?: string | null;
   target: ContentOcrTarget;
   status: "ready" | "no_text";
   image_width: number;
@@ -121,7 +116,8 @@ export interface ContentOcrResult {
     | "debug_overlay";
   trigger_policy?: ContentOcrTriggerPolicy;
   source_context?: Record<string, unknown> | null;
-  coordinate_space: "original_image_pixels" | "preprocessed_image_pixels" | "unknown";
+  coordinate_space:
+    "original_image_pixels" | "preprocessed_image_pixels" | "unknown";
   coordinate_origin?: "top_left";
   coordinate_unit: "pixel" | "relative" | "unknown";
   geometry_backprojected: boolean;
@@ -179,11 +175,17 @@ export const contentOcrApi = {
     sourceId: string,
     target: Pick<ContentOcrTarget, "kind" | "id">,
     options?: RequestInit,
+    requestOptions?: { documentRevision?: string },
   ): Promise<ContentOcrResponse> {
+    const documentRevision = requestOptions?.documentRevision;
     return apiGet(
       `/api/content/ocr?source_id=${encodeURIComponent(sourceId)}&target_kind=${encodeURIComponent(
         target.kind,
-      )}&target_id=${encodeURIComponent(target.id)}`,
+      )}&target_id=${encodeURIComponent(target.id)}${
+        documentRevision
+          ? `&document_revision=${encodeURIComponent(documentRevision)}`
+          : ""
+      }`,
       options,
     ) as Promise<ContentOcrResponse>;
   },
@@ -192,12 +194,15 @@ export const contentOcrApi = {
     sourceId: string,
     target: ContentOcrTarget,
     options?: RequestInit,
-    requestOptions?: { force?: boolean },
+    requestOptions?: { force?: boolean; documentRevision?: string },
   ): Promise<ContentOcrResponse> {
     return apiPost(
       "/api/content/ocr/scan",
       {
         source_id: sourceId,
+        ...(requestOptions?.documentRevision
+          ? { document_revision: requestOptions.documentRevision }
+          : {}),
         target,
         trigger: "manual_current_target",
         force: requestOptions?.force ?? false,

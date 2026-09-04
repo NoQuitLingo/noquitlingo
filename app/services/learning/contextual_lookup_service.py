@@ -7,6 +7,7 @@ from typing import Any, AsyncIterator
 
 from app.models.learning.contextual_lookup_schemas import ContextualLookupTurnRequest
 from app.services.core.llm import llm_service
+from app.services.core.observability import get_request_id
 from app.services.learning.contextual_lookup_evidence import (
     DictionaryEvidenceProvider,
     contextual_lookup_evidence_provider,
@@ -157,7 +158,9 @@ def _error_event(*, code: str, message: str, retryable: bool) -> dict[str, Any]:
         "type": "error",
         "code": code,
         "message": message,
+        "params": {},
         "retryable": retryable,
+        "request_id": get_request_id(),
     }
 
 

@@ -51,6 +51,7 @@ dependencies = [
     "psutil>=7.2.2",
     "soupsieve>=2.8.0",
     "tinycss2>=1.4.0",
+    "pypdf>=6.0.0,<7.0.0",
 ]
 
 # CUDA-enabled PyTorch is platform-specific; choose a tested wheel command from:
@@ -105,3 +106,7 @@ dev = [
 
 [tool.uv.sources]
 lumoralingo-dictionary = { path = "packages/python/lumoralingo_dictionary", editable = true }
+
+[tool.ruff.lint]
+# Keep the established lint gate explicit across Ruff default changes.
+select = ["E4", "E7", "E9", "F"]

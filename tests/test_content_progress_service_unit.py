@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -880,6 +880,90 @@ async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkey
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
     assert "is_completed" in sql
     assert "completed_at" in sql
+
+
+@pytest.mark.asyncio
+async def test_save_pdf_progress_resets_revision_specific_state(
+    db_session, monkeypatch
+):
+    previous_revision = "sha256:" + "a" * 64
+    current_revision = "sha256:" + "b" * 64
+    db_session.add(
+        ContentProgress(
+            user_id="user-1",
+            source_type="pdf",
+            source_id="pdf:pdf-item-id:0",
+            document_revision=previous_revision,
+            anchor_kind="page",
+            anchor_index=19,
+            word_counted_anchor_index=19,
+            word_counted_total=250,
+            is_completed=True,
+            completed_at=datetime(2026, 8, 28, tzinfo=UTC),
+        )
+    )
+    await db_session.commit()
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="pdf:pdf-item-id:0",
+            progress_unit="page",
+            total=20,
+            title="Indexed PDF",
+        )
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
+
+    await service.save_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="pdf",
+        source_id="pdf:pdf-item-id:0",
+        document_revision=current_revision,
+        anchor=ContentAnchor(kind="page", index=2),
+    )
+    progress = await service.get_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="pdf",
+        source_id="pdf:pdf-item-id:0",
+        document_revision=current_revision,
+    )
+
+    assert progress is not None
+    assert progress.document_revision == current_revision
+    assert progress.anchor_index == 2
+    assert progress.word_counted_anchor_index is None
+    assert progress.word_counted_total == 0
+    assert progress.is_completed is False
+    assert progress.completed_at is None
+
+    await service.save_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="pdf",
+        source_id="pdf:pdf-item-id:0",
+        document_revision=current_revision,
+        anchor=ContentAnchor(kind="page", index=19),
+    )
+    await service.save_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="pdf",
+        source_id="pdf:pdf-item-id:0",
+        document_revision=current_revision,
+        anchor=ContentAnchor(kind="page", index=1),
+    )
+    await db_session.refresh(progress)
+    assert progress.anchor_index == 1
+    assert progress.is_completed is True
+    assert progress.completed_at is not None
 
 
 @pytest.mark.asyncio

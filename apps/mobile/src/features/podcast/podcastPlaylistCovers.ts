@@ -36,9 +36,11 @@ export function getPodcastPlaylistCoverDataKey(
           .slice(0, COVER_CANDIDATE_LIMIT)
           .map((item) => item.episodeId),
       ])
-      .sort(([leftId], [rightId]) =>
-        String(leftId).localeCompare(String(rightId)),
-      ),
+      .sort(([leftId], [rightId]) => {
+        const left = String(leftId);
+        const right = String(rightId);
+        return left < right ? -1 : left > right ? 1 : 0;
+      }),
   );
 }
 

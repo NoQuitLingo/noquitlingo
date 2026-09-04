@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPost } from "./auth";
 
-export type ContentAnnotationColor = "yellow" | "green" | "blue" | "pink" | "purple";
+export type ContentAnnotationColor =
+  "yellow" | "green" | "blue" | "pink" | "purple";
 
 export interface ContentAnnotationRect {
   left: number;
@@ -30,7 +31,8 @@ export interface ContentAnnotationSelector {
   end_offset?: number | null;
 }
 
-export type ContentAnnotationCoordinateSpace = "page_normalized_top_left_v1" | "pdf_user_space_v1";
+export type ContentAnnotationCoordinateSpace =
+  "page_normalized_top_left_v1" | "pdf_user_space_v1";
 export type ContentAnnotationPageBox = "cropBox" | "mediaBox";
 export type ContentAnnotationPageRotation = 0 | 90 | 180 | 270;
 
@@ -40,14 +42,18 @@ export interface ContentAnnotation {
   source_type: "pdf";
   source_id: string;
   annotation_type: "highlight";
+  document_revision?: string | null;
   page_index: number;
   text: string;
   rects: ContentAnnotationRect[];
   color: ContentAnnotationColor;
   coordinate_space?: ContentAnnotationCoordinateSpace | null;
   page_box?: ContentAnnotationPageBox | null;
+  page_x?: number | null;
+  page_y?: number | null;
   page_width?: number | null;
   page_height?: number | null;
+  page_user_unit?: number | null;
   page_rotation?: ContentAnnotationPageRotation | null;
   pdf_quad_points?: ContentAnnotationQuadPoint[] | null;
   selector?: ContentAnnotationSelector | null;
@@ -63,29 +69,52 @@ export interface CreateContentAnnotationPayload {
   source_type: "pdf";
   source_id: string;
   annotation_type: "highlight";
+  document_revision: string;
   page_index: number;
   text: string;
   rects: ContentAnnotationRect[];
   color: ContentAnnotationColor;
   coordinate_space?: ContentAnnotationCoordinateSpace | null;
   page_box?: ContentAnnotationPageBox | null;
+  page_x?: number | null;
+  page_y?: number | null;
   page_width?: number | null;
   page_height?: number | null;
+  page_user_unit?: number | null;
   page_rotation?: ContentAnnotationPageRotation | null;
   pdf_quad_points?: ContentAnnotationQuadPoint[] | null;
   selector?: ContentAnnotationSelector | null;
 }
 
-export const getContentAnnotations = async (sourceType: "pdf", sourceId: string) => {
+export const getContentAnnotations = async (
+  sourceType: "pdf",
+  sourceId: string,
+  documentRevision?: string | null,
+) => {
+  const revisionQuery = documentRevision
+    ? `&document_revision=${encodeURIComponent(documentRevision)}`
+    : "";
   return apiGet(
-    `/api/content/annotations?source_type=${encodeURIComponent(sourceType)}&source_id=${encodeURIComponent(sourceId)}`,
+    `/api/content/annotations?source_type=${encodeURIComponent(sourceType)}&source_id=${encodeURIComponent(sourceId)}${revisionQuery}`,
   ) as Promise<ContentAnnotationListResponse>;
 };
 
-export const createContentAnnotation = async (payload: CreateContentAnnotationPayload) => {
-  return apiPost("/api/content/annotations", payload) as Promise<ContentAnnotation>;
+export const createContentAnnotation = async (
+  payload: CreateContentAnnotationPayload,
+) => {
+  return apiPost(
+    "/api/content/annotations",
+    payload,
+  ) as Promise<ContentAnnotation>;
 };
 
-export const deleteContentAnnotation = async (annotationId: number) => {
-  return apiDelete(`/api/content/annotations/${annotationId}`) as Promise<{ status: string }>;
+export const deleteContentAnnotation = async (
+  annotationId: number,
+  documentRevision: string,
+) => {
+  return apiDelete(
+    `/api/content/annotations/${annotationId}?document_revision=${encodeURIComponent(documentRevision)}`,
+  ) as Promise<{
+    status: string;
+  }>;
 };

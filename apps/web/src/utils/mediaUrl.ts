@@ -6,6 +6,10 @@ interface ResolveBackendResourceOptions {
   accessTokenFallback?: AccessTokenFallbackMode;
 }
 
+interface BuildContentAssetOptions {
+  documentRevision?: string | null;
+}
+
 const ACCESS_TOKEN_STORAGE_KEY = "access_token";
 const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
   "lumoralingo:desktop-local-profile-id";
@@ -154,7 +158,8 @@ const shouldAppendAssetToken = (
   }
   return (
     pathName.endsWith("/api/content/asset") ||
-    /^\/api\/podcast\/episode\/\d+\/download$/.test(pathName)
+    /^\/api\/podcast\/episode\/\d+\/download$/.test(pathName) ||
+    /^\/api\/podcast-review\/assets\/\d+$/.test(pathName)
   );
 };
 
@@ -178,10 +183,7 @@ const appendAssetAuthFallbacksIfNeeded = (
     }
 
     const localProfileId = getStoredDesktopLocalProfileId();
-    if (
-      localProfileId &&
-      !parsed.searchParams.has(LOCAL_PROFILE_QUERY_PARAM)
-    ) {
+    if (localProfileId && !parsed.searchParams.has(LOCAL_PROFILE_QUERY_PARAM)) {
       parsed.searchParams.set(LOCAL_PROFILE_QUERY_PARAM, localProfileId);
     }
     return parsed.toString();
@@ -212,8 +214,13 @@ export const resolveBackendResourceUrl = (
 export const buildContentAssetUrl = (
   sourceId: string,
   assetPath: string,
+  options: BuildContentAssetOptions = {},
 ): string => {
-  const rawPath = `/api/content/asset?source_id=${encodeURIComponent(sourceId)}&path=${encodeURIComponent(assetPath)}`;
+  const documentRevision = options.documentRevision?.trim();
+  const revisionParam = documentRevision
+    ? `&document_revision=${encodeURIComponent(documentRevision)}`
+    : "";
+  const rawPath = `/api/content/asset?source_id=${encodeURIComponent(sourceId)}&path=${encodeURIComponent(assetPath)}${revisionParam}`;
   return resolveBackendResourceUrl(rawPath, { accessTokenFallback: "auto" });
 };
 

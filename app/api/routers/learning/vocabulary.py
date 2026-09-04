@@ -8,6 +8,7 @@ import hashlib
 from app.core.db import get_db
 from app.core.datetime_utils import ensure_utc_datetime
 from app.models.orm import SentenceReviewItem, VocabLearningLog
+from app.services.content.subscription import source_title_service
 from app.services.learning.vocabulary_service import (
     fetch_word_contexts,
     fetch_word_usages,
@@ -372,37 +373,58 @@ async def get_lookup_logs(
 
     mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
 
-    unresolved_podcast_rows = [
-        {
-            "log_id": row.id,
-            "source_type": "podcast",
-            "source_id": row.source_id,
-            "source_title_hint": getattr(row, "source_title_snapshot", None),
-            "chapter_title_hint": getattr(row, "chapter_title_snapshot", None),
-        }
-        for row in rows
-        if (row.source_type or "").strip().lower() == "podcast"
-        and (row.source_id or "").strip()
-        and not _clean_title_snapshot(getattr(row, "source_title_snapshot", None))
-    ]
-    enriched_podcast_rows = await enrich_source_titles(
+    unresolved_title_rows = []
+    for row in rows:
+        source_type = (row.source_type or "").strip().lower()
+        source_id_value = (row.source_id or "").strip()
+        source_title_hint = getattr(row, "source_title_snapshot", None)
+        chapter_title_hint = getattr(row, "chapter_title_snapshot", None)
+        normalized_source_title = source_title_service.normalize_source_title_hint(
+            source_type,
+            source_title_hint,
+        )
+        needs_indexed_title = not normalized_source_title
+        if (
+            source_type in {"epub", "podcast"}
+            and source_id_value
+            and needs_indexed_title
+        ):
+            unresolved_title_rows.append(
+                {
+                    "log_id": row.id,
+                    "source_type": source_type,
+                    "source_id": source_id_value,
+                    "source_title_hint": source_title_hint,
+                    "chapter_title_hint": chapter_title_hint,
+                }
+            )
+
+    enriched_title_rows = await enrich_source_titles(
         db,
         user_id,
-        unresolved_podcast_rows,
+        unresolved_title_rows,
     )
-    resolved_podcast_titles = {
-        row["log_id"]: row.get("source_title")
-        for row in enriched_podcast_rows
-        if row.get("source_title")
+    resolved_titles_by_log_id = {
+        title_row["log_id"]: title_row for title_row in enriched_title_rows
     }
 
     items: List[VocabularyLogItem] = []
     for row in rows:
-        source_title = _clean_title_snapshot(
-            getattr(row, "source_title_snapshot", None)
-        ) or resolved_podcast_titles.get(row.id)
+        source_type = (row.source_type or "").strip().lower()
+        resolved_titles = resolved_titles_by_log_id.get(row.id, {})
+        source_title = source_title_service.normalize_source_title_hint(
+            source_type,
+            getattr(row, "source_title_snapshot", None),
+        ) or resolved_titles.get("source_title")
         chapter_title = _clean_title_snapshot(
             getattr(row, "chapter_title_snapshot", None)
+        ) or resolved_titles.get("chapter_title")
+        source_label = (
+            chapter_title
+            or source_title
+            or resolved_titles.get("source_label")
+            or row.source_id
+            or row.source_type
         )
         items.append(
             VocabularyLogItem(
@@ -412,9 +434,7 @@ async def get_lookup_logs(
                 source_id=row.source_id,
                 source_title=source_title,
                 chapter_title=chapter_title,
-                source_label=(
-                    chapter_title or source_title or row.source_id or row.source_type
-                ),
+                source_label=source_label,
                 context_sentence=row.context_sentence,
                 created_at=row.last_looked_up_at,
                 lookup_count=max(1, int(row.lookup_count or 1)),

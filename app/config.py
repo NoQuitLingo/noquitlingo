@@ -30,6 +30,39 @@ def _parse_string_list(v):
 
 
 class Settings(BaseSettings):
+    # Observability. Self-host production selects JSON; local development keeps
+    # a readable console adapter unless explicitly overridden.
+    LOG_FORMAT: str = "console"
+    LOG_LEVEL: str = "INFO"
+    DEBUG: bool = False
+    # Temporary, authenticated ingress for internal Preview builds. The legacy
+    # alias keeps already-installed self-host environments enabled during rename.
+    PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "PREVIEW_DIAGNOSTICS_ENABLED",
+            "READING_PREVIEW_DIAGNOSTICS_ENABLED",
+        ),
+    )
+
+    @field_validator("LOG_FORMAT", mode="before")
+    @classmethod
+    def validate_log_format(cls, value):
+        normalized = str(value or "console").strip().lower()
+        if normalized not in {"console", "json"}:
+            raise ValueError("LOG_FORMAT must be 'console' or 'json'")
+        return normalized
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def validate_log_level(cls, value):
+        normalized = str(value or "INFO").strip().upper()
+        if normalized not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError(
+                "LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL"
+            )
+        return normalized
+
     # App Paths
     USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""
@@ -57,6 +90,23 @@ class Settings(BaseSettings):
     CONTENT_OCR_PROVIDER: str = "local"
     CONTENT_OCR_MAX_CONCURRENT_JOBS: int = 1
     CONTENT_OCR_MAX_QUEUED_JOBS: int = 2
+    CONTENT_OCR_MAX_CONCURRENT_SCANS: int = Field(default=1, ge=1, le=64)
+    CONTENT_OCR_MAX_QUEUED_SCANS: int = Field(default=2, ge=0, le=10_000)
+    CONTENT_OCR_SCAN_QUEUE_TIMEOUT_SECONDS: float = Field(
+        default=15.0,
+        gt=0,
+        le=300,
+        allow_inf_nan=False,
+    )
+    CONTENT_OCR_RETRY_AFTER_SECONDS: int = Field(default=2, ge=1, le=3600)
+    PDFIUM_MAX_QUEUED_OPERATIONS: int = Field(default=8, ge=0, le=10_000)
+    PDFIUM_QUEUE_WAIT_TIMEOUT_SECONDS: float = Field(
+        default=10.0,
+        gt=0,
+        le=300,
+        allow_inf_nan=False,
+    )
+    PDFIUM_RETRY_AFTER_SECONDS: int = Field(default=2, ge=1, le=3600)
     BAIDU_AISTUDIO_ACCESS_TOKEN: str = ""
 
     @field_validator("USER_HOME", mode="before")
@@ -120,9 +170,12 @@ class Settings(BaseSettings):
     # AI service client settings (for this app calling remote workers)
     REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
     REALTIME_CAPTION_API_KEY: str = ""
-    REALTIME_CAPTION_PROVIDER: str = "voxtral"
-    REALTIME_CAPTION_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = ["voxtral"]
+    REALTIME_CAPTION_PROVIDER: str = "disabled"
+    REALTIME_CAPTION_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
     REALTIME_CAPTION_USE_PROXY: bool = True
+    REALTIME_CAPTION_VOXTRAL_MODEL: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
+    REALTIME_CAPTION_MAX_SECONDS: int = 60
+    REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS: int = 4 * 60 * 60
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
     FUN_ASR_REALTIME_FORMAT: str = "pcm"
@@ -300,6 +353,10 @@ class Settings(BaseSettings):
     # high enough for the validated projection, but below host exhaustion.
     CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES: int = 768 * 1024 * 1024
     CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = 180
+    # PDF manifest inspection shares the one-shot worker boundary so malformed
+    # files cannot retain PDFium state or monopolize the API process.
+    CONTENT_INDEX_PDF_WORKER_MAX_RSS_BYTES: int = 512 * 1024 * 1024
+    CONTENT_INDEX_PDF_WORKER_TIMEOUT_SECONDS: int = 60
     # Additive read optimization. Missing or invalid sidecars always use the
     # canonical whole-artifact loader; deployments can set false for rollback.
     ENABLE_EPUB_INDEXED_GZIP_READS: bool = True

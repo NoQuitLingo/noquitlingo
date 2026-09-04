@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -26,7 +32,10 @@ function LocationProbe() {
 }
 
 describe("AudiobookLibraryView card actions", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -71,6 +80,38 @@ describe("AudiobookLibraryView card actions", () => {
       screen.getByRole("button", {
         name: "Remove Alice's Adventures from favorites",
       }),
+    ).not.toBeNull();
+  });
+
+  it("shows safe recovery guidance and retries a failed library request", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.listAudiobooks
+      .mockRejectedValueOnce(
+        new Error(
+          "GET https://private.example/library failed with token=secret",
+        ),
+      )
+      .mockResolvedValueOnce([]);
+
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Audiobooks unavailable" }),
+    ).not.toBeNull();
+    expect(
+      screen.getByText("We couldn't load your audiobooks. Try again."),
+    ).not.toBeNull();
+    expect(screen.queryByText(/private\.example|token=secret/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(mocks.listAudiobooks).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByRole("heading", { name: "No audiobooks yet" }),
     ).not.toBeNull();
   });
 

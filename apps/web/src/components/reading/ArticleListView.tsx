@@ -1,6 +1,7 @@
 import UnifiedArticleListView from "../shared/UnifiedArticleListView";
 import { BookOpen } from "lucide-react";
 import type { EpubTocItem } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 interface StudyProgress {
   studied_count: number;
@@ -53,10 +54,11 @@ interface ArticleListViewProps {
 }
 
 const ArticleListView = (props: ArticleListViewProps) => {
+  const { t } = useI18n();
   return (
     <UnifiedArticleListView
       {...props}
-      title="Reading Mode"
+      title={t("reading:modeTitle")}
       icon={BookOpen}
       showSearch={true}
       showStats={true}

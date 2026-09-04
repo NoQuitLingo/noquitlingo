@@ -7,8 +7,9 @@ import type {
   SetStateAction,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  ArrowLeft,
   Zap,
   Loader2,
   GraduationCap,
@@ -18,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import MemoizedSentence from "./MemoizedSentence";
+import { BackArrowIcon } from "../ui/DirectionalIcons";
 import MemoizedImage from "./MemoizedImage";
 import ReadingVirtualizedRenderer, {
   getTopSentenceIndexFromContainer,
@@ -50,6 +52,9 @@ import {
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { getReadingBundle } from "../../api/reading";
 import type { SentenceRange } from "./readingNodes";
+import { getReaderSourceLabel } from "./readerSourceLabel";
+import { useOptionalToast } from "../ui";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface SentenceItem {
   text: string;
@@ -116,7 +121,7 @@ interface ReaderViewProps {
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
-  customWordbookBanner?: string | null;
+  customWordbookBanner?: MessageDescriptor | null;
   onDismissCustomWordbookBanner?: () => void;
   getCollocations?: (sentence: string) => Collocation[];
   loadCollocations?: (sentences: string[]) => void;
@@ -128,6 +133,7 @@ interface ReaderViewProps {
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
+  onTocOpen?: () => void;
   onInitialPositionReady?: (articleId: string) => void;
   resumeSentenceIndexOverride?: number | null;
   emphasizedStudyWordSet?: Set<string>;
@@ -168,6 +174,7 @@ const ReaderView = ({
   reviewWorkspaceHeader,
   suppressReadingControls = false,
   tocProgressBySourceId,
+  onTocOpen,
   onInitialPositionReady,
   resumeSentenceIndexOverride,
   emphasizedStudyWordSet,
@@ -175,6 +182,8 @@ const ReaderView = ({
   interactiveLookupScope = "all",
 }: ReaderViewProps) => {
   const navigate = useNavigate();
+  const { t, formatMessage, formatter } = useI18n();
+  const toast = useOptionalToast();
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resumedArticleIdRef = useRef<string | null>(null);
@@ -185,6 +194,7 @@ const ReaderView = ({
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
+  const sourceLabel = getReaderSourceLabel(article.metadata?.filename);
   const blocksForDisplay = useMemo(
     () =>
       removeLeadingDuplicateTitleHeading(article.blocks || [], article.title),
@@ -379,7 +389,9 @@ const ReaderView = ({
         setPageSectionCache(pageSectionCacheRef.current);
         return section;
       } catch (error) {
-        console.error("Failed to load adjacent image section", error);
+        reportWebActionFailure(error, {
+          operation: "reading.image_section.load",
+        });
         return null;
       } finally {
         pageSectionLoadingRef.current.delete(sourceId);
@@ -396,6 +408,15 @@ const ReaderView = ({
       }
       const section = await loadPageSection(neighbor.sourceId);
       if (!section) {
+        toast?.addToast(
+          t("reading:feedback.sectionUnavailable"),
+          "error",
+          undefined,
+          {
+            label: t("reading:actions.tryAgain"),
+            onClick: () => void loadAdjacentPageSection(direction),
+          },
+        );
         return;
       }
 
@@ -408,7 +429,7 @@ const ReaderView = ({
           : [...prev, section];
       });
     },
-    [getPageSectionNeighbor, loadPageSection],
+    [getPageSectionNeighbor, loadPageSection, t, toast],
   );
 
   useEffect(() => {
@@ -1036,14 +1057,16 @@ const ReaderView = ({
       {customWordbookBanner && (
         <div className="bg-action-primary-bg/10 border-b border-action-primary-bg/30 px-4 py-2 text-xs text-action-primary-bg font-mono">
           <div className="flex items-center justify-center gap-2">
-            <span className="text-center">{customWordbookBanner}</span>
+            <span className="text-center">
+              {formatMessage(customWordbookBanner)}
+            </span>
             {onDismissCustomWordbookBanner && (
               <button
                 type="button"
                 onClick={onDismissCustomWordbookBanner}
                 className="inline-flex h-5 w-5 items-center justify-center rounded border border-action-primary-bg/40 text-action-primary-bg hover:bg-action-primary-bg/15"
-                title="Dismiss"
-                aria-label="Dismiss custom wordbook banner"
+                title={t("reading:actions.dismissWordbookBanner")}
+                aria-label={t("reading:actions.dismissWordbookBanner")}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1058,14 +1081,14 @@ const ReaderView = ({
           onClick={onBackToLibrary}
           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back</span>
+          <BackArrowIcon className="h-3.5 w-3.5" />
+          <span>{t("reading:actions.back")}</span>
         </button>
 
         {suppressReadingControls ? (
           <div className="mx-2 min-w-0 flex-1 text-center">
             <div className="truncate text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
-              Article Review
+              {t("reading:articleReview")}
             </div>
             <div className="mt-0.5 truncate text-sm font-semibold text-text-primary">
               {article.title}
@@ -1075,15 +1098,15 @@ const ReaderView = ({
           <div className="mx-2 min-w-0 flex-1" />
         ) : (
           <div className="mx-2 min-w-0 rounded-xl border border-border bg-surface-card/80 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
-            Image pages
+            {t("reading:imagePages")}
           </div>
         )}
 
         {/* Action Group */}
         <div
-          className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2"
+          className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2"
           role="group"
-          aria-label="Reader actions"
+          aria-label={t("reading:actions.readerActions")}
         >
           {!suppressReadingControls && (
             <>
@@ -1093,7 +1116,7 @@ const ReaderView = ({
                     onClick={() =>
                       setShowWordlistHighlights(!showWordlistHighlights)
                     }
-                    aria-label="Toggle wordbook highlights"
+                    aria-label={t("reading:actions.toggleWordbookHighlights")}
                     aria-pressed={showWordlistHighlights}
                     disabled={wordbookSize === 0}
                     className={`rounded-lg p-1.5 transition-all duration-200 ${
@@ -1105,8 +1128,8 @@ const ReaderView = ({
                     }`}
                     title={
                       wordbookSize > 0
-                        ? "Toggle Wordbook Highlights"
-                        : "Wordbook highlights unavailable"
+                        ? t("reading:actions.toggleWordbookHighlights")
+                        : t("reading:actions.wordbookHighlightsUnavailable")
                     }
                   >
                     <Zap className="h-3.5 w-3.5 fill-current" />
@@ -1115,7 +1138,9 @@ const ReaderView = ({
                   <button
                     onClick={() => setMarkerModeEnabled(!markerModeEnabled)}
                     aria-label={
-                      markerModeEnabled ? "Marker mode on" : "Marker mode off"
+                      markerModeEnabled
+                        ? t("reading:actions.markerModeOn")
+                        : t("reading:actions.markerModeOff")
                     }
                     aria-pressed={markerModeEnabled}
                     className={`rounded-lg p-1.5 transition-all duration-200 ${
@@ -1124,7 +1149,9 @@ const ReaderView = ({
                         : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
                     }`}
                     title={
-                      markerModeEnabled ? "Marker Mode On" : "Marker Mode Off"
+                      markerModeEnabled
+                        ? t("reading:actions.markerModeOn")
+                        : t("reading:actions.markerModeOff")
                     }
                   >
                     <Highlighter className="h-3.5 w-3.5" />
@@ -1134,22 +1161,25 @@ const ReaderView = ({
 
               {hasToc && (
                 <button
-                  onClick={() => setTocOpen((open) => !open)}
+                  onClick={() => {
+                    if (!tocOpen) onTocOpen?.();
+                    setTocOpen((open) => !open);
+                  }}
                   className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg border transition-all ${
                     tocOpen
                       ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
                       : "border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
                   }`}
-                  title="Table of contents"
+                  title={t("reading:actions.tableOfContents")}
                   aria-expanded={tocOpen}
                 >
                   <List className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                    TOC
+                    {t("reading:toc.abbreviation")}
                   </span>
                   {tocNavigableCount > 0 && (
                     <span className="hidden md:inline text-[10px] text-text-muted">
-                      {tocNavigableCount}
+                      {formatter.formatNumber(tocNavigableCount)}
                     </span>
                   )}
                 </button>
@@ -1164,11 +1194,11 @@ const ReaderView = ({
                     );
                   }}
                   className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-action-primary-bg text-text-inverse font-medium hover:bg-action-primary-bg/90 shadow-lg shadow-action-primary-bg/20 transition-all active:scale-95"
-                  title="Study this article sentence by sentence"
+                  title={t("reading:actions.studyArticle")}
                 >
                   <GraduationCap className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline text-[10px] font-bold uppercase tracking-wider">
-                    Study
+                    {t("reading:actions.study")}
                   </span>
                 </button>
               )}
@@ -1201,7 +1231,7 @@ const ReaderView = ({
             useVirtualRenderer
               ? "flex-1 min-h-0 overflow-hidden"
               : `flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-12 scroll-smooth custom-scrollbar md:px-0 ${
-                  reserveReviewChromeSpace ? "lg:pl-[20rem]" : ""
+                  reserveReviewChromeSpace ? "lg:ps-[20rem]" : ""
                 }`
           }
         >
@@ -1282,7 +1312,7 @@ const ReaderView = ({
               <header className="mb-12 px-6">
                 <div className="flex items-center gap-3 mb-6">
                   <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
-                    Reading Mode
+                    {t("reading:modeTitle")}
                   </span>
                   <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1"></div>
                 </div>
@@ -1290,14 +1320,20 @@ const ReaderView = ({
                   {article.title}
                 </h1>
                 <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
-                  <span>{article.sentence_count} SENTENCES</span>
-                  <span className="text-text-muted/40">/</span>
                   <span>
-                    {(article.metadata?.filename || "")
-                      .split(".")
-                      .slice(0, 2)
-                      .join(" ")}
+                    {t("reading:reader.sentenceCount", {
+                      count: article.sentence_count || 0,
+                      formattedCount: formatter.formatNumber(
+                        article.sentence_count || 0,
+                      ),
+                    })}
                   </span>
+                  {sourceLabel && (
+                    <>
+                      <span className="text-text-muted/40">/</span>
+                      <span>{sourceLabel}</span>
+                    </>
+                  )}
                 </div>
               </header>
 
@@ -1343,8 +1379,8 @@ const ReaderView = ({
                       className="flex justify-center py-4 text-text-muted"
                     >
                       <Loader2 className="w-5 h-5 animate-spin" />
-                      <span className="ml-2 text-xs font-mono">
-                        Loading more...
+                      <span className="ms-2 text-xs font-mono">
+                        {t("reading:reader.loadingMore")}
                       </span>
                     </div>
                   )}
@@ -1357,11 +1393,11 @@ const ReaderView = ({
         {showBackToTop && (
           <button
             onClick={handleScrollToTop}
-            className="absolute bottom-4 right-4 md:bottom-6 md:right-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raised hover:text-text-primary"
-            title="Back to top"
+            className="absolute bottom-4 end-4 md:bottom-6 md:end-8 z-40 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-surface-card/95 px-3 py-2 text-xs font-bold uppercase tracking-wide text-text-secondary shadow-xl backdrop-blur-sm transition-all duration-200 hover:bg-surface-raised hover:text-text-primary"
+            title={t("reading:actions.backToTop")}
           >
             <ArrowUp className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Top</span>
+            <span className="hidden sm:inline">{t("reading:actions.top")}</span>
           </button>
         )}
       </div>

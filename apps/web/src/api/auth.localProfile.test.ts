@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requestHeadersProvider: null as null | (() => Promise<Record<string, string>>),
+  requestHeadersProvider: null as
+    null | (() => Promise<Record<string, string>>),
   sharedAuthFetch: vi.fn(async () => new Response("{}")),
   sharedApiGet: vi.fn(async () => ({ ok: true })),
   sharedApiPost: vi.fn(async () => ({ ok: true })),
@@ -67,7 +68,8 @@ function headerFromCall(
   index = 0,
   optionsIndex = 1,
 ): Headers {
-  const options = fn.mock.calls[index]?.[optionsIndex] as RequestInit | undefined;
+  const options = fn.mock.calls[index]?.[optionsIndex] as
+    RequestInit | undefined;
   return new Headers(options?.headers || {});
 }
 
@@ -100,6 +102,7 @@ describe("desktop local profile API auth", () => {
 
     expect(mocks.requestHeadersProvider).toEqual(expect.any(Function));
     await expect(mocks.requestHeadersProvider?.()).resolves.toEqual({
+      "Accept-Language": "en-US",
       "X-Lumora-Local-Profile-Id": "local-profile-1",
     });
   });
@@ -118,21 +121,29 @@ describe("desktop local profile API auth", () => {
     });
 
     await apiGet("/api/podcast/playlists");
-    await apiPost("/api/podcast/playlists", { name: "Focus" }, {
-      headers: { "X-Existing": "1" },
-    });
+    await apiPost(
+      "/api/podcast/playlists",
+      { name: "Focus" },
+      {
+        headers: { "X-Existing": "1" },
+      },
+    );
     await authFetch("/api/podcast/opml/export");
 
-    expect(headerFromCall(mocks.sharedApiGet).get("X-Lumora-Local-Profile-Id")).toBe(
-      "local-profile-1",
-    );
-    expect(headerFromCall(mocks.sharedApiPost, 0, 2).get("X-Existing")).toBe("1");
     expect(
-      headerFromCall(mocks.sharedApiPost, 0, 2).get("X-Lumora-Local-Profile-Id"),
+      headerFromCall(mocks.sharedApiGet).get("X-Lumora-Local-Profile-Id"),
     ).toBe("local-profile-1");
-    expect(headerFromCall(mocks.sharedAuthFetch).get("X-Lumora-Local-Profile-Id")).toBe(
-      "local-profile-1",
+    expect(headerFromCall(mocks.sharedApiPost, 0, 2).get("X-Existing")).toBe(
+      "1",
     );
+    expect(
+      headerFromCall(mocks.sharedApiPost, 0, 2).get(
+        "X-Lumora-Local-Profile-Id",
+      ),
+    ).toBe("local-profile-1");
+    expect(
+      headerFromCall(mocks.sharedAuthFetch).get("X-Lumora-Local-Profile-Id"),
+    ).toBe("local-profile-1");
   });
 
   it("does not add the local profile header outside Local-Only mode", async () => {
@@ -146,9 +157,9 @@ describe("desktop local profile API auth", () => {
 
     await apiGet("/api/podcast/playlists");
 
-    expect(headerFromCall(mocks.sharedApiGet).has("X-Lumora-Local-Profile-Id")).toBe(
-      false,
-    );
+    expect(
+      headerFromCall(mocks.sharedApiGet).has("X-Lumora-Local-Profile-Id"),
+    ).toBe(false);
   });
 
   it("does not add the local profile header when Local-Only settings point at an external backend", async () => {
@@ -166,8 +177,8 @@ describe("desktop local profile API auth", () => {
 
     await apiGet("/api/podcast/playlists");
 
-    expect(headerFromCall(mocks.sharedApiGet).has("X-Lumora-Local-Profile-Id")).toBe(
-      false,
-    );
+    expect(
+      headerFromCall(mocks.sharedApiGet).has("X-Lumora-Local-Profile-Id"),
+    ).toBe(false);
   });
 });

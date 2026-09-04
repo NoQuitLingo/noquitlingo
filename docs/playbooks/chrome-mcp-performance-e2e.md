@@ -1,5 +1,7 @@
 # Chrome MCP Performance And E2E Playbook
 
+Use [Application Performance Benchmarking](application-performance-benchmarking.md) for scenario identity, cache profiles, user-visible readiness, sampling, and report semantics. This playbook owns Chrome DevTools-specific capture and attribution.
+
 ## 1. Open Target Page
 
 - Use `chrome-devtools_navigate_page` to open the target URL.
@@ -61,7 +63,7 @@
     decodedBodySize: entry.decodedBodySize,
   })),
   measures: performance.getEntriesByType("measure"),
-})
+});
 ```
 
 ## 7. Attribute The Bottleneck

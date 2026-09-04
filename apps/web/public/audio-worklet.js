@@ -1,31 +1,38 @@
 class AudioRecorderProcessor extends AudioWorkletProcessor {
-    constructor() {
-        super();
-        this.bufferSize = 4096;
-        this.buffer = new Float32Array(this.bufferSize);
+  constructor() {
+    super();
+    this.bufferSize = 4096;
+    this.buffer = new Float32Array(this.bufferSize);
+    this.index = 0;
+    this.port.onmessage = (event) => {
+      const message = event.data;
+      if (!message || message.type !== "flush") return;
+      if (this.index > 0) {
+        this.port.postMessage(this.buffer.slice(0, this.index));
         this.index = 0;
-    }
+      }
+      this.port.postMessage({
+        type: "flushed",
+        request_id: message.request_id,
+      });
+    };
+  }
 
-    process(inputs) {
-        const input = inputs[0];
+  process(inputs) {
+    const input = inputs[0];
 
-        if (input && input.length > 0) {
-            const channelData = input[0];
-
-            // Passthrough for monitoring (optional)
-            // output[0].set(channelData);
-
-            // Buffer logic for sending to main thread
-            for (let i = 0; i < channelData.length; i++) {
-                this.buffer[this.index++] = channelData[i];
-                if (this.index >= this.bufferSize) {
-                    this.port.postMessage(this.buffer); // Send full buffer
-                    this.index = 0;
-                }
-            }
+    if (input && input.length > 0) {
+      const channelData = input[0];
+      for (let i = 0; i < channelData.length; i++) {
+        this.buffer[this.index++] = channelData[i];
+        if (this.index >= this.bufferSize) {
+          this.port.postMessage(this.buffer.slice());
+          this.index = 0;
         }
-        return true;
+      }
     }
+    return true;
+  }
 }
 
-registerProcessor('audio-recorder-processor', AudioRecorderProcessor);
+registerProcessor("audio-recorder-processor", AudioRecorderProcessor);

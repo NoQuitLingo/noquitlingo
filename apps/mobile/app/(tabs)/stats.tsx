@@ -9,13 +9,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   usePerformanceStats,
-  formatDuration,
-  formatWordCount,
   getPerformanceWindowDays,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { apiGet } from "@lumoralingo/api";
+import { message, type MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   BookOpen,
   Clock,
@@ -35,10 +35,13 @@ import * as Sharing from "expo-sharing";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { mobileRoutes } from "../../src/navigation/routes";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../src/utils/mobileActionFailure";
 
 import { trackScreenView } from "../../src/utils/analyticsTracker";
 import {
-  CHART_COLORS,
   DailyTrendChart,
   LearningActivityHeatmap,
   PodcastRanking,
@@ -48,9 +51,12 @@ import {
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { StatsLoadingSkeleton } from "../../src/features/performance/components/StatsLoadingSkeleton";
 import { useLargestMeasuredHeight } from "../../src/features/performance/useLargestMeasuredHeight";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
+import { rgbaToken } from "../../src/styles/tokens";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../src/theme/mobileThemeContext";
+import { createThemedStyles } from "../../src/theme/mobileTheme";
 
 interface StudyTimeDetailData {
   daily: DailyStudyEntry[];
@@ -62,46 +68,61 @@ interface GranularStudyTimeDetail {
   data: StudyTimeDetailData;
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors, shadows }) => ({
   surfaceStrong: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
   },
   controlSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
-    ...shadowTokens.soft,
+    borderColor: colors.border.subtle,
+    ...shadows.soft,
   },
   trendLoadingContainer: {
     minHeight: 244,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 12,
-    backgroundColor: rgbaToken(colorTokens.surface.subtleRgb, 0.5),
+    backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.5),
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
+    borderColor: colors.border.subtle,
   },
   kpiCard: {
     flexBasis: "48%",
     flexGrow: 1,
   },
-});
+}));
 
-const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
-  const headers = [
-    "Period",
-    "Total (min)",
-    "Reading (min)",
-    "Visual Reading (min)",
-    "YouTube (min)",
-    "Sentence (min)",
-    "Voice (min)",
-    "Review (min)",
-    "Podcast Normal (min)",
-    "Podcast Intensive (min)",
-  ];
+type LearningTrendsCsvHeaders = readonly [
+  period: string,
+  totalMinutes: string,
+  readingMinutes: string,
+  visualReadingMinutes: string,
+  youtubeMinutes: string,
+  sentenceMinutes: string,
+  voiceMinutes: string,
+  reviewMinutes: string,
+  podcastNormalMinutes: string,
+  podcastIntensiveMinutes: string,
+];
+
+const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
+  day: "learning:performance.granularity.day",
+  week: "learning:performance.granularity.week",
+  month: "learning:performance.granularity.month",
+};
+
+const escapeCsvCell = (value: string | number): string => {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+const buildLearningTrendsCsv = (
+  dailyData: DailyStudyEntry[],
+  headers: LearningTrendsCsvHeaders,
+): string => {
   const rows = dailyData.map((d) => [
     d.label || d.date,
     Math.round(d.total / 60),
@@ -115,10 +136,15 @@ const buildLearningTrendsCsv = (dailyData: DailyStudyEntry[]): string => {
     Math.round((d.podcast_intensive || 0) / 60),
   ]);
 
-  return [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+  return [headers, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(","))
+    .join("\n");
 };
 
 export default function StatsScreen() {
+  const { formatter, t } = useI18n();
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
@@ -130,6 +156,7 @@ export default function StatsScreen() {
     useState<GranularStudyTimeDetail | null>(null);
   const [yearlyStudyDetail, setYearlyStudyDetail] =
     useState<StudyTimeDetailData | null>(null);
+  const [studyDetailsFailed, setStudyDetailsFailed] = useState(false);
   const [exportingTrends, setExportingTrends] = useState(false);
   const [trendContentHeight, handleTrendContentLayout] =
     useLargestMeasuredHeight();
@@ -142,6 +169,7 @@ export default function StatsScreen() {
 
   const fetchStudyDetails = useCallback(
     async (windowDays: number, selectedGranularity: PerformanceGranularity) => {
+      setStudyDetailsFailed(false);
       try {
         const [detail, yearly] = await Promise.all([
           apiGet(
@@ -175,7 +203,11 @@ export default function StatsScreen() {
             : [],
         });
       } catch (error) {
-        console.error("Failed to load study-time details:", error);
+        reportMobileActionFailure(error, {
+          operation: "performance.study_time_details.load",
+          severity: "warning",
+        });
+        setStudyDetailsFailed(true);
         setGranularStudyTimeDetail({
           granularity: selectedGranularity,
           data: { daily: [], podcast_channels: [] },
@@ -210,7 +242,7 @@ export default function StatsScreen() {
       <SafeAreaView
         edges={["top", "left", "right"]}
         className="flex-1 bg-surface-canvas"
-        style={surfaceStyles.page}
+        style={surfaces.page}
       >
         <StatsLoadingSkeleton />
       </SafeAreaView>
@@ -230,7 +262,18 @@ export default function StatsScreen() {
   const handleExportLearningTrends = async () => {
     setExportingTrends(true);
     try {
-      const csv = buildLearningTrendsCsv(dayData);
+      const csv = buildLearningTrendsCsv(dayData, [
+        t("learning:performance.csv.period"),
+        t("learning:performance.csv.totalMinutes"),
+        t("learning:performance.csv.readingMinutes"),
+        t("learning:performance.csv.visualReadingMinutes"),
+        t("learning:performance.csv.youtubeMinutes"),
+        t("learning:performance.csv.sentenceMinutes"),
+        t("learning:performance.csv.voiceMinutes"),
+        t("learning:performance.csv.reviewMinutes"),
+        t("learning:performance.csv.podcastNormalMinutes"),
+        t("learning:performance.csv.podcastIntensiveMinutes"),
+      ]);
       const today = new Date().toISOString().split("T")[0];
       const fileUri = `${cacheDirectory || ""}learning-trends-${granularity}-${today}.csv`;
 
@@ -239,20 +282,33 @@ export default function StatsScreen() {
       if (canShare) {
         await Sharing.shareAsync(fileUri, {
           mimeType: "text/csv",
-          dialogTitle: "Export Learning Trends",
+          dialogTitle: t("learning:performance.export.dialogTitle"),
+        });
+        showNativeNotice({
+          title: message("learning:performance.export.readyTitle"),
+          message: message("learning:performance.export.readyMessage"),
+          tone: "success",
+        });
+      } else {
+        showNativeNotice({
+          title: message("learning:performance.export.unavailableTitle"),
+          message: message("learning:performance.export.unavailableMessage"),
+          tone: "warning",
+          durationMs: 6000,
         });
       }
-      showNativeNotice({
-        title: "CSV exported",
-        message: `Saved to ${fileUri}`,
-        tone: "success",
-        durationMs: 6000,
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "performance.learning_trends.export",
       });
-    } catch (error: any) {
-      void showNativeAlert({
-        title: "Export failed",
-        message: error?.message || "Unknown error",
-      });
+      void showNativeAlert(
+        getMobileActionFailureFeedback(error, {
+          titleDescriptor: message("learning:performance.export.failedTitle"),
+          messageDescriptor: message(
+            "learning:performance.export.failedMessage",
+          ),
+        }),
+      );
     } finally {
       setExportingTrends(false);
     }
@@ -262,7 +318,7 @@ export default function StatsScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <ScrollView
         className="flex-1 px-4 pt-4"
@@ -272,7 +328,7 @@ export default function StatsScreen() {
           <View className="flex-row items-center justify-between">
             <View
               className="flex-row rounded-xl bg-surface-raised p-1"
-              style={styles.controlSurface}
+              style={themedStyles.controlSurface}
             >
               {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                 <TouchableOpacity
@@ -283,7 +339,7 @@ export default function StatsScreen() {
                   <Text
                     className={`text-xs font-mono font-bold ${granularity === option.value ? "text-text-inverse" : "text-text-muted"}`}
                   >
-                    {option.label}
+                    {t(GRANULARITY_LABEL_KEYS[option.value])}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -292,6 +348,7 @@ export default function StatsScreen() {
             <TouchableOpacity
               className="w-9 h-9 rounded-lg bg-surface-card border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
+              accessibilityLabel={t("learning:performance.actions.refresh")}
               onPress={() => {
                 void Promise.all([
                   refetch(),
@@ -299,7 +356,7 @@ export default function StatsScreen() {
                 ]);
               }}
             >
-              <RefreshCw size={15} color={colorTokens.text.muted} />
+              <RefreshCw size={15} color={colors.text.muted} />
             </TouchableOpacity>
           </View>
 
@@ -309,28 +366,57 @@ export default function StatsScreen() {
                 onPress={() => router.push("/performance/analytics-debug")}
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Events
+                  {t("learning:performance.actions.events")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                accessibilityLabel="Open Voice Practice"
+                accessibilityLabel={t(
+                  "learning:performance.actions.openVoicePractice",
+                )}
                 onPress={() => router.push(mobileRoutes.voice())}
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Voice Practice
+                  {t("learning:performance.actions.voicePractice")}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                accessibilityLabel="Open Voice Lab"
+                accessibilityLabel={t(
+                  "learning:performance.actions.openVoiceLab",
+                )}
                 onPress={() => router.push(mobileRoutes.voiceLab())}
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Voice Lab
+                  {t("learning:performance.actions.voiceLab")}
                 </Text>
               </TouchableOpacity>
             </View>
           ) : null}
         </View>
+
+        {studyDetailsFailed ? (
+          <View
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="mb-6 rounded-xl border border-border-default bg-surface-card p-4"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text className="font-semibold text-text-primary">
+              {t("learning:performance.errors.detailsTitle")}
+            </Text>
+            <Text className="mt-1 text-sm leading-5 text-text-muted">
+              {t("learning:performance.errors.detailsMessage")}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              className="mt-3 self-start rounded-lg bg-action-primary-bg px-4 py-2"
+              onPress={() => void fetchStudyDetails(days, granularity)}
+            >
+              <Text className="text-sm font-semibold text-text-inverse">
+                {t("learning:performance.actions.retry")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         <View
           testID="stats-kpi-strip"
@@ -339,11 +425,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <Clock
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-70"
             />
             <View className="min-w-0 flex-1">
@@ -351,13 +437,16 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {formatDuration(study_time?.total_minutes || 0)}
+                {formatter.formatDuration(
+                  (study_time?.total_minutes || 0) * 60,
+                  { maxUnits: 2, unitDisplay: "narrow" },
+                )}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Total Time
+                {t("learning:performance.kpis.totalTime")}
               </Text>
             </View>
           </View>
@@ -365,11 +454,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <BookOpen
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -377,13 +466,16 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {formatWordCount(reading_stats?.total_words || 0)}
+                {formatter.formatNumber(reading_stats?.total_words || 0, {
+                  notation: "compact",
+                  maximumFractionDigits: 1,
+                })}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Words Read
+                {t("learning:performance.kpis.wordsRead")}
               </Text>
             </View>
           </View>
@@ -391,11 +483,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <FileText
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -403,13 +495,13 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {reading_stats?.articles_count || 0}
+                {formatter.formatNumber(reading_stats?.articles_count || 0)}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Articles
+                {t("learning:performance.kpis.articles")}
               </Text>
             </View>
           </View>
@@ -417,11 +509,11 @@ export default function StatsScreen() {
           <View
             testID="stats-kpi-card"
             className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.kpiCard]}
+            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
           >
             <Target
               size={16}
-              color={colorTokens.text.primary}
+              color={colors.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -429,20 +521,23 @@ export default function StatsScreen() {
                 numberOfLines={1}
                 className="text-sm font-mono font-bold leading-tight text-text-primary"
               >
-                {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+                {formatter.formatNumber(profile?.clear_rate || 0, {
+                  style: "percent",
+                  maximumFractionDigits: 0,
+                })}
               </Text>
               <Text
                 numberOfLines={1}
                 className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
               >
-                Clear Rate
+                {t("learning:performance.kpis.clearRate")}
               </Text>
             </View>
           </View>
         </View>
 
         <SectionCard
-          title="Learning Trends"
+          title={t("learning:performance.sections.trends")}
           action={
             <TouchableOpacity
               testID="stats-learning-trends-export"
@@ -450,9 +545,9 @@ export default function StatsScreen() {
               disabled={exportingTrends || isStudyTimeDetailLoading}
               className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
-              accessibilityLabel="Export Learning Trends"
+              accessibilityLabel={t("learning:performance.actions.export")}
             >
-              <Download size={14} color={colorTokens.text.muted} />
+              <Download size={14} color={colors.text.muted} />
             </TouchableOpacity>
           }
         >
@@ -460,15 +555,18 @@ export default function StatsScreen() {
             <View
               testID="stats-learning-trends-loading"
               style={[
-                styles.trendLoadingContainer,
+                themedStyles.trendLoadingContainer,
                 trendContentHeight === null
                   ? null
                   : { minHeight: trendContentHeight },
               ]}
             >
-              <ActivityIndicator size="small" color={CHART_COLORS.reading} />
+              <ActivityIndicator
+                size="small"
+                color={colors.data.studyTimeReading}
+              />
               <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
-                Loading Trends
+                {t("learning:performance.loading.trends")}
               </Text>
             </View>
           ) : (
@@ -481,11 +579,11 @@ export default function StatsScreen() {
           )}
         </SectionCard>
 
-        <SectionCard title="Learning Activity">
+        <SectionCard title={t("learning:performance.sections.activity")}>
           <LearningActivityHeatmap dailyData={yearlyDayData} />
         </SectionCard>
 
-        <SectionCard title="Podcast Listening Ranking">
+        <SectionCard title={t("learning:performance.sections.podcastRanking")}>
           <PodcastRanking channels={podcastChannels} />
         </SectionCard>
       </ScrollView>

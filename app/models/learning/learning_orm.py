@@ -215,6 +215,7 @@ class ContentProgress(Base):
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    document_revision: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     anchor_kind: Mapped[str] = mapped_column(Text, nullable=False)
     anchor_index: Mapped[int] = mapped_column(Integer, nullable=False)
     word_counted_anchor_index: Mapped[Optional[int]] = mapped_column(
@@ -243,14 +244,15 @@ class ContentProgress(Base):
 
 
 class ContentActivityDaily(Base):
-    """Best-effort active learning seconds by local day and mode."""
+    """Active learning seconds aggregated by local day and mode."""
 
     __tablename__ = "content_activity_daily"
     __table_args__ = (
         Index("idx_content_activity_daily_user_date", "user_id", "local_date"),
         Index("idx_content_activity_daily_source", "source_type", "source_id"),
         CheckConstraint(
-            "mode IN ('reading', 'sentence_study', 'youtube')",
+            "mode IN ('reading', 'sentence_study', 'youtube', "
+            "'podcast_normal', 'podcast_intensive')",
             name="ck_content_activity_daily_mode",
         ),
         CheckConstraint(
@@ -694,8 +696,8 @@ class PracticeSettings(Base):
     __table_args__ = (
         UniqueConstraint("user_id", name="uq_practice_settings_user"),
         CheckConstraint(
-            "feedback_language IN ('zh', 'en', 'mixed')",
-            name="ck_practice_settings_feedback_language",
+            "feedback_mode IN ('target', 'explanation', 'bilingual')",
+            name="ck_practice_settings_feedback_mode",
         ),
         CheckConstraint(
             "difficulty_preference IN ('auto', 'easy', 'core', 'stretch')",
@@ -705,8 +707,8 @@ class PracticeSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    feedback_language: Mapped[str] = mapped_column(
-        Text, nullable=False, default="mixed"
+    feedback_mode: Mapped[str] = mapped_column(
+        Text, nullable=False, default="bilingual"
     )
     difficulty_preference: Mapped[str] = mapped_column(
         Text, nullable=False, default="auto"

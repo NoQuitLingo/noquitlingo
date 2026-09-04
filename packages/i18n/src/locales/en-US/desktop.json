@@ -1,0 +1,215 @@
+{
+  "menu": {
+    "file": "File",
+    "view": "View",
+    "help": "Help",
+    "retryLoad": "Retry load",
+    "togglePlayback": "Toggle play/pause",
+    "previousSentence": "Previous sentence",
+    "nextSentence": "Next sentence",
+    "openLogFolder": "Open log folder",
+    "openLogFile": "Open desktop log file",
+    "checkForUpdates": "Check for updates"
+  },
+  "tray": {
+    "summary": "Tasks: {{running}} running, {{failed}} failed",
+    "tooltip": "LumoraLingo ({{running}} running, {{failed}} failed)",
+    "showApp": "Show app",
+    "openTaskCenter": "Open task center",
+    "retryLoad": "Retry load",
+    "quit": "Quit",
+    "inspector": {
+      "show": "Show Context Inspector",
+      "disabled": "Context Inspector disabled",
+      "close": "Close Context Inspector",
+      "open": "Open Context Inspector"
+    }
+  },
+  "updater": {
+    "unavailableTitle": "Updates unavailable",
+    "unavailableMessage": "This installation can't check for updates automatically.",
+    "unavailableDetail": "Install the latest version from the same place you installed LumoraLingo.",
+    "checkFailedTitle": "Couldn't check for updates",
+    "checkFailedMessage": "LumoraLingo couldn't check for updates.",
+    "checkFailedDetail": "Check your connection, then try again.",
+    "updateFoundTitle": "Update found",
+    "updateFoundMessage": "LumoraLingo {{version}} is downloading in the background.",
+    "updateFoundDetail": "You can keep using the app while the download finishes.",
+    "upToDateTitle": "LumoraLingo is up to date",
+    "upToDateMessage": "You're using the latest available version.",
+    "readyTitle": "Update ready",
+    "readyMessage": "LumoraLingo {{version}} is ready to install.",
+    "readyDetail": "Restart now to apply it, or choose Later to keep working. The update will also install when you exit the app.",
+    "actions": {
+      "close": "Close",
+      "tryAgain": "Try again",
+      "ok": "OK",
+      "restartNow": "Restart now",
+      "later": "Later"
+    }
+  },
+  "startup": {
+    "title": "LumoraLingo couldn't start",
+    "serviceMissing": "A required local service is missing. Reinstall LumoraLingo, then try again. Your learning data remains on this device.",
+    "serviceTimeout": "A local service took too long to start. Try again. If it keeps happening, restart LumoraLingo.",
+    "connectionFailed": "LumoraLingo couldn't connect. Check your connection, then try again. Your local learning data remains on this device.",
+    "restart": {
+      "title": "LumoraLingo needs to restart",
+      "message": "LumoraLingo ran into a problem.",
+      "detail": "Relaunch to continue. Changes that were not saved on the current screen may need to be entered again.",
+      "relaunch": "Relaunch",
+      "closeApp": "Close app"
+    }
+  },
+  "recovery": {
+    "documentTitle": "LumoraLingo startup recovery",
+    "eyebrow": "Startup recovery",
+    "defaultTitle": "LumoraLingo couldn't start",
+    "defaultMessage": "LumoraLingo couldn't finish starting. Try again to continue.",
+    "dataSafeStrong": "Your local learning data remains on this device.",
+    "guidance": "Retry first. If the problem continues, you can open local logs or export a diagnostics bundle for support.",
+    "actionsLabel": "Startup recovery actions",
+    "retry": "Try again",
+    "retrying": "Trying again…",
+    "export": "Export diagnostics",
+    "exporting": "Exporting…",
+    "openLogs": "Open local logs",
+    "close": "Close window",
+    "privacy": "Exporting creates a file on your device. LumoraLingo does not upload it automatically.",
+    "status": {
+      "retrying": "Trying to start LumoraLingo again. This may take a moment.",
+      "retryFailed": "LumoraLingo couldn't retry. Close the app, reopen it, and try once more.",
+      "diagnosticsUnavailable": "Diagnostics aren't available in this installation. Open local logs instead.",
+      "diagnosticsSaved": "Diagnostics were saved to the folder you chose. Nothing was uploaded.",
+      "diagnosticsCancelled": "No diagnostics bundle was saved. Try again or open local logs.",
+      "diagnosticsFailed": "Diagnostics couldn't be exported. Try again or open local logs.",
+      "logsUnavailable": "Local logs aren't available in this installation.",
+      "logsOpened": "The local log folder was opened. No files were uploaded.",
+      "logsFailed": "The log folder couldn't be opened. Export diagnostics instead."
+    }
+  },
+  "firstRun": {
+    "eyebrow": "Desktop setup",
+    "title": "Choose where LumoraLingo keeps your learning data",
+    "description": "You can use the hosted service, connect your own server, or start with a profile on this computer. AI, image reading, transcription, and voice features become available after you set up their services in Settings.",
+    "recommended": "Recommended",
+    "cloud": {
+      "title": "Use LumoraLingo Cloud",
+      "description": "Sync supported learning data after login. Imported books and downloaded media stay local unless a separate upload is confirmed.",
+      "hint": "Sign in to sync across devices"
+    },
+    "local": {
+      "title": "Keep everything on this computer",
+      "description": "Start with a profile stored on this computer. Supported features save here, and Cloud sync stays off until you choose it.",
+      "hint": "No cloud account required"
+    },
+    "server": {
+      "title": "Connect to my server",
+      "description": "Use your self-hosted LumoraLingo server while keeping supported content available offline.",
+      "address": "Server address",
+      "connect": "Connect to my server"
+    },
+    "errors": {
+      "cloudBuild": "LumoraLingo Cloud isn't available in this desktop build.",
+      "cloudTitle": "Cloud setup unavailable",
+      "cloudMessage": "We couldn't start Cloud setup. Try again.",
+      "localTitle": "Device-only setup unavailable",
+      "localMessage": "We couldn't finish device-only setup. Try again.",
+      "invalidServer": "Enter a complete server address that starts with http:// or https://.",
+      "serverTitle": "Server not connected",
+      "serverMessage": "We couldn't connect this server. Check the address and try again."
+    }
+  },
+  "offline": {
+    "defaultTitle": "Connect to a server to use this feature",
+    "defaultDescription": "This feature isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+    "setupTitle": "Service setup required",
+    "setupDescription": "Set up the required AI, speech, image-reading, or transcription service in Desktop Settings to use this feature.",
+    "pendingTitle": "Not available in device-only mode",
+    "pendingDescription": "This feature isn't available with device-only storage yet, even though its service is configured.",
+    "serviceStatus": "Service status",
+    "providers": {
+      "ai": "AI",
+      "voice": "Voice",
+      "ocr": "Image reading",
+      "transcription": "Transcription",
+      "realtimeCaption": "Live captions"
+    },
+    "providerStatus": {
+      "notConfigured": "Not set up",
+      "local": "Available on this device",
+      "remote": "Connected service",
+      "configured": "Configured",
+      "setup": "Set up this service in Desktop Settings to use supported features.",
+      "offDevice": "Uses an internet connection and may send only the content you choose to the configured service.",
+      "onDevice": "Configured to process supported content on this device."
+    },
+    "routes": {
+      "podcastLibrary": "Saved subscriptions and subscription list imports and exports work on this device. Searching for new podcasts and refreshing subscriptions needs an internet connection.",
+      "podcastFeed": "Saved podcast and episode details work on this device. Refreshing a subscription needs an internet connection.",
+      "podcastDiscovery": "Searching for and previewing new podcasts needs an internet connection. Imported subscriptions, playlists, favorites, and downloads remain available offline.",
+      "reviews": "Sentence and Reading reviews are stored on this device. Podcast review isn't available with device-only storage yet.",
+      "voiceSetup": "Voice practice needs AI, speech, or live-caption services to be set up in Desktop Settings.",
+      "voicePending": "Voice practice isn't available with device-only storage yet, even after voice services are set up.",
+      "sourceLibrary": "Imported reading content and podcast subscriptions are available on this device. Online catalogs and discovery need a server connection.",
+      "pdf": "PDF and visual reading aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      "audiobook": "Audiobooks aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      "comic": "Comics aren't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      "podcastTranscript": "Saved episodes, listening progress, and existing transcripts remain on this device. Creating a new transcript needs a transcription service.",
+      "podcastTranscriptConfigured": "Podcast listening, progress, and transcript creation are available with your configured transcription service.",
+      "contentSource": "This content source isn't available with device-only storage yet. Connect to LumoraLingo Cloud or a self-hosted server to continue.",
+      "analytics": "Stats are calculated from learning activity, reviews, podcasts, and content progress stored on this device.",
+      "debug": "This debug tool isn't available with device-only storage.",
+      "sentenceStudy": "Sentence Study content, progress, and reviews are stored on this device. AI explanations and collocation help require an AI service configured in Settings."
+    },
+    "actions": {
+      "home": "Home",
+      "settings": "Settings"
+    }
+  },
+  "window": {
+    "minimize": "Minimize",
+    "minimizeA11y": "Minimize window",
+    "maximize": "Maximize",
+    "maximizeA11y": "Maximize window",
+    "close": "Close",
+    "closeA11y": "Close window"
+  },
+  "diagnostics": {
+    "exportTitle": "Export diagnostics bundle",
+    "zipFiles": "ZIP files"
+  },
+  "inspector": {
+    "documentTitle": "Lumora Current Activity Inspector",
+    "panelLabel": "Learning activity and diagnostics",
+    "eyebrow": "LUMORA · LOCAL ONLY",
+    "title": "Learning activity",
+    "close": "Close Current Activity Inspector",
+    "ongoing": "In progress",
+    "recent": "Just happened",
+    "advanced": "Advanced diagnostics",
+    "summaryLabel": "Activity summary",
+    "sources": "Sources",
+    "background": "Background",
+    "recentCount": "Recent",
+    "facts": "Facts",
+    "producers": "ACTIVITY PRODUCERS",
+    "registeredSources": "REGISTERED SOURCES",
+    "recentItems": "RECENT ACTIVITY ITEMS",
+    "confirmedFacts": "INTERNAL CONFIRMED FACTS",
+    "runtimeDiagnostics": "RUNTIME DIAGNOSTICS",
+    "offline": "offline",
+    "active": "{{active}}/{{total}} active",
+    "stale": "{{count}} stale",
+    "noProducers": "No producers",
+    "noSources": "No sources",
+    "noRecentItems": "No recent activity items",
+    "noFacts": "No facts",
+    "noIssues": "No issues",
+    "waiting": "Current Activity Inspector is waiting to connect",
+    "toggle": "Toggle learning activity inspector",
+    "lumenLabel": "Lumen Aurora abstract light",
+    "resource": "resource",
+    "payload": "payload"
+  }
+}

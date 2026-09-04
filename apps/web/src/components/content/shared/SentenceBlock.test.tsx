@@ -258,6 +258,12 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain('data-word="thought"');
   });
 
+  it("keeps English learning content left-to-right inside RTL UI", () => {
+    const html = renderToString(<SentenceBlock text="Read this sentence." />);
+
+    expect(html).toContain('dir="ltr"');
+  });
+
   it("removes word hover affordance when words are not interactive", () => {
     const html = renderToString(
       <SentenceBlock text="Jump here instead." interactiveWords={false} />,

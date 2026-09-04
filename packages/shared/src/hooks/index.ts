@@ -5,6 +5,8 @@ export * from "./useWordExplainer";
 export * from "./useReviewQueue";
 export * from "./usePerformanceStats";
 export * from "./usePodcast";
+export * from "./usePodcastReview";
+export * from "./usePodcastClipPlan";
 export * from "./useVoicePracticeSession";
 export * from "./useSentenceStudy";
 export * from "./useSentenceExplainer";
@@ -20,7 +22,10 @@ export {
 // New (Phase 2)
 export {
   useAudioPlayer,
+  getAudioPlayerErrorCode,
   PLAYBACK_RATES,
+  type AudioPlayerErrorCode,
+  type AudioPlayerFailure,
   type AudioSegment,
   type UseAudioPlayerOptions,
   type AudioPlayerState,

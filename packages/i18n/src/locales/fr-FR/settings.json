@@ -1,0 +1,472 @@
+{
+  "notifications": {
+    "dailyReminder": "Rappel quotidien",
+    "channelName": "Rappel quotidien",
+    "title": "C’est l’heure de vous entraîner ! 🧠",
+    "body": "Entretenez votre série. Quinze minutes d’entraînement peuvent vous faire progresser.",
+    "unavailableTitle": "Notifications indisponibles",
+    "unavailableMessage": "Les notifications ne sont pas disponibles sur cet appareil. Vérifiez leurs autorisations dans les réglages système, puis réessayez."
+  },
+  "screen": {
+    "title": "Paramètres",
+    "groups": {
+      "appUi": "Application et interface",
+      "learning": "Apprentissage",
+      "contentPlayback": "Contenu et lecture",
+      "system": "Système"
+    },
+    "categories": {
+      "preferences": "Préférences",
+      "preferencesSummary": "Thème, prononciation, voix et rappels",
+      "learning": "Apprentissage et lecteur intensif",
+      "learningSummary": "Collocations, éléments de révision et comportement des répétitions",
+      "wordbooks": "Carnets de mots partagés",
+      "dictionaries": "Dictionnaires",
+      "podcast": "Podcast",
+      "server": "Connexion au serveur"
+    },
+    "version": "Lumora Lingo v1.0.0 (mobile)"
+  },
+  "theme": {
+    "title": "Apparence",
+    "system": "Système",
+    "light": "Clair",
+    "dark": "Sombre"
+  },
+  "preferences": {
+    "autoPronounce": "Prononciation automatique",
+    "speechSpeed": "Débit de parole",
+    "speedValue": "{{speed}}×"
+  },
+  "learning": {
+    "sectionTitle": "Apprentissage et lecteur intensif",
+    "markerPrefetch": "Précharger l’explication en mode marqueur",
+    "collocationLevel": "Niveau d’affichage des collocations",
+    "lookupLimit": "Limite des questions de suivi",
+    "podcastShortcutMode": "Mode de raccourcis des podcasts",
+    "replayAfterMark": "Répéter après un marquage",
+    "revealContext": "Afficher le contexte à la dernière répétition",
+    "levelHelp": "Basique n’affiche que les collocations difficiles, Essentiel ajoute les expressions de difficulté moyenne et Complet affiche toutes les expressions. Ce niveau s’applique à tous les modes d’apprentissage et se synchronise avec la version Web.",
+    "collocation": {
+      "basic": "Basique",
+      "core": "Essentiel",
+      "full": "Complet"
+    },
+    "shortcut": {
+      "standard": "Standard",
+      "vim": "Vim"
+    },
+    "questions_one": "{{count}} question",
+    "questions_many": "{{count}} questions",
+    "questions_other": "{{count}} questions",
+    "replayOff": "Désactivé",
+    "totalPlays_one": "{{count}} lecture au total",
+    "totalPlays_many": "{{count}} lectures au total",
+    "totalPlays_other": "{{count}} lectures au total"
+  },
+  "account": {
+    "title": "Compte",
+    "actionsTitle": "Actions sur le compte",
+    "savedTitle": "Comptes enregistrés",
+    "switching": "Changement en cours…",
+    "tapToSwitch": "Touchez pour changer de compte",
+    "switchTo": "Passer au compte {{email}}",
+    "deleteNamed": "Supprimer {{email}}",
+    "password": {
+      "current": "Mot de passe actuel",
+      "new": "Nouveau mot de passe",
+      "changedTitle": "Mot de passe non modifié",
+      "changedMessage": "Impossible de mettre à jour votre mot de passe. Vérifiez votre mot de passe actuel, puis réessayez."
+    }
+  },
+  "wordbooks": {
+    "title": "Carnets de mots partagés",
+    "count_one": "{{formattedCount}} carnet de mots",
+    "count_many": "{{formattedCount}} carnets de mots",
+    "count_other": "{{formattedCount}} carnets de mots",
+    "entries_one": "{{formattedCount}} entrée",
+    "entries_many": "{{formattedCount}} entrées",
+    "entries_other": "{{formattedCount}} entrées",
+    "working": "Traitement en cours…",
+    "importFile": "Importer un fichier",
+    "empty": "Aucun carnet de mots pour le moment. Importez un fichier pour en créer un.",
+    "importedFileName": "Carnet de mots importé.txt",
+    "importSummary": "Importation de « {{name}} » terminée : {{importedCount}} ajoutées ; {{duplicateCount}} doublons ignorés ; {{skippedCount}} lignes non valides ignorées.",
+    "deleteTitle": "Supprimer « {{name}} » ?",
+    "deleteNamed": "Supprimer {{name}}",
+    "label": "Carnet de mots {{name}}",
+    "refresh": "Actualiser les carnets de mots",
+    "deleteMessage": "Cette action supprime le carnet de mots et ses surlignages de votre compte. Elle est irréversible.",
+    "unavailableTitle": "Carnets de mots indisponibles",
+    "refreshError": "Impossible d’actualiser vos carnets de mots. Réessayez.",
+    "loadError": "Impossible de charger vos carnets de mots. Essayez de les actualiser.",
+    "importErrorTitle": "Carnet de mots non importé",
+    "importErrorMessage": "Impossible d’importer ce carnet de mots. Vos carnets existants n’ont pas été modifiés.",
+    "updateErrorTitle": "Carnet de mots non mis à jour",
+    "updateErrorMessage": "Impossible d’enregistrer cette modification. Le réglage précédent a été rétabli.",
+    "deleteErrorTitle": "Carnet de mots non supprimé",
+    "deleteErrorMessage": "Impossible de supprimer ce carnet de mots. Il est toujours disponible."
+  },
+  "dictionaries": {
+    "title": "Dictionnaires",
+    "enabled": "{{formattedCount}} activés",
+    "unavailableTitle": "Aucun dictionnaire disponible",
+    "unavailableDescription": "Configurez un dictionnaire pour consulter des définitions, des exemples et la prononciation.",
+    "source": {
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "reorder": "Réordonner la source de dictionnaire {{name}}",
+      "label": "Source de dictionnaire {{name}}",
+      "entries_one": "{{formattedCount}} entrée",
+      "entries_many": "{{formattedCount}} entrées",
+      "entries_other": "{{formattedCount}} entrées",
+      "summaryWithEntries_one": "{{kind}} — {{formattedCount}} entrée",
+      "summaryWithEntries_many": "{{kind}} — {{formattedCount}} entrées",
+      "summaryWithEntries_other": "{{kind}} — {{formattedCount}} entrées",
+      "saveError": "Les modifications des sources de dictionnaire n’ont pas été enregistrées. Vos choix restent affichés pour vous permettre de réessayer."
+    }
+  },
+  "server": {
+    "title": "Connexion au serveur",
+    "sectionTitle": "Serveur",
+    "customToggle": "Utiliser un serveur personnalisé",
+    "address": "Adresse du serveur",
+    "addressPlaceholder": "https://votre-domaine.fr",
+    "addressHelp": "Saisissez l’origine du serveur, par exemple https://votre-domaine.fr. N’ajoutez pas /api à la fin.",
+    "customEnabled": "Serveur personnalisé activé",
+    "default": "Serveur par défaut"
+  },
+  "podcast": {
+    "title": "Podcast",
+    "speed": "Vitesse par défaut des podcasts",
+    "speedSummary": "Lecture à {{speed}}×",
+    "proxyAudio": "Utiliser le serveur pour l’audio des podcasts",
+    "cache": {
+      "title": "Cache de lecture",
+      "description": "Audio des podcasts conservé temporairement pour fluidifier la lecture. Les épisodes téléchargés sont gérés séparément.",
+      "checking": "Vérification…",
+      "unavailable": "Indisponible",
+      "usage": "{{used}} sur {{maximum}}",
+      "controlsUnavailable": "Les commandes du cache de lecture ne sont pas disponibles sur cet appareil.",
+      "unavailableTitle": "Cache de lecture indisponible",
+      "unavailableMessage": "Impossible de consulter les informations du cache de lecture. Réessayez.",
+      "clearTitle": "Vider le cache de lecture ?",
+      "clearMessage": "Supprimer l’audio des podcasts conservé temporairement pour la lecture ? Les épisodes téléchargés resteront sur cet appareil.",
+      "cleared": "Cache de lecture vidé. Les podcasts téléchargés n’ont pas été modifiés.",
+      "clearErrorTitle": "Cache de lecture non vidé",
+      "clearErrorMessage": "Impossible de vider le cache de lecture. Les podcasts téléchargés n’ont pas été modifiés. Réessayez."
+    }
+  },
+  "story": {
+    "learningHelp": "Ces commandes alignent la boucle d’apprentissage mobile sur les réglages Web par défaut pour le filtrage des collocations, le préchargement en mode marqueur et l’écoute intensive.",
+    "accountManager": "Gestionnaire de comptes",
+    "primaryLearner": "Apprenant principal",
+    "user": "Utilisateur",
+    "secure": "Sécurisé",
+    "active": "Actif",
+    "switch": "Changer",
+    "deleting": "Suppression",
+    "connection": "Connexion",
+    "podcastCache": "Cache des podcasts",
+    "wordbooksDescription": "Importez une liste de mots au format TXT ou CSV. Les carnets actifs surlignent les mots correspondants dans la lecture mobile et le lecteur intensif.",
+    "activeWordbooks_one": "{{formattedCount}} carnet de mots actif : {{names}}",
+    "activeWordbooks_many": "{{formattedCount}} carnets de mots actifs : {{names}}",
+    "activeWordbooks_other": "{{formattedCount}} carnets de mots actifs : {{names}}",
+    "wordSummary_one": "{{formattedCount}} mot",
+    "wordSummary_many": "{{formattedCount}} mots",
+    "wordSummary_other": "{{formattedCount}} mots",
+    "wordSummaryActive_one": "{{formattedCount}} mot — actif dans les surlignages",
+    "wordSummaryActive_many": "{{formattedCount}} mots — actifs dans les surlignages",
+    "wordSummaryActive_other": "{{formattedCount}} mots — actifs dans les surlignages",
+    "enabled": "Activé",
+    "enable": "Activer",
+    "activeHighlightedWords": "Mots surlignés actifs : {{formattedCount}}"
+  },
+  "developer": {
+    "designSystemTitle": "Système de design",
+    "designSystemDescription": "Ouvrir le Storybook natif dans ce client de développement."
+  },
+  "web": {
+    "actionFailure": {
+      "title": "Action des paramètres non terminée"
+    },
+    "accountSettings": "Paramètres du compte",
+    "preferences": {
+      "themeDescription": "Suivez l’apparence de cet appareil ou choisissez un thème clair ou sombre fixe pour les versions Web, ordinateur et mobile.",
+      "autoPronounceDescription": "Lire automatiquement la prononciation audio lorsque vous cliquez sur des mots en mode Lecture ou dans l’étude de phrases."
+    },
+    "learning": {
+      "markerPrefetchDescription": "En mode marqueur de lecture, préchargez l’explication contextuelle de niveau 1 pour les mots et les collocations marqués afin d’accélérer l’ouverture de l’apprentissage au clic.",
+      "collocationDescription": "Choisissez le nombre de collocations détectées à afficher dans la lecture, l’étude de phrases, l’écoute intensive de podcasts, les livres audio et les révisions. Basique n’affiche que les expressions difficiles, Essentiel ajoute celles de difficulté moyenne et Complet les affiche toutes. Ce réglage est synchronisé entre les versions Web et mobile.",
+      "lookupDescription": "Nombre maximal de questions de suivi disponibles pour chaque recherche contextuelle dans le dictionnaire. Ce réglage est synchronisé entre les versions Web et mobile.",
+      "shortcutTitle": "Mode de raccourcis intensifs",
+      "shortcutDescription": "Choisissez le comportement du clavier pour l’écoute intensive des podcasts. Standard utilise les touches habituelles ; Vim active les déplacements j/k et les sauts rapides.",
+      "replayDescription": "Choisissez le nombre total de lectures après avoir appuyé sur M ou Marquer. Désactivé enregistre le passage mal compris sans le relire.",
+      "revealDescription": "En mode Masquer, n’affichez lors de la dernière lecture que les sous-titres qui chevauchent la fenêtre de répétition. Le contexte affiché est réinitialisé au début d’une nouvelle session masquée.",
+      "transcriptOnDemandTitle": "Transcription à la demande pendant la révision",
+      "transcriptOnDemandDescription": "Masquez la transcription par défaut pendant la révision des passages mal compris et ne l’affichez qu’en cas de besoin."
+    },
+    "wordbooks": {
+      "importErrorMessage": "Impossible d’importer ce carnet de mots. Vérifiez le fichier, puis réessayez.",
+      "updateErrorMessage": "Impossible de mettre à jour vos carnets de mots actifs. Réessayez.",
+      "deleteConfirmTitle": "Supprimer le carnet de mots ?",
+      "deleteConfirmMessage": "{{name}} sera définitivement supprimé. Cette action est irréversible.",
+      "deleting": "Suppression…",
+      "deleteAction": "Supprimer le carnet de mots"
+    },
+    "dictionary": {
+      "unavailableTitle": "Aucun dictionnaire disponible",
+      "unavailableDescription": "Configurez un dictionnaire pour consulter des définitions, des exemples et la prononciation.",
+      "activeTitle": "Dictionnaires actifs",
+      "activeDescription": "Activez ou désactivez les sources de dictionnaire prêtes pour la recherche. Les modifications sont enregistrées automatiquement et au moins une source prête reste active.",
+      "filesTitle": "Dossier des fichiers de dictionnaire",
+      "filesDescription": "Chargez depuis ce dossier des fichiers de dictionnaire LumoraLingo préparés. Les fichiers sources doivent être préparés avant de pouvoir être utilisés.",
+      "defaultFilesFolder": "Dossier de fichiers de dictionnaire par défaut",
+      "choose": "Choisir",
+      "chooseProcessedFolder": "Choisir le dossier des dictionnaires traités",
+      "folderLocalOnly": "Un dossier de dictionnaires traités n’est disponible que lorsque LumoraLingo pour ordinateur utilise son service de dictionnaire local.",
+      "folderSaved": "Dossier de dictionnaires enregistré. Les prochaines recherches utiliseront les dictionnaires traités de ce dossier.",
+      "folderNotSaved": "Impossible d’enregistrer le dossier de dictionnaires.",
+      "folderSaveError": "Impossible d’enregistrer le dossier de dictionnaires. Réessayez.",
+      "source": {
+        "reorder": "Réordonner la source de dictionnaire {{name}}",
+        "dragToReorder": "Faire glisser pour réordonner",
+        "label": "Source de dictionnaire {{name}}",
+        "entries_one": "{{formattedCount}} entrée",
+        "entries_many": "{{formattedCount}} entrées",
+        "entries_other": "{{formattedCount}} entrées",
+        "mustStayActive": "Au moins une source de dictionnaire doit rester active.",
+        "turnOff": "Désactiver la source de dictionnaire",
+        "turnOn": "Activer la source de dictionnaire",
+        "notReady": "La source de dictionnaire n’est pas prête pour la recherche."
+      },
+      "import": {
+        "localRootPlaceholder": "Dossier de dictionnaires local facultatif",
+        "serverRootPlaceholder": "Dossier de dictionnaires du serveur facultatif",
+        "localTitle": "Importer et compiler",
+        "serverTitle": "Importer et compiler sur le serveur",
+        "customTitle": "Dictionnaires personnalisés",
+        "localDescription": "Analysez les dossiers de dictionnaires locaux, préparez-les pour la recherche et vérifiez chaque compilation avant d’activer une source.",
+        "serverDescription": "Compilez des dictionnaires à partir de fichiers sources déjà présents dans les dossiers de dictionnaires configurés côté serveur.",
+        "customDescription": "La compilation de dictionnaires personnalisés nécessite le mode local pour ordinateur ou une configuration d’importation côté serveur auto-hébergé.",
+        "unavailable": "L’importation de dictionnaires n’est pas disponible dans cette configuration.",
+        "notChecked": "La disponibilité de l’importation de dictionnaires n’a pas encore été vérifiée.",
+        "capabilityError": "Impossible de vérifier la disponibilité de l’importation de dictionnaires. Réessayez.",
+        "jobsLoaded_one": "{{count}} tâche de compilation de dictionnaire chargée.",
+        "jobsLoaded_many": "{{count}} tâches de compilation de dictionnaire chargées.",
+        "jobsLoaded_other": "{{count}} tâches de compilation de dictionnaire chargées.",
+        "noJobs": "Aucune tâche de compilation de dictionnaire pour le moment.",
+        "jobsLoadError": "Impossible de charger les tâches de compilation de dictionnaire. Réessayez.",
+        "localFolderOnly": "La sélection d’un dossier local n’est disponible qu’en mode dictionnaire local pour ordinateur.",
+        "chooseFolder": "Choisir le dossier de dictionnaires",
+        "folderSelected": "Dossier de dictionnaires sélectionné.",
+        "blockingIssues_one": "L’analyse a détecté {{count}} problème bloquant.",
+        "blockingIssues_many": "L’analyse a détecté {{count}} problèmes bloquants.",
+        "blockingIssues_other": "L’analyse a détecté {{count}} problèmes bloquants.",
+        "sourcesFound_one": "L’analyse a détecté {{count}} source de dictionnaire.",
+        "sourcesFound_many": "L’analyse a détecté {{count}} sources de dictionnaire.",
+        "sourcesFound_other": "L’analyse a détecté {{count}} sources de dictionnaire.",
+        "scanError": "Impossible d’analyser ce dossier de dictionnaires. Vérifiez-le, puis réessayez.",
+        "selectSource": "Sélectionnez au moins une source de dictionnaire.",
+        "buildStarted": "Tâche de compilation de dictionnaire démarrée.",
+        "startError": "Impossible de démarrer la compilation du dictionnaire. Réessayez.",
+        "cancelRequested": "Annulation de la compilation du dictionnaire demandée.",
+        "cancelError": "Impossible d’annuler cette compilation. Vérifiez son état, puis réessayez.",
+        "rebuildStarted": "Tâche de recompilation du dictionnaire démarrée.",
+        "retryError": "Impossible de redémarrer cette compilation de dictionnaire. Réessayez.",
+        "checkingCapability": "Vérification de la capacité d’importation des dictionnaires…",
+        "remoteDesktopHelp": "Cette session pour ordinateur est connectée à un autre serveur, qui ne peut pas lire les dossiers de cet ordinateur. Ajoutez les fichiers de dictionnaire à un dossier autorisé par ce serveur ou passez l’application pour ordinateur en mode appareil uniquement.",
+        "availabilityHelp": "La compilation de dictionnaires personnalisés est disponible en mode appareil uniquement sur ordinateur, ou sur un serveur auto-hébergé où l’importation locale est activée. Vous pouvez tout de même activer et utiliser les dictionnaires déjà enregistrés sur ce serveur.",
+        "serverEnabled": "Importation côté serveur activée",
+        "serverHelp": "Les chemins sont résolus sur l’hôte du service de dictionnaire. Laissez le champ vide pour analyser les dossiers serveur configurés, ou saisissez un chemin situé sous une racine autorisée.",
+        "choose": "Choisir",
+        "scan": "Analyser",
+        "planSummary_one": "{{formattedCount}} source — {{size}}",
+        "planSummary_many": "{{formattedCount}} sources — {{size}}",
+        "planSummary_other": "{{formattedCount}} sources — {{size}}",
+        "selectAll": "Tout sélectionner",
+        "buildSelected": "Compiler la sélection",
+        "noSources": "Aucune source de dictionnaire détectée.",
+        "mddCount": "{{formattedCount}} MDD",
+        "noMdd": "Aucun MDD",
+        "buildJobs": "Tâches de compilation",
+        "noBuildJobs": "Aucune tâche de compilation pour le moment.",
+        "rebuildOf": "recompilation de {{jobId}}",
+        "progressEntries": "{{formattedCount}} entrées",
+        "progressResources": "{{formattedCount}} ressources",
+        "progressErrors": "{{formattedCount}} erreurs",
+        "progressRate": "{{rate}}/s",
+        "progressSources": "{{compiled}}/{{selected}} sources",
+        "warnings_one": "{{formattedCount}} avertissement",
+        "warnings_many": "{{formattedCount}} avertissements",
+        "warnings_other": "{{formattedCount}} avertissements",
+        "rebuild": "Recompiler",
+        "issue": "Intervention requise : {{subject}}",
+        "genericIssue": "Une source de dictionnaire nécessite votre intervention.",
+        "buildFailure": "Cette compilation de dictionnaire ne s’est pas terminée. Consultez les journaux du service local pour en savoir plus.",
+        "skippedSource": "{{name}} a été ignorée pendant cette compilation.",
+        "statuses": {
+          "queued": "En attente",
+          "running": "En cours",
+          "cancelling": "Annulation en cours",
+          "succeeded": "Réussie",
+          "completedWithErrors": "Terminée avec des erreurs",
+          "failed": "Échouée",
+          "cancelled": "Annulée",
+          "unknown": "Inconnu"
+        }
+      }
+    },
+    "podcast": {
+      "sectionTitle": "Contenu et lecture",
+      "defaultSpeedTitle": "Vitesse de lecture par défaut",
+      "defaultSpeedDescription": "Définissez la vitesse de lecture préférée pour tous les épisodes de podcast. Elle s’applique au démarrage d’un nouvel épisode.",
+      "proxyDescription": "Lisez et téléchargez l’audio des podcasts via votre serveur actuel. Désactivez cette option si les téléchargements directs fonctionnent mieux.",
+      "transcriptionTitle": "Adresse du serveur de transcription",
+      "transcriptionDescription": "Adresse facultative d’un service de transcription distinct. Laissez ce champ vide pour utiliser votre serveur actuel.",
+      "transcriptionPlaceholder": "http://127.0.0.1:8000/api/transcribe"
+    },
+    "server": {
+      "sectionTitle": "Système",
+      "customDescription": "Connectez LumoraLingo à un autre serveur au lieu du serveur par défaut de cette installation.",
+      "designSystemTitle": "Système de design",
+      "designSystemDescription": "Ouvrez l’espace de vérification Storybook local. Exécutez d’abord pnpm --filter @lumoralingo/web storybook.",
+      "openDesignSystem": "Ouvrir le système de design"
+    },
+    "desktop": {
+      "loading": "Chargement des informations de l’application pour ordinateur…",
+      "appVersionTitle": "Version de l’application",
+      "appVersionDescription": "Version installée de LumoraLingo pour ordinateur.",
+      "operatingSystemTitle": "Système d’exploitation",
+      "operatingSystemDescription": "Système d’exploitation sur lequel LumoraLingo est exécuté.",
+      "serviceModeTitle": "Mode de service",
+      "serviceModeDescription": "Méthode utilisée par cette installation pour ordinateur pour se connecter aux services de l’application.",
+      "serviceModes": {
+        "sidecar": "Service local intégré",
+        "managed": "Service local géré",
+        "external": "Serveur connecté",
+        "off": "Non exécuté",
+        "unknown": "Inconnu"
+      },
+      "logs": {
+        "title": "Ouvrir le dossier des journaux",
+        "description": "Ouvrez les journaux locaux de l’application pour ordinateur à des fins de dépannage et d’assistance.",
+        "opening": "Ouverture…",
+        "open": "Ouvrir les journaux",
+        "opened": "Journaux locaux ouverts. Aucun élément n’a été téléversé.",
+        "openError": "Impossible d’ouvrir le dossier des journaux. Exportez plutôt les diagnostics."
+      },
+      "diagnostics": {
+        "title": "Exporter les diagnostics",
+        "description": "Créez un dossier d’assistance local contenant les informations et les journaux de l’application pour ordinateur. Aucun élément n’est téléversé automatiquement.",
+        "copied": "Copié",
+        "copyFailed": "Échec de la copie",
+        "copyDetails": "Copier les informations de l’application pour ordinateur",
+        "exportBundle": "Exporter le dossier",
+        "infoCopied": "Informations sur l’environnement copiées.",
+        "copyError": "Les informations sur l’environnement n’ont pas été copiées. Réessayez.",
+        "exported": "Diagnostics exportés.",
+        "notExported": "Aucun dossier de diagnostics n’a été exporté. Réessayez si nécessaire.",
+        "exportError": "Impossible d’exporter les diagnostics. Réessayez."
+      },
+      "backup": {
+        "title": "Sauvegarde locale",
+        "description": "Exportez au format JSON les données d’apprentissage, réglages, métadonnées, modifications hors ligne et états de conflit du mode local uniquement.",
+        "mediaNotice": "Les fichiers multimédias ne sont pas inclus dans cette sauvegarde JSON. Les fichiers importés et téléchargés restent sur cet appareil tant qu’une action distincte d’archivage des médias n’est pas ajoutée.",
+        "loadingPreview": "Chargement de l’aperçu…",
+        "noPreview": "Aucun aperçu de sauvegarde locale disponible.",
+        "exporting": "Exportation…",
+        "export": "Exporter la sauvegarde locale",
+        "refreshPreview": "Actualiser l’aperçu",
+        "pendingChanges": "Modifications en attente",
+        "mergeableMetadata": "Métadonnées fusionnables",
+        "localOnlyMedia": "Médias locaux uniquement",
+        "conflicts": "Conflits",
+        "mediaExcluded": "Médias exclus",
+        "mediaValue": "{{count}} fichiers / {{size}}",
+        "onlyLocalMode": "L’exportation d’une sauvegarde locale n’est disponible qu’en mode local uniquement sur ordinateur.",
+        "dialogTitle": "Exporter la sauvegarde locale",
+        "jsonFiles": "Fichiers JSON",
+        "exported": "Sauvegarde locale exportée. Les fichiers multimédias n’ont pas été inclus.",
+        "canceled": "Exportation de la sauvegarde annulée.",
+        "exportError": "Impossible d’exporter la sauvegarde. Réessayez.",
+        "previewError": "Impossible d’actualiser le résumé de la sauvegarde. Réessayez."
+      },
+      "providers": {
+        "title": "Services d’IA et de voix",
+        "description": "Ces réglages ne s’appliquent qu’au mode appareil uniquement de l’application pour ordinateur et sont prioritaires sur les réglages système. Les mots de passe et clés d’accès ne sont pas stockés ici. Redémarrez l’application après l’enregistrement. Les services connectés peuvent recevoir le contenu sélectionné lorsque vous les utilisez.",
+        "unavailable": "Les réglages des services locaux ne sont disponibles que lorsque LumoraLingo pour ordinateur utilise le mode appareil uniquement.",
+        "saved": "Réglages des services locaux enregistrés. Redémarrez LumoraLingo pour ordinateur pour les appliquer.",
+        "notSaved": "Impossible d’enregistrer les réglages des services locaux.",
+        "saveError": "Impossible d’enregistrer les réglages des services locaux. Réessayez.",
+        "saving": "Enregistrement des réglages des services…",
+        "mode": "Mode",
+        "serviceName": "Nom du service",
+        "serviceAddress": "Adresse du service",
+        "optional": "facultatif",
+        "modeA11y": "Mode du service {{service}}",
+        "nameA11y": "Nom du service {{service}}",
+        "addressA11y": "Adresse du service {{service}}",
+        "modes": {
+          "disabled": "Désactivé",
+          "local": "Service sur l’appareil",
+          "remote": "Service connecté"
+        },
+        "domains": {
+          "ai": {
+            "label": "IA",
+            "description": "Explications par IA, accompagnement et contenu d’apprentissage généré."
+          },
+          "voice": {
+            "label": "Voix",
+            "description": "Transcription, lecture vocale et entraînement oral."
+          },
+          "ocr": {
+            "label": "Texte des images",
+            "description": "Reconnaissance du texte dans la lecture visuelle et le contenu sous forme d’images."
+          },
+          "transcription": {
+            "label": "Transcription",
+            "description": "Génération de transcriptions pour les podcasts et les livres audio."
+          },
+          "realtimeCaption": {
+            "label": "Sous-titres en direct",
+            "description": "Sous-titrage en temps réel pour les lecteurs compatibles."
+          }
+        }
+      },
+      "contentFolder": {
+        "title": "Dossier du contenu d’apprentissage",
+        "description": "Choisissez où LumoraLingo conserve le contenu d’apprentissage téléchargé sur cet appareil. La bibliothèque, le cache et les fichiers temporaires sont organisés automatiquement.",
+        "chooseDialog": "Choisir le dossier du contenu d’apprentissage",
+        "choose": "Choisir un dossier",
+        "updated": "Dossier du contenu d’apprentissage mis à jour."
+      }
+    }
+  },
+  "language": {
+    "sectionTitle": "Langue",
+    "uiTitle": "Langue de l’application",
+    "uiDescription": "Choisissez la langue utilisée dans les menus, les commandes et les messages.",
+    "explanationTitle": "Langue des explications",
+    "explanationDescription": "Choisissez la langue d’assistance utilisée au niveau le plus approfondi de l’aide à l’apprentissage.",
+    "options": {
+      "system": "Suivre la langue du système",
+      "enUS": "English (United States)",
+      "zhCN": "简体中文",
+      "zhTW": "繁體中文",
+      "jaJP": "日本語",
+      "koKR": "한국어",
+      "es419": "Español (Latinoamérica)",
+      "ptBR": "Português (Brasil)",
+      "frFR": "Français",
+      "deDE": "Deutsch",
+      "ruRU": "Русский",
+      "arSA": "العربية",
+      "hiIN": "हिन्दी",
+      "idID": "Bahasa Indonesia",
+      "viVN": "Tiếng Việt",
+      "thTH": "ไทย"
+    }
+  }
+}

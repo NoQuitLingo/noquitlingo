@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const practiceMocks = vi.hoisted(() => ({
   continuePracticeSession: vi.fn(),
@@ -42,7 +42,7 @@ describe("PracticeView", () => {
       },
       settings: {
         user_id: "u1",
-        feedback_language: "mixed",
+        feedback_mode: "bilingual",
         difficulty_preference: "auto",
         reflection_prompt_enabled: true,
         skeleton_hints_enabled: true,
@@ -280,6 +280,34 @@ describe("PracticeView", () => {
     });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shows safe retryable copy when Practice cannot load", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    practiceMocks.getPracticeToday.mockRejectedValue(
+      new Error("GET /practice/today?authorization=secret failed"),
+    );
+
+    render(
+      <MemoryRouter>
+        <PracticeView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't load Practice. Try again.",
+    );
+    expect(screen.queryByText(/authorization=secret/i)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(practiceMocks.getPracticeToday).toHaveBeenCalledTimes(2),
+    );
+  });
+
   it("opens today's practice directly in a chat loop", async () => {
     render(
       <MemoryRouter>
@@ -371,8 +399,12 @@ describe("PracticeView", () => {
         expect.objectContaining({ timezone: expect.any(String) }),
       );
     });
-    expect(await screen.findByText("It builds on your last revision.")).toBeVisible();
-    expect(screen.getByText("Write one sentence from the saved context.")).toBeVisible();
+    expect(
+      await screen.findByText("It builds on your last revision."),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Write one sentence from the saved context."),
+    ).toBeVisible();
   });
 
   it("keeps a newly started session visible after switching tabs", async () => {
@@ -392,8 +424,12 @@ describe("PracticeView", () => {
       await screen.findByRole("button", { name: /^conversation$/i }),
     );
 
-    expect(screen.getByText("Write one English sentence about today.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /start writing/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Write one English sentence about today."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /start writing/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("refreshes the active session when returning to today", async () => {

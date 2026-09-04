@@ -124,6 +124,7 @@ import {
   renderReader,
   createPdfDocumentMock,
   createPdfBundleMock,
+  PDF_DOCUMENT_REVISION,
   findPdfTextLayerText,
   getPdfOverlay,
 } from "./pdfReaderTestHarness";
@@ -284,7 +285,7 @@ describe("PdfReaderView document lifecycle and progress", () => {
     expect(
       document.querySelector('[data-pdf-page-frame] img[src*="pages%2F0"]'),
     ).toBeNull();
-    expect(screen.getByText("Loading PDF document...")).toBeVisible();
+    expect(screen.getByText("Loading PDF document…")).toBeVisible();
   });
 
   it("moves between pages and persists PDF page progress", async () => {
@@ -298,6 +299,7 @@ describe("PdfReaderView document lifecycle and progress", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
@@ -309,6 +311,7 @@ describe("PdfReaderView document lifecycle and progress", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         0,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();

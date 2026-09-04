@@ -13,6 +13,14 @@
     "./current-activity": {
       "types": "./src/currentActivity/index.ts",
       "default": "./src/currentActivity/index.ts"
+    },
+    "./theme": {
+      "types": "./src/theme/index.ts",
+      "default": "./src/theme/index.ts"
+    },
+    "./language": {
+      "types": "./src/language/index.ts",
+      "default": "./src/language/index.ts"
     }
   },
   "scripts": {
@@ -20,13 +28,14 @@
   },
   "dependencies": {
     "@lumoralingo/api": "workspace:*",
-    "@tanstack/react-query": "^5.90.20",
-    "axios": "^1.18.1",
-    "zustand": "^4.5.2"
+    "@lumoralingo/i18n": "workspace:*",
+    "@tanstack/react-query": "^5.102.4",
+    "axios": "^1.19.0",
+    "zustand": "^4.5.7"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "typescript": "^5.9.3"
   }
 }

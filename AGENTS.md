@@ -87,12 +87,24 @@ Testing details live in `docs/playbooks/frontend-mobile-testing.md` and `docs/pl
 
 Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm turbo gen:types` so `@lumoralingo/api/src/schema.d.ts` updates before frontend/mobile code relies on new shapes.
 
+### Internationalization
+
+- Production UI and explanation locales are `en-US`, `zh-CN`, `zh-TW`, `ja-JP`, `ko-KR`, `es-419`, `pt-BR`, `fr-FR`, `de-DE`, `ru-RU`, `ar-SA`, `hi-IN`, `id-ID`, `vi-VN`, and `th-TH`; Arabic is RTL.
+- Keep UI locale independent from learning language, explanation locale, content language, and speech locale. Reading learning stages remain English; only the explicit support-language stage uses `explanationLocale`.
+- Catalogs are authored and bundled source files. Do not add runtime machine translation or call an external translation API.
+- Use logical layout properties and shared directional icons; explicitly isolate English learning content as LTR. See `docs/playbooks/internationalization.md`.
+
 ### Auth And Accounts
 
 - `AuthService` token methods are async. Always `await getAccessToken()` and similar calls before writing authorization headers.
 - Auth dependencies live in `app/api/security/auth_deps.py`; `app/api/deps/auth.py` re-exports them for router usage.
 - Before web multi-account login, bind runtime to the target account with `setActiveAccount` or `activateAccountById` so base URL and token storage scope match.
 - After switching or removing the active account, reinitialize auth routing with `activateAccountById` or `initializeAuthBaseUrlFromStorage`.
+
+### User-Facing Feedback
+
+- Never render unknown backend/native `Error.message`, `detail`, paths, URLs, or stack traces as product copy. Map known codes/statuses and use a domain-specific fallback.
+- Recoverable failures need a direct action; destructive confirmations must name the exact scope and retained data. See `docs/playbooks/user-facing-feedback.md`.
 
 ### Backend Boundaries
 
@@ -177,10 +189,11 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Podcast: progress authority is `podcast_episode_progress`; session v2 ingest is ordered by token plus `seq`; web normal and intensive playback share `PodcastSessionTracker`. See `docs/playbooks/podcast-system-runtime.md`.
 - Audiobook: `content_progress_cursors` is the canonical progress record; casual and timeline modes share one resume cursor plus `last_mode`. See `docs/playbooks/audiobook-system.md`.
 - EPUB: provider parsing is spine-first through OPF; official TOC ranges merge converter-created spine continuations; assets resolve by normalized manifest href; new progress writes should include typed locator data. See `docs/playbooks/content-protocol-epub.md`.
+- PDF: exact indexed revisions bind bundles and assets; the worker is bundled; only backend-attested flat direct-page trees use the patched PDF.js fast path; full page images and versioned thumbnails remain separate assets. See `docs/playbooks/pdf-runtime.md`.
 - Comic: ZIP/CBZ, CBR/RAR through a bounded 7-Zip-style backend, and image-page EPUB under `library/comics` are supported; do not add 7z/PDF/MOBI/OCR without dependency and threat-model review. `ComicManifest` is the source of truth, and clients treat page assets as opaque `pages/{index}` paths. See `docs/playbooks/comic-content-protocol.md`.
 - Current Activity Context: running V1 exposes one `ongoing + recent` Consumer read model projected by per-domain owners. `ongoing` retains primary/companion roles; `recent` contains typed Actions and deterministic Patterns, while confirmed Facts stay internal. The Inspector defaults to “正在进行 / 刚刚发生”, and technical roles/types/payloads stay in Advanced diagnostics. Import only from `@lumoralingo/shared/current-activity`; legacy Learning Context/Event/Signal/Activity Behavior paths are removed. See `docs/plans/2026-08-24-current-activity-context-architecture.md`.
 - Analytics: factual learning behavior persists in `user_action_events`; ingestion/query logic stays separate from debug logging, and Web/Mobile persistence boundaries strip learning content, provider/backend messages, and secrets. See `docs/playbooks/analytics-tracking.md`.
-- Log bridge: frontend and backend logs are centralized in `logs/unified.log`; never commit that file. See `docs/playbooks/log-bridge.md`.
+- Observability: production backend logs are structured stdout with request-ID correlation and container rotation. `logs/unified.log` is only the development frontend bridge and is never a backend or production sink; never commit it. See `docs/playbooks/log-bridge.md`.
 
 ## Operational Pitfalls
 
@@ -205,6 +218,7 @@ Load these on demand before touching the matching area:
 | Area                                     | Playbook                                                     |
 | ---------------------------------------- | ------------------------------------------------------------ |
 | API client                               | `docs/playbooks/api-client.md`                               |
+| Application performance benchmarking     | `docs/playbooks/application-performance-benchmarking.md`     |
 | Async database session boundaries        | `docs/playbooks/async-database-session-boundaries.md`        |
 | AUI streaming protocol                   | `docs/playbooks/aui-streaming-protocol.md`                   |
 | Analytics tracking                       | `docs/playbooks/analytics-tracking.md`                       |
@@ -218,6 +232,7 @@ Load these on demand before touching the matching area:
 | Context-aware image generation           | `docs/playbooks/context-aware-image-generation.md`           |
 | Content protocol, EPUB, source IDs       | `docs/playbooks/content-protocol-epub.md`                    |
 | Content renderer                         | `docs/playbooks/content-renderer.md`                         |
+| Preview diagnostics                      | `docs/playbooks/preview-diagnostics.md`                      |
 | Content review queues                    | `docs/playbooks/content-review-queues.md`                    |
 | Content source subscriptions             | `docs/playbooks/content-source-subscriptions-v1.md`          |
 | Database management                      | `docs/playbooks/database-management.md`                      |
@@ -231,6 +246,7 @@ Load these on demand before touching the matching area:
 | Environment configuration                | `docs/playbooks/environment-configuration.md`                |
 | EPUB parse quality                       | `docs/playbooks/epub-parse-quality.md`                       |
 | Frontend/mobile testing                  | `docs/playbooks/frontend-mobile-testing.md`                  |
+| Internationalization                     | `docs/playbooks/internationalization.md`                     |
 | Local deployment                         | `docs/playbooks/local-deployment.md`                         |
 | Local environment troubleshooting        | `docs/playbooks/local-environment-troubleshooting.md`        |
 | Log bridge                               | `docs/playbooks/log-bridge.md`                               |
@@ -244,6 +260,7 @@ Load these on demand before touching the matching area:
 | Podcast architecture                     | `docs/playbooks/podcast-architecture.md`                     |
 | Podcast system runtime                   | `docs/playbooks/podcast-system-runtime.md`                   |
 | Podcast transcription deployment         | `docs/playbooks/podcast-transcription-deployment-modes.md`   |
+| PDF runtime                              | `docs/playbooks/pdf-runtime.md`                              |
 | Post-change verification                 | `docs/playbooks/post-change-verification.md`                 |
 | Standalone egress proxy                  | `docs/playbooks/setup-proxy-client.md`                       |
 | Review debugging                         | `docs/playbooks/review-debugging.md`                         |
@@ -255,6 +272,7 @@ Load these on demand before touching the matching area:
 | Storybook                                | `docs/playbooks/storybook.md`                                |
 | Unified unfamiliar highlights            | `docs/playbooks/unified-unfamiliar-highlights.md`            |
 | User administration                      | `docs/playbooks/user-administration.md`                      |
+| User-facing feedback                     | `docs/playbooks/user-facing-feedback.md`                     |
 | Visual automation verification           | `docs/playbooks/visual-automation-verification.md`           |
 | Voice integrations                       | `docs/playbooks/voice-integrations.md`                       |
 | Web nav/home/theme v2                    | `docs/playbooks/web-nav-home-theme-v2.md`                    |

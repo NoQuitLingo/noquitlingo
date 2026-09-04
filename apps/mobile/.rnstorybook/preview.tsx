@@ -1,35 +1,32 @@
 import type { ComponentType } from "react";
-import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { resolveThemeId } from "@lumoralingo/shared/theme";
 
-import { surfaceStyles } from "../src/styles/surfaces";
-import { colorTokens } from "../src/styles/tokens";
+import { MobileThemeScope } from "../src/theme";
+
+type MobileStoryContext = {
+  parameters?: {
+    theme?: unknown;
+  };
+};
 
 const preview = {
   decorators: [
-    (Story: ComponentType) => (
-      <GestureHandlerRootView style={surfaceStyles.appRoot}>
-        <SafeAreaProvider>
-          <View style={[surfaceStyles.page, { flex: 1, padding: 16 }]}>
-            <Story />
-          </View>
-        </SafeAreaProvider>
-      </GestureHandlerRootView>
-    ),
-  ],
-  parameters: {
-    backgrounds: {
-      options: {
-        page: { name: "Page", value: colorTokens.surface.canvas },
-        surface: { name: "Surface", value: colorTokens.surface.card },
-        elevated: { name: "Elevated", value: colorTokens.surface.raised },
-      },
+    (Story: ComponentType, context: MobileStoryContext) => {
+      const theme = resolveThemeId(context.parameters?.theme);
+
+      return (
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <SafeAreaProvider>
+            <MobileThemeScope theme={theme} style={{ flex: 1, padding: 16 }}>
+              <Story />
+            </MobileThemeScope>
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
+      );
     },
-  },
-  initialGlobals: {
-    backgrounds: { value: "page" },
-  },
+  ],
 };
 
 export default preview;

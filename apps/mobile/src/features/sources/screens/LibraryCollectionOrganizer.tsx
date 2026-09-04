@@ -1,3 +1,9 @@
+import {
+  message as describeMessage,
+  type I18nRuntime,
+  type LocaleFormatter,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import {
@@ -17,6 +23,10 @@ import {
 } from "@lumoralingo/shared";
 
 import { mobileRoutes } from "../../../navigation/routes";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
 import {
   LibraryCollectionOrganizerSurface,
   type LibraryCollectionOrganizerError,
@@ -47,72 +57,87 @@ type LibraryCollectionOrganizerProps = {
   source: LocalSourceLibrarySource;
 };
 
-const pluralize = (count: number, singular: string, plural = `${singular}s`) =>
-  `${count} ${count === 1 ? singular : plural}`;
-
 const isAbortError = (error: unknown) =>
   error instanceof Error && error.name === "AbortError";
 
-const detailMessage = (details: unknown): string | null => {
-  if (typeof details === "string" && details.trim()) return details.trim();
-  if (!details || typeof details !== "object") return null;
-  const record = details as Record<string, unknown>;
-  if (typeof record.detail === "string" && record.detail.trim()) {
-    return record.detail.trim();
-  }
-  if (typeof record.message === "string" && record.message.trim()) {
-    return record.message.trim();
-  }
-  return null;
-};
+const organizerError = (
+  error: unknown,
+  operation: string,
+  t: I18nRuntime["t"],
+  formatMessage: I18nRuntime["formatMessage"],
+): LibraryCollectionOrganizerError => {
+  const status = error instanceof ApiError ? error.status : null;
+  reportMobileActionFailure(error, {
+    operation,
+    severity: status === 409 ? "warning" : "error",
+  });
 
-const organizerError = (error: unknown): LibraryCollectionOrganizerError => {
-  if (error instanceof ApiError) {
-    if (error.status === 409) {
-      return {
-        message:
-          "The bookshelf or collection scheme changed. Create a fresh preview before applying.",
-        openSettings: false,
-      };
-    }
-    if (error.status === 503) {
-      return {
-        message:
-          "The configured AI is unavailable. Check the AI provider in Settings, then try again.",
-        openSettings: true,
-      };
-    }
-    if (error.status === 413) {
-      return {
-        message:
-          detailMessage(error.details) ??
-          "This shelf is too large for one AI organization preview.",
-        openSettings: false,
-      };
-    }
+  if (status === 409) {
     return {
-      message:
-        detailMessage(error.details) ||
-        error.message ||
-        "The AI organization request failed.",
+      message: t("sources:organizer.errors.mobileConflict"),
       openSettings: false,
     };
   }
+  if (status === 503) {
+    return {
+      message: t("sources:organizer.errors.mobileService"),
+      openSettings: true,
+    };
+  }
+  if (status === 413) {
+    return {
+      message: t("sources:organizer.errors.mobileTooLarge"),
+      openSettings: false,
+    };
+  }
+
   return {
-    message:
-      error instanceof Error && error.message.trim()
-        ? error.message
-        : "The AI organization request failed.",
+    message: formatMessage(
+      getMobileActionFailureFeedback(error, {
+        titleDescriptor: describeMessage(
+          "sources:organizer.errors.mobileTitle",
+        ),
+        messageDescriptor: describeMessage(
+          "sources:organizer.errors.mobileMessage",
+        ),
+      }).messageDescriptor,
+    ),
     openSettings: false,
   };
 };
 
 const appliedMessage = (
   response: LibraryCollectionAIApplyResponse,
-  prefix: string,
+  reviewedCount: number,
+  kind: "initial" | "pending",
+  t: I18nRuntime["t"],
+  formatter: LocaleFormatter,
 ) => {
-  const count = response.unclassified_item_count;
-  return `${prefix} ${pluralize(count, "book")} ${count === 1 ? "remains" : "remain"} in Unclassified.`;
+  const unclassifiedCount = response.unclassified_item_count;
+  const reviewed = t(
+    kind === "initial"
+      ? "sources:organizer.counts.collection"
+      : "sources:organizer.counts.newBook",
+    {
+      count: reviewedCount,
+      formattedCount: formatter.formatNumber(reviewedCount),
+    },
+  );
+  const unclassified = t("sources:organizer.counts.book", {
+    count: unclassifiedCount,
+    formattedCount: formatter.formatNumber(unclassifiedCount),
+  });
+  return t(
+    kind === "initial"
+      ? "sources:organizer.appliedInitial"
+      : "sources:organizer.appliedPending",
+    {
+      count: unclassifiedCount,
+      collections: reviewed,
+      reviewed,
+      unclassified,
+    },
+  );
 };
 
 export function LibraryCollectionOrganizer({
@@ -120,6 +145,7 @@ export function LibraryCollectionOrganizer({
   onApplied,
   source,
 }: LibraryCollectionOrganizerProps) {
+  const { formatMessage, formatter, t } = useI18n();
   const router = useRouter();
   const requestControllerRef = useRef<AbortController | null>(null);
   const [visible, setVisible] = useState(false);
@@ -149,16 +175,18 @@ export function LibraryCollectionOrganizer({
   const normalizedInstruction = instruction.trim();
 
   const triggerLabel = pendingModeAvailable
-    ? `Review ${pendingCount} new`
+    ? t("sources:organizer.trigger.reviewNew", {
+        formattedCount: formatter.formatNumber(pendingCount),
+      })
     : hasIntentScheme
-      ? "Reorganize with AI"
-      : "Organize with AI";
+      ? t("sources:organizer.trigger.reorganize")
+      : t("sources:organizer.trigger.organize");
   const dialogTitle =
     mode === "pending"
-      ? "Review new books"
+      ? t("sources:organizer.trigger.pendingTitle")
       : hasIntentScheme
-        ? "Reorganize books with AI"
-        : "Organize books with AI";
+        ? t("sources:organizer.trigger.reorganizeTitle")
+        : t("sources:organizer.trigger.organizeTitle");
 
   const beginRequest = () => {
     requestControllerRef.current?.abort();
@@ -207,7 +235,14 @@ export function LibraryCollectionOrganizer({
       setStep("initial-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(
+          requestError,
+          "sources.collection_ai.preview_initial",
+          t,
+          formatMessage,
+        ),
+      );
       setStep("prompt");
     } finally {
       if (requestControllerRef.current === controller) {
@@ -231,7 +266,14 @@ export function LibraryCollectionOrganizer({
       setStep("pending-preview");
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(
+          requestError,
+          "sources.collection_ai.preview_pending",
+          t,
+          formatMessage,
+        ),
+      );
       setStep("pending-error");
     } finally {
       if (requestControllerRef.current === controller) {
@@ -279,12 +321,22 @@ export function LibraryCollectionOrganizer({
       await finishSuccessfully(
         appliedMessage(
           response,
-          `${pluralize(response.collections?.length ?? 0, "collection")} applied.`,
+          response.collections?.length ?? 0,
+          "initial",
+          t,
+          formatter,
         ),
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(
+          requestError,
+          "sources.collection_ai.apply_initial",
+          t,
+          formatMessage,
+        ),
+      );
       setInitialPreview(null);
       setStep("prompt");
     } finally {
@@ -328,12 +380,22 @@ export function LibraryCollectionOrganizer({
       await finishSuccessfully(
         appliedMessage(
           response,
-          `${pluralize(pendingPreview.pending_item_count, "new book")} reviewed.`,
+          pendingPreview.pending_item_count,
+          "pending",
+          t,
+          formatter,
         ),
       );
     } catch (requestError) {
       if (controller.signal.aborted || isAbortError(requestError)) return;
-      setError(organizerError(requestError));
+      setError(
+        organizerError(
+          requestError,
+          "sources.collection_ai.apply_pending",
+          t,
+          formatMessage,
+        ),
+      );
       setPendingPreview(null);
       setStep("pending-error");
     } finally {
@@ -399,7 +461,9 @@ export function LibraryCollectionOrganizer({
     disabled: !pendingModeAvailable && initialPreviewTooLarge,
     ...(!pendingModeAvailable && initialPreviewTooLarge
       ? {
-          disabledHint: `AI organization supports up to ${MAX_AI_PREVIEW_BOOKS} books per preview.`,
+          disabledHint: t("sources:organizer.trigger.limit", {
+            formattedCount: formatter.formatNumber(MAX_AI_PREVIEW_BOOKS),
+          }),
         }
       : {}),
   };

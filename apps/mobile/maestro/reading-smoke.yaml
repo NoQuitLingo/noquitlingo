@@ -15,8 +15,8 @@ appId: com.lumoralingo.practice
     text: "http://10.0.2.2:8081"
     optional: true
 - extendedWaitUntil:
-    visible: "Welcome Back|Sign In|Connection Settings|Sources|Review|Stats"
+    visible: "Welcome back|Sign in|Sign-in options|Sources|Review|Stats"
     timeout: 30000
 - openLink: "lumoralingo://reading"
 - assertVisible:
-    text: "Reading|No reading chapters available|Welcome Back|Sign In"
+    text: "Reading|No reading chapters available|Welcome back|Sign in"

@@ -11,17 +11,15 @@ from app.config import settings
 from app.services.core.access_log_filter import (
     install_sensitive_query_access_log_filter,
 )
-from app.services.core.log_collector import setup_logging
+from app.services.core.observability import configure_backend_logging
 
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
-logger = logging.getLogger(__name__)
 
 load_dotenv()
-setup_logging()
+configure_backend_logging(
+    log_format=settings.LOG_FORMAT,
+    log_level=settings.LOG_LEVEL,
+)
+logger = logging.getLogger(__name__)
 install_sensitive_query_access_log_filter()
 
 if settings.SECRET_KEY == "dev-secret-key-change-in-production-use-openssl-rand-hex-32":

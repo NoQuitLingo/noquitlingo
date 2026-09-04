@@ -7,8 +7,24 @@ class InMemoryContentOcrCacheStore:
     def __init__(self) -> None:
         self._results: dict[str, ContentOcrResult] = {}
 
-    def build_key(self, *, source_id: str, target_kind: str, target_id: str) -> str:
-        return "|".join([source_id, target_kind, target_id])
+    def build_key(
+        self,
+        *,
+        user_id: str,
+        source_id: str,
+        document_revision: str | None,
+        target_kind: str,
+        target_id: str,
+    ) -> str:
+        return "|".join(
+            [
+                user_id,
+                source_id,
+                document_revision or "unversioned",
+                target_kind,
+                target_id,
+            ]
+        )
 
     async def get(self, cache_key: str) -> ContentOcrResult | None:
         return self._results.get(cache_key)

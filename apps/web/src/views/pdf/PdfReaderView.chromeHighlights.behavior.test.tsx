@@ -124,6 +124,7 @@ import {
   renderReader,
   createPdfDocumentMock,
   createPdfBundleMock,
+  PDF_DOCUMENT_REVISION,
   findPdfTextLayerText,
   selectText,
   mockRangeClientRects,
@@ -365,7 +366,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
     );
     expect(screen.queryByText("important passage")).toBeNull();
   });
@@ -387,7 +388,11 @@ describe("PdfReaderView chrome and saved highlights", () => {
           alt: "Page 1",
         },
       ],
-      metadata: { page_count: 1, document_asset_path: "document" },
+      metadata: {
+        page_count: 1,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     }));
     const pendingNextAnnotations = new Promise(() => {});
     contentAnnotationMocks.getContentAnnotations
@@ -428,7 +433,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7),
+      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION),
     );
 
     await user.click(screen.getByRole("link", { name: "Open next PDF" }));
@@ -446,6 +451,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(contentAnnotationMocks.getContentAnnotations).toHaveBeenCalledWith(
       "pdf",
       "pdf:next-pdf:0",
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -485,6 +491,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
@@ -518,9 +525,9 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(highlightsRail).not.toHaveClass("hidden");
     expect(highlightsButton).toHaveClass("pointer-events-auto");
     expect(highlightsButton).toHaveAttribute("data-pdf-highlights-tab", "true");
-    expect(highlightsButton).toHaveClass("right-0");
+    expect(highlightsButton).toHaveClass("end-0");
     expect(highlightsButton).toHaveClass("top-1/2");
-    expect(highlightsButton).toHaveClass("rounded-l-md");
+    expect(highlightsButton).toHaveClass("rounded-s-md");
     expect(highlightsButton).not.toHaveTextContent("Highlights");
     expect(
       highlightsButton.querySelector(".lucide-highlighter"),
@@ -571,6 +578,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         4,
+        PDF_DOCUMENT_REVISION,
       ),
     );
   });
@@ -623,6 +631,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
@@ -633,6 +642,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         0,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
@@ -656,6 +666,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -736,6 +747,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
@@ -753,6 +765,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -768,6 +781,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -790,6 +804,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -812,6 +827,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
       1,
+      PDF_DOCUMENT_REVISION,
     );
   });
 
@@ -830,6 +846,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
       expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         1,
+        PDF_DOCUMENT_REVISION,
       ),
     );
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();

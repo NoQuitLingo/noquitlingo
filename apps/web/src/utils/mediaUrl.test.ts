@@ -65,7 +65,9 @@ describe("resolveBackendResourceUrl", () => {
       accessTokenFallback: "never",
     });
 
-    expect(url).toBe("https://api.example.com/api/content/asset?path=cover.jpg");
+    expect(url).toBe(
+      "https://api.example.com/api/content/asset?path=cover.jpg",
+    );
   });
 
   it("appends token fallback to absolute content asset URLs", () => {
@@ -84,9 +86,7 @@ describe("resolveBackendResourceUrl", () => {
       localProfileId: "local-profile-1",
     });
 
-    const url = resolveBackendResourceUrl(
-      "/api/content/asset?path=cover.jpg",
-    );
+    const url = resolveBackendResourceUrl("/api/content/asset?path=cover.jpg");
 
     expect(url).toBe(
       "https://api.example.com/api/content/asset?path=cover.jpg&local_profile_id=local-profile-1",
@@ -99,9 +99,7 @@ describe("resolveBackendResourceUrl", () => {
       localProfileId: "local-profile-1",
     });
 
-    const url = resolveBackendResourceUrl(
-      "/api/content/asset?path=cover.jpg",
-    );
+    const url = resolveBackendResourceUrl("/api/content/asset?path=cover.jpg");
 
     expect(url).toBe(
       "https://api.example.com/api/content/asset?path=cover.jpg&token=demo-token&local_profile_id=local-profile-1",
@@ -165,6 +163,19 @@ describe("buildContentAssetUrl", () => {
     const url = buildContentAssetUrl("epub:book:1", "article_3/images/a.jpg");
     expect(url).toContain("https://api.example.com/api/content/asset?");
     expect(url).toContain("token=demo-token");
+  });
+
+  it("addresses PDF assets by document revision", () => {
+    const revision = `sha256:${"a".repeat(64)}`;
+    const url = new URL(
+      buildContentAssetUrl("pdf:book:0", "pages/3", {
+        documentRevision: revision,
+      }),
+    );
+
+    expect(url.searchParams.get("source_id")).toBe("pdf:book:0");
+    expect(url.searchParams.get("path")).toBe("pages/3");
+    expect(url.searchParams.get("document_revision")).toBe(revision);
   });
 });
 

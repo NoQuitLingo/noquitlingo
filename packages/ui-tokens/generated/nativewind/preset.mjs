@@ -14,6 +14,7 @@ const preset = {
           glass: "rgb(var(--color-surface-glass-rgb) / <alpha-value>)",
           glassHover: "rgb(var(--color-surface-glassHover-rgb) / <alpha-value>)",
           inverse: "rgb(var(--color-surface-inverse-rgb) / <alpha-value>)",
+          mediaCanvas: "rgb(var(--color-surface-mediaCanvas-rgb) / <alpha-value>)",
           gradient: {
             start: "var(--color-surface-gradient-start)",
             end: "var(--color-surface-gradient-end)"

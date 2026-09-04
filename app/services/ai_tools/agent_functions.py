@@ -11,6 +11,7 @@ import logging
 from typing import Dict, Any, Optional, Callable, Awaitable
 
 from app.services.core.llm import llm_service
+from app.services.core.observability import fingerprint_text, report_exception
 from app.services.dictionary.query_service import dictionary_query_service
 from app.services.learning.user_activity_query_service import (
     user_activity_query_service,
@@ -134,12 +135,17 @@ async def lookup_word(params: Dict[str, Any], websocket=None) -> Dict[str, Any]:
                 "message": f"The dictionary entry for '{word}' is empty or couldn't be parsed.",
             }
 
-    except Exception as e:
-        logger.error(f"Error looking up word '{word}': {e}")
+    except Exception as exc:
+        report_exception(
+            logger,
+            "agent_function.dictionary_lookup.failed",
+            exc,
+            fields={"word_hash": fingerprint_text(word)},
+        )
         return {
             "word": word,
             "found": False,
-            "error": str(e),
+            "error": "DICTIONARY_LOOKUP_FAILED",
             "message": f"Sorry, I encountered an error looking up '{word}'.",
         }
 
@@ -272,12 +278,17 @@ Example format:
             "message": f"Here are {len(examples[:count])} example sentences for '{word}'.",
         }
 
-    except Exception as e:
-        logger.error(f"Error generating examples for '{word}': {e}")
+    except Exception as exc:
+        report_exception(
+            logger,
+            "agent_function.example_generation.failed",
+            exc,
+            fields={"word_hash": fingerprint_text(word)},
+        )
         return {
             "word": word,
             "examples": [],
-            "error": str(e),
+            "error": "EXAMPLE_GENERATION_FAILED",
             "message": f"Sorry, I couldn't generate examples for '{word}'.",
         }
 
@@ -307,12 +318,17 @@ async def get_user_activity_timeline(
             module=module,
         )
         return {"status": "ok", "timeline": timeline}
-    except Exception as e:
-        logger.error(f"Error querying user activity timeline for '{user_id}': {e}")
+    except Exception as exc:
+        report_exception(
+            logger,
+            "agent_function.activity_timeline.failed",
+            exc,
+            fields={"user_id_hash": fingerprint_text(user_id)},
+        )
         return {
             "status": "error",
             "message": "Failed to query user activity timeline",
-            "error": str(e),
+            "error": "ACTIVITY_TIMELINE_FAILED",
         }
 
 

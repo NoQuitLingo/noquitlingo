@@ -61,6 +61,7 @@ function isWebScopeFile(filePath) {
     startsWithAny(filePath, [
       "apps/web/",
       "packages/api/",
+      "packages/i18n/",
       "packages/shared/",
       "packages/store/",
       "packages/ui-tokens/",
@@ -93,11 +94,25 @@ function isCrossFrontendImpactFile(filePath) {
     isRootJsConfig(filePath) ||
     startsWithAny(filePath, [
       "packages/api/",
+      "packages/i18n/",
       "packages/shared/",
       "packages/store/",
       "packages/ui-tokens/",
     ])
   );
+}
+
+function isI18nProductSurfaceFile(filePath) {
+  if (filePath.startsWith("packages/i18n/")) return true;
+  if (!isCodeFile(filePath) || isTestFile(filePath)) return false;
+  if (/\.(?:spec|stories)\.[cm]?[jt]sx?$/i.test(filePath)) return false;
+  return startsWithAny(filePath, [
+    "apps/desktop/src/",
+    "apps/mobile/app/",
+    "apps/mobile/src/",
+    "apps/web/src/",
+    "packages/shared/src/",
+  ]);
 }
 
 function isWebE2eSpecFile(filePath) {
@@ -176,6 +191,7 @@ function isMobileScopeFile(filePath) {
     startsWithAny(filePath, [
       "apps/mobile/",
       "packages/api/",
+      "packages/i18n/",
       "packages/shared/",
       "packages/store/",
       "packages/ui-tokens/",
@@ -292,6 +308,8 @@ function isScopeFile(scope, filePath) {
       return isFrontendEndpointFile(filePath);
     case "hook":
       return isHookFile(filePath);
+    case "i18n":
+      return isI18nProductSurfaceFile(filePath);
     case "mobile":
       return isMobileScopeFile(filePath);
     case "python":
@@ -606,6 +624,16 @@ export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
         ),
       );
     }
+  }
+
+  if (!useFrontendFullGate && activeFiles.some(isI18nProductSurfaceFile)) {
+    add(
+      command(
+        "i18n:lint",
+        ["pnpm", "lint:i18n"],
+        ["i18n", "web", "mobile", "desktop", "shared"],
+      ),
+    );
   }
 
   if (stagedPythonFiles.length > 0) {

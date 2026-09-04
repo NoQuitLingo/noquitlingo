@@ -1,5 +1,9 @@
 # Podcast Study Time V2 Rollout Checklist
 
+> Historical rollout checklist: `podcast_listening_deltas` was subsequently
+> retired by migration `e9a4c7d2b6f1`. Use
+> `docs/playbooks/podcast-system-runtime.md` for current verification steps.
+
 Date: 2026-03-27
 Owner: Web + Backend
 Status: Draft for staged rollout

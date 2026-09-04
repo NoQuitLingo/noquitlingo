@@ -69,6 +69,10 @@
       "types": "./generated/nativewind/fallbacks.d.ts",
       "import": "./generated/nativewind/fallbacks.js"
     },
+    "./generated/nativewind/theme-vars": {
+      "types": "./generated/nativewind/theme-vars.d.ts",
+      "import": "./generated/nativewind/theme-vars.js"
+    },
     "./generated/docs/tokens.table.json": "./generated/docs/tokens.table.json",
     "./generated/docs/tokens.manifest.json": "./generated/docs/tokens.manifest.json"
   },
@@ -83,8 +87,8 @@
     "lint": "pnpm run tokens:validate && pnpm run tokens:check-generated"
   },
   "devDependencies": {
-    "style-dictionary": "^5.2.0",
-    "tailwindcss": "^3.4.0",
+    "style-dictionary": "^5.5.2",
+    "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3"
   }
 }

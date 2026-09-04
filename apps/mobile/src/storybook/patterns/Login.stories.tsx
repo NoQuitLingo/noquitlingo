@@ -37,17 +37,18 @@ const savedAccounts: LoginSurfaceAccount[] = [
 
 const baseState: LoginSurfaceState = {
   activeSavedAccountId: null,
+  advancedOpen: false,
   backendBaseUrl: "",
   backendOverrideEnabled: false,
   connectionError: null,
-  connectionOpen: false,
   email: "learner@example.com",
   error: null,
   loading: false,
   mode: "normal",
   password: "storybook-password",
+  reviewOptionsForError: false,
   savedAccounts: [],
-  savedAccountsOpen: false,
+  savedAccountError: null,
   switchingAccountId: null,
 };
 
@@ -67,7 +68,11 @@ function LoginFixture({ initialState }: { initialState: LoginSurfaceState }) {
         changeEmail: (email) => setState((current) => ({ ...current, email })),
         changePassword: (password) =>
           setState((current) => ({ ...current, password })),
+        closeAdvanced: () =>
+          setState((current) => ({ ...current, advancedOpen: false })),
         openAccountManager: () => {},
+        openAdvanced: () =>
+          setState((current) => ({ ...current, advancedOpen: true })),
         openRegistration: () => {},
         selectBackendMode: (backendOverrideEnabled) =>
           setState((current) => ({
@@ -76,16 +81,6 @@ function LoginFixture({ initialState }: { initialState: LoginSurfaceState }) {
             connectionError: null,
           })),
         submit: () => {},
-        toggleConnection: () =>
-          setState((current) => ({
-            ...current,
-            connectionOpen: !current.connectionOpen,
-          })),
-        toggleSavedAccounts: () =>
-          setState((current) => ({
-            ...current,
-            savedAccountsOpen: !current.savedAccountsOpen,
-          })),
         useSavedAccount: (switchingAccountId) =>
           setState((current) => ({ ...current, switchingAccountId })),
       }}
@@ -135,8 +130,8 @@ export const ConnectionErrorPanel = {
         backendBaseUrl: "https://mobile-lab.invalid/api",
         backendOverrideEnabled: true,
         connectionError:
-          "Invalid backend URL. Use an origin like https://your-domain.com",
-        connectionOpen: true,
+          "Enter a server address such as https://learn.example.com, without /api.",
+        advancedOpen: true,
       }}
     />
   ),
@@ -160,8 +155,8 @@ export const SavedAccountsExpanded = {
       initialState={{
         ...baseState,
         activeSavedAccountId: "account-1",
+        advancedOpen: true,
         savedAccounts,
-        savedAccountsOpen: true,
         switchingAccountId: "account-3",
       }}
     />
@@ -177,11 +172,10 @@ export const ExpandedPanelsLongPage = {
         backendBaseUrl:
           "https://a-long-self-hosted-lumoralingo-origin.internal.example.com",
         backendOverrideEnabled: true,
-        connectionOpen: true,
+        advancedOpen: true,
         email: "another-account-with-a-long-address@example.com",
         mode: "add-account",
         savedAccounts,
-        savedAccountsOpen: true,
       }}
     />
   ),

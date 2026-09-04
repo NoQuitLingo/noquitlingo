@@ -84,6 +84,7 @@ jest.mock("../../components/ui/nativeNotice", () => ({
 }));
 
 jest.mock("@lumoralingo/shared", () => ({
+  ...jest.requireActual("@lumoralingo/shared"),
   formatDuration: (minutes: number) => `${minutes}m`,
   formatSeconds: (seconds: number) => `${Math.round(seconds / 60)}m`,
   formatWordCount: (count: number) => String(count),
@@ -515,11 +516,11 @@ describe("StatsScreen", () => {
       dialogTitle: "Export Learning Trends",
     });
     expect(mockShowNativeNotice).toHaveBeenCalledWith({
-      title: "CSV exported",
-      message: `Saved to ${fileUri}`,
+      title: { id: "learning:performance.export.readyTitle" },
+      message: { id: "learning:performance.export.readyMessage" },
       tone: "success",
-      durationMs: 6000,
     });
+    expect(mockShowNativeNotice.mock.calls.flat()).not.toContain(fileUri);
   });
 
   it("offers distinct Voice Practice and Voice Lab development shortcuts", () => {

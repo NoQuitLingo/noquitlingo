@@ -53,8 +53,8 @@ describe("generated token integration", () => {
 
     for (const file of files) {
       const source = readProjectFile(file);
-      expect(source).toContain("shadowTokens");
-      expect(source).not.toMatch(/shadowColor:\s*colorTokens\.text\.primary/);
+      expect(source).toContain("shadows.soft");
+      expect(source).not.toMatch(/shadowColor:\s*colors\.text\.primary/);
     }
 
     const podcastHomeSource = readProjectFile(

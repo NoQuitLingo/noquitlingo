@@ -322,6 +322,17 @@ async function mockPodcastReviewDetailApis(page: Page) {
         case "/api/content-review/podcast/queue":
           await fulfillJson(route, { due_count: 0, total_count: 0, items: [] });
           return true;
+        case "/api/podcast-review/inventory":
+          await fulfillJson(route, {
+            due_count: 0,
+            new_count: 0,
+            pending_sync_count: 0,
+            upload_failed_count: 0,
+            next_due_at: null,
+            first_due_clip: null,
+            first_new_clip: null,
+          });
+          return true;
         default:
           return false;
       }
@@ -375,6 +386,17 @@ async function mockReviewApis(page: Page) {
           due_count: 0,
           total_count: 0,
           items: [],
+        });
+        return true;
+      case "/api/podcast-review/inventory":
+        await fulfillJson(route, {
+          due_count: 0,
+          new_count: 0,
+          pending_sync_count: 0,
+          upload_failed_count: 0,
+          next_due_at: null,
+          first_due_clip: null,
+          first_new_clip: null,
         });
         return true;
       case "/api/review/stats":
@@ -452,7 +474,7 @@ test("voice practice starts a session and submits scaffolded interactions", asyn
   await expect(
     page.getByRole("heading", { name: "Voice Learning Mode" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /START SESSION/ }).click();
+  await page.getByRole("button", { name: "Start session" }).click();
 
   await expect(
     page.getByText("Context helps careful listeners infer meaning."),
@@ -475,6 +497,7 @@ test("voice practice starts a session and submits scaffolded interactions", asyn
         word: "context",
         definition: "surrounding words or facts that clarify meaning",
         target_sentence: "Context helps careful listeners infer meaning.",
+        learning_language: "en",
       },
     ]);
 
@@ -482,7 +505,7 @@ test("voice practice starts a session and submits scaffolded interactions", asyn
   await expect(
     page.getByText("surrounding words or facts that clarify meaning"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "翻译" }).click();
+  await page.getByRole("button", { name: "Translation" }).click();
   await expect(page.getByText("语境")).toBeVisible();
 
   await page
@@ -494,7 +517,7 @@ test("voice practice starts a session and submits scaffolded interactions", asyn
     page.getByText(/A listener uses surrounding words/),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "HUH?" }).click();
+  await page.getByRole("button", { name: "I don't understand" }).click();
 
   await expect(
     page.getByText("It means using surrounding words to understand meaning."),
@@ -525,7 +548,7 @@ test("voice practice starts a session and submits scaffolded interactions", asyn
     )
     .toBe(true);
 
-  await page.getByRole("button", { name: "GOT IT" }).click();
+  await page.getByRole("button", { name: "Got it" }).click();
 
   await expect
     .poll(() => interactions.some((body) => body.user_intention === "continue"))
@@ -560,11 +583,9 @@ test("podcast review detail starts a session, saves progress, and completes", as
     .poll(() =>
       progressWrites.some((write) => {
         const state = write.progress_state as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         const failCounts = state?.session_fail_counts as
-          | Record<string, unknown>
-          | undefined;
+          Record<string, unknown> | undefined;
         return failCounts?.["signal-one"] === 2;
       }),
     )

@@ -164,7 +164,7 @@ function compactNarration(narration) {
   if (!narration) return null;
   return {
     kind: narration.kind,
-    text: narration.text,
+    message: narration.message,
     priority: narration.priority,
     sourceRefs: narration.sourceRefs,
   };

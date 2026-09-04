@@ -28,7 +28,8 @@ const mocks = vi.hoisted(() => ({
   rememberDesktopLocalProfileForResourceUrls: vi.fn(),
 }));
 
-vi.mock("../api/auth", () => ({
+vi.mock("../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/auth")>()),
   initializeAuthBaseUrlFromSettings: mocks.initializeAuthBaseUrlFromSettings,
 }));
 
@@ -59,6 +60,14 @@ function Probe() {
       >
         Save cloud mode
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          void runtime.chooseSelfHosted("https://self-hosted.example.com/api")
+        }
+      >
+        Choose self-hosted
+      </button>
     </div>
   );
 }
@@ -77,6 +86,7 @@ describe("DesktopRuntimeProvider", () => {
   });
 
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
     mocks.desktopBridge.isDesktopRuntime.mockReturnValue(true);
     mocks.desktopBridge.getDesktopLocalProfile.mockResolvedValue({
@@ -144,6 +154,41 @@ describe("DesktopRuntimeProvider", () => {
       ),
     );
     expect(screen.getByTestId("mode")).toHaveTextContent("cloud");
+  });
+
+  it("persists a first-run self-hosted backend for the login screen", async () => {
+    mocks.desktopBridge.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "unset",
+      backendOverrideEnabled: false,
+      backendBaseUrl: "",
+    });
+    mocks.desktopBridge.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "external",
+      backendBaseUrl: "http://127.0.0.1:8000",
+    });
+    mocks.desktopBridge.patchDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "self-hosted",
+      backendOverrideEnabled: true,
+      backendBaseUrl: "https://self-hosted.example.com",
+      cloudSyncEnabled: true,
+      localMergeRequired: false,
+    });
+
+    renderRuntimeProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("loading")).toHaveTextContent("false"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose self-hosted" }));
+
+    await waitFor(() => {
+      expect(
+        JSON.parse(localStorage.getItem("user_settings") || "{}"),
+      ).toMatchObject({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://self-hosted.example.com",
+      });
+    });
   });
 
   it("does not treat stale local-only settings as a local session when Desktop uses an external backend", async () => {

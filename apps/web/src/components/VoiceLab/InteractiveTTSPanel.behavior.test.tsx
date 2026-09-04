@@ -82,10 +82,8 @@ describe("InteractiveTTSPanel behavior", () => {
     );
 
     await screen.findByText("Ready to connect.");
-    await user.click(
-      screen.getByRole("button", { name: "Connect Interactive TTS" }),
-    );
-    await screen.findByText("Connected. Text can now stream incrementally.");
+    await user.click(screen.getByRole("button", { name: "Connect voice" }));
+    await screen.findByText("Connected. Ready to speak.");
     const input = screen.getByRole("textbox", { name: "Speakable text" });
     const originalText = (input as HTMLTextAreaElement).value.trim();
 
@@ -104,7 +102,7 @@ describe("InteractiveTTSPanel behavior", () => {
     const audio = new Uint8Array([1, 0, 2, 0]).buffer;
     act(() => harness.getCallbacks().onAudioChunk?.(audio, "utterance-1"));
     expect(harness.player.enqueue).toHaveBeenCalledWith(audio);
-    await screen.findByText("PCM bytes: 4");
+    await screen.findByText("Audio received: Yes");
 
     act(() =>
       harness.getCallbacks().onUtteranceDone?.({
@@ -113,7 +111,7 @@ describe("InteractiveTTSPanel behavior", () => {
         status: "completed",
       }),
     );
-    await screen.findByText("Utterance completed.");
+    await screen.findByText("Speech complete.");
   });
 
   it("stops local playback before forwarding an interrupt", async () => {
@@ -129,10 +127,8 @@ describe("InteractiveTTSPanel behavior", () => {
     );
 
     await screen.findByText("Ready to connect.");
-    await user.click(
-      screen.getByRole("button", { name: "Connect Interactive TTS" }),
-    );
-    await screen.findByText("Connected. Text can now stream incrementally.");
+    await user.click(screen.getByRole("button", { name: "Connect voice" }));
+    await screen.findByText("Connected. Ready to speak.");
     await user.click(screen.getByRole("button", { name: "Stream & Speak" }));
     await waitFor(() => expect(harness.client.appendText).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: "Interrupt" }));
@@ -141,7 +137,7 @@ describe("InteractiveTTSPanel behavior", () => {
       "voice_lab_interrupt",
     );
     expect(harness.events.slice(0, 2)).toEqual(["stop", "interrupt"]);
-    expect(screen.getByText(/Playback stopped/)).toBeInTheDocument();
+    expect(screen.getByText("Stopping playback…")).toBeInTheDocument();
   });
 
   it("disconnects cleanly when incremental text streaming fails", async () => {
@@ -160,21 +156,17 @@ describe("InteractiveTTSPanel behavior", () => {
     );
 
     await screen.findByText("Ready to connect.");
-    await user.click(
-      screen.getByRole("button", { name: "Connect Interactive TTS" }),
-    );
-    await screen.findByText("Connected. Text can now stream incrementally.");
+    await user.click(screen.getByRole("button", { name: "Connect voice" }));
+    await screen.findByText("Connected. Ready to speak.");
     await user.click(screen.getByRole("button", { name: "Stream & Speak" }));
 
     expect(
       await screen.findByText(
-        "Utterance failed; the session was disconnected.",
+        "Speech couldn't be generated. Reconnect and try again.",
       ),
     ).toBeInTheDocument();
     expect(harness.client.disconnect).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByRole("button", { name: "Connect Interactive TTS" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Connect voice" })).toBeEnabled();
   });
 
   it("shows the disabled state when no profiles are authorized", async () => {
@@ -189,10 +181,12 @@ describe("InteractiveTTSPanel behavior", () => {
     );
 
     expect(
-      await screen.findByText("Interactive TTS is disabled on this backend."),
+      await screen.findByText(
+        "Interactive speech isn't available with the current server.",
+      ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Connect Interactive TTS" }),
+      screen.getByRole("button", { name: "Connect voice" }),
     ).toBeDisabled();
   });
 });

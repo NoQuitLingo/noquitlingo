@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
+  getPdfReaderErrorAction,
+  getPdfReaderFailureMessage,
+  getPdfReaderShellFailureAction,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
 } from "./pdfBridge";
@@ -84,11 +88,138 @@ describe("pdfBridge", () => {
   });
 
   it("builds injectable native-to-reader message scripts", () => {
-    const script = buildNativePdfReaderScript({ type: "REFRESH_ANNOTATIONS" });
+    const script = buildNativePdfReaderScript({
+      type: "SET_AUTH",
+      accessToken: "fresh-token",
+      baseUrl: "https://api.example.test",
+      retry: true,
+    });
 
     expect(script).toContain("window.dispatchEvent");
-    expect(script).toContain('\\"REFRESH_ANNOTATIONS\\"');
+    expect(script).toContain('\\"SET_AUTH\\"');
+    expect(script).toContain('\\"retry\\":true');
     expect(script.trim().endsWith("true;")).toBe(true);
+  });
+
+  it("parses structured authentication errors and rejects unknown codes", () => {
+    expect(
+      parsePdfReaderBridgeMessage(
+        JSON.stringify({
+          type: "PDF_ERROR",
+          sourceId: "pdf:item:0",
+          message: "Authentication required.",
+          code: "auth_required",
+          operation: "bundle",
+          status: 401,
+          retryable: true,
+          fatal: true,
+        }),
+        "pdf:item:0",
+      ),
+    ).toEqual({
+      type: "PDF_ERROR",
+      sourceId: "pdf:item:0",
+      message: "Authentication required.",
+      code: "auth_required",
+      operation: "bundle",
+      status: 401,
+      retryable: true,
+      fatal: true,
+    });
+
+    expect(
+      parsePdfReaderBridgeMessage(
+        JSON.stringify({
+          type: "PDF_ERROR",
+          sourceId: "pdf:item:0",
+          code: "token_contents_leaked",
+        }),
+        "pdf:item:0",
+      ),
+    ).toBeNull();
+  });
+
+  it("maps structured errors to bounded native recovery actions", () => {
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "auth_required",
+        retryable: true,
+      }),
+    ).toBe("refresh_auth");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "document_revision_changed",
+        retryable: true,
+      }),
+    ).toBe("retry_document");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "network_error",
+        operation: "document",
+        retryable: true,
+        fatal: true,
+      }),
+    ).toBe("show_error");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "ocr_unavailable",
+        fatal: false,
+      }),
+    ).toBe("ignore");
+    expect(
+      getPdfReaderErrorAction({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        message: "legacy error",
+      }),
+    ).toBe("show_error");
+  });
+
+  it("maps reader failures to safe product copy", () => {
+    expect(
+      getPdfReaderFailureMessage({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        code: "network_error",
+        message: "GET https://private.example/pdf?token=secret failed",
+      }),
+    ).toEqual(describeMessage("content:pdf.connectionFailed"));
+    expect(
+      getPdfReaderFailureMessage({
+        type: "PDF_ERROR",
+        sourceId: "pdf:item:0",
+        message: "C:\\private\\document.pdf",
+      }),
+    ).toEqual(describeMessage("content:pdf.openFailed"));
+  });
+
+  it("falls back only for production reader-shell failures", () => {
+    expect(
+      getPdfReaderShellFailureAction({
+        isDevelopment: true,
+        visualFallbackAvailable: true,
+      }),
+    ).toBe("show_error");
+    expect(
+      getPdfReaderShellFailureAction({
+        isDevelopment: false,
+        visualFallbackAvailable: true,
+      }),
+    ).toBe("fallback_visual");
+    expect(
+      getPdfReaderShellFailureAction({
+        isDevelopment: false,
+        visualFallbackAvailable: false,
+      }),
+    ).toBe("show_error");
   });
 
   it("builds dictionary lookup requests only from explicit lookup messages", () => {

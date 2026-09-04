@@ -1,0 +1,14 @@
+{
+  "motion": {
+    "duration": {
+      "standard": { "$value": "{duration.medium}", "$type": "duration" },
+      "splash": { "$value": "{duration.slow}", "$type": "duration" }
+    },
+    "distance": {
+      "entrance": { "$value": "{spacing.3}", "$type": "dimension" }
+    },
+    "stagger": {
+      "section": { "$value": "{duration.fast}", "$type": "duration" }
+    }
+  }
+}
