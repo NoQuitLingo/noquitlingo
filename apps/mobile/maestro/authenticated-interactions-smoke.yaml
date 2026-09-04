@@ -13,17 +13,16 @@ appId: com.lumoralingo.practice
     visible: "Podcast|Library|Search|Find Podcasts"
     timeout: 30000
 - tapOn:
-    text: "Search"
+    id: "podcast-tab-search"
 - extendedWaitUntil:
     visible: "Search podcasts|Find Podcasts|Search"
     timeout: 30000
 - tapOn:
-    text: "Downloads"
+    id: "podcast-tab-downloads"
 - extendedWaitUntil:
     visible: "Downloads|No downloaded episodes"
     timeout: 30000
-- tapOn:
-    text: "Favorites"
+- openLink: "lumoralingo://podcast?tab=favorites"
 - extendedWaitUntil:
     visible: "Favorites|No favorite episodes|No favorite episodes yet"
     timeout: 30000
@@ -37,17 +36,19 @@ appId: com.lumoralingo.practice
     visible: "Loading Queue|Review Queue|No review items right now|All caught up|Start random review|Refresh"
     timeout: 30000
 
-- openLink: "lumoralingo://settings"
+- openLink: "lumoralingo://settings/account"
 - extendedWaitUntil:
-    visible: "Settings|Account|Add account"
+    visible:
+      id: "settings-screen-account"
     timeout: 30000
 - tapOn:
-    text: "Add account"
+    id: "settings-account-add"
 - extendedWaitUntil:
     visible: "Welcome|Welcome back"
     timeout: 30000
 - back
-- openLink: "lumoralingo://settings"
+- openLink: "lumoralingo://settings/account"
 - extendedWaitUntil:
-    visible: "Settings|Account|Add account"
+    visible:
+      id: "settings-screen-account"
     timeout: 30000

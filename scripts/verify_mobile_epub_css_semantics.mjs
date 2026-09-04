@@ -97,12 +97,15 @@ function selectDevice() {
   return devices[0].serial;
 }
 
-function requireRecord(records, testID, text) {
+function requireRecord(records, testIDPrefix, text) {
   const record = records.find(
-    (candidate) => candidate.testID === testID && candidate.text === text,
+    (candidate) =>
+      (candidate.testID === testIDPrefix ||
+        candidate.testID.startsWith(`${testIDPrefix} `)) &&
+      candidate.text === text,
   );
   if (!record) {
-    throw new Error(`Missing live Text record ${testID} (${text})`);
+    throw new Error(`Missing live Text record ${testIDPrefix} (${text})`);
   }
   return record;
 }
@@ -125,7 +128,7 @@ function translateY(style) {
 const device = selectDevice();
 const descriptionResult = runArgent("describe", ["--udid", device]);
 const description = descriptionResult.description ?? "";
-if (!description.includes('id="token-4-h2o"')) {
+if (!description.includes('id="token-4-h2o')) {
   throw new Error(
     "The fixture reader is not open at the CSS vertical-alignment proof",
   );

@@ -24,28 +24,25 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://weak-points"
 - extendedWaitUntil:
-    visible: "Weak Points|Search weak points|Failed to load weak points"
+    visible:
+      id: "weak-points-screen"
     timeout: 30000
 - assertVisible:
     text: "Weak Points"
-- assertVisible:
-    text: "all"
 - tapOn:
-    text: "word"
-- assertVisible:
-    text: "word"
+    id: "weak-points-type-word"
 - tapOn:
-    text: "phrase"
-- assertVisible:
-    text: "phrase"
+    id: "weak-points-type-phrase"
 - tapOn:
-    text: "Most Seen"
+    id: "weak-points-type-all"
+- tapOn:
+    id: "weak-points-sort-count"
 - assertVisible:
     text: "Most Seen"
 - tapOn:
-    text: "Difficulty"
+    id: "weak-points-sort-recent"
 - assertVisible:
-    text: "Difficulty"
+    text: "Recent"
 
 - openLink: "lumoralingo://voice"
 - extendedWaitUntil:
@@ -64,42 +61,35 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://voice-lab"
 - extendedWaitUntil:
-    visible: "Interactive TTS V1"
+    visible:
+      id: "voice-lab-screen"
     timeout: 30000
 - assertVisible:
     text: "Voice Lab"
 - assertVisible:
-    text: "Interactive TTS V1"
+    id: "voice-lab-tab-loop"
+- assertVisible:
+    id: "voice-lab-tab-google"
+- assertVisible:
+    id: "voice-lab-tab-deepgram"
+- assertVisible:
+    id: "voice-lab-conversation-loop"
+- tapOn:
+    id: "voice-lab-tab-google"
+- extendedWaitUntil:
+    visible:
+      id: "voice-lab-stt-check"
+    timeout: 30000
+- tapOn:
+    id: "voice-lab-tab-loop"
+- extendedWaitUntil:
+    visible:
+      id: "voice-lab-conversation-loop"
+    timeout: 30000
 - scrollUntilVisible:
     element:
-      text: "Realtime Conversation V1"
+      id: "voice-lab-request-tts"
     direction: DOWN
     timeout: 30000
 - assertVisible:
-    text: "Realtime Conversation V1"
-- scrollUntilVisible:
-    element:
-      text: "Request TTS Check"
-    direction: DOWN
-    timeout: 30000
-- assertVisible:
-    text: "Request TTS Check"
-- scrollUntilVisible:
-    element:
-      text: "STT Check"
-    direction: DOWN
-    timeout: 30000
-- assertVisible:
-    text: "Start Recording"
-- scrollUntilVisible:
-    element:
-      text: "Connect Probe"
-    direction: DOWN
-    timeout: 30000
-- scrollUntilVisible:
-    element:
-      text: "Run LLM Test"
-    direction: DOWN
-    timeout: 30000
-- assertVisible:
-    text: "Run LLM Test"
+    id: "voice-lab-request-tts"

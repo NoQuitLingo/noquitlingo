@@ -45,7 +45,8 @@ appId: com.lumoralingo.practice
 - tapOn:
     text: "Settings"
 - extendedWaitUntil:
-    visible: "Settings|Account|Log out|Add account"
+    visible:
+      id: "settings-screen-index"
     timeout: 30000
 
 - tapOn:

@@ -32,14 +32,15 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://podcast/opml"
 - extendedWaitUntil:
-    visible: "OPML Import/Export|Import OPML|Export OPML"
+    visible:
+      id: "podcast-opml-screen"
     timeout: 30000
 - assertVisible:
-    text: "Import OPML"
+    id: "podcast-opml-import-action"
 - scrollUntilVisible:
     element:
-      text: "Export OPML"
+      id: "podcast-opml-export-action"
     direction: DOWN
     timeout: 30000
 - assertVisible:
-    text: "Generate Export"
+    id: "podcast-opml-export-action"

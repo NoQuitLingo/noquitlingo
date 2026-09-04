@@ -20,17 +20,17 @@ appId: com.lumoralingo.practice
 
 - scrollUntilVisible:
     element:
-      id: "token-3-strike"
+      id: "token-3-strike.*"
     direction: DOWN
     timeout: 30000
 - assertVisible:
-    id: "token-3-italic"
+    id: "token-3-italic.*"
 - assertVisible:
-    id: "token-3-bold"
+    id: "token-3-bold.*"
 - assertVisible:
-    id: "token-3-underline"
+    id: "token-3-underline.*"
 - assertVisible:
-    id: "token-3-strike"
+    id: "token-3-strike.*"
 - assertNotVisible: "CSS HIDDEN LEAK MARKER"
 - assertNotVisible: "CSS INVISIBLE LEAK MARKER"
 

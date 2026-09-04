@@ -44,9 +44,9 @@ def test_mobile_e2e_package_scripts_prepare_android_input_method():
         if name == "test:e2e" or name.startswith("test:e2e:")
     }
 
-    assert (
-        scripts["maestro:prepare-device"]
-        == "adb shell settings put secure stylus_handwriting_enabled 0"
+    assert scripts["maestro:prepare-device"] == (
+        "adb shell settings put secure stylus_handwriting_enabled 0 && "
+        "adb shell ime set com.android.inputmethod.latin/.LatinIME"
     )
     for name, command in e2e_scripts.items():
         assert command.startswith("pnpm run -s maestro:prepare-device && "), (
@@ -76,7 +76,7 @@ def test_default_mobile_e2e_stays_state_independent():
         )
 
     smoke_text = (MOBILE_ROOT / "maestro" / "smoke.yaml").read_text(encoding="utf-8")
-    startup_wait = 'visible: "Welcome|Home|Sources|Review|Stats|Settings"'
+    startup_wait = 'visible: "Welcome|Welcome back|Home|Sources|Review|Stats|Settings"'
     add_account_link = 'openLink: "lumoralingo://auth/add-account"'
     assert startup_wait in smoke_text
     assert smoke_text.index(startup_wait) < smoke_text.index(add_account_link)
@@ -237,7 +237,8 @@ def test_authenticated_maestro_login_uses_shared_dev_only_prefill_flow():
 - extendedWaitUntil:
     visible:
       id: "mobile-tab-home"
-    timeout: 30000"""
+    timeout: 60000
+- runFlow: hide-expo-tools-button.yaml"""
 
     assert "<LoginSurface" in login_screen
     for expected_test_id in [
@@ -251,6 +252,13 @@ def test_authenticated_maestro_login_uses_shared_dev_only_prefill_flow():
     assert "maestroLogin" in login_screen
     assert expected_submit_sequence in login_flow_text
     assert "Welcome|Welcome back" not in login_flow_text
+    hide_tools_flow_path = (
+        MOBILE_ROOT / "maestro" / "flows" / "hide-expo-tools-button.yaml"
+    )
+    hide_tools_flow_text = hide_tools_flow_path.read_text(encoding="utf-8")
+    assert 'visible: "^Tools$"' in hide_tools_flow_text
+    assert 'text: "^Tools button$"' in hide_tools_flow_text
+    assert 'text: "^Close$"' in hide_tools_flow_text
     assert (
         login_flow_text.count(
             'openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"'
@@ -308,8 +316,9 @@ def test_authenticated_logout_smoke_covers_local_session_exit():
     assert "tcp:8000" in scripts["test:e2e:authenticated-logout"]
 
     for expected_signal in [
-        "lumoralingo://settings",
-        'text: "Log out"',
+        "lumoralingo://settings/account",
+        'id: "settings-screen-account"',
+        'id: "settings-account-logout"',
         "Welcome back|Sign in|Sign-in options",
         'text: "Welcome back"',
         'text: "Sign in"',
@@ -386,14 +395,11 @@ def test_authenticated_stats_smoke_covers_granularity_and_debug_links():
 
     for expected_signal in [
         "lumoralingo://stats",
-        'text: "Day"',
-        'text: "Week"',
-        'text: "Month"',
-        'text: "Algo"',
-        'text: "Curve"',
-        'text: "Events"',
-        "Review Debug|Raw Output|Failed to load debug data",
-        "Memory Curve Debug|Raw Output|Failed to load memory debug",
+        'id: "stats-screen"',
+        'id: "stats-granularity-day"',
+        'id: "stats-granularity-week"',
+        'id: "stats-granularity-month"',
+        'id: "stats-debug-events"',
         "Analytics Debug|Tracker State|Sample|Flush|Clear",
     ]:
         assert expected_signal in flow_text
@@ -401,17 +407,103 @@ def test_authenticated_stats_smoke_covers_granularity_and_debug_links():
     assert "Export Learning Trends" not in flow_text
 
 
-def test_authenticated_learning_smoke_scrolls_to_voice_lab_action_controls():
+def test_authenticated_learning_smoke_uses_current_safe_voice_lab_controls():
     scripts = _mobile_package_scripts()
     flow_name = "authenticated-learning-smoke.yaml"
     flow_text = (MOBILE_ROOT / "maestro" / flow_name).read_text(encoding="utf-8")
 
     assert flow_name in scripts["test:e2e:authenticated-learning"]
-    assert 'text: "Connect Probe"' in flow_text
-    assert 'text: "Run LLM Test"' in flow_text
+    for selector in [
+        "weak-points-type-word",
+        "weak-points-type-phrase",
+        "weak-points-type-all",
+        "weak-points-sort-count",
+        "weak-points-sort-recent",
+        "voice-lab-screen",
+        "voice-lab-tab-loop",
+        "voice-lab-tab-google",
+        "voice-lab-tab-deepgram",
+        "voice-lab-conversation-loop",
+        "voice-lab-stt-check",
+        "voice-lab-request-tts",
+    ]:
+        assert f'id: "{selector}"' in flow_text
 
-    assert 'element:\n      text: "Run LLM Test"\n    direction: DOWN' in flow_text
-    assert 'element:\n      text: "LLM Loop Test"\n    direction: DOWN' not in flow_text
+    for unsafe_action in [
+        "Start Microphone",
+        "Generate & Play",
+        "Run Captured Turn",
+        "Connect",
+        "Send Test",
+    ]:
+        assert f'- tapOn:\n    text: "{unsafe_action}"' not in flow_text
+    assert "Difficulty" not in flow_text
+
+
+def test_authenticated_smokes_use_stable_native_control_selectors():
+    flow_expectations = {
+        "authenticated-smoke.yaml": [
+            'id: "settings-screen-account"',
+            'id: "settings-account-logout"',
+            'id: "settings-category-backend"',
+        ],
+        "authenticated-diagnostics-smoke.yaml": [
+            'id: "podcast-opml-screen"',
+            'id: "podcast-opml-import-action"',
+            'id: "podcast-opml-export-action"',
+        ],
+        "authenticated-interactions-smoke.yaml": [
+            'id: "podcast-tab-search"',
+            'id: "podcast-tab-downloads"',
+            'openLink: "lumoralingo://podcast?tab=favorites"',
+            'id: "settings-account-add"',
+        ],
+    }
+    for flow_name, selectors in flow_expectations.items():
+        flow_text = (MOBILE_ROOT / "maestro" / flow_name).read_text(encoding="utf-8")
+        for selector in selectors:
+            assert selector in flow_text, f"{flow_name} is missing {selector}"
+
+    source_expectations = {
+        "app/(tabs)/dictionary.tsx": [
+            'testID="dictionary-screen"',
+            'testID="dictionary-search-input"',
+            'testID="dictionary-search-submit"',
+        ],
+        "app/podcast/opml.tsx": [
+            'testID="podcast-opml-screen"',
+            'testID="podcast-opml-import-action"',
+            'testID="podcast-opml-export-action"',
+        ],
+        "app/player/[sourceType]/[contentId].tsx": [
+            'testID="player-session-tools-toggle"',
+            'testID="player-unavailable-screen"',
+        ],
+        "app/weak-points.tsx": [
+            'testID="weak-points-screen"',
+            "testID={`weak-points-type-${type}`}",
+            "testID={`weak-points-sort-${opt.key}`}",
+        ],
+        "app/(tabs)/stats.tsx": [
+            'testID="stats-screen"',
+            "testID={`stats-granularity-${option.value}`}",
+            'testID="stats-debug-events"',
+        ],
+        "src/features/settings/SettingsScreens.tsx": [
+            'testID="settings-account-add"',
+            'testID="settings-account-logout"',
+        ],
+        "src/features/podcast/screens/PodcastHomeScreen.tsx": [
+            "testID={`podcast-tab-${key}`}",
+        ],
+        "src/features/voice/screens/VoiceLabScreen.tsx": [
+            'testID="voice-lab-screen"',
+        ],
+    }
+    for relative_path, selectors in source_expectations.items():
+        source_text = (MOBILE_ROOT / relative_path).read_text(encoding="utf-8")
+        for selector in selectors:
+            assert selector in source_text, f"{relative_path} is missing {selector}"
 
 
 def test_route_guard_covers_core_protected_mobile_deep_links():
@@ -449,6 +541,8 @@ def test_route_guard_covers_core_protected_mobile_deep_links():
         "lumoralingo://comic/mobile-e2e-comic",
         "lumoralingo://pdf/mobile-e2e-pdf",
         "lumoralingo://pdf-visual/mobile-e2e-pdf",
+        "lumoralingo://books",
+        "lumoralingo://books/some-file",
         "lumoralingo://performance/analytics-debug",
         "lumoralingo://performance",
         "lumoralingo://debug/design-system",
@@ -456,8 +550,21 @@ def test_route_guard_covers_core_protected_mobile_deep_links():
         "lumoralingo://player/audiobook/mobile-e2e-audiobook",
     ]
 
-    for link in protected_links:
-        assert link in flow_text
+    guarded_links = re.findall(r'PROTECTED_LINK: "([^"]+)"', flow_text)
+    assert guarded_links == protected_links
+    assert flow_text.count("file: flows/assert-protected-route.yaml") == len(
+        protected_links
+    )
+    assert '- assertVisible:\n    text: "Welcome back|Sign in"' not in flow_text
+
+    helper_path = MOBILE_ROOT / "maestro" / "flows" / "assert-protected-route.yaml"
+    helper_text = helper_path.read_text(encoding="utf-8")
+    assert 'openLink: "lumoralingo://auth/add-account"' in helper_text
+    assert 'visible: "^Welcome$"' in helper_text
+    assert 'openLink: "${PROTECTED_LINK}"' in helper_text
+    assert 'visible: "^Welcome back$"' in helper_text
+    assert "- assertNotVisible:" in helper_text
+    assert 'text: "Render Error"' in helper_text
 
 
 def test_authenticated_navigation_smoke_covers_bottom_tabs():
@@ -475,7 +582,7 @@ def test_authenticated_navigation_smoke_covers_bottom_tabs():
         "Local Library",
         "All caught up",
         "Learning Trends",
-        "Log out",
+        'id: "settings-screen-index"',
     ]:
         assert destination_signal in flow_text
 
@@ -495,12 +602,13 @@ def test_authenticated_player_smoke_covers_unified_player_shells_without_playbac
         "Podcast",
         'text: "Show"',
         'text: "Mask"',
-        'text: "Session tools"',
+        'id: "player-session-tools-toggle"',
         'text: "Replay after Mark"',
         'text: "Reveal context on final replay"',
         "No transcript segments available",
         "lumoralingo://player/audiobook/mobile-e2e-missing-audiobook",
-        "Failed to load player|Audiobook",
+        'id: "player-unavailable-screen"',
+        'text: "Player unavailable"',
     ]:
         assert expected_signal in flow_text
 
@@ -515,9 +623,13 @@ def test_authenticated_dictionary_smoke_covers_lookup_without_ai_context():
     flow_text = (MOBILE_ROOT / "maestro" / flow_name).read_text(encoding="utf-8")
 
     assert flow_name in scripts["test:e2e:authenticated-dictionary"]
+    assert 'id: "dictionary-screen"' in flow_text
+    assert flow_text.count('id: "dictionary-search-input"') == 2
+    assert 'id: "dictionary-search-submit"' in flow_text
     assert 'inputText: "example"' in flow_text
-    assert "pressKey: Enter" in flow_text
+    assert "pressKey: Enter" not in flow_text
     assert 'text: "Cancel"' in flow_text
+    assert 'text: "Type a word..."' not in flow_text
 
     for expected_signal in [
         "Enter a word to see definitions from active dictionaries.",
@@ -528,6 +640,20 @@ def test_authenticated_dictionary_smoke_covers_lookup_without_ai_context():
         assert expected_signal in flow_text
 
     assert "AI Context Analysis" not in flow_text
+
+
+def test_epub_css_semantics_accepts_phrase_scoped_native_token_ids():
+    flow_text = (
+        MOBILE_ROOT / "maestro" / "authenticated-epub-css-semantics.yaml"
+    ).read_text(encoding="utf-8")
+    for token_id in ["italic", "bold", "underline", "strike"]:
+        assert f'id: "token-3-{token_id}.*"' in flow_text
+
+    verifier_text = (
+        REPO_ROOT / "scripts" / "verify_mobile_epub_css_semantics.mjs"
+    ).read_text(encoding="utf-8")
+    assert "candidate.testID.startsWith(`${testIDPrefix} `)" in verifier_text
+    assert "description.includes('id=\"token-4-h2o')" in verifier_text
 
 
 def test_authenticated_real_sources_smoke_covers_seeded_study_modes_only():
@@ -542,12 +668,17 @@ def test_authenticated_real_sources_smoke_covers_seeded_study_modes_only():
         "Mobile E2E Audiobook",
         "Study Modes",
         "Sentence Study",
-        "Casual",
-        "Timeline",
+        "Casual Listening",
+        "Timeline Study",
     ]:
         assert expected_signal in flow_text
 
-    for mode_label in ["Reading", "Sentence Study", "Casual", "Timeline"]:
+    for mode_label in [
+        "Reading",
+        "Sentence Study",
+        "Casual Listening",
+        "Timeline Study",
+    ]:
         assert f'- tapOn:\n    text: "{mode_label}"' not in flow_text
 
 

@@ -3,7 +3,7 @@ appId: com.lumoralingo.practice
 - launchApp
 - runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
-    visible: "Welcome|Home|Sources|Review|Stats|Settings"
+    visible: "Welcome|Welcome back|Home|Sources|Review|Stats|Settings"
     timeout: 30000
 - openLink: "lumoralingo://auth/add-account"
 - extendedWaitUntil:

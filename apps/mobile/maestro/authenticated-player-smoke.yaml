@@ -19,19 +19,20 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Mask"
 - tapOn:
-    text: "Session tools"
+    id: "player-session-tools-toggle"
 - assertVisible:
     text: "Replay after Mark"
 - assertVisible:
     text: "Reveal context on final replay"
 - tapOn:
-    text: "Session tools"
+    id: "player-session-tools-toggle"
 - assertVisible:
     text: "No transcript segments available"
 
 - openLink: "lumoralingo://player/audiobook/mobile-e2e-missing-audiobook"
 - extendedWaitUntil:
-    visible: "Failed to load player|Audiobook|No transcript segments available"
+    visible:
+      id: "player-unavailable-screen"
     timeout: 30000
 - assertVisible:
-    text: "Failed to load player|Audiobook"
+    text: "Player unavailable"

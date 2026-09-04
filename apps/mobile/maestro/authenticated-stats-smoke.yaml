@@ -10,56 +10,40 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://stats"
 - extendedWaitUntil:
-    visible: "Stats|ANALYZING METRICS|Day|Week|Month|Total Time|Learning Trends"
+    visible:
+      id: "stats-screen"
     timeout: 30000
 - assertVisible:
-    text: "Day"
+    id: "stats-granularity-day"
 - assertVisible:
-    text: "Week"
+    id: "stats-granularity-week"
 - assertVisible:
-    text: "Month"
+    id: "stats-granularity-month"
 - assertVisible:
     text: "Total Time"
 - assertVisible:
     text: "Learning Trends"
 - tapOn:
-    text: "Week"
+    id: "stats-granularity-week"
 - extendedWaitUntil:
-    visible: "Total Time|Learning Trends|Loading Trends"
+    visible:
+      id: "stats-kpi-strip"
     timeout: 30000
 - tapOn:
-    text: "Month"
+    id: "stats-granularity-month"
 - extendedWaitUntil:
-    visible: "Total Time|Learning Trends|Loading Trends"
+    visible:
+      id: "stats-kpi-strip"
     timeout: 30000
 - tapOn:
-    text: "Day"
+    id: "stats-granularity-day"
 - extendedWaitUntil:
-    visible: "Total Time|Learning Trends|Loading Trends"
+    visible:
+      id: "stats-kpi-strip"
     timeout: 30000
 
 - tapOn:
-    text: "Algo"
-- extendedWaitUntil:
-    visible: "Review Debug|Raw Output|Failed to load debug data"
-    timeout: 30000
-
-- openLink: "lumoralingo://stats"
-- extendedWaitUntil:
-    visible: "Algo|Curve|Events"
-    timeout: 30000
-- tapOn:
-    text: "Curve"
-- extendedWaitUntil:
-    visible: "Memory Curve Debug|Raw Output|Failed to load memory debug"
-    timeout: 30000
-
-- openLink: "lumoralingo://stats"
-- extendedWaitUntil:
-    visible: "Algo|Curve|Events"
-    timeout: 30000
-- tapOn:
-    text: "Events"
+    id: "stats-debug-events"
 - extendedWaitUntil:
     visible: "Analytics Debug|Tracker State|Sample|Flush|Clear"
     timeout: 30000

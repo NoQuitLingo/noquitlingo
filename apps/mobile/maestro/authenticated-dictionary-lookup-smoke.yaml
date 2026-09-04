@@ -10,19 +10,21 @@ appId: com.lumoralingo.practice
 
 - openLink: "lumoralingo://dictionary"
 - extendedWaitUntil:
-    visible: "Dictionary|Type a word"
+    visible:
+      id: "dictionary-screen"
     timeout: 30000
 - assertVisible:
     text: "Enter a word to see definitions from active dictionaries."
 - tapOn:
-    text: "Type a word..."
+    id: "dictionary-search-input"
 - tapOn:
     text: "Cancel"
     optional: true
 - tapOn:
-    text: "Type a word..."
+    id: "dictionary-search-input"
 - inputText: "example"
-- pressKey: Enter
+- tapOn:
+    id: "dictionary-search-submit"
 - extendedWaitUntil:
     visible: "Local Collins|Free ECDICT|Local LDOCE|Wiktextract"
     timeout: 60000

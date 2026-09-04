@@ -2,135 +2,152 @@ appId: com.lumoralingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
+- openLink: "lumoralingo://auth/login"
 - extendedWaitUntil:
-    visible: "Continue|Close|Welcome back|Sign in|LumoraLingo"
+    visible: "^Welcome back$"
     timeout: 30000
-- tapOn:
-    text: "Continue"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- tapOn:
-    text: "Close"
-    optional: true
-- tapOn:
-    text: "http://127.0.0.1:8081"
-    optional: true
-- tapOn:
-    text: "http://10.0.2.2:8081"
-    optional: true
-- tapOn:
-    text: "Wait"
-    optional: true
-- extendedWaitUntil:
-    visible: "Welcome back|Sign in|Sign-in options"
-    timeout: 30000
-- openLink: "lumoralingo://podcast"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/downloads"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/favorites"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/playlists"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/playlist/mobile-e2e-playlist"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/opml"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/mobile-e2e-feed"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/preview?rss_url=https%3A%2F%2Fexample.com%2Ffeed.xml"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://podcast/player?episodeId=42"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://review-queue"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://review/podcast/mobile-e2e-review"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://dictionary"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://reading"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://reading/mobile-e2e-reading"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://sentence-study"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://study/mobile-e2e-reading"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://weak-points"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://settings"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://voice"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://voice-lab"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://stats"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://sources"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://nav"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://audiobook"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://audiobook/mobile-e2e-audiobook"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://comic"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://comic/mobile-e2e-comic"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://pdf/mobile-e2e-pdf"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://pdf-visual/mobile-e2e-pdf"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://books"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://books/some-file"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://performance/analytics-debug"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://performance"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://debug/design-system"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://player/podcast/mobile-e2e-episode"
-- assertVisible:
-    text: "Welcome back|Sign in"
-- openLink: "lumoralingo://player/audiobook/mobile-e2e-audiobook"
-- assertVisible:
-    text: "Welcome back|Sign in"
+
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/downloads"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/favorites"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/playlists"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/playlist/mobile-e2e-playlist"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/opml"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/mobile-e2e-feed"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/preview?rss_url=https%3A%2F%2Fexample.com%2Ffeed.xml"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://podcast/player?episodeId=42"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://review-queue"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://review/podcast/mobile-e2e-review"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://dictionary"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://reading"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://reading/mobile-e2e-reading"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://sentence-study"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://study/mobile-e2e-reading"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://weak-points"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://settings"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://voice"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://voice-lab"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://stats"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://sources"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://nav"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://audiobook"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://audiobook/mobile-e2e-audiobook"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://comic"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://comic/mobile-e2e-comic"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://pdf/mobile-e2e-pdf"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://pdf-visual/mobile-e2e-pdf"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://books"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://books/some-file"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://performance/analytics-debug"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://performance"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://debug/design-system"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://player/podcast/mobile-e2e-episode"
+- runFlow:
+    file: flows/assert-protected-route.yaml
+    env:
+      PROTECTED_LINK: "lumoralingo://player/audiobook/mobile-e2e-audiobook"

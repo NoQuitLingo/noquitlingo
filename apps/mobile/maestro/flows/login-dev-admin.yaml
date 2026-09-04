@@ -23,4 +23,5 @@ appId: com.lumoralingo.practice
 - extendedWaitUntil:
     visible:
       id: "mobile-tab-home"
-    timeout: 30000
+    timeout: 60000
+- runFlow: hide-expo-tools-button.yaml

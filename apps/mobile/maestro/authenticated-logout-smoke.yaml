@@ -8,12 +8,13 @@ appId: com.lumoralingo.practice
     visible: "Home|Sources|Review|Stats|Settings"
     timeout: 30000
 
-- openLink: "lumoralingo://settings"
+- openLink: "lumoralingo://settings/account"
 - extendedWaitUntil:
-    visible: "Settings|Account|Log out|Add account"
+    visible:
+      id: "settings-screen-account"
     timeout: 30000
 - tapOn:
-    text: "Log out"
+    id: "settings-account-logout"
 - extendedWaitUntil:
     visible: "Welcome back|Sign in|Sign-in options"
     timeout: 30000
