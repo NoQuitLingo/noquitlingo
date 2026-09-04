@@ -11,13 +11,15 @@ describe("RegistrationClosedPanel", () => {
 
     render(<RegistrationClosedPanel onBackToLogin={onBackToLogin} />);
 
-    const backButton = screen.getByRole("button", { name: "Back to Login" });
+    const backButton = screen.getByRole("button", {
+      name: "Back to sign in",
+    });
     const header = backButton.closest("header");
 
     expect(header).not.toBeNull();
     expect(
       within(header as HTMLElement).getByRole("heading", {
-        name: "Registration Closed",
+        name: "Registration closed",
       }),
     ).toBeVisible();
     const description = screen.getByText(
@@ -25,7 +27,7 @@ describe("RegistrationClosedPanel", () => {
     );
     expect(description).toBeVisible();
     expect(description.parentElement).toBe(header);
-    expect(screen.queryByText("Back to Login")).not.toBeInTheDocument();
+    expect(screen.queryByText("Back to sign in")).not.toBeInTheDocument();
 
     await user.click(backButton);
 

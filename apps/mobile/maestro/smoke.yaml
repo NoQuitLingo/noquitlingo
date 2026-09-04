@@ -17,6 +17,9 @@ appId: com.lumoralingo.practice
 - tapOn:
     text: "http://10.0.2.2:8081"
     optional: true
+- extendedWaitUntil:
+    visible: "Welcome|Home|Sources|Review|Stats|Settings"
+    timeout: 30000
 - openLink: "lumoralingo://auth/add-account"
 - extendedWaitUntil:
     visible: "Welcome|Welcome back"

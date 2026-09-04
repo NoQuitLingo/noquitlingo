@@ -1,3 +1,4 @@
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 import {
   applyEpubNextChapterHandoff,
   getContinueDisplayText,
@@ -18,13 +19,23 @@ import { resolveCoverImageUrl } from "../../utils/mediaUrl";
 import { titleGlyph, withTone } from "./coverCard";
 import type { ContinueApiItem, ContinueItem } from "./types";
 
+export type ContinueItemsLocalization = {
+  t: I18nRuntime["t"];
+  formatNumber: LocaleFormatter["formatNumber"];
+};
+
 export const groupContinueItems = (
   continueRecords: ContinueApiItem[],
+  localization: ContinueItemsLocalization,
 ): ContinueItem[] =>
-  groupEpubContinueItems(continueRecords, buildContinueItems(continueRecords));
+  groupEpubContinueItems(
+    continueRecords,
+    buildContinueItems(continueRecords, localization),
+  );
 
 export const buildContinueItems = (
   continueRecords: ContinueApiItem[],
+  { formatNumber, t }: ContinueItemsLocalization,
 ): ContinueItem[] => {
   return continueRecords.map((record, index) => {
     let icon: ComponentType<{ className?: string }> = Target;
@@ -38,38 +49,38 @@ export const buildContinueItems = (
 
     const typeLabel =
       record.source_type === "epub"
-        ? "Reading"
+        ? t("navigation:dashboard.continue.types.reading")
         : record.source_type === "podcast"
-          ? "Podcast"
+          ? t("navigation:dashboard.continue.types.podcast")
           : record.source_type === "comic"
-            ? "Visual Reading"
+            ? t("navigation:dashboard.continue.types.visualReading")
             : record.source_type === "pdf"
-              ? "PDF"
-              : "Audiobook";
+              ? t("navigation:dashboard.continue.types.pdf")
+              : t("navigation:dashboard.continue.types.audiobook");
 
     const defaultModeBadge =
       record.mode === "sentence_study"
-        ? "Sentence"
+        ? t("navigation:dashboard.continue.badges.sentence")
         : record.mode === "podcast_intensive"
-          ? "Intensive"
+          ? t("navigation:dashboard.continue.badges.intensive")
           : record.mode === "audiobook_timeline"
-            ? "Timeline"
+            ? t("navigation:dashboard.continue.badges.timeline")
             : record.mode === "audiobook_casual"
-              ? "Casual"
+              ? t("navigation:dashboard.continue.badges.casual")
               : record.source_type === "comic" &&
                   record.mode === "visual_reading"
-                ? "Comic"
+                ? t("navigation:dashboard.continue.badges.comic")
                 : undefined;
 
     const isNormalPodcast =
       record.source_type === "podcast" && record.mode === "podcast_normal";
     const modeBadge = isNormalPodcast
       ? record.playback_mode === "playlist"
-        ? "PLAYLIST"
+        ? t("navigation:dashboard.continue.badges.playlist")
         : record.playback_mode === "channel"
-          ? "CHANNEL"
+          ? t("navigation:dashboard.continue.badges.channel")
           : record.playback_mode === "single"
-            ? "SINGLE"
+            ? t("navigation:dashboard.continue.badges.single")
             : defaultModeBadge
       : defaultModeBadge;
 
@@ -79,28 +90,35 @@ export const buildContinueItems = (
       if (parts.length >= 3) {
         const rawIndex = Number(parts[2]);
         if (Number.isFinite(rawIndex) && rawIndex >= 0) {
-          chapterBadge = `Ch ${Math.floor(rawIndex) + 1}`;
+          chapterBadge = t("navigation:dashboard.continue.chapter", {
+            number: formatNumber(Math.floor(rawIndex) + 1),
+          });
         }
       }
     }
 
-    const displayText = getContinueDisplayText(record);
+    const displayText = getContinueDisplayText(record, {
+      continueLearning: t("navigation:dashboard.source.continueLearning"),
+      untitled: t("navigation:dashboard.source.untitled"),
+    });
     const subtitle =
       isNormalPodcast &&
       (record.playback_mode === "playlist" ||
         record.playback_mode === "channel") &&
       record.next_episode_title
-        ? `Next: ${record.next_episode_title}`
+        ? t("navigation:dashboard.continue.next", {
+            title: record.next_episode_title,
+          })
         : displayText.subtitle;
     const actionText = isNormalPodcast
       ? record.playback_mode === "playlist"
-        ? "Continue playlist"
+        ? t("navigation:dashboard.continue.actions.playlist")
         : record.playback_mode === "channel"
-          ? "Continue channel"
+          ? t("navigation:dashboard.continue.actions.channel")
           : record.playback_mode === "single"
-            ? "Continue podcast"
-            : "Continue"
-      : "Continue";
+            ? t("navigation:dashboard.continue.actions.podcast")
+            : t("common:actions.continue")
+      : t("common:actions.continue");
 
     const nextItem: ContinueItem = {
       id: record.id,
@@ -122,6 +140,10 @@ export const buildContinueItems = (
       sourceId: record.source_card_id,
     };
 
-    return applyEpubNextChapterHandoff(record, nextItem);
+    return applyEpubNextChapterHandoff(record, nextItem, (chapterNumber) =>
+      t("navigation:dashboard.continue.chapter", {
+        number: formatNumber(chapterNumber),
+      }),
+    );
   });
 };

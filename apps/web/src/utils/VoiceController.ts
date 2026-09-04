@@ -1,3 +1,5 @@
+import { reportWebActionFailure } from "./actionFailureReporting";
+
 interface SpeechRecognitionAlternative {
   transcript: string;
 }
@@ -50,7 +52,6 @@ export class VoiceController {
       maybeWindow.SpeechRecognition || maybeWindow.webkitSpeechRecognition;
 
     if (!SpeechRecognitionCtor) {
-      console.warn("Speech Recognition API not supported");
       return;
     }
 
@@ -77,7 +78,10 @@ export class VoiceController {
     };
 
     this.recognition.onerror = (event) => {
-      console.error("Speech Recognition Error", event.error);
+      reportWebActionFailure(
+        { code: event.error },
+        { operation: "voice.speech_recognition" },
+      );
       this.isListening = false;
       this.onStateChange(false);
     };
@@ -88,7 +92,9 @@ export class VoiceController {
       try {
         this.recognition.start();
       } catch (error) {
-        console.error("Failed to start", error);
+        reportWebActionFailure(error, {
+          operation: "voice.speech_recognition.start",
+        });
       }
     }
   }
@@ -110,7 +116,10 @@ export class VoiceController {
       };
 
       audio.play().catch((error) => {
-        console.error("Audio Playback Error", error);
+        reportWebActionFailure(error, {
+          operation: "voice.audio_blob.play",
+        });
+        URL.revokeObjectURL(url);
         resolve();
       });
     });

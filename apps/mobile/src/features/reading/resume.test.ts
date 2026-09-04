@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  canLoadReaderNearCollocations,
   canStartReaderCollocationLoading,
   getReaderInitialRestoreDecision,
   getReaderLoadRestorePlan,
@@ -397,6 +398,32 @@ describe("canStartReaderCollocationLoading", () => {
         restorePhase: "idle",
       }),
     ).toBe(false);
+  });
+});
+
+describe("canLoadReaderNearCollocations", () => {
+  it("waits for a resumed reader to settle before following viewport shifts", () => {
+    const base = {
+      readerBootstrapReady: true,
+      resumeAnchor: { kind: "sentence" as const, index: 8 },
+    };
+
+    expect(
+      canLoadReaderNearCollocations({ ...base, restorePhase: "restoring" }),
+    ).toBe(false);
+    expect(
+      canLoadReaderNearCollocations({ ...base, restorePhase: "restored" }),
+    ).toBe(true);
+  });
+
+  it("still follows the viewport immediately for a fresh open", () => {
+    expect(
+      canLoadReaderNearCollocations({
+        readerBootstrapReady: true,
+        resumeAnchor: null,
+        restorePhase: "idle",
+      }),
+    ).toBe(true);
   });
 });
 

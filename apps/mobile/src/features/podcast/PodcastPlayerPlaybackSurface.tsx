@@ -3,17 +3,16 @@ import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 import { Pause, Play } from "lucide-react-native";
 import { formatDuration } from "@lumoralingo/shared";
 import { usePodcastStore } from "@lumoralingo/store";
+import { useI18n } from "@lumoralingo/i18n/react";
 
-import { colorTokens } from "../../styles/tokens";
-import { STYLE_PLAYER_PRIMARY_BUTTON } from "../../components/podcast/podcastStyles";
+import { usePodcastStyles } from "../../components/podcast/podcastStyles";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 import {
   getPodcastPlayerStatusLabel,
   getPodcastPlayerVisibleProgress,
   shouldPausePodcastPlayerOnToggle,
 } from "./playerControls";
 import { PodcastSeekBar } from "./PodcastSeekBar";
-
-const PLAYER_ICON_COLOR = colorTokens.text.inverse;
 
 export interface PodcastPlayerProgressFallback {
   episodeId: number;
@@ -52,6 +51,7 @@ export const PodcastPlayerStatus = memo(function PodcastPlayerStatus({
 > & {
   isEpisodeLoading: boolean;
 }) {
+  const { t } = useI18n();
   const currentEpisodeId = usePodcastStore(
     (state) => state.currentEpisode?.id ?? null,
   );
@@ -71,7 +71,7 @@ export const PodcastPlayerStatus = memo(function PodcastPlayerStatus({
 
   return (
     <Text className="text-text-muted text-xs font-bold tracking-widest">
-      {playerStatusLabel}
+      {t(`podcast:player.status.${playerStatusLabel}`)}
     </Text>
   );
 });
@@ -132,6 +132,9 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
   episodeId: number;
   onToggle: (intent: PodcastPlayerToggleIntent) => void;
 }) {
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const { STYLE_PLAYER_PRIMARY_BUTTON } = usePodcastStyles();
   const currentEpisodeId = usePodcastStore(
     (state) => state.currentEpisode?.id ?? null,
   );
@@ -167,24 +170,28 @@ export const PodcastPlayerPlayButton = memo(function PodcastPlayerPlayButton({
       accessibilityLabel={
         activePlaybackError
           ? activePlaybackError.recoverable
-            ? "Retry podcast"
-            : "Podcast unavailable"
+            ? t("podcast:player.retryPlayback")
+            : t("podcast:player.unavailable")
           : isPlaying || isBuffering
-            ? "Pause podcast"
-            : "Resume podcast"
+            ? t("podcast:player.pause")
+            : t("podcast:player.resume")
       }
       className="w-20 h-20 rounded-full items-center justify-center"
       style={STYLE_PLAYER_PRIMARY_BUTTON}
     >
       {isBuffering ? (
-        <ActivityIndicator color={PLAYER_ICON_COLOR} />
+        <ActivityIndicator color={colors.text.inverse} />
       ) : isPlaying ? (
-        <Pause color={PLAYER_ICON_COLOR} size={32} fill={PLAYER_ICON_COLOR} />
+        <Pause
+          color={colors.text.inverse}
+          size={32}
+          fill={colors.text.inverse}
+        />
       ) : (
         <Play
-          color={PLAYER_ICON_COLOR}
+          color={colors.text.inverse}
           size={32}
-          fill={PLAYER_ICON_COLOR}
+          fill={colors.text.inverse}
           className="ml-1"
         />
       )}

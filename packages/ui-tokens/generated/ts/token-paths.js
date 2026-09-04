@@ -208,6 +208,7 @@ export const tokenPaths = [
   "color.neutral.800",
   "color.neutral.900",
   "color.neutral.950",
+  "color.neutral.1000",
   "color.brand.primary.50",
   "color.brand.primary.100",
   "color.brand.primary.200",
@@ -369,8 +370,12 @@ export const tokenPaths = [
   "effect.shadow.glow",
   "effect.shadow.card",
   "effect.shadow.float",
+  "effect.shadow.mediaOverlay",
   "effect.background.image.grid",
   "effect.background.size.grid",
+  "duration.fast",
+  "duration.medium",
+  "duration.slow",
   "font.family.sans",
   "font.family.serif",
   "font.family.mono",
@@ -384,6 +389,7 @@ export const tokenPaths = [
   "color.surface.glass",
   "color.surface.glassHover",
   "color.surface.inverse",
+  "color.surface.mediaCanvas",
   "color.surface.gradient.start",
   "color.surface.gradient.end",
   "color.text.primary",
@@ -540,7 +546,12 @@ export const tokenPaths = [
   "shadow.glow",
   "shadow.card",
   "shadow.float",
+  "shadow.mediaOverlay",
   "background.image.grid",
-  "background.size.grid"
+  "background.size.grid",
+  "motion.duration.standard",
+  "motion.duration.splash",
+  "motion.distance.entrance",
+  "motion.stagger.section"
 ];
 export default tokenPaths;

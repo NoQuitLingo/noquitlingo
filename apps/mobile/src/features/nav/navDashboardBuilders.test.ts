@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("lucide-react-native", () => ({
   BookOpen: () => null,
@@ -17,15 +19,52 @@ vi.mock("../../utils/navHelpers", () => ({
 }));
 
 import {
-  buildCollectionSources,
-  buildContinueItems,
+  buildCollectionSources as buildCollectionSourcesBase,
+  buildContinueItems as buildContinueItemsBase,
   buildMobileCollectionCounts,
-  buildReadingSourceCards,
-  buildSourceSummaryPreviewSources,
-  buildSourceModes,
+  buildReadingSourceCards as buildReadingSourceCardsBase,
+  buildSourceSummaryPreviewSources as buildSourceSummaryPreviewSourcesBase,
+  buildSourceModes as buildSourceModesBase,
   shouldRefreshContinueForProgressSource,
   shouldShowSourceLoadingState,
 } from "./navDashboardBuilders";
+
+let runtime: I18nRuntime;
+const t: I18nRuntime["t"] = (id, values) => runtime.t(id, values);
+const formatNumber: LocaleFormatter["formatNumber"] = (value, options) =>
+  runtime.formatter.formatNumber(value, options);
+
+beforeAll(async () => {
+  runtime = await createTestI18nRuntime("en-US");
+});
+
+const buildCollectionSources = (
+  input: Omit<
+    Parameters<typeof buildCollectionSourcesBase>[0],
+    "formatNumber" | "t"
+  >,
+) => buildCollectionSourcesBase({ ...input, formatNumber, t });
+const buildContinueItems = (
+  input: Omit<
+    Parameters<typeof buildContinueItemsBase>[0],
+    "formatNumber" | "t"
+  >,
+) => buildContinueItemsBase({ ...input, formatNumber, t });
+const buildReadingSourceCards = (
+  input: Omit<
+    Parameters<typeof buildReadingSourceCardsBase>[0],
+    "formatNumber" | "t"
+  >,
+) => buildReadingSourceCardsBase({ ...input, formatNumber, t });
+const buildSourceSummaryPreviewSources = (
+  input: Omit<
+    Parameters<typeof buildSourceSummaryPreviewSourcesBase>[0],
+    "formatNumber" | "t"
+  >,
+) => buildSourceSummaryPreviewSourcesBase({ ...input, formatNumber, t });
+const buildSourceModes = (
+  input: Omit<Parameters<typeof buildSourceModesBase>[0], "t">,
+) => buildSourceModesBase({ ...input, t });
 
 const emptySourceInput = {
   podcastFeeds: [],
@@ -64,9 +103,10 @@ describe("mobile nav visual reading builders", () => {
     expect(sources.reading[0]).toMatchObject({
       id: "epub:local-book-drm",
       subtitle: "Local Reading",
-      stat: "Conversion failed",
+      stat: "DRM blocked",
       isProblem: true,
-      problemText: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+      problemText:
+        "This file is protected by DRM. Add a DRM-free copy to continue.",
     });
   });
 
@@ -336,7 +376,8 @@ describe("mobile nav visual reading builders", () => {
       id: "comic:bad-id",
       stat: "Unreadable archive",
       isProblem: true,
-      problemText: "not a zip",
+      problemText:
+        "LumoraLingo found this comic, but it does not contain readable image pages.",
     });
   });
 
@@ -876,10 +917,11 @@ describe("mobile source summary preview builders", () => {
 
     expect(sources.reading[0]).toMatchObject({
       id: "epub:21:local-book-drm",
-      stat: "Conversion failed",
+      stat: "DRM blocked",
       isProblem: true,
-      problemTitle: "Conversion failed",
-      problemText: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+      problemTitle: "DRM blocked",
+      problemText:
+        "This file is protected by DRM. Add a DRM-free copy to continue.",
     });
   });
 
@@ -919,7 +961,7 @@ describe("mobile source summary preview builders", () => {
       isProblem: true,
       problemTitle: "Learning migration",
       problemText:
-        "Saved reading and review positions are being migrated. Your learning data is preserved.",
+        "Saved reading and review positions are being migrated. Try again after indexing finishes.",
     });
     expect(buildSourceModes({ activeSource: source, epubDetails: {} })).toEqual(
       [],

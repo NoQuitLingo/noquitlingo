@@ -1,7 +1,5 @@
-import {
-  PODCAST_PLAYBACK_ERROR_MESSAGES,
-  type PodcastPlaybackErrorCategory,
-} from "@lumoralingo/store";
+import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 export const PODCAST_PLAYBACK_SPEED_OPTIONS = [
   0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
@@ -11,22 +9,17 @@ const PODCAST_REPLAY_END_EPSILON_MILLIS = 3000;
 
 export type PodcastPlayerPrimaryAction = {
   key: "speed";
-  label: string;
-  value: string;
+  value: number;
   enabled: boolean;
 };
 
 export type PodcastPlayerStatusLabel =
-  | "LOADING"
-  | "NOW PLAYING"
-  | "PAUSED"
-  | "PLAYBACK ERROR";
+  "loading" | "playing" | "paused" | "error";
 
 export type PodcastPlayerAdjustmentMode = "speed" | "caption-offset" | null;
 
 export type PodcastDownloadActionPresentation = {
-  accessibilityLabel: string;
-  label: "Download" | "Saving" | "Downloaded";
+  state: "download" | "saving" | "downloaded";
   selected: boolean;
 };
 
@@ -39,29 +32,22 @@ export function getPodcastDownloadActionPresentation({
 }): PodcastDownloadActionPresentation {
   if (isDownloaded) {
     return {
-      accessibilityLabel: "Remove downloaded podcast episode",
-      label: "Downloaded",
+      state: "downloaded",
       selected: true,
     };
   }
 
   if (isDownloading) {
     return {
-      accessibilityLabel: "Podcast episode download in progress",
-      label: "Saving",
+      state: "saving",
       selected: false,
     };
   }
 
   return {
-    accessibilityLabel: "Download podcast episode",
-    label: "Download",
+    state: "download",
     selected: false,
   };
-}
-
-export function getPodcastLiveCaptionButtonText(): "Live CC" {
-  return "Live CC";
 }
 
 export function getPodcastPlayerVisibleProgress({
@@ -146,20 +132,20 @@ export function getPodcastPlayerStatusLabel({
   isPlaying: boolean;
 }): PodcastPlayerStatusLabel {
   if (hasPlaybackError) {
-    return "PLAYBACK ERROR";
+    return "error";
   }
 
   if (isEpisodeLoading || isBuffering || (!hasPlaybackTiming && !isPlaying)) {
-    return "LOADING";
+    return "loading";
   }
 
-  return isPlaying ? "NOW PLAYING" : "PAUSED";
+  return isPlaying ? "playing" : "paused";
 }
 
 export function getPodcastPlaybackErrorMessage(
   category: PodcastPlaybackErrorCategory,
-): string {
-  return PODCAST_PLAYBACK_ERROR_MESSAGES[category];
+) {
+  return describeMessage(`podcast:player.playbackErrors.${category}`);
 }
 
 export function shouldCollapsePodcastAdjustmentOnPlayToggle({
@@ -192,8 +178,7 @@ export function getPodcastPlayerPrimaryActions({
   return [
     {
       key: "speed",
-      label: "Speed",
-      value: `${playbackRate}x`,
+      value: playbackRate,
       enabled: true,
     },
   ];

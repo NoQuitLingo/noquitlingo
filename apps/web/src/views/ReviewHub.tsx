@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowRight,
   BookOpen,
   Brain,
   CheckCircle2,
@@ -9,12 +8,22 @@ import {
   Loader2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import {
+  isMessageDescriptor,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import AppTopNav from "../components/layout/AppTopNav";
+import { ForwardArrowIcon } from "../components/ui/DirectionalIcons";
 import { CoverArtwork } from "./navDashboard/coverCard";
 import { resolveLargeCoverImageUrl } from "../utils/coverResource";
 import { ReviewModeNavigator } from "./reviewWorkspace/ReviewModeNavigator";
-import { useReviewWorkspaceData } from "./reviewWorkspace/useReviewWorkspaceData";
+import {
+  requestReviewWorkspaceRefresh,
+  useReviewWorkspaceData,
+} from "./reviewWorkspace/useReviewWorkspaceData";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import {
   buildReviewLaunchHref,
@@ -22,25 +31,34 @@ import {
   selectReviewWorkspaceMode,
   type ReviewModeId,
   type ReviewWorkspaceData,
+  type ReviewWorkspaceInputData,
   type ContentReviewWorkspaceItem,
   type ReadingReviewWorkspaceItem,
   type SentencePreviewItem,
 } from "./reviewWorkspace/workspaceData";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
+import { PodcastReviewInventorySummary } from "../components/podcast/PodcastReviewClipSurfaces";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
+import {
+  flushPendingPodcastClipUploads,
+  listPendingPodcastClipUploads,
+  subscribePendingPodcastClipUploads,
+  type PodcastClipUploadProgress,
+} from "../utils/podcastClipUploadQueue";
 
 interface ReviewHubProps {
-  initialData?: Partial<ReviewWorkspaceData>;
+  initialData?: ReviewWorkspaceInputData;
   showTopNav?: boolean;
 }
 
 interface ModeCopy {
-  title: string;
-  eyebrow: string;
-  description: string;
-  emptyTitle: string;
-  emptyDescription: string;
-  cta: string;
-  fallbackCta: string;
+  titleKey: MessageKey;
+  eyebrowKey: MessageKey;
+  descriptionKey: MessageKey;
+  emptyTitleKey: MessageKey;
+  emptyDescriptionKey: MessageKey;
+  ctaKey: MessageKey;
+  fallbackCtaKey: MessageKey;
   icon: LucideIcon;
 }
 
@@ -48,39 +66,33 @@ const RECENT_REVIEW_MODE_KEY = "lumoralingo.review.recentMode";
 
 const MODE_COPY: Record<ReviewModeId, ModeCopy> = {
   sentence: {
-    title: "Sentence Review",
-    eyebrow: "Active Recall",
-    description:
-      "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
-    emptyTitle: "Sentence queue is clear",
-    emptyDescription:
-      "There are no due sentence cards right now. Switch to another review mode if it has work ready.",
-    cta: "Continue sentence review",
-    fallbackCta: "Open sentence review",
+    titleKey: "learning:reviewHub.modes.sentence.title",
+    eyebrowKey: "learning:reviewHub.modes.sentence.eyebrow",
+    descriptionKey: "learning:reviewHub.modes.sentence.description",
+    emptyTitleKey: "learning:reviewHub.modes.sentence.emptyTitle",
+    emptyDescriptionKey: "learning:reviewHub.modes.sentence.emptyDescription",
+    ctaKey: "learning:reviewHub.modes.sentence.start",
+    fallbackCtaKey: "learning:reviewHub.modes.sentence.fallback",
     icon: Brain,
   },
   reading: {
-    title: "Article Review",
-    eyebrow: "Content Review",
-    description:
-      "Revisit due articles in the existing Reading experience and collect unclear words or phrases for this session.",
-    emptyTitle: "Article queue is clear",
-    emptyDescription:
-      "No article review item is due. The next article will appear when its schedule is ready.",
-    cta: "Continue article review",
-    fallbackCta: "Stay in Article review",
+    titleKey: "learning:reviewHub.modes.reading.title",
+    eyebrowKey: "learning:reviewHub.modes.reading.eyebrow",
+    descriptionKey: "learning:reviewHub.modes.reading.description",
+    emptyTitleKey: "learning:reviewHub.modes.reading.emptyTitle",
+    emptyDescriptionKey: "learning:reviewHub.modes.reading.emptyDescription",
+    ctaKey: "learning:reviewHub.modes.reading.start",
+    fallbackCtaKey: "learning:reviewHub.modes.reading.fallback",
     icon: BookOpen,
   },
   podcast: {
-    title: "Podcast Review",
-    eyebrow: "Listening Review",
-    description:
-      "Continue the existing podcast review flow for enrolled episodes without changing playback or transcript behavior.",
-    emptyTitle: "Podcast queue is clear",
-    emptyDescription:
-      "No podcast episode is due. Podcast review will appear here when the current schedule is ready.",
-    cta: "Continue podcast review",
-    fallbackCta: "Stay in Podcast review",
+    titleKey: "learning:reviewHub.modes.podcast.title",
+    eyebrowKey: "learning:reviewHub.modes.podcast.eyebrow",
+    descriptionKey: "learning:reviewHub.modes.podcast.description",
+    emptyTitleKey: "learning:reviewHub.modes.podcast.emptyTitle",
+    emptyDescriptionKey: "learning:reviewHub.modes.podcast.emptyDescription",
+    ctaKey: "learning:reviewHub.modes.podcast.start",
+    fallbackCtaKey: "learning:reviewHub.modes.podcast.fallback",
     icon: Headphones,
   },
 };
@@ -116,9 +128,12 @@ const metadataString = (item: ReviewMediaItem | null, key: string) => {
 const sentenceCover = (item: SentencePreviewItem | undefined) =>
   resolveLargeCoverImageUrl(item);
 
-const sentencePreviewTitle = (item: SentencePreviewItem | undefined) => {
+const sentencePreviewTitle = (
+  item: SentencePreviewItem | undefined,
+  fallback: string,
+) => {
   const text = item?.sentence_text?.trim();
-  return text || "Sentence Review";
+  return text || fallback;
 };
 
 function ReviewCoverStage({
@@ -136,6 +151,7 @@ function ReviewCoverStage({
   imageUrl?: string;
   statusLabel: string;
 }) {
+  const { t } = useI18n();
   return (
     <div
       data-review-cover="true"
@@ -153,7 +169,7 @@ function ReviewCoverStage({
         <>
           <div className="absolute inset-0 bg-[linear-gradient(145deg,rgb(var(--color-status-warning-fg-rgb)/0.20)_0%,rgb(var(--color-surface-card-rgb)/0.94)_42%,rgb(var(--color-action-primary-bg-rgb)/0.20)_100%)]" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_24%_16%,rgb(var(--color-surface-card-rgb)/0.42),transparent_44%),linear-gradient(180deg,rgb(var(--color-status-info-fg-rgb)/0.12)_0%,rgb(var(--color-surface-card-rgb)/0.01)_46%,rgb(var(--color-action-secondary-bg-rgb)/0.14)_100%)]" />
-          <span className="sr-only">Mock review cover</span>
+          <span className="sr-only">{t("learning:reviewHub.mockCover")}</span>
           <div className="absolute inset-x-[11%] top-[16%] bottom-[13%] flex flex-col items-center justify-center overflow-hidden text-center">
             <p className="line-clamp-4 break-words font-serif text-[1.35rem] font-semibold leading-[1.12] text-text-primary [overflow-wrap:anywhere] sm:text-[1.7rem]">
               {title}
@@ -170,7 +186,7 @@ function ReviewCoverStage({
           className={reviewCoverBadgeClass}
           data-review-cover-badge="eyebrow"
         >
-          {MODE_COPY[mode].eyebrow}
+          {t(MODE_COPY[mode].eyebrowKey)}
         </span>
         <span
           className={reviewCoverBadgeClass}
@@ -196,51 +212,66 @@ function ReviewCoverStage({
 }
 
 function ReviewWorkspaceLoading() {
+  const { t } = useI18n();
   return (
     <section className="mx-auto mt-6 flex max-w-5xl items-center gap-3 rounded-[2rem] border border-border bg-surface-card/90 p-6 text-sm text-text-secondary shadow-sm backdrop-blur-xl">
       <Loader2 className="h-4 w-4 animate-spin" />
-      Loading review queues...
+      {t("learning:reviewHub.loading")}
     </section>
   );
 }
 
-function ReviewWorkspaceError() {
+function ReviewWorkspaceError({
+  message,
+  onRetry,
+}: {
+  message: MessageDescriptor;
+  onRetry: () => void;
+}) {
+  const { formatMessage, t } = useI18n();
   return (
     <section className="mx-auto mt-6 max-w-5xl rounded-[2rem] border border-status-error-fg/30 bg-surface-card/90 p-6 shadow-sm backdrop-blur-xl">
-      <p className="text-sm font-semibold text-status-error-fg">
-        Review queues could not be loaded.
-      </p>
+      <h2 className="text-sm font-semibold text-status-error-fg">
+        {t("learning:reviewHub.unavailableTitle")}
+      </h2>
       <p className="mt-2 text-sm leading-6 text-text-secondary">
-        Refresh the page to try again. Existing review routes are unchanged.
+        {isMessageDescriptor(message) ? formatMessage(message) : message}
       </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+      >
+        {t("learning:reviewHub.retry")}
+      </button>
     </section>
   );
 }
 
 function ReviewWorkspaceEmpty() {
+  const { t } = useI18n();
   return (
     <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-center lg:px-4">
-      <span className="sr-only">Cover first review item</span>
+      <span className="sr-only">{t("learning:reviewHub.coverA11y")}</span>
       <ReviewCoverStage
         mode="sentence"
-        title="No review items right now"
-        subtitle="ALL CAUGHT UP"
-        statusLabel="Clear"
+        title={t("learning:reviewHub.noItems")}
+        subtitle={t("learning:reviewHub.allCaughtUp")}
+        statusLabel={t("learning:reviewHub.clear")}
       />
-      <div className="w-full max-w-xl text-center lg:text-left">
+      <div className="w-full max-w-xl text-center lg:text-start">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-muted backdrop-blur-xl">
           <CheckCircle2 className="h-3.5 w-3.5" />
-          ALL CAUGHT UP
+          {t("learning:reviewHub.allCaughtUp")}
         </div>
         <h1 className="mt-4 text-2xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
-          No review items right now
+          {t("learning:reviewHub.noItems")}
         </h1>
         <p className="mt-3 text-sm leading-6 text-text-secondary md:text-base">
-          You've finished everything currently due. New review items will appear
-          here when their schedule is ready.
+          {t("learning:reviewHub.allDoneDescription")}
         </p>
         <div className="mt-5 inline-flex rounded-full border border-border bg-surface-card/80 px-4 py-2 text-sm font-semibold text-text-primary backdrop-blur-xl">
-          Status: Clear
+          {t("learning:reviewHub.statusClear")}
         </div>
       </div>
     </section>
@@ -254,11 +285,56 @@ function ActiveModePanel({
   activeMode: ReviewModeId;
   data: ReviewWorkspaceData;
 }) {
-  const copy = MODE_COPY[activeMode];
+  const navigate = useNavigate();
+  const { formatter, t } = useI18n();
+  const [syncDetailsVisible, setSyncDetailsVisible] = useState(false);
+  const [retryingSync, setRetryingSync] = useState(false);
+  const [localPendingSyncCount, setLocalPendingSyncCount] = useState(0);
+  const [syncProgress, setSyncProgress] =
+    useState<PodcastClipUploadProgress | null>(null);
+  useEffect(() => {
+    if (activeMode !== "podcast") {
+      setLocalPendingSyncCount(0);
+      setSyncProgress(null);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      void listPendingPodcastClipUploads()
+        .then((records) => {
+          if (!cancelled) setLocalPendingSyncCount(records.length);
+        })
+        .catch((error) =>
+          reportWebActionFailure(error, {
+            operation: "podcast.clips.pending.inspect",
+            severity: "warning",
+          }),
+        );
+    };
+    refresh();
+    const unsubscribe = subscribePendingPodcastClipUploads(refresh);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [activeMode]);
+
+  const modeCopy = MODE_COPY[activeMode];
+  const copy = {
+    ...modeCopy,
+    title: t(modeCopy.titleKey),
+    eyebrow: t(modeCopy.eyebrowKey),
+    description: t(modeCopy.descriptionKey),
+    emptyTitle: t(modeCopy.emptyTitleKey),
+    emptyDescription: t(modeCopy.emptyDescriptionKey),
+    cta: t(modeCopy.ctaKey),
+    fallbackCta: t(modeCopy.fallbackCtaKey),
+  };
   const Icon = copy.icon;
   const dueCount = data[activeMode].dueCount;
   const launchHref = buildReviewLaunchHref(activeMode, data);
-  const hasDue = dueCount > 0;
+  const hasDue =
+    dueCount > 0 || (activeMode === "podcast" && data.podcast.newCount > 0);
   const contentItem =
     activeMode === "reading"
       ? data.reading.items[0] || null
@@ -277,7 +353,7 @@ function ActiveModePanel({
     hasDue && activeMode === "sentence"
       ? sentenceCoverUrl
         ? sentenceItem?.source_title || copy.title
-        : sentencePreviewTitle(sentenceItem)
+        : sentencePreviewTitle(sentenceItem, copy.title)
       : sideTitle;
   const description = hasDue ? copy.description : copy.emptyDescription;
   const cta = hasDue ? copy.cta : copy.fallbackCta;
@@ -288,10 +364,18 @@ function ActiveModePanel({
     activeMode === "sentence" && sentenceCoverUrl
       ? sentenceItem?.chapter_title ||
         sentenceItem?.source_title ||
-        `${dueCount} due`
+        t("learning:reviewHub.due", {
+          count: dueCount,
+          formattedCount: formatter.formatNumber(dueCount),
+        })
       : contentSourceTitle ||
         contentItem?.subtitle ||
-        (hasDue ? `${copy.title} · ${dueCount} due` : `${copy.title} · Clear`);
+        (hasDue
+          ? t("learning:reviewHub.modeSubtitle", {
+              title: copy.title,
+              due: formatter.formatNumber(dueCount),
+            })
+          : t("learning:reviewHub.modeSubtitleClear", { title: copy.title }));
   const coverCaption =
     activeMode === "sentence"
       ? subtitle
@@ -299,13 +383,28 @@ function ActiveModePanel({
         (activeMode === "podcast"
           ? contentItem?.subtitle || undefined
           : undefined);
-  const statusLabel = hasDue ? `${dueCount} due` : "Clear";
+  const statusLabel =
+    activeMode === "podcast"
+      ? t("learning:reviewHub.dueNew", {
+          due: formatter.formatNumber(data.podcast.dueCount),
+          newCount: formatter.formatNumber(data.podcast.newCount),
+        })
+      : hasDue
+        ? t("learning:reviewHub.due", {
+            count: dueCount,
+            formattedCount: formatter.formatNumber(dueCount),
+          })
+        : t("learning:reviewHub.clear");
   const fallbackHref = activeMode === "reading" ? "/sources" : "/podcast";
 
-  if (!hasDue && activeMode !== "sentence") {
+  const hasPodcastBackgroundWork =
+    activeMode === "podcast" &&
+    (data.podcast.pendingSyncCount > 0 || data.podcast.uploadFailedCount > 0);
+
+  if (!hasDue && activeMode !== "sentence" && !hasPodcastBackgroundWork) {
     return (
       <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center lg:px-4">
-        <span className="sr-only">Cover first review item</span>
+        <span className="sr-only">{t("learning:reviewHub.coverA11y")}</span>
         <ReviewCoverStage
           mode={activeMode}
           title={coverTitle}
@@ -314,10 +413,10 @@ function ActiveModePanel({
           imageUrl={coverUrl}
           statusLabel={statusLabel}
         />
-        <div className="w-full max-w-xl text-center lg:text-left">
+        <div className="w-full max-w-xl text-center lg:text-start">
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-card/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-text-muted backdrop-blur-xl">
             <Icon className="h-3.5 w-3.5" />
-            Nothing due for this mode
+            {t("learning:reviewHub.nothingDue")}
           </div>
           <h1 className="mt-4 text-2xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
             {sideTitle}
@@ -329,8 +428,12 @@ function ActiveModePanel({
             to={fallbackHref}
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-text-primary px-5 py-3 text-sm font-semibold text-text-inverse transition-colors hover:bg-text-primary/90 sm:w-auto"
           >
-            {activeMode === "reading" ? "Open library" : "Open podcasts"}
-            <ArrowRight className="h-4 w-4" />
+            {t(
+              activeMode === "reading"
+                ? "learning:reviewHub.openLibrary"
+                : "learning:reviewHub.openPodcasts",
+            )}
+            <ForwardArrowIcon className="h-4 w-4" />
           </Link>
         </div>
       </section>
@@ -339,7 +442,7 @@ function ActiveModePanel({
 
   return (
     <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center lg:px-4">
-      <span className="sr-only">Cover first review item</span>
+      <span className="sr-only">{t("learning:reviewHub.coverA11y")}</span>
       <ReviewCoverStage
         mode={activeMode}
         title={coverTitle}
@@ -348,20 +451,55 @@ function ActiveModePanel({
         imageUrl={coverUrl}
         statusLabel={statusLabel}
       />
-      <div className="w-full max-w-xl text-center lg:text-left">
+      <div className="w-full max-w-xl text-center lg:text-start">
         <h1 className="text-2xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
           {sideTitle}
         </h1>
         <p className="mt-3 text-sm leading-6 text-text-secondary md:text-base">
           {description}
         </p>
-        <Link
-          to={launchHref}
-          className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-text-primary px-5 py-3 text-sm font-semibold text-text-inverse transition-colors hover:bg-text-primary/90 sm:w-auto"
-        >
-          {cta}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        {activeMode === "podcast" ? (
+          <PodcastReviewInventorySummary
+            dueCount={data.podcast.dueCount}
+            readyCount={data.podcast.newCount}
+            pendingSyncCount={data.podcast.pendingSyncCount}
+            uploadFailedCount={data.podcast.uploadFailedCount}
+            syncDetailsVisible={syncDetailsVisible}
+            retryingSync={retryingSync}
+            syncProgress={syncProgress}
+            onToggleSyncDetails={() =>
+              setSyncDetailsVisible((visible) => !visible)
+            }
+            onRetrySync={
+              localPendingSyncCount > 0
+                ? () => {
+                    if (retryingSync) return;
+                    setRetryingSync(true);
+                    void flushPendingPodcastClipUploads({
+                      onProgress: setSyncProgress,
+                    })
+                      .then(() => requestReviewWorkspaceRefresh())
+                      .catch((retryError) =>
+                        reportWebActionFailure(retryError, {
+                          operation: "podcast.clips.sync.retry",
+                        }),
+                      )
+                      .finally(() => setRetryingSync(false));
+                  }
+                : undefined
+            }
+            onStartDue={() => navigate("/review/podcast-clips?queue=due")}
+            onStartNew={() => navigate("/review/podcast-clips?queue=new")}
+          />
+        ) : (
+          <Link
+            to={launchHref}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-text-primary px-5 py-3 text-sm font-semibold text-text-inverse transition-colors hover:bg-text-primary/90 sm:w-auto"
+          >
+            {cta}
+            <ForwardArrowIcon className="h-4 w-4" />
+          </Link>
+        )}
       </div>
     </section>
   );
@@ -369,11 +507,12 @@ function ActiveModePanel({
 
 const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   const location = useLocation();
+  const { formatter, t } = useI18n();
   const desktopRuntime = useOptionalDesktopRuntime();
   const isDesktopLocalOnly =
     Boolean(desktopRuntime?.isDesktop) &&
     desktopRuntime?.desktopRuntimeMode === "local-only";
-  const { data, loading, error } = useReviewWorkspaceData(initialData);
+  const { data, loading, error, retry } = useReviewWorkspaceData(initialData);
   const [recentMode, setRecentMode] = useState<ReviewModeId | null>(null);
 
   const urlMode = useMemo(
@@ -395,7 +534,7 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
     ownerId: "web:review-hub",
     domain: "review",
     activity: "choosing_review",
-    title: "Review",
+    title: t("learning:reviewHub.activityTitle"),
     data: {
       loading,
       error: Boolean(error),
@@ -437,11 +576,22 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-canvas to-surface-canvas" />
         <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4 pt-4 md:px-8 md:pb-6 md:pt-8">
           <div className="mx-auto flex min-h-full w-full max-w-6xl flex-1 flex-col">
-            <ReviewModeNavigator activeMode={activeMode} data={data} />
+            <ReviewModeNavigator
+              activeMode={activeMode}
+              data={data}
+              statusByMode={{
+                podcast: t("learning:reviewHub.dueNew", {
+                  due: formatter.formatNumber(data.podcast.dueCount),
+                  newCount: formatter.formatNumber(data.podcast.newCount),
+                }),
+              }}
+            />
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {loading ? <ReviewWorkspaceLoading /> : null}
-              {!loading && error ? <ReviewWorkspaceError /> : null}
+              {!loading && error ? (
+                <ReviewWorkspaceError message={error} onRetry={retry} />
+              ) : null}
               {!loading && !error && activeMode ? (
                 <ActiveModePanel activeMode={activeMode} data={data} />
               ) : null}

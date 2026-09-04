@@ -38,17 +38,21 @@ describe("provider capability helpers", () => {
     ).toBe(true);
   });
 
-  it("keeps backend default realtime captions from counting as local provider setup", () => {
-    expect(
-      isDesktopProviderConfigured(
-        { realtimeCaptionProvider: "backend_default" },
-        "realtime_caption",
-      ),
-    ).toBe(false);
+  it("uses only formal desktop provider settings for realtime captions", () => {
+    expect(isDesktopProviderConfigured({}, "realtime_caption")).toBe(false);
 
     expect(
       isDesktopProviderConfigured(
-        { realtimeCaptionWsUrl: "ws://127.0.0.1:8001/v1/realtime" },
+        {
+          providerSettings: {
+            realtime_caption: {
+              mode: "local",
+              provider: "voxtral",
+              endpointUrl: "ws://127.0.0.1:8001/v1/realtime",
+              configured: true,
+            },
+          },
+        },
         "realtime_caption",
       ),
     ).toBe(true);

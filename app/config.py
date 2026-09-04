@@ -35,6 +35,15 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "console"
     LOG_LEVEL: str = "INFO"
     DEBUG: bool = False
+    # Temporary, authenticated ingress for internal Preview builds. The legacy
+    # alias keeps already-installed self-host environments enabled during rename.
+    PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "PREVIEW_DIAGNOSTICS_ENABLED",
+            "READING_PREVIEW_DIAGNOSTICS_ENABLED",
+        ),
+    )
 
     @field_validator("LOG_FORMAT", mode="before")
     @classmethod
@@ -161,9 +170,12 @@ class Settings(BaseSettings):
     # AI service client settings (for this app calling remote workers)
     REALTIME_CAPTION_DEFAULT_WS_URL: str = "ws://localhost:8001/v1/realtime"
     REALTIME_CAPTION_API_KEY: str = ""
-    REALTIME_CAPTION_PROVIDER: str = "voxtral"
-    REALTIME_CAPTION_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = ["voxtral"]
+    REALTIME_CAPTION_PROVIDER: str = "disabled"
+    REALTIME_CAPTION_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = []
     REALTIME_CAPTION_USE_PROXY: bool = True
+    REALTIME_CAPTION_VOXTRAL_MODEL: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
+    REALTIME_CAPTION_MAX_SECONDS: int = 60
+    REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS: int = 4 * 60 * 60
     FUN_ASR_REALTIME_MODEL: str = "fun-asr-realtime"
     FUN_ASR_REALTIME_SAMPLE_RATE: int = 16000
     FUN_ASR_REALTIME_FORMAT: str = "pcm"

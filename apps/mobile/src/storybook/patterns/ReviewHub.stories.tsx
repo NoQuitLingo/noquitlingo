@@ -16,6 +16,7 @@ export default meta;
 const sentenceMode: ReviewModeCardData = {
   id: "sentence",
   title: "Sentence Review",
+  shortTitle: "Sentence",
   eyebrow: "Active Recall",
   description:
     "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
@@ -32,6 +33,7 @@ const sentenceMode: ReviewModeCardData = {
 const articleMode: ReviewModeCardData = {
   id: "reading",
   title: "Article Review",
+  shortTitle: "Article",
   eyebrow: "Content Review",
   description:
     "Revisit due articles in the existing Reading experience and collect unclear words or phrases for this session.",
@@ -49,6 +51,7 @@ const articleMode: ReviewModeCardData = {
 const podcastMode: ReviewModeCardData = {
   id: "podcast",
   title: "Podcast Review",
+  shortTitle: "Podcast",
   eyebrow: "Listening Review",
   description:
     "Continue the existing podcast review flow for enrolled episodes without changing playback or transcript behavior.",

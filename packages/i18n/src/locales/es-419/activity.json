@@ -1,0 +1,265 @@
+{
+  "narration": {
+    "updated": "Se actualizó la actividad actual",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "Subtítulos en vivo inactivos",
+      "connecting": "Conectando subtítulos en vivo",
+      "listening": "Subtítulos en vivo escuchando",
+      "synced": "Subtítulos en vivo sincronizados",
+      "paused": "Subtítulos en vivo en pausa",
+      "stopping": "Deteniendo subtítulos en vivo",
+      "error": "Subtítulos en vivo no disponibles"
+    }
+  },
+  "entities": {
+    "lookup": { "current": "la entrada actual", "term": "“{{term}}”" },
+    "podcast": { "current": "este podcast", "titled": "Podcast “{{title}}”" },
+    "podcastChannel": {
+      "current": "este canal de podcast",
+      "titled": "canal de podcast “{{title}}”"
+    },
+    "playlist": {
+      "current": "la lista de reproducción",
+      "titled": "lista de reproducción “{{title}}”"
+    },
+    "episode": { "current": "el episodio actual", "titled": "“{{title}}”" },
+    "visual": {
+      "content": "el contenido actual",
+      "comic": "el cómic actual",
+      "pdf": "el PDF actual",
+      "titled": "“{{title}}”"
+    },
+    "library": {
+      "content": "contenido de aprendizaje",
+      "titled": "“{{title}}”"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "definición del diccionario",
+      "usages": "otros contextos",
+      "history": "historial de consultas",
+      "conversation": "historial de preguntas",
+      "content": "contenido de la consulta"
+    },
+    "styles": {
+      "default": "explicación predeterminada",
+      "simple": "explicación sencilla",
+      "deep": "explicación profunda",
+      "explanation": "explicación"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "Buscando podcasts",
+      "browsingView": "Explorando {{view}} de Podcasts",
+      "browsingSource": "Explorando {{source}}",
+      "browsing": "Explorando podcasts"
+    },
+    "lookup": {
+      "active": "Consultando {{target}}",
+      "activeWithDetails": "Consultando {{target}} ({{details}})"
+    },
+    "reading": { "active": "Leyendo", "withTitle": "Leyendo “{{title}}”" },
+    "review": {
+      "choosing": "Eligiendo un modo de repaso",
+      "active": "Repasando"
+    },
+    "sentenceStudy": "Estudiando oración por oración",
+    "audiobook": {
+      "browsing": "Explorando audiolibros",
+      "listening": "Escuchando un audiolibro",
+      "withTitle": "Escuchando “{{title}}”"
+    },
+    "comic": {
+      "browsing": "Explorando cómics",
+      "reading": "Leyendo un cómic",
+      "withTitle": "Leyendo “{{title}}”"
+    },
+    "pdf": { "reading": "Leyendo un PDF", "withTitle": "Leyendo “{{title}}”" },
+    "media": {
+      "listening": "Escuchando",
+      "listeningWithTitle": "Escuchando “{{title}}”",
+      "watching": "Viendo",
+      "watchingWithTitle": "Viendo “{{title}}”",
+      "learning": "Aprendiendo con contenido multimedia",
+      "learningWithTitle": "Aprendiendo con “{{title}}”"
+    },
+    "library": {
+      "browsing": "Explorando la biblioteca de contenido",
+      "withTitle": "Explorando “{{title}}”"
+    },
+    "settings": "Ajustando la configuración de aprendizaje",
+    "insights": "Viendo estadísticas de aprendizaje",
+    "account": "Administrando una cuenta",
+    "navigation": "Explorando LumoraLingo",
+    "voice": "Practicando expresión oral",
+    "generic": "Hay una actividad de aprendizaje en curso",
+    "genericWithTitle": "Actividad en “{{title}}”"
+  },
+  "companion": {
+    "generic": "También: {{activity}}",
+    "podcast": {
+      "playing": "También se reproduce {{episode}}",
+      "playingWithDetails": "También se reproduce {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "Se cambió la velocidad de reproducción a {{rate}}×",
+      "liveCaptionsActivated": "Se activaron los subtítulos en vivo",
+      "playbackStarted": "Comenzó la reproducción del podcast",
+      "playbackPaused": "Se pausó el podcast",
+      "playbackCompleted": "Terminó la reproducción del podcast",
+      "liveCaptionsPaused": "Se pausaron los subtítulos en vivo",
+      "liveCaptionsDeactivated": "Se desactivaron los subtítulos en vivo",
+      "favoriteAdded": "Se agregó {{target}} a favoritos",
+      "favoriteRemoved": "Se quitó {{target}} de favoritos",
+      "episodeAddedToPlaylist": "Se agregó {{target}} a {{playlist}}",
+      "episodeRemovedFromPlaylist": "Se quitó {{target}} de {{playlist}}",
+      "playlistCreated": "Se creó {{playlist}}",
+      "playlistRenamed": "Se cambió el nombre de la lista de reproducción",
+      "playlistRenamedTo": "Se cambió el nombre de la lista a “{{name}}”",
+      "playlistRenamedFromTo": "Se cambió el nombre de la lista “{{previousName}}” a “{{name}}”",
+      "playlistDeleted": "Se eliminó {{playlist}}",
+      "playlistReordered": "Se reordenaron los episodios de {{playlist}}",
+      "playlistReorderedPositions": "Se movió un episodio de {{playlist}} de la posición {{from}} a la {{to}}",
+      "feedSubscribed": "Se suscribió a {{channel}}",
+      "feedUnsubscribed": "Se canceló la suscripción a {{channel}}",
+      "subscriptionsImported_one": "Se importó {{count}} suscripción de podcast",
+      "subscriptionsImported_many": "Se importaron {{count}} suscripciones de podcast",
+      "subscriptionsImported_other": "Se importaron {{count}} suscripciones de podcast",
+      "subscriptionsImportedUnknown": "Se importaron suscripciones de podcast",
+      "downloadStarted": "Comenzó la descarga de {{target}}",
+      "downloadCompleted": "Terminó la descarga de {{target}}",
+      "downloadCancelled": "Se canceló la descarga de {{target}}",
+      "downloadFailed": "No se pudo descargar {{target}}",
+      "downloadRemoved": "Se eliminó el archivo sin conexión de {{target}}",
+      "downloadsCleared_one": "Se borró {{count}} descarga de podcast",
+      "downloadsCleared_many": "Se borraron {{count}} descargas de podcast",
+      "downloadsCleared_other": "Se borraron {{count}} descargas de podcast",
+      "downloadsClearedUnknown": "Se borraron las descargas de podcasts",
+      "transcriptionStarted": "Comenzó la transcripción de {{target}}",
+      "retranscriptionStarted": "Comenzó de nuevo la transcripción de {{target}}",
+      "transcriptionCompleted": "Terminó la transcripción de {{target}}",
+      "transcriptionFailed": "No se pudo transcribir {{target}}"
+    },
+    "pdf": {
+      "highlightCreated": "Se creó un resaltado en {{target}}",
+      "highlightCreatedOnPage": "Se creó un resaltado en la página {{page}} de {{target}}",
+      "highlightRemoved": "Se quitó un resaltado de {{target}}",
+      "highlightRemovedOnPage": "Se quitó un resaltado de la página {{page}} de {{target}}"
+    },
+    "visual": {
+      "ocrStarted": "Comenzó el reconocimiento de texto en {{target}}",
+      "ocrCompleted": "Terminó el reconocimiento de texto en {{target}}",
+      "ocrCompletedWithProgress": "Terminó el reconocimiento de texto en {{target}} ({{processed}}/{{total}} elementos)",
+      "ocrFailed": "No se pudo reconocer el texto en {{target}}"
+    },
+    "library": {
+      "indexRefreshStarted": "Comenzó la actualización del índice de la biblioteca",
+      "indexRefreshStartedFor": "Comenzó la actualización de {{title}}",
+      "indexRefreshCompleted": "Terminó la actualización del índice de la biblioteca",
+      "indexRefreshCompletedFor": "Terminó la actualización de {{title}}",
+      "indexRefreshCompletedWithCount": "Terminó la actualización del índice de la biblioteca ({{count}} elementos)",
+      "indexRefreshCompletedForWithCount": "Terminó la actualización de {{title}} ({{count}} elementos)",
+      "indexRefreshFailed": "No se pudo actualizar el índice de la biblioteca",
+      "indexRefreshFailedFor": "No se pudo actualizar {{title}}",
+      "itemOpened": "Se abrió contenido de aprendizaje",
+      "itemOpenedWithTitle": "Se abrió “{{title}}”"
+    },
+    "media": {
+      "segmentReplayed": "Se volvió a reproducir un segmento",
+      "segmentReplayedNumbered": "Se volvió a reproducir el segmento {{segment}}",
+      "segmentRepeated": "Se reprodujo el mismo segmento {{count}} veces en {{window}} segundos",
+      "rangeRepeated": "Se reprodujo la sección cercana a {{start}} segundos {{count}} veces en {{window}} segundos",
+      "playbackRewound": "Se retrocedió de {{from}} a {{to}} segundos",
+      "sentenceBookmarked": "Se guardó una oración",
+      "unclearMarked": "Se marcó contenido como no comprendido"
+    },
+    "lookup": {
+      "pronunciationRequested": "Se reprodujo la pronunciación de la consulta",
+      "pronunciationRequestedFor": "Se reprodujo la pronunciación de {{target}}",
+      "opened": "Se abrió la consulta contextual",
+      "openedFor": "Se consultó {{target}}",
+      "sectionViewed": "Se vio contenido de la consulta",
+      "sectionViewedNamed": "Se vio {{section}}",
+      "sectionViewedFor": "Se vio el contenido de consulta de {{target}}",
+      "sectionViewedNamedFor": "Se vio {{section}} de {{target}}",
+      "styleSelected": "Se cambió el estilo de explicación de la consulta",
+      "styleSelectedNamed": "Se cambió la explicación a {{style}}",
+      "styleSelectedFor": "Se cambió el estilo de explicación de {{target}}",
+      "styleSelectedNamedFor": "Se cambió la explicación de {{target}} a {{style}}",
+      "relatedTermSelected": "Se vio un término relacionado",
+      "relatedTermSelectedNamed": "Se vio el término relacionado {{selected}}",
+      "relatedTermSelectedFrom": "Se cambió de {{target}} al término relacionado {{selected}}",
+      "visualizationRequested": "Se solicitó una visualización de la consulta",
+      "visualizationRequestedFor": "Se solicitó una visualización de {{target}}",
+      "visualizationCompleted": "Se generó una visualización de la consulta",
+      "visualizationCompletedFor": "Se generó una visualización de {{target}}",
+      "followUpSubmitted": "Se envió una pregunta de seguimiento contextual",
+      "followUpSubmittedFor": "Se envió una pregunta sobre {{target}}",
+      "followUpCompleted": "Se completó una pregunta de seguimiento contextual",
+      "followUpCompletedFor": "Se completó una pregunta sobre {{target}}"
+    },
+    "review": {
+      "helpRequested": "Se solicitó ayuda para el repaso",
+      "stillUnclear": "Continuó sin comprender después de usar la ayuda",
+      "continuedAfterHelp": "Se continuó el repaso después de usar la ayuda",
+      "helpSkipped": "Se omitió la ayuda del repaso",
+      "contextRevealed": "Se vio más contexto",
+      "audioPlayed": "Se reprodujo el audio de repaso",
+      "responseRecorded": "Se registró una respuesta de repaso",
+      "itemAdvanced": "Se avanzó al siguiente elemento de aprendizaje",
+      "sessionStarted": "Comenzó el repaso",
+      "sessionCompleted": "Terminó el repaso",
+      "sessionExited": "Se salió del repaso"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "Se registró una respuesta de estudio de oraciones",
+      "itemAdvanced": "Se avanzó al siguiente elemento de aprendizaje",
+      "itemRevisited": "Se volvió al elemento de aprendizaje anterior",
+      "sessionStarted": "Comenzó el estudio de oraciones",
+      "sessionCompleted": "Terminó el estudio de oraciones",
+      "sessionExited": "Se salió del estudio de oraciones",
+      "assistanceRequested": "Se solicitó una explicación más detallada"
+    },
+    "reading": {
+      "assistanceRequested": "Se solicitó una explicación más detallada"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "Se agregó un elemento al repaso de vocabulario",
+      "masteryChanged": "Se actualizó el dominio del vocabulario"
+    },
+    "voice": {
+      "practiceResponseRecorded": "Se completó una respuesta de práctica oral"
+    },
+    "fallback": {
+      "pattern": "Se detectó un patrón de actividad reciente",
+      "action": "Se completó una actividad reciente"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "Esta página aún no informó una actividad del dominio",
+    "producerStale": "El productor de actividad {{producer}} está desactualizado",
+    "producerDisconnected": "El productor de actividad {{producer}} se desconectó",
+    "sequenceGap_one": "Falta {{count}} cuadro en el flujo de actividad",
+    "sequenceGap_many": "Faltan {{count}} cuadros en el flujo de actividad",
+    "sequenceGap_other": "Faltan {{count}} cuadros en el flujo de actividad"
+  },
+  "inspector": {
+    "current": "Actual",
+    "background": "En segundo plano",
+    "noOngoing": "No hay ninguna actividad de aprendizaje en curso",
+    "noRecent": "No hay actividad de aprendizaje reciente",
+    "justNow": "Ahora mismo"
+  }
+}

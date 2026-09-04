@@ -8,6 +8,8 @@ import {
   waitFor,
 } from "@testing-library/react-native/pure";
 import { Platform, StyleSheet } from "react-native";
+import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type { ExplanationLocale } from "@lumoralingo/shared";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -15,7 +17,7 @@ import {
   ExpoSettingsPicker,
   ExpoSettingsSwitch,
 } from "./ExpoSettingsControls";
-import { colorTokens } from "../../styles/tokens";
+import { colorTokensByTheme } from "../../styles/tokens";
 
 const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
@@ -36,6 +38,9 @@ const settingsMocks = vi.hoisted(() => ({
   setWordbookActive: vi.fn(),
   listSources: vi.fn(),
   getMedia3PodcastPlaybackCacheInfo: vi.fn(),
+  setTheme: vi.fn(),
+  setUiLocalePreference: vi.fn(),
+  setExplanationLocale: vi.fn(),
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
@@ -120,6 +125,9 @@ const expoUiMockState = vi.hoisted(() => ({
 const storeMockState = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   settings: {
+    theme: "system" as "system" | "light" | "dark",
+    uiLocalePreference: "system" as UiLocalePreference,
+    explanationLocale: "en-US" as ExplanationLocale,
     ttsRate: 1,
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
@@ -131,10 +139,11 @@ const storeMockState = vi.hoisted(() => ({
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     focusListeningQuickMarkEnabled: false,
     focusListeningTranscriptRevealOnDemand: false,
+    unclearMarkAutoReplayCount: 2,
+    unclearMarkRevealContextOnFinalReplay: true,
     activeWordbookWords: [] as string[],
     backendOverrideEnabled: false,
     backendBaseUrl: "",
-    realtimeCaptionProvider: "backend_default",
     enabledDictionarySourceIds: [] as string[],
     contextualLookupMaxTurns: 10,
   },
@@ -180,7 +189,9 @@ vi.mock("lucide-react-native", () => ({
   Key: () => null,
   ListChecks: () => null,
   LogOut: () => null,
+  Languages: () => null,
   Plus: () => null,
+  Palette: () => null,
   RefreshCw: () => null,
   Trash2: () => null,
   Upload: () => null,
@@ -632,6 +643,21 @@ vi.mock("@lumoralingo/store", async () => {
     refreshUser: settingsMocks.refreshUser,
   };
   const settingsActions = {
+    setTheme: (theme: "system" | "light" | "dark") => {
+      settingsMocks.setTheme(theme);
+      storeMockState.settings.theme = theme;
+      notifySettingsListeners();
+    },
+    setUiLocalePreference: (uiLocalePreference: UiLocalePreference) => {
+      settingsMocks.setUiLocalePreference(uiLocalePreference);
+      storeMockState.settings.uiLocalePreference = uiLocalePreference;
+      notifySettingsListeners();
+    },
+    setExplanationLocale: (explanationLocale: ExplanationLocale) => {
+      settingsMocks.setExplanationLocale(explanationLocale);
+      storeMockState.settings.explanationLocale = explanationLocale;
+      notifySettingsListeners();
+    },
     setTtsRate: settingsMocks.setTtsRate,
     setPodcastSpeed: vi.fn(),
     setPodcastProxyPlaybackEnabled: vi.fn(),
@@ -653,11 +679,12 @@ vi.mock("@lumoralingo/store", async () => {
     },
     setFocusListeningQuickMarkEnabled: vi.fn(),
     setFocusListeningTranscriptRevealOnDemand: vi.fn(),
+    setUnclearMarkAutoReplayCount: vi.fn(),
+    setUnclearMarkRevealContextOnFinalReplay: vi.fn(),
     setActiveWordbookWords: vi.fn(),
     setActiveWordbookPhrases: vi.fn(),
     setBackendOverrideEnabled: vi.fn(),
     setBackendBaseUrl: vi.fn(),
-    setRealtimeCaptionProvider: vi.fn(),
     setEnabledDictionarySourceIds: (enabledDictionarySourceIds: string[]) => {
       settingsMocks.setEnabledDictionarySourceIds(enabledDictionarySourceIds);
       storeMockState.settings.enabledDictionarySourceIds =
@@ -773,6 +800,9 @@ describe("SettingsScreen saved accounts", () => {
     expoUiMockState.menuActions = [];
     focusEffects.callbacks = [];
     storeMockState.listeners.clear();
+    storeMockState.settings.theme = "system";
+    storeMockState.settings.uiLocalePreference = "system";
+    storeMockState.settings.explanationLocale = "en-US";
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
@@ -881,7 +911,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByText("Shared Wordbooks")).toBeTruthy();
     expect(screen.queryByText("Categories")).toBeNull();
     expect(screen.queryByText("Auto-Pronounce")).toBeNull();
-    expect(screen.queryByText("TTS Speed")).toBeNull();
+    expect(screen.queryByText("Speech Speed")).toBeNull();
 
     fireEvent.press(screen.getByText("Preferences"));
 
@@ -1015,6 +1045,70 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
   });
 
+  it("updates the app to follow the system theme from preferences", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    storeMockState.settings.theme = "light";
+
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("Appearance")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("System"));
+
+    expect(settingsMocks.setTheme).toHaveBeenCalledWith("system");
+    expect(storeMockState.settings.theme).toBe("system");
+    expect(
+      expoUiMockState.segmentedControlProps.find((props) =>
+        props.values?.includes("System"),
+      )?.values,
+    ).toEqual(["System", "Light", "Dark"]);
+  });
+
+  it("updates the app language preference", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<PreferencesSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("App language")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText("简体中文"));
+
+    expect(settingsMocks.setUiLocalePreference).toHaveBeenCalledWith("zh-CN");
+    expect(storeMockState.settings.uiLocalePreference).toBe("zh-CN");
+  });
+
+  it("updates the explanation language independently", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<LearningSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("Explanation language")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText("简体中文"));
+
+    expect(settingsMocks.setExplanationLocale).toHaveBeenCalledWith("zh-CN");
+    expect(storeMockState.settings.explanationLocale).toBe("zh-CN");
+  });
+
   it("updates the global collocation display level", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1076,8 +1170,8 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
     });
-    expect(screen.getAllByText("Backend")).toHaveLength(1);
-    expect(screen.getAllByText("Backend Connection")).toHaveLength(1);
+    expect(screen.getAllByText("Server Connection")).toHaveLength(1);
+    expect(screen.getAllByText("Server")).toHaveLength(1);
   });
 
   it("shows a current podcast speed that is outside the presets", async () => {
@@ -1165,7 +1259,7 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("reader@test.com")).toBeTruthy();
     });
 
-    expect(screen.getByText("http://127.0.0.1:8000")).toBeTruthy();
+    expect(screen.getByText("127.0.0.1")).toBeTruthy();
     expect(screen.getByText("Change Password")).toBeTruthy();
 
     expect(screen.queryByText("Loading saved accounts...")).toBeNull();
@@ -1216,12 +1310,15 @@ describe("SettingsScreen saved accounts", () => {
     });
 
     expect(screen.queryByLabelText("Switch to reader@test.com")).toBeNull();
-    expect(screen.queryByLabelText("Delete reader@test.com")).toBeNull();
+    expect(
+      screen.queryByLabelText("Remove reader@test.com from this device"),
+    ).toBeNull();
     expect(screen.getByText("second@test.com")).toBeTruthy();
     expect(screen.getByLabelText("Switch to second@test.com")).toBeTruthy();
     expect(
       StyleSheet.flatten(
-        screen.getByLabelText("Delete second@test.com").props.style,
+        screen.getByLabelText("Remove second@test.com from this device").props
+          .style,
       ),
     ).toMatchObject({
       backgroundColor: "transparent",
@@ -1287,16 +1384,20 @@ describe("SettingsScreen saved accounts", () => {
     });
     await settleAsyncStateUpdates();
     settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
-    fireEvent.press(screen.getByLabelText("Delete second@test.com"));
+    fireEvent.press(
+      screen.getByLabelText("Remove second@test.com from this device"),
+    );
 
     await act(async () => {
       await flushMicrotasks();
     });
     expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledWith({
-      title: "Remove Account",
-      message:
-        "Delete second@test.com from this device? Its saved session will be removed.",
-      confirmLabel: "Delete",
+      title: { id: "auth:account.remove.title" },
+      message: {
+        id: "auth:account.remove.message",
+        values: { email: "second@test.com" },
+      },
+      confirmLabel: { id: "auth:account.actions.remove" },
       role: "destructive",
     });
 
@@ -1367,7 +1468,7 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getByText("Update"));
 
     expect(screen.getByTestId("password-form-error").props.children).toBe(
-      "Please fill in all fields.",
+      "Enter both current and new password.",
     );
   });
 
@@ -1505,7 +1606,7 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<PreferencesSettingsScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("TTS Speed")).toBeTruthy();
+      expect(screen.getByText("Speech Speed")).toBeTruthy();
     });
 
     fireEvent.press(screen.getAllByText("1x")[0]);
@@ -1530,13 +1631,13 @@ describe("SettingsScreen saved accounts", () => {
       expect.arrayContaining([
         expect.objectContaining({ maxWidth: "100%" }),
         expect.objectContaining({
-          backgroundColor: colorTokens.surface.subtle,
+          backgroundColor: colorTokensByTheme.light.surface.subtle,
         }),
       ]),
     );
     expect(expoUiMockState.pickerItemStyles).toContainEqual(
       expect.objectContaining({
-        color: colorTokens.text.primary,
+        color: colorTokensByTheme.light.text.primary,
       }),
     );
   });
@@ -1565,13 +1666,13 @@ describe("SettingsScreen saved accounts", () => {
 
       expect(expoUiMockState.composeTextFieldProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          focusedContainerColor: colorTokens.surface.subtle,
-          unfocusedContainerColor: colorTokens.surface.subtle,
+          focusedContainerColor: colorTokensByTheme.light.surface.subtle,
+          unfocusedContainerColor: colorTokensByTheme.light.surface.subtle,
         }),
       );
       expect(expoUiMockState.composeDropdownMenuProps.at(-1)).toEqual(
         expect.objectContaining({
-          containerColor: colorTokens.surface.subtle,
+          containerColor: colorTokensByTheme.light.surface.subtle,
         }),
       );
       expect(
@@ -1604,13 +1705,13 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(expoUiMockState.switchProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokens.text.primary,
+        color: colorTokensByTheme.light.text.primary,
         type: "tint",
       }),
     );
     expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toContainEqual(
       expect.objectContaining({
-        color: colorTokens.text.primary,
+        color: colorTokensByTheme.light.text.primary,
         type: "tint",
       }),
     );
@@ -1633,14 +1734,14 @@ describe("SettingsScreen saved accounts", () => {
 
       expect(expoUiMockState.composeSwitchProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedTrackColor: colorTokens.text.primary,
-          checkedThumbColor: colorTokens.surface.canvas,
+          checkedTrackColor: colorTokensByTheme.light.text.primary,
+          checkedThumbColor: colorTokensByTheme.light.surface.canvas,
         }),
       );
       expect(expoUiMockState.composeCheckboxProps.at(-1)?.colors).toEqual(
         expect.objectContaining({
-          checkedColor: colorTokens.text.primary,
-          checkmarkColor: colorTokens.surface.canvas,
+          checkedColor: colorTokensByTheme.light.text.primary,
+          checkmarkColor: colorTokensByTheme.light.surface.canvas,
         }),
       );
     } finally {
@@ -1663,7 +1764,7 @@ describe("SettingsScreen saved accounts", () => {
     renderWithProviders(<PreferencesSettingsScreen />);
 
     await waitFor(() => {
-      expect(screen.getByText("TTS Speed")).toBeTruthy();
+      expect(screen.getByText("Speech Speed")).toBeTruthy();
     });
 
     const initialMounts = expoUiMockState.pickerItemMounts.get("1.25x");
@@ -1732,8 +1833,7 @@ describe("SettingsScreen saved accounts", () => {
     await act(async () => {
       const onValueChange = expoUiMockState.checkboxProps.at(-1)
         ?.onValueChange as
-        | ((value: boolean) => Promise<void> | void)
-        | undefined;
+        ((value: boolean) => Promise<void> | void) | undefined;
       const togglePromise = onValueChange?.(true);
       activeWordbooks.resolve({});
       await activeWordbooks.promise;

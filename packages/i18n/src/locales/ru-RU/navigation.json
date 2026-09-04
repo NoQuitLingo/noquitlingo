@@ -1,0 +1,299 @@
+{
+  "tabs": {
+    "home": "Главная",
+    "sources": "Источники",
+    "review": "Повторение",
+    "stats": "Статистика",
+    "settings": "Параметры",
+    "dictionary": "Словарь",
+    "podcast": "Подкасты",
+    "audiobook": "Аудиокниги"
+  },
+  "actions": {
+    "goHome": "На главную",
+    "back": "Назад",
+    "openAccountMenu": "Открыть меню аккаунта",
+    "openAccountMenuFor": "Открыть меню аккаунта {{name}}"
+  },
+  "account": {
+    "learnerFallback": "Ученик"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "Источники для чтения",
+        "subtitle": "Книги EPUB и PDF",
+        "description": "Выберите EPUB или PDF, затем откройте режим чтения."
+      },
+      "podcast": {
+        "title": "Источники подкастов",
+        "subtitle": "Каналы с подпиской",
+        "description": "Открывайте ленты каналов и переходите к интенсивным сеансам с транскрипцией."
+      },
+      "audiobook": {
+        "title": "Источники аудиокниг",
+        "subtitle": "Озвученные книги",
+        "description": "Используйте один источник для обычного прослушивания и изучения по временной шкале."
+      },
+      "visualReading": {
+        "title": "Визуальное чтение",
+        "subtitle": "Комиксы и истории в изображениях",
+        "description": "Истории в изображениях и комиксы с сохранением прогресса по страницам."
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "Добавьте EPUB для чтения и изучения предложений или PDF для чтения с фиксированным макетом.",
+        "setup": "Открыть источники",
+        "browse": "Просмотреть все источники для чтения",
+        "hero": "Выбрать источник для чтения"
+      },
+      "podcast": {
+        "description": "Найдите канал подкаста для обычного или интенсивного прослушивания.",
+        "setup": "Найти подкасты",
+        "browse": "Открыть центр подкастов",
+        "hero": "Открыть центр подкастов"
+      },
+      "audiobook": {
+        "description": "Добавьте аудиокнигу для обычного прослушивания или изучения с субтитрами.",
+        "setup": "Открыть источники",
+        "browse": "Просмотреть все аудиокниги",
+        "hero": "Выбрать аудиокнигу"
+      },
+      "visualReading": {
+        "description": "Добавьте комиксы или EPUB со страницами-изображениями для визуального чтения.",
+        "setup": "Открыть визуальное чтение",
+        "browse": "Открыть визуальное чтение",
+        "hero": "Открыть визуальное чтение"
+      }
+    },
+    "home": {
+      "continueTitle": "Продолжите с того места, где остановились.",
+      "allEmptyTitle": "Добавьте источник, чтобы начать обучение",
+      "allEmptyDescription": "Выберите источник для чтения, подкаст, аудиокнигу или комикс. После начала сеансы появятся здесь.",
+      "firstSessionTitle": "Начните первый пятиминутный сеанс",
+      "firstSessionDescription": "Выберите источник, и LumoraLingo запомнит ваш прогресс здесь.",
+      "oneTapDescription": "Одно нажатие открывает учебное пространство.",
+      "quickActions": "Быстрые действия"
+    },
+    "actions": {
+      "findPodcasts": "Найти подкасты",
+      "openSources": "Открыть источники",
+      "openVisualReading": "Открыть визуальное чтение",
+      "browse": "Просмотреть",
+      "startSetup": "Начать настройку",
+      "startReading": "Начать чтение",
+      "startPodcast": "Запустить подкаст",
+      "startAudiobook": "Запустить аудиокнигу",
+      "retrySources": "Повторить загрузку источников",
+      "loadMoreSources": "Загрузить ещё источники",
+      "retryLoadingSources": "Повторить загрузку источников"
+    },
+    "a11y": {
+      "openCollection": "Открыть {{title}}",
+      "openSource": "Открыть {{title}}",
+      "scrollCollectionLeft": "Прокрутить {{title}} влево",
+      "scrollCollectionRight": "Прокрутить {{title}} вправо",
+      "enterCollection": "Перейти в {{title}}",
+      "showFailureReason": "Показать причину ошибки для {{title}}"
+    },
+    "sourceCount_one": "{{formattedCount}} источник",
+    "sourceCount_few": "{{formattedCount}} источника",
+    "sourceCount_many": "{{formattedCount}} источников",
+    "sourceCount_other": "{{formattedCount}} источника",
+    "sourceAvailable_one": "Доступен {{formattedCount}} источник.",
+    "sourceAvailable_few": "Доступно {{formattedCount}} источника.",
+    "sourceAvailable_many": "Доступно {{formattedCount}} источников.",
+    "sourceAvailable_other": "Доступно {{formattedCount}} источника.",
+    "modeCount_one": "{{formattedCount}} режим",
+    "modeCount_few": "{{formattedCount}} режима",
+    "modeCount_many": "{{formattedCount}} режимов",
+    "modeCount_other": "{{formattedCount}} режима",
+    "episodeCount_one": "{{formattedCount}} выпуск",
+    "episodeCount_few": "{{formattedCount}} выпуска",
+    "episodeCount_many": "{{formattedCount}} выпусков",
+    "episodeCount_other": "{{formattedCount}} выпуска",
+    "activityProgress": "активно: {{studied}}/{{total}}",
+    "openingPodcast": {
+      "title": "Открытие источников подкастов",
+      "message": "Подготовка пространства подкастов…"
+    },
+    "errors": {
+      "homeTitle": "Главная недоступна",
+      "homeMessage": "Не удалось загрузить главный экран. Повторите попытку.",
+      "dashboardTitle": "Панель недоступна",
+      "dashboardMessage": "Не удалось загрузить панель. Повторите попытку.",
+      "sourcesTitle": "Источники недоступны",
+      "sourcesMessage": "Не удалось загрузить источники. Повторите попытку.",
+      "sourceNotFoundTitle": "Источник не найден",
+      "sourceNotFoundMessage": "Возможно, этот источник удалён или недоступен в текущей подборке.",
+      "sourceUnavailable": "Источник недоступен",
+      "unreadableArchive": "Архив не читается",
+      "unreadableArchiveMessage": "LumoraLingo нашёл этот комикс, но в нём нет читаемых страниц-изображений.",
+      "sourceUnavailableMessage": "Сейчас этот источник невозможно открыть.",
+      "archiveUnreadable": "LumoraLingo нашёл этот архив, но не может его прочитать.",
+      "readingSourceTitle": "Источник для чтения недоступен",
+      "readingDetailsMessage": "Не удалось загрузить сведения об этой книге. Повторите попытку.",
+      "readingSourcesMessage": "Не удалось загрузить источники для чтения. Повторите попытку.",
+      "readingLoadMoreMessage": "Не удалось загрузить дополнительные источники для чтения. Повторите попытку.",
+      "readingSourceMessage": "Не удалось загрузить этот источник для чтения. Повторите попытку.",
+      "audiobooksTitle": "Аудиокниги недоступны",
+      "audiobooksMessage": "Не удалось загрузить источники аудиокниг. Повторите попытку."
+    },
+    "source": {
+      "collection": "Подборка",
+      "backToCollections": "Назад к подборкам",
+      "backToSources": "Назад к источникам",
+      "studyModes": "Режимы обучения",
+      "chooseBookMode": "Выберите способ изучения этой книги.",
+      "chooseSourceMode": "Выберите способ изучения этого источника.",
+      "continueSession": "Продолжить сеанс",
+      "loadingChapterStatus": "Загрузка состояния главы…",
+      "loadingMore": "Загрузка дополнительных источников…",
+      "loading": "Загрузка источников",
+      "loadingReading": "Загрузка источников для чтения",
+      "loadingAudiobook": "Загрузка источников аудиокниг",
+      "loadingVisualReading": "Загрузка источников визуального чтения",
+      "loadingCollections": "Загрузка подборок источников",
+      "loadingHome": "Загрузка главной панели",
+      "noneTitle": "Источники не найдены",
+      "noneMessage": "Добавьте источник или подпишитесь на него, чтобы начать обучение из этой подборки.",
+      "ready": "Готово",
+      "subscribed": "Подписка оформлена",
+      "untitled": "Без названия",
+      "continueLearning": "Продолжить обучение",
+      "readingSource": "Источник для чтения",
+      "podcastChannel": "Канал подкаста",
+      "audiobookSource": "Источник аудиокниги",
+      "visualReading": "Визуальное чтение",
+      "generic": "Источник",
+      "learningSource": "Учебный источник",
+      "pdfDocument": "Документ PDF",
+      "epubSource": "Источник EPUB",
+      "failed": "ОШИБКА",
+      "sourceFailed": "Ошибка источника",
+      "learningMigration": "Перенос учебных данных",
+      "unsupported": "Не поддерживается",
+      "drmBlocked": "Заблокировано DRM",
+      "drmMessage": "Этот файл защищён DRM. Добавьте копию без DRM, чтобы продолжить.",
+      "conversionFailed": "Ошибка преобразования",
+      "migrationMessage": "Сохранённые позиции чтения и повторения переносятся. Повторите попытку после завершения индексирования.",
+      "formatNotReady": "Чтение формата {{format}} ещё не готово.",
+      "formatIndexFailed": "Не удалось проиндексировать {{format}}.",
+      "indexing": "Индексирование",
+      "queued": "В очереди",
+      "tooLarge": "Слишком большой",
+      "notReady": "Не готов",
+      "untitledComic": "Комикс без названия",
+      "comicFormat": "Комикс {{format}}",
+      "comicSummary": "История в изображениях с сохранением прогресса по страницам.",
+      "comicUnavailableMessage": "LumoraLingo нашёл этот файл, но его нельзя открыть как читаемую визуальную историю.",
+      "needsAttention": "Требуется внимание",
+      "pageCount_one": "{{formattedCount}} страница",
+      "pageCount_few": "{{formattedCount}} страницы",
+      "pageCount_many": "{{formattedCount}} страниц",
+      "pageCount_other": "{{formattedCount}} страницы",
+      "trackCount_one": "{{formattedCount}} дорожка",
+      "trackCount_few": "{{formattedCount}} дорожки",
+      "trackCount_many": "{{formattedCount}} дорожек",
+      "trackCount_other": "{{formattedCount}} дорожки",
+      "podcastHubTitle": "Центр подкастов",
+      "podcastHubSubtitle": "Библиотека / Поиск / Скачивания",
+      "podcastHubSummary": "Откройте полное пространство подкастов со всеми функциями.",
+      "podcastHubAction": "Открыть пространство подкастов"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "Глубокое чтение",
+        "description": "Откройте список глав, затем перейдите в режим чтения."
+      },
+      "sentenceMastery": {
+        "title": "Изучение предложений",
+        "description": "Откройте список глав и изучайте материал предложение за предложением."
+      },
+      "resumeChapter": {
+        "title": "Продолжить последнюю главу",
+        "description": "Перейдите сразу к последней незавершённой главе."
+      },
+      "pdfReading": {
+        "title": "Чтение PDF",
+        "description": "Откройте средство чтения PDF с фиксированным макетом и сохранением прогресса по страницам."
+      },
+      "pdfReader": {
+        "title": "Средство чтения PDF",
+        "description": "Откройте встроенное средство постраничного чтения и синхронизируйте прогресс PDF."
+      },
+      "channelFeed": {
+        "title": "Лента канала",
+        "description": "Откройте канал источника и выберите выпуски."
+      },
+      "interactiveTranscript": {
+        "title": "Интерактивная транскрипция",
+        "description": "Используйте интенсивное прослушивание с транскрипцией."
+      },
+      "visualReader": {
+        "title": "Визуальное чтение",
+        "description": "Откройте средство чтения страниц-изображений и синхронизируйте прогресс."
+      },
+      "casualListening": {
+        "title": "Обычное прослушивание",
+        "description": "Откройте воспроизведение аудиокниги по главам."
+      },
+      "timelineStudy": {
+        "title": "Изучение субтитров по шкале",
+        "description": "Откройте интенсивный проигрыватель субтитров с временной шкалой."
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "Чтение",
+        "podcast": "Подкаст",
+        "visualReading": "Визуальное чтение",
+        "pdf": "PDF",
+        "audiobook": "Аудиокнига"
+      },
+      "badges": {
+        "sentence": "Предложения",
+        "intensive": "Интенсивно",
+        "timeline": "Шкала",
+        "casual": "Обычно",
+        "comic": "Комикс",
+        "playlist": "ПЛЕЙЛИСТ",
+        "channel": "КАНАЛ",
+        "single": "ОДИН ВЫПУСК"
+      },
+      "actions": {
+        "playlist": "Продолжить плейлист",
+        "channel": "Продолжить канал",
+        "podcast": "Продолжить подкаст"
+      },
+      "chapter": "Гл. {{number}}",
+      "next": "Далее: {{title}}",
+      "handoff": "{{completed}} завершено. {{next}} готово.",
+      "chapterFallback": "Глава",
+      "nextChapterFallback": "Следующая глава",
+      "stackA11y_one": "{{title}}, {{formattedCount}} незавершённая глава",
+      "stackA11y_few": "{{title}}, {{formattedCount}} незавершённые главы",
+      "stackA11y_many": "{{title}}, {{formattedCount}} незавершённых глав",
+      "stackA11y_other": "{{title}}, {{formattedCount}} незавершённой главы",
+      "nextBadge": "Далее"
+    },
+    "visualReading": {
+      "emptyTitle": "Добавьте комиксы или EPUB со страницами-изображениями, чтобы начать визуальное чтение.",
+      "emptyMessage": "LumoraLingo сканирует локальные библиотеки и сохраняет прогресс по страницам для веб- и мобильной версий.",
+      "formats": "Поддерживаемые форматы: .cbz, .zip, .cbr, .rar, .epub со страницами-изображениями",
+      "unavailableTitle": "Визуальное чтение недоступно",
+      "unavailableMessage": "Не удалось загрузить источники визуального чтения. Повторите попытку.",
+      "ocrStartTitle": "Не удалось запустить OCR",
+      "ocrStartMessage": "Не удалось запустить OCR для этого комикса. Повторите попытку.",
+      "ocrStartA11y": "Запустить OCR для {{title}}",
+      "retryOcr": "Повторить OCR",
+      "ocrAllPages": "OCR всех страниц",
+      "closeActions": "Закрыть действия с комиксом",
+      "comicActions": "Действия с комиксом",
+      "ocrFailed": "Ошибка OCR",
+      "ocrReady": "OCR готов",
+      "ocrProgress": "OCR {{percent}} %"
+    }
+  }
+}

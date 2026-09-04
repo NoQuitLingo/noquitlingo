@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { message } from "@lumoralingo/i18n";
 
 import { ReadingLoadState } from "../../components/reading/ReadingLoadState";
 
@@ -19,29 +20,33 @@ type Story = StoryObj<typeof meta>;
 
 export const LearningMigrationBlocked: Story = {
   args: {
-    message:
-      "Your saved reading and review positions are safe, but this book needs to finish a learning-data migration before it can be opened.",
+    message: message("reading:errors.migrationBlocked"),
   },
 };
 
 export const LearningMigrationBlockedNarrow: Story = {
   args: {
-    message:
-      "Your saved reading and review positions are safe, but this book needs to finish a learning-data migration before it can be opened.",
+    message: message("reading:errors.migrationBlocked"),
   },
   parameters: {
     viewport: { defaultViewport: "mobile2" },
   },
 };
 
+export const ServiceFailure: Story = {
+  args: {
+    message: message("reading:errors.loadFailed"),
+  },
+};
+
 export const StillPreparing: Story = {
   args: {
-    message: "This book is still being prepared. Please try again shortly.",
+    message: message("reading:errors.preparing"),
   },
 };
 
 export const MissingFromLibrary: Story = {
   args: {
-    message: "This book is not available in the current library.",
+    message: message("reading:errors.notInLibrary"),
   },
 };

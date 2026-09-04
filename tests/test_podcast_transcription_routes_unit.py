@@ -892,7 +892,7 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
 
 
 @pytest.mark.asyncio
-async def test_start_mobile_transcription_job_defaults_local_staging_base_url(
+async def test_start_mobile_transcription_job_uses_staged_file_for_local_executor(
     monkeypatch,
 ):
     staged = {}
@@ -905,8 +905,7 @@ async def test_start_mobile_transcription_job_defaults_local_staging_base_url(
         staged.update(kwargs)
         return SimpleNamespace(
             audio_url=(
-                "http://127.0.0.1:8000/api/podcast/"
-                "transcription-artifacts/upload-token"
+                "http://127.0.0.1:8000/api/podcast/transcription-artifacts/upload-token"
             ),
             file_path="/tmp/upload-token.mp3",
         )
@@ -957,9 +956,8 @@ async def test_start_mobile_transcription_job_defaults_local_staging_base_url(
     )
 
     assert staged["base_url"] == "http://127.0.0.1:8000"
-    assert queued["audio_url_override"] == (
-        "http://127.0.0.1:8000/api/podcast/transcription-artifacts/upload-token"
-    )
+    assert queued["local_file_path"] == "/tmp/upload-token.mp3"
+    assert "audio_url_override" not in queued
     assert response.status == "pending"
 
 

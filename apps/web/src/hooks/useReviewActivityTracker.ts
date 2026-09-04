@@ -10,6 +10,7 @@ import {
   flushAnalyticsTrackerNow,
   trackEvent,
 } from "../utils/analyticsTracker";
+import { reportWebActionFailure } from "../utils/actionFailureReporting";
 
 interface UseReviewActivityTrackerOptions {
   item: ReviewActivityItem | null;
@@ -17,7 +18,10 @@ interface UseReviewActivityTrackerOptions {
 }
 
 const reportTrackerError = (error: unknown) => {
-  console.warn("Failed to flush Review active time", error);
+  reportWebActionFailure(error, {
+    operation: "review.activity.flush",
+    severity: "warning",
+  });
 };
 
 export function useReviewActivityTracker({

@@ -78,7 +78,12 @@ async def test_generate_context_success_and_error(monkeypatch):
         fake_generate,
     )
 
-    req = router.ContextRequest(word="w", definition="d", target_sentence="s")
+    req = router.ContextRequest(
+        word="w",
+        definition="d",
+        target_sentence="s",
+        learning_language="en",
+    )
     result = await router.generate_context(req)
     assert result.scenario == "scenario"
 

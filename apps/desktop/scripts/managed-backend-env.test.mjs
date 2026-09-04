@@ -28,7 +28,8 @@ const emptyEnv = buildManagedBackendContentEnv(
 );
 assert.equal(emptyEnv.CONTENT_ROOT, "from-parent");
 
-const bundledArchiveTool = "D:\\Program Files\\LumoraLingo\\archive-tools\\7z.exe";
+const bundledArchiveTool =
+  "D:\\Program Files\\LumoraLingo\\archive-tools\\7z.exe";
 const archiveToolEnv = buildManagedBackendContentEnv(
   { EXISTING_VALUE: "kept" },
   root,
@@ -46,7 +47,10 @@ const existingArchiveEnv = buildManagedBackendContentEnv(
   bundledArchiveTool,
 );
 assert.equal(existingArchiveEnv.COMIC_ARCHIVE_TOOL, "D:\\Tools\\7z.exe");
-assert.equal(existingArchiveEnv.COMIC_ARCHIVE_BUNDLED_TOOL, "D:\\Existing\\7z.exe");
+assert.equal(
+  existingArchiveEnv.COMIC_ARCHIVE_BUNDLED_TOOL,
+  "D:\\Existing\\7z.exe",
+);
 
 const blankArchiveEnv = buildManagedBackendContentEnv({}, root, " ");
 assert.equal(blankArchiveEnv.COMIC_ARCHIVE_BUNDLED_TOOL, undefined);
@@ -96,45 +100,40 @@ const cloudEnv = buildManagedBackendContentEnv(
 assert.equal(cloudEnv.DATABASE_URL, "postgresql+asyncpg://localhost/cloud");
 assert.equal(cloudEnv.LUMORALINGO_LOCAL_DATABASE_PATH, undefined);
 
-const providerEnv = buildManagedBackendContentEnv(
-  {},
-  root,
-  "",
-  {
-    desktopRuntimeMode: "local-only",
-    localDatabasePath,
-    providerSettings: {
-      ai: {
-        mode: "remote",
-        provider: "deepseek",
-        endpointUrl: "http://127.0.0.1:11434/v1",
-        configured: true,
-      },
-      voice: {
-        mode: "remote",
-        provider: "deepgram",
-        configured: true,
-      },
-      ocr: {
-        mode: "local",
-        provider: "local",
-        configured: true,
-      },
-      transcription: {
-        mode: "local",
-        provider: "faster_whisper",
-        endpointUrl: "http://127.0.0.1:9000/api/transcribe",
-        configured: true,
-      },
-      realtime_caption: {
-        mode: "local",
-        provider: "fun_asr",
-        endpointUrl: "ws://127.0.0.1:8001/v1/realtime",
-        configured: true,
-      },
+const providerEnv = buildManagedBackendContentEnv({}, root, "", {
+  desktopRuntimeMode: "local-only",
+  localDatabasePath,
+  providerSettings: {
+    ai: {
+      mode: "remote",
+      provider: "deepseek",
+      endpointUrl: "http://127.0.0.1:11434/v1",
+      configured: true,
+    },
+    voice: {
+      mode: "remote",
+      provider: "deepgram",
+      configured: true,
+    },
+    ocr: {
+      mode: "local",
+      provider: "local",
+      configured: true,
+    },
+    transcription: {
+      mode: "local",
+      provider: "faster_whisper",
+      endpointUrl: "http://127.0.0.1:9000/api/transcribe",
+      configured: true,
+    },
+    realtime_caption: {
+      mode: "local",
+      provider: "fun_asr",
+      endpointUrl: "ws://127.0.0.1:8001/v1/realtime",
+      configured: true,
     },
   },
-);
+});
 assert.equal(providerEnv.LLM_PROVIDER, "deepseek");
 assert.equal(providerEnv.DEEPSEEK_BASE_URL, "http://127.0.0.1:11434/v1");
 assert.equal(providerEnv.SPEECH_SYNTHESIS_PROVIDER, undefined);
@@ -145,10 +144,28 @@ assert.equal(
   "http://127.0.0.1:9000/api/transcribe",
 );
 assert.equal(providerEnv.REALTIME_CAPTION_PROVIDER, "fun_asr");
-assert.equal(
-  providerEnv.REALTIME_CAPTION_DEFAULT_WS_URL,
-  "ws://127.0.0.1:8001/v1/realtime",
+assert.equal(providerEnv.REALTIME_CAPTION_ENABLED_PROVIDERS, "fun_asr");
+assert.equal(providerEnv.REALTIME_CAPTION_DEFAULT_WS_URL, undefined);
+
+const captionOnlyEnv = buildManagedBackendContentEnv(
+  { DASHSCOPE_API_KEY: "caption-only-key" },
+  root,
+  "",
+  {
+    desktopRuntimeMode: "local-only",
+    localDatabasePath,
+    providerSettings: {
+      realtime_caption: {
+        mode: "remote",
+        provider: "fun_asr",
+        configured: true,
+      },
+    },
+  },
 );
+assert.equal(captionOnlyEnv.REALTIME_CAPTION_PROVIDER, "fun_asr");
+assert.equal(captionOnlyEnv.REALTIME_CAPTION_ENABLED_PROVIDERS, "fun_asr");
+assert.equal(captionOnlyEnv.DASHSCOPE_API_KEY, "caption-only-key");
 
 const explicitSpeechSynthesisEnv = buildManagedBackendContentEnv(
   { SPEECH_SYNTHESIS_PROVIDER: "worker" },
@@ -182,8 +199,7 @@ assert.equal(
   "speech-synthesis-key",
 );
 
-const dictionaryArtifactDir =
-  "C:\\Users\\Ada\\Dictionaries\\runtime-artifacts";
+const dictionaryArtifactDir = "C:\\Users\\Ada\\Dictionaries\\runtime-artifacts";
 const dictionaryEnv = buildManagedDictionaryEnv(
   { EXISTING_VALUE: "kept" },
   {

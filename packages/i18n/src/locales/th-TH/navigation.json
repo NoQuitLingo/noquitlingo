@@ -1,0 +1,278 @@
+{
+  "tabs": {
+    "home": "หน้าหลัก",
+    "sources": "แหล่งเนื้อหา",
+    "review": "ทบทวน",
+    "stats": "สถิติ",
+    "settings": "การตั้งค่า",
+    "dictionary": "พจนานุกรม",
+    "podcast": "พอดแคสต์",
+    "audiobook": "หนังสือเสียง"
+  },
+  "actions": {
+    "goHome": "ไปหน้าหลัก",
+    "back": "กลับ",
+    "openAccountMenu": "เปิดเมนูบัญชี",
+    "openAccountMenuFor": "เปิดเมนูบัญชีของ {{name}}"
+  },
+  "account": {
+    "learnerFallback": "ผู้เรียน"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "แหล่งเนื้อหาการอ่าน",
+        "subtitle": "หนังสือ EPUB และ PDF",
+        "description": "เลือก EPUB หรือ PDF แล้วเปิดขั้นตอนการอ่าน"
+      },
+      "podcast": {
+        "title": "แหล่งพอดแคสต์",
+        "subtitle": "ช่องที่ติดตาม",
+        "description": "เปิดฟีดของช่องและเข้าสู่เซสชันข้อความถอดเสียงแบบเข้มข้น"
+      },
+      "audiobook": {
+        "title": "แหล่งหนังสือเสียง",
+        "subtitle": "หนังสือบรรยายเสียง",
+        "description": "ใช้แหล่งเดียวกันสำหรับการฟังทั่วไปและการเรียนตามเส้นเวลา"
+      },
+      "visualReading": {
+        "title": "การอ่านจากภาพ",
+        "subtitle": "การ์ตูนและเรื่องจากภาพ",
+        "description": "เรื่องจากภาพและการ์ตูนที่บันทึกความคืบหน้าของหน้า"
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "เพิ่ม EPUB สำหรับการอ่านและเรียนประโยค หรือ PDF สำหรับการอ่านแบบเลย์เอาต์คงที่",
+        "setup": "เปิดแหล่งเนื้อหา",
+        "browse": "เรียกดูแหล่งเนื้อหาการอ่านทั้งหมด",
+        "hero": "เลือกแหล่งเนื้อหาการอ่าน"
+      },
+      "podcast": {
+        "description": "ค้นหาช่องพอดแคสต์สำหรับการฟังทั่วไปหรือแบบเข้มข้น",
+        "setup": "ค้นหาพอดแคสต์",
+        "browse": "เปิดศูนย์พอดแคสต์",
+        "hero": "เปิดศูนย์พอดแคสต์"
+      },
+      "audiobook": {
+        "description": "เพิ่มหนังสือเสียงเพื่อฟังทั่วไปหรือเรียนพร้อมคำบรรยาย",
+        "setup": "เปิดแหล่งเนื้อหา",
+        "browse": "เรียกดูหนังสือเสียงทั้งหมด",
+        "hero": "เลือกหนังสือเสียง"
+      },
+      "visualReading": {
+        "description": "เพิ่มการ์ตูนหรือ EPUB แบบหน้าภาพสำหรับการอ่านจากภาพ",
+        "setup": "เปิดการอ่านจากภาพ",
+        "browse": "เปิดการอ่านจากภาพ",
+        "hero": "เปิดการอ่านจากภาพ"
+      }
+    },
+    "home": {
+      "continueTitle": "เรียนต่อจากจุดที่ค้างไว้",
+      "allEmptyTitle": "เพิ่มแหล่งเนื้อหาเพื่อเริ่มเรียน",
+      "allEmptyDescription": "เลือกแหล่งเนื้อหาการอ่าน พอดแคสต์ หนังสือเสียง หรือการ์ตูน เซสชันของคุณจะแสดงที่นี่หลังจากเริ่มเรียน",
+      "firstSessionTitle": "เริ่มเซสชันแรก 5 นาที",
+      "firstSessionDescription": "เลือกแหล่งเนื้อหา แล้ว LumoraLingo จะจำความคืบหน้าของคุณไว้ที่นี่",
+      "oneTapDescription": "แตะครั้งเดียวเพื่อเปิดพื้นที่เรียนรู้",
+      "quickActions": "การดำเนินการด่วน"
+    },
+    "actions": {
+      "findPodcasts": "ค้นหาพอดแคสต์",
+      "openSources": "เปิดแหล่งเนื้อหา",
+      "openVisualReading": "เปิดการอ่านจากภาพ",
+      "browse": "เรียกดู",
+      "startSetup": "เริ่มตั้งค่า",
+      "startReading": "เริ่มอ่าน",
+      "startPodcast": "เริ่มพอดแคสต์",
+      "startAudiobook": "เริ่มหนังสือเสียง",
+      "retrySources": "ลองโหลดแหล่งเนื้อหาอีกครั้ง",
+      "loadMoreSources": "โหลดแหล่งเนื้อหาเพิ่มเติม",
+      "retryLoadingSources": "ลองโหลดแหล่งเนื้อหาอีกครั้ง"
+    },
+    "a11y": {
+      "openCollection": "เปิด {{title}}",
+      "openSource": "เปิด {{title}}",
+      "scrollCollectionLeft": "เลื่อน {{title}} ไปทางซ้าย",
+      "scrollCollectionRight": "เลื่อน {{title}} ไปทางขวา",
+      "enterCollection": "เข้าสู่ {{title}}",
+      "showFailureReason": "แสดงสาเหตุที่ {{title}} ล้มเหลว"
+    },
+    "sourceCount_other": "{{formattedCount}} แหล่ง",
+    "sourceAvailable_other": "มี {{formattedCount}} แหล่งพร้อมใช้งาน",
+    "modeCount_other": "{{formattedCount}} โหมด",
+    "episodeCount_other": "{{formattedCount}} ตอน",
+    "activityProgress": "กำลังใช้งาน {{studied}}/{{total}}",
+    "openingPodcast": {
+      "title": "กำลังเปิดแหล่งพอดแคสต์",
+      "message": "กำลังเตรียมพื้นที่พอดแคสต์..."
+    },
+    "errors": {
+      "homeTitle": "หน้าหลักไม่พร้อมใช้งาน",
+      "homeMessage": "โหลดหน้าหลักของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "dashboardTitle": "แดชบอร์ดไม่พร้อมใช้งาน",
+      "dashboardMessage": "โหลดแดชบอร์ดไม่ได้ โปรดลองอีกครั้ง",
+      "sourcesTitle": "แหล่งเนื้อหาไม่พร้อมใช้งาน",
+      "sourcesMessage": "โหลดแหล่งเนื้อหาของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "sourceNotFoundTitle": "ไม่พบแหล่งเนื้อหา",
+      "sourceNotFoundMessage": "แหล่งเนื้อหานี้อาจถูกนำออกหรือไม่มีอยู่ในคอลเลกชันปัจจุบัน",
+      "sourceUnavailable": "แหล่งเนื้อหาไม่พร้อมใช้งาน",
+      "unreadableArchive": "อ่านไฟล์เก็บถาวรไม่ได้",
+      "unreadableArchiveMessage": "LumoraLingo พบการ์ตูนนี้ แต่ไม่มีหน้าภาพที่อ่านได้",
+      "sourceUnavailableMessage": "ขณะนี้เปิดแหล่งเนื้อหานี้ไม่ได้",
+      "archiveUnreadable": "LumoraLingo พบไฟล์เก็บถาวรนี้แต่ไม่สามารถอ่านได้",
+      "readingSourceTitle": "แหล่งเนื้อหาการอ่านไม่พร้อมใช้งาน",
+      "readingDetailsMessage": "โหลดรายละเอียดของหนังสือนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "readingSourcesMessage": "โหลดแหล่งเนื้อหาการอ่านของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "readingLoadMoreMessage": "โหลดแหล่งเนื้อหาการอ่านเพิ่มเติมไม่ได้ โปรดลองอีกครั้ง",
+      "readingSourceMessage": "โหลดแหล่งเนื้อหาการอ่านนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "audiobooksTitle": "หนังสือเสียงไม่พร้อมใช้งาน",
+      "audiobooksMessage": "โหลดแหล่งหนังสือเสียงของคุณไม่ได้ โปรดลองอีกครั้ง"
+    },
+    "source": {
+      "collection": "คอลเลกชัน",
+      "backToCollections": "กลับไปคอลเลกชัน",
+      "backToSources": "กลับไปแหล่งเนื้อหา",
+      "studyModes": "โหมดการเรียน",
+      "chooseBookMode": "เลือกเส้นทางการเรียนสำหรับหนังสือนี้",
+      "chooseSourceMode": "เลือกเส้นทางการเรียนสำหรับแหล่งนี้",
+      "continueSession": "ดำเนินเซสชันต่อ",
+      "loadingChapterStatus": "กำลังโหลดสถานะบท...",
+      "loadingMore": "กำลังโหลดแหล่งเนื้อหาเพิ่มเติม...",
+      "loading": "กำลังโหลดแหล่งเนื้อหา",
+      "loadingReading": "กำลังโหลดแหล่งเนื้อหาการอ่าน",
+      "loadingAudiobook": "กำลังโหลดแหล่งหนังสือเสียง",
+      "loadingVisualReading": "กำลังโหลดแหล่งการอ่านจากภาพ",
+      "loadingCollections": "กำลังโหลดคอลเลกชันแหล่งเนื้อหา",
+      "loadingHome": "กำลังโหลดแดชบอร์ดหน้าหลัก",
+      "noneTitle": "ไม่พบแหล่งเนื้อหา",
+      "noneMessage": "เพิ่มหรือติดตามแหล่งเนื้อหาเพื่อเริ่มเรียนจากคอลเลกชันนี้",
+      "ready": "พร้อม",
+      "subscribed": "ติดตามแล้ว",
+      "untitled": "ไม่มีชื่อ",
+      "continueLearning": "เรียนต่อ",
+      "readingSource": "แหล่งเนื้อหาการอ่าน",
+      "podcastChannel": "ช่องพอดแคสต์",
+      "audiobookSource": "แหล่งหนังสือเสียง",
+      "visualReading": "การอ่านจากภาพ",
+      "generic": "แหล่งเนื้อหา",
+      "learningSource": "แหล่งการเรียนรู้",
+      "pdfDocument": "เอกสาร PDF",
+      "epubSource": "แหล่ง EPUB",
+      "failed": "ล้มเหลว",
+      "sourceFailed": "แหล่งเนื้อหาล้มเหลว",
+      "learningMigration": "การย้ายข้อมูลการเรียนรู้",
+      "unsupported": "ไม่รองรับ",
+      "drmBlocked": "ถูก DRM ปิดกั้น",
+      "drmMessage": "ไฟล์นี้ได้รับการปกป้องด้วย DRM เพิ่มสำเนาที่ไม่มี DRM เพื่อดำเนินการต่อ",
+      "conversionFailed": "การแปลงล้มเหลว",
+      "migrationMessage": "กำลังย้ายตำแหน่งการอ่านและการทบทวนที่บันทึกไว้ โปรดลองอีกครั้งหลังสร้างดัชนีเสร็จ",
+      "formatNotReady": "การอ่าน {{format}} ยังไม่พร้อม",
+      "formatIndexFailed": "สร้างดัชนี {{format}} ไม่ได้",
+      "indexing": "กำลังสร้างดัชนี",
+      "queued": "อยู่ในคิว",
+      "tooLarge": "ใหญ่เกินไป",
+      "notReady": "ยังไม่พร้อม",
+      "untitledComic": "การ์ตูนไม่มีชื่อ",
+      "comicFormat": "การ์ตูน {{format}}",
+      "comicSummary": "เรื่องจากภาพที่บันทึกความคืบหน้าของหน้า",
+      "comicUnavailableMessage": "LumoraLingo พบไฟล์นี้ แต่ไม่สามารถเปิดเป็นเรื่องจากภาพที่อ่านได้",
+      "needsAttention": "ต้องตรวจสอบ",
+      "pageCount_other": "{{formattedCount}} หน้า",
+      "trackCount_other": "{{formattedCount}} แทร็ก",
+      "podcastHubTitle": "ศูนย์พอดแคสต์",
+      "podcastHubSubtitle": "คลัง / ค้นพบ / ดาวน์โหลด",
+      "podcastHubSummary": "เปิดพื้นที่พอดแคสต์แบบเต็มพร้อมทุกฟีเจอร์",
+      "podcastHubAction": "เปิดพื้นที่พอดแคสต์"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "การอ่านแบบดื่มด่ำ",
+        "description": "เปิดรายการบท แล้วเข้าสู่โหมดอ่าน"
+      },
+      "sentenceMastery": {
+        "title": "ฝึกประโยคให้เชี่ยวชาญ",
+        "description": "เปิดรายการบทและเรียนทีละประโยค"
+      },
+      "resumeChapter": {
+        "title": "อ่านบทล่าสุดต่อ",
+        "description": "ไปยังบทล่าสุดที่ยังอ่านไม่จบทันที"
+      },
+      "pdfReading": {
+        "title": "การอ่าน PDF",
+        "description": "เปิดโปรแกรมอ่าน PDF แบบเลย์เอาต์คงที่พร้อมความคืบหน้าของหน้าที่บันทึกไว้"
+      },
+      "pdfReader": {
+        "title": "โปรแกรมอ่าน PDF",
+        "description": "เปิดโปรแกรมอ่านหน้าแบบเนทีฟและซิงค์ความคืบหน้าของหน้า PDF"
+      },
+      "channelFeed": {
+        "title": "ฟีดช่อง",
+        "description": "เข้าสู่ช่องแหล่งเนื้อหาแล้วเลือกตอน"
+      },
+      "interactiveTranscript": {
+        "title": "ข้อความถอดเสียงแบบโต้ตอบ",
+        "description": "ใช้การฟังแบบเข้มข้นกับขั้นตอนข้อความถอดเสียง"
+      },
+      "visualReader": {
+        "title": "โปรแกรมอ่านจากภาพ",
+        "description": "เปิดโปรแกรมอ่านหน้าภาพและซิงค์ความคืบหน้าของหน้า"
+      },
+      "casualListening": {
+        "title": "การฟังทั่วไป",
+        "description": "เปิดการเล่นหนังสือเสียงแยกตามบท"
+      },
+      "timelineStudy": {
+        "title": "เรียนคำบรรยายตามเส้นเวลา",
+        "description": "เปิดโปรแกรมเล่นคำบรรยายแบบเข้มข้นตามเส้นเวลา"
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "การอ่าน",
+        "podcast": "พอดแคสต์",
+        "visualReading": "การอ่านจากภาพ",
+        "pdf": "PDF",
+        "audiobook": "หนังสือเสียง"
+      },
+      "badges": {
+        "sentence": "ประโยค",
+        "intensive": "เข้มข้น",
+        "timeline": "เส้นเวลา",
+        "casual": "ทั่วไป",
+        "comic": "การ์ตูน",
+        "playlist": "เพลย์ลิสต์",
+        "channel": "ช่อง",
+        "single": "รายการเดี่ยว"
+      },
+      "actions": {
+        "playlist": "ฟังเพลย์ลิสต์ต่อ",
+        "channel": "ฟังช่องต่อ",
+        "podcast": "ฟังพอดแคสต์ต่อ"
+      },
+      "chapter": "บท {{number}}",
+      "next": "ถัดไป: {{title}}",
+      "handoff": "{{completed}} เสร็จแล้ว {{next}} พร้อมแล้ว",
+      "chapterFallback": "บท",
+      "nextChapterFallback": "บทถัดไป",
+      "stackA11y_other": "{{title}}, มี {{formattedCount}} บทที่ยังไม่จบ",
+      "nextBadge": "ถัดไป"
+    },
+    "visualReading": {
+      "emptyTitle": "เพิ่มการ์ตูนหรือ EPUB แบบหน้าภาพเพื่อเริ่มอ่านจากภาพ",
+      "emptyMessage": "LumoraLingo สแกนคลังภายในเครื่องและบันทึกความคืบหน้าของหน้าระหว่างเว็บกับมือถือ",
+      "formats": "รูปแบบที่รองรับ: .cbz, .zip, .cbr, .rar, .epub แบบหน้าภาพ",
+      "unavailableTitle": "การอ่านจากภาพไม่พร้อมใช้งาน",
+      "unavailableMessage": "โหลดแหล่งการอ่านจากภาพของคุณไม่ได้ โปรดลองอีกครั้ง",
+      "ocrStartTitle": "เริ่ม OCR ไม่ได้",
+      "ocrStartMessage": "เริ่ม OCR สำหรับการ์ตูนนี้ไม่ได้ โปรดลองอีกครั้ง",
+      "ocrStartA11y": "เริ่ม OCR สำหรับ {{title}}",
+      "retryOcr": "ลอง OCR อีกครั้ง",
+      "ocrAllPages": "ทำ OCR ทุกหน้า",
+      "closeActions": "ปิดการดำเนินการของการ์ตูน",
+      "comicActions": "การดำเนินการของการ์ตูน",
+      "ocrFailed": "OCR ล้มเหลว",
+      "ocrReady": "OCR พร้อมแล้ว",
+      "ocrProgress": "OCR {{percent}}%"
+    }
+  }
+}

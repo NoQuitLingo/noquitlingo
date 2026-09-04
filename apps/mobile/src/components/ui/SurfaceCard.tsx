@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import type { ReactNode } from "react";
 import type { ViewStyle } from "react-native";
-import { surfaceStyles } from "../../styles/surfaces";
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 type CardVariant = "default" | "elevated" | "subtle" | "glass" | "softGlass";
 
@@ -12,12 +12,15 @@ interface SurfaceCardProps {
   variant?: CardVariant;
 }
 
-const variantStyleMap: Record<CardVariant, ViewStyle> = {
-  default: surfaceStyles.card,
-  elevated: surfaceStyles.elevatedCard,
-  subtle: surfaceStyles.subtleCard,
-  glass: surfaceStyles.glassCard,
-  softGlass: surfaceStyles.softGlassCard,
+const variantSurfaceMap: Record<
+  CardVariant,
+  "card" | "elevatedCard" | "subtleCard" | "glassCard" | "softGlassCard"
+> = {
+  default: "card",
+  elevated: "elevatedCard",
+  subtle: "subtleCard",
+  glass: "glassCard",
+  softGlass: "softGlassCard",
 };
 
 export function SurfaceCard({
@@ -26,10 +29,12 @@ export function SurfaceCard({
   style,
   variant = "default",
 }: SurfaceCardProps) {
+  const { surfaces } = useMobileTheme();
+
   return (
     <View
       className={`rounded-2xl border p-4 ${className || ""}`.trim()}
-      style={[variantStyleMap[variant], style].flat()}
+      style={[surfaces[variantSurfaceMap[variant]], style].flat()}
     >
       {children}
     </View>

@@ -40,7 +40,17 @@ def fake_provider(monkeypatch, tmp_path):
     audio_path = tmp_path / "track.mp3"
     audio_path.write_bytes(b"audio")
     provider = FakeAudiobookProvider(audio_path)
+
+    class _AvailableEngine:
+        def is_available(self):
+            return True
+
     monkeypatch.setattr(audiobook, "get_audiobook_provider", lambda: provider)
+    monkeypatch.setattr(
+        audiobook,
+        "get_default_engine",
+        lambda **_kwargs: _AvailableEngine(),
+    )
     return provider
 
 
@@ -88,4 +98,4 @@ async def test_transcribe_preflight_uses_threadpool(fake_provider, threadpool_ca
 
     assert response["status"] == "pending"
     assert response["message"] == "Transcription started in background"
-    assert threadpool_calls == ["get_audio_file", "exists"]
+    assert threadpool_calls == ["get_audio_file", "exists", "<lambda>"]

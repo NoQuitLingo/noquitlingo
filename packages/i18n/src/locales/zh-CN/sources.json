@@ -1,0 +1,261 @@
+{
+  "library": {
+    "title": "本地资料库",
+    "subtitle": "浏览本地内容。",
+    "activityTitle": "资源库",
+    "generatedCover": {
+      "accessibility": "{{title}} 的生成封面，类型为{{kind}}",
+      "kinds": {
+        "book": "图书",
+        "audio": "音频",
+        "comic": "漫画",
+        "pdf": "PDF",
+        "podcast": "播客"
+      }
+    },
+    "shelves": "书架",
+    "sourceTypes": {
+      "reading": "图书",
+      "podcast": "播客",
+      "visualReading": "漫画",
+      "audiobook": "音频",
+      "other": "资源"
+    },
+    "searchNouns": {
+      "reading": "图书",
+      "podcast": "播客",
+      "visualReading": "漫画",
+      "audiobook": "音频",
+      "other": "项目"
+    },
+    "itemCount_other": "{{formattedCount}} 项",
+    "modeCount_other": "{{formattedCount}} 种模式",
+    "unitCount_other": "{{formattedCount}} 个单元",
+    "availableModeCount_other": "{{formattedCount}} 种可用模式",
+    "collections": {
+      "groupLabel": "资料库分类",
+      "all": "全部分类"
+    },
+    "modes": {
+      "reading": {
+        "title": "阅读",
+        "description": "在本地阅读工作区中打开这本书。"
+      },
+      "podcast": {
+        "title": "播客",
+        "description": "在本地播客库中打开这个频道。"
+      },
+      "sentenceStudy": {
+        "title": "逐句学习",
+        "description": "通过逐句练习学习这本书。"
+      },
+      "visualReading": {
+        "title": "视觉阅读",
+        "description": "打开视觉阅读器并保存页面进度。"
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "打开 PDF 阅读器并保存页面进度。"
+      },
+      "audiobookCasual": {
+        "title": "轻松听读",
+        "description": "在有声书播放器中轻松收听。"
+      },
+      "audiobookTimeline": {
+        "title": "时间轴学习",
+        "description": "结合时间轴字幕学习这本有声书。"
+      },
+      "other": {
+        "title": "学习模式",
+        "description": "使用所选学习模式打开这个项目。"
+      },
+      "sectionTitle": "学习模式",
+      "selectToStart": "选择后开始",
+      "none": "没有可用模式。"
+    },
+    "index": {
+      "indexing": "正在索引",
+      "indexingShelf": "正在索引书架",
+      "indexingProgress": "正在索引 {{processed}}/{{total}}",
+      "indexingCurrent": "正在索引 · {{title}}",
+      "indexingProgressCurrent": "正在索引 {{processed}}/{{total}} · {{title}}",
+      "indexingDetail": "正在生成阅读单元。索引完成后即可打开这本书。",
+      "queued": "已排队",
+      "queuedDetail": "正在等待后台索引，完成后阅读模式才会可用。",
+      "tooLarge": "内容过大",
+      "tooLargeDetail": "阅读仍然可用，但这本书生成的阅读单元过多，因此跳过了逐句学习索引。请拆分为更小的 EPUB，或提高索引上限后再逐句学习。",
+      "learningMigration": "学习数据迁移",
+      "learningMigrationDetail": "正在迁移已保存的阅读和复习位置。你的学习数据已保留；请在索引完成后重试。",
+      "drmBlocked": "受 DRM 限制",
+      "drmBlockedDetail": "这个文件受 DRM 保护。请导入不含 DRM 的 EPUB。",
+      "formatDrmBlockedDetail": "{{format}} 受 DRM 保护。请导入不含 DRM 的 EPUB。",
+      "conversionFailed": "转换失败",
+      "conversionFailedDetail": "无法为这本本地图书建立索引。请导入有效且不含 DRM 的 EPUB。",
+      "formatConversionFailedDetail": "{{format}} 转换失败。请导入不含 DRM 的 EPUB。",
+      "unsupported": "暂不支持",
+      "pdfUnsupportedDetail": "暂不支持 PDF 阅读。",
+      "formatUnsupportedDetail": "暂不支持 {{format}} 阅读。",
+      "unsupportedDetail": "阅读暂不支持这本本地图书的格式。",
+      "notReady": "尚未就绪",
+      "notReadyDetail": "这本书的阅读模式尚未就绪。",
+      "statusA11y": "索引状态：{{status}}"
+    },
+    "fallbackSummary": "本地资料库项目已可用于学习。",
+    "noTimestamp": "没有本地时间",
+    "actions": {
+      "back": "返回资料库",
+      "refresh": "刷新书架",
+      "refreshing": "正在刷新…",
+      "tryAgain": "重试",
+      "dismissMessage": "关闭消息",
+      "clearSearch": "清除资料库搜索",
+      "clearSearchTitle": "清除搜索",
+      "showAll": "显示全部项目"
+    },
+    "search": {
+      "label": "搜索{{noun}}",
+      "placeholder": "搜索{{noun}}…",
+      "loading": "正在搜索整个资料库…",
+      "loadingMore": "正在加载更多匹配项…",
+      "noneTitle": "没有匹配的{{noun}}",
+      "noneMessage": "请尝试其他标题、格式或文件夹名称。"
+    },
+    "loading": {
+      "sources": "正在加载资源…",
+      "sourcesDescription": "正在加载本地图书、漫画和有声书。",
+      "shelfItems": "正在加载书架项目…"
+    },
+    "empty": {
+      "shelf": "这个资源书架中还没有项目。",
+      "sourcesTitle": "没有本地资料库资源",
+      "sourcesMessage": "导入本地文本，或将内容添加到已配置的本地资料库文件夹，然后刷新书架。"
+    },
+    "a11y": {
+      "sourceShelves": "资源书架",
+      "shelf": "{{type}}书架，{{count}}",
+      "collection": "{{label}}，{{count}}",
+      "openItem": "打开{{title}}",
+      "openItemDetails": "打开{{title}}的详情",
+      "shelfItems": "{{title}}书架中的项目"
+    },
+    "errors": {
+      "sourcesTitle": "资源暂不可用",
+      "sourcesMessage": "无法加载你的资源，请重试。",
+      "itemsTitle": "书架项目暂不可用",
+      "itemsMessage": "无法加载更多书架项目，请重试。",
+      "searchTitle": "搜索暂不可用",
+      "searchMessage": "无法搜索你的书架，请重试。",
+      "refreshTitle": "未能刷新书架",
+      "refreshMessage": "无法刷新书架，但现有项目仍然可用。",
+      "modeTitle": "学习模式暂不可用",
+      "modeMessage": "无法打开这个学习模式。请尝试其他模式或重试。"
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "主题与系列",
+      "topicInstruction": "按主题分组，并将同一系列的图书放在一起。",
+      "levelLabel": "英语水平",
+      "levelInstruction": "按英语水平分组：初级、中级和高级。",
+      "typeLabel": "图书类型",
+      "typeInstruction": "将小说、非虚构作品、语言学习和参考书分开。"
+    },
+    "counts": {
+      "book_other": "{{formattedCount}} 本书",
+      "collection_other": "{{formattedCount}} 个分类",
+      "categorizedBook_other": "{{formattedCount}} 本已分类图书",
+      "unclassifiedBook_other": "{{formattedCount}} 本未分类图书",
+      "newBook_other": "{{formattedCount}} 本新书",
+      "existingCollection_other": "{{formattedCount}} 个现有分类",
+      "newCollection_other": "{{formattedCount}} 个新分类",
+      "joiningExisting": "{{formattedCount}} 本加入现有分类",
+      "categorized": "{{formattedCount}} 本已分类",
+      "unclassified": "{{formattedCount}} 本未分类"
+    },
+    "bookList": {
+      "empty": "当前没有图书。这个分类仍可用于将来添加的图书。",
+      "keptUnclassified": "AI 检查后仍保留为未分类"
+    },
+    "quality": {
+      "verifiedTitle": "二次检查已完成",
+      "reviewTitle": "请仔细检查这些建议",
+      "checked_other": "返回此预览前已检查 {{formattedCount}} 本书。",
+      "unverified": "部分分配结果无法独立验证。"
+    },
+    "initial": {
+      "description": "替换当前自动分类或 AI 分类前，请检查建议的结构。",
+      "mobileDescription": "应用到书架前，请检查这个结构。",
+      "title": "建议的分类"
+    },
+    "pending": {
+      "description": "现有图书的分类关系不会改变。",
+      "title": "检查分类决定"
+    },
+    "rows": {
+      "fallback": "兜底分类",
+      "unclassified": "未分类",
+      "unclassifiedSummary": "无法安全匹配到已确认分类的图书。",
+      "joinExisting": "加入现有分类",
+      "createNew": "创建新分类",
+      "keepUnclassified": "保持未分类",
+      "keepUnclassifiedSummary": "这些图书仍可从“全部图书”和“未分类”中访问。"
+    },
+    "errorTitle": "未能整理书架",
+    "mobileErrorTitle": "AI 整理未完成",
+    "actions": {
+      "openSettings": "打开设置",
+      "cancel": "取消",
+      "applying": "正在应用…",
+      "changeInstruction": "修改要求",
+      "editInstruction": "编辑要求",
+      "applyCollections": "应用分类",
+      "applyDecisions": "应用决定",
+      "tryAgain": "重试",
+      "preview": "预览整理结果"
+    },
+    "loading": {
+      "creating": "正在生成并检查建议…",
+      "creatingMessage": "在你检查并应用结果前，不会更改任何内容。",
+      "applying": "正在应用已检查的分类…"
+    },
+    "prompt": {
+      "label": "你希望如何整理这个书架？",
+      "placeholder": "例如：按主题分组，将系列图书放在一起，并单独整理参考书。",
+      "hint": "一句话就够了。",
+      "examples": "示例",
+      "privacy": "AI 会接收图书标题、作者、摘要、语言、格式和文件夹标签等元数据，不会发送图书正文或绝对路径。"
+    },
+    "a11y": {
+      "expand": "展开图书列表。",
+      "collapse": "收起图书列表。",
+      "row": "{{title}}，{{count}}",
+      "openPreview": "打开可检查的 AI 分类预览。",
+      "closeDialog": "关闭对话框",
+      "send": "发送要求",
+      "sendHint": "生成一个可检查的 AI 整理预览。",
+      "fill": "填入：{{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "检查 {{formattedCount}} 本新书",
+      "reorganize": "使用 AI 重新整理",
+      "organize": "使用 AI 整理",
+      "pendingTitle": "检查新书",
+      "reorganizeTitle": "使用 AI 重新整理图书",
+      "organizeTitle": "使用 AI 整理图书",
+      "limit": "每次 AI 整理预览最多支持 {{formattedCount}} 本书。"
+    },
+    "errors": {
+      "conflict": "预览打开期间书架发生了变化。请创建新预览后重试。",
+      "mobileConflict": "书架或分类方案发生了变化。请创建新预览后再应用。",
+      "service": "AI 整理目前不可用。请检查 AI 服务设置后重试。",
+      "mobileService": "AI 整理目前不可用。请检查 AI 设置后重试。",
+      "tooLarge": "这个书架过大，无法一次整理。请改为整理较小的分类。",
+      "mobileTooLarge": "这个书架过大，无法生成一次 AI 整理预览。请缩小书架范围后重试。",
+      "default": "无法整理这个书架，请重试。",
+      "mobileTitle": "未能整理图书",
+      "mobileMessage": "无法整理这些图书，且未应用任何分类更改。请重试。"
+    },
+    "appliedInitial_other": "已应用 {{collections}}。未分类中还剩 {{unclassified}}。",
+    "appliedPending_other": "已检查 {{reviewed}}。未分类中还剩 {{unclassified}}。"
+  }
+}

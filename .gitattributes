@@ -4,6 +4,7 @@ deploy/self-host/runtime-version text eol=lf
 *.sh text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+patches/mediabunny@1.55.2.patch text eol=lf
 packages/ui-tokens/generated/** text eol=lf
 packages/api/src/schema.d.ts text eol=lf
 apps/web/src/types/schema.d.ts text eol=lf

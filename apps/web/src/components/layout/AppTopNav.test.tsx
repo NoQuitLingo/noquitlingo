@@ -3,6 +3,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppTopNav from "./AppTopNav";
@@ -56,6 +58,25 @@ afterEach(() => {
   cleanup();
   mockConfirmAccountRemoval.mockReset();
   delete (window as { lumoraDesktop?: unknown }).lumoraDesktop;
+});
+
+describe("AppTopNav localization", () => {
+  it("renders navigation labels from the active locale", async () => {
+    const runtime = await createI18nRuntime({ locale: "zh-CN" });
+
+    render(
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter>
+          <AppTopNav activeTab="home" />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    expect(screen.getAllByText("首页")).toHaveLength(2);
+    expect(screen.getAllByText("资源")).toHaveLength(2);
+    expect(screen.getAllByText("复习")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "返回首页" })).not.toBeNull();
+  });
 });
 
 describe("AppTopNav desktop contrast styling", () => {

@@ -1,3 +1,4 @@
+import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 import {
   getCachedAuthenticatedSseHeader,
   resolveAuthenticatedSseHeader,
@@ -11,6 +12,10 @@ export async function buildAuthenticatedSseOptions<
   const headers: SseHeaders = {
     ...(options.headers || {}),
   };
+
+  if (!headers["Accept-Language"]) {
+    headers["Accept-Language"] = getResolvedMobileUiLocale();
+  }
 
   if (!headers.Authorization) {
     const authorizationHeader = await resolveAuthenticatedSseHeader();
@@ -31,6 +36,10 @@ export function buildCachedAuthenticatedSseOptions<
   const headers: SseHeaders = {
     ...(options.headers || {}),
   };
+
+  if (!headers["Accept-Language"]) {
+    headers["Accept-Language"] = getResolvedMobileUiLocale();
+  }
 
   if (!headers.Authorization) {
     const authorizationHeader = getCachedAuthenticatedSseHeader();

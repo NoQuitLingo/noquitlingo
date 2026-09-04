@@ -34,7 +34,7 @@ def _is_local_profile_auth_enabled() -> bool:
     )
 
 
-def _local_profile_user_id(local_profile_id: str | None) -> str | None:
+def resolve_local_profile_user_id(local_profile_id: str | None) -> str | None:
     if not isinstance(local_profile_id, str):
         return None
     raw = (local_profile_id or "").strip()
@@ -119,7 +119,7 @@ async def get_current_user_id(
     if principal:
         return str(principal.user_id)
 
-    local_user_id = _local_profile_user_id(local_profile_id)
+    local_user_id = resolve_local_profile_user_id(local_profile_id)
     if local_user_id:
         return local_user_id
 
@@ -136,7 +136,7 @@ async def get_optional_current_user_id(
 ) -> str | None:
     if principal:
         return str(principal.user_id)
-    return _local_profile_user_id(local_profile_id)
+    return resolve_local_profile_user_id(local_profile_id)
 
 
 async def get_current_user_id_with_access_or_refresh(
@@ -156,9 +156,9 @@ async def get_current_user_id_with_access_or_refresh(
     """
     token_data = None
 
-    local_user_id = _local_profile_user_id(local_profile_id)
+    local_user_id = resolve_local_profile_user_id(local_profile_id)
     if not local_user_id:
-        local_user_id = _local_profile_user_id(local_profile_id_query)
+        local_user_id = resolve_local_profile_user_id(local_profile_id_query)
     if local_user_id:
         return local_user_id
 

@@ -1,0 +1,215 @@
+{
+  "menu": {
+    "file": "文件",
+    "view": "视图",
+    "help": "帮助",
+    "retryLoad": "重新加载",
+    "togglePlayback": "播放/暂停",
+    "previousSentence": "上一句",
+    "nextSentence": "下一句",
+    "openLogFolder": "打开日志文件夹",
+    "openLogFile": "打开桌面日志文件",
+    "checkForUpdates": "检查更新"
+  },
+  "tray": {
+    "summary": "任务：{{running}} 个运行中，{{failed}} 个失败",
+    "tooltip": "LumoraLingo（{{running}} 个运行中，{{failed}} 个失败）",
+    "showApp": "显示应用",
+    "openTaskCenter": "打开任务中心",
+    "retryLoad": "重新加载",
+    "quit": "退出",
+    "inspector": {
+      "show": "显示活动检查器",
+      "disabled": "活动检查器已停用",
+      "close": "关闭活动检查器",
+      "open": "打开活动检查器"
+    }
+  },
+  "updater": {
+    "unavailableTitle": "无法检查更新",
+    "unavailableMessage": "此安装版本无法自动检查更新。",
+    "unavailableDetail": "请从安装 LumoraLingo 的同一来源获取最新版本。",
+    "checkFailedTitle": "未能检查更新",
+    "checkFailedMessage": "LumoraLingo 无法检查更新。",
+    "checkFailedDetail": "请检查网络连接后重试。",
+    "updateFoundTitle": "发现新版本",
+    "updateFoundMessage": "LumoraLingo {{version}} 正在后台下载。",
+    "updateFoundDetail": "下载期间可以继续使用应用。",
+    "upToDateTitle": "LumoraLingo 已是最新版本",
+    "upToDateMessage": "你正在使用当前最新版本。",
+    "readyTitle": "更新已就绪",
+    "readyMessage": "LumoraLingo {{version}} 已准备好安装。",
+    "readyDetail": "立即重启即可应用更新；也可以选择稍后继续使用。退出应用时也会安装此更新。",
+    "actions": {
+      "close": "关闭",
+      "tryAgain": "重试",
+      "ok": "确定",
+      "restartNow": "立即重启",
+      "later": "稍后"
+    }
+  },
+  "startup": {
+    "title": "LumoraLingo 无法启动",
+    "serviceMissing": "缺少必需的本地服务。请重新安装 LumoraLingo 后重试。你的学习数据仍保留在此设备上。",
+    "serviceTimeout": "本地服务启动时间过长，请重试。如果问题持续出现，请重启 LumoraLingo。",
+    "connectionFailed": "LumoraLingo 无法连接。请检查网络后重试。你的本地学习数据仍保留在此设备上。",
+    "restart": {
+      "title": "LumoraLingo 需要重启",
+      "message": "LumoraLingo 遇到了问题。",
+      "detail": "请重新启动以继续。当前页面中尚未保存的更改可能需要重新输入。",
+      "relaunch": "重新启动",
+      "closeApp": "关闭应用"
+    }
+  },
+  "recovery": {
+    "documentTitle": "LumoraLingo 启动恢复",
+    "eyebrow": "启动恢复",
+    "defaultTitle": "LumoraLingo 无法启动",
+    "defaultMessage": "LumoraLingo 未能完成启动，请重试以继续。",
+    "dataSafeStrong": "你的本地学习数据仍保留在此设备上。",
+    "guidance": "请先重试。如果问题持续出现，可以打开本地日志，或导出诊断包以便获得支持。",
+    "actionsLabel": "启动恢复操作",
+    "retry": "重试",
+    "retrying": "正在重试…",
+    "export": "导出诊断信息",
+    "exporting": "正在导出…",
+    "openLogs": "打开本地日志",
+    "close": "关闭窗口",
+    "privacy": "导出操作只会在你的设备上创建文件，LumoraLingo 不会自动上传。",
+    "status": {
+      "retrying": "正在重新启动 LumoraLingo，请稍候。",
+      "retryFailed": "LumoraLingo 无法重试。请关闭并重新打开应用后再试一次。",
+      "diagnosticsUnavailable": "此安装版本无法导出诊断信息，请改为打开本地日志。",
+      "diagnosticsSaved": "诊断信息已保存到你选择的文件夹，没有上传任何内容。",
+      "diagnosticsCancelled": "未保存诊断包。请重试或打开本地日志。",
+      "diagnosticsFailed": "无法导出诊断信息。请重试或打开本地日志。",
+      "logsUnavailable": "此安装版本无法打开本地日志。",
+      "logsOpened": "已打开本地日志文件夹，没有上传任何文件。",
+      "logsFailed": "无法打开日志文件夹，请改为导出诊断信息。"
+    }
+  },
+  "firstRun": {
+    "eyebrow": "桌面端设置",
+    "title": "选择 LumoraLingo 保存学习数据的位置",
+    "description": "你可以使用托管服务、连接自己的服务器，或先在这台电脑上创建本地档案。AI、图像阅读、转写和语音功能会在“设置”中配置相应服务后可用。",
+    "recommended": "推荐",
+    "cloud": {
+      "title": "使用 LumoraLingo Cloud",
+      "description": "登录后同步支持的学习数据。除非你另行确认上传，否则导入的图书和下载的媒体仍保留在本机。",
+      "hint": "登录后可跨设备同步"
+    },
+    "local": {
+      "title": "全部保存在这台电脑上",
+      "description": "使用保存在这台电脑上的档案开始。支持的功能会将数据保存在本机；在你主动选择前，云同步保持关闭。",
+      "hint": "无需云端账户"
+    },
+    "server": {
+      "title": "连接我的服务器",
+      "description": "使用你自托管的 LumoraLingo 服务器，同时让支持的内容保持离线可用。",
+      "address": "服务器地址",
+      "connect": "连接我的服务器"
+    },
+    "errors": {
+      "cloudBuild": "此桌面版本无法使用 LumoraLingo Cloud。",
+      "cloudTitle": "云端设置暂不可用",
+      "cloudMessage": "无法启动云端设置，请重试。",
+      "localTitle": "仅本机设置暂不可用",
+      "localMessage": "无法完成仅本机设置，请重试。",
+      "invalidServer": "请输入以 http:// 或 https:// 开头的完整服务器地址。",
+      "serverTitle": "未能连接服务器",
+      "serverMessage": "无法连接此服务器。请检查地址后重试。"
+    }
+  },
+  "offline": {
+    "defaultTitle": "连接服务器后使用此功能",
+    "defaultDescription": "仅本机存储暂不支持此功能。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+    "setupTitle": "需要配置服务",
+    "setupDescription": "请在桌面端设置中配置所需的 AI、语音、图像阅读或转写服务。",
+    "pendingTitle": "仅本机模式暂不可用",
+    "pendingDescription": "即使服务已配置，仅本机存储目前仍不支持此功能。",
+    "serviceStatus": "服务状态",
+    "providers": {
+      "ai": "AI",
+      "voice": "语音",
+      "ocr": "图像阅读",
+      "transcription": "转写",
+      "realtimeCaption": "实时字幕"
+    },
+    "providerStatus": {
+      "notConfigured": "尚未设置",
+      "local": "可在此设备使用",
+      "remote": "已连接服务",
+      "configured": "已配置",
+      "setup": "请在桌面端设置中配置此服务后使用支持的功能。",
+      "offDevice": "需要联网，并且只会将你选择的内容发送到已配置的服务。",
+      "onDevice": "已配置为在此设备上处理支持的内容。"
+    },
+    "routes": {
+      "podcastLibrary": "已保存的订阅以及订阅列表导入、导出可在本机使用；搜索新播客和刷新订阅需要联网。",
+      "podcastFeed": "已保存的播客和单集详情可在本机使用；刷新订阅需要联网。",
+      "podcastDiscovery": "搜索和预览新播客需要联网。已导入的订阅、播放列表、收藏和下载仍可离线使用。",
+      "reviews": "句子和阅读复习保存在本机；仅本机存储暂不支持播客复习。",
+      "voiceSetup": "口语练习需要先在桌面端设置中配置 AI、语音或实时字幕服务。",
+      "voicePending": "即使语音服务已配置，仅本机存储目前仍不支持口语练习。",
+      "sourceLibrary": "导入的阅读内容和播客订阅可在本机使用；在线目录和发现功能需要服务器连接。",
+      "pdf": "仅本机存储暂不支持 PDF 和视觉阅读。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+      "audiobook": "仅本机存储暂不支持有声书。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+      "comic": "仅本机存储暂不支持漫画。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+      "podcastTranscript": "已保存的单集、收听进度和现有转写保留在本机；创建新转写需要转写服务。",
+      "podcastTranscriptConfigured": "可使用已配置的转写服务进行播客收听、保存进度和创建转写。",
+      "contentSource": "仅本机存储暂不支持此内容来源。请连接 LumoraLingo Cloud 或自托管服务器后继续。",
+      "analytics": "统计数据根据保存在本机的学习活动、复习、播客和内容进度计算。",
+      "debug": "仅本机存储暂不支持此调试工具。",
+      "sentenceStudy": "逐句学习内容、进度和复习保存在本机；AI 讲解和搭配帮助需要在设置中配置 AI 服务。"
+    },
+    "actions": {
+      "home": "首页",
+      "settings": "设置"
+    }
+  },
+  "window": {
+    "minimize": "最小化",
+    "minimizeA11y": "最小化窗口",
+    "maximize": "最大化",
+    "maximizeA11y": "最大化窗口",
+    "close": "关闭",
+    "closeA11y": "关闭窗口"
+  },
+  "diagnostics": {
+    "exportTitle": "导出诊断包",
+    "zipFiles": "ZIP 文件"
+  },
+  "inspector": {
+    "documentTitle": "Lumora 当前活动检查器",
+    "panelLabel": "学习动态与诊断",
+    "eyebrow": "LUMORA · 仅限本机",
+    "title": "学习动态",
+    "close": "关闭当前活动检查器",
+    "ongoing": "正在进行",
+    "recent": "刚刚发生",
+    "advanced": "高级诊断",
+    "summaryLabel": "活动摘要",
+    "sources": "来源",
+    "background": "后台活动",
+    "recentCount": "最近活动",
+    "facts": "事实",
+    "producers": "活动生产者",
+    "registeredSources": "已注册来源",
+    "recentItems": "最近活动项",
+    "confirmedFacts": "内部已确认事实",
+    "runtimeDiagnostics": "运行时诊断",
+    "offline": "离线",
+    "active": "{{active}}/{{total}} 活跃",
+    "stale": "{{count}} 个已过期",
+    "noProducers": "暂无生产者",
+    "noSources": "暂无来源",
+    "noRecentItems": "暂无最近活动项",
+    "noFacts": "暂无事实",
+    "noIssues": "无异常",
+    "waiting": "当前活动检查器正在等待连接",
+    "toggle": "展开或收起学习活动检查器",
+    "lumenLabel": "Lumen Aurora 抽象光标",
+    "resource": "资源",
+    "payload": "载荷"
+  }
+}

@@ -49,7 +49,17 @@ async function mockLoginFailureApis(page: Page) {
 
       if (url.pathname === "/api/auth/login") {
         loginRequests.push(await readJsonBody(route));
-        await fulfillJson(route, { detail: "Invalid credentials" }, 401);
+        await fulfillJson(
+          route,
+          {
+            error: "auth.authentication_required",
+            message: "Sign-in is required.",
+            params: {},
+            retryable: false,
+            request_id: "e2e-login-failure",
+          },
+          401,
+        );
         return true;
       }
 

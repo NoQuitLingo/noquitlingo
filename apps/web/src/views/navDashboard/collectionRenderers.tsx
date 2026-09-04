@@ -1,3 +1,5 @@
+import type { MessageKey } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { ComponentType, ReactNode } from "react";
 
 import { CoverCard } from "./coverCard";
@@ -14,36 +16,42 @@ export type CollectionRenderer = {
   renderSourceCard?: (props: SourceCardRendererProps) => ReactNode;
 };
 
-const createSourceLoadingSkeleton = (label: string): ComponentType => {
-  const LoadingSkeleton = () => <NavSourceCardsLoadingSkeleton label={label} />;
-  LoadingSkeleton.displayName = `${label.replace(/\s+/g, "")}Skeleton`;
+const createSourceLoadingSkeleton = (messageId: MessageKey): ComponentType => {
+  const LoadingSkeleton = () => {
+    const { t } = useI18n();
+    return <NavSourceCardsLoadingSkeleton label={t(messageId)} />;
+  };
+  LoadingSkeleton.displayName = `SourceLoadingSkeleton:${messageId}`;
   return LoadingSkeleton;
 };
 
 const ReadingSourcesLoadingSkeleton = createSourceLoadingSkeleton(
-  "Loading reading sources",
+  "navigation:dashboard.source.loadingReading",
 );
 const AudiobookSourcesLoadingSkeleton = createSourceLoadingSkeleton(
-  "Loading audiobook sources",
+  "navigation:dashboard.source.loadingAudiobook",
 );
 const VisualReadingSourcesLoadingSkeleton = createSourceLoadingSkeleton(
-  "Loading visual reading sources",
+  "navigation:dashboard.source.loadingVisualReading",
 );
 
-function podcastSourcesTransitionSkeleton() {
+function PodcastSourcesTransitionSkeleton() {
+  const { t } = useI18n();
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label="Opening podcast sources"
+      aria-label={t("navigation:dashboard.openingPodcast.title")}
       className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl sm:max-w-md"
     >
-      <span className="sr-only">Opening podcast sources</span>
+      <span className="sr-only">
+        {t("navigation:dashboard.openingPodcast.title")}
+      </span>
       <p className="text-sm font-semibold text-text-primary">
-        Opening Podcast Sources
+        {t("navigation:dashboard.openingPodcast.title")}
       </p>
       <p className="mt-1 text-sm text-text-muted">
-        Preparing the podcast workspace...
+        {t("navigation:dashboard.openingPodcast.message")}
       </p>
     </div>
   );
@@ -68,7 +76,7 @@ export const visualReadingCollectionRenderer: CollectionRenderer = {
 };
 
 export const podcastCollectionRenderer: CollectionRenderer = {
-  LoadingSkeleton: podcastSourcesTransitionSkeleton,
+  LoadingSkeleton: PodcastSourcesTransitionSkeleton,
 };
 
 export const collectionRenderers: Record<CollectionId, CollectionRenderer> = {

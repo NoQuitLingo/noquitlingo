@@ -101,8 +101,8 @@ export const Toggle = ({ value, onChange }: ToggleProps) => (
     <span
       className={`${
         value
-          ? "translate-x-7 bg-text-inverse"
-          : "translate-x-1 bg-surface-raised"
+          ? "bg-text-inverse ltr:translate-x-7 rtl:-translate-x-7"
+          : "bg-surface-raised ltr:translate-x-1 rtl:-translate-x-1"
       } inline-block h-6 w-6 transform rounded-full transition-transform duration-300`}
     />
   </button>
@@ -191,8 +191,12 @@ export const Select = ({
         preferredWidth,
         window.innerWidth - viewportPadding * 2,
       );
+      const preferredLeft =
+        document.documentElement.dir === "rtl"
+          ? triggerRect.right - width
+          : triggerRect.left;
       const left = Math.min(
-        Math.max(viewportPadding, triggerRect.left),
+        Math.max(viewportPadding, preferredLeft),
         window.innerWidth - width - viewportPadding,
       );
 
@@ -243,13 +247,13 @@ export const Select = ({
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-raised px-3 pr-9 text-left text-sm text-text-primary transition-colors hover:bg-surface-card focus:outline-none focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
+          className="h-10 sm:h-11 w-full rounded-lg border border-border bg-surface-raised px-3 pe-9 text-start text-sm text-text-primary transition-colors hover:bg-surface-card focus:outline-none focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
         >
           <span className="flex h-full items-center">
-            <span className="truncate pr-2">{selectedLabel}</span>
+            <span className="truncate pe-2">{selectedLabel}</span>
           </span>
           <ChevronDown
-            className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+            className={`pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`}
           />
         </button>
 
@@ -278,7 +282,7 @@ export const Select = ({
                           onChange(opt);
                           setOpen(false);
                         }}
-                        className={`flex w-full items-center rounded-md px-3 py-2 text-left text-sm transition-colors ${
+                        className={`flex w-full items-center rounded-md px-3 py-2 text-start text-sm transition-colors ${
                           isSelected
                             ? "bg-action-primary-bg/10 text-text-primary"
                             : "text-text-primary hover:bg-surface-raised"

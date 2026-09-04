@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.routers.content_interfaces import content_notes as router
+from app.app_factory import register_exception_handlers
 from app.core.db import Base
 from app.models.content.content_note_schemas import ContentNoteCreateRequest
 from app.models.orm import (
@@ -139,6 +140,7 @@ async def _note_client(
     user_id: str = "u1",
 ) -> AsyncIterator[AsyncClient]:
     app = FastAPI()
+    register_exception_handlers(app)
     app.include_router(router.router)
 
     async def override_get_db():
@@ -304,11 +306,17 @@ async def test_content_notes_crud_scope_ownership_and_tombstone(db_session):
             json={"expected_version": 1, "body": "Stale update"},
         )
         assert stale_update.status_code == 409
-        assert stale_update.json()["detail"] == {
-            "code": "content_note_version_conflict",
+        stale_payload = stale_update.json()
+        assert stale_payload["error"] == "content.note.version.conflict"
+        assert stale_payload["message"] == (
+            "The note changed before this update could be saved."
+        )
+        assert stale_payload["params"] == {
             "expected_version": 1,
             "current_version": 2,
         }
+        assert stale_payload["retryable"] is False
+        assert stale_payload["request_id"]
 
         stale_delete = await client.delete(
             f"/api/content/notes/{note_id}",
@@ -349,7 +357,7 @@ async def test_content_notes_validate_anchor_and_client_uuid(db_session):
             ),
         )
         assert out_of_range.status_code == 400
-        assert out_of_range.json()["detail"] == "Anchor index out of range"
+        assert out_of_range.json()["error"] == "request.invalid"
 
         bad_offsets = _text_range_payload(source_ids[0])
         bad_offsets["anchor"]["end_offset"] = 999
@@ -387,7 +395,9 @@ async def test_content_notes_validate_anchor_and_client_uuid(db_session):
             json=_text_range_payload(source_ids[0], note_id=note_id),
         )
         assert duplicate.status_code == 409
-        assert duplicate.json()["detail"]["code"] == "content_note_id_conflict"
+        duplicate_payload = duplicate.json()
+        assert duplicate_payload["error"] == "content.note.id.conflict"
+        assert duplicate_payload["params"] == {"id": note_id}
 
         unicode_range = _text_range_payload(source_ids[0], body="Moon symbol")
         unicode_range["anchor"].update(
@@ -470,7 +480,7 @@ async def test_plain_text_notes_require_item_owner(db_session):
     async with _note_client(db_session, user_id="other") as other_client:
         denied = await other_client.post("/api/content/notes", json=payload)
         assert denied.status_code == 404
-        assert denied.json()["detail"] == "Plain text unit not found"
+        assert denied.json()["error"] == "resource.not_found"
 
 
 @pytest.mark.asyncio

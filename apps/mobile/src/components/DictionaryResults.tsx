@@ -13,8 +13,10 @@ import {
   type AudioStatus,
 } from "expo-audio";
 import { Image } from "expo-image";
-import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
+import { Volume2, ChevronDown } from "lucide-react-native";
 import { authService } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type {
   DictionaryDisplayAsset,
   DictionaryDisplayAudio,
@@ -25,9 +27,12 @@ import type {
   LookupOrigin,
 } from "@lumoralingo/shared";
 import { getApiBaseUrl } from "../lib/platform-init";
-import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { rgbaToken } from "../styles/tokens";
 import { resolveAssetUrl } from "../utils/navHelpers";
+import { showNativeNotice } from "./ui/nativeNotice";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
+import { ForwardChevronIcon } from "./ui/DirectionalIcons";
 
 type DictionaryPhrasalVerb =
   | string
@@ -65,7 +70,44 @@ type DictionaryCollocation = {
   examples?: DictionaryExampleLike[];
 };
 
+type DictionaryListType = "collocations" | "extraExamples" | "senses";
+
+type DictionaryAudioLabels = {
+  uk: string;
+  us: string;
+  numbered: (number: number) => string;
+};
+
 const DICTIONARY_LIST_BATCH_SIZE = 10;
+const DICTIONARY_INITIAL_SENSE_COUNT = 1;
+const DICTIONARY_SENSE_BATCH_SIZE = 3;
+const DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT = 2;
+const DICTIONARY_HEAVY_ENTRY_ITEM_LIMIT = 60;
+
+const itemCount = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+
+const getDictionaryEntryItemCount = (entry: any) =>
+  itemCount(entry.assets) +
+  itemCount(entry.collocations) +
+  itemCount(entry.extra_examples) +
+  itemCount(entry.idioms) +
+  itemCount(entry.links) +
+  itemCount(entry.phrasal_verbs) +
+  itemCount(entry.phrases) +
+  itemCount(entry.related_terms) +
+  itemCount(entry.senses) +
+  (Array.isArray(entry.senses)
+    ? entry.senses.reduce(
+        (total: number, sense: any) =>
+          total +
+          itemCount(sense.collocations) +
+          itemCount(sense.examples) +
+          itemCount(sense.note_examples) +
+          itemCount(sense.related_terms) +
+          itemCount(sense.synonyms),
+        0,
+      )
+    : 0);
 
 const labelText = (value?: string) => (value || "").replace(/_/g, " ");
 
@@ -163,6 +205,7 @@ const LookupTermPressable = ({
   textClassName: string;
   onLookupTerm?: LookupTermHandler;
 }) => {
+  const { t } = useI18n();
   const lookupTerm = getLookupTerm(term);
   if (!lookupTerm || !onLookupTerm) {
     return <Text className={textClassName}>{children}</Text>;
@@ -171,7 +214,9 @@ const LookupTermPressable = ({
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={`Look up ${lookupTerm}`}
+      accessibilityLabel={t("dictionary:actions.lookUp", {
+        term: lookupTerm,
+      })}
       onPress={() => onLookupTerm(lookupTerm, origin)}
     >
       <Text className={textClassName}>{children}</Text>
@@ -321,7 +366,10 @@ const playDictionaryAudio = async (audio: DictionaryAudio) => {
 const hasAudioResource = (audio?: DictionaryAudio) =>
   Boolean(audio && playableAudioUrl(audio));
 
-const getEntryAudio = (entry: any): DictionaryAudio[] => {
+const getEntryAudio = (
+  entry: any,
+  labels: DictionaryAudioLabels,
+): DictionaryAudio[] => {
   const explicitAudio: DictionaryAudio[] = [];
   const addAudio = (
     audio: DictionaryAudio | undefined,
@@ -331,18 +379,18 @@ const getEntryAudio = (entry: any): DictionaryAudio[] => {
     explicitAudio.push({ ...audio, label: audio.label || fallbackLabel });
   };
 
-  addAudio(entry.audio_uk, "UK audio");
-  addAudio(entry.audio_us, "US audio");
+  addAudio(entry.audio_uk, labels.uk);
+  addAudio(entry.audio_us, labels.us);
 
   const entryAudio = entry.audio as unknown;
   if (Array.isArray(entryAudio)) {
     entryAudio.forEach((audio, index) =>
-      addAudio(audio as DictionaryAudio, `Audio ${index + 1}`),
+      addAudio(audio as DictionaryAudio, labels.numbered(index + 1)),
     );
   } else if (entryAudio && typeof entryAudio === "object") {
     const ldoceAudio = entryAudio as { bre_url?: string; ame_url?: string };
-    addAudio({ api_url: ldoceAudio.bre_url }, "UK audio");
-    addAudio({ api_url: ldoceAudio.ame_url }, "US audio");
+    addAudio({ api_url: ldoceAudio.bre_url }, labels.uk);
+    addAudio({ api_url: ldoceAudio.ame_url }, labels.us);
   }
 
   const seen = new Set<string>();
@@ -400,25 +448,24 @@ const inferAudioRegion = (audio: DictionaryAudio): AudioRegion | undefined => {
 const withRegionalAudioLabel = (
   audio: DictionaryAudio,
   region: AudioRegion,
+  labels: DictionaryAudioLabels,
 ): DictionaryAudio => {
   const label = (audio.label || "").trim();
   return {
     ...audio,
     label:
-      !label || genericAudioLabelPattern.test(label)
-        ? `${region.toUpperCase()} audio`
-        : label,
+      !label || genericAudioLabelPattern.test(label) ? labels[region] : label,
   };
 };
 
-const getRegionalEntryAudio = (entry: any) => {
+const getRegionalEntryAudio = (entry: any, labels: DictionaryAudioLabels) => {
   const grouped: {
     uk?: DictionaryAudio;
     us?: DictionaryAudio;
     other: DictionaryAudio[];
   } = { other: [] };
 
-  for (const audio of getEntryAudio(entry)) {
+  for (const audio of getEntryAudio(entry, labels)) {
     const region = audioMatches(audio, entry.audio_uk)
       ? "uk"
       : audioMatches(audio, entry.audio_us)
@@ -426,12 +473,12 @@ const getRegionalEntryAudio = (entry: any) => {
         : inferAudioRegion(audio);
 
     if (region === "uk" && !grouped.uk) {
-      grouped.uk = withRegionalAudioLabel(audio, "uk");
+      grouped.uk = withRegionalAudioLabel(audio, "uk", labels);
       continue;
     }
 
     if (region === "us" && !grouped.us) {
-      grouped.us = withRegionalAudioLabel(audio, "us");
+      grouped.us = withRegionalAudioLabel(audio, "us", labels);
       continue;
     }
 
@@ -465,10 +512,11 @@ const getStandalonePronunciation = (entry: any) => {
 
 const getExampleAudio = (
   example: DictionaryExampleLike,
+  fallbackLabel: string,
 ): DictionaryAudio | undefined =>
   example.audio ||
   (example.audio_url
-    ? { api_url: example.audio_url, label: "Example audio" }
+    ? { api_url: example.audio_url, label: fallbackLabel }
     : undefined);
 
 const assetImageStyle = { width: "100%", height: 120 } as const;
@@ -531,6 +579,7 @@ const RelatedTerms = memo(function RelatedTerms({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   if (!terms || terms.length === 0) return null;
   return (
     <View className="flex-row flex-wrap gap-1.5 mt-2">
@@ -562,6 +611,7 @@ const PhraseList = memo(function PhraseList({
   title: string;
   phrases?: DictionaryDisplayPhrase[];
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   if (!phrases || phrases.length === 0) return null;
   return (
     <View
@@ -615,6 +665,8 @@ const LinksSection = memo(function LinksSection({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   if (!links || links.length === 0) return null;
   return (
     <View
@@ -622,7 +674,7 @@ const LinksSection = memo(function LinksSection({
       style={nativeWindFallbacks.borderTopDefault}
     >
       <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-        Cross References
+        {t("dictionary:sections.crossReferences")}
       </Text>
       <View className="flex-row flex-wrap gap-2">
         {links.slice(0, 20).map((link, idx) => {
@@ -661,6 +713,7 @@ const MediaSection = memo(function MediaSection({
 }: {
   assets?: DictionaryDisplayAsset[];
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   const mediaAssets = (assets || []).filter((asset) => isImageAsset(asset));
   if (mediaAssets.length === 0) return null;
   return (
@@ -696,6 +749,7 @@ const MediaSection = memo(function MediaSection({
 });
 
 function RevealableTranslation({ text }: { text?: string }) {
+  const { t } = useI18n();
   const [isVisible, setIsVisible] = useState(false);
 
   if (!text) return null;
@@ -716,7 +770,9 @@ function RevealableTranslation({ text }: { text?: string }) {
       className="flex-row items-center gap-1.5 mt-1"
       onPress={() => setIsVisible(true)}
     >
-      <Text className="text-text-muted text-xs">Translate</Text>
+      <Text className="text-text-muted text-xs">
+        {t("dictionary:actions.translate")}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -728,21 +784,27 @@ const AudioIconBadge = memo(function AudioIconBadge({
   audio?: DictionaryAudio;
   label: string;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   if (!hasAudioResource(audio)) return null;
 
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={`Play ${label}`}
+      accessibilityLabel={t("dictionary:actions.playAudio", { label })}
       onPress={() => {
-        void playDictionaryAudio(audio).catch((error) => {
-          console.warn("Failed to play dictionary audio", error);
+        void playDictionaryAudio(audio).catch(() => {
+          showNativeNotice({
+            message: describeMessage("dictionary:audio.playbackError"),
+            tone: "warning",
+            dedupeKey: "dictionary-audio-failed",
+          });
         });
       }}
       className="h-6 w-6 items-center justify-center rounded-full border border-action-primary-bg/25 bg-action-primary-bg/10"
       style={nativeWindFallbacks.primarySoft}
     >
-      <Volume2 size={13} color={colorTokens.action.primaryBg} />
+      <Volume2 size={13} color={colors.action.primaryBg} />
     </TouchableOpacity>
   );
 });
@@ -781,7 +843,15 @@ const EntryPronunciations = memo(function EntryPronunciations({
 }: {
   entry: any;
 }) {
-  const audio = getRegionalEntryAudio(entry);
+  const { t, formatter } = useI18n();
+  const audio = getRegionalEntryAudio(entry, {
+    uk: t("dictionary:audio.uk"),
+    us: t("dictionary:audio.us"),
+    numbered: (number) =>
+      t("dictionary:audio.numbered", {
+        formattedNumber: formatter.formatNumber(number),
+      }),
+  });
   const standalonePronunciation = getStandalonePronunciation(entry);
   const hasRegionalPronunciation = Boolean(
     entry.pronunciation_uk || entry.pronunciation_us || audio.uk || audio.us,
@@ -811,20 +881,20 @@ const EntryPronunciations = memo(function EntryPronunciations({
             marker="UK"
             pronunciation={entry.pronunciation_uk}
             audio={audio.uk}
-            audioLabel="UK audio"
+            audioLabel={t("dictionary:audio.uk")}
           />
           <PronunciationLine
             marker="US"
             pronunciation={entry.pronunciation_us}
             audio={audio.us}
-            audioLabel="US audio"
+            audioLabel={t("dictionary:audio.us")}
           />
           {primaryPronunciation ? (
             <PronunciationLine
               marker="IPA"
               pronunciation={primaryPronunciation}
               audio={undefined}
-              audioLabel="pronunciation audio"
+              audioLabel={t("dictionary:audio.pronunciation")}
             />
           ) : null}
         </>
@@ -832,20 +902,25 @@ const EntryPronunciations = memo(function EntryPronunciations({
         <PronunciationLine
           pronunciation={primaryPronunciation}
           audio={genericAudio}
-          audioLabel={genericAudio?.label || "Audio"}
+          audioLabel={genericAudio?.label || t("dictionary:audio.generic")}
         />
       )}
 
       {extraAudio.length > 0 ? (
         <View className="flex-row items-center gap-1.5">
           <Text className="text-xs font-bold uppercase text-text-muted">
-            Audio
+            {t("dictionary:audio.generic")}
           </Text>
           {extraAudio.map((item, idx) => (
             <AudioIconBadge
               key={`${audioKey(item)}-${idx}`}
               audio={item}
-              label={item.label || `Audio ${idx + 1}`}
+              label={
+                item.label ||
+                t("dictionary:audio.numbered", {
+                  formattedNumber: formatter.formatNumber(idx + 1),
+                })
+              }
             />
           ))}
         </View>
@@ -859,6 +934,7 @@ const EntryInflections = memo(function EntryInflections({
 }: {
   inflections?: DictionaryInflection[] | string;
 }) {
+  const { t } = useI18n();
   if (!inflections) return null;
 
   if (!Array.isArray(inflections)) {
@@ -877,7 +953,7 @@ const EntryInflections = memo(function EntryInflections({
   return (
     <View className="mt-2 flex-row flex-wrap items-center gap-2">
       <Text className="text-xs font-bold uppercase tracking-wide text-text-muted">
-        Forms
+        {t("dictionary:sections.forms")}
       </Text>
       {items.map((inflection, idx) => (
         <View
@@ -901,7 +977,9 @@ const EntryInflections = memo(function EntryInflections({
           ) : null}
           <AudioIconBadge
             audio={inflection.audio}
-            label={`${inflection.form || inflection.label || "form"} audio`}
+            label={t("dictionary:audio.forForm", {
+              form: inflection.form || inflection.label || "—",
+            })}
           />
         </View>
       ))}
@@ -916,6 +994,7 @@ const ExampleLine = memo(function ExampleLine({
   example: DictionaryExampleLike;
   separateEmbeddedTranslation?: boolean;
 }) {
+  const { t } = useI18n();
   const display = separateEmbeddedTranslation
     ? getExampleDisplay(example)
     : { text: example.text, translation: example.translation };
@@ -934,8 +1013,8 @@ const ExampleLine = memo(function ExampleLine({
           </Text>
         ) : null}
         <AudioIconBadge
-          audio={getExampleAudio(example)}
-          label="example audio"
+          audio={getExampleAudio(example, t("dictionary:audio.example"))}
+          label={t("dictionary:audio.example")}
         />
       </View>
       <RevealableTranslation text={display.translation} />
@@ -944,6 +1023,8 @@ const ExampleLine = memo(function ExampleLine({
 });
 
 const EntryHeader = memo(function EntryHeader({ entry }: { entry: any }) {
+  const { t, formatter } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="px-4 py-3 bg-surface-raised border-b border-border"
@@ -956,7 +1037,11 @@ const EntryHeader = memo(function EntryHeader({ entry }: { entry: any }) {
         )}
         {entry.frequency && (
           <Text className="text-status-warning-fg text-xs">
-            Frequency {entry.frequency}/5
+            {t("dictionary:entry.frequency", {
+              level:
+                formatter.formatNumber(Number(entry.frequency)) ||
+                String(entry.frequency),
+            })}
           </Text>
         )}
         {entry.part_of_speech && (
@@ -987,14 +1072,26 @@ const SenseItem = memo(function SenseItem({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { t, formatter } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   const senseLabel = sense.part_of_speech || sense.grammar;
+  const examples = Array.isArray(sense.examples) ? sense.examples : [];
+  const [showAllExamples, setShowAllExamples] = useState(false);
+  const visibleExamples = showAllExamples
+    ? examples
+    : examples.slice(0, DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT);
+  const hiddenExampleCount = Math.max(
+    0,
+    examples.length - DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT,
+  );
+  const formattedSenseNumber = formatter.formatNumber(index);
 
   return (
     <View className="space-y-2">
       <View className="flex-row items-start gap-2">
         <View className="w-6 h-6 rounded-full bg-action-primary-bg/20 items-center justify-center">
           <Text className="text-action-primary-bg text-xs font-bold">
-            {index}
+            {formattedSenseNumber}
           </Text>
         </View>
         <View className="flex-1">
@@ -1050,9 +1147,9 @@ const SenseItem = memo(function SenseItem({
           />
         </View>
       </View>
-      {sense.examples && sense.examples.length > 0 && (
+      {examples.length > 0 && (
         <View className="ml-8 space-y-2">
-          {sense.examples.map((ex: any, exIdx: number) => (
+          {visibleExamples.map((ex: any, exIdx: number) => (
             <View
               key={exIdx}
               className="pl-3 border-l-2 border-border"
@@ -1061,12 +1158,40 @@ const SenseItem = memo(function SenseItem({
               <ExampleLine example={ex} />
             </View>
           ))}
+          {examples.length > DICTIONARY_SENSE_EXAMPLE_PREVIEW_COUNT ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={
+                showAllExamples
+                  ? t("dictionary:senseExamples.a11yShowFewer", {
+                      formattedSenseNumber,
+                    })
+                  : t("dictionary:senseExamples.a11yShowMore", {
+                      count: hiddenExampleCount,
+                      formattedCount:
+                        formatter.formatNumber(hiddenExampleCount),
+                      formattedSenseNumber,
+                    })
+              }
+              onPress={() => setShowAllExamples((current) => !current)}
+            >
+              <Text className="text-xs font-medium text-action-primary-bg">
+                {showAllExamples
+                  ? t("dictionary:senseExamples.showFewer")
+                  : t("dictionary:senseExamples.showMore", {
+                      count: hiddenExampleCount,
+                      formattedCount:
+                        formatter.formatNumber(hiddenExampleCount),
+                    })}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       )}
       {sense.note && (
         <View className="ml-8 p-3 bg-surface-raised rounded">
           <Text className="text-text-muted text-xs uppercase tracking-wider">
-            Note
+            {t("dictionary:sections.note")}
           </Text>
           <Text className="text-text-secondary text-sm mt-1">{sense.note}</Text>
           <RevealableTranslation text={sense.note_translation} />
@@ -1088,7 +1213,7 @@ const SenseItem = memo(function SenseItem({
       {sense.collocations && sense.collocations.length > 0 && (
         <View className="ml-8 p-3 bg-surface-raised rounded">
           <Text className="text-text-muted text-xs uppercase tracking-wider mb-2">
-            Sense Collocations
+            {t("dictionary:sections.senseCollocations")}
           </Text>
           <View className="flex-row flex-wrap gap-2">
             {sense.collocations
@@ -1119,13 +1244,15 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
   sourceTerm: string;
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View
       className="mt-4 pt-4 border-t border-border"
       style={nativeWindFallbacks.borderTopDefault}
     >
       <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-        Phrasal Verbs
+        {t("dictionary:sections.phrasalVerbs")}
       </Text>
       <View className="space-y-2">
         {phrasalVerbs.map((pv, pvIdx) => {
@@ -1173,39 +1300,58 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
 });
 
 const IncrementalListControl = memo(function IncrementalListControl({
-  itemLabel,
+  itemType,
   totalCount,
   visibleCount,
+  batchSize = DICTIONARY_LIST_BATCH_SIZE,
   onShowMore,
   testID,
 }: {
-  itemLabel: string;
+  batchSize?: number;
+  itemType: DictionaryListType;
   totalCount: number;
   visibleCount: number;
   onShowMore: () => void;
   testID: string;
 }) {
+  const { t, formatter } = useI18n();
+  const themedStyles = useThemedStyles(styles);
   const remainingCount = Math.max(0, totalCount - visibleCount);
   if (remainingCount === 0) return null;
 
-  const nextBatchSize = Math.min(DICTIONARY_LIST_BATCH_SIZE, remainingCount);
+  const nextBatchSize = Math.min(batchSize, remainingCount);
+  const messageValues = {
+    count: nextBatchSize,
+    formattedCount: formatter.formatNumber(nextBatchSize),
+    formattedRemainingCount: formatter.formatNumber(remainingCount),
+  };
+  const accessibilityLabel =
+    itemType === "collocations"
+      ? t("dictionary:lists.showNextCollocations", messageValues)
+      : itemType === "extraExamples"
+        ? t("dictionary:lists.showNextExtraExamples", messageValues)
+        : t("dictionary:lists.showNextSenses", messageValues);
 
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={`Show next ${nextBatchSize} ${itemLabel}, ${remainingCount} remaining`}
+      accessibilityLabel={accessibilityLabel}
       testID={testID}
       onPress={onShowMore}
-      style={styles.incrementalListControl}
+      style={themedStyles.incrementalListControl}
     >
       <Text className="text-xs font-medium text-action-primary-bg">
-        Show {nextBatchSize} more
+        {t("dictionary:actions.showMoreCount", {
+          formattedCount: formatter.formatNumber(nextBatchSize),
+        })}
       </Text>
       <Text
         className="text-xs text-text-muted"
-        style={styles.incrementalListRemaining}
+        style={themedStyles.incrementalListRemaining}
       >
-        ({remainingCount} remaining)
+        {t("dictionary:lists.remaining", {
+          formattedCount: formatter.formatNumber(remainingCount),
+        })}
       </Text>
     </TouchableOpacity>
   );
@@ -1216,6 +1362,9 @@ const Collocations = memo(function Collocations({
 }: {
   collocations: DictionaryCollocation[];
 }) {
+  const { t, formatter } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
@@ -1224,26 +1373,33 @@ const Collocations = memo(function Collocations({
       className="mt-4 pt-4 border-t border-border"
       style={nativeWindFallbacks.borderTopDefault}
     >
-      <View style={styles.collocationHeader}>
+      <View style={themedStyles.collocationHeader}>
         <Text className="text-xs font-bold uppercase tracking-wider text-text-muted">
-          Collocations
+          {t("dictionary:sections.collocations")}
         </Text>
         <Text
           className="text-xs text-text-secondary"
-          style={styles.collocationHeaderCount}
+          style={themedStyles.collocationHeaderCount}
         >
-          ({collocations.length})
+          {t("dictionary:lists.count", {
+            formattedCount: formatter.formatNumber(collocations.length),
+          })}
         </Text>
       </View>
 
-      <View testID="dictionary-collocation-list" style={styles.collocationList}>
+      <View
+        testID="dictionary-collocation-list"
+        style={themedStyles.collocationList}
+      >
         {collocations
           .slice(0, visibleCount)
           .map((collocation, collocationIndex) => {
             const collocationDisplay = getCollocationDisplay(collocation);
             const pattern =
               collocationDisplay.pattern ||
-              `Collocation ${collocationIndex + 1}`;
+              t("dictionary:entry.collocationFallback", {
+                formattedNumber: formatter.formatNumber(collocationIndex + 1),
+              });
             const translation = collocationDisplay.translation;
             const examples = Array.isArray(collocation.examples)
               ? collocation.examples
@@ -1251,7 +1407,10 @@ const Collocations = memo(function Collocations({
             const hasExamples = examples.length > 0;
             const isExpanded = hasExamples && expandedIdx === collocationIndex;
             const exampleHint = hasExamples
-              ? `${examples.length} ${examples.length === 1 ? "example" : "examples"}`
+              ? t("dictionary:collocation.examplesHint", {
+                  count: examples.length,
+                  formattedCount: formatter.formatNumber(examples.length),
+                })
               : undefined;
             const summaryRow = (
               // Keep Android row geometry on a static child: NativeWind can
@@ -1259,30 +1418,27 @@ const Collocations = memo(function Collocations({
               <View
                 testID={`dictionary-collocation-summary-${collocationIndex}`}
                 style={[
-                  styles.collocationSummaryRow,
+                  themedStyles.collocationSummaryRow,
                   Boolean(translation) &&
-                    styles.collocationSummaryRowWithTranslation,
+                    themedStyles.collocationSummaryRowWithTranslation,
                 ]}
               >
                 <Text
                   className="text-[15px] font-medium text-text-primary"
                   numberOfLines={2}
-                  style={styles.collocationPattern}
+                  style={themedStyles.collocationPattern}
                 >
                   {pattern}
                 </Text>
 
                 {hasExamples ? (
-                  <View style={styles.collocationChevron}>
+                  <View style={themedStyles.collocationChevron}>
                     {isExpanded ? (
-                      <ChevronDown
-                        size={15}
-                        color={colorTokens.text.secondary}
-                      />
+                      <ChevronDown size={15} color={colors.text.secondary} />
                     ) : (
-                      <ChevronRight
+                      <ForwardChevronIcon
                         size={15}
-                        color={colorTokens.text.secondary}
+                        color={colors.text.secondary}
                       />
                     )}
                   </View>
@@ -1295,14 +1451,19 @@ const Collocations = memo(function Collocations({
                 key={`${pattern}-${collocationIndex}`}
                 style={
                   collocationIndex > 0
-                    ? styles.collocationRowDivider
+                    ? themedStyles.collocationRowDivider
                     : undefined
                 }
               >
                 {hasExamples ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
+                    accessibilityLabel={t(
+                      isExpanded
+                        ? "dictionary:collocation.hideExamples"
+                        : "dictionary:collocation.showExamples",
+                      { pattern },
+                    )}
                     accessibilityHint={exampleHint}
                     accessibilityState={{ expanded: isExpanded }}
                     onPress={() =>
@@ -1312,7 +1473,7 @@ const Collocations = memo(function Collocations({
                           : collocationIndex,
                       )
                     }
-                    style={styles.collocationPressable}
+                    style={themedStyles.collocationPressable}
                   >
                     {summaryRow}
                   </Pressable>
@@ -1323,7 +1484,7 @@ const Collocations = memo(function Collocations({
                 {translation ? (
                   <View
                     testID={`dictionary-collocation-translation-${collocationIndex}`}
-                    style={styles.collocationTranslation}
+                    style={themedStyles.collocationTranslation}
                   >
                     <RevealableTranslation text={translation} />
                   </View>
@@ -1332,14 +1493,15 @@ const Collocations = memo(function Collocations({
                 {isExpanded ? (
                   <View
                     testID={`dictionary-collocation-examples-${collocationIndex}`}
-                    style={styles.collocationExamples}
+                    style={themedStyles.collocationExamples}
                   >
                     {examples.map((example, exampleIndex) => (
                       <View
                         key={`${pattern}-example-${exampleIndex}`}
                         style={[
-                          styles.collocationExample,
-                          exampleIndex > 0 && styles.collocationExampleDivider,
+                          themedStyles.collocationExample,
+                          exampleIndex > 0 &&
+                            themedStyles.collocationExampleDivider,
                         ]}
                       >
                         <ExampleLine
@@ -1354,7 +1516,7 @@ const Collocations = memo(function Collocations({
             );
           })}
         <IncrementalListControl
-          itemLabel="collocations"
+          itemType="collocations"
           totalCount={collocations.length}
           visibleCount={visibleCount}
           testID="dictionary-collocation-show-more"
@@ -1377,6 +1539,8 @@ const EtymologySection = memo(function EtymologySection({
 }: {
   etymology: any;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
 
   if (!etymology) return null;
@@ -1392,7 +1556,7 @@ const EtymologySection = memo(function EtymologySection({
       >
         <Text className="text-xs">{expanded ? "-" : "+"}</Text>
         <Text className="text-xs uppercase text-text-muted tracking-wider">
-          Word Origin
+          {t("dictionary:sections.wordOrigin")}
         </Text>
       </TouchableOpacity>
       {expanded ? (
@@ -1405,7 +1569,9 @@ const EtymologySection = memo(function EtymologySection({
             ) : null}
             {etymology.origin ? (
               <Text className="text-text-primary text-sm">
-                from {etymology.origin}
+                {t("dictionary:entry.origin", {
+                  origin: etymology.origin,
+                })}
               </Text>
             ) : null}
             {etymology.meaning ? (
@@ -1426,6 +1592,8 @@ const EtymologySection = memo(function EtymologySection({
 });
 
 const VerbTable = ({ verbTable }: { verbTable: any }) => {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
 
   if (!verbTable) return null;
@@ -1441,7 +1609,7 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
       >
         <Text className="text-xs">{expanded ? "-" : "+"}</Text>
         <Text className="text-xs uppercase text-text-muted tracking-wider">
-          Verb Table
+          {t("dictionary:sections.verbTable")}
         </Text>
       </TouchableOpacity>
       {expanded && (
@@ -1452,7 +1620,7 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
               style={nativeWindFallbacks.borderBottomDefault}
             >
               <Text className="text-xs text-text-muted">
-                Base Form:{" "}
+                {t("dictionary:sections.baseForm")}:{" "}
                 <Text className="text-action-primary-bg font-bold">
                   {verbTable.lemma}
                 </Text>
@@ -1462,7 +1630,7 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
           {verbTable.simple_forms && verbTable.simple_forms.length > 0 && (
             <View className="mb-3">
               <Text className="text-text-secondary text-xs mb-1">
-                Simple Forms
+                {t("dictionary:sections.simpleForms")}
               </Text>
               <View className="grid grid-cols-2 gap-1">
                 {verbTable.simple_forms
@@ -1489,7 +1657,7 @@ const VerbTable = ({ verbTable }: { verbTable: any }) => {
             verbTable.continuous_forms.length > 0 && (
               <View>
                 <Text className="text-text-secondary text-xs mb-1">
-                  Continuous Forms
+                  {t("dictionary:sections.continuousForms")}
                 </Text>
                 <View className="grid grid-cols-2 gap-1">
                   {verbTable.continuous_forms
@@ -1523,6 +1691,8 @@ const ThesaurusSection = memo(function ThesaurusSection({
 }: {
   thesaurus: any;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
   const [expanded, setExpanded] = useState(false);
 
   if (!thesaurus) return null;
@@ -1538,7 +1708,7 @@ const ThesaurusSection = memo(function ThesaurusSection({
       >
         <Text className="text-xs">{expanded ? "-" : "+"}</Text>
         <Text className="text-xs uppercase text-text-muted tracking-wider">
-          Thesaurus
+          {t("dictionary:sections.thesaurus")}
         </Text>
         {thesaurus.topic && (
           <Text className="text-text-secondary normal-case">
@@ -1593,6 +1763,9 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
 }: {
   examples?: DictionaryExampleLike[];
 }) {
+  const { t, formatter } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [expanded, setExpanded] = useState(false);
   const [visibleCount, setVisibleCount] = useState(DICTIONARY_LIST_BATCH_SIZE);
 
@@ -1616,9 +1789,13 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
       >
         <Text className="text-xs">{expanded ? "-" : "+"}</Text>
         <Text className="text-xs uppercase text-text-muted tracking-wider">
-          Extra Examples
+          {t("dictionary:sections.extraExamples")}
         </Text>
-        <Text className="text-text-secondary text-xs">({examples.length})</Text>
+        <Text className="text-text-secondary text-xs">
+          {t("dictionary:lists.count", {
+            formattedCount: formatter.formatNumber(examples.length),
+          })}
+        </Text>
       </TouchableOpacity>
       {expanded ? (
         <View className="mt-2 p-3 bg-surface-raised rounded space-y-2">
@@ -1627,7 +1804,9 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
               key={idx}
               testID="dictionary-extra-example-row"
               className="flex-row items-start gap-2"
-              style={idx > 0 ? styles.extraExampleSeparatedRow : undefined}
+              style={
+                idx > 0 ? themedStyles.extraExampleSeparatedRow : undefined
+              }
             >
               {example.source ? (
                 <Text className="text-text-muted text-xs">
@@ -1640,7 +1819,7 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
             </View>
           ))}
           <IncrementalListControl
-            itemLabel="extra examples"
+            itemType="extraExamples"
             totalCount={examples.length}
             visibleCount={visibleCount}
             testID="dictionary-extra-example-show-more"
@@ -1659,6 +1838,78 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
   );
 });
 
+const DictionaryEntryDetails = memo(function DictionaryEntryDetails({
+  entry,
+  onLookupTerm,
+  sourceTerm,
+}: {
+  entry: any;
+  onLookupTerm?: LookupTermHandler;
+  sourceTerm: string;
+}) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
+  return (
+    <>
+      <MediaSection assets={entry.assets || []} />
+
+      {entry.phrasal_verbs && entry.phrasal_verbs.length > 0 && (
+        <PhrasalVerbs
+          phrasalVerbs={entry.phrasal_verbs}
+          sourceTerm={sourceTerm}
+          onLookupTerm={onLookupTerm}
+        />
+      )}
+
+      <PhraseList
+        title={t("dictionary:sections.phrases")}
+        phrases={entry.phrases || []}
+      />
+      <PhraseList
+        title={t("dictionary:sections.idioms")}
+        phrases={entry.idioms || []}
+      />
+
+      {entry.related_terms && entry.related_terms.length > 0 && (
+        <View
+          className="mt-4 pt-4 border-t border-border"
+          style={nativeWindFallbacks.borderTopDefault}
+        >
+          <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
+            {t("dictionary:sections.relatedTerms")}
+          </Text>
+          <RelatedTerms
+            terms={entry.related_terms}
+            sourceTerm={sourceTerm}
+            onLookupTerm={onLookupTerm}
+          />
+        </View>
+      )}
+
+      <LinksSection
+        links={entry.links || []}
+        sourceTerm={sourceTerm}
+        onLookupTerm={onLookupTerm}
+      />
+
+      <EtymologySection etymology={entry.etymology} />
+
+      {entry.collocations && entry.collocations.length > 0 && (
+        <Collocations
+          key={`${sourceTerm}-${entry.collocations.length}`}
+          collocations={entry.collocations || []}
+        />
+      )}
+      <VerbTable verbTable={entry.verb_table} />
+      <ThesaurusSection thesaurus={entry.thesaurus} />
+      <ExtraExamplesSection
+        key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
+        examples={entry.extra_examples || []}
+      />
+    </>
+  );
+});
+
 const DictionaryResults = memo(function DictionaryResults({
   word,
   entries = [],
@@ -1669,6 +1920,16 @@ const DictionaryResults = memo(function DictionaryResults({
   entries: any[];
   onLookupTerm?: LookupTermHandler;
 }) {
+  const { t } = useI18n();
+  const { nativeWindFallbacks } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const [visibleSenseCounts, setVisibleSenseCounts] = useState<
+    Record<string, number>
+  >({});
+  const [expandedDetailEntries, setExpandedDetailEntries] = useState<
+    Record<string, boolean>
+  >({});
+
   if (!entries || entries.length === 0) {
     return (
       <View
@@ -1676,8 +1937,7 @@ const DictionaryResults = memo(function DictionaryResults({
         style={nativeWindFallbacks.borderDefault}
       >
         <Text className="text-text-muted">
-          Loading dictionary data for{" "}
-          <Text className="text-text-primary font-bold">{word}</Text>...
+          {t("dictionary:status.loadingFor", { word })}
         </Text>
       </View>
     );
@@ -1687,6 +1947,16 @@ const DictionaryResults = memo(function DictionaryResults({
     <View className="space-y-4">
       {entries.map((entry, idx) => {
         const sourceTerm = word || entry.headword || "";
+        const senses = Array.isArray(entry.senses) ? entry.senses : [];
+        const senseWindowKey = `${sourceTerm}:${idx}`;
+        const visibleSenseCount =
+          visibleSenseCounts[senseWindowKey] ?? DICTIONARY_INITIAL_SENSE_COUNT;
+        const detailEntryKey = `${sourceTerm}:${idx}`;
+        const isHeavyEntry =
+          getDictionaryEntryItemCount(entry) >
+          DICTIONARY_HEAVY_ENTRY_ITEM_LIMIT;
+        const areDetailsVisible =
+          !isHeavyEntry || Boolean(expandedDetailEntries[detailEntryKey]);
         return (
           <View
             key={idx}
@@ -1696,66 +1966,62 @@ const DictionaryResults = memo(function DictionaryResults({
             <EntryHeader entry={entry} />
 
             <View className="p-4 space-y-4">
-              <MediaSection assets={entry.assets || []} />
-
-              {entry.senses &&
-                entry.senses.map((sense: any, sIdx: number) => (
+              {senses
+                .slice(0, visibleSenseCount)
+                .map((sense: any, sIdx: number) => (
                   <SenseItem
-                    key={sIdx}
+                    key={`${sourceTerm}:${sIdx}`}
                     sense={sense}
                     index={sIdx + 1}
                     sourceTerm={sourceTerm}
                     onLookupTerm={onLookupTerm}
                   />
                 ))}
+              <IncrementalListControl
+                batchSize={DICTIONARY_SENSE_BATCH_SIZE}
+                itemType="senses"
+                totalCount={senses.length}
+                visibleCount={visibleSenseCount}
+                testID={`dictionary-sense-show-more-${idx}`}
+                onShowMore={() =>
+                  setVisibleSenseCounts((current) => ({
+                    ...current,
+                    [senseWindowKey]: Math.min(
+                      visibleSenseCount + DICTIONARY_SENSE_BATCH_SIZE,
+                      senses.length,
+                    ),
+                  }))
+                }
+              />
 
-              {entry.phrasal_verbs && entry.phrasal_verbs.length > 0 && (
-                <PhrasalVerbs
-                  phrasalVerbs={entry.phrasal_verbs}
+              {isHeavyEntry && !areDetailsVisible ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={t("dictionary:actions.showDetailsFor", {
+                    term: sourceTerm,
+                  })}
+                  onPress={() =>
+                    setExpandedDetailEntries((current) => ({
+                      ...current,
+                      [detailEntryKey]: true,
+                    }))
+                  }
+                  style={themedStyles.detailDisclosure}
+                  testID={`dictionary-details-show-more-${idx}`}
+                >
+                  <Text className="text-sm font-medium text-action-primary-bg">
+                    {t("dictionary:actions.showDetails")}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {areDetailsVisible ? (
+                <DictionaryEntryDetails
+                  entry={entry}
                   sourceTerm={sourceTerm}
                   onLookupTerm={onLookupTerm}
                 />
-              )}
-
-              <PhraseList title="Phrases" phrases={entry.phrases || []} />
-              <PhraseList title="Idioms" phrases={entry.idioms || []} />
-
-              {entry.related_terms && entry.related_terms.length > 0 && (
-                <View
-                  className="mt-4 pt-4 border-t border-border"
-                  style={nativeWindFallbacks.borderTopDefault}
-                >
-                  <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-                    Related Terms
-                  </Text>
-                  <RelatedTerms
-                    terms={entry.related_terms}
-                    sourceTerm={sourceTerm}
-                    onLookupTerm={onLookupTerm}
-                  />
-                </View>
-              )}
-
-              <LinksSection
-                links={entry.links || []}
-                sourceTerm={sourceTerm}
-                onLookupTerm={onLookupTerm}
-              />
-
-              <EtymologySection etymology={entry.etymology} />
-
-              {entry.collocations && entry.collocations.length > 0 && (
-                <Collocations
-                  key={`${sourceTerm}-${entry.collocations.length}`}
-                  collocations={entry.collocations || []}
-                />
-              )}
-              <VerbTable verbTable={entry.verb_table} />
-              <ThesaurusSection thesaurus={entry.thesaurus} />
-              <ExtraExamplesSection
-                key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
-                examples={entry.extra_examples || []}
-              />
+              ) : null}
             </View>
           </View>
         );
@@ -1764,23 +2030,23 @@ const DictionaryResults = memo(function DictionaryResults({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   collocationHeader: {
     alignItems: "center",
     flexDirection: "row",
     marginBottom: 6,
   },
   collocationHeaderCount: {
-    marginLeft: 6,
+    marginStart: 6,
   },
   collocationList: {
-    borderBottomColor: colorTokens.border.subtle,
+    borderBottomColor: colors.border.subtle,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   collocationRowDivider: {
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   collocationPressable: {
@@ -1808,7 +2074,7 @@ const styles = StyleSheet.create({
   collocationChevron: {
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: 6,
+    marginStart: 6,
     width: 20,
   },
   collocationExamples: {
@@ -1825,12 +2091,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   collocationExampleDivider: {
-    borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
+    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   incrementalListControl: {
     alignItems: "center",
-    borderTopColor: colorTokens.border.subtle,
+    borderTopColor: colors.border.subtle,
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     justifyContent: "center",
@@ -1838,14 +2104,22 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   incrementalListRemaining: {
-    marginLeft: 6,
+    marginStart: 6,
+  },
+  detailDisclosure: {
+    alignItems: "center",
+    borderColor: colors.border.subtle,
+    borderRadius: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   extraExampleSeparatedRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
+    borderTopColor: rgbaToken(colors.border.defaultRgb, 0.72),
     marginTop: 10,
     paddingTop: 10,
   },
-});
+}));
 
 export default DictionaryResults;

@@ -7,7 +7,11 @@ from app.api.routers.content_interfaces import content_index
 
 def _route(path: str, method: str) -> APIRoute:
     for route in content_index.router.routes:
-        if isinstance(route, APIRoute) and route.path == path and method in route.methods:
+        if (
+            isinstance(route, APIRoute)
+            and route.path == path
+            and method in route.methods
+        ):
             return route
     raise AssertionError(f"Route not found: {method} {path}")
 
@@ -113,4 +117,7 @@ async def test_content_index_refresh_endpoint_rejects_invalid_scope(client):
     response = await client.post("/api/content/index/refresh?scope=unknown")
 
     assert response.status_code == 400
-    assert "Unsupported content index scope" in response.json()["message"]
+    error = response.json()
+    assert error["error"] == "request.invalid"
+    assert error["message"] == "The request could not be completed."
+    assert "Unsupported content index scope" not in response.text

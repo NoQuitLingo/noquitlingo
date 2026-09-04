@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@lumoralingo/api": "workspace:*",
+    "@lumoralingo/i18n": "workspace:*",
+    "@lumoralingo/shared": "workspace:*",
     "zustand": "^4.5.7"
   },
   "peerDependencies": {

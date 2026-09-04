@@ -5,24 +5,40 @@ import {
   selectLearningActivityDailyData,
 } from "./learningActivityData";
 
+const csvHeaders = [
+  "Period",
+  "Total (min)",
+  "Reading (min)",
+  "Visual Reading (min)",
+  "YouTube (min)",
+  "Sentence (min)",
+  "Voice (min)",
+  "Review (min)",
+  "Podcast Normal (min)",
+  "Podcast Intensive (min)",
+] as const;
+
 describe("selectLearningActivityDailyData", () => {
   it("exports ten columns with one merged Review value", () => {
-    const csv = buildLearningTrendsCsv([
-      {
-        date: "2026-08-23",
-        total: 180,
-        reading: 0,
-        visual_reading: 0,
-        youtube: 0,
-        sentence_study: 0,
-        voice: 0,
-        sentence_review: 60,
-        article_review: 120,
-        review: 180,
-        podcast_normal: 0,
-        podcast_intensive: 0,
-      },
-    ]);
+    const csv = buildLearningTrendsCsv(
+      [
+        {
+          date: "2026-08-23",
+          total: 180,
+          reading: 0,
+          visual_reading: 0,
+          youtube: 0,
+          sentence_study: 0,
+          voice: 0,
+          sentence_review: 60,
+          article_review: 120,
+          review: 180,
+          podcast_normal: 0,
+          podcast_intensive: 0,
+        },
+      ],
+      csvHeaders,
+    );
 
     const [header, row] = csv.split("\n");
     expect(header?.split(",")).toHaveLength(10);

@@ -1,5 +1,7 @@
-import UnifiedArticleListView from "../../shared/UnifiedArticleListView";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { BookOpen } from "lucide-react";
+
+import UnifiedArticleListView from "../../shared/UnifiedArticleListView";
 
 interface StudyProgress {
   studied_count: number;
@@ -39,13 +41,14 @@ interface ArticleListViewProps {
 }
 
 const ArticleListView = (props: ArticleListViewProps) => {
+  const { t } = useI18n();
   // Extract ID from selectedBook object if present
   const selectedBookId = props.selectedBook?.filename || props.selectedBook?.id;
 
   return (
     <UnifiedArticleListView
       {...props}
-      title="Sentence Study"
+      title={t("learning:sentenceStudy.title")}
       icon={BookOpen}
       showSearch={true}
       showStats={true}

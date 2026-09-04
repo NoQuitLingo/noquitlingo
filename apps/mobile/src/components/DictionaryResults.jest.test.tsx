@@ -220,6 +220,78 @@ describe("DictionaryResults rendering", () => {
     ).toBeNull();
   });
 
+  it("reveals senses and their examples incrementally", () => {
+    const senses = Array.from({ length: 7 }, (_, senseIndex) => ({
+      definition: `Definition ${senseIndex + 1}`,
+      examples: Array.from({ length: 5 }, (_, exampleIndex) => ({
+        text: `Sense ${senseIndex + 1} example ${exampleIndex + 1}.`,
+      })),
+    }));
+
+    render(
+      <DictionaryResults
+        word="dense"
+        source="LDOCE"
+        entries={[{ headword: "dense", senses }]}
+      />,
+    );
+
+    expect(screen.getByText("Definition 1")).toBeTruthy();
+    expect(screen.queryByText("Definition 2")).toBeNull();
+    expect(screen.getByText("Sense 1 example 2.")).toBeTruthy();
+    expect(screen.queryByText("Sense 1 example 3.")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Show next 3 senses, 6 remaining"));
+
+    expect(screen.getByText("Definition 4")).toBeTruthy();
+    expect(screen.queryByText("Definition 5")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Show 3 more examples for sense 1"));
+    expect(screen.getByText("Sense 1 example 5.")).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText("Show fewer examples for sense 1"));
+    expect(screen.queryByText("Sense 1 example 3.")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Show next 3 senses, 3 remaining"));
+    expect(screen.getByText("Definition 7")).toBeTruthy();
+    expect(screen.queryByTestId("dictionary-sense-show-more-0")).toBeNull();
+  });
+
+  it("defers supplemental sections for unusually large entries", () => {
+    const relatedTerms = Array.from({ length: 61 }, (_, index) => ({
+      term: `related ${index + 1}`,
+      relation: "related",
+    }));
+
+    render(
+      <DictionaryResults
+        word="broad"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "broad",
+            senses: [{ definition: "Covering many things." }],
+            related_terms: relatedTerms,
+            collocations: [{ pattern: "broad range", examples: [] }],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Covering many things.")).toBeTruthy();
+    expect(screen.queryByText("Related Terms")).toBeNull();
+    expect(screen.queryByText("broad range")).toBeNull();
+
+    fireEvent.press(
+      screen.getByLabelText("Show more dictionary details for broad"),
+    );
+
+    expect(screen.getByText("Related Terms")).toBeTruthy();
+    expect(screen.getByText("related: related 1")).toBeTruthy();
+    expect(screen.getByText("broad range")).toBeTruthy();
+    expect(screen.queryByTestId("dictionary-details-show-more-0")).toBeNull();
+  });
+
   it("keeps collocation translation independent from example disclosure", () => {
     render(
       <DictionaryResults

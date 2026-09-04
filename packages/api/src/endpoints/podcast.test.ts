@@ -10,6 +10,17 @@ const { apiDeleteMock, apiGetMock, apiPatchMock, apiPostMock, authFetchMock } =
   }));
 
 vi.mock("../auth", () => ({
+  ApiError: class ApiError extends Error {
+    readonly status: number;
+    readonly response?: Response;
+
+    constructor(status: number, message: string, response?: Response) {
+      super(message);
+      this.name = "ApiError";
+      this.status = status;
+      this.response = response;
+    }
+  },
   apiDelete: apiDeleteMock,
   apiGet: apiGetMock,
   apiPatch: apiPatchMock,
@@ -425,12 +436,19 @@ describe("podcastApi", () => {
     });
   });
 
-  it("reads active podcast transcription jobs", async () => {
-    apiGetMock.mockResolvedValueOnce({
-      id: "job-42",
-      episode_id: 42,
-      status: "running",
-    });
+  it("reads active and terminal podcast transcription jobs", async () => {
+    apiGetMock
+      .mockResolvedValueOnce({
+        id: "job-42",
+        episode_id: 42,
+        status: "running",
+      })
+      .mockResolvedValueOnce({
+        id: "job/42",
+        episode_id: 42,
+        status: "failed",
+        error_message: "Transcription runtime unavailable",
+      });
     apiPostMock.mockResolvedValueOnce({
       jobs: { 42: { id: "job-42", episode_id: 42, status: "running" } },
     });
@@ -438,12 +456,23 @@ describe("podcastApi", () => {
     await expect(
       podcastApi.getCurrentTranscriptionJob(42),
     ).resolves.toMatchObject({ id: "job-42" });
+    await expect(
+      podcastApi.getTranscriptionJob("job/42"),
+    ).resolves.toMatchObject({
+      id: "job/42",
+      status: "failed",
+    });
     await expect(podcastApi.getTranscriptionJobsBatch([42])).resolves.toEqual({
       jobs: { 42: { id: "job-42", episode_id: 42, status: "running" } },
     });
 
-    expect(apiGetMock).toHaveBeenCalledWith(
+    expect(apiGetMock).toHaveBeenNthCalledWith(
+      1,
       "/api/podcast/transcription-jobs/current?episode_id=42",
+    );
+    expect(apiGetMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/podcast/transcription-jobs/job%2F42",
     );
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/podcast/transcription-jobs/batch",
@@ -504,12 +533,16 @@ describe("podcastApi", () => {
   });
 
   it("uploads downloaded mobile audio to start exact-audio transcription", async () => {
-    const appended: Array<[string, unknown]> = [];
+    const appended: Array<[string, unknown, string?]> = [];
     class FakeFormData {
-      append(name: string, value: unknown) {
-        appended.push([name, value]);
+      append(name: string, value: unknown, fileName?: string) {
+        appended.push([name, value, fileName]);
       }
     }
+    const file = {
+      bytes: async () => new Uint8Array([73, 68, 51]),
+      type: "audio/mpeg",
+    } as unknown as Blob;
     vi.stubGlobal("FormData", FakeFormData as unknown as typeof FormData);
     authFetchMock.mockResolvedValue({
       ok: true,
@@ -520,9 +553,8 @@ describe("podcastApi", () => {
     });
 
     const response = await podcastApi.startMobileTranscriptionJob(42, {
-      fileUri: "file:///downloads/42.mp3",
+      file,
       fileName: "42.mp3",
-      mimeType: "audio/mpeg",
       force: true,
     });
 
@@ -534,15 +566,8 @@ describe("podcastApi", () => {
       }),
     );
     expect(appended).toEqual([
-      [
-        "file",
-        {
-          uri: "file:///downloads/42.mp3",
-          name: "42.mp3",
-          type: "audio/mpeg",
-        },
-      ],
-      ["force", "true"],
+      ["file", file, "42.mp3"],
+      ["force", "true", undefined],
     ]);
     expect(response).toEqual({
       status: "pending",
@@ -550,18 +575,21 @@ describe("podcastApi", () => {
     });
   });
 
-  it("surfaces mobile transcription failure detail from the backend", async () => {
+  it("surfaces mobile transcription failure detail and status from the backend", async () => {
     authFetchMock.mockResolvedValue({
       ok: false,
+      status: 503,
       text: async () =>
         JSON.stringify({ detail: "faster-whisper is not installed" }),
     });
 
     await expect(
       podcastApi.startMobileTranscriptionJob(42, {
-        fileUri: "file:///downloads/42.mp3",
+        file: {} as Blob,
       }),
     ).rejects.toMatchObject({
+      name: "ApiError",
+      status: 503,
       message: "faster-whisper is not installed",
     });
   });

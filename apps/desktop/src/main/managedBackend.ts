@@ -2,14 +2,24 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { translateDesktopMessage } from "./i18n";
+
 const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/readyz";
 
 export type BackendMode = "external" | "managed" | "sidecar" | "off";
 
+export type StartupIssueCode =
+  | "backend_launcher_missing"
+  | "backend_start_timeout"
+  | "dictionary_launcher_missing"
+  | "dictionary_start_timeout"
+  | "web_app_unreachable";
+
 export type StartupIssue = {
+  code: StartupIssueCode;
   title: string;
   message: string;
-  detail: string;
+  diagnosticDetail: string;
 };
 
 interface ManagedBackendControllerOptions {
@@ -196,9 +206,10 @@ export function createManagedBackendController({
         `Backend mode '${mode}' selected, but no launch command resolved.`,
       );
       return {
-        title: "Backend launcher missing",
-        message: `Backend mode '${mode}' is enabled, but no launcher command was resolved.`,
-        detail:
+        code: "backend_launcher_missing",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceMissing"),
+        diagnosticDetail:
           "Provide a sidecar backend binary/script in resources/backend or set LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD.",
       };
     }
@@ -230,10 +241,10 @@ export function createManagedBackendController({
       logDesktop("Managed backend did not become ready within timeout.");
       await stop();
       return {
-        title: "Backend startup timeout",
-        message:
-          "Backend process started but readiness probe did not pass in time.",
-        detail: `Probe URL: ${getBackendHealthUrl()}`,
+        code: "backend_start_timeout",
+        title: translateDesktopMessage("desktop:startup.title"),
+        message: translateDesktopMessage("desktop:startup.serviceTimeout"),
+        diagnosticDetail: `Probe URL: ${getBackendHealthUrl()}`,
       };
     }
 

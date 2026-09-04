@@ -123,7 +123,11 @@ async def test_resolve_current_epub_migration_blocker_is_terminal(db_session):
             item_id="stable-blocked-book",
         )
     assert exc_info.value.status_code == 422
-    assert exc_info.value.detail == blocker
+    assert exc_info.value.code == "epub.migration.blocked"
+    assert exc_info.value.safe_params == {
+        "index_status": "migration_blocked",
+        "policy_version": None,
+    }
 
     detail = dict(item.detail_json)
     detail["epub_reference_migration_policy_version"] = 2
@@ -296,7 +300,7 @@ async def test_resolve_indexed_epub_filename_blocks_failed_local_book_with_cache
         )
 
     assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["message"] == "Local book conversion failed"
+    assert exc_info.value.code == "content.local.book.conversion.failed"
 
 
 @pytest.mark.asyncio
@@ -337,7 +341,7 @@ async def test_resolve_indexed_epub_filename_blocks_failed_local_book_without_er
         )
 
     assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["message"] == "Local book conversion failed"
+    assert exc_info.value.code == "content.local.book.conversion.failed"
 
 
 @pytest.mark.asyncio
@@ -394,7 +398,7 @@ async def test_list_indexed_units_blocks_failed_local_book_with_stale_units(
         )
 
     assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["message"] == "Local book conversion failed"
+    assert exc_info.value.code == "content.local.book.conversion.failed"
 
 
 @pytest.mark.asyncio

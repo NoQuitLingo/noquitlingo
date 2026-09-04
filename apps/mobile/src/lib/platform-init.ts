@@ -6,6 +6,8 @@
  */
 
 import { AppState, AppStateStatus } from "react-native";
+import { getLocales } from "expo-localization";
+import { resolveInitialExplanationLocale } from "@lumoralingo/i18n";
 import {
   beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
   createAccountAwareTokenStorage,
@@ -26,6 +28,7 @@ import { authService, preferencesApi } from "@lumoralingo/api";
 import {
   setStorageAdapter,
   useSettingsStore,
+  waitForSettingsStoreHydration,
 } from "@lumoralingo/store";
 import Constants from "expo-constants";
 import {
@@ -38,6 +41,9 @@ import {
   warmAuthenticatedSseHeader,
 } from "./sseAuthCache";
 import { mobileStorageAsync } from "./mmkvStorage";
+import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewDiagnostics";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -48,6 +54,7 @@ let platformAdaptersInitialized = false;
 let settingsStoreUnsubscribe: (() => void) | null = null;
 let backendSettingsKey = "";
 let applyingSyncedPreferences = false;
+const mobilePreferencesRefreshPromises = new Map<string, Promise<void>>();
 
 const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
@@ -58,7 +65,9 @@ type MobileAccountScope = {
   backendBaseUrl: string;
 };
 
-function getActiveMobileAccount(registry: AccountRegistry): MobileAccountScope | null {
+function getActiveMobileAccount(
+  registry: AccountRegistry,
+): MobileAccountScope | null {
   const active = registry.accounts.find(
     (account) => account.id === registry.activeAccountId,
   );
@@ -75,6 +84,11 @@ export function applySyncedPreferencesToSettingsStore(
     return;
   }
   const syncable = extractSyncableSettings(preferences);
+  // A null server value means this account has never initialized its support
+  // locale. Keep the platform-derived local value until it is persisted.
+  if (syncable.explanationLocale === null) {
+    delete syncable.explanationLocale;
+  }
   if (Object.keys(syncable).length === 0) {
     return;
   }
@@ -84,6 +98,18 @@ export function applySyncedPreferencesToSettingsStore(
   } finally {
     applyingSyncedPreferences = false;
   }
+}
+
+export function ensureMobileInitialExplanationLocale(): string {
+  const current = useSettingsStore.getState().explanationLocale;
+  if (current) return current;
+  const resolved = resolveInitialExplanationLocale(
+    getLocales().flatMap((locale) =>
+      locale.languageTag ? [locale.languageTag] : [],
+    ),
+  );
+  useSettingsStore.getState().setExplanationLocale(resolved);
+  return resolved;
 }
 
 function getSyncableSettingsChanges(
@@ -101,7 +127,9 @@ function getSyncableSettingsChanges(
   return changes;
 }
 
-async function writeMobileSyncedPreferencesPatch(changes: Record<string, unknown>) {
+async function writeMobileSyncedPreferencesPatch(
+  changes: Record<string, unknown>,
+) {
   const syncableChanges = extractSyncableSettings(changes);
   if (Object.keys(syncableChanges).length === 0) {
     return;
@@ -123,17 +151,24 @@ async function writeMobileSyncedPreferencesPatch(changes: Record<string, unknown
     userId: active.id,
   });
   const pendingRaw = await mobileStorageAdapter.getItem(pendingKey);
-  const pending = pendingRaw ? (JSON.parse(pendingRaw) as Record<string, unknown>) : {};
+  const pending = pendingRaw
+    ? (JSON.parse(pendingRaw) as Record<string, unknown>)
+    : {};
   const nextPending = { ...pending, ...syncableChanges };
   await mobileStorageAdapter.setItem(pendingKey, JSON.stringify(nextPending));
 
   try {
-    const snapshot = await preferencesApi.patchPreferences({ changes: nextPending });
+    const snapshot = await preferencesApi.patchPreferences({
+      changes: nextPending,
+    });
     await mobileStorageAdapter.removeItem(pendingKey);
     await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
     applySyncedPreferencesToSettingsStore(snapshot.preferences);
   } catch (error) {
-    console.warn("[Platform] Failed to sync account preferences", error);
+    reportMobileActionFailure(error, {
+      operation: "settings.preferences.sync",
+      severity: "warning",
+    });
   }
 }
 
@@ -147,14 +182,20 @@ async function flushCachedMobilePreferences(active: MobileAccountScope) {
     return;
   }
   try {
-    const snapshot = JSON.parse(cached) as { preferences?: Record<string, unknown> };
+    const snapshot = JSON.parse(cached) as {
+      preferences?: Record<string, unknown>;
+    };
     applySyncedPreferencesToSettingsStore(snapshot.preferences);
   } catch {
     await mobileStorageAdapter.removeItem(cacheKey);
   }
 }
 
-export async function syncMobilePreferencesOnce() {
+function getMobileAccountScopeKey(active: MobileAccountScope) {
+  return `${active.id}@${active.backendBaseUrl}`;
+}
+
+export async function hydrateMobilePreferencesFromCache() {
   const registry = await readMobileAccountRegistry();
   const active = getActiveMobileAccount(registry);
   if (!active) {
@@ -162,18 +203,59 @@ export async function syncMobilePreferencesOnce() {
   }
 
   await flushCachedMobilePreferences(active);
+}
+
+async function refreshMobilePreferencesFromNetwork() {
+  const registry = await readMobileAccountRegistry();
+  const active = getActiveMobileAccount(registry);
+  if (!active) {
+    return;
+  }
+
+  const scopeKey = getMobileAccountScopeKey(active);
+  const existing = mobilePreferencesRefreshPromises.get(scopeKey);
+  if (existing) return existing;
 
   const cacheKey = buildSyncedPreferencesStorageKey({
     backendOrigin: active.backendBaseUrl,
     userId: active.id,
   });
-  try {
-    const snapshot = await preferencesApi.getPreferences();
-    await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
-    applySyncedPreferencesToSettingsStore(snapshot.preferences);
-  } catch (error) {
-    console.warn("[Platform] Failed to sync account preferences", error);
-  }
+  let refreshPromise: Promise<void>;
+  refreshPromise = (async () => {
+    try {
+      let snapshot = await preferencesApi.getPreferences();
+      if (snapshot.preferences?.explanationLocale === null) {
+        snapshot = await preferencesApi.patchPreferences({
+          base_revision: snapshot.revision,
+          changes: {
+            explanationLocale: ensureMobileInitialExplanationLocale(),
+          },
+        });
+      }
+      await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
+      const latestRegistry = await readMobileAccountRegistry();
+      const latestActive = getActiveMobileAccount(latestRegistry);
+      if (latestActive && getMobileAccountScopeKey(latestActive) === scopeKey) {
+        applySyncedPreferencesToSettingsStore(snapshot.preferences);
+      }
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "settings.preferences.refresh",
+        severity: "warning",
+      });
+    }
+  })().finally(() => {
+    if (mobilePreferencesRefreshPromises.get(scopeKey) === refreshPromise) {
+      mobilePreferencesRefreshPromises.delete(scopeKey);
+    }
+  });
+  mobilePreferencesRefreshPromises.set(scopeKey, refreshPromise);
+  return refreshPromise;
+}
+
+export async function syncMobilePreferencesOnce() {
+  await hydrateMobilePreferencesFromCache();
+  await refreshMobilePreferencesFromNetwork();
 }
 
 function normalizeApiBaseUrl(input: string): string {
@@ -205,7 +287,6 @@ function resolveApiBaseUrlFromSettings(
   try {
     return normalizeBackendOrigin(override);
   } catch {
-    console.warn("[Platform] Invalid backend override URL, using fallback.");
     return fallbackApiBaseUrl;
   }
 }
@@ -259,7 +340,8 @@ async function resolveApiBaseUrl(
   settings: BackendOverrideSettingsLike,
   fallbackApiBaseUrl: string,
 ): Promise<string> {
-  const activeOrigin = await getActiveAccountBackendOrigin(mobileStorageAdapter);
+  const activeOrigin =
+    await getActiveAccountBackendOrigin(mobileStorageAdapter);
   if (activeOrigin) {
     try {
       return normalizeBackendOrigin(activeOrigin);
@@ -292,12 +374,20 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
     resolveLegacyBackendOrigin: () =>
       resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
   });
+  await waitForSettingsStoreHydration();
+  ensureMobileInitialExplanationLocale();
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   const resolvedApiBaseUrl = await syncApiBaseUrlFromRuntime();
-  await syncMobilePreferencesOnce();
+  await hydrateMobilePreferencesFromCache();
+  // Cached preferences are enough to initialize auth and paint the app. A
+  // network refresh shares one in-flight request with platform initialization.
+  void refreshMobilePreferencesFromNetwork();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.initialize",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
   return resolvedApiBaseUrl;
@@ -316,7 +406,10 @@ export async function activateMobileAccountById(
   await syncApiBaseUrlFromRuntime();
   await syncMobilePreferencesOnce();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.activate_account",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
   return registry;
@@ -331,7 +424,10 @@ export async function removeMobileAccountById(
   await syncApiBaseUrlFromRuntime();
   await syncMobilePreferencesOnce();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.remove_account",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
   return registry;
@@ -349,7 +445,10 @@ export async function beginMobileLoginAccountAttempt(input: {
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.begin_login",
+      severity: "warning",
+    });
   });
   return attempt;
 }
@@ -362,7 +461,10 @@ export async function rollbackMobileLoginAccountAttempt(
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
-    console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
+    reportMobileActionFailure(error, {
+      operation: "podcast.native_sync_scope.rollback_login",
+      severity: "warning",
+    });
   });
   void warmAuthenticatedSseHeader();
 }
@@ -378,6 +480,9 @@ export function initializePlatformAdapters() {
 
   // 1. Set storage adapter for auth tokens and store persistence
   authService.setStorage(createAccountAwareTokenStorage(mobileStorageAdapter));
+  authService.setRequestHeadersProvider(() => ({
+    "Accept-Language": getResolvedMobileUiLocale(),
+  }));
   setStorageAdapter(mobileStorageAdapter);
 
   // 2. Set platform adapter for shared hooks
@@ -390,6 +495,7 @@ export function initializePlatformAdapters() {
             callback(nextAppState === "active");
             if (nextAppState === "active") {
               void refreshActiveWordbookSnapshot().catch(() => undefined);
+              void flushPendingPreviewDiagnostics().catch(() => undefined);
             }
           },
         );
@@ -399,36 +505,41 @@ export function initializePlatformAdapters() {
     storage: mobileStorageAdapter,
   });
 
-  console.log("[Platform] Adapters initialized for React Native");
-
-  // 3. Resolve API base URL from account-aware runtime state.
-  void syncApiBaseUrlFromRuntime()
+  // 3. Hydrate device settings before subscribing, so startup hydration is
+  // never mistaken for a user-authored synced preference change.
+  void waitForSettingsStoreHydration()
+    .then(() => {
+      ensureMobileInitialExplanationLocale();
+      settingsStoreUnsubscribe?.();
+      backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
+      settingsStoreUnsubscribe = useSettingsStore.subscribe(
+        (state, previousState) => {
+          backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
+            previousBackendSettingsKey: backendSettingsKey,
+            settings: state,
+            syncApiBaseUrlFromRuntime: (nextSettings) => {
+              void syncApiBaseUrlFromRuntime(nextSettings);
+            },
+          });
+          if (applyingSyncedPreferences) {
+            return;
+          }
+          const syncableChanges = getSyncableSettingsChanges(
+            state as unknown as Record<string, unknown>,
+            previousState as unknown as Record<string, unknown>,
+          );
+          if (Object.keys(syncableChanges).length > 0) {
+            void writeMobileSyncedPreferencesPatch(syncableChanges);
+          }
+        },
+      );
+      return syncApiBaseUrlFromRuntime();
+    })
     .then(() => syncMobilePreferencesOnce())
     .then(() => refreshActiveNativePodcastSyncScopeId())
     .then(() => refreshActiveWordbookSnapshot())
+    .then(() => flushPendingPreviewDiagnostics())
     .catch(() => undefined);
-
-  settingsStoreUnsubscribe?.();
-  backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
-  settingsStoreUnsubscribe = useSettingsStore.subscribe((state, previousState) => {
-    backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
-      previousBackendSettingsKey: backendSettingsKey,
-      settings: state,
-      syncApiBaseUrlFromRuntime: (nextSettings) => {
-        void syncApiBaseUrlFromRuntime(nextSettings);
-      },
-    });
-    if (applyingSyncedPreferences) {
-      return;
-    }
-    const syncableChanges = getSyncableSettingsChanges(
-      state as unknown as Record<string, unknown>,
-      previousState as unknown as Record<string, unknown>,
-    );
-    if (Object.keys(syncableChanges).length > 0) {
-      void writeMobileSyncedPreferencesPatch(syncableChanges);
-    }
-  });
 }
 
 export let currentApiBaseUrl = "";
@@ -444,7 +555,6 @@ export function setApiBaseUrl(url: string) {
   const normalizedUrl = normalizeApiBaseUrl(url);
   currentApiBaseUrl = normalizedUrl;
   authService.setBaseUrl(normalizedUrl);
-  console.log("[Platform] API base URL set to:", normalizedUrl);
 }
 
 function detectApiUrl() {
@@ -454,7 +564,6 @@ function detectApiUrl() {
     (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined);
   if (configuredUrl) {
     const normalized = normalizeApiBaseUrl(configuredUrl);
-    console.log(`[Platform] Using configured API URL: ${normalized}`);
     return normalized;
   }
 
@@ -462,14 +571,10 @@ function detectApiUrl() {
   if (Constants.expoConfig?.hostUri) {
     const ip = Constants.expoConfig.hostUri.split(":")[0];
     const url = normalizeApiBaseUrl(`http://${ip}:8000`);
-    console.log(
-      `[Platform] Auto-detected host: ${url} (from ${Constants.expoConfig.hostUri})`,
-    );
     return url;
   }
 
   // 3. Fallback for simulators and local web
   const fallbackUrl = normalizeApiBaseUrl("http://localhost:8000");
-  console.log(`[Platform] Using fallback URL: ${fallbackUrl}`);
   return fallbackUrl;
 }

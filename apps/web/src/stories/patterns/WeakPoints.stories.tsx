@@ -85,6 +85,7 @@ const StatefulSurface = ({
   loading = false,
   loadingMore = false,
   error = null,
+  loadMoreError = null,
   hasMore = false,
   initialExpandedItems = [],
   query: initialQuery = "",
@@ -93,6 +94,7 @@ const StatefulSurface = ({
   loading?: boolean;
   loadingMore?: boolean;
   error?: string | null;
+  loadMoreError?: string | null;
   hasMore?: boolean;
   initialExpandedItems?: string[];
   query?: string;
@@ -125,6 +127,7 @@ const StatefulSurface = ({
       loading={loading}
       loadingMore={loadingMore}
       error={error}
+      loadMoreError={loadMoreError}
       items={items}
       total={loading ? 0 : Math.max(items.length, 18)}
       hasMore={hasMore}
@@ -151,6 +154,7 @@ const StatefulSurface = ({
           return next;
         });
       }}
+      onRetry={() => {}}
       onToggleExpandAll={() => {
         const allExpanded =
           items.length > 0 &&
@@ -186,7 +190,17 @@ export const ErrorState: Story = {
   render: () => (
     <StatefulSurface
       items={[]}
-      error="Failed to load weak points. Please refresh."
+      error="We couldn't load your weak points. Try again."
+    />
+  ),
+};
+
+export const LoadMoreError: Story = {
+  render: () => (
+    <StatefulSurface
+      items={fixtureItems}
+      hasMore
+      loadMoreError="We couldn't load more weak points. Try again."
     />
   ),
 };

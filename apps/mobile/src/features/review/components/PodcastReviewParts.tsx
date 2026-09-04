@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Eye, HelpCircle, RotateCcw } from "lucide-react-native";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../../styles/tokens";
 
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 export type PodcastReviewSignalViewModel = {
   sentence_text: string;
   start_time_seconds?: number | null;
@@ -22,24 +23,33 @@ export function PodcastReviewProgressSummary({
   totalCount: number;
   hardAgainCount: number;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const { formatter, t } = useI18n();
   return (
     <View className="flex-row gap-3 mb-4">
       <View
         className="flex-1 rounded-2xl bg-surface-card border border-border-default p-3"
         style={nativeWindFallbacks.borderDefault}
       >
-        <Text className="text-[10px] uppercase tracking-widest text-text-muted">Progress</Text>
+        <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+          {t("podcast:review.progress")}
+        </Text>
         <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
-          {currentCount} / {totalCount}
+          {t("podcast:review.progressPosition", {
+            current: formatter.formatNumber(currentCount),
+            total: formatter.formatNumber(totalCount),
+          })}
         </Text>
       </View>
       <View
         className="flex-1 rounded-2xl bg-surface-card border border-border-default p-3"
         style={nativeWindFallbacks.borderDefault}
       >
-        <Text className="text-[10px] uppercase tracking-widest text-text-muted">Hard Again</Text>
+        <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+          {t("podcast:review.hardAgain")}
+        </Text>
         <Text className="text-2xl font-serif font-bold text-text-primary mt-1">
-          {hardAgainCount}
+          {formatter.formatNumber(hardAgainCount)}
         </Text>
       </View>
     </View>
@@ -63,17 +73,21 @@ export function PodcastReviewSignalCard({
   onStillUnclear: () => void;
   onGotIt: () => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { formatter, t } = useI18n();
   return (
     <SurfaceCard variant="glass" className="rounded-3xl p-5">
       <Text className="text-[10px] uppercase tracking-widest text-text-muted font-bold">
-        Sentence {sentenceNumber}
+        {t("podcast:review.sentence", {
+          number: formatter.formatNumber(sentenceNumber),
+        })}
       </Text>
       <Text className="text-2xl font-serif font-bold text-text-primary leading-9 mt-4">
-        {revealed ? signal?.sentence_text : "Tap Reveal when you are ready."}
+        {revealed ? signal?.sentence_text : t("podcast:review.revealPrompt")}
       </Text>
       {!revealed ? (
         <Text className="text-text-secondary mt-3 leading-5">
-          Try to recall why this podcast sentence was marked unclear before revealing the transcript.
+          {t("podcast:review.recallPrompt")}
         </Text>
       ) : null}
 
@@ -85,23 +99,29 @@ export function PodcastReviewSignalCard({
           style={nativeWindFallbacks.borderDefault}
           onPress={onReveal}
         >
-          <Eye size={14} color={colorTokens.text.secondary} />
-          <Text className="ml-2 text-text-secondary text-xs font-bold uppercase">Reveal</Text>
+          <Eye size={14} color={colors.text.secondary} />
+          <Text className="ml-2 text-text-secondary text-xs font-bold uppercase">
+            {t("podcast:review.reveal")}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           className="px-4 py-3 rounded-2xl border flex-row items-center"
           style={nativeWindFallbacks.warningSoft}
           onPress={onStillUnclear}
         >
-          <HelpCircle size={14} color={colorTokens.status.warning} />
-          <Text className="ml-2 text-status-warning-fg text-xs font-bold uppercase">Still Unclear</Text>
+          <HelpCircle size={14} color={colors.status.warning} />
+          <Text className="ml-2 text-status-warning-fg text-xs font-bold uppercase">
+            {t("podcast:review.stillUnclear")}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           className="px-4 py-3 rounded-2xl bg-action-primary-bg flex-row items-center"
           onPress={onGotIt}
         >
-          <CheckCircle2 size={14} color={colorTokens.text.inverse} />
-          <Text className="ml-2 text-text-inverse text-xs font-bold uppercase">Got It</Text>
+          <CheckCircle2 size={14} color={colors.text.inverse} />
+          <Text className="ml-2 text-text-inverse text-xs font-bold uppercase">
+            {t("podcast:review.gotIt")}
+          </Text>
         </TouchableOpacity>
       </View>
     </SurfaceCard>
@@ -113,15 +133,33 @@ export function PodcastReviewContext({
 }: {
   signal: PodcastReviewSignalViewModel | null;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
+  const { formatter, t } = useI18n();
+  const start = t("podcast:review.startAt", {
+    time: formatter.formatDuration(
+      Math.max(0, Math.floor(signal?.start_time_seconds || 0)),
+      { maxUnits: 1, unitDisplay: "short" },
+    ),
+  });
+  const end =
+    signal?.end_time_seconds != null
+      ? t("podcast:review.endAt", {
+          time: formatter.formatDuration(Math.floor(signal.end_time_seconds), {
+            maxUnits: 1,
+            unitDisplay: "short",
+          }),
+        })
+      : null;
   return (
     <View
       className="mt-5 rounded-2xl bg-surface-raised border border-border-default p-4"
       style={nativeWindFallbacks.borderDefault}
     >
-      <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">Context</Text>
+      <Text className="text-[10px] uppercase tracking-widest text-text-muted mb-2">
+        {t("podcast:review.context")}
+      </Text>
       <Text className="text-text-secondary text-sm leading-5">
-        Start {Math.max(0, Math.floor(signal?.start_time_seconds || 0))}s
-        {signal?.end_time_seconds != null ? ` · End ${Math.floor(signal.end_time_seconds)}s` : ""}
+        {end ? t("podcast:review.contextRange", { start, end }) : start}
       </Text>
     </View>
   );
@@ -134,14 +172,16 @@ export function PodcastReviewCompleteCard({
   onSaveSchedule: () => void;
   disabled?: boolean;
 }) {
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
   return (
     <SurfaceCard variant="glass" className="rounded-3xl p-5">
-      <CheckCircle2 size={32} color={colorTokens.status.success} />
+      <CheckCircle2 size={32} color={colors.status.success} />
       <Text className="text-2xl font-serif font-bold text-text-primary mt-4">
-        Review pass complete
+        {t("podcast:review.passComplete")}
       </Text>
       <Text className="text-text-secondary mt-2 leading-5">
-        Save the session to update this episode's next review schedule.
+        {t("podcast:review.passCompleteMessage")}
       </Text>
       <TouchableOpacity
         className="mt-5 rounded-2xl bg-action-primary-bg px-4 py-4 items-center"
@@ -149,7 +189,7 @@ export function PodcastReviewCompleteCard({
         disabled={disabled}
       >
         <Text className="text-text-inverse text-xs font-bold uppercase tracking-widest">
-          Save Schedule
+          {t("podcast:review.saveSchedule")}
         </Text>
       </TouchableOpacity>
     </SurfaceCard>
@@ -189,14 +229,16 @@ export function PodcastReviewBody({
   onSaveSchedule: () => void;
   onAbandon: () => void;
 }) {
+  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { t } = useI18n();
   const abandonDisabled = submitting || !sessionReady;
 
   const handleAbandon = async () => {
     if (abandonDisabled) return;
     const confirmed = await confirmNativeDialog({
-      title: "Abandon review?",
-      message: "Your current review progress will not be scheduled.",
-      confirmLabel: "Abandon",
+      title: describeMessage("podcast:review.abandonTitle"),
+      message: describeMessage("podcast:review.abandonMessage"),
+      confirmLabel: describeMessage("podcast:review.abandon"),
       role: "destructive",
     });
     if (confirmed) onAbandon();
@@ -238,14 +280,9 @@ export function PodcastReviewBody({
         onPress={() => void handleAbandon()}
         disabled={abandonDisabled}
       >
-        <RotateCcw
-          size={14}
-          color={colorTokens.text.muted}
-        />
-        <Text
-          className="ml-2 text-xs font-bold uppercase tracking-widest text-text-secondary"
-        >
-          Abandon Review
+        <RotateCcw size={14} color={colors.text.muted} />
+        <Text className="ml-2 text-xs font-bold uppercase tracking-widest text-text-secondary">
+          {t("podcast:review.abandonReview")}
         </Text>
       </TouchableOpacity>
     </ScrollView>

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
+from PIL import Image
 
 from app.models.content.content_schemas import (
     BlockType,
@@ -30,9 +31,17 @@ from app.services.content_providers.pdf.types import PdfMetadata, PdfPageRef
 
 
 _PAGE_ASSET_RE = re.compile(r"^pages/(?P<index>\d+)$")
+_PAGE_THUMBNAIL_ASSET_PREFIX = "page-thumbnails/v1"
+_PAGE_THUMBNAIL_ASSET_RE = re.compile(
+    rf"^{_PAGE_THUMBNAIL_ASSET_PREFIX}/(?P<index>\d+)$"
+)
 _DEFAULT_RENDER_SCALE = 2.5
+_PAGE_THUMBNAIL_MAX_SIZE = (192, 256)
+_PAGE_THUMBNAIL_WEBP_QUALITY = 78
 _MAX_RENDERED_PIXELS = 20_000_000
+_MAX_PAGE_THUMBNAIL_RENDERED_PIXELS = 256 * 256
 _MAX_OUTPUT_BYTES = 25 * 1024 * 1024
+_MAX_PAGE_THUMBNAIL_OUTPUT_BYTES = 512 * 1024
 _MAX_PDF_PAGE_COUNT = 10_000
 _MAX_PDF_PAGE_DIMENSION = 100_000
 _MAX_TEXT_LAYER_PAGES_PER_REQUEST = 8
@@ -294,10 +303,19 @@ class PdfProvider(BaseContentProvider):
         expected_source_mtime_ns: int | None = None,
     ) -> tuple[bytes, str]:
         _ = item_id
-        match = _PAGE_ASSET_RE.fullmatch(asset_path or "")
-        if not match:
+        page_match = _PAGE_ASSET_RE.fullmatch(asset_path or "")
+        thumbnail_match = _PAGE_THUMBNAIL_ASSET_RE.fullmatch(asset_path or "")
+        if page_match:
+            page_index = int(page_match.group("index"))
+            renderer = self._render_page_png
+            media_type = "image/png"
+        elif thumbnail_match:
+            page_index = int(thumbnail_match.group("index"))
+            renderer = self._render_page_thumbnail_webp
+            media_type = "image/webp"
+        else:
             raise ValueError("Invalid PDF page asset path")
-        page_index = int(match.group("index"))
+
         pdf_path = self._resolve_pdf_path(filename)
         if expected_document_revision is not None:
             with acquire_verified_pdf_snapshot(
@@ -308,7 +326,7 @@ class PdfProvider(BaseContentProvider):
                 max_bytes=_MAX_PDF_SOURCE_BYTES,
             ) as snapshot:
                 data = pdf_runtime.run_serialized_pdfium(
-                    self._render_page_png,
+                    renderer,
                     snapshot.path,
                     page_index,
                 )
@@ -319,7 +337,7 @@ class PdfProvider(BaseContentProvider):
                 expected_mtime_ns=expected_source_mtime_ns,
             )
             data = pdf_runtime.run_serialized_pdfium(
-                self._render_page_png,
+                renderer,
                 pdf_path,
                 page_index,
             )
@@ -328,9 +346,25 @@ class PdfProvider(BaseContentProvider):
                 expected_size_bytes=expected_source_size_bytes,
                 expected_mtime_ns=expected_source_mtime_ns,
             )
-        return data, "image/png"
+        return data, media_type
 
     def _render_page_png(self, pdf_path: Path, page_index: int) -> bytes:
+        return self._render_page_image(pdf_path, page_index, thumbnail=False)
+
+    def _render_page_thumbnail_webp(
+        self,
+        pdf_path: Path,
+        page_index: int,
+    ) -> bytes:
+        return self._render_page_image(pdf_path, page_index, thumbnail=True)
+
+    def _render_page_image(
+        self,
+        pdf_path: Path,
+        page_index: int,
+        *,
+        thumbnail: bool,
+    ) -> bytes:
         try:
             document = self._open_pdf_document(pdf_path)
         except Exception as exc:
@@ -347,14 +381,53 @@ class PdfProvider(BaseContentProvider):
             page = document[page_index]
             try:
                 width, height = self._page_size(page)
-                rendered_width = math.ceil(width * _DEFAULT_RENDER_SCALE)
-                rendered_height = math.ceil(height * _DEFAULT_RENDER_SCALE)
-                if rendered_width * rendered_height > _MAX_RENDERED_PIXELS:
+                render_scale = (
+                    min(
+                        1.0,
+                        _PAGE_THUMBNAIL_MAX_SIZE[0] / width,
+                        _PAGE_THUMBNAIL_MAX_SIZE[1] / height,
+                    )
+                    if thumbnail
+                    else _DEFAULT_RENDER_SCALE
+                )
+                rendered_width = math.ceil(width * render_scale)
+                rendered_height = math.ceil(height * render_scale)
+                max_pixels = (
+                    _MAX_PAGE_THUMBNAIL_RENDERED_PIXELS
+                    if thumbnail
+                    else _MAX_RENDERED_PIXELS
+                )
+                if rendered_width * rendered_height > max_pixels:
                     raise ValueError("PDF page render exceeds pixel limit")
-                bitmap = page.render(scale=_DEFAULT_RENDER_SCALE)
+                bitmap = page.render(scale=render_scale)
                 try:
                     image = bitmap.to_pil()
                     try:
+                        if thumbnail:
+                            image.thumbnail(
+                                _PAGE_THUMBNAIL_MAX_SIZE,
+                                Image.Resampling.LANCZOS,
+                            )
+                            normalized = (
+                                image
+                                if image.mode in {"RGB", "RGBA"}
+                                else image.convert("RGB")
+                            )
+                            try:
+                                output = pdf_runtime.LimitedBytesIO(
+                                    _MAX_PAGE_THUMBNAIL_OUTPUT_BYTES
+                                )
+                                normalized.save(
+                                    output,
+                                    format="WEBP",
+                                    quality=_PAGE_THUMBNAIL_WEBP_QUALITY,
+                                    method=4,
+                                )
+                                return output.getvalue()
+                            finally:
+                                if normalized is not image:
+                                    self._close_quietly(normalized)
+
                         output = pdf_runtime.LimitedBytesIO(_MAX_OUTPUT_BYTES)
                         image.save(output, format="PNG")
                         return output.getvalue()
@@ -395,6 +468,10 @@ class PdfProvider(BaseContentProvider):
                 "kind": "pdf_page_render",
                 "media_type": "image/png",
                 "asset_path": page.asset_path,
+                "thumbnail_asset_path": (
+                    f"{_PAGE_THUMBNAIL_ASSET_PREFIX}/{page.index}"
+                ),
+                "thumbnail_media_type": "image/webp",
                 "width": page.width,
                 "height": page.height,
                 "status": "available" if page.available else "unavailable",

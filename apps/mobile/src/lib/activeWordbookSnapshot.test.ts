@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   removeItem: vi.fn(),
   setWords: vi.fn(),
   setPhrases: vi.fn(),
+  activeScopeId: "account-1",
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -31,8 +32,9 @@ vi.mock("./mmkvStorage", () => ({
 }));
 
 vi.mock("./persistenceScope", () => ({
-  getActiveMobilePersistenceScope: async () => ({ scopeId: "account-1" }),
-  resolveScopedPersistenceKey: async (key: string) => `account-1:${key}`,
+  getActiveMobilePersistenceScope: async () => ({
+    scopeId: mocks.activeScopeId,
+  }),
 }));
 
 import {
@@ -48,6 +50,7 @@ describe("mobile highlight state snapshot", () => {
     mocks.getItem.mockResolvedValue(null);
     mocks.setItem.mockResolvedValue(undefined);
     mocks.removeItem.mockResolvedValue(undefined);
+    mocks.activeScopeId = "account-1";
     detachActiveWordbookSnapshot();
   });
 
@@ -78,11 +81,64 @@ describe("mobile highlight state snapshot", () => {
     expect(mocks.setWords).toHaveBeenLastCalledWith(["book"]);
     expect(mocks.setPhrases).toHaveBeenLastCalledWith(["book phrase"]);
     expect(mocks.removeItem).toHaveBeenCalledWith(
-      "account-1:highlight-state-v1",
+      "highlight-state-v1:account-1",
     );
     expect(mocks.setItem).toHaveBeenCalledWith(
-      "account-1:highlight-state-v2",
+      "highlight-state-v2:account-1",
       JSON.stringify({ etag: 'W/"state-1"', snapshot }),
     );
+  });
+
+  it("coalesces concurrent refreshes for the active account", async () => {
+    let resolveRequest!: (value: {
+      notModified: boolean;
+      etag: string | null;
+    }) => void;
+    mocks.getHighlightState.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      }),
+    );
+
+    const first = refreshActiveWordbookSnapshot();
+    const second = refreshActiveWordbookSnapshot();
+    await vi.waitFor(() => {
+      expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
+    });
+    resolveRequest({ notModified: true, etag: null });
+
+    await Promise.all([first, second]);
+    expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
+  });
+
+  it("restarts an invalidated in-flight refresh after returning to an account", async () => {
+    let resolveFirstAccount!: (value: {
+      notModified: boolean;
+      etag: string | null;
+    }) => void;
+    mocks.getHighlightState
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirstAccount = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({ notModified: true, etag: null })
+      .mockResolvedValueOnce({ notModified: true, etag: null });
+
+    const firstAccountRefresh = refreshActiveWordbookSnapshot();
+    await vi.waitFor(() => {
+      expect(mocks.getHighlightState).toHaveBeenCalledTimes(1);
+    });
+
+    mocks.activeScopeId = "account-2";
+    detachActiveWordbookSnapshot();
+    await refreshActiveWordbookSnapshot();
+
+    mocks.activeScopeId = "account-1";
+    const resumedFirstAccountRefresh = refreshActiveWordbookSnapshot();
+    resolveFirstAccount({ notModified: true, etag: null });
+
+    await Promise.all([firstAccountRefresh, resumedFirstAccountRefresh]);
+    expect(mocks.getHighlightState).toHaveBeenCalledTimes(3);
   });
 });

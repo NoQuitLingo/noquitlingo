@@ -1,5 +1,6 @@
 import type { ChangeEvent } from "react";
 import { Check, FileUp, RefreshCw, Trash2 } from "lucide-react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { WordbookSummary } from "../../api/userSettings";
 import { SettingsRow } from "./SettingsControls";
@@ -31,6 +32,7 @@ export const WordbookManagerPanel = ({
   onToggleActive,
   onRequestDelete,
 }: WordbookManagerPanelProps) => {
+  const { formatter, t } = useI18n();
   const isDesktop = mode === "desktop";
   const topActionBusy = importBusy || refreshBusy;
   const deleteActionBusy = importBusy || deleteBusy;
@@ -40,7 +42,7 @@ export const WordbookManagerPanel = ({
       type="button"
       role="checkbox"
       aria-checked={book.is_active}
-      aria-label={`${book.name} wordbook`}
+      aria-label={t("settings:wordbooks.label", { name: book.name })}
       onClick={() => {
         if (toggleBusy) {
           return;
@@ -68,7 +70,9 @@ export const WordbookManagerPanel = ({
           }`}
         >
           <FileUp className="h-4 w-4" />
-          {importBusy ? "Working..." : "Import File"}
+          {importBusy
+            ? t("settings:wordbooks.working")
+            : t("settings:wordbooks.importFile")}
           <input
             type="file"
             accept=".txt,.csv,text/plain,text/csv"
@@ -79,7 +83,7 @@ export const WordbookManagerPanel = ({
         </label>
         <button
           type="button"
-          aria-label="Refresh wordbooks"
+          aria-label={t("settings:wordbooks.refresh")}
           onClick={() => {
             void onRefresh();
           }}
@@ -105,7 +109,7 @@ export const WordbookManagerPanel = ({
       >
         {wordbooks.length === 0 ? (
           <div className="px-3 py-3 text-sm text-text-muted">
-            No wordbooks yet. Import a file to create one.
+            {t("settings:wordbooks.empty")}
           </div>
         ) : (
           <div
@@ -133,7 +137,10 @@ export const WordbookManagerPanel = ({
                     {book.name}
                   </div>
                   <div className="text-xs text-text-muted">
-                    {book.entry_count} entries
+                    {t("settings:wordbooks.entries", {
+                      count: book.entry_count,
+                      formattedCount: formatter.formatNumber(book.entry_count),
+                    })}
                   </div>
                 </div>
                 {isDesktop ? (
@@ -176,7 +183,11 @@ export const WordbookManagerPanel = ({
   }
 
   return (
-    <SettingsRow title="Shared Wordbooks" description="" contentMode="full">
+    <SettingsRow
+      title={t("settings:wordbooks.title")}
+      description=""
+      contentMode="full"
+    >
       {content}
     </SettingsRow>
   );
@@ -190,14 +201,17 @@ const DeleteWordbookButton = ({
   book: WordbookSummary;
   disabled: boolean;
   onRequestDelete: (wordbook: WordbookSummary) => void;
-}) => (
-  <button
-    type="button"
-    aria-label={`Delete ${book.name}`}
-    onClick={() => onRequestDelete(book)}
-    disabled={disabled}
-    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
-  >
-    <Trash2 className="h-4 w-4" />
-  </button>
-);
+}) => {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      aria-label={t("settings:wordbooks.deleteNamed", { name: book.name })}
+      onClick={() => onRequestDelete(book)}
+      disabled={disabled}
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      <Trash2 className="h-4 w-4" />
+    </button>
+  );
+};

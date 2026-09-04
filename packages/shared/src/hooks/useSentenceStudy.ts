@@ -1,3 +1,7 @@
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import {
   contentProgressApi,
@@ -11,6 +15,16 @@ import {
 } from "../utils/sentenceStudyCapabilities";
 import { useWordExplainer } from "./useWordExplainer";
 import { getPlatformAdapter } from "../platform/adapter";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import {
+  DEFAULT_EXPLANATION_LOCALE,
+  normalizeExplanationLocale,
+  type ExplanationLocale,
+} from "../language/explanationLanguage";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  normalizeLearningLanguage,
+} from "../language/learningLanguage";
 
 export interface StudyProgress {
   studied_count: number;
@@ -48,7 +62,22 @@ function getValidSentenceAnchorIndex(
   return index;
 }
 
-export function useSentenceStudy(sourceId: string) {
+export interface SentenceStudyLanguageOptions {
+  learningLanguage?: string;
+  explanationLocale?: ExplanationLocale;
+}
+
+export function useSentenceStudy(
+  sourceId: string,
+  {
+    learningLanguage: requestedLearningLanguage = DEFAULT_LEARNING_LANGUAGE,
+    explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
+  }: SentenceStudyLanguageOptions = {},
+) {
+  const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
+  const explanationLocale = normalizeExplanationLocale(
+    requestedExplanationLocale,
+  );
   // State
   const [view, setView] = useState<ViewState>("LOADING");
   const [article, setArticle] = useState<any>(null);
@@ -59,11 +88,14 @@ export function useSentenceStudy(sourceId: string) {
     unclear_count: 0,
   });
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorDescriptor, setErrorDescriptor] =
+    useState<MessageDescriptor | null>(null);
 
   // Simplification State
   const [isSimplifying, setIsSimplifying] = useState(false);
   const [simplifiedText, setSimplifiedText] = useState<string | null>(null);
+  const [simplificationErrorDescriptor, setSimplificationErrorDescriptor] =
+    useState<MessageDescriptor | null>(null);
   const [simplifyStage, setSimplifyStage] = useState(1);
   const [simplifyingType, setSimplifyingType] = useState<string | null>(null);
 
@@ -82,7 +114,10 @@ export function useSentenceStudy(sourceId: string) {
   const viewRef = useRef<ViewState>(view);
 
   // External hooks
-  const explainer = useWordExplainer();
+  const explainer = useWordExplainer({
+    learningLanguage,
+    explanationLocale,
+  });
 
   // Helper: Flatten Sentences
   const flatSentences = useMemo(() => {
@@ -131,27 +166,19 @@ export function useSentenceStudy(sourceId: string) {
   // Initialize
   const init = useCallback(async () => {
     updateView("LOADING");
+    setErrorDescriptor(null);
     try {
-      console.log(
-        "[useSentenceStudy] Fetching article and progress for:",
-        sourceId,
-      );
-
       let art, prog, contentProgress;
 
-      try {
-        art = await readingApi.getArticleDetail(sourceId);
-        console.log("[useSentenceStudy] Article loaded:", art?.id);
-      } catch (e) {
-        console.error("[useSentenceStudy] getArticleDetail failed:", e);
-        throw e;
-      }
+      art = await readingApi.getArticleDetail(sourceId);
 
       try {
         prog = await sentenceStudyApi.getProgress(sourceId);
-        console.log("[useSentenceStudy] Progress loaded:", prog);
-      } catch (e) {
-        console.error("[useSentenceStudy] getProgress failed:", e);
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "sentence_study.progress.load",
+          severity: "warning",
+        });
         // If progress fails, use default
         prog = {
           studied_count: 0,
@@ -166,12 +193,11 @@ export function useSentenceStudy(sourceId: string) {
           "epub",
           sourceId,
         );
-        console.log(
-          "[useSentenceStudy] Content progress loaded:",
-          contentProgress,
-        );
-      } catch (e) {
-        console.error("[useSentenceStudy] getContentProgress failed:", e);
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "sentence_study.content_progress.load",
+          severity: "warning",
+        });
         contentProgress = null;
       }
 
@@ -189,14 +215,14 @@ export function useSentenceStudy(sourceId: string) {
       if (!isSentenceStudyCapableBundle(art)) {
         setArticle(art);
         setProgress(mergedProgress);
-        setErrorMessage(
-          "This content is not available for Sentence Study. Open it in Reading instead.",
+        setErrorDescriptor(
+          describeMessage("learning:sentenceStudy.errors.notSupportedMessage"),
         );
         updateView("ERROR");
         return;
       }
 
-      setErrorMessage(null);
+      setErrorDescriptor(null);
       setArticle(art);
       setProgress(mergedProgress);
 
@@ -214,9 +240,15 @@ export function useSentenceStudy(sourceId: string) {
       setCurrentIndex(resumeIndex);
       resetStudyStartTime();
       updateView("STUDYING");
-    } catch (e) {
-      console.error("[useSentenceStudy] Full error:", e);
-      setErrorMessage("Failed to load this Sentence Study session.");
+    } catch (error) {
+      reportSharedActionFailure(error, {
+        operation: "sentence_study.session.load",
+      });
+      setErrorDescriptor(
+        describeMessage(
+          "learning:sentenceStudy.errors.sessionUnavailableMessage",
+        ),
+      );
       updateView("ERROR");
     }
   }, [resetStudyStartTime, sourceId, updateView]);
@@ -237,7 +269,10 @@ export function useSentenceStudy(sourceId: string) {
           anchor: { kind: "sentence", index: boundedIndex },
         })
         .catch((error) => {
-          console.error("[useSentenceStudy] putContentProgress failed:", error);
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.progress.save",
+            severity: "warning",
+          });
         });
     },
     [flatSentences.length, sourceId],
@@ -268,7 +303,10 @@ export function useSentenceStudy(sourceId: string) {
           active_seconds_delta: seconds,
         })
         .catch((error) => {
-          console.error("[useSentenceStudy] postActivity failed:", error);
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.activity.save",
+            severity: "warning",
+          });
         });
     },
     [sourceId],
@@ -324,10 +362,9 @@ export function useSentenceStudy(sourceId: string) {
             difficulty_type: "vocabulary",
           });
         } catch (error) {
-          console.error(
-            "[useSentenceStudy] Failed to persist lookup review evidence:",
-            error,
-          );
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.lookup_evidence.save",
+          });
           return false;
         }
       }
@@ -366,6 +403,7 @@ export function useSentenceStudy(sourceId: string) {
         setWordClicks([]);
         setPhraseClicks([]);
         setSimplifiedText(null);
+        setSimplificationErrorDescriptor(null);
         setSimplifyStage(1);
         resetStudyStartTime();
       } else {
@@ -427,12 +465,14 @@ export function useSentenceStudy(sourceId: string) {
             difficulty_type: type,
           });
         } catch (error) {
-          console.error(
-            "[useSentenceStudy] Failed to persist unclear review evidence:",
-            error,
-          );
-          setSimplifiedText(
-            "Could not save this review item. Please try again.",
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.review_evidence.save",
+          });
+          setSimplifiedText(null);
+          setSimplificationErrorDescriptor(
+            describeMessage(
+              "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+            ),
           );
           return;
         }
@@ -442,12 +482,16 @@ export function useSentenceStudy(sourceId: string) {
       setSimplifyingType(type);
       setSimplifyStage(stage);
       setSimplifiedText("");
+      setSimplificationErrorDescriptor(null);
 
       try {
         const res = await sentenceStudyApi.simplify({
           sentence: currentSentence?.text,
           simplify_type: type,
+          workflow: "sentence_study",
           stage,
+          learning_language: learningLanguage,
+          explanation_locale: explanationLocale,
           // Add context
           prev_sentence:
             currentIndex > 0 ? flatSentences[currentIndex - 1]?.text : null,
@@ -461,9 +505,16 @@ export function useSentenceStudy(sourceId: string) {
           onChunk: (c) => setSimplifiedText((p) => (p || "") + c),
           onDone: (d) => setSimplifyStage(d.stage),
         });
-      } catch (e) {
-        console.error(e);
-        setSimplifiedText("Failed to simplify.");
+      } catch (error) {
+        reportSharedActionFailure(error, {
+          operation: "sentence_study.explanation.load",
+        });
+        setSimplifiedText(null);
+        setSimplificationErrorDescriptor(
+          describeMessage(
+            "learning:sentenceStudy.errors.explanationUnavailableMessage",
+          ),
+        );
       } finally {
         setIsSimplifying(false);
       }
@@ -475,6 +526,8 @@ export function useSentenceStudy(sourceId: string) {
       sourceId,
       wordClicks,
       phraseClicks,
+      learningLanguage,
+      explanationLocale,
     ],
   );
 
@@ -580,8 +633,13 @@ export function useSentenceStudy(sourceId: string) {
             collocations: data.collocations || [],
           });
         }
-      } catch (e) {
-        console.error("Failed to fetch collocations:", e);
+      } catch (error) {
+        if (!cancelled) {
+          reportSharedActionFailure(error, {
+            operation: "sentence_study.collocations.load",
+            severity: "warning",
+          });
+        }
       }
     };
 
@@ -595,7 +653,7 @@ export function useSentenceStudy(sourceId: string) {
   return {
     view,
     article,
-    errorMessage,
+    errorDescriptor,
     progress,
     currentSentence,
     currentIndex,
@@ -603,6 +661,7 @@ export function useSentenceStudy(sourceId: string) {
     // Simplification
     isSimplifying,
     simplifiedText,
+    simplificationErrorDescriptor,
     simplifyStage,
     // Actions
     handleWordClick,

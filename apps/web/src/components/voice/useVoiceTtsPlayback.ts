@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
 import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 type UseVoiceTtsPlaybackOptions = {
   onAudioPlay?: () => void;
@@ -12,6 +17,9 @@ export function useVoiceTtsPlayback({
 }: UseVoiceTtsPlaybackOptions = {}) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
+  const [playbackError, setPlaybackError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCacheRef = useRef<Record<string, string>>({});
   const requestRef = useRef<AbortController | null>(null);
@@ -48,6 +56,7 @@ export function useVoiceTtsPlayback({
     }
 
     setIsSpeaking(true);
+    setPlaybackError(null);
 
     const cacheKey = hashText(text);
 
@@ -75,21 +84,38 @@ export function useVoiceTtsPlayback({
         if (generationRef.current === generation) setIsSpeaking(false);
       };
 
-      audio.onerror = (event) => {
-        console.error("Audio playback error:", event);
-        if (generationRef.current === generation) setIsSpeaking(false);
+      audio.onerror = () => {
+        reportWebActionFailure(
+          { code: "audio_playback_error" },
+          { operation: "voice.tts.playback" },
+        );
+        if (generationRef.current === generation) {
+          setIsSpeaking(false);
+          setPlaybackError(
+            describeMessage("voice:legacyPractice.playback.permission"),
+          );
+        }
       };
 
       await audio.play();
       if (generationRef.current === generation) onAudioPlay?.();
     } catch (error) {
       if (controller.signal.aborted) return;
-      console.error("TTS error:", error);
-      if (generationRef.current === generation) setIsSpeaking(false);
+      reportWebActionFailure(error, {
+        operation: "voice.tts.request",
+      });
+      if (generationRef.current === generation) {
+        setIsSpeaking(false);
+        setPlaybackError(
+          describeMessage("voice:legacyPractice.playback.unavailable"),
+        );
+      }
     } finally {
       if (requestRef.current === controller) requestRef.current = null;
     }
   };
+
+  const clearPlaybackError = () => setPlaybackError(null);
 
   const toggleSpeed = () => {
     setPlaybackSpeed((prev) => {
@@ -102,6 +128,8 @@ export function useVoiceTtsPlayback({
   return {
     isSpeaking,
     playbackSpeed,
+    playbackError,
+    clearPlaybackError,
     speak,
     toggleSpeed,
   };

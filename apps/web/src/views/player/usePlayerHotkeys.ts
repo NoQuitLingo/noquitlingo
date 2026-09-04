@@ -49,14 +49,14 @@ interface UsePlayerHotkeysParams {
   ) => void;
   exitQuickJump: (resumePlayback?: boolean) => void;
   enterQuickJump: () => void;
-  focusListening: boolean;
-  focusQuickMarkEnabled: boolean;
+  keymapMode: "standard" | "vim";
   handleMarkUnclearAtCurrentSentence: (
     trigger?: KeyboardSentenceNavigationTrigger,
   ) => void;
   handleSaveCurrentSentence: (
     trigger?: KeyboardSentenceNavigationTrigger,
   ) => void;
+  handleClipCurrentMoment?: () => void;
   markPodcastInteraction: () => void;
   adjustSubtitleOffset: (deltaSeconds: number) => void;
   subtitleOffsetStepSeconds: number;
@@ -82,21 +82,21 @@ interface UsePlayerHotkeysParams {
 export function getPlayerSKeyAction({
   key,
   ctrlKey,
-  focusListening,
+  keymapMode,
 }: {
   key: string;
   ctrlKey: boolean;
-  focusListening: boolean;
-}): "save-current-sentence" | "quick-jump" | null {
+  keymapMode: "standard" | "vim";
+}): "quick-jump" | null {
   if (key === "Enter" && ctrlKey) {
     return "quick-jump";
   }
 
-  if (key !== "s" && key !== "S") {
+  if ((key !== "s" && key !== "S") || keymapMode !== "vim") {
     return null;
   }
 
-  return focusListening ? "save-current-sentence" : "quick-jump";
+  return "quick-jump";
 }
 
 export function getPlayerArrowSeekDelta(key: string): number | null {
@@ -177,10 +177,10 @@ export function usePlayerHotkeys({
   runQuickJumpLookup,
   exitQuickJump,
   enterQuickJump,
-  focusListening,
-  focusQuickMarkEnabled,
+  keymapMode,
   handleMarkUnclearAtCurrentSentence,
   handleSaveCurrentSentence,
+  handleClipCurrentMoment,
   markPodcastInteraction,
   adjustSubtitleOffset,
   subtitleOffsetStepSeconds,
@@ -337,6 +337,18 @@ export function usePlayerHotkeys({
 
       const hasCommandModifier = event.ctrlKey || event.altKey || event.metaKey;
 
+      if (
+        event.key.toLowerCase() === "c" &&
+        !hasCommandModifier &&
+        handleClipCurrentMoment
+      ) {
+        if (event.repeat) return;
+        event.preventDefault();
+        suppressFocusedShortcutControlFocusRing();
+        handleClipCurrentMoment();
+        return;
+      }
+
       if (event.key.toLowerCase() === "l" && !hasCommandModifier) {
         event.preventDefault();
         if (event.repeat) return;
@@ -395,8 +407,9 @@ export function usePlayerHotkeys({
 
       if (
         (event.key === "m" || event.key === "M") &&
-        focusListening &&
-        focusQuickMarkEnabled
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey
       ) {
         if (event.repeat) return;
         event.preventDefault();
@@ -459,19 +472,8 @@ export function usePlayerHotkeys({
       const sKeyAction = getPlayerSKeyAction({
         key: event.key,
         ctrlKey: event.ctrlKey,
-        focusListening,
+        keymapMode,
       });
-      if (sKeyAction === "save-current-sentence") {
-        if (event.repeat) return;
-        event.preventDefault();
-        suppressFocusedShortcutControlFocusRing();
-        handleSaveCurrentSentence({
-          inputMethod: "keyboard",
-          key: event.key,
-        });
-        return;
-      }
-
       if (sKeyAction === "quick-jump") {
         event.preventDefault();
         suppressFocusedShortcutControlFocusRing();
@@ -511,10 +513,10 @@ export function usePlayerHotkeys({
     closeInspector,
     showHotkeyHelp,
     setShowHotkeyHelp,
-    focusListening,
-    focusQuickMarkEnabled,
+    keymapMode,
     handleMarkUnclearAtCurrentSentence,
     handleSaveCurrentSentence,
+    handleClipCurrentMoment,
     cancelFocusReplayFlow,
     quickJumpInputRef,
     setQuickJumpInput,

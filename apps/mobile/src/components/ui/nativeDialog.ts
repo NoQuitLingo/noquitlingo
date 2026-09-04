@@ -1,9 +1,12 @@
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+
 export type NativeDialogRole = "default" | "destructive";
+export type NativeDialogText = string | MessageDescriptor;
 
 interface NativeDialogBaseOptions {
-  title: string;
-  message?: string;
-  confirmLabel?: string;
+  title: NativeDialogText;
+  message?: NativeDialogText;
+  confirmLabel?: NativeDialogText;
   dedupeKey?: string;
   signal?: AbortSignal;
 }
@@ -11,17 +14,17 @@ interface NativeDialogBaseOptions {
 export interface NativeAlertOptions extends NativeDialogBaseOptions {}
 
 export interface NativeConfirmOptions extends NativeDialogBaseOptions {
-  cancelLabel?: string;
+  cancelLabel?: NativeDialogText;
   role?: NativeDialogRole;
 }
 
 export interface NativeDialogRequest {
   id: number;
   kind: "alert" | "confirm";
-  title: string;
-  message?: string;
-  confirmLabel: string;
-  cancelLabel?: string;
+  title: NativeDialogText;
+  message?: NativeDialogText;
+  confirmLabel?: NativeDialogText;
+  cancelLabel?: NativeDialogText;
   role: NativeDialogRole;
   dedupeKey?: string;
 }
@@ -94,10 +97,10 @@ const enqueueDialog = (
     kind,
     title: options.title,
     message: options.message,
-    confirmLabel: options.confirmLabel ?? "OK",
+    confirmLabel: options.confirmLabel,
     cancelLabel:
       kind === "confirm"
-        ? ((options as NativeConfirmOptions).cancelLabel ?? "Cancel")
+        ? (options as NativeConfirmOptions).cancelLabel
         : undefined,
     role:
       kind === "confirm"

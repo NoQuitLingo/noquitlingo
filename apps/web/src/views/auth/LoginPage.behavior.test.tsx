@@ -289,7 +289,7 @@ describe("LoginPage behavior", () => {
     expect(screen.getByText("Enter your email.")).toBeInTheDocument();
     expect(screen.getByText("Enter your password.")).toBeInTheDocument();
     expect(authMocks.login).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Email Address")).toHaveFocus();
+    expect(screen.getByLabelText(/email address/i)).toHaveFocus();
   });
 
   it("shows a login error and stays on the page when authentication fails", async () => {
@@ -357,7 +357,7 @@ describe("LoginPage behavior", () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText("Email Address"), "admin@test.com");
+    await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
     await user.type(screen.getByLabelText("Password"), "secret-password");
     await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 
@@ -388,7 +388,7 @@ describe("LoginPage behavior", () => {
     );
     await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
     await user.type(
-      screen.getByLabelText("Server URL"),
+      screen.getByLabelText("Server address"),
       "https://learn.example.com/",
     );
     await user.click(screen.getByRole("button", { name: "Save server" }));
@@ -427,14 +427,14 @@ describe("LoginPage behavior", () => {
     );
     await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
     await user.type(
-      screen.getByLabelText("Server URL"),
+      screen.getByLabelText("Server address"),
       "https://learn.example.com/api",
     );
     await user.tab();
 
     expect(
       screen.getByText(
-        "Enter an origin such as https://learn.example.com — without /api.",
+        "Enter a server address such as https://learn.example.com, without /api.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save server" })).toBeDisabled();

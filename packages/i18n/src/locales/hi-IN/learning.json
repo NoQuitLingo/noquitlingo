@@ -1,0 +1,577 @@
+{
+  "sentenceAssistance": {
+    "stage": "चरण {{stage}}",
+    "stageProgress": "चरण {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "AI विश्लेषण",
+    "processing": "संदर्भ प्रोसेस हो रहा है…",
+    "generating": "व्याख्या बनाई जा रही है…",
+    "readingStages": {
+      "1": "सरल व्याख्या",
+      "2": "विस्तृत विभाजन",
+      "3": "गहरी व्याख्या"
+    },
+    "studyStages": {
+      "1": "शब्दावली जाँच",
+      "2": "संरचना जाँच",
+      "3": "अंग्रेज़ी विश्लेषण",
+      "4": "गहरी व्याख्या"
+    },
+    "types": {
+      "vocabulary": "शब्द",
+      "grammar": "संरचना",
+      "meaning": "संदर्भ",
+      "both": "सब कुछ",
+      "structure": "संरचना",
+      "fundamental": "सब कुछ",
+      "collocation": "सहप्रयोग",
+      "sentence": "वाक्य"
+    },
+    "inspector": {
+      "title": "{{type}} सहायता",
+      "analysisTitle": "{{type}} विश्लेषण",
+      "sentenceFallback": "वाक्य",
+      "close": "वाक्य की व्याख्या बंद करें",
+      "closeAnalysis": "वाक्य विश्लेषण बंद करें",
+      "detailLabel": "व्याख्या का विवरण",
+      "empty": "इस वाक्य का विश्लेषण करने के लिए कोई चरण चुनें।",
+      "goDeeper": "अभी भी अस्पष्ट है? और गहराई में जाएँ",
+      "deepestReached": "व्याख्या का सबसे गहरा स्तर पूरा हुआ"
+    },
+    "errors": {
+      "title": "व्याख्या उपलब्ध नहीं है",
+      "message": "हम यह व्याख्या नहीं बना पाए। फिर कोशिश करें।"
+    }
+  },
+  "sentenceStudy": {
+    "title": "वाक्य अध्ययन",
+    "library": {
+      "pageTitle": "वाक्य अध्ययन लाइब्रेरी",
+      "bookshelfTitle": "मेरी बुकशेल्फ़",
+      "description": "अध्ययन शुरू करने के लिए कोई किताब चुनें।",
+      "loading": "लाइब्रेरी लोड हो रही है...",
+      "epubFormat": "EPUB प्रारूप",
+      "empty": "लाइब्रेरी में कोई किताब नहीं मिली।",
+      "refresh": "लाइब्रेरी रीफ़्रेश करें",
+      "back": "पिछले पेज पर वापस जाएँ"
+    },
+    "studying": {
+      "exit": "बाहर जाएँ",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "वाक्य {{current}} / {{total}}",
+      "sentenceNumber": "वाक्य {{number}}",
+      "simplifying": "सरल बनाया जा रहा है",
+      "undo": "पहले जैसा करें",
+      "previousSentenceUndo": "पिछला वाक्य (पहले जैसा करें)",
+      "context": "संदर्भ",
+      "previousSentence": "पिछला वाक्य",
+      "noSentence": "कोई वाक्य उपलब्ध नहीं है",
+      "inspected": "जाँचा गया:",
+      "clear": "स्पष्ट",
+      "unclear": "अस्पष्ट"
+    },
+    "completed": {
+      "back": "वापस",
+      "status": "सत्र पूरा हुआ",
+      "headline": "सत्र पूरा हुआ!",
+      "sentences": "वाक्य",
+      "clearRate": "स्पष्टता दर",
+      "lookups": "लुकअप",
+      "reviewContent": "कंटेंट की समीक्षा करें",
+      "explanationHint": "व्याख्या देखने के लिए क्लिक करें",
+      "readFullArticle": "पूरा लेख पढ़ें",
+      "backToLibrary": "लाइब्रेरी पर वापस जाएँ",
+      "clear": "स्पष्ट",
+      "unclear": "अस्पष्ट",
+      "returnToSources": "स्रोतों पर वापस जाएँ"
+    },
+    "actions": {
+      "goToSources": "स्रोतों पर जाएँ",
+      "tryAgain": "फिर कोशिश करें",
+      "dismiss": "हटाएँ"
+    },
+    "success": {
+      "markedKnown": "“{{word}}” को ज्ञात के रूप में चिह्नित किया"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "लेख उपलब्ध नहीं हैं",
+      "articlesUnavailableMessage": "हम इस किताब के लेख लोड नहीं कर पाए। फिर कोशिश करें।",
+      "unavailableTitle": "वाक्य अध्ययन उपलब्ध नहीं है",
+      "unavailableMessage": "हम वाक्य अध्ययन लोड नहीं कर पाए। फिर कोशिश करें।",
+      "sessionUnavailableMessage": "हम यह वाक्य अध्ययन सत्र लोड नहीं कर पाए। फिर कोशिश करें।",
+      "contentUnavailableMessage": "यह कंटेंट वाक्य अध्ययन में नहीं खोला जा सकता।",
+      "notSupportedMessage": "यह कंटेंट वाक्य अध्ययन के लिए उपलब्ध नहीं है। इसे रीडिंग में खोलें।",
+      "articleUnavailableTitle": "लेख उपलब्ध नहीं है",
+      "articleUnavailableMessage": "हम यह वाक्य अध्ययन लेख नहीं खोल पाए। फिर कोशिश करें।",
+      "audioUnavailableTitle": "ऑडियो उपलब्ध नहीं है",
+      "audioUnavailableMessage": "हम यह उच्चारण नहीं चला पाए। फिर कोशिश करें।",
+      "reviewItemNotSavedTitle": "समीक्षा आइटम सहेजा नहीं गया",
+      "reviewItemNotSavedMessage": "हम यह समीक्षा आइटम सहेज नहीं पाए। फिर कोशिश करें।",
+      "explanationUnavailableTitle": "व्याख्या उपलब्ध नहीं है",
+      "explanationUnavailableMessage": "हम यह व्याख्या नहीं बना पाए। फिर कोशिश करें।",
+      "statusNotSavedTitle": "स्थिति सहेजी नहीं गई",
+      "statusNotSavedMessage": "हम इस शब्द को ज्ञात के रूप में सहेज नहीं पाए। फिर कोशिश करें।",
+      "missingArticleTitle": "लेख ID मौजूद नहीं है",
+      "missingArticleMessage": "लेख लोड नहीं हो सका। कृपया स्रोत से फिर कोशिश करें।",
+      "wordNotUpdatedTitle": "शब्द अपडेट नहीं हुआ",
+      "wordNotUpdatedMessage": "शब्द में बदलाव नहीं हुआ। फिर कोशिश करें।",
+      "wordNotAddedTitle": "शब्द जोड़ा नहीं गया",
+      "wordNotAddedMessage": "शब्द समीक्षा में नहीं जोड़ा गया। फिर कोशिश करें।",
+      "responseNotSavedTitle": "उत्तर सहेजा नहीं गया",
+      "responseNotSavedMessage": "आपका उत्तर सहेजा नहीं गया। यहीं रहें और फिर कोशिश करें।",
+      "invalidHelpResponse": "वाक्य सहायता से अमान्य उत्तर मिला। फिर कोशिश करें।",
+      "helpUnavailable": "वाक्य सहायता लोड नहीं हो सकी। अपना कनेक्शन जाँचें और फिर कोशिश करें।"
+    }
+  },
+  "sentenceReview": {
+    "title": "वाक्य समीक्षा",
+    "queueTitle": "समीक्षा कतार",
+    "loadingQueue": "कतार लोड हो रही है...",
+    "queueSummary": "{{current}} / {{total}} • देय: {{due}}",
+    "cardPosition": "कार्ड {{current}} / {{total}}",
+    "pendingCount": "{{count}} लंबित",
+    "cardLabel": "कार्ड",
+    "pendingLabel": "लंबित",
+    "context": "संदर्भ",
+    "tapHighlights": "परिभाषा के लिए हाइलाइट पर टैप करें",
+    "firstReview": "पहली समीक्षा",
+    "scheduledReview": "निर्धारित समीक्षा",
+    "helpStage": "AI सहायता (चरण {{stage}}/{{total}})",
+    "stillUnclear": "अभी भी अस्पष्ट",
+    "nextStage": "अगला चरण",
+    "understandNow": "अब मैं समझ गया/गई",
+    "continue": "जारी रखें",
+    "skipForNow": "अभी छोड़ें",
+    "forgot": "भूल गया/गई",
+    "remembered": "याद था",
+    "easy": "आसान",
+    "next": "अगला",
+    "back": "वापस",
+    "backToHub": "समीक्षा केंद्र पर वापस जाएँ",
+    "playSentence": "वाक्य का ऑडियो चलाएँ",
+    "toggleContext": "वाक्य का संदर्भ दिखाएँ या छिपाएँ",
+    "refreshQueue": "कतार रीफ़्रेश करें",
+    "emptyTitle": "सब पूरा हो गया",
+    "emptyMessage": "आपने अभी की समीक्षा कतार पूरी कर ली है। शानदार प्रयास!",
+    "randomReview": "यादृच्छिक समीक्षा",
+    "errors": {
+      "audio": "ऑडियो नहीं चल सका। कृपया फिर कोशिश करें।",
+      "action": "समीक्षा कार्रवाई विफल रही। कृपया फिर कोशिश करें।",
+      "answerNotSavedTitle": "उत्तर सहेजा नहीं गया",
+      "answerNotSavedMessage": "हम आपका उत्तर सहेज नहीं पाए। फिर कोशिश करें।",
+      "audioUnavailableTitle": "ऑडियो उपलब्ध नहीं है",
+      "audioUnavailableMessage": "हम यह वाक्य नहीं चला पाए। फिर कोशिश करें।",
+      "audioBlocked": "आपके ब्राउज़र ने ऑडियो रोक दिया। ऑडियो अनुमतियाँ जाँचें और फिर कोशिश करें।"
+    }
+  },
+  "study": {
+    "understood": "मैं समझ गया/गई",
+    "gotIt": "समझ गया/गई",
+    "stillUnclear": "अभी भी अस्पष्ट",
+    "maxLevel": "अधिकतम स्तर",
+    "retry": "फिर कोशिश करें"
+  },
+  "performance": {
+    "title": "सीखने की जानकारी",
+    "activityTitle": "सीखने की जानकारी",
+    "granularity": {
+      "day": "दिन",
+      "week": "सप्ताह",
+      "month": "महीना"
+    },
+    "actions": {
+      "refresh": "सीखने की जानकारी रीफ़्रेश करें",
+      "retry": "फिर कोशिश करें",
+      "events": "गतिविधियाँ",
+      "openVoicePractice": "वॉइस अभ्यास खोलें",
+      "voicePractice": "वॉइस अभ्यास",
+      "openVoiceLab": "वॉइस लैब खोलें",
+      "voiceLab": "वॉइस लैब",
+      "export": "सीखने के रुझान एक्सपोर्ट करें"
+    },
+    "errors": {
+      "detailsTitle": "कुछ रुझान उपलब्ध नहीं हैं",
+      "detailsMessage": "हम अध्ययन-समय के विस्तृत रुझान लोड नहीं कर पाए। आपका सारांश अभी भी उपलब्ध है।",
+      "unavailableTitle": "सीखने की जानकारी उपलब्ध नहीं है",
+      "unavailableMessage": "हम आपकी सीखने की जानकारी लोड नहीं कर पाए। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+      "previousShown": "आपकी पिछली जानकारी अभी भी दिखाई जा रही है।"
+    },
+    "export": {
+      "dialogTitle": "सीखने के रुझान एक्सपोर्ट करें",
+      "readyTitle": "एक्सपोर्ट तैयार है",
+      "readyMessage": "सीखने के रुझान शेयर शीट में तैयार हैं।",
+      "unavailableTitle": "शेयर करना उपलब्ध नहीं है",
+      "unavailableMessage": "CSV को इस डिवाइस पर अस्थायी रूप से सहेजा गया, लेकिन शेयर करना उपलब्ध नहीं है।",
+      "failedTitle": "एक्सपोर्ट पूरा नहीं हुआ",
+      "failedMessage": "सीखने के रुझान एक्सपोर्ट नहीं हुए। फिर कोशिश करें।"
+    },
+    "kpis": {
+      "totalTime": "कुल समय",
+      "wordsRead": "पढ़े गए शब्द",
+      "articles": "लेख",
+      "clearRate": "स्पष्टता दर"
+    },
+    "sections": {
+      "trends": "सीखने के रुझान",
+      "activity": "सीखने की गतिविधि",
+      "podcastRanking": "पॉडकास्ट सुनने की रैंकिंग"
+    },
+    "loading": {
+      "statistics": "आँकड़े लोड हो रहे हैं",
+      "dashboard": "आँकड़ों का डैशबोर्ड लोड हो रहा है",
+      "trends": "रुझान लोड हो रहे हैं"
+    },
+    "series": {
+      "reading": "रीडिंग",
+      "sentence": "वाक्य",
+      "visual": "दृश्य",
+      "youtube": "YouTube",
+      "voice": "वॉइस",
+      "review": "समीक्षा",
+      "podcastNormal": "सामान्य पॉडकास्ट",
+      "podcastIntensive": "गहन पॉडकास्ट"
+    },
+    "chart": {
+      "noData": ">> कोई डेटा उपलब्ध नहीं",
+      "totalLabel": "कुल",
+      "total": "कुल {{duration}}",
+      "viewDetails": "{{period}} के अध्ययन का विवरण देखें",
+      "showSeries": "{{series}} दिखाएँ",
+      "hideSeries": "{{series}} छिपाएँ"
+    },
+    "heatmap": {
+      "comparedActiveDays": "आपके सक्रिय दिनों की तुलना में",
+      "less": "कम",
+      "more": "अधिक",
+      "intensity": "सीखने की गतिविधि की तीव्रता",
+      "studiedMinutes_one": "{{date}}, {{formattedCount}} मिनट अध्ययन",
+      "studiedMinutes_other": "{{date}}, {{formattedCount}} मिनट अध्ययन",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> पॉडकास्ट सुनने का कोई डेटा नहीं",
+      "topChannels": "शीर्ष चैनल",
+      "total": "कुल {{duration}}",
+      "percentOfTotal": "कुल का {{percent}}",
+      "coverUnavailable": "{{title}} पॉडकास्ट का कवर उपलब्ध नहीं है",
+      "rank": "रैंक {{rank}}",
+      "rankingA11y": "पॉडकास्ट चैनल रैंकिंग"
+    },
+    "memory": {
+      "insufficient": ">> अपर्याप्त डेटा",
+      "continueForData": ">> अभी पर्याप्त डेटा नहीं है। अपना वक्र देखने के लिए सीखना जारी रखें।",
+      "index": "स्मृति सूचकांक",
+      "better": "+{{percent}} बेहतर",
+      "below": "{{percent}} नीचे",
+      "onTrack": "सही दिशा में",
+      "latest": "नवीनतम",
+      "actual": "वास्तविक",
+      "theoretical": "सैद्धांतिक",
+      "actualCurve": "आपका स्मृति वक्र",
+      "theoreticalCurve": "एब्बिंघाउस विस्मरण वक्र",
+      "today": "आज",
+      "day": "दिन {{day}}",
+      "shortDay": "{{day}}दि",
+      "tooltipDay": "दिन {{day}}",
+      "wordsAnalyzed_one": "{{formattedCount}} शब्द का समीक्षा डेटा",
+      "wordsAnalyzed_other": "{{formattedCount}} शब्दों का समीक्षा डेटा"
+    },
+    "csv": {
+      "period": "अवधि",
+      "totalMinutes": "कुल (मिनट)",
+      "readingMinutes": "रीडिंग (मिनट)",
+      "visualReadingMinutes": "दृश्य रीडिंग (मिनट)",
+      "youtubeMinutes": "YouTube (मिनट)",
+      "sentenceMinutes": "वाक्य (मिनट)",
+      "voiceMinutes": "वॉइस (मिनट)",
+      "reviewMinutes": "समीक्षा (मिनट)",
+      "podcastNormalMinutes": "सामान्य पॉडकास्ट (मिनट)",
+      "podcastIntensiveMinutes": "गहन पॉडकास्ट (मिनट)"
+    }
+  },
+  "practice": {
+    "eyebrow": "अभ्यास",
+    "title": "बातचीत का अभ्यास करें",
+    "description": "पहले सहज भाषा। Lumora आपके संदर्भ से अगला उपयोगी कदम चुनता है।",
+    "tabs": {
+      "conversation": "बातचीत",
+      "history": "इतिहास",
+      "context": "संदर्भ",
+      "preferences": "प्राथमिकताएँ"
+    },
+    "actions": {
+      "retry": "फिर कोशिश करें",
+      "dismiss": "हटाएँ"
+    },
+    "loading": "अभ्यास लोड हो रहा है…",
+    "restoring": "अभ्यास सत्र बहाल हो रहा है…",
+    "settingsUnavailable": "अभ्यास सेटिंग अस्थायी रूप से उपलब्ध नहीं हैं।",
+    "errors": {
+      "unavailableTitle": "अभ्यास उपलब्ध नहीं है",
+      "unavailableMessage": "हम अभ्यास लोड नहीं कर पाए। फिर कोशिश करें।",
+      "conversationUnavailableTitle": "बातचीत उपलब्ध नहीं है",
+      "conversationUnavailableMessage": "हम वह अभ्यास बातचीत बहाल नहीं कर पाए। फिर कोशिश करें।",
+      "continueTitle": "बातचीत जारी नहीं हुई",
+      "continueMessage": "हम वह अभ्यास बातचीत जारी नहीं रख पाए। फिर कोशिश करें।",
+      "historyContinueMessage": "हम वह बातचीत जारी नहीं रख पाए। फिर कोशिश करें।",
+      "preferencesTitle": "प्राथमिकताएँ अपडेट नहीं हुईं",
+      "preferencesMessage": "हम आपकी अभ्यास प्राथमिकताएँ अपडेट नहीं कर पाए। फिर कोशिश करें।",
+      "contextTitle": "संदर्भ उपलब्ध नहीं है",
+      "contextMessage": "हम यह अभ्यास संदर्भ लोड नहीं कर पाए। फिर कोशिश करें।",
+      "historyTitle": "अभ्यास इतिहास उपलब्ध नहीं है",
+      "historyMessage": "हम आपका अभ्यास इतिहास लोड नहीं कर पाए। फिर कोशिश करें।",
+      "messageTitle": "संदेश नहीं भेजा गया",
+      "messageMessage": "हम वह संदेश नहीं भेज पाए। आपका ड्राफ़्ट बहाल कर दिया गया है; फिर कोशिश करें।",
+      "startTitle": "अभ्यास शुरू नहीं हुआ",
+      "startMessage": "हम यह अभ्यास बातचीत शुरू नहीं कर पाए। फिर कोशिश करें।"
+    },
+    "context": {
+      "eyebrow": "weAI संदर्भ",
+      "title": "Lumora अभी क्या उपयोग कर रहा है",
+      "description": "यह जोड़े गए संदर्भ का पठनीय सारांश है, छिपा हुआ मूल प्रॉम्प्ट नहीं।",
+      "loading": "संदर्भ लोड हो रहा है…",
+      "summary": "सारांश"
+    },
+    "settings": {
+      "eyebrow": "अभ्यास प्राथमिकताएँ",
+      "title": "प्राथमिकताएँ",
+      "description": "फ़ीडबैक का डिफ़ॉल्ट अंदाज़ तय करें। आप फिर भी सीधे लिख सकते हैं।",
+      "feedbackMode": "फ़ीडबैक मोड",
+      "feedbackModes": {
+        "explanation": "सहायक भाषा",
+        "target": "अंग्रेज़ी में पूर्ण अभ्यास",
+        "bilingual": "द्विभाषी"
+      },
+      "difficulty": "कठिनाई",
+      "difficulties": {
+        "auto": "स्वचालित",
+        "easy": "आसान",
+        "core": "मुख्य",
+        "stretch": "चुनौतीपूर्ण"
+      },
+      "reflectionPrompt": "चिंतन संकेत",
+      "skeletonHints": "रूपरेखा संकेत",
+      "enabled": "सक्रिय",
+      "disabled": "बंद"
+    },
+    "history": {
+      "eyebrow": "अभ्यास इतिहास",
+      "title": "बातचीतें",
+      "description": "पिछली अभ्यास बातचीत फिर खोलें और उसी सत्र में बात जारी रखें।",
+      "loading": "इतिहास लोड हो रहा है…",
+      "empty": "अभी कोई अभ्यास इतिहास नहीं है।",
+      "dayMeta_one": "{{date}} · {{formattedCount}} बातचीत · {{duration}}",
+      "dayMeta_other": "{{date}} · {{formattedCount}} बातचीतें · {{duration}}",
+      "dayFallback": "अभ्यास का दिन",
+      "sessionTimeFallback": "अभ्यास सत्र",
+      "sessionTitleFallback": "अभ्यास बातचीत",
+      "feedbackFallback": "अभी कोई फ़ीडबैक सारांश नहीं है।",
+      "continueConversation": "बातचीत जारी रखें",
+      "resumeConversation": "बातचीत फिर शुरू करें",
+      "starting": "शुरू हो रहा है…",
+      "startFromThis": "यहाँ से नया शुरू करें"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "आप",
+      "fallback": "बताइए कि आज आप अंग्रेज़ी में क्या कहना चाहते हैं। मैं अभ्यास को केंद्रित रखूँगा और अगले एक उपयोगी कदम में सहायता करूँगा।",
+      "a11y": "अभ्यास बातचीत",
+      "thinking": "Lumora संदर्भ पढ़कर अगला कदम चुन रहा है…",
+      "composerA11y": "अभ्यास बातचीत लिखने का क्षेत्र",
+      "messageLabel": "संदेश",
+      "placeholder": "स्वाभाविक रूप से उत्तर दें, सहायता माँगें या Lumora को बताएँ कि आप क्या कहना चाहते हैं।",
+      "sending": "भेजा जा रहा है…",
+      "send": "भेजें"
+    },
+    "restore": {
+      "eyebrow": "सहेजा गया वाक्य",
+      "sessionFallback": "अभ्यास सत्र",
+      "task": "कार्य",
+      "taskFallback": "कोई कार्य संकेत सहेजा नहीं गया।",
+      "feedback": "फ़ीडबैक",
+      "feedbackFallback": "अभी कोई फ़ीडबैक सारांश नहीं है।",
+      "original": "मूल",
+      "originalFallback": "कोई मूल उत्तर सहेजा नहीं गया।",
+      "revision": "संशोधन",
+      "revisionFallback": "अभी कोई संशोधन सहेजा नहीं गया।",
+      "practiceAgain": "इससे फिर अभ्यास करें",
+      "pastPractice": "पिछला अभ्यास"
+    },
+    "today": {
+      "coach": "अभ्यास कोच",
+      "preparing": "आपके हाल के अभ्यास से छोटा संकेत तैयार हो रहा है…"
+    },
+    "coach": {
+      "eyebrow": "AI कोच",
+      "title": "इसे सहज रखें",
+      "description": "अपना वाक्य आज़माने के बाद कोई संकेत, अनुवर्ती प्रश्न या गहरी व्याख्या माँगें।",
+      "actions": {
+        "skeleton": "रूपरेखा बनाने में मेरी सहायता करें",
+        "followUp": "मुझसे अनुवर्ती प्रश्न पूछें",
+        "deepAnalysis": "गहरा विश्लेषण",
+        "alternatives": "वैकल्पिक अभिव्यक्तियाँ",
+        "recommendNext": "अगला कदम सुझाएँ"
+      },
+      "notConnected": "पूरी कोच कार्रवाइयाँ जुड़ने के बाद {{action}} आपके वर्तमान प्रयास का उपयोग करेगा।"
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "समीक्षा",
+    "reviewModes": "समीक्षा मोड",
+    "loading": "समीक्षा कतारें लोड हो रही हैं…",
+    "loadingShort": "कतारें लोड हो रही हैं",
+    "unavailableTitle": "समीक्षाएँ उपलब्ध नहीं हैं",
+    "unavailableMessage": "हम आपकी समीक्षाएँ लोड नहीं कर पाए। फिर कोशिश करें।",
+    "mobileUnavailableTitle": "समीक्षा उपलब्ध नहीं है",
+    "mobileUnavailableMessage": "हम आपकी समीक्षा कतारें लोड नहीं कर पाए। फिर कोशिश करें।",
+    "retry": "फिर कोशिश करें",
+    "coverA11y": "पहला समीक्षा आइटम ढकें",
+    "mockCover": "नमूना समीक्षा कवर",
+    "allCaughtUp": "सब पूरा हो गया",
+    "noItems": "अभी कोई समीक्षा आइटम नहीं है",
+    "allDoneDescription": "आपने अभी देय सभी आइटम पूरे कर लिए हैं। नए समीक्षा आइटम अपने निर्धारित समय पर यहाँ दिखाई देंगे।",
+    "clear": "पूरा",
+    "statusClear": "स्थिति: पूरा",
+    "nothingDue": "इस मोड में कुछ देय नहीं है",
+    "openLibrary": "लाइब्रेरी खोलें",
+    "openPodcasts": "पॉडकास्ट खोलें",
+    "due_one": "{{formattedCount}} देय",
+    "due_other": "{{formattedCount}} देय",
+    "dueNew": "{{due}} देय · {{newCount}} नए",
+    "modeSubtitle": "{{title}} · {{due}} देय",
+    "modeSubtitleClear": "{{title}} · पूरा",
+    "modes": {
+      "sentence": {
+        "title": "वाक्य समीक्षा",
+        "short": "वाक्य",
+        "eyebrow": "सक्रिय स्मरण",
+        "description": "मौजूदा स्मरण प्रवाह, ऑडियो, संदर्भ और सहायता कार्रवाइयों में बदलाव किए बिना देय वाक्यों की समीक्षा करें।",
+        "emptyTitle": "वाक्य कतार पूरी है",
+        "emptyDescription": "अभी कोई वाक्य कार्ड देय नहीं है। यदि किसी दूसरे समीक्षा मोड में काम तैयार है तो उस पर जाएँ।",
+        "start": "वाक्य समीक्षा जारी रखें",
+        "fallback": "वाक्य समीक्षा खोलें"
+      },
+      "reading": {
+        "title": "लेख समीक्षा",
+        "short": "लेख",
+        "eyebrow": "कंटेंट समीक्षा",
+        "description": "मौजूदा रीडिंग अनुभव में देय लेखों को फिर पढ़ें और इस सत्र के लिए अस्पष्ट शब्द या वाक्यांश एकत्र करें।",
+        "emptyTitle": "लेख कतार पूरी है",
+        "emptyDescription": "कोई लेख समीक्षा आइटम देय नहीं है। अगला लेख अपने निर्धारित समय पर दिखाई देगा।",
+        "start": "लेख समीक्षा जारी रखें",
+        "fallback": "लेख समीक्षा में रहें"
+      },
+      "podcast": {
+        "title": "पॉडकास्ट समीक्षा",
+        "short": "पॉडकास्ट",
+        "eyebrow": "श्रवण समीक्षा",
+        "description": "पहले छोटे क्लिप याद करें, फिर केवल आवश्यकता होने पर ट्रांसक्रिप्ट या संदर्भ दिखाएँ।",
+        "mobileDescription": "अपने गहन श्रवण सत्र के छोटे, अपरिवर्तनीय क्लिप फिर चलाएँ और फिर बताएँ कि अब वे समझ आते हैं या नहीं।",
+        "emptyTitle": "पॉडकास्ट कतार पूरी है",
+        "emptyDescription": "अभी कोई पॉडकास्ट क्लिप तैयार नहीं है।",
+        "mobileEmptyDescription": "कोई पॉडकास्ट क्लिप तैयार नहीं है। उन्हें बनाने के लिए गहन श्रवण सत्र पूरा करें।",
+        "start": "पॉडकास्ट समीक्षा जारी रखें",
+        "fallback": "पॉडकास्ट समीक्षा में रहें"
+      }
+    },
+    "podcast": {
+      "partialWarning": "कुछ समीक्षा कतारें रीफ़्रेश नहीं हो सकीं। मौजूदा आइटम अभी भी दिख रहे हैं।",
+      "syncFailed": "क्लिप सिंक पूरा नहीं हुआ। आपके सहेजे क्लिप कतार में बने हैं ताकि आप फिर कोशिश कर सकें।",
+      "waitingToSync_one": "{{formattedCount}} क्लिप सिंक की प्रतीक्षा में है।",
+      "waitingToSync_other": "{{formattedCount}} क्लिप सिंक की प्रतीक्षा में हैं।",
+      "needsSync_one": "{{formattedCount}} क्लिप को सिंक करने का एक और प्रयास चाहिए।",
+      "needsSync_other": "{{formattedCount}} क्लिप को सिंक करने का एक और प्रयास चाहिए।",
+      "waiting": "सिंक की प्रतीक्षा में",
+      "syncNeeded": "सिंक आवश्यक है",
+      "reviewDue": "देय क्लिप की समीक्षा करें",
+      "learnNew": "नए क्लिप सीखें",
+      "retrySync": "क्लिप सिंक फिर आज़माएँ",
+      "pendingSync_one": "{{formattedCount}} सिंक लंबित",
+      "pendingSync_other": "{{formattedCount}} सिंक लंबित",
+      "needSync_one": "{{formattedCount}} को सिंक चाहिए",
+      "needSync_other": "{{formattedCount}} को सिंक चाहिए"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "कमज़ोर बिंदु",
+    "eyebrow": "व्यक्तिगत डेटा केंद्र",
+    "title": "कमज़ोर बिंदु",
+    "search": "कमज़ोर बिंदु खोजें",
+    "searchMobile": "कमज़ोर बिंदु खोजें…",
+    "filterType": "प्रकार",
+    "filterSort": "क्रम",
+    "types": {
+      "all": "सभी प्रकार",
+      "allShort": "सभी",
+      "word": "शब्द",
+      "wordShort": "शब्द",
+      "phrase": "वाक्यांश",
+      "phraseShort": "वाक्यांश"
+    },
+    "sort": {
+      "recent": "सबसे हाल के",
+      "recentShort": "हाल के",
+      "count": "सबसे अधिक देखे गए"
+    },
+    "stats": {
+      "words": "शब्द",
+      "phrases": "वाक्यांश",
+      "inQueue": "कतार में"
+    },
+    "loading": "लोड हो रहा है…",
+    "building": "आपके कमज़ोर बिंदुओं का मानचित्र बन रहा है…",
+    "loadedSummary": "कुल {{total}} अपरिचित आइटम में से {{loaded}} लोड हुए",
+    "collapseAll": "सभी समेटें",
+    "expandAll": "सभी फैलाएँ",
+    "emptyFiltered": "वर्तमान फ़िल्टर के लिए कोई आइटम नहीं मिला।",
+    "empty": "कोई कमज़ोर बिंदु नहीं मिला",
+    "loadMore": "और लोड करें",
+    "loadMoreProgress": "और लोड करें ({{loaded}} / {{total}})",
+    "loadingMore": "और लोड हो रहा है…",
+    "showing_one": "{{formattedCount}} आइटम दिखाया जा रहा है",
+    "showing_other": "{{formattedCount}} आइटम दिखाए जा रहे हैं",
+    "retry": "फिर कोशिश करें",
+    "tryAgain": "फिर कोशिश करें",
+    "errors": {
+      "title": "कमज़ोर बिंदु उपलब्ध नहीं हैं",
+      "message": "हम आपके कमज़ोर बिंदु लोड नहीं कर पाए। फिर कोशिश करें।",
+      "moreTitle": "और कमज़ोर बिंदु उपलब्ध नहीं हैं",
+      "moreMessage": "हम और कमज़ोर बिंदु लोड नहीं कर पाए। फिर कोशिश करें।",
+      "mobileMessage": "कमज़ोर बिंदु लोड नहीं हो सके।"
+    },
+    "item": {
+      "inReviewQueue": "समीक्षा कतार में",
+      "inQueue": "कतार में",
+      "encounters": "{{formattedCount}}×",
+      "seen_one": "{{formattedCount}} बार देखा",
+      "seen_other": "{{formattedCount}} बार देखा",
+      "last": "पिछली बार: {{date}}",
+      "reviews": "समीक्षाएँ: {{count}}",
+      "reviewsMobile": "समीक्षाएँ {{count}}",
+      "next": "अगला: {{date}}",
+      "nextMobile": "अगला {{date}}",
+      "details": "विवरण",
+      "noDate": "कोई तारीख नहीं",
+      "noContexts": "अभी कोई नमूना संदर्भ उपलब्ध नहीं है।",
+      "showLess": "कम दिखाएँ",
+      "showMore": "और दिखाएँ"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "त्वरित व्याख्या",
+      "simple": "सरल व्याख्या",
+      "deep": "गहरी व्याख्या"
+    },
+    "actions": {
+      "close": "शब्दकोश बंद करें",
+      "simpler": "और सरल",
+      "goDeeper": "गहराई में जाएँ",
+      "playPronunciation": "उच्चारण चलाएँ",
+      "markKnown": "ज्ञात के रूप में चिह्नित करें",
+      "addToReview": "समीक्षा में जोड़ें",
+      "generateImage": "दृश्य सहायता बनाएँ"
+    }
+  }
+}

@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { postPracticeTurn } from "../../api/practice";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import type {
   PracticeRecommendation,
   PracticeSession,
@@ -21,7 +27,6 @@ interface PracticeStepperProps {
 interface ConversationMessage {
   key: string;
   role: "assistant" | "user";
-  label: string;
   content: string;
 }
 
@@ -29,7 +34,10 @@ const asString = (value: unknown, fallback = "") =>
   typeof value === "string" ? value.trim() : fallback;
 
 const joinParts = (parts: Array<string | null | undefined>) =>
-  parts.map((part) => part?.trim()).filter(Boolean).join("\n\n");
+  parts
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join("\n\n");
 
 const feedbackMessage = (step: PracticeStep) => {
   const response = step.ai_response || {};
@@ -60,13 +68,16 @@ const taskMessage = (
   const response = step?.ai_response || {};
   return joinParts([
     recommendation?.why_this_task || asString(response.why_this_task),
-    recommendation?.starter_prompt || asString(response.starter_prompt) || step?.prompt,
+    recommendation?.starter_prompt ||
+      asString(response.starter_prompt) ||
+      step?.prompt,
   ]);
 };
 
 const buildMessages = (
   session: PracticeSession,
-  recommendation?: PracticeRecommendation | null,
+  recommendation: PracticeRecommendation | null | undefined,
+  fallbackMessage: string,
 ): ConversationMessage[] => {
   const messages: ConversationMessage[] = [];
   const taskStep = session.steps.find((step) => step.step_type === "task");
@@ -75,7 +86,6 @@ const buildMessages = (
     messages.push({
       key: taskStep ? `task-${taskStep.id}` : `session-${session.id}-opening`,
       role: "assistant",
-      label: "Lumora",
       content: opening,
     });
   }
@@ -88,19 +98,19 @@ const buildMessages = (
         messages.push({
           key: `user-${step.id}`,
           role: "user",
-          label: "You",
           content,
         });
       }
       continue;
     }
-    if (["assistant_message", "ai_feedback", "summary"].includes(step.step_type)) {
+    if (
+      ["assistant_message", "ai_feedback", "summary"].includes(step.step_type)
+    ) {
       const content = assistantMessage(step);
       if (content) {
         messages.push({
           key: `assistant-${step.id}`,
           role: "assistant",
-          label: "Lumora",
           content,
         });
       }
@@ -111,11 +121,7 @@ const buildMessages = (
     messages.push({
       key: `session-${session.id}-fallback`,
       role: "assistant",
-      label: "Lumora",
-      content:
-        session.ai_recommended_goal ||
-        session.title ||
-        "Tell me what you want to say in English today. I will keep the loop focused and help with one useful next move.",
+      content: session.ai_recommended_goal || session.title || fallbackMessage,
     });
   }
   return messages;
@@ -134,14 +140,20 @@ export default function PracticeStepper({
   onSessionUpdated,
   submitTurn = postPracticeTurn,
 }: PracticeStepperProps) {
+  const { formatMessage, locale, t } = useI18n();
   const [currentSession, setCurrentSession] = useState(session);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const messages = useMemo(
-    () => buildMessages(currentSession, recommendation),
-    [currentSession, recommendation],
+    () =>
+      buildMessages(
+        currentSession,
+        recommendation,
+        t("learning:practice.conversation.fallback"),
+      ),
+    [currentSession, locale, recommendation, t],
   );
 
   useEffect(() => {
@@ -166,9 +178,20 @@ export default function PracticeStepper({
       setCurrentSession(response.session);
       onSessionUpdated?.(response.session);
     } catch (err) {
-      console.error("Failed to send practice turn", err);
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          titleDescriptor: describeMessage(
+            "learning:practice.errors.messageTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:practice.errors.messageMessage",
+          ),
+        },
+        { operation: "practice.turn.send" },
+      );
       setMessage(trimmed);
-      setError("Could not send that message yet. Try again in a moment.");
+      setError(feedback.messageDescriptor);
     } finally {
       setBusy(false);
     }
@@ -179,7 +202,7 @@ export default function PracticeStepper({
       <div className="flex min-h-[680px] flex-col bg-surface-canvas/50">
         <div
           role="log"
-          aria-label="Practice conversation"
+          aria-label={t("learning:practice.conversation.a11y")}
           aria-live="polite"
           className="flex flex-1 flex-col gap-5 overflow-y-auto p-5 md:p-6"
         >
@@ -204,10 +227,16 @@ export default function PracticeStepper({
               >
                 <p
                   className={`mb-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${
-                    item.role === "user" ? "text-text-inverse/75" : "text-text-muted"
+                    item.role === "user"
+                      ? "text-text-inverse/75"
+                      : "text-text-muted"
                   }`}
                 >
-                  {item.label}
+                  {t(
+                    item.role === "user"
+                      ? "learning:practice.conversation.you"
+                      : "learning:practice.conversation.lumora",
+                  )}
                 </p>
                 {renderMessageText(item.content)}
               </div>
@@ -219,21 +248,28 @@ export default function PracticeStepper({
                 L
               </div>
               <div className="rounded-[1.5rem] rounded-tl-md border border-border bg-surface-raised px-4 py-3 text-sm text-text-secondary shadow-sm">
-                Lumora is reading the context and choosing the next move...
+                {t("learning:practice.conversation.thinking")}
               </div>
             </div>
           ) : null}
-          {error ? <p className="text-sm text-status-error-fg">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-status-error-fg">
+              {formatMessage(error)}
+            </p>
+          ) : null}
           <div ref={endRef} />
         </div>
 
         <form
-          aria-label="Practice conversation composer"
+          aria-label={t("learning:practice.conversation.composerA11y")}
           onSubmit={handleSubmit}
           className="border-t border-border bg-surface-card/95 p-4 md:p-5"
         >
-          <label className="sr-only" htmlFor={`practice-message-${currentSession.id}`}>
-            Message
+          <label
+            className="sr-only"
+            htmlFor={`practice-message-${currentSession.id}`}
+          >
+            {t("learning:practice.conversation.messageLabel")}
           </label>
           <div className="flex flex-col gap-3 rounded-[1.5rem] border border-border bg-surface-raised p-3 shadow-sm md:flex-row md:items-end">
             <textarea
@@ -243,14 +279,18 @@ export default function PracticeStepper({
               disabled={busy}
               rows={3}
               className="min-h-[86px] flex-1 resize-none rounded-[1.1rem] border border-transparent bg-surface-canvas/70 px-4 py-3 text-base leading-7 text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/60 disabled:opacity-70"
-              placeholder="Answer naturally, ask for help, or tell Lumora what you want to say."
+              placeholder={t("learning:practice.conversation.placeholder")}
             />
             <button
               type="submit"
               disabled={!message.trim() || busy}
               className="rounded-full bg-action-primary-bg px-5 py-3 text-sm font-semibold text-text-inverse shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-60 md:mb-1"
             >
-              {busy ? "Sending..." : "Send"}
+              {t(
+                busy
+                  ? "learning:practice.conversation.sending"
+                  : "learning:practice.conversation.send",
+              )}
             </button>
           </div>
         </form>

@@ -5,11 +5,12 @@ export default defineConfig({
     build: {
       outDir: "out/main",
       externalizeDeps: {
-        exclude: ["@lumoralingo/shared"],
+        exclude: ["@lumoralingo/i18n", "@lumoralingo/shared"],
       },
       rollupOptions: {
         input: {
           index: "src/main/index.ts",
+          i18n: "src/main/i18n.ts",
           desktopSettings: "src/main/desktopSettings.ts",
           desktopProfileStore: "src/main/desktopProfileStore.ts",
           managedBackendEnv: "src/main/managedBackendEnv.ts",

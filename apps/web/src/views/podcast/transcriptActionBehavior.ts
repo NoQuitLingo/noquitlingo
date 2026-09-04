@@ -1,12 +1,16 @@
 import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import {
   isTranscriptActiveStatus,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 
 export type TranscriptConfirmRequest = {
-  title: string;
-  message: string;
-  confirmText: string;
+  title: MessageDescriptor;
+  message: MessageDescriptor;
+  confirmText: MessageDescriptor;
   onConfirm: () => void | Promise<void>;
 };
 
@@ -44,20 +48,30 @@ export function createTranscriptActionController(
     status === "completed"
       ? () => {
           openConfirm({
-            title: "Regenerate transcript?",
-            message:
-              "This will start AI transcription again. Intensive listening will be unavailable until the new transcript finishes.",
-            confirmText: "Retranscribe",
+            title: describeMessage(
+              "podcast:feed.transcript.confirmRegenerateTitle",
+            ),
+            message: describeMessage(
+              "podcast:feed.transcript.confirmRegenerateMessage",
+            ),
+            confirmText: describeMessage(
+              "podcast:feed.transcript.confirmRegenerateAction",
+            ),
             onConfirm: () => startTranscription(true),
           });
         }
       : isTranscriptActiveStatus(status)
         ? () => {
             openConfirm({
-              title: "Restart transcription task?",
-              message:
-                "Use this only if the current transcription appears stuck.",
-              confirmText: "Force restart",
+              title: describeMessage(
+                "podcast:feed.transcript.confirmRestartTitle",
+              ),
+              message: describeMessage(
+                "podcast:feed.transcript.confirmRestartMessage",
+              ),
+              confirmText: describeMessage(
+                "podcast:feed.transcript.confirmRestartAction",
+              ),
               onConfirm: () => startTranscription(true),
             });
           }

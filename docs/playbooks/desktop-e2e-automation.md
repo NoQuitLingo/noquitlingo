@@ -185,7 +185,7 @@ pnpm --filter @lumoralingo/desktop test:activity-journey-orchestrator
 
 ## Route Performance Probes
 
-The generic runner is `apps/desktop/scripts/route-performance-probe-lib.mjs`. A scenario owns only feature preparation and measurements:
+Use [Application Performance Benchmarking](application-performance-benchmarking.md) for scenario identity, cache profiles, readiness, sampling, and report semantics. The generic runner is `apps/desktop/scripts/route-performance-probe-lib.mjs`. A scenario owns only feature preparation and measurements:
 
 ```js
 export default {

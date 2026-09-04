@@ -1,0 +1,183 @@
+{
+  "index": {
+    "backHome": "返回首页",
+    "eyebrow": "开发工具",
+    "title": "调试工作区",
+    "tools": {
+      "analytics": {
+        "title": "分析事件追踪器",
+        "description": "检查前端追踪队列、最近的事件载荷和上报尝试。"
+      },
+      "voxtral": {
+        "title": "Voxtral 实时转写",
+        "description": "将麦克风音频流式发送到 vLLM 的实时 WebSocket 转写端点。"
+      },
+      "voiceLab": {
+        "title": "语音实验室",
+        "description": "测试 TTS、STT、实时音频和智能体循环等语音服务集成。"
+      },
+      "practice": {
+        "title": "练习",
+        "description": "测试单句练习流程、历史记录、设置和反馈 API。"
+      }
+    }
+  },
+  "common": {
+    "back": "返回",
+    "clear": "清除",
+    "apply": "应用",
+    "previous": "上一页",
+    "next": "下一页",
+    "yes": "是",
+    "no": "否",
+    "success": "成功",
+    "failed": "失败"
+  },
+  "analytics": {
+    "back": "返回诊断工具",
+    "eyebrow": "前端分析",
+    "inspectorTitle": "追踪器检查器",
+    "mobileTitle": "分析调试",
+    "actions": {
+      "sample": "示例",
+      "sampleEvent": "发送示例事件",
+      "flush": "上报",
+      "flushNow": "立即上报",
+      "clear": "清除",
+      "clearDebugState": "清除调试状态"
+    },
+    "state": {
+      "title": "追踪器状态",
+      "initialized": "已初始化",
+      "queueLength": "队列长度",
+      "flushing": "正在上报"
+    },
+    "history": {
+      "tracked": "已追踪事件历史",
+      "recentQueue": "最近的队列事件",
+      "flush": "上报历史",
+      "server": "服务器事件",
+      "filterModule": "筛选模块（例如 reading）",
+      "module": "模块",
+      "filterEventName": "筛选事件名称",
+      "eventName": "事件名称",
+      "total": "共 {{count}} 条",
+      "page": "第 {{page}} 页",
+      "loading": "正在加载事件历史…",
+      "emptyFiltered": "没有符合当前筛选条件的事件。",
+      "emptyQueue": "本地队列中没有事件。",
+      "emptyFlush": "还没有上报记录。",
+      "emptyServer": "没有找到服务器事件。",
+      "eventCount_one": "{{formattedCount}} 个事件",
+      "eventCount_other": "{{formattedCount}} 个事件",
+      "started": "开始：{{date}}",
+      "finished": "结束：{{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "返回诊断工具",
+    "eyebrow": "实时语音识别调试",
+    "title": "Voxtral 实时转写",
+    "status": {
+      "idle": "空闲",
+      "connecting": "正在连接",
+      "recording": "正在录音",
+      "stopping": "正在停止",
+      "error": "需要处理"
+    },
+    "fields": {
+      "websocketUrl": "WebSocket 地址",
+      "model": "模型",
+      "token": "Bearer 令牌 / API 密钥协议值（可选）",
+      "tokenPlaceholder": "如果 vLLM 没有 API 密钥，请留空"
+    },
+    "actions": {
+      "start": "开始麦克风转写",
+      "stop": "停止",
+      "clear": "清除"
+    },
+    "transcript": {
+      "partial": "实时结果",
+      "partialEmpty": "请对着麦克风说话，实时文字会显示在这里…",
+      "final": "最终转写",
+      "finalEmpty": "最终提交的转写会显示在这里。"
+    },
+    "events": {
+      "title": "事件日志",
+      "a11y": "有限长度的连接事件",
+      "empty": "暂无事件。",
+      "directions": {
+        "client": "客户端",
+        "server": "服务端",
+        "system": "系统"
+      }
+    },
+    "logs": {
+      "connecting": "正在安全连接。",
+      "received": "收到 {{event}} 事件。",
+      "interrupted": "实时连接已中断。",
+      "closed": "实时连接已关闭。",
+      "sessionSettingsSent": "会话设置已发送。",
+      "audioPrepared": "音频流已准备好。",
+      "chunksSent": "已发送 {{count}} 个音频块。",
+      "recordingFormat": "正在以 {{sampleRate}} Hz 录音，并转换为 16 kHz PCM16。",
+      "serviceError": "实时转写服务报告了错误。",
+      "audioFinished": "音频流已结束。",
+      "microphoneStopped": "麦克风已停止，正在等待 transcription.done。",
+      "timeout": "等待 transcription.done 超时，正在关闭 WebSocket。"
+    }
+  },
+  "readingBenchmark": {
+    "title": "阅读性能基准",
+    "back": "返回",
+    "resetRun": "重置本轮",
+    "milliseconds": "{{value}} 毫秒",
+    "metrics": {
+      "corpus": "语料",
+      "sentences": "句子",
+      "nodes": "节点",
+      "lookups": "查询",
+      "collocations": "搭配",
+      "commits": "提交",
+      "mount": "挂载",
+      "last": "最近",
+      "max": "最大",
+      "average": "平均",
+      "base": "基准",
+      "initial": "初始状态",
+      "stress": "压力模式",
+      "visible": "可见句",
+      "items": "项目",
+      "capture": "采集编号",
+      "scrollRun": "滚动轮次",
+      "scrollMax": "滚动峰值",
+      "layoutShifts": "布局偏移",
+      "hydrate": "完整渲染",
+      "tapCommitCancel": "点击提交/取消"
+    },
+    "states": {
+      "locked": "已锁定",
+      "capturing": "采集中"
+    },
+    "actions": {
+      "longX4": "长语料 ×4",
+      "baseline": "基线",
+      "static": "静态",
+      "asyncBurst": "异步突发",
+      "scrollDownLoading": "向下滚动加载",
+      "scrollUpLoading": "向上滚动加载",
+      "tapWhileLoading": "加载时点击",
+      "realResume": "真实恢复",
+      "pinnedChunks": "固定分块",
+      "restoreProbe": "恢复探针",
+      "replayProbe": "重放探针"
+    },
+    "hint": "初始锁定后滑动可产生滚动轮次；点击单词可产生点击探针。",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} 个分块",
+    "chunkMarker": "分块 {{current}}/{{total}} · 句子 {{range}}",
+    "resume": {
+      "title": "真实恢复测试器",
+      "bootstrapping": "正在初始化基准文章…"
+    }
+  }
+}

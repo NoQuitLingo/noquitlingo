@@ -55,8 +55,13 @@ vi.mock("react-native-reanimated", async () => {
     default: {
       Text,
       View,
+      createAnimatedComponent: (component: unknown) => component,
     },
     runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
+    useAnimatedProps: (factory: () => Record<string, unknown>) => ({
+      ...factory(),
+      __animatedPropsFactory: factory,
+    }),
     useAnimatedStyle: (factory: () => unknown) => factory(),
     useSharedValue: (value: unknown) => React.useRef({ value }).current,
     withTiming: (value: unknown) => value,
@@ -354,18 +359,12 @@ describe("NativePageReadingRenderer", () => {
 
     expect(screen.getByText("Previous section")).toBeTruthy();
     expect(screen.getByText("Previous Chapter")).toBeTruthy();
-    expect(screen.getByText("Keep scrolling to continue")).toBeTruthy();
+    expect(screen.getByText("Pull up to continue")).toBeTruthy();
+    expect(screen.getByText("Next section")).toBeTruthy();
     expect(screen.getByText("Next Chapter")).toBeTruthy();
     expect(
       screen.queryByText("At the end, swipe up once more — or tap here."),
     ).toBeNull();
-    expect(
-      screen.getByTestId("page-reading-next-section-card").props.style,
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ minHeight: 112, paddingVertical: 16 }),
-      ]),
-    );
     expect(
       latestLegendListProps.data.filter((item: any) => item.kind === "image"),
     ).toHaveLength(2);

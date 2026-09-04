@@ -631,7 +631,10 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     });
     expect(
       thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
-    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
+    ).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F0",
+    );
 
     const tenthPageSlot = document.querySelector(
       '[data-pdf-scroll-page-index="9"]',
@@ -654,7 +657,10 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     );
     expect(
       thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
-    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
+    ).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F0",
+    );
   });
 
   it("shows page thumbnails and jumps from thumbnails in page mode", async () => {
@@ -668,7 +674,10 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     ).toBeVisible();
     expect(
       document.querySelector('img[alt="Page 2 thumbnail"]'),
-    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F1");
+    ).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F1",
+    );
 
     await user.click(screen.getByRole("button", { name: "Page thumbnail 2" }));
 
@@ -680,6 +689,26 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
       ),
     );
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
+  });
+
+  it("falls back to full page assets for bundles without thumbnails", async () => {
+    const bundle = createPdfBundleMock();
+    pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
+      ...bundle,
+      metadata: {
+        ...bundle.metadata,
+        page_refs: bundle.metadata.page_refs.map(
+          ({ thumbnail_asset_path: _thumbnailAssetPath, ...page }) => page,
+        ),
+      },
+    });
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+
+    expect(
+      document.querySelector('img[alt="Page 1 thumbnail"]'),
+    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
   });
 
   it("does not eagerly load every desktop thumbnail for large PDFs", async () => {
@@ -703,7 +732,10 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     ).toBeLessThanOrEqual(9);
     expect(
       thumbnailNav.querySelector('img[alt="Page 1 thumbnail"]'),
-    ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F0");
+    ).toHaveAttribute(
+      "src",
+      "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F0",
+    );
     expect(
       thumbnailNav.querySelector('img[alt="Page 50 thumbnail"]'),
     ).toBeNull();
@@ -760,7 +792,10 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     await waitFor(() =>
       expect(
         thumbnail.querySelector('img[alt="Page 50 thumbnail"]'),
-      ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F49"),
+      ).toHaveAttribute(
+        "src",
+        "/asset/pdf%3Asample-pdf%3A0/page-thumbnails%2Fv1%2F49",
+      ),
     );
   });
 

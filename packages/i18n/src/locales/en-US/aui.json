@@ -1,0 +1,260 @@
+{
+  "fallback": {
+    "title": "Interactive content",
+    "loading": "Loading interactive content…"
+  },
+  "websocket": {
+    "available": "AUI WebSocket is available."
+  },
+  "errors": {
+    "invalidStreamType": "The requested interactive stream is not available.",
+    "streamFailed": "The interactive stream stopped unexpectedly."
+  },
+  "vocabulary": {
+    "beginner": "Here are the words: {{words}}",
+    "review": "Review these words: {{words}}",
+    "advanced": "Advanced review: {{words}}"
+  },
+  "story": {
+    "fallback": "Story: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "Rule for {{tense}}: Subject + have/has + V3",
+    "timeline": "Let's visualize {{tense}} on the timeline."
+  },
+  "correction": {
+    "fallback": "Correction: {{original}} → {{corrected}}",
+    "hint": "Hint: Check {{original}}"
+  },
+  "demo": {
+    "title": "AUI Streaming Demo",
+    "subtitle": "Event streaming testbed with transport selection",
+    "transport": "Using WebSocket (bidirectional)",
+    "selectWordBook": "Select Word Book",
+    "selectDemo": "Select Demo",
+    "reset": "Reset Stream",
+    "activeStream": "Active Stream",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "Stream Output",
+    "websocket": "WebSocket",
+    "awaitingSignal": "Awaiting Signal",
+    "selectToStart": "Select a demo to start streaming",
+    "back": "Back",
+    "items": {
+      "bookPractice": {
+        "label": "Book Practice",
+        "description": "Practice words from selected book"
+      },
+      "story": {
+        "label": "Story Stream",
+        "description": "Incremental text streaming"
+      },
+      "vocabulary": {
+        "label": "Vocabulary",
+        "description": "Vocabulary cards"
+      },
+      "stateSync": {
+        "label": "State Sync",
+        "description": "JSON Patch updates"
+      },
+      "vocabPatch": {
+        "label": "Vocab Patch",
+        "description": "Card flip animation"
+      },
+      "stateSnapshot": {
+        "label": "State Snapshot",
+        "description": "Snapshot + Delta pattern"
+      },
+      "activity": {
+        "label": "Activity Progress",
+        "description": "Multi-step task progress"
+      },
+      "toolCall": {
+        "label": "Tool Call",
+        "description": "Tool execution lifecycle"
+      },
+      "agentSuccess": {
+        "label": "Agent Run ✅",
+        "description": "Successful agent run"
+      },
+      "agentError": {
+        "label": "Agent Run ❌",
+        "description": "Failed agent run"
+      },
+      "multiMessages": {
+        "label": "Multi Messages",
+        "description": "Concurrent text streams"
+      },
+      "interactive": {
+        "label": "Human Loop",
+        "description": "Pause and wait for input"
+      },
+      "interrupt": {
+        "label": "Study Plan",
+        "description": "Coach asks for confirmation"
+      },
+      "contexts": {
+        "label": "Context Resources",
+        "description": "Dictionary examples and speech"
+      },
+      "ldoce": {
+        "label": "LDOCE Dictionary",
+        "description": "Structured LDOCE parsing"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "We couldn't continue this live update. Try again.",
+    "paused": "Live update paused",
+    "retry": "Try again",
+    "connecting": "Connecting to stream…",
+    "streaming": "● streaming…",
+    "complete": "✓ complete",
+    "waitingContent": "waiting for content…",
+    "waiting": "Waiting…",
+    "activityStatuses": {
+      "completed": "Completed",
+      "running": "Running",
+      "failed": "Failed",
+      "pending": "Pending"
+    },
+    "toolCalls": "Tool Calls",
+    "helperAction": "Helper action",
+    "completed": "Completed",
+    "stopped": "Stopped",
+    "resultReceived": "Result received",
+    "durationMilliseconds": "{{duration}} ms",
+    "agentRun": "Agent Run:",
+    "agentRunning": "🔄 Running",
+    "agentFinished": "✅ Finished",
+    "agentFailed": "Couldn't finish",
+    "agentFailedMessage": "This task couldn't be completed. Try it again.",
+    "interrupt": {
+      "responseSubmitted": "Response Submitted",
+      "confirmationRequired": "Confirmation Required",
+      "id": "ID: {{id}}…",
+      "reason": "Reason:",
+      "action": "Action:",
+      "plan": "Plan:",
+      "duration": "Duration:",
+      "dailyTime": "Daily Time:",
+      "focusAreas": "Focus Areas:",
+      "expectedImprovement": "Expected Improvement:",
+      "selected": "Selected:",
+      "days_one": "{{formattedCount}} day",
+      "days_other": "{{formattedCount}} days",
+      "minutes_one": "{{formattedCount}} minute",
+      "minutes_other": "{{formattedCount}} minutes",
+      "sessions_one": "{{formattedCount}} session",
+      "sessions_other": "{{formattedCount}} sessions",
+      "confirm": "Confirm",
+      "cancel": "Cancel"
+    },
+    "component": {
+      "displayFailed": "This content couldn't be displayed.",
+      "loading": "Loading content…",
+      "rendering": "Rendering {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "Source",
+      "status": {
+        "unseen": "Unseen",
+        "learning": "Learning",
+        "mastered": "Mastered"
+      },
+      "changeStatus": "Click to change (currently: {{status}})",
+      "hideTranslation": "Click to hide",
+      "showTranslation": "Show Translation",
+      "stopAudio": "Stop",
+      "listen": "Listen",
+      "dictionary": "Dictionary",
+      "gotIt": "Got it",
+      "audioUnavailableTitle": "Audio unavailable",
+      "audioFailed": "We couldn't play this audio. Try again.",
+      "audioBlocked": "Your browser blocked audio. Check audio permissions and try again.",
+      "selectWord": "Select a word to view contexts",
+      "noneForWord": "No contexts available for “{{word}}”",
+      "forWord": "Contexts for “{{word}}”",
+      "total_one": "{{formattedCount}} total",
+      "total_other": "{{formattedCount}} total",
+      "masteredCount_one": "{{formattedCount}} mastered",
+      "masteredCount_other": "{{formattedCount}} mastered",
+      "learningCount_one": "{{formattedCount}} learning",
+      "learningCount_other": "{{formattedCount}} learning",
+      "unseenCount_one": "{{formattedCount}} unseen",
+      "unseenCount_other": "{{formattedCount}} unseen"
+    },
+    "diff": {
+      "correction": "Correction",
+      "youSaid": "You said",
+      "better": "Better"
+    },
+    "flashcard": {
+      "definitionA11y": "Definition for {{word}}. Press Enter to flip back.",
+      "wordA11y": "Word: {{word}}. Press Enter to reveal definition.",
+      "position": "Word {{current}} / {{total}}",
+      "tapReveal": "Tap to reveal",
+      "translationPlaceholder": "Translation unavailable",
+      "nextWord": "Next Word"
+    },
+    "sense": {
+      "hideMeaning": "Click to hide",
+      "showMeaning": "Show Meaning",
+      "synonyms": "Synonyms"
+    },
+    "vocab": {
+      "review": "Vocabulary Review",
+      "recallChallenge": "Recall Challenge",
+      "learningLanguageOnly": "English Only",
+      "define": "Define: {{word}}",
+      "translation": "Translation",
+      "tapVerify": "Tap to Verify",
+      "hint": "Hover cards to verify meaning"
+    },
+    "task": {
+      "statuses": {
+        "running": "Running",
+        "completed": "Completed",
+        "pending": "Pending",
+        "idle": "Idle"
+      },
+      "systemProgress": "System Progress",
+      "cpuLoad": "CPU Load",
+      "memory": "Memory",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "Sub-Tasks",
+      "terminalOutput": "Terminal Output"
+    },
+    "timeline": {
+      "now": "Now",
+      "past": "Past",
+      "future": "Future",
+      "pastAction": "Past Action",
+      "pastActionTooltip": "Action happened in the past",
+      "effectContinues": "Effect Continues",
+      "effectTooltip": "Relevance extends to now",
+      "presentPerfectDescription": "Links past action to present relevance",
+      "earlierPast": "Earlier Past",
+      "earlierPastTooltip": "First action completed",
+      "laterPast": "Later Past",
+      "laterPastTooltip": "Second action (reference point)",
+      "pastPerfectDescription": "Action completed before another past action",
+      "futurePoint": "Future Point",
+      "futurePointTooltip": "Reference time in future",
+      "completion": "Completion",
+      "completionTooltip": "Action completes before reference time",
+      "futurePerfectDescription": "Action will be completed before a future time",
+      "fallbackDescription": "Timeline visualization",
+      "notApplicable": "N/A",
+      "hoverHint": "Hover over timeline points to see detailed explanations",
+      "simplifiedTitle": "Level 2 View (Simplified)",
+      "simplifiedDescription": "Key events only. Upgrade to Level 3 for the full timeline and interactive tooltips."
+    },
+    "interactive": {
+      "initializing": "Initializing…",
+      "waitingAgent": "Waiting for agent…"
+    }
+  }
+}

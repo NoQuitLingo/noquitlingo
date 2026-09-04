@@ -15,7 +15,7 @@ describe("PracticeSettingsPanel", () => {
       <PracticeSettingsPanel
         settings={{
           user_id: "u1",
-          feedback_language: "mixed",
+          feedback_mode: "bilingual",
           difficulty_preference: "auto",
           reflection_prompt_enabled: true,
           skeleton_hints_enabled: true,
@@ -24,8 +24,10 @@ describe("PracticeSettingsPanel", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /english immersion/i }));
+    await user.click(
+      screen.getByRole("button", { name: /english immersion/i }),
+    );
 
-    expect(onChange).toHaveBeenCalledWith({ feedback_language: "en" });
+    expect(onChange).toHaveBeenCalledWith({ feedback_mode: "target" });
   });
 });

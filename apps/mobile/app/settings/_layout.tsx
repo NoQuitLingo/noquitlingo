@@ -1,13 +1,13 @@
 import { Stack } from "expo-router";
 
-import { surfaceStyles } from "../../src/styles/surfaces";
-
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 export default function SettingsLayout() {
+  const { surfaces } = useMobileTheme();
   return (
     <Stack
       screenOptions={{
         animation: "slide_from_right",
-        contentStyle: surfaceStyles.page,
+        contentStyle: surfaces.page,
         headerShown: false,
       }}
     />

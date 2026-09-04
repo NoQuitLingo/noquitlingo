@@ -215,10 +215,13 @@ describe("LibraryCollectionOrganizer", () => {
       await screen.findByText("Review these suggestions carefully"),
     ).toBeVisible();
     expect(
-      screen.getByText(
+      screen.getByText("Some assignments could not be independently verified."),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(
         "1 book had inconsistent AI assignments; disputed memberships were left unclassified.",
       ),
-    ).toBeVisible();
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Unclassified")).toBeVisible();
   });
 
@@ -267,7 +270,7 @@ describe("LibraryCollectionOrganizer", () => {
 
     expect(
       await screen.findByText(
-        "The bookshelf or collection scheme changed. Create a fresh preview before applying.",
+        "Your shelf changed while this preview was open. Create a new preview, then try again.",
       ),
     ).toBeVisible();
     expect(

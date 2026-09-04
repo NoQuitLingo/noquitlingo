@@ -1,0 +1,253 @@
+{
+  "fallback": {
+    "title": "Konten interaktif",
+    "loading": "Memuat konten interaktif…"
+  },
+  "websocket": {
+    "available": "AUI WebSocket tersedia."
+  },
+  "errors": {
+    "invalidStreamType": "Aliran interaktif yang diminta tidak tersedia.",
+    "streamFailed": "Aliran interaktif berhenti secara tidak terduga."
+  },
+  "vocabulary": {
+    "beginner": "Berikut kata-katanya: {{words}}",
+    "review": "Ulas kata-kata ini: {{words}}",
+    "advanced": "Ulasan tingkat lanjut: {{words}}"
+  },
+  "story": {
+    "fallback": "Cerita: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "Aturan untuk {{tense}}: Subjek + have/has + V3",
+    "timeline": "Mari visualisasikan {{tense}} pada garis waktu."
+  },
+  "correction": {
+    "fallback": "Koreksi: {{original}} → {{corrected}}",
+    "hint": "Petunjuk: Periksa {{original}}"
+  },
+  "demo": {
+    "title": "Demo Streaming AUI",
+    "subtitle": "Area uji streaming peristiwa dengan pilihan transport",
+    "transport": "Menggunakan WebSocket (dua arah)",
+    "selectWordBook": "Pilih Buku Kata",
+    "selectDemo": "Pilih Demo",
+    "reset": "Setel Ulang Aliran",
+    "activeStream": "Aliran Aktif",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "Keluaran Aliran",
+    "websocket": "WebSocket",
+    "awaitingSignal": "Menunggu Sinyal",
+    "selectToStart": "Pilih demo untuk mulai streaming",
+    "back": "Kembali",
+    "items": {
+      "bookPractice": {
+        "label": "Latihan Buku",
+        "description": "Latih kata-kata dari buku yang dipilih"
+      },
+      "story": {
+        "label": "Aliran Cerita",
+        "description": "Streaming teks bertahap"
+      },
+      "vocabulary": {
+        "label": "Kosakata",
+        "description": "Kartu kosakata"
+      },
+      "stateSync": {
+        "label": "Sinkronisasi Status",
+        "description": "Pembaruan JSON Patch"
+      },
+      "vocabPatch": {
+        "label": "Patch Kosakata",
+        "description": "Animasi membalik kartu"
+      },
+      "stateSnapshot": {
+        "label": "Snapshot Status",
+        "description": "Pola Snapshot + Delta"
+      },
+      "activity": {
+        "label": "Progres Aktivitas",
+        "description": "Progres tugas beberapa langkah"
+      },
+      "toolCall": {
+        "label": "Panggilan Alat",
+        "description": "Siklus hidup eksekusi alat"
+      },
+      "agentSuccess": {
+        "label": "Proses Agen ✅",
+        "description": "Proses agen berhasil"
+      },
+      "agentError": {
+        "label": "Proses Agen ❌",
+        "description": "Proses agen gagal"
+      },
+      "multiMessages": {
+        "label": "Banyak Pesan",
+        "description": "Aliran teks bersamaan"
+      },
+      "interactive": {
+        "label": "Putaran Manusia",
+        "description": "Jeda dan tunggu masukan"
+      },
+      "interrupt": {
+        "label": "Rencana Belajar",
+        "description": "Pelatih meminta konfirmasi"
+      },
+      "contexts": {
+        "label": "Sumber Daya Konteks",
+        "description": "Contoh kamus dan suara"
+      },
+      "ldoce": {
+        "label": "Kamus LDOCE",
+        "description": "Penguraian LDOCE terstruktur"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "Kami tidak dapat melanjutkan pembaruan langsung ini. Coba lagi.",
+    "paused": "Pembaruan langsung dijeda",
+    "retry": "Coba lagi",
+    "connecting": "Menghubungkan ke aliran…",
+    "streaming": "● sedang streaming…",
+    "complete": "✓ selesai",
+    "waitingContent": "menunggu konten…",
+    "waiting": "Menunggu…",
+    "activityStatuses": {
+      "completed": "Selesai",
+      "running": "Berjalan",
+      "failed": "Gagal",
+      "pending": "Tertunda"
+    },
+    "toolCalls": "Panggilan Alat",
+    "helperAction": "Tindakan pembantu",
+    "completed": "Selesai",
+    "stopped": "Dihentikan",
+    "resultReceived": "Hasil diterima",
+    "durationMilliseconds": "{{duration}} md",
+    "agentRun": "Proses Agen:",
+    "agentRunning": "🔄 Berjalan",
+    "agentFinished": "✅ Selesai",
+    "agentFailed": "Tidak dapat menyelesaikan",
+    "agentFailedMessage": "Tugas ini tidak dapat diselesaikan. Coba lagi.",
+    "interrupt": {
+      "responseSubmitted": "Jawaban Dikirim",
+      "confirmationRequired": "Konfirmasi Diperlukan",
+      "id": "ID: {{id}}…",
+      "reason": "Alasan:",
+      "action": "Tindakan:",
+      "plan": "Rencana:",
+      "duration": "Durasi:",
+      "dailyTime": "Waktu Harian:",
+      "focusAreas": "Area Fokus:",
+      "expectedImprovement": "Peningkatan yang Diharapkan:",
+      "selected": "Dipilih:",
+      "days_other": "{{formattedCount}} hari",
+      "minutes_other": "{{formattedCount}} menit",
+      "sessions_other": "{{formattedCount}} sesi",
+      "confirm": "Konfirmasi",
+      "cancel": "Batal"
+    },
+    "component": {
+      "displayFailed": "Konten ini tidak dapat ditampilkan.",
+      "loading": "Memuat konten…",
+      "rendering": "Merender {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "Sumber",
+      "status": {
+        "unseen": "Belum dilihat",
+        "learning": "Sedang dipelajari",
+        "mastered": "Dikuasai"
+      },
+      "changeStatus": "Klik untuk mengubah (saat ini: {{status}})",
+      "hideTranslation": "Klik untuk menyembunyikan",
+      "showTranslation": "Tampilkan Terjemahan",
+      "stopAudio": "Hentikan",
+      "listen": "Dengarkan",
+      "dictionary": "Kamus",
+      "gotIt": "Mengerti",
+      "audioUnavailableTitle": "Audio tidak tersedia",
+      "audioFailed": "Kami tidak dapat memutar audio ini. Coba lagi.",
+      "audioBlocked": "Browser Anda memblokir audio. Periksa izin audio lalu coba lagi.",
+      "selectWord": "Pilih kata untuk melihat konteks",
+      "noneForWord": "Tidak ada konteks untuk “{{word}}”",
+      "forWord": "Konteks untuk “{{word}}”",
+      "total_other": "Total {{formattedCount}}",
+      "masteredCount_other": "{{formattedCount}} dikuasai",
+      "learningCount_other": "{{formattedCount}} dipelajari",
+      "unseenCount_other": "{{formattedCount}} belum dilihat"
+    },
+    "diff": {
+      "correction": "Koreksi",
+      "youSaid": "Anda mengatakan",
+      "better": "Lebih baik"
+    },
+    "flashcard": {
+      "definitionA11y": "Definisi {{word}}. Tekan Enter untuk kembali.",
+      "wordA11y": "Kata: {{word}}. Tekan Enter untuk menampilkan definisi.",
+      "position": "Kata {{current}} / {{total}}",
+      "tapReveal": "Ketuk untuk menampilkan",
+      "translationPlaceholder": "Terjemahan tidak tersedia",
+      "nextWord": "Kata Berikutnya"
+    },
+    "sense": {
+      "hideMeaning": "Klik untuk menyembunyikan",
+      "showMeaning": "Tampilkan Makna",
+      "synonyms": "Sinonim"
+    },
+    "vocab": {
+      "review": "Ulasan Kosakata",
+      "recallChallenge": "Tantangan Mengingat",
+      "learningLanguageOnly": "Hanya Bahasa Inggris",
+      "define": "Definisikan: {{word}}",
+      "translation": "Terjemahan",
+      "tapVerify": "Ketuk untuk Memeriksa",
+      "hint": "Arahkan kursor ke kartu untuk memeriksa makna"
+    },
+    "task": {
+      "statuses": {
+        "running": "Berjalan",
+        "completed": "Selesai",
+        "pending": "Tertunda",
+        "idle": "Tidak aktif"
+      },
+      "systemProgress": "Progres Sistem",
+      "cpuLoad": "Beban CPU",
+      "memory": "Memori",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "Subtugas",
+      "terminalOutput": "Keluaran Terminal"
+    },
+    "timeline": {
+      "now": "Sekarang",
+      "past": "Masa Lalu",
+      "future": "Masa Depan",
+      "pastAction": "Tindakan Masa Lalu",
+      "pastActionTooltip": "Tindakan terjadi di masa lalu",
+      "effectContinues": "Efek Berlanjut",
+      "effectTooltip": "Relevansi berlanjut hingga sekarang",
+      "presentPerfectDescription": "Menghubungkan tindakan masa lalu dengan relevansi saat ini",
+      "earlierPast": "Masa Lalu Lebih Awal",
+      "earlierPastTooltip": "Tindakan pertama selesai",
+      "laterPast": "Masa Lalu Kemudian",
+      "laterPastTooltip": "Tindakan kedua (titik acuan)",
+      "pastPerfectDescription": "Tindakan selesai sebelum tindakan masa lalu lainnya",
+      "futurePoint": "Titik Masa Depan",
+      "futurePointTooltip": "Waktu acuan di masa depan",
+      "completion": "Penyelesaian",
+      "completionTooltip": "Tindakan selesai sebelum waktu acuan",
+      "futurePerfectDescription": "Tindakan akan selesai sebelum waktu di masa depan",
+      "fallbackDescription": "Visualisasi garis waktu",
+      "notApplicable": "Tidak berlaku",
+      "hoverHint": "Arahkan kursor ke titik garis waktu untuk melihat penjelasan terperinci",
+      "simplifiedTitle": "Tampilan Level 2 (Disederhanakan)",
+      "simplifiedDescription": "Hanya peristiwa utama. Naikkan ke Level 3 untuk garis waktu lengkap dan tooltip interaktif."
+    },
+    "interactive": {
+      "initializing": "Menginisialisasi…",
+      "waitingAgent": "Menunggu agen…"
+    }
+  }
+}

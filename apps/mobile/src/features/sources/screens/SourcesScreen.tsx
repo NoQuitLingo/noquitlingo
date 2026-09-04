@@ -22,6 +22,11 @@ import {
   type SourceType,
   sourcesApi,
 } from "@lumoralingo/api";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useSourceShelfSearch } from "@lumoralingo/shared";
 import {
   libraryActivity,
@@ -41,10 +46,10 @@ import {
 } from "lucide-react-native";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
+import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
-import { surfaceStyles } from "../../../styles/surfaces";
 import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
 import {
@@ -63,8 +68,11 @@ import { SourceShelfGrid } from "./SourceShelfGrid";
 import { styles } from "./SourcesScreen.styles";
 import {
   type LibraryCollectionOption,
+  formatModeDescription,
   formatModeLabel,
   formatShelfItemTime,
+  formatShelfSearchNoun,
+  formatSourceTypeLabel,
   getBookMonogram,
   getCapabilityRank,
   getShelfIndexPresentation,
@@ -80,6 +88,11 @@ import {
   SourcesMessageBanner,
   SourcesPageTitle,
 } from "./SourcesScreenParts";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
 
@@ -143,32 +156,11 @@ const mergeLocalSourceItems = (
 const isPdfShelfItem = (item: SourceShelfItem) =>
   item.source_format?.trim().toLowerCase() === "pdf";
 
-const getModeDescription = (mode: string) => {
-  if (mode === "reading")
-    return "Open the local reading workspace for this book.";
-  if (mode === "sentence_study")
-    return "Study this book through sentence-level practice.";
-  if (mode === "visual_reading")
-    return "Open the visual reader with saved page progress.";
-  if (mode === "pdf") return "Open the PDF reader with saved page progress.";
-  if (mode === "audiobook_casual")
-    return "Listen casually from the audiobook player.";
-  if (mode === "audiobook_timeline")
-    return "Study the audiobook with timeline subtitles.";
-  return "Open this item in the selected learning mode.";
-};
-
 const getModeIcon = (mode: string) => {
   if (mode === "sentence_study") return Target;
   if (mode.startsWith("audiobook")) return Headphones;
   if (mode === "visual_reading" || mode === "pdf") return Images;
   return BookOpen;
-};
-
-const formatSourceTypeLabel = (sourceType?: SourceType) => {
-  if (sourceType === "audiobook") return "Audio";
-  if (sourceType === "visual-reading") return "Comics";
-  return "Books";
 };
 
 const READING_INDEX_POLL_MS = 3000;
@@ -182,11 +174,6 @@ const getGeneratedCoverKindForShelfItem = (
   if (sourceType === "visual-reading") return "comic";
   if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
   return getGeneratedCoverKind(sourceType);
-};
-
-const formatCompactCount = (count: number) => {
-  if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
-  return String(count);
 };
 
 function LibraryCollectionFilter({
@@ -204,6 +191,8 @@ function LibraryCollectionFilter({
   options: LibraryCollectionOption[];
   resetVersion: number;
 }) {
+  const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
   if (options.length === 0 && !action) return null;
 
   const renderChip = ({
@@ -216,18 +205,25 @@ function LibraryCollectionFilter({
     label: string;
   }) => {
     const active = activeCollectionKey === key;
+    const countLabel = t("sources:library.itemCount", {
+      count,
+      formattedCount: formatter.formatNumber(count),
+    });
     return (
       <Pressable
         key={key ?? "all"}
-        accessibilityLabel={`${label}, ${count} ${count === 1 ? "item" : "items"}`}
+        accessibilityLabel={t("sources:library.a11y.collection", {
+          label,
+          count: countLabel,
+        })}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
         onPress={() => onSelect(key)}
         style={[
-          styles.collectionFilterChip,
+          themedStyles.collectionFilterChip,
           active
-            ? styles.collectionFilterChipActive
-            : styles.collectionFilterChipInactive,
+            ? themedStyles.collectionFilterChipActive
+            : themedStyles.collectionFilterChipInactive,
         ]}
       >
         <Text
@@ -240,23 +236,30 @@ function LibraryCollectionFilter({
           className={active ? "text-text-inverse" : "text-text-muted"}
           numberOfLines={1}
         >
-          {formatCompactCount(count)}
+          {formatter.formatNumber(count, {
+            maximumFractionDigits: 1,
+            notation: "compact",
+          })}
         </Text>
       </Pressable>
     );
   };
 
   return (
-    <View style={styles.collectionFilterSection}>
+    <View style={themedStyles.collectionFilterSection}>
       <ScrollView
         key={resetVersion}
         horizontal
         removeClippedSubviews={false}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.collectionFilterContent}
+        contentContainerStyle={themedStyles.collectionFilterContent}
         testID={`library-collection-filter-scroll-${resetVersion}`}
       >
-        {renderChip({ count: itemCount, key: null, label: "All collections" })}
+        {renderChip({
+          count: itemCount,
+          key: null,
+          label: t("sources:library.collections.all"),
+        })}
         {options.map((option) =>
           renderChip({
             count: option.count,
@@ -279,40 +282,36 @@ function LibraryShelfSearch({
   query: string;
   sourceType?: SourceType;
 }) {
-  const noun =
-    sourceType === "visual-reading"
-      ? "comics"
-      : sourceType === "audiobook"
-        ? "audio"
-        : sourceType === "podcast"
-          ? "podcasts"
-          : "books";
+  const themedStyles = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const { t } = useI18n();
+  const noun = formatShelfSearchNoun(sourceType, t);
 
   return (
-    <View style={styles.librarySearchSection}>
-      <View style={styles.librarySearchShell}>
-        <Search color={colorTokens.text.muted} size={17} />
+    <View style={themedStyles.librarySearchSection}>
+      <View style={themedStyles.librarySearchShell}>
+        <Search color={colors.text.muted} size={17} />
         <TextInput
-          accessibilityLabel={`Search ${noun}`}
+          accessibilityLabel={t("sources:library.search.label", { noun })}
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={onChange}
-          placeholder={`Search ${noun}...`}
-          placeholderTextColor={colorTokens.text.muted}
+          placeholder={t("sources:library.search.placeholder", { noun })}
+          placeholderTextColor={colors.text.muted}
           returnKeyType="search"
-          selectionColor={colorTokens.action.primaryBg}
-          style={styles.librarySearchInput}
+          selectionColor={colors.action.primaryBg}
+          style={themedStyles.librarySearchInput}
           value={query}
         />
         {query.trim() ? (
           <Pressable
-            accessibilityLabel="Clear library search"
+            accessibilityLabel={t("sources:library.actions.clearSearch")}
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => onChange("")}
-            style={styles.librarySearchClearButton}
+            style={themedStyles.librarySearchClearButton}
           >
-            <X color={colorTokens.text.muted} size={14} />
+            <X color={colors.text.muted} size={14} />
           </Pressable>
         ) : null}
       </View>
@@ -333,6 +332,9 @@ function SourceShelfDetail({
   onBack: () => void;
   onOpenItem: (item: SourceShelfItem, mode: string) => void;
 }) {
+  const { colors } = useMobileTheme();
+  const themedSourceDetailStyles = useThemedStyles(sourceDetailStyles);
+  const { formatter, t } = useI18n();
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const coverImageSource = buildSourceCoverImageSource(
     coverImageUrl,
@@ -343,41 +345,41 @@ function SourceShelfDetail({
     activeSourceType,
     item.source_format,
   );
-  const indexState = getShelfIndexPresentation(item);
+  const indexState = getShelfIndexPresentation(item, { formatter, t });
   const modes = Object.entries(item.mode_capabilities ?? {})
     .sort((a, b) => {
       const rankDiff = getCapabilityRank(b[1]) - getCapabilityRank(a[1]);
       if (rankDiff !== 0) return rankDiff;
-      return a[0].localeCompare(b[0]);
+      return formatter.compare(a[0], b[0]);
     })
     .filter(([, capability]) => capability !== "unsupported");
 
   return (
     <ScrollView
-      contentContainerStyle={sourceDetailStyles.content}
+      contentContainerStyle={themedSourceDetailStyles.content}
       showsVerticalScrollIndicator={false}
     >
       <HeaderBackButton
-        accessibilityLabel="Back to Library"
+        accessibilityLabel={t("sources:library.actions.back")}
         className="-ml-2"
         onPress={onBack}
         testID="source-detail-back-button"
       />
 
-      <View style={sourceDetailStyles.heroRow}>
+      <View style={themedSourceDetailStyles.heroRow}>
         <View
           className="overflow-hidden rounded-[16px] border"
           style={[
-            sourceDetailStyles.cover,
+            themedSourceDetailStyles.cover,
             {
-              backgroundColor: colorTokens.surface.subtle,
+              backgroundColor: colors.surface.subtle,
             },
           ]}
         >
           {coverImageSource ? (
             <Image
               source={coverImageSource}
-              style={sourceDetailStyles.coverMedia}
+              style={themedSourceDetailStyles.coverMedia}
               contentFit="cover"
               cachePolicy="memory-disk"
               recyclingKey={coverImageUrl}
@@ -386,42 +388,46 @@ function SourceShelfDetail({
             <GeneratedCover
               glyph={getBookMonogram(item.title)}
               kind={generatedCoverKind}
-              label={getGeneratedCoverLabel(generatedCoverKind)}
+              label={getGeneratedCoverLabel(generatedCoverKind, t)}
               title={item.title}
             />
           )}
         </View>
 
-        <View style={sourceDetailStyles.heroText}>
-          <Text style={sourceDetailStyles.typePill}>
-            {formatSourceTypeLabel(activeSourceType)}
+        <View style={themedSourceDetailStyles.heroText}>
+          <Text style={themedSourceDetailStyles.typePill}>
+            {formatSourceTypeLabel(activeSourceType, t)}
           </Text>
-          <Text style={sourceDetailStyles.title} numberOfLines={4}>
+          <Text style={themedSourceDetailStyles.title} numberOfLines={4}>
             {item.title}
           </Text>
-          <Text style={sourceDetailStyles.subtitle}>
-            {formatShelfItemTime(item)}
+          <Text style={themedSourceDetailStyles.subtitle}>
+            {formatShelfItemTime(item, { formatter, t })}
           </Text>
         </View>
       </View>
 
       {indexState ? (
-        <View style={sourceDetailStyles.indexNotice}>
-          <Text style={sourceDetailStyles.indexNoticeTitle}>
+        <View style={themedSourceDetailStyles.indexNotice}>
+          <Text style={themedSourceDetailStyles.indexNoticeTitle}>
             {indexState.label}
           </Text>
-          <Text style={sourceDetailStyles.indexNoticeText}>
+          <Text style={themedSourceDetailStyles.indexNoticeText}>
             {indexState.detail}
           </Text>
         </View>
       ) : null}
 
-      <View style={sourceDetailStyles.sectionHeaderRow}>
-        <Text style={sourceDetailStyles.sectionTitle}>Study Modes</Text>
-        <Text style={sourceDetailStyles.sectionMeta}>Select to start</Text>
+      <View style={themedSourceDetailStyles.sectionHeaderRow}>
+        <Text style={themedSourceDetailStyles.sectionTitle}>
+          {t("sources:library.modes.sectionTitle")}
+        </Text>
+        <Text style={themedSourceDetailStyles.sectionMeta}>
+          {t("sources:library.modes.selectToStart")}
+        </Text>
       </View>
 
-      <View style={sourceDetailStyles.modeList}>
+      <View style={themedSourceDetailStyles.modeList}>
         {modes.length > 0 ? (
           modes.map(([mode, capability]) => {
             const ModeIcon = getModeIcon(mode);
@@ -435,32 +441,32 @@ function SourceShelfDetail({
                   if (!blocked) onOpenItem(item, mode);
                 }}
                 style={[
-                  sourceDetailStyles.modeCard,
+                  themedSourceDetailStyles.modeCard,
                   capability === "native"
-                    ? sourceDetailStyles.modeCardNative
+                    ? themedSourceDetailStyles.modeCardNative
                     : null,
-                  blocked ? sourceDetailStyles.modeCardDisabled : null,
+                  blocked ? themedSourceDetailStyles.modeCardDisabled : null,
                 ]}
               >
-                <View style={sourceDetailStyles.modeIconWrap}>
-                  <ModeIcon size={18} color={colorTokens.text.primary} />
+                <View style={themedSourceDetailStyles.modeIconWrap}>
+                  <ModeIcon size={18} color={colors.text.primary} />
                 </View>
-                <View style={sourceDetailStyles.modeTextBlock}>
-                  <Text style={sourceDetailStyles.modeTitle}>
-                    {formatModeLabel(mode)}
+                <View style={themedSourceDetailStyles.modeTextBlock}>
+                  <Text style={themedSourceDetailStyles.modeTitle}>
+                    {formatModeLabel(mode, t)}
                   </Text>
                   <Text
-                    style={sourceDetailStyles.modeDescription}
+                    style={themedSourceDetailStyles.modeDescription}
                     numberOfLines={2}
                   >
-                    {getModeDescription(mode)}
+                    {formatModeDescription(mode, t)}
                   </Text>
                   {blocked ? (
                     <Text
-                      style={sourceDetailStyles.modeBlockedText}
+                      style={themedSourceDetailStyles.modeBlockedText}
                       numberOfLines={2}
                     >
-                      {indexState?.label ?? "Not ready"}
+                      {indexState?.label ?? t("sources:library.index.notReady")}
                     </Text>
                   ) : null}
                 </View>
@@ -468,9 +474,9 @@ function SourceShelfDetail({
             );
           })
         ) : (
-          <View style={sourceDetailStyles.emptyModeCard}>
-            <Text style={sourceDetailStyles.modeDescription}>
-              No available mode.
+          <View style={themedSourceDetailStyles.emptyModeCard}>
+            <Text style={themedSourceDetailStyles.modeDescription}>
+              {t("sources:library.modes.none")}
             </Text>
           </View>
         )}
@@ -479,7 +485,7 @@ function SourceShelfDetail({
   );
 }
 
-const sourceDetailStyles = StyleSheet.create({
+const sourceDetailStyles = createThemedStyles(({ colors }) => ({
   content: {
     paddingBottom: 140,
     paddingHorizontal: 16,
@@ -487,7 +493,7 @@ const sourceDetailStyles = StyleSheet.create({
   },
   cover: {
     aspectRatio: 2 / 3,
-    borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.86),
+    borderColor: rgbaToken(colors.surface.subtleRgb, 0.86),
     width: 128,
   },
   coverMedia: {
@@ -495,8 +501,8 @@ const sourceDetailStyles = StyleSheet.create({
     width: "100%",
   },
   emptyModeCard: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    borderColor: colors.border.default,
     borderRadius: 18,
     borderWidth: 1,
     padding: 14,
@@ -512,28 +518,28 @@ const sourceDetailStyles = StyleSheet.create({
     minWidth: 0,
   },
   indexNotice: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    borderColor: colors.border.default,
     borderRadius: 18,
     borderWidth: 1,
     marginTop: 18,
     padding: 14,
   },
   indexNoticeText: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 4,
   },
   indexNoticeTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 13,
     fontWeight: "800",
   },
   modeCard: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.97),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.97),
+    borderColor: colors.border.default,
     borderRadius: 18,
     borderWidth: 1,
     flexDirection: "row",
@@ -542,27 +548,27 @@ const sourceDetailStyles = StyleSheet.create({
     paddingVertical: 14,
   },
   modeCardNative: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.26),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.26),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.08),
   },
   modeCardDisabled: {
     opacity: 0.55,
   },
   modeBlockedText: {
-    color: colorTokens.status.warning,
+    color: colors.status.warning,
     fontSize: 11,
     fontWeight: "800",
     marginTop: 6,
   },
   modeDescription: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 2,
   },
   modeIconWrap: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
     borderRadius: 999,
     height: 38,
     justifyContent: "center",
@@ -576,7 +582,7 @@ const sourceDetailStyles = StyleSheet.create({
     minWidth: 0,
   },
   modeTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 15,
     fontWeight: "800",
   },
@@ -588,25 +594,25 @@ const sourceDetailStyles = StyleSheet.create({
     marginTop: 26,
   },
   sectionMeta: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.7,
     textTransform: "uppercase",
   },
   sectionTitle: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 18,
     fontWeight: "800",
   },
   subtitle: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 8,
   },
   title: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 24,
     fontWeight: "800",
     lineHeight: 30,
@@ -614,11 +620,11 @@ const sourceDetailStyles = StyleSheet.create({
   },
   typePill: {
     alignSelf: "flex-start",
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.7,
@@ -627,13 +633,16 @@ const sourceDetailStyles = StyleSheet.create({
     paddingVertical: 5,
     textTransform: "uppercase",
   },
-});
+}));
 
 export function SourcesScreen({
   hideBack = false,
 }: {
   hideBack?: boolean;
 } = {}) {
+  const themedStyles = useThemedStyles(styles);
+  const { surfaces } = useMobileTheme();
+  const { locale, t } = useI18n();
   const router = useRouter();
   const currentUser = useCurrentUser();
   const accountScopeKey = currentUser?.id ?? "anonymous";
@@ -667,7 +676,7 @@ export function SourcesScreen({
     useState(false);
   const indexRefreshPollUntilRef = useRef<number | null>(null);
   const hasPendingReadingIndexesRef = useRef(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<MessageDescriptor | null>(null);
   const [
     libraryCollectionFilterResetVersion,
     setLibraryCollectionFilterResetVersion,
@@ -753,7 +762,14 @@ export function SourcesScreen({
       } catch (error) {
         if (isCurrentRequest()) {
           setMessage(
-            error instanceof Error ? error.message : "Failed to load sources.",
+            getMobileActionFailureFeedback(error, {
+              titleDescriptor: describeMessage(
+                "sources:library.errors.sourcesTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "sources:library.errors.sourcesMessage",
+              ),
+            }).messageDescriptor,
           );
         }
       } finally {
@@ -824,9 +840,14 @@ export function SourcesScreen({
       } catch (error) {
         if (isCurrentRequest()) {
           setMessage(
-            error instanceof Error
-              ? error.message
-              : "Failed to load shelf items.",
+            getMobileActionFailureFeedback(error, {
+              titleDescriptor: describeMessage(
+                "sources:library.errors.itemsTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "sources:library.errors.itemsMessage",
+              ),
+            }).messageDescriptor,
           );
         }
       } finally {
@@ -984,7 +1005,10 @@ export function SourcesScreen({
         platform: "mobile",
         domain: "library",
         activity: selectedItem ? "viewing_library_item" : "browsing_library",
-        title: selectedItem?.title || activeSource.title || "Library",
+        title:
+          selectedItem?.title ||
+          activeSource.title ||
+          t("sources:library.activityTitle"),
         priority: 40,
         updatedAt: new Date().toISOString(),
         resource,
@@ -1004,8 +1028,10 @@ export function SourcesScreen({
       activeCollection?.label,
       activeSource,
       filteredItems.length,
+      locale,
       selectedItem,
       shelfSearch.data.isActive,
+      t,
     ]);
 
   useActivitySource(
@@ -1022,7 +1048,20 @@ export function SourcesScreen({
 
   useEffect(() => {
     if (shelfSearch.data.error) {
-      setMessage(shelfSearch.data.error.message);
+      setMessage(
+        getMobileActionFailureFeedback(
+          shelfSearch.data.error,
+          {
+            titleDescriptor: describeMessage(
+              "sources:library.errors.searchTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "sources:library.errors.searchMessage",
+            ),
+          },
+          { operation: "source_library.search" },
+        ).messageDescriptor,
+      );
     }
   }, [shelfSearch.data.error]);
 
@@ -1263,7 +1302,18 @@ export function SourcesScreen({
       await loadData("refresh");
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Failed to refresh shelf.",
+        getMobileActionFailureFeedback(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "sources:library.errors.refreshTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "sources:library.errors.refreshMessage",
+            ),
+          },
+          { operation: "source_library.refresh" },
+        ).messageDescriptor,
       );
     } finally {
       setRefreshing(false);
@@ -1380,7 +1430,14 @@ export function SourcesScreen({
           success: false,
         });
         setMessage(
-          error instanceof Error ? error.message : "Failed to open content.",
+          getMobileActionFailureFeedback(error, {
+            titleDescriptor: describeMessage(
+              "sources:library.errors.modeTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "sources:library.errors.modeMessage",
+            ),
+          }).messageDescriptor,
         );
       }
     },
@@ -1437,14 +1494,14 @@ export function SourcesScreen({
     <SafeAreaView
       edges={hideBack ? ["top", "left", "right"] : undefined}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <MobileNavBackdrop />
-      <View style={styles.pageShell}>
+      <View style={themedStyles.pageShell}>
         {loading ? (
           <LoadingSourcesCard />
         ) : sources.length === 0 ? (
-          <View style={styles.foregroundLayer} className="px-4 pt-4">
+          <View style={themedStyles.foregroundLayer} className="px-4 pt-4">
             {hideBack ? null : (
               <SourcesBackButton onPress={() => router.back()} />
             )}
@@ -1456,17 +1513,22 @@ export function SourcesScreen({
             <EmptySourcesPrompt />
           </View>
         ) : (
-          <View style={styles.foregroundLayer}>
+          <View style={themedStyles.foregroundLayer}>
             <View
               testID="source-shelf-pager"
-              style={styles.sourcePagerViewport}
+              style={themedStyles.sourcePagerViewport}
             >
               <SourceShelfGrid
                 activeSourceType={activeSource?.source_type}
                 contentContainerStyle={pageContentContainerStyle}
                 emptyMessage={
                   shelfSearchQuery.trim()
-                    ? "No matching items. Try another title, format, or folder name."
+                    ? `${t("sources:library.search.noneTitle", {
+                        noun: formatShelfSearchNoun(
+                          activeSource?.source_type,
+                          t,
+                        ),
+                      })}. ${t("sources:library.search.noneMessage")}`
                     : undefined
                 }
                 imageAuthToken={imageAuthToken}
@@ -1481,7 +1543,7 @@ export function SourcesScreen({
                 ListHeaderComponent={header}
                 loadingMessage={
                   shelfSearch.data.isActive
-                    ? "Searching full library..."
+                    ? t("sources:library.search.loading")
                     : undefined
                 }
                 onEndReached={handleLoadMoreShelfItems}
@@ -1491,7 +1553,7 @@ export function SourcesScreen({
               />
             </View>
             {selectedItem ? (
-              <View style={styles.detailOverlay}>
+              <View style={themedStyles.detailOverlay}>
                 <SourceShelfDetail
                   activeSourceType={activeSource?.source_type}
                   imageAuthToken={imageAuthToken}

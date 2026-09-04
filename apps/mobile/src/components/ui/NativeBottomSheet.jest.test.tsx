@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Dimensions, StyleSheet, Text } from "react-native";
 
-import { colorTokens } from "../../styles/tokens";
+import { colorTokensByTheme } from "../../styles/tokens";
 
 jest.mock("@expo/ui/community/bottom-sheet", () => {
   const { Pressable, View } = jest.requireActual("react-native");
@@ -61,7 +61,7 @@ describe("NativeBottomSheet fallback", () => {
   it("forwards a custom container color to the native handle surface", () => {
     render(
       <NativeBottomSheet
-        backgroundColor={colorTokens.surface.raised}
+        backgroundColor={colorTokensByTheme.light.surface.raised}
         onDismiss={jest.fn()}
         visible
       >
@@ -71,7 +71,9 @@ describe("NativeBottomSheet fallback", () => {
 
     expect(
       StyleSheet.flatten(screen.getByTestId("native-sheet").props.style),
-    ).toMatchObject({ backgroundColor: colorTokens.surface.raised });
+    ).toMatchObject({
+      backgroundColor: colorTokensByTheme.light.surface.raised,
+    });
   });
 
   it("caps dynamically sized sheets below the full viewport", () => {

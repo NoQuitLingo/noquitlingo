@@ -25,10 +25,17 @@ import {
   type WordbookSummary,
 } from "@lumoralingo/api";
 import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import {
+  SUPPORTED_UI_LOCALES,
+  UI_LOCALE_NAME_MESSAGE_KEYS,
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+  type UiLocalePreference,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { notificationService } from "../../services/NotificationService";
 import {
-  ChevronRight,
-  ChevronLeft,
   Bell,
   Volume2,
   Clock,
@@ -45,6 +52,8 @@ import {
   ListChecks,
   Database,
   Camera,
+  Palette,
+  Languages,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import {
@@ -57,10 +66,14 @@ import {
   useState,
 } from "react";
 import {
+  SUPPORTED_EXPLANATION_LOCALES,
   getDefaultDictionarySourceIds,
+  getServerHostLabel,
   normalizeDictionaryRuntimeState,
   type AccountProfile,
   type CollocationDisplayLevel,
+  type ExplanationLocale,
+  type ThemePreference,
 } from "@lumoralingo/shared";
 import {
   activateMobileAccountById,
@@ -90,24 +103,34 @@ import {
   SettingsPasswordDialog,
   SettingsTextField,
 } from "./ExpoSettingsControls";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import {
   detachActiveWordbookSnapshot,
   refreshActiveWordbookSnapshot,
 } from "../../lib/activeWordbookSnapshot";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../utils/mobileActionFailure";
 import { useRefreshDashboardOnFocus } from "../nav/useRefreshDashboardOnFocus";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import {
+  BackChevronIcon,
+  ForwardChevronIcon,
+} from "../../components/ui/DirectionalIcons";
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   sectionShell: {
     backgroundColor: "transparent",
   },
   rowShell: {
     backgroundColor: "transparent",
     borderBottomWidth: 1,
-    borderBottomColor: colorTokens.border.subtle,
+    borderBottomColor: colors.border.subtle,
   },
   categoryGroup: {
     marginBottom: 22,
@@ -125,18 +148,18 @@ const styles = StyleSheet.create({
   },
   accountHeroAvatar: {
     alignItems: "center",
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
     borderRadius: 24,
     height: 48,
     justifyContent: "center",
-    marginRight: 12,
+    marginEnd: 12,
     width: 48,
     overflow: "hidden",
   },
   avatarLarge: {
     alignItems: "center",
     alignSelf: "center",
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
     borderRadius: 40,
     height: 80,
     justifyContent: "center",
@@ -149,27 +172,27 @@ const styles = StyleSheet.create({
   },
   avatarEditBadge: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.raised,
-    borderColor: colorTokens.border.subtle,
+    backgroundColor: colors.surface.raised,
+    borderColor: colors.border.subtle,
     borderRadius: 15,
     borderWidth: 1,
     bottom: -2,
     height: 30,
     justifyContent: "center",
     position: "absolute",
-    right: -4,
+    end: -4,
     width: 30,
   },
   avatarPicker: {
     position: "relative",
   },
   cacheProgressFill: {
-    backgroundColor: colorTokens.text.primary,
+    backgroundColor: colors.text.primary,
     borderRadius: 999,
     height: "100%",
   },
   cacheProgressTrack: {
-    backgroundColor: colorTokens.border.subtle,
+    backgroundColor: colors.border.subtle,
     borderRadius: 999,
     height: 8,
     overflow: "hidden",
@@ -195,7 +218,7 @@ const styles = StyleSheet.create({
   iconOnlyButton: {
     width: 44,
   },
-});
+}));
 
 type SettingsRouteScreen =
   | "index"
@@ -210,66 +233,17 @@ type SettingsRouteScreen =
 let cachedDictionarySources: DictionarySourceSummary[] = [];
 let cachedDictionaryRuntimeState: DictionaryRuntimeState | undefined;
 
-const ttsSpeedOptions: ExpoSettingsPickerOption<number>[] = [
-  0.5, 0.75, 1, 1.25, 1.5, 2,
-].map((value) => ({ label: `${value}x`, value }));
+const ttsSpeedValues = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+const podcastSpeedPresets = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
-const podcastSpeedPresets = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-
-const buildPodcastSpeedOptions = (
-  currentSpeed: number,
-): ExpoSettingsPickerOption<number>[] => {
-  const speeds = podcastSpeedPresets.includes(currentSpeed)
-    ? podcastSpeedPresets
+const buildPodcastSpeedValues = (currentSpeed: number): number[] =>
+  podcastSpeedPresets.includes(
+    currentSpeed as (typeof podcastSpeedPresets)[number],
+  )
+    ? [...podcastSpeedPresets]
     : [...podcastSpeedPresets, currentSpeed].sort(
         (left, right) => left - right,
       );
-
-  return speeds.map((value) => ({
-    label: `${Number(value.toFixed(2))}x`,
-    value,
-  }));
-};
-
-const podcastKeymapModeOptions: ExpoSettingsPickerOption<"standard" | "vim">[] =
-  [
-    { label: "Standard", value: "standard" },
-    { label: "Vim", value: "vim" },
-  ];
-
-const collocationDisplayLevelOptions: ExpoSettingsPickerOption<CollocationDisplayLevel>[] =
-  [
-    { label: "Basic", value: "basic" },
-    { label: "Core", value: "core" },
-    { label: "Full", value: "full" },
-  ];
-
-const contextualLookupTurnOptions: ExpoSettingsPickerOption<number>[] =
-  Array.from({ length: 10 }, (_, index) => index + 1).map((value) => ({
-    label: `${value} question${value === 1 ? "" : "s"}`,
-    value,
-  }));
-
-const realtimeCaptionProviderOptions: ExpoSettingsPickerOption<string>[] = [
-  { label: "Backend default", value: "" },
-  { label: "Voxtral", value: "voxtral" },
-  { label: "Fun-ASR", value: "fun_asr" },
-  { label: "Xfyun RTASR", value: "xfyun_rtasr" },
-];
-
-const formatCacheBytes = (bytes: number | null | undefined) => {
-  const safeBytes = Math.max(0, Number(bytes) || 0);
-  if (safeBytes === 0) return "0 B";
-
-  const units = ["B", "KB", "MB", "GB"];
-  const unitIndex = Math.min(
-    units.length - 1,
-    Math.floor(Math.log(safeBytes) / Math.log(1024)),
-  );
-  const value = safeBytes / 1024 ** unitIndex;
-  const fractionDigits = unitIndex === 0 || value >= 10 ? 0 : 1;
-  return `${value.toFixed(fractionDigits)} ${units[unitIndex]}`;
-};
 
 const getPlaybackCacheUsagePercent = (
   info: Media3PodcastPlaybackCacheInfo | null,
@@ -280,10 +254,17 @@ const getPlaybackCacheUsagePercent = (
 
 const getPlaybackCacheSummary = (
   info: Media3PodcastPlaybackCacheInfo | null,
+  formatBytes: (bytes: number) => string,
+  checkingLabel: string,
+  unavailableLabel: string,
+  formatUsage: (used: string, maximum: string) => string,
 ) => {
-  if (!info) return "Checking...";
-  if (!info.available) return "Unavailable";
-  return `${formatCacheBytes(info.sizeBytes)} / ${formatCacheBytes(info.maxSizeBytes)}`;
+  if (!info) return checkingLabel;
+  if (!info.available) return unavailableLabel;
+  return formatUsage(
+    formatBytes(info.sizeBytes),
+    formatBytes(info.maxSizeBytes),
+  );
 };
 
 const Section = ({
@@ -292,14 +273,17 @@ const Section = ({
 }: {
   title: string;
   children: ReactNode;
-}) => (
-  <View className="mb-8">
-    <Text className="text-text-primary text-lg font-serif font-bold mb-4">
-      {title}
-    </Text>
-    <View style={styles.sectionShell}>{children}</View>
-  </View>
-);
+}) => {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View className="mb-8">
+      <Text className="text-text-primary text-lg font-serif font-bold mb-4">
+        {title}
+      </Text>
+      <View style={themedStyles.sectionShell}>{children}</View>
+    </View>
+  );
+};
 
 const Item = memo(function SettingsItem({
   icon: Icon,
@@ -316,22 +300,24 @@ const Item = memo(function SettingsItem({
   segmentedOptions,
   onSegmentedChange,
 }: any) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const hasNativeControl = Boolean(
     pickerOptions || segmentedOptions || isSwitch,
   );
   if (segmentedOptions) {
     return (
-      <View className="py-4" style={styles.rowShell}>
-        <View className="flex-row items-center pr-3">
-          <Icon size={20} color={colorTokens.text.muted} />
+      <View className="py-4" style={themedStyles.rowShell}>
+        <View className="flex-row items-center pe-3">
+          <Icon size={20} color={colors.text.muted} />
           <Text
-            className="text-text-primary ml-3 font-medium"
+            className="text-text-primary ms-3 font-medium"
             numberOfLines={1}
           >
             {label}
           </Text>
         </View>
-        <View style={styles.segmentedControlSlot}>
+        <View style={themedStyles.segmentedControlSlot}>
           <ExpoSettingsSegmentedControl
             onValueChange={onSegmentedChange}
             options={segmentedOptions}
@@ -347,20 +333,20 @@ const Item = memo(function SettingsItem({
       onPress={onPress}
       disabled={hasNativeControl}
       className="flex-row items-center justify-between py-4"
-      style={styles.rowShell}
+      style={themedStyles.rowShell}
     >
-      <View className="flex-1 flex-row items-center pr-3">
-        <Icon size={20} color={colorTokens.text.muted} />
-        <Text className="text-text-primary ml-3 font-medium" numberOfLines={1}>
+      <View className="flex-1 flex-row items-center pe-3">
+        <Icon size={20} color={colors.text.muted} />
+        <Text className="text-text-primary ms-3 font-medium" numberOfLines={1}>
           {label}
         </Text>
       </View>
       <View
         style={[
-          styles.controlSlot,
+          themedStyles.controlSlot,
           pickerOptions || segmentedOptions
-            ? styles.pickerControlSlot
-            : styles.valueControlSlot,
+            ? themedStyles.pickerControlSlot
+            : themedStyles.valueControlSlot,
         ]}
       >
         {isSwitch ? (
@@ -378,13 +364,13 @@ const Item = memo(function SettingsItem({
           <>
             {value && (
               <Text
-                className="text-text-secondary text-sm mr-2"
+                className="text-text-secondary text-sm me-2"
                 numberOfLines={1}
               >
                 {value}
               </Text>
             )}
-            <ChevronRight size={16} color={colorTokens.text.muted} />
+            <ForwardChevronIcon size={16} color={colors.text.muted} />
           </>
         )}
       </View>
@@ -403,16 +389,18 @@ const CategoryRow = memo(function CategoryRow({
   summary?: string;
   onPress: () => void;
 }) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   return (
     <TouchableOpacity
       accessibilityRole="button"
       onPress={onPress}
       className="flex-row items-center justify-between py-4"
-      style={styles.categoryRowShell}
+      style={themedStyles.categoryRowShell}
     >
-      <View className="flex-1 flex-row items-center pr-3">
-        <Icon size={20} color={colorTokens.text.muted} />
-        <View className="flex-1 ml-3">
+      <View className="flex-1 flex-row items-center pe-3">
+        <Icon size={20} color={colors.text.muted} />
+        <View className="flex-1 ms-3">
           <Text className="text-text-primary font-medium" numberOfLines={1}>
             {label}
           </Text>
@@ -423,7 +411,7 @@ const CategoryRow = memo(function CategoryRow({
           ) : null}
         </View>
       </View>
-      <ChevronRight size={16} color={colorTokens.text.muted} />
+      <ForwardChevronIcon size={16} color={colors.text.muted} />
     </TouchableOpacity>
   );
 });
@@ -434,20 +422,26 @@ const CategoryGroup = ({
 }: {
   title: string;
   children: ReactNode;
-}) => (
-  <View style={styles.categoryGroup}>
-    <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
-      {title}
-    </Text>
-    {children}
-  </View>
-);
+}) => {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View style={themedStyles.categoryGroup}>
+      <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+};
 
-const UntitledSection = ({ children }: { children: ReactNode }) => (
-  <View className="mb-8" style={styles.sectionShell}>
-    {children}
-  </View>
-);
+const UntitledSection = ({ children }: { children: ReactNode }) => {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View className="mb-8" style={themedStyles.sectionShell}>
+      {children}
+    </View>
+  );
+};
 
 const WordbookRow = memo(function WordbookRow({
   book,
@@ -462,6 +456,8 @@ const WordbookRow = memo(function WordbookRow({
   onDelete: (book: WordbookSummary) => void;
   onToggle: (bookId: number) => void;
 }) {
+  const { formatter, t } = useI18n();
+  const { nativeWindFallbacks, colors } = useMobileTheme();
   return (
     <View
       className={`px-3 py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
@@ -472,18 +468,17 @@ const WordbookRow = memo(function WordbookRow({
           <View className="flex-row items-center">
             <BookOpen
               size={14}
-              color={
-                book.is_active
-                  ? colorTokens.text.primary
-                  : colorTokens.text.muted
-              }
+              color={book.is_active ? colors.text.primary : colors.text.muted}
             />
-            <Text className="ml-2 text-text-primary font-medium">
+            <Text className="ms-2 text-text-primary font-medium">
               {book.name}
             </Text>
           </View>
           <Text className="text-text-muted text-xs mt-1">
-            {book.entry_count} entries
+            {t("settings:wordbooks.entries", {
+              count: book.entry_count,
+              formattedCount: formatter.formatNumber(book.entry_count),
+            })}
           </Text>
         </View>
         <View className="flex-row items-center gap-2">
@@ -493,9 +488,11 @@ const WordbookRow = memo(function WordbookRow({
             value={book.is_active}
           />
           <SettingsActionButton
-            accessibilityLabel={`Delete ${book.name}`}
+            accessibilityLabel={t("settings:wordbooks.deleteNamed", {
+              name: book.name,
+            })}
             disabled={disabled}
-            icon={<Trash2 size={12} color={colorTokens.text.muted} />}
+            icon={<Trash2 size={12} color={colors.text.muted} />}
             onPress={() => onDelete(book)}
             size="sm"
             variant="secondary"
@@ -511,9 +508,15 @@ function SettingsScreen({
 }: {
   screen?: SettingsRouteScreen;
 }) {
+  const { formatMessage, formatter, t } = useI18n();
+  const { colors, nativeWindFallbacks, surfaces } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const { logout, user, changePassword, isLoading, refreshUser } =
     useAuthStore();
   const {
+    theme,
+    uiLocalePreference,
+    explanationLocale,
     ttsRate,
     podcastSpeed,
     podcastProxyPlaybackEnabled,
@@ -523,13 +526,15 @@ function SettingsScreen({
     autoPronounce,
     markerModePrefetchExplanation,
     collocationDisplayLevel,
-    focusListeningQuickMarkEnabled,
-    focusListeningTranscriptRevealOnDemand,
+    unclearMarkAutoReplayCount,
+    unclearMarkRevealContextOnFinalReplay,
     backendOverrideEnabled,
     backendBaseUrl,
-    realtimeCaptionProvider,
     enabledDictionarySourceIds,
     contextualLookupMaxTurns,
+    setTheme,
+    setUiLocalePreference,
+    setExplanationLocale,
     setTtsRate,
     setPodcastSpeed,
     setPodcastProxyPlaybackEnabled,
@@ -539,30 +544,117 @@ function SettingsScreen({
     setAutoPronounce,
     setMarkerModePrefetchExplanation,
     setCollocationDisplayLevel,
-    setFocusListeningQuickMarkEnabled,
-    setFocusListeningTranscriptRevealOnDemand,
+    setUnclearMarkAutoReplayCount,
+    setUnclearMarkRevealContextOnFinalReplay,
     setActiveWordbookWords,
     setActiveWordbookPhrases,
     setBackendOverrideEnabled,
     setBackendBaseUrl,
-    setRealtimeCaptionProvider,
     setEnabledDictionarySourceIds,
     setContextualLookupMaxTurns,
   } = useSettingsStore();
   const router = useRouter();
-  const podcastSpeedOptions = useMemo(
-    () => buildPodcastSpeedOptions(podcastSpeed),
-    [podcastSpeed],
+  const uiLocaleOptions: ExpoSettingsPickerOption<UiLocalePreference>[] = [
+    { label: t("settings:language.options.system"), value: "system" },
+    ...SUPPORTED_UI_LOCALES.map((value) => ({
+      label: t(UI_LOCALE_NAME_MESSAGE_KEYS[value]),
+      value,
+    })),
+  ];
+  const explanationLocaleOptions: ExpoSettingsPickerOption<ExplanationLocale>[] =
+    SUPPORTED_EXPLANATION_LOCALES.map((value) => ({
+      label: t(UI_LOCALE_NAME_MESSAGE_KEYS[value]),
+      value,
+    }));
+  const themeOptions: ExpoSettingsPickerOption<ThemePreference>[] = [
+    { label: t("settings:theme.system"), value: "system" },
+    { label: t("settings:theme.light"), value: "light" },
+    { label: t("settings:theme.dark"), value: "dark" },
+  ];
+  const podcastKeymapModeOptions: ExpoSettingsPickerOption<
+    "standard" | "vim"
+  >[] = [
+    { label: t("settings:learning.shortcut.standard"), value: "standard" },
+    { label: t("settings:learning.shortcut.vim"), value: "vim" },
+  ];
+  const collocationDisplayLevelOptions: ExpoSettingsPickerOption<CollocationDisplayLevel>[] =
+    [
+      { label: t("settings:learning.collocation.basic"), value: "basic" },
+      { label: t("settings:learning.collocation.core"), value: "core" },
+      { label: t("settings:learning.collocation.full"), value: "full" },
+    ];
+  const contextualLookupTurnOptions: ExpoSettingsPickerOption<number>[] =
+    Array.from({ length: 10 }, (_, index) => index + 1).map((value) => ({
+      label: t("settings:learning.questions", { count: value }),
+      value,
+    }));
+  const unclearReplayCountOptions: ExpoSettingsPickerOption<number>[] = [
+    { label: t("settings:learning.replayOff"), value: 0 },
+    ...Array.from({ length: 5 }, (_, index) => index + 1).map((value) => ({
+      label: t("settings:learning.totalPlays", { count: value }),
+      value,
+    })),
+  ];
+  const ttsSpeedOptions: ExpoSettingsPickerOption<number>[] =
+    ttsSpeedValues.map((value) => ({
+      label: t("settings:preferences.speedValue", {
+        speed: formatter.formatNumber(value, { maximumFractionDigits: 2 }),
+      }),
+      value,
+    }));
+  const podcastSpeedOptions: ExpoSettingsPickerOption<number>[] =
+    buildPodcastSpeedValues(podcastSpeed).map((value) => ({
+      label: t("settings:preferences.speedValue", {
+        speed: formatter.formatNumber(value, { maximumFractionDigits: 2 }),
+      }),
+      value,
+    }));
+  const resolveFailure = useCallback(
+    (
+      failure: unknown,
+      titleId: MessageKey,
+      messageId: MessageKey,
+      operation: string,
+    ) =>
+      getMobileActionFailureFeedback(
+        failure,
+        {
+          title: t(titleId),
+          message: t(messageId),
+          titleDescriptor: describeMessage(titleId),
+          messageDescriptor: describeMessage(messageId),
+        },
+        { operation },
+      ),
+    [t],
+  );
+  const showFailureAlert = useCallback(
+    (
+      failure: unknown,
+      titleId: MessageKey,
+      messageId: MessageKey,
+      operation: string,
+    ) => {
+      const feedback = resolveFailure(failure, titleId, messageId, operation);
+      return showNativeAlert({
+        title: feedback.titleDescriptor,
+        message: feedback.messageDescriptor,
+      });
+    },
+    [resolveFailure],
   );
 
   const [passwordFormVisible, setPasswordFormVisible] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [passwordError, setPasswordError] = useState("");
+  const [passwordError, setPasswordError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookBusy, setWordbookBusy] = useState(false);
-  const [wordbookMessage, setWordbookMessage] = useState("");
+  const [wordbookMessage, setWordbookMessage] =
+    useState<MessageDescriptor | null>(null);
   const updatingWordbookIdsRef = useRef(new Set<number>());
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
@@ -576,7 +668,8 @@ function SettingsScreen({
   const [playbackCacheInfo, setPlaybackCacheInfo] =
     useState<Media3PodcastPlaybackCacheInfo | null>(null);
   const [playbackCacheBusy, setPlaybackCacheBusy] = useState(false);
-  const [playbackCacheMessage, setPlaybackCacheMessage] = useState("");
+  const [playbackCacheMessage, setPlaybackCacheMessage] =
+    useState<MessageDescriptor | null>(null);
   const [dictionarySources, setDictionarySources] = useState<
     DictionarySourceSummary[]
   >(cachedDictionarySources);
@@ -637,14 +730,16 @@ function SettingsScreen({
 
   const renderAvatar = (size: "small" | "large") => {
     const containerStyle =
-      size === "large" ? styles.avatarLarge : styles.accountHeroAvatar;
+      size === "large"
+        ? themedStyles.avatarLarge
+        : themedStyles.accountHeroAvatar;
     if (avatarUri) {
       return (
         <View style={containerStyle}>
           <Image
             contentFit="cover"
             source={{ uri: avatarUri }}
-            style={styles.avatarImage}
+            style={themedStyles.avatarImage}
           />
         </View>
       );
@@ -672,11 +767,10 @@ function SettingsScreen({
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       const openSettings = await confirmNativeDialog({
-        title: "Photo access required",
-        message:
-          "Allow photo access in system settings to choose a profile picture.",
-        confirmLabel: "Open Settings",
-        cancelLabel: "Not now",
+        title: describeMessage("auth:account.avatar.accessRequiredTitle"),
+        message: describeMessage("auth:account.avatar.accessRequiredMessage"),
+        confirmLabel: describeMessage("common:actions.openSettings"),
+        cancelLabel: describeMessage("common:actions.notNow"),
       });
       if (openSettings) void Linking.openSettings();
       return;
@@ -698,7 +792,7 @@ function SettingsScreen({
       asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
     if (fileSize != null && fileSize > MAX_AVATAR_FILE_BYTES) {
       showNativeNotice({
-        message: "Choose an image that is 5 MB or smaller.",
+        message: describeMessage("auth:account.avatar.tooLarge"),
         tone: "warning",
       });
       return;
@@ -711,10 +805,12 @@ function SettingsScreen({
       await authService.uploadAvatar(formData);
       await refreshUser();
     } catch (error) {
-      void showNativeAlert({
-        title: "Avatar update failed",
-        message: error instanceof Error ? error.message : "Please try again.",
-      });
+      void showFailureAlert(
+        error,
+        "auth:account.errors.avatarTitle",
+        "auth:account.errors.avatarMessage",
+        "settings.profile_picture.update",
+      );
     } finally {
       setAvatarBusy(false);
     }
@@ -749,7 +845,10 @@ function SettingsScreen({
       setDictionarySources(items);
       setDictionaryRuntimeState(runtimeState);
     } catch (error) {
-      console.error("Failed to load dictionary sources", error);
+      reportMobileActionFailure(error, {
+        operation: "settings.dictionary_sources.load",
+        severity: "warning",
+      });
       cachedDictionaryRuntimeState = "unavailable";
       setDictionaryRuntimeState("unavailable");
       setDictionaryMessage("");
@@ -764,10 +863,16 @@ function SettingsScreen({
     try {
       await refreshWordbooks();
     } catch (error) {
-      console.error("Failed to refresh wordbooks", error);
-      setWordbookMessage("Failed to refresh wordbooks.");
+      setWordbookMessage(
+        resolveFailure(
+          error,
+          "settings:wordbooks.unavailableTitle",
+          "settings:wordbooks.refreshError",
+          "settings.wordbooks.refresh",
+        ).messageDescriptor,
+      );
     }
-  }, [refreshWordbooks]);
+  }, [refreshWordbooks, resolveFailure]);
 
   useRefreshDashboardOnFocus({
     enabled: screen === "index",
@@ -778,25 +883,33 @@ function SettingsScreen({
     if (showBusy) {
       setPlaybackCacheBusy(true);
     }
-    setPlaybackCacheMessage("");
+    setPlaybackCacheMessage(null);
     try {
       const info = await getMedia3PodcastPlaybackCacheInfo();
       setPlaybackCacheInfo(info);
       if (!info.available && info.error) {
-        setPlaybackCacheMessage(info.error);
+        reportMobileActionFailure(info.error, {
+          operation: "settings.podcast_cache.read",
+          severity: "warning",
+        });
+        setPlaybackCacheMessage(
+          describeMessage("settings:podcast.cache.controlsUnavailable"),
+        );
       }
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to read playback cache info.";
+      const feedback = resolveFailure(
+        error,
+        "settings:podcast.cache.unavailableTitle",
+        "settings:podcast.cache.unavailableMessage",
+        "settings.podcast_cache.read",
+      );
       setPlaybackCacheInfo({
         available: false,
-        error: message,
+        error: feedback.message,
         maxSizeBytes: 0,
         sizeBytes: 0,
       });
-      setPlaybackCacheMessage(message);
+      setPlaybackCacheMessage(feedback.messageDescriptor);
     } finally {
       if (showBusy) {
         setPlaybackCacheBusy(false);
@@ -809,21 +922,30 @@ function SettingsScreen({
 
     void refreshAccounts().catch((error) => {
       if (!cancelled) {
-        console.error("Failed to load saved accounts", error);
+        reportMobileActionFailure(error, {
+          operation: "settings.accounts.load",
+          severity: "warning",
+        });
       }
     });
 
     void refreshWordbooks().catch((error) => {
       if (!cancelled) {
-        console.error("Failed to load wordbooks", error);
-        setWordbookMessage("Failed to load wordbooks.");
+        reportMobileActionFailure(error, {
+          operation: "settings.wordbooks.load",
+          severity: "warning",
+        });
+        setWordbookMessage(describeMessage("settings:wordbooks.loadError"));
       }
     });
 
     void syncActiveWordbookWords().catch((error) => {
       if (!cancelled) {
-        console.error("Failed to load active wordbook words", error);
-        setWordbookMessage("Failed to load wordbooks.");
+        reportMobileActionFailure(error, {
+          operation: "settings.active_wordbook.load",
+          severity: "warning",
+        });
+        setWordbookMessage(describeMessage("settings:wordbooks.loadError"));
       }
     });
 
@@ -862,25 +984,29 @@ function SettingsScreen({
       await activateMobileAccountById(account.id);
       detachActiveWordbookSnapshot();
       setWordbooks([]);
-      setWordbookMessage("");
+      setWordbookMessage(null);
       setActiveWordbookWords([]);
       setActiveWordbookPhrases([]);
       await Promise.all([refreshUser(), refreshAccounts()]);
       try {
         await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
       } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to refresh wordbooks.";
-        setWordbookMessage(message);
+        setWordbookMessage(
+          resolveFailure(
+            error,
+            "settings:wordbooks.unavailableTitle",
+            "settings:wordbooks.refreshError",
+            "settings.wordbooks.refresh_after_account_switch",
+          ).messageDescriptor,
+        );
       }
     } catch (error) {
-      void showNativeAlert({
-        title: "Switch failed",
-        message:
-          error instanceof Error ? error.message : "Failed to switch account.",
-      });
+      void showFailureAlert(
+        error,
+        "auth:account.errors.switchTitle",
+        "auth:account.errors.switchMessage",
+        "settings.account.switch",
+      );
     } finally {
       setSwitchingAccountId(null);
     }
@@ -888,9 +1014,11 @@ function SettingsScreen({
 
   const handleRemoveAccount = async (account: AccountProfile) => {
     const confirmed = await confirmNativeDialog({
-      title: "Remove Account",
-      message: `Delete ${account.email} from this device? Its saved session will be removed.`,
-      confirmLabel: "Delete",
+      title: describeMessage("auth:account.remove.title"),
+      message: describeMessage("auth:account.remove.message", {
+        email: account.email,
+      }),
+      confirmLabel: describeMessage("auth:account.actions.remove"),
       role: "destructive",
     });
     if (!confirmed) return;
@@ -910,11 +1038,12 @@ function SettingsScreen({
         router.replace("/auth/login");
       }
     } catch (error) {
-      void showNativeAlert({
-        title: "Remove failed",
-        message:
-          error instanceof Error ? error.message : "Failed to remove account.",
-      });
+      void showFailureAlert(
+        error,
+        "auth:account.errors.removeTitle",
+        "auth:account.errors.removeMessage",
+        "settings.account.remove_from_device",
+      );
     } finally {
       setRemovingAccountId(null);
     }
@@ -928,30 +1057,37 @@ function SettingsScreen({
     setPasswordFormVisible(false);
     setOldPassword("");
     setNewPassword("");
-    setPasswordError("");
+    setPasswordError(null);
   }, []);
 
   const handleChangePassword = async () => {
     if (!oldPassword || !newPassword) {
-      setPasswordError("Please fill in all fields.");
+      setPasswordError(describeMessage("auth:account.password.bothRequired"));
       return;
     }
 
     if (newPassword.length < 8) {
-      setPasswordError("New password must be at least 8 characters.");
+      setPasswordError(describeMessage("auth:account.password.tooShort"));
       return;
     }
 
-    setPasswordError("");
+    setPasswordError(null);
     try {
       await changePassword(oldPassword, newPassword);
       closePasswordSheet();
       showNativeNotice({
-        message: "Password updated successfully.",
+        message: describeMessage("auth:account.password.updated"),
         tone: "success",
       });
-    } catch (e: any) {
-      setPasswordError(e.message || "Failed to update password.");
+    } catch (error) {
+      setPasswordError(
+        resolveFailure(
+          error,
+          "settings:account.password.changedTitle",
+          "settings:account.password.changedMessage",
+          "settings.password.update",
+        ).messageDescriptor,
+      );
     }
   };
 
@@ -963,9 +1099,8 @@ function SettingsScreen({
 
     if (!success && value) {
       void showNativeAlert({
-        title: "Notification unavailable",
-        message:
-          "Notifications are not supported in this runtime or permissions were denied.",
+        title: describeMessage("settings:notifications.unavailableTitle"),
+        message: describeMessage("settings:notifications.unavailableMessage"),
       });
       setNotificationsEnabled(false);
       return;
@@ -976,40 +1111,43 @@ function SettingsScreen({
 
   const normalizedPodcastKeymapMode =
     podcastKeymapMode === "vim" ? "vim" : "standard";
-  const realtimeCaptionProviderValues = realtimeCaptionProviderOptions.map(
-    (option) => option.value,
-  );
-  const normalizedRealtimeCaptionProvider =
-    realtimeCaptionProviderValues.includes(realtimeCaptionProvider || "")
-      ? realtimeCaptionProvider || ""
-      : "";
-
   const handleClearPlaybackCache = async () => {
     const confirmed = await confirmNativeDialog({
-      title: "Clear Playback Cache",
-      message:
-        "Remove cached remote podcast audio from this device? Downloaded episodes stay untouched.",
-      confirmLabel: "Clear",
+      title: describeMessage("settings:podcast.cache.clearTitle"),
+      message: describeMessage("settings:podcast.cache.clearMessage"),
+      confirmLabel: describeMessage("common:actions.clear"),
       role: "destructive",
     });
     if (!confirmed) return;
 
     setPlaybackCacheBusy(true);
-    setPlaybackCacheMessage("");
+    setPlaybackCacheMessage(null);
     try {
       const info = await clearMedia3PodcastPlaybackCache();
       setPlaybackCacheInfo(info);
-      setPlaybackCacheMessage(
-        info.cleared
-          ? "Playback cache cleared. Podcast downloads were not changed."
-          : info.error || "Playback cache could not be cleared.",
-      );
+      if (info.cleared) {
+        setPlaybackCacheMessage(
+          describeMessage("settings:podcast.cache.cleared"),
+        );
+      } else {
+        if (info.error) {
+          reportMobileActionFailure(info.error, {
+            operation: "settings.podcast_cache.clear",
+          });
+        }
+        setPlaybackCacheMessage(
+          describeMessage("settings:podcast.cache.clearErrorMessage"),
+        );
+      }
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to clear playback cache.";
-      setPlaybackCacheMessage(message);
+      setPlaybackCacheMessage(
+        resolveFailure(
+          error,
+          "settings:podcast.cache.clearErrorTitle",
+          "settings:podcast.cache.clearErrorMessage",
+          "settings.podcast_cache.clear",
+        ).messageDescriptor,
+      );
     } finally {
       setPlaybackCacheBusy(false);
     }
@@ -1017,12 +1155,17 @@ function SettingsScreen({
 
   const handleRefreshWordbooks = async () => {
     setWordbookBusy(true);
-    setWordbookMessage("");
+    setWordbookMessage(null);
     try {
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to refresh wordbooks.",
+        resolveFailure(
+          error,
+          "settings:wordbooks.unavailableTitle",
+          "settings:wordbooks.refreshError",
+          "settings.wordbooks.refresh",
+        ).messageDescriptor,
       );
     } finally {
       setWordbookBusy(false);
@@ -1044,21 +1187,30 @@ function SettingsScreen({
       const asset = result.assets[0];
 
       setWordbookBusy(true);
-      setWordbookMessage("");
+      setWordbookMessage(null);
 
       const importResult = await userSettingsApi.importWordbook({
         uri: asset.uri,
-        name: asset.name || "Imported Wordbook.txt",
+        name: asset.name || t("settings:wordbooks.importedFileName"),
         type: asset.mimeType || "text/plain",
       });
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
       setWordbookMessage(
-        `Added ${importResult.imported_count} entries to \"${importResult.item.name}\". ${importResult.duplicate_count} duplicates and ${importResult.skipped_count} invalid rows skipped.`,
+        describeMessage("settings:wordbooks.importSummary", {
+          duplicateCount: importResult.duplicate_count,
+          importedCount: importResult.imported_count,
+          name: importResult.item.name,
+          skippedCount: importResult.skipped_count,
+        }),
       );
     } catch (error) {
-      console.error("Failed to import wordbook", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to import wordbook.",
+        resolveFailure(
+          error,
+          "settings:wordbooks.importErrorTitle",
+          "settings:wordbooks.importErrorMessage",
+          "settings.wordbook.import",
+        ).messageDescriptor,
       );
     } finally {
       setWordbookBusy(false);
@@ -1072,7 +1224,7 @@ function SettingsScreen({
     const current = wordbooks.find((book) => book.id === bookId);
     if (!current) return;
 
-    setWordbookMessage("");
+    setWordbookMessage(null);
     updatingWordbookIdsRef.current.add(bookId);
     setWordbooks((items) =>
       items.map((book) =>
@@ -1084,9 +1236,13 @@ function SettingsScreen({
       await syncActiveWordbookWords();
     } catch (error) {
       setWordbooks(previousWordbooks);
-      console.error("Failed to update wordbooks", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to update wordbooks.",
+        resolveFailure(
+          error,
+          "settings:wordbooks.updateErrorTitle",
+          "settings:wordbooks.updateErrorMessage",
+          "settings.wordbook.toggle",
+        ).messageDescriptor,
       );
     } finally {
       updatingWordbookIdsRef.current.delete(bookId);
@@ -1095,22 +1251,28 @@ function SettingsScreen({
 
   const handleDeleteWordbook = async (book: WordbookSummary) => {
     const confirmed = await confirmNativeDialog({
-      title: "Delete Wordbook",
-      message: `Delete "${book.name}" and remove its highlights?`,
-      confirmLabel: "Delete",
+      title: describeMessage("settings:wordbooks.deleteTitle", {
+        name: book.name,
+      }),
+      message: describeMessage("settings:wordbooks.deleteMessage"),
+      confirmLabel: describeMessage("common:actions.delete"),
       role: "destructive",
     });
     if (!confirmed) return;
 
     setWordbookBusy(true);
-    setWordbookMessage("");
+    setWordbookMessage(null);
     try {
       await userSettingsApi.deleteWordbook(book.id);
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
     } catch (error) {
-      console.error("Failed to delete wordbook", error);
       setWordbookMessage(
-        error instanceof Error ? error.message : "Failed to delete wordbook.",
+        resolveFailure(
+          error,
+          "settings:wordbooks.deleteErrorTitle",
+          "settings:wordbooks.deleteErrorMessage",
+          "settings.wordbook.delete",
+        ).messageDescriptor,
       );
     } finally {
       setWordbookBusy(false);
@@ -1121,12 +1283,12 @@ function SettingsScreen({
     <View className="mb-8">
       {showBack ? (
         <TouchableOpacity
-          accessibilityLabel="Back"
+          accessibilityLabel={t("common:actions.back")}
           accessibilityRole="button"
-          className="self-start mb-4 p-2 -ml-2"
+          className="self-start mb-4 p-2 -ms-2"
           onPress={() => router.back()}
         >
-          <ChevronLeft color={colorTokens.text.primary} size={24} />
+          <BackChevronIcon color={colors.text.primary} size={24} />
         </TouchableOpacity>
       ) : null}
       <Text className="text-text-primary text-3xl font-serif font-bold">
@@ -1140,12 +1302,12 @@ function SettingsScreen({
       accessibilityRole="button"
       className="mb-6"
       onPress={() => router.push("/settings/account" as never)}
-      style={styles.accountHero}
+      style={themedStyles.accountHero}
     >
       {renderAvatar("small")}
-      <View className="flex-1 pr-3">
+      <View className="flex-1 pe-3">
         <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
-          Account
+          {t("settings:account.title")}
         </Text>
         <Text
           className="text-text-primary font-semibold text-base"
@@ -1154,31 +1316,36 @@ function SettingsScreen({
           {user?.username ||
             user?.email ||
             activeAccount?.email ||
-            "No active session"}
+            t("auth:account.noActiveSession")}
         </Text>
         <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
-          {activeAccount?.backendBaseUrl || "No backend selected"}
+          {activeAccount
+            ? getServerHostLabel(
+                activeAccount.backendBaseUrl,
+                t("auth:account.unknownServer"),
+              )
+            : t("auth:account.noServerSelected")}
         </Text>
       </View>
-      <ChevronRight size={16} color={colorTokens.text.muted} />
+      <ForwardChevronIcon size={16} color={colors.text.muted} />
     </TouchableOpacity>
   );
 
   const renderAccountProfileHeader = () => (
     <View className="items-center mb-8">
       <Pressable
-        accessibilityLabel="Choose profile picture"
+        accessibilityLabel={t("auth:account.avatar.choose")}
         accessibilityRole="button"
         disabled={avatarBusy}
         onPress={() => void handleChooseAvatar()}
-        style={styles.avatarPicker}
+        style={themedStyles.avatarPicker}
       >
         {renderAvatar("large")}
-        <View style={styles.avatarEditBadge}>
+        <View style={themedStyles.avatarEditBadge}>
           {avatarBusy ? (
-            <ActivityIndicator color={colorTokens.text.primary} size="small" />
+            <ActivityIndicator color={colors.text.primary} size="small" />
           ) : (
-            <Camera color={colorTokens.text.primary} size={15} />
+            <Camera color={colors.text.primary} size={15} />
           )}
         </View>
       </Pressable>
@@ -1189,17 +1356,22 @@ function SettingsScreen({
         {user?.username ||
           user?.email ||
           activeAccount?.email ||
-          "No active session"}
+          t("auth:account.noActiveSession")}
       </Text>
       <Text
         className="text-text-muted text-sm mt-1 text-center"
         numberOfLines={1}
       >
-        {activeAccount?.backendBaseUrl || "No backend selected"}
+        {activeAccount
+          ? getServerHostLabel(
+              activeAccount.backendBaseUrl,
+              t("auth:account.unknownServer"),
+            )
+          : t("auth:account.noServerSelected")}
       </Text>
       {avatarBusy ? (
         <Text className="text-text-muted text-xs mt-2 text-center">
-          Uploading profile picture...
+          {t("auth:account.avatar.uploading")}
         </Text>
       ) : null}
     </View>
@@ -1207,87 +1379,110 @@ function SettingsScreen({
 
   const renderIndex = () => (
     <>
-      {renderHeader("Settings", false)}
+      {renderHeader(t("settings:screen.title"), false)}
       {renderAccountSummary()}
       <View className="mb-8">
-        <CategoryGroup title="App & UI">
+        <CategoryGroup title={t("settings:screen.groups.appUi")}>
           <CategoryRow
-            icon={Volume2}
-            label="Preferences"
-            summary="Pronunciation, TTS, reminders"
+            icon={Palette}
+            label={t("settings:screen.categories.preferences")}
+            summary={t("settings:screen.categories.preferencesSummary")}
             onPress={() => router.push("/settings/preferences" as never)}
           />
         </CategoryGroup>
-        <CategoryGroup title="Learning">
+        <CategoryGroup title={t("settings:screen.groups.learning")}>
           <CategoryRow
             icon={ListChecks}
-            label="Learning & Intensive Player"
-            summary="Collocations, review capture, focus listening"
+            label={t("settings:screen.categories.learning")}
+            summary={t("settings:screen.categories.learningSummary")}
             onPress={() => router.push("/settings/learning" as never)}
           />
           <CategoryRow
             icon={BookOpen}
-            label="Shared Wordbooks"
-            summary={`${wordbooks.length} wordbook${wordbooks.length === 1 ? "" : "s"}`}
+            label={t("settings:screen.categories.wordbooks")}
+            summary={t("settings:wordbooks.count", {
+              count: wordbooks.length,
+              formattedCount: formatter.formatNumber(wordbooks.length),
+            })}
             onPress={() => router.push("/settings/wordbooks" as never)}
           />
           <CategoryRow
             icon={Database}
-            label="Dictionaries"
-            summary={`${selectedDictionarySourceIds.length} enabled`}
+            label={t("settings:screen.categories.dictionaries")}
+            summary={t("settings:dictionaries.enabled", {
+              count: selectedDictionarySourceIds.length,
+              formattedCount: formatter.formatNumber(
+                selectedDictionarySourceIds.length,
+              ),
+            })}
             onPress={() => router.push("/settings/dictionaries" as never)}
           />
         </CategoryGroup>
-        <CategoryGroup title="Content & Playback">
+        <CategoryGroup title={t("settings:screen.groups.contentPlayback")}>
           <CategoryRow
             icon={Gauge}
-            label="Podcast"
-            summary={`${podcastSpeed}x playback`}
+            label={t("settings:screen.categories.podcast")}
+            summary={t("settings:podcast.speedSummary", {
+              speed: formatter.formatNumber(podcastSpeed, {
+                maximumFractionDigits: 2,
+              }),
+            })}
             onPress={() => router.push("/settings/podcast" as never)}
           />
         </CategoryGroup>
-        <CategoryGroup title="System">
+        <CategoryGroup title={t("settings:screen.groups.system")}>
           <CategoryRow
             icon={Cloud}
-            label="Backend Connection"
+            label={t("settings:screen.categories.server")}
             summary={
               backendOverrideEnabled
-                ? backendBaseUrl || "Override enabled"
-                : "Default backend"
+                ? getServerHostLabel(
+                    backendBaseUrl,
+                    t("settings:server.customEnabled"),
+                  )
+                : t("settings:server.default")
             }
             onPress={() => router.push("/settings/backend" as never)}
           />
         </CategoryGroup>
       </View>
       <Text className="text-text-muted text-xs text-center font-mono mb-8">
-        Lumora Lingo v1.0.0 (Mobile)
+        {t("settings:screen.version")}
       </Text>
     </>
   );
 
   const renderAccount = () => (
     <>
-      {renderHeader("Account")}
+      {renderHeader(t("settings:account.title"))}
       {renderAccountProfileHeader()}
       {renderSavedAccountsList()}
-      <Section title="Account Actions">
+      <Section title={t("settings:account.actionsTitle")}>
         <Item
           icon={Key}
-          label="Change Password"
+          label={t("auth:account.actions.changePassword")}
           onPress={() => {
-            setPasswordError("");
+            setPasswordError(null);
             setPasswordFormVisible(true);
           }}
         />
-        <Item icon={Plus} label="Add Account" onPress={handleAddAccount} />
-        <Item icon={LogOut} label="Log out" onPress={handleLogout} />
+        <Item
+          icon={Plus}
+          label={t("auth:account.actions.addAccount")}
+          onPress={handleAddAccount}
+        />
+        <Item
+          icon={LogOut}
+          label={t("auth:account.actions.logOut")}
+          onPress={handleLogout}
+        />
       </Section>
     </>
   );
 
   const renderSavedAccountsList = () =>
     accountsLoaded && otherSavedAccounts.length > 0 ? (
-      <Section title="Saved Accounts">
+      <Section title={t("settings:account.savedTitle")}>
         {otherSavedAccounts.map((account) => {
           const switching = switchingAccountId === account.id;
           const disabled = switching || Boolean(removingAccountId);
@@ -1295,10 +1490,12 @@ function SettingsScreen({
             <View
               key={account.id}
               className="flex-row items-center gap-3 py-4"
-              style={styles.rowShell}
+              style={themedStyles.rowShell}
             >
               <Pressable
-                accessibilityLabel={`Switch to ${account.email}`}
+                accessibilityLabel={t("settings:account.switchTo", {
+                  email: account.email,
+                })}
                 accessibilityRole="button"
                 disabled={disabled}
                 onPress={() => {
@@ -1316,27 +1513,35 @@ function SettingsScreen({
                   className="text-text-muted text-xs mt-1"
                   numberOfLines={1}
                 >
-                  {switching ? "Switching..." : account.backendBaseUrl}
+                  {switching
+                    ? t("settings:account.switching")
+                    : getServerHostLabel(
+                        account.backendBaseUrl,
+                        t("auth:account.unknownServer"),
+                      )}
                 </Text>
                 <Text
                   className="text-text-muted text-xs mt-1"
                   numberOfLines={1}
                 >
-                  Tap to switch account
+                  {t("settings:account.tapToSwitch")}
                 </Text>
               </Pressable>
-              <ChevronRight size={16} color={colorTokens.text.muted} />
+              <ForwardChevronIcon size={16} color={colors.text.muted} />
               <SettingsActionButton
-                accessibilityLabel={`Delete ${account.email}`}
+                accessibilityLabel={t(
+                  "auth:account.actions.removeNamedFromDevice",
+                  { email: account.email },
+                )}
                 disabled={
                   removingAccountId === account.id ||
                   Boolean(switchingAccountId)
                 }
-                icon={<Trash2 size={14} color={colorTokens.status.error} />}
+                icon={<Trash2 size={14} color={colors.status.error} />}
                 loading={removingAccountId === account.id}
                 onPress={() => handleRemoveAccount(account)}
                 size="sm"
-                style={styles.iconOnlyButton}
+                style={themedStyles.iconOnlyButton}
                 variant="ghost"
               />
             </View>
@@ -1347,25 +1552,39 @@ function SettingsScreen({
 
   const renderPreferences = () => (
     <>
-      {renderHeader("Preferences")}
+      {renderHeader(t("settings:screen.categories.preferences"))}
       <UntitledSection>
         <Item
+          icon={Languages}
+          label={t("settings:language.uiTitle")}
+          pickerValue={uiLocalePreference}
+          pickerOptions={uiLocaleOptions}
+          onPickerChange={setUiLocalePreference}
+        />
+        <Item
+          icon={Palette}
+          label={t("settings:theme.title")}
+          segmentedValue={theme}
+          segmentedOptions={themeOptions}
+          onSegmentedChange={setTheme}
+        />
+        <Item
           icon={Volume2}
-          label="Auto-Pronounce"
+          label={t("settings:preferences.autoPronounce")}
           isSwitch
           switchValue={autoPronounce}
           onSwitch={setAutoPronounce}
         />
         <Item
           icon={Clock}
-          label="TTS Speed"
+          label={t("settings:preferences.speechSpeed")}
           pickerValue={ttsRate}
           pickerOptions={ttsSpeedOptions}
           onPickerChange={setTtsRate}
         />
         <Item
           icon={Bell}
-          label="Daily Reminder"
+          label={t("settings:notifications.dailyReminder")}
           isSwitch
           switchValue={notificationsEnabled}
           onSwitch={toggleNotifications}
@@ -1376,54 +1595,59 @@ function SettingsScreen({
 
   const renderLearning = () => (
     <>
-      {renderHeader("Learning")}
-      <Section title="Learning & Intensive Player">
+      {renderHeader(t("settings:screen.groups.learning"))}
+      <Section title={t("settings:learning.sectionTitle")}>
+        <Item
+          icon={Languages}
+          label={t("settings:language.explanationTitle")}
+          pickerValue={explanationLocale ?? "en-US"}
+          pickerOptions={explanationLocaleOptions}
+          onPickerChange={setExplanationLocale}
+        />
         <Item
           icon={Gauge}
-          label="Marker Prefetch Explanation"
+          label={t("settings:learning.markerPrefetch")}
           isSwitch
           switchValue={markerModePrefetchExplanation}
           onSwitch={setMarkerModePrefetchExplanation}
         />
         <Item
           icon={Gauge}
-          label="Collocation Display Level"
+          label={t("settings:learning.collocationLevel")}
           segmentedValue={collocationDisplayLevel}
           segmentedOptions={collocationDisplayLevelOptions}
           onSegmentedChange={setCollocationDisplayLevel}
         />
         <Item
           icon={Gauge}
-          label="Lookup Follow-up Limit"
+          label={t("settings:learning.lookupLimit")}
           pickerValue={contextualLookupMaxTurns}
           pickerOptions={contextualLookupTurnOptions}
           onPickerChange={setContextualLookupMaxTurns}
         />
         <Item
           icon={Gauge}
-          label="Podcast Shortcut Mode"
+          label={t("settings:learning.podcastShortcutMode")}
           segmentedValue={normalizedPodcastKeymapMode}
           segmentedOptions={podcastKeymapModeOptions}
           onSegmentedChange={setPodcastKeymapMode}
         />
         <Item
           icon={Gauge}
-          label="Focus Listening Quick Mark"
-          isSwitch
-          switchValue={focusListeningQuickMarkEnabled}
-          onSwitch={setFocusListeningQuickMarkEnabled}
+          label={t("settings:learning.replayAfterMark")}
+          pickerValue={unclearMarkAutoReplayCount}
+          pickerOptions={unclearReplayCountOptions}
+          onPickerChange={setUnclearMarkAutoReplayCount}
         />
         <Item
           icon={Gauge}
-          label="Transcript On-Demand In Review"
+          label={t("settings:learning.revealContext")}
           isSwitch
-          switchValue={focusListeningTranscriptRevealOnDemand}
-          onSwitch={setFocusListeningTranscriptRevealOnDemand}
+          switchValue={unclearMarkRevealContextOnFinalReplay}
+          onSwitch={setUnclearMarkRevealContextOnFinalReplay}
         />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          Basic shows difficult collocations only, Core adds medium phrases, and
-          Full shows all phrases. The level applies across every learning mode
-          and syncs with Web.
+          {t("settings:learning.levelHelp")}
         </Text>
       </Section>
     </>
@@ -1431,23 +1655,28 @@ function SettingsScreen({
 
   const renderWordbooks = () => (
     <>
-      {renderHeader("Shared Wordbooks")}
+      {renderHeader(t("settings:wordbooks.title"))}
       <UntitledSection>
         <View className="p-4 gap-3">
           <View className="flex-row gap-2">
             <View className="flex-1">
               <SettingsActionButton
                 disabled={wordbookBusy}
-                icon={<Upload size={14} color={colorTokens.text.primary} />}
-                label={wordbookBusy ? "Working..." : "Import File"}
+                icon={<Upload size={14} color={colors.text.primary} />}
+                label={
+                  wordbookBusy
+                    ? t("settings:wordbooks.working")
+                    : t("settings:wordbooks.importFile")
+                }
                 loading={wordbookBusy}
                 onPress={handleImportWordbook}
                 variant="secondary"
               />
             </View>
             <SettingsActionButton
+              accessibilityLabel={t("common:actions.refresh")}
               disabled={wordbookBusy}
-              icon={<RefreshCw size={14} color={colorTokens.text.muted} />}
+              icon={<RefreshCw size={14} color={colors.text.muted} />}
               onPress={() => void handleRefreshWordbooks()}
               variant="secondary"
             />
@@ -1459,7 +1688,7 @@ function SettingsScreen({
             {wordbooks.length === 0 ? (
               <View className="px-3 py-3">
                 <Text className="text-text-muted text-sm">
-                  No wordbooks yet. Import a file to create one.
+                  {t("settings:wordbooks.empty")}
                 </Text>
               </View>
             ) : (
@@ -1477,7 +1706,7 @@ function SettingsScreen({
           </View>
           {wordbookMessage ? (
             <Text className="text-action-primary-bg text-xs leading-5">
-              {wordbookMessage}
+              {formatMessage(wordbookMessage)}
             </Text>
           ) : null}
         </View>
@@ -1487,7 +1716,7 @@ function SettingsScreen({
 
   const renderDictionaries = () => (
     <>
-      {renderHeader("Dictionaries")}
+      {renderHeader(t("settings:dictionaries.title"))}
       <UntitledSection>
         <DictionarySourceSettingsSection
           dictionaryMessage={dictionaryMessage}
@@ -1503,11 +1732,11 @@ function SettingsScreen({
 
   const renderBackend = () => (
     <>
-      {renderHeader("Backend")}
-      <Section title="Backend Connection">
+      {renderHeader(t("settings:server.title"))}
+      <Section title={t("settings:server.sectionTitle")}>
         <Item
           icon={Cloud}
-          label="Backend Override"
+          label={t("settings:server.customToggle")}
           isSwitch
           switchValue={backendOverrideEnabled}
           onSwitch={setBackendOverrideEnabled}
@@ -1516,13 +1745,13 @@ function SettingsScreen({
           <View className="p-4 gap-3">
             <View>
               <SettingsTextField
-                label="Backend Base URL"
+                label={t("settings:server.address")}
                 onChangeText={setBackendBaseUrl}
-                placeholder="https://your-domain.com"
+                placeholder={t("settings:server.addressPlaceholder")}
                 value={backendBaseUrl}
               />
               <Text className="text-text-muted text-xs mt-2">
-                Use ingress origin only. Do not include /api.
+                {t("settings:server.addressHelp")}
               </Text>
             </View>
           </View>
@@ -1536,57 +1765,56 @@ function SettingsScreen({
 
   const renderPodcast = () => (
     <>
-      {renderHeader("Podcast")}
+      {renderHeader(t("settings:podcast.title"))}
       <UntitledSection>
         <Item
           icon={Gauge}
-          label="Default Podcast Speed"
+          label={t("settings:podcast.speed")}
           pickerValue={podcastSpeed}
           pickerOptions={podcastSpeedOptions}
           onPickerChange={setPodcastSpeed}
         />
         <Item
           icon={Cloud}
-          label="Podcast Audio Proxy"
+          label={t("settings:podcast.proxyAudio")}
           isSwitch
           switchValue={podcastProxyPlaybackEnabled}
           onSwitch={setPodcastProxyPlaybackEnabled}
         />
-        <Item
-          icon={Cloud}
-          label="Live CC Provider"
-          pickerValue={normalizedRealtimeCaptionProvider}
-          pickerOptions={realtimeCaptionProviderOptions}
-          onPickerChange={setRealtimeCaptionProvider}
-        />
         <View
           className="py-4"
-          style={styles.rowShell}
+          style={themedStyles.rowShell}
           testID="podcast-playback-cache-row"
         >
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
               <View className="flex-row items-center">
-                <Cloud size={20} color={colorTokens.text.muted} />
-                <Text className="text-text-primary ml-3 font-semibold">
-                  Playback Cache
+                <Cloud size={20} color={colors.text.muted} />
+                <Text className="text-text-primary ms-3 font-semibold">
+                  {t("settings:podcast.cache.title")}
                 </Text>
               </View>
               <Text className="text-text-muted text-xs leading-5 mt-2">
-                Remote podcast audio cached by Android Media3 playback.
-                Downloaded episodes use separate offline storage.
+                {t("settings:podcast.cache.description")}
               </Text>
             </View>
             <Text className="text-text-secondary text-xs font-bold text-right mt-1">
               {playbackCacheBusy
-                ? "Checking..."
-                : getPlaybackCacheSummary(playbackCacheInfo)}
+                ? t("settings:podcast.cache.checking")
+                : getPlaybackCacheSummary(
+                    playbackCacheInfo,
+                    formatter.formatFileSize,
+                    t("settings:podcast.cache.checking"),
+                    t("settings:podcast.cache.unavailable"),
+                    (used, maximum) =>
+                      t("settings:podcast.cache.usage", { maximum, used }),
+                  )}
             </Text>
           </View>
-          <View className="mt-4" style={styles.cacheProgressTrack}>
+          <View className="mt-4" style={themedStyles.cacheProgressTrack}>
             <View
               style={[
-                styles.cacheProgressFill,
+                themedStyles.cacheProgressFill,
                 { width: `${playbackCacheUsagePercent}%` },
               ]}
             />
@@ -1595,8 +1823,8 @@ function SettingsScreen({
             <View className="flex-1">
               <SettingsActionButton
                 disabled={playbackCacheBusy}
-                icon={<RefreshCw size={14} color={colorTokens.text.primary} />}
-                label="Refresh"
+                icon={<RefreshCw size={14} color={colors.text.primary} />}
+                label={t("common:actions.refresh")}
                 loading={playbackCacheBusy}
                 onPress={() => void refreshPlaybackCacheInfo()}
                 variant="secondary"
@@ -1610,12 +1838,12 @@ function SettingsScreen({
                     size={14}
                     color={
                       playbackCacheAvailable
-                        ? colorTokens.status.error
-                        : colorTokens.text.muted
+                        ? colors.status.error
+                        : colors.text.muted
                     }
                   />
                 }
-                label="Clear"
+                label={t("common:actions.clear")}
                 onPress={handleClearPlaybackCache}
                 variant={playbackCacheAvailable ? "danger" : "secondary"}
               />
@@ -1623,7 +1851,7 @@ function SettingsScreen({
           </View>
           {playbackCacheMessage ? (
             <Text className="text-text-muted text-xs leading-5 mt-3">
-              {playbackCacheMessage}
+              {formatMessage(playbackCacheMessage)}
             </Text>
           ) : null}
         </View>
@@ -1657,7 +1885,7 @@ function SettingsScreen({
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <ScrollView ref={settingsScrollViewRef} className="flex-1 px-6 pt-6">
         {renderScreenContent()}
@@ -1668,7 +1896,7 @@ function SettingsScreen({
           <>
             <View className="flex-1">
               <SettingsActionButton
-                label="Cancel"
+                label={t("common:actions.cancel")}
                 onPress={closePasswordSheet}
                 variant="secondary"
               />
@@ -1676,7 +1904,7 @@ function SettingsScreen({
             <View className="flex-1">
               <SettingsActionButton
                 disabled={isLoading}
-                label="Update"
+                label={t("auth:account.password.update")}
                 loading={isLoading}
                 onPress={() => {
                   void handleChangePassword();
@@ -1687,23 +1915,23 @@ function SettingsScreen({
           </>
         }
         onDismiss={closePasswordSheet}
-        title="Change Password"
+        title={t("auth:account.actions.changePassword")}
         visible={passwordFormVisible}
       >
         <SettingsTextField
-          label="Current Password"
+          label={t("settings:account.password.current")}
           onChangeText={(value) => {
             setOldPassword(value);
-            if (passwordError) setPasswordError("");
+            if (passwordError) setPasswordError(null);
           }}
           secureTextEntry
           value={oldPassword}
         />
         <SettingsTextField
-          label="New Password"
+          label={t("settings:account.password.new")}
           onChangeText={(value) => {
             setNewPassword(value);
-            if (passwordError) setPasswordError("");
+            if (passwordError) setPasswordError(null);
           }}
           secureTextEntry
           value={newPassword}
@@ -1711,10 +1939,11 @@ function SettingsScreen({
         {passwordError ? (
           <Text
             accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
             className="text-xs text-action-destructive-bg"
             testID="password-form-error"
           >
-            {passwordError}
+            {formatMessage(passwordError)}
           </Text>
         ) : null}
       </SettingsPasswordDialog>

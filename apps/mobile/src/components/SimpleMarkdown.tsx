@@ -1,11 +1,204 @@
-import React from "react";
-import { Text, View, StyleSheet } from "react-native";
-import { colorTokens } from "../styles/tokens";
+import React, { memo, useEffect, useRef, useState } from "react";
+import {
+  Text,
+  View,
+  StyleSheet,
+  processColor,
+  type AccessibilityRole,
+  type ColorValue,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from "react-native";
+import {
+  STREAMING_FADE_DURATION_MS,
+  STREAMING_FADE_INITIAL_OPACITY,
+  splitStreamingRevealPieces,
+  type StreamingRevealRange,
+} from "@lumoralingo/shared";
+
+import { rgbaToken } from "../styles/tokens";
+import { useMobileTheme, useThemedStyles } from "../theme/mobileThemeContext";
+import { createThemedStyles } from "../theme/mobileTheme";
 
 interface SimpleMarkdownProps {
   children: string;
-  style?: any;
+  style?: StyleProp<TextStyle>;
   compact?: boolean;
+  streamingTailPlan?: readonly StreamingRevealRange[];
+}
+
+interface FormattedPart {
+  text: string;
+  sourceStart: number;
+  bold?: boolean;
+  italic?: boolean;
+}
+
+interface FormattedPiece extends FormattedPart {
+  revealStep: number | null;
+}
+
+// Android renders nested Text as a Fabric virtual node, so View opacity is
+// ignored. Changing the text color alpha keeps the span inline and animatable.
+function getStreamingFadeColor(color: ColorValue, opacity: number): ColorValue {
+  const processedColor = processColor(color);
+  if (typeof processedColor !== "number") return color;
+
+  const argb = processedColor >>> 0;
+  const sourceOpacity = ((argb >>> 24) & 255) / 255;
+  const red = (argb >>> 16) & 255;
+  const green = (argb >>> 8) & 255;
+  const blue = argb & 255;
+  return rgbaToken(`${red}, ${green}, ${blue}`, sourceOpacity * opacity);
+}
+
+const StreamingFadeText = memo(function StreamingFadeText({
+  bold,
+  children,
+  color,
+  italic,
+}: {
+  bold?: boolean;
+  children: string;
+  color: ColorValue;
+  italic?: boolean;
+}) {
+  const themedStyles = useThemedStyles(styles);
+  const [opacity, setOpacity] = useState(STREAMING_FADE_INITIAL_OPACITY);
+  const frameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    const updateOpacity = () => {
+      const progress = Math.min(
+        1,
+        (Date.now() - startedAt) / STREAMING_FADE_DURATION_MS,
+      );
+      setOpacity(
+        STREAMING_FADE_INITIAL_OPACITY +
+          (1 - STREAMING_FADE_INITIAL_OPACITY) * progress,
+      );
+
+      if (progress < 1) {
+        frameRef.current = requestAnimationFrame(updateOpacity);
+      }
+    };
+
+    frameRef.current = requestAnimationFrame(updateOpacity);
+    return () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+      }
+    };
+  }, []);
+
+  return (
+    <Text
+      accessible={false}
+      style={[
+        bold && themedStyles.bold,
+        italic && themedStyles.italic,
+        { color: getStreamingFadeColor(color, opacity) },
+      ]}
+      testID="streaming-fade-tail"
+    >
+      {children}
+    </Text>
+  );
+});
+
+function createFormattedPieces(
+  parts: FormattedPart[],
+  streamingTailPlan: readonly StreamingRevealRange[],
+): FormattedPiece[] {
+  return parts.flatMap((part) => {
+    const pieces = splitStreamingRevealPieces(
+      part.text,
+      part.sourceStart,
+      streamingTailPlan,
+    );
+    let nextPieceSourceStart = part.sourceStart;
+
+    return pieces.map((piece) => {
+      const sourceStart = nextPieceSourceStart;
+      nextPieceSourceStart += piece.text.length;
+      return {
+        bold: part.bold,
+        italic: part.italic,
+        revealStep: piece.revealStep,
+        sourceStart,
+        text: piece.text,
+      };
+    });
+  });
+}
+
+function renderFormattedPieces(
+  pieces: FormattedPiece[],
+  streamingFadeColor: ColorValue,
+  boldStyle: StyleProp<TextStyle>,
+  italicStyle: StyleProp<TextStyle>,
+) {
+  return pieces.map((piece) => {
+    const isStreamingTail = piece.revealStep !== null;
+    const textStyle = [piece.bold && boldStyle, piece.italic && italicStyle];
+    const key = `${piece.sourceStart}:${isStreamingTail ? "tail" : "static"}`;
+
+    return isStreamingTail ? (
+      <StreamingFadeText
+        bold={piece.bold}
+        color={streamingFadeColor}
+        italic={piece.italic}
+        key={key}
+      >
+        {piece.text}
+      </StreamingFadeText>
+    ) : (
+      <Text accessible={false} key={key} style={textStyle}>
+        {piece.text}
+      </Text>
+    );
+  });
+}
+
+function FormattedTextFlow({
+  accessibilityLabel,
+  accessibilityRole,
+  layoutStyle,
+  parts,
+  streamingTailPlan,
+  textStyle,
+}: {
+  accessibilityLabel?: string;
+  accessibilityRole?: AccessibilityRole;
+  layoutStyle?: StyleProp<ViewStyle>;
+  parts: FormattedPart[];
+  streamingTailPlan: readonly StreamingRevealRange[];
+  textStyle: StyleProp<TextStyle>;
+}) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
+  const pieces = createFormattedPieces(parts, streamingTailPlan);
+  const streamingFadeColor =
+    StyleSheet.flatten(textStyle)?.color ?? colors.text.primary;
+
+  return (
+    <Text
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={accessibilityRole}
+      accessible={accessibilityLabel ? true : undefined}
+      style={[layoutStyle, textStyle]}
+      testID={streamingTailPlan.length ? "streaming-text-flow" : undefined}
+    >
+      {renderFormattedPieces(
+        pieces,
+        streamingFadeColor,
+        themedStyles.bold,
+        themedStyles.italic,
+      )}
+    </Text>
+  );
 }
 
 /**
@@ -20,44 +213,54 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   children,
   style,
   compact = false,
+  streamingTailPlan = [],
 }) => {
+  const themedStyles = useThemedStyles(styles);
   if (!children) return null;
 
   const lines = children.split("\n");
+  let lineSourceStart = 0;
 
   return (
     <View>
       {lines.map((line, index) => {
+        const currentLineSourceStart = lineSourceStart;
+        lineSourceStart += line.length + 1;
+
         // Check for headers
         const headerMatch = line.match(/^(#{1,6})\s+(.*)$/);
         if (headerMatch) {
           const level = headerMatch[1].length;
           const content = headerMatch[2];
+          const contentSourceStart =
+            currentLineSourceStart + line.length - content.length;
           // Parse formatting inside header too (e.g. **Bold** in header)
-          const parts = parseFormatting(content);
+          const parts = parseFormatting(content, contentSourceStart);
+          const accessibleText = parts
+            .map((part) => part.text)
+            .join("")
+            .trim();
+
+          const headerTextStyle = [
+            themedStyles.header,
+            themedStyles[`h${level}` as keyof typeof themedStyles],
+            style,
+          ];
+          const headerSpacingStyle = [
+            themedStyles.headerSpacing,
+            compact && themedStyles.compactHeaderSpacing,
+          ];
 
           return (
-            <Text
+            <FormattedTextFlow
+              accessibilityLabel={accessibleText || undefined}
+              accessibilityRole="header"
               key={index}
-              style={[
-                styles.header,
-                compact && styles.compactHeader,
-                styles[`h${level}` as keyof typeof styles],
-                style,
-              ]}
-            >
-              {parts.map((part, i) => (
-                <Text
-                  key={i}
-                  style={[
-                    part.bold && styles.bold,
-                    part.italic && styles.italic,
-                  ]}
-                >
-                  {part.text}
-                </Text>
-              ))}
-            </Text>
+              layoutStyle={headerSpacingStyle}
+              parts={parts}
+              streamingTailPlan={streamingTailPlan}
+              textStyle={headerTextStyle}
+            />
           );
         }
 
@@ -66,41 +269,52 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
         const isOrdered = /^\d+\.\s/.test(line.trim());
 
         let content = line;
+        let contentSourceStart = currentLineSourceStart;
         let prefix = "";
 
         if (isBullet) {
-          content = line.trim().substring(2);
+          const trimmed = line.trim();
+          const trimmedStart = line.indexOf(trimmed);
+          content = trimmed.substring(2);
+          contentSourceStart = currentLineSourceStart + trimmedStart + 2;
           prefix = "• ";
         } else if (isOrdered) {
           // Keep the number
         }
 
         // Parse bold and italic
-        const parts = parseFormatting(content);
+        const parts = parseFormatting(content, contentSourceStart);
+        const textStyle = [
+          themedStyles.text,
+          compact && themedStyles.compactText,
+          style,
+        ];
+        const accessibleText = `${prefix}${parts
+          .map((part) => part.text)
+          .join("")}`.trim();
 
         return (
           <View
             key={index}
             style={[
-              styles.line,
-              compact && styles.compactLine,
-              isBullet && styles.bulletLine,
+              themedStyles.line,
+              compact && themedStyles.compactLine,
+              isBullet && themedStyles.bulletLine,
             ]}
           >
-            {isBullet && <Text style={[styles.bullet, style]}>{prefix}</Text>}
-            <Text style={[styles.text, compact && styles.compactText, style]}>
-              {parts.map((part, i) => (
-                <Text
-                  key={i}
-                  style={[
-                    part.bold && styles.bold,
-                    part.italic && styles.italic,
-                  ]}
-                >
-                  {part.text}
-                </Text>
-              ))}
-            </Text>
+            {isBullet && (
+              <Text accessible={false} style={[themedStyles.bullet, style]}>
+                {prefix}
+              </Text>
+            )}
+            <FormattedTextFlow
+              accessibilityLabel={accessibleText || undefined}
+              accessibilityRole={accessibleText ? "text" : undefined}
+              layoutStyle={themedStyles.staticText}
+              parts={parts}
+              streamingTailPlan={streamingTailPlan}
+              textStyle={textStyle}
+            />
           </View>
         );
       })}
@@ -108,53 +322,59 @@ export const SimpleMarkdown: React.FC<SimpleMarkdownProps> = ({
   );
 };
 
-function parseFormatting(text: string) {
-  const parts: { text: string; bold?: boolean; italic?: boolean }[] = [];
+function parseFormatting(text: string, sourceStart: number): FormattedPart[] {
+  const parts: FormattedPart[] = [];
+  const formattingPattern = /(\*\*(.+?)\*\*|\*(.+?)\*)/g;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
 
-  // Simple parser for **bold**
-  // Note: This is a basic implementation and doesn't handle nested or complex markdown perfectly
-  const boldSplit = text.split(/(\*\*.*?\*\*)/g);
-
-  boldSplit.forEach((segment) => {
-    if (segment.startsWith("**") && segment.endsWith("**")) {
+  while ((match = formattingPattern.exec(text)) !== null) {
+    if (match.index > cursor) {
       parts.push({
-        text: segment.substring(2, segment.length - 2),
-        bold: true,
-      });
-    } else {
-      // Check for italic *text* within non-bold segments
-      const italicSplit = segment.split(/(\*.*?\*)/g);
-      italicSplit.forEach((subSegment) => {
-        if (subSegment.startsWith("*") && subSegment.endsWith("*")) {
-          parts.push({
-            text: subSegment.substring(1, subSegment.length - 1),
-            italic: true,
-          });
-        } else {
-          if (subSegment) parts.push({ text: subSegment });
-        }
+        text: text.slice(cursor, match.index),
+        sourceStart: sourceStart + cursor,
       });
     }
-  });
+
+    const isBold = match[2] !== undefined;
+    const content = isBold ? match[2] : match[3];
+    const markerWidth = isBold ? 2 : 1;
+    parts.push({
+      text: content,
+      sourceStart: sourceStart + match.index + markerWidth,
+      bold: isBold || undefined,
+      italic: isBold ? undefined : true,
+    });
+    cursor = match.index + match[0].length;
+  }
+
+  if (cursor < text.length) {
+    parts.push({
+      text: text.slice(cursor),
+      sourceStart: sourceStart + cursor,
+    });
+  }
 
   return parts;
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   line: {
     flexDirection: "row",
     marginBottom: 4,
     flexWrap: "wrap",
   },
-  header: {
-    fontWeight: "bold",
+  headerSpacing: {
     marginBottom: 8,
     marginTop: 12,
-    color: colorTokens.text.primary,
   },
-  compactHeader: {
+  compactHeaderSpacing: {
     marginBottom: 4,
     marginTop: 6,
+  },
+  header: {
+    fontWeight: "bold",
+    color: colors.text.primary,
   },
   h1: { fontSize: 24 },
   h2: { fontSize: 20 },
@@ -163,17 +383,19 @@ const styles = StyleSheet.create({
   h5: { fontSize: 14 },
   h6: { fontSize: 12 },
   bulletLine: {
-    paddingLeft: 8,
+    paddingStart: 8,
   },
   compactLine: {
     marginBottom: 1,
   },
   bullet: {
-    marginRight: 4,
+    marginEnd: 4,
     opacity: 0.7,
   },
-  text: {
+  staticText: {
     flex: 1,
+  },
+  text: {
     lineHeight: 24,
   },
   compactText: {
@@ -185,4 +407,4 @@ const styles = StyleSheet.create({
   italic: {
     fontStyle: "italic",
   },
-});
+}));

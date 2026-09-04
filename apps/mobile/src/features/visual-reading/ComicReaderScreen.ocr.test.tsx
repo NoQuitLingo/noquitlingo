@@ -10,7 +10,11 @@ import {
 } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import {
+  colorTokensByTheme,
+  rgbaToken,
+  shadowTokensByTheme,
+} from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 const activityProbe = createCurrentActivityTestProbe();
@@ -337,6 +341,48 @@ describe("ComicReaderScreen OCR", () => {
     comicWorkletMocks.scheduleOnRN.mockClear();
   });
 
+  it("keeps the visual reader canvas and loading overlay on exact generated tokens", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
+
+    const rootStyle = StyleSheet.flatten(
+      screen.getByTestId("visual-page-reader-root").props.style,
+    ) as Record<string, unknown>;
+    const canvasStyle = StyleSheet.flatten(
+      screen.getByTestId("visual-page-reader-canvas").props.style,
+    ) as Record<string, unknown>;
+    const backdropStyle = StyleSheet.flatten(
+      (await screen.findByTestId("visual-page-loading-backdrop")).props.style,
+    ) as Record<string, unknown>;
+    const loadingCardStyle = StyleSheet.flatten(
+      screen.getByTestId("visual-page-loading-card").props.style,
+    ) as Record<string, unknown>;
+
+    expect(rootStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(canvasStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(backdropStyle.backgroundColor).toBe(
+      colorTokensByTheme.light.surface.mediaCanvas,
+    );
+    expect(loadingCardStyle).toMatchObject(
+      shadowTokensByTheme.light.mediaOverlay,
+    );
+
+    await act(async () => {
+      screen.getByTestId("visual-page-image").props.onLoad({
+        source: { width: 1200, height: 1800 },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("visual-page-loading-backdrop")).toBeNull();
+    });
+  });
+
   it("commits exactly one navigation in each swipe direction", async () => {
     comicReaderMocks.getComicBundle.mockResolvedValueOnce({
       ...comicBundle,
@@ -582,7 +628,7 @@ describe("ComicReaderScreen OCR", () => {
         screen.getByText("Hello").props.style,
       ) as Record<string, unknown> | undefined;
       expect(tokenStyle?.borderBottomColor).toBe(
-        colorTokens.learning.wordHighlightBorder,
+        colorTokensByTheme.light.learning.wordHighlightBorder,
       );
       expect(tokenStyle?.borderBottomWidth).toBe(1.5);
       expect(tokenStyle?.textDecorationLine).not.toBe("underline");
@@ -725,7 +771,7 @@ describe("ComicReaderScreen OCR", () => {
 
     expect(controlsSurface.backgroundColor).toBeUndefined();
     expect(progressPill.backgroundColor).toBe(
-      rgbaToken(colorTokens.surface.cardRgb, 0.94),
+      rgbaToken(colorTokensByTheme.light.surface.cardRgb, 0.94),
     );
   });
 

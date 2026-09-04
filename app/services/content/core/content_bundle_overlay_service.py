@@ -1,14 +1,78 @@
-from typing import Dict, Any
+from collections.abc import Mapping
+from typing import Any, Dict
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.content_schemas import SourceType
-from app.models.orm import ContentProgress, SentenceLearningRecord, VocabLearningLog
+from app.models.orm import (
+    ContentProgress,
+    SentenceLearningRecord,
+    SourceItem,
+    VocabLearningLog,
+)
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_UNIT_ALIAS_DETAIL_KEY,
+    resolve_epub_unit_alias,
+)
 from app.services.learning.lexical_item import canonicalize_unique_lexical_items
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
+from app.services.core.source_id import derive_epub_artifact_key
+
+
+def _equivalent_epub_unit_source_ids(
+    alias_payload: Mapping[str, Any] | None,
+    source_id: str,
+) -> set[str]:
+    """Return legacy IDs whose persisted alias resolves to this exact unit."""
+
+    normalized_source_id = str(source_id or "").strip()
+    if not normalized_source_id:
+        return set()
+    if not isinstance(alias_payload, Mapping):
+        return {normalized_source_id}
+
+    canonical = resolve_epub_unit_alias(alias_payload, normalized_source_id)
+    canonical_source_id = (
+        canonical.source_id if canonical is not None else normalized_source_id
+    )
+    equivalent = {normalized_source_id, canonical_source_id}
+    aliases = alias_payload.get("aliases")
+    if not isinstance(aliases, Mapping):
+        return equivalent
+
+    for candidate in aliases:
+        candidate_source_id = str(candidate or "").strip()
+        if not candidate_source_id:
+            continue
+        resolved = resolve_epub_unit_alias(alias_payload, candidate_source_id)
+        if resolved is not None and resolved.source_id == canonical_source_id:
+            equivalent.add(candidate_source_id)
+    return equivalent
+
+
+async def _lookup_source_ids_for_unit(
+    db: AsyncSession,
+    source_id: str,
+) -> set[str]:
+    artifact_key = derive_epub_artifact_key(source_id)
+    if artifact_key is None:
+        return {source_id}
+    artifact_hash = artifact_key.split(":", 1)[1]
+    detail = await db.scalar(
+        select(SourceItem.detail_json)
+        .where(
+            SourceItem.active_epub_artifact_key == artifact_hash,
+            SourceItem.status == "active",
+        )
+        .limit(1)
+    )
+    alias_payload = (
+        detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY) if isinstance(detail, Mapping) else None
+    )
+    return _equivalent_epub_unit_source_ids(alias_payload, source_id)
 
 
 async def build_study_overlay_for_source(
@@ -38,18 +102,18 @@ async def build_study_overlay_for_source(
             target.add(identity.canonical_text)
 
     lookup_stmt = (
-        select(VocabLearningLog.word)
+        select(VocabLearningLog.word, VocabLearningLog.source_id)
         .where(VocabLearningLog.user_id == user_id)
-        .where(VocabLearningLog.source_id == source_id)
         .order_by(VocabLearningLog.last_looked_up_at.desc())
-        .limit(max_scan_rows)
     )
+    lookup_source_ids = await _lookup_source_ids_for_unit(db, source_id)
+    lookup_stmt = lookup_stmt.where(VocabLearningLog.source_id.in_(lookup_source_ids))
+    lookup_stmt = lookup_stmt.limit(max_scan_rows)
     lookup_result = await db.execute(lookup_stmt)
+    lookup_rows = lookup_result.fetchall()
     all_lookup_words = {
         identity.canonical_text
-        for identity in canonicalize_unique_lexical_items(
-            row[0] for row in lookup_result.fetchall()
-        )
+        for identity in canonicalize_unique_lexical_items(row[0] for row in lookup_rows)
     }
 
     unclear_stmt = (
@@ -95,6 +159,8 @@ async def build_study_overlay_for_source(
     return {
         "study_highlights": list(all_study_words),
         "unclear_sentences": unclear_sentences,
+        "lookup_count": len(all_lookup_words),
+        "lookup_count_capped": len(lookup_rows) >= max_scan_rows,
     }
 
 

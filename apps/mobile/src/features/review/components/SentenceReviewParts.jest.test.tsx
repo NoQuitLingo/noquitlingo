@@ -11,11 +11,12 @@ import {
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
+    BookOpen: Icon,
     CheckCircle: Icon,
     RefreshCw: Icon,
     RotateCcw: Icon,
     SkipForward: Icon,
-    Sparkles: Icon,
+    TextQuote: Icon,
     Volume2: Icon,
     Zap: Icon,
   };
@@ -44,10 +45,10 @@ describe("SentenceReviewParts", () => {
 
   it("keeps long review content in an expandable, centered frame", () => {
     expect(
-      StyleSheet.flatten(sentenceReviewStyles.reviewCardFill),
+      StyleSheet.flatten(sentenceReviewStyles.light.reviewCardFill),
     ).toMatchObject({ flexGrow: 1 });
     const targetSentenceFrame = StyleSheet.flatten(
-      sentenceReviewStyles.targetSentenceFrame,
+      sentenceReviewStyles.light.targetSentenceFrame,
     );
     expect(targetSentenceFrame).toMatchObject({
       flexGrow: 1,

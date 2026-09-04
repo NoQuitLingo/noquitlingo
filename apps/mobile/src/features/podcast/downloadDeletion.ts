@@ -1,3 +1,5 @@
+import { message as describeMessage } from "@lumoralingo/i18n";
+
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 
 export async function confirmPodcastDownloadDeletion({
@@ -8,9 +10,11 @@ export async function confirmPodcastDownloadDeletion({
   onConfirm: () => void;
 }) {
   const confirmed = await confirmNativeDialog({
-    title: "Delete download?",
-    message: `Remove "${episodeTitle}" from this device? You can download it again later.`,
-    confirmLabel: "Delete",
+    title: describeMessage("podcast:player.download.deleteTitle"),
+    message: describeMessage("podcast:player.download.deleteMessage", {
+      title: episodeTitle,
+    }),
+    confirmLabel: describeMessage("common:actions.delete"),
     role: "destructive",
   });
   if (confirmed) onConfirm();

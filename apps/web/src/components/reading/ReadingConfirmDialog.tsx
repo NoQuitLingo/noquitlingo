@@ -1,3 +1,4 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Dialog, DialogButton } from "../ui";
 
 type ConfirmAction = {
@@ -18,6 +19,7 @@ export function ReadingConfirmDialog({
   action,
   onClose,
 }: ReadingConfirmDialogProps) {
+  const { t } = useI18n();
   const handleClose = () => {
     action?.onCancel?.();
     onClose();
@@ -31,10 +33,10 @@ export function ReadingConfirmDialog({
       footer={
         <>
           <DialogButton variant="ghost" onClick={handleClose}>
-            Cancel
+            {t("common:actions.cancel")}
           </DialogButton>
           <DialogButton variant="primary" onClick={action?.onConfirm}>
-            {action?.confirmText || "Confirm"}
+            {action?.confirmText || t("common:actions.confirm")}
           </DialogButton>
         </>
       }

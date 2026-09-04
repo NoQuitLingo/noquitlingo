@@ -132,10 +132,12 @@ export const getBoundedComicPageIndex = (index: number, pageCount: number) => {
   return Math.max(0, Math.min(Math.floor(index), Math.floor(pageCount) - 1));
 };
 
-export const formatComicPageLabel = (index: number, pageCount: number) => {
+export const getComicPagePosition = (index: number, pageCount: number) => {
   const total = Math.max(1, Math.floor(pageCount || 0));
-  const current = getBoundedComicPageIndex(index, total) + 1;
-  return `Page ${current}/${total}`;
+  return {
+    current: getBoundedComicPageIndex(index, total) + 1,
+    total,
+  };
 };
 
 export const getAdjacentComicPageIndexes = (

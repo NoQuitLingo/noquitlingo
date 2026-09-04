@@ -10,6 +10,16 @@ import pytest
 
 RUNTIME_SOURCE = Path("deploy/self-host").resolve()
 INSTALLER = RUNTIME_SOURCE / "install-runtime.sh"
+LUMORA = RUNTIME_SOURCE / "lumora"
+
+
+def _write_sourceable_lumora(tmp_path: Path) -> Path:
+    source = LUMORA.read_text(encoding="utf-8")
+    entrypoint = '\nmain "$@"'
+    assert source.count(entrypoint) == 1
+    library = tmp_path / "lumora-library"
+    library.write_text(source.rsplit(entrypoint, 1)[0] + "\n", encoding="utf-8")
+    return library
 
 
 def test_runtime_source_contains_host_management_files_only() -> None:
@@ -28,6 +38,68 @@ def test_runtime_source_contains_host_management_files_only() -> None:
     assert "gateway/" not in installer
     assert "postgres/" not in installer
     assert "cutover" not in installer
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or shutil.which("bash") is None,
+    reason="The self-host runtime targets Linux hosts.",
+)
+def test_cross_revision_update_uses_target_backup_validator(tmp_path: Path) -> None:
+    backup_root = tmp_path / "backups"
+    backup_root.mkdir()
+    backup = backup_root / "snapshot.sql.gz"
+    backup.write_bytes(b"database")
+    backup.with_name(f"{backup.name}.manifest.json").write_text(
+        "{}\n", encoding="utf-8"
+    )
+    validator_result = tmp_path / "validator-release"
+    library = _write_sourceable_lumora(tmp_path)
+    target_release = "/releases/target"
+    environment = {
+        **os.environ,
+        "LUMORA_ROOT": str(tmp_path / "lumora"),
+        "LUMORA_RUNTIME_ROOT": str(RUNTIME_SOURCE),
+        "TEST_BACKUP_ROOT": str(backup_root),
+        "TEST_VALIDATOR_RESULT": str(validator_result),
+    }
+    script = r"""
+source "$1"
+env_value() {
+  printf '%s\n' "$TEST_BACKUP_ROOT"
+}
+bootstrap_value() {
+  case "$2" in
+    RELEASE_VERSION) printf '%s\n' 'v1.0.0' ;;
+    ALEMBIC_REVISION) printf '%s\n' 'source_revision' ;;
+    *) return 1 ;;
+  esac
+}
+compose_for() {
+  printf '%s\n' 'Database backup complete: /backups/snapshot.sql.gz'
+}
+metadata_validate_backup() {
+  printf '%s\n' "$1" > "$TEST_VALIDATOR_RESULT"
+}
+create_backup "/releases/source" "pre-update-v2.0.0" \
+  "/releases/source" "/releases/target"
+"""
+
+    result = subprocess.run(
+        ["bash", "-c", script, "lumora-test", str(library)],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert validator_result.read_text(encoding="utf-8").strip() == target_release
+
+    lumora_source = LUMORA.read_text(encoding="utf-8")
+    assert (
+        'create_backup "$source" "pre-update-$target_version" "$source" "$target"'
+        in lumora_source
+    )
 
 
 @pytest.mark.skipif(

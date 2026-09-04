@@ -1,13 +1,9 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import {
-  ChevronDown,
-  ChevronRight,
-  Download,
-  Heart,
-  ListPlus,
-} from "lucide-react";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { ChevronDown, Download, Heart, ListPlus } from "lucide-react";
 import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -138,11 +134,11 @@ function PodcastFavoriteGroupedRowsFixture() {
                   return next;
                 })
               }
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-left text-sm text-text-primary transition hover:bg-surface-raised"
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-start text-sm text-text-primary transition hover:bg-surface-raised"
             >
               <span className="min-w-0 flex items-center gap-2">
                 {collapsed ? (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" />
+                  <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-secondary" />
                 ) : (
                   <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary" />
                 )}
@@ -381,19 +377,19 @@ export const EpisodeSwipeActions: Story = {
 };
 
 const transcriptReady = {
-  label: "Transcript ready",
+  label: describeMessage("podcast:feed.transcript.ready"),
   className:
     "border-status-success-fg/30 bg-status-success-fg/10 text-status-success-fg",
 };
 
 const transcriptQueued = {
-  label: "Queued",
+  label: describeMessage("podcast:feed.transcript.transcribing"),
   className:
     "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg",
 };
 
 const transcriptMissing = {
-  label: "No transcript",
+  label: describeMessage("podcast:feed.transcript.none"),
   className: "border-border bg-surface-raised text-text-muted",
 };
 
@@ -677,7 +673,7 @@ export const CurrentPodcastListPanelStates: Story = {
               className={panelClassName}
               sourceLabel="Current podcast list"
               isLoading={false}
-              error="Unable to load the current list. Try again after reconnecting."
+              error="We couldn't load the current podcast list. Try again."
               items={[]}
               currentEpisodeId={fixtureEpisode.id}
               onClose={noop}

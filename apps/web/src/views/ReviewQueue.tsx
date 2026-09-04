@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   buildReviewObservationAnalyticsEvent,
   resolveReviewSourceType,
   useCollocationLoader,
   useReviewQueue,
+  type ExplanationLocale,
   type LookupOrigin,
   type ReviewQueueObservation,
 } from "@lumoralingo/shared";
@@ -29,9 +32,14 @@ import {
   reviewActivity,
 } from "@lumoralingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../utils/actionFailureReporting";
 
 const ReviewQueue = () => {
   const navigate = useNavigate();
+  const { formatMessage, locale, t } = useI18n();
   const { addToast } = useToast();
   const {
     state: { settings },
@@ -40,6 +48,8 @@ const ReviewQueue = () => {
       settings: {
         autoPronounce?: boolean;
         collocationDisplayLevel?: "basic" | "core" | "full";
+        learningLanguage: string;
+        explanationLocale: ExplanationLocale;
       };
     };
   };
@@ -87,7 +97,11 @@ const ReviewQueue = () => {
     retryHelp,
     recordAudioPlayed,
     recordSessionExit,
-  } = useReviewQueue({ onObservation: onReviewObservation });
+  } = useReviewQueue({
+    onObservation: onReviewObservation,
+    learningLanguage: settings.learningLanguage,
+    explanationLocale: settings.explanationLocale,
+  });
   const reviewActivityItem = useMemo(
     () =>
       currentItem
@@ -152,8 +166,21 @@ const ReviewQueue = () => {
   }, []);
 
   useEffect(() => {
-    if (submissionError) addToast("操作失败，请重试", "error");
-  }, [addToast, submissionError]);
+    if (!submissionError) return;
+    const feedback = resolveWebActionFailure(
+      submissionError,
+      {
+        titleDescriptor: describeMessage(
+          "learning:sentenceReview.errors.answerNotSavedTitle",
+        ),
+        messageDescriptor: describeMessage(
+          "learning:sentenceReview.errors.answerNotSavedMessage",
+        ),
+      },
+      { operation: "sentence_review.answer.save" },
+    );
+    addToast(formatMessage(feedback.messageDescriptor), "error");
+  }, [addToast, formatMessage, submissionError]);
 
   const handleBack = useCallback(() => {
     recordSessionExit();
@@ -171,15 +198,39 @@ const ReviewQueue = () => {
         .current!.play(text)
         .then(() => recordAudioPlayed(target, trigger))
         .catch((error) => {
-          if (
-            error instanceof Error &&
-            (error.name === "NotAllowedError" || error.name === "AbortError")
-          )
+          if (error instanceof Error && error.name === "AbortError") return;
+          if (error instanceof Error && error.name === "NotAllowedError") {
+            if (trigger === "explicit") {
+              addToast(
+                t("learning:sentenceReview.errors.audioBlocked"),
+                "warning",
+              );
+            }
             return;
-          console.error("Failed to play Sentence Review audio:", error);
+          }
+          if (trigger === "auto") {
+            reportWebActionFailure(error, {
+              operation: "sentence_review.audio.auto_play",
+              severity: "warning",
+            });
+            return;
+          }
+          const feedback = resolveWebActionFailure(
+            error,
+            {
+              titleDescriptor: describeMessage(
+                "learning:sentenceReview.errors.audioUnavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "learning:sentenceReview.errors.audioUnavailableMessage",
+              ),
+            },
+            { operation: "sentence_review.audio.play" },
+          );
+          addToast(formatMessage(feedback.messageDescriptor), "error");
         });
     },
-    [recordAudioPlayed],
+    [addToast, formatMessage, locale, recordAudioPlayed, t],
   );
 
   useEffect(() => {
@@ -272,7 +323,7 @@ const ReviewQueue = () => {
             id: "web:sentence-review",
             platform: getActivityPlatform(),
             kind: "review",
-            title: "Sentence Review",
+            title: t("learning:sentenceReview.title"),
             priority: 50,
             resource: {
               type: "review_set",
@@ -318,11 +369,13 @@ const ReviewQueue = () => {
       inspectedWord,
       isLoadingHelp,
       isRandomMode,
+      locale,
       queue.length,
       reviewSessionId,
       selectedAction,
       showContext,
       showHelpPanel,
+      t,
     ],
   );
 

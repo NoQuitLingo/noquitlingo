@@ -1,0 +1,51 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "Apprenez l’anglais par la lecture, l’écoute, l’expression orale et le vocabulaire"
+  },
+  "actions": {
+    "back": "Retour",
+    "cancel": "Annuler",
+    "clear": "Effacer",
+    "close": "Fermer",
+    "confirm": "Confirmer",
+    "continue": "Continuer",
+    "delete": "Supprimer",
+    "notNow": "Pas maintenant",
+    "ok": "OK",
+    "openSettings": "Ouvrir les paramètres",
+    "refresh": "Actualiser",
+    "retry": "Réessayer",
+    "save": "Enregistrer",
+    "search": "Rechercher"
+  },
+  "status": {
+    "loading": "Chargement…",
+    "loadingApp": "Chargement de LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "Boîte de dialogue",
+    "closeDialog": "Fermer la boîte de dialogue",
+    "notifications": "Notifications",
+    "dismissNotification": "Ignorer la notification"
+  },
+  "recovery": {
+    "title": "LumoraLingo doit être rechargé",
+    "message": "Un problème inattendu est survenu. Rechargez l’application pour reprendre à partir de votre dernière progression enregistrée.",
+    "action": "Recharger LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "La configuration de l’application de bureau n’est pas prête",
+    "unavailableMessage": "LumoraLingo n’a pas pu ouvrir votre profil réservé à cet appareil. Ouvrez les Paramètres pour vérifier la configuration de l’application de bureau ou exporter les diagnostics."
+  },
+  "placeholders": {
+    "learn": "Vue Apprentissage (bientôt disponible)",
+    "drill": "Vue Exercices (bientôt disponible)",
+    "apply": "Vue Mise en pratique (bientôt disponible)",
+    "stats": "Vue Statistiques (bientôt disponible)"
+  },
+  "itemsSelected_one": "{{count}} élément sélectionné",
+  "itemsSelected_many": "{{count}} élément sélectionné",
+  "itemsSelected_other": "{{count}} élément sélectionné"
+}

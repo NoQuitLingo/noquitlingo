@@ -1,0 +1,274 @@
+{
+  "narration": {
+    "updated": "Hoạt động hiện tại đã được cập nhật",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "Phụ đề trực tiếp đang chờ",
+      "connecting": "Phụ đề trực tiếp đang kết nối",
+      "listening": "Phụ đề trực tiếp đang nghe",
+      "synced": "Phụ đề trực tiếp đã đồng bộ",
+      "paused": "Phụ đề trực tiếp đã tạm dừng",
+      "stopping": "Phụ đề trực tiếp đang dừng",
+      "error": "Phụ đề trực tiếp không khả dụng"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "mục từ hiện tại",
+      "term": "“{{term}}”"
+    },
+    "podcast": {
+      "current": "podcast này",
+      "titled": "Podcast “{{title}}”"
+    },
+    "podcastChannel": {
+      "current": "kênh podcast này",
+      "titled": "kênh podcast “{{title}}”"
+    },
+    "playlist": {
+      "current": "danh sách phát",
+      "titled": "danh sách phát “{{title}}”"
+    },
+    "episode": {
+      "current": "tập hiện tại",
+      "titled": "“{{title}}”"
+    },
+    "visual": {
+      "content": "nội dung hiện tại",
+      "comic": "truyện tranh hiện tại",
+      "pdf": "tệp PDF hiện tại",
+      "titled": "“{{title}}”"
+    },
+    "library": {
+      "content": "nội dung học tập",
+      "titled": "“{{title}}”"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "định nghĩa từ điển",
+      "usages": "các ngữ cảnh khác",
+      "history": "lịch sử tra cứu",
+      "conversation": "lịch sử hỏi thêm",
+      "content": "nội dung tra cứu"
+    },
+    "styles": {
+      "default": "giải thích mặc định",
+      "simple": "giải thích đơn giản",
+      "deep": "giải thích chuyên sâu",
+      "explanation": "phần giải thích"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "Đang tìm podcast",
+      "browsingView": "Đang duyệt Podcast {{view}}",
+      "browsingSource": "Đang duyệt {{source}}",
+      "browsing": "Đang duyệt podcast"
+    },
+    "lookup": {
+      "active": "Đang tra cứu {{target}}",
+      "activeWithDetails": "Đang tra cứu {{target}} ({{details}})"
+    },
+    "reading": {
+      "active": "Đang đọc",
+      "withTitle": "Đang đọc “{{title}}”"
+    },
+    "review": {
+      "choosing": "Đang chọn chế độ ôn tập",
+      "active": "Đang ôn tập"
+    },
+    "sentenceStudy": "Đang học từng câu",
+    "audiobook": {
+      "browsing": "Đang duyệt sách nói",
+      "listening": "Đang nghe sách nói",
+      "withTitle": "Đang nghe “{{title}}”"
+    },
+    "comic": {
+      "browsing": "Đang duyệt truyện tranh",
+      "reading": "Đang đọc truyện tranh",
+      "withTitle": "Đang đọc “{{title}}”"
+    },
+    "pdf": {
+      "reading": "Đang đọc PDF",
+      "withTitle": "Đang đọc “{{title}}”"
+    },
+    "media": {
+      "listening": "Đang nghe",
+      "listeningWithTitle": "Đang nghe “{{title}}”",
+      "watching": "Đang xem",
+      "watchingWithTitle": "Đang xem “{{title}}”",
+      "learning": "Đang học với nội dung đa phương tiện",
+      "learningWithTitle": "Đang học với “{{title}}”"
+    },
+    "library": {
+      "browsing": "Đang duyệt thư viện nội dung",
+      "withTitle": "Đang duyệt “{{title}}”"
+    },
+    "settings": "Đang điều chỉnh cài đặt học tập",
+    "insights": "Đang xem thông tin học tập",
+    "account": "Đang quản lý tài khoản",
+    "navigation": "Đang duyệt LumoraLingo",
+    "voice": "Đang luyện nói",
+    "generic": "Một hoạt động học tập đang diễn ra",
+    "genericWithTitle": "Đang hoạt động trong “{{title}}”"
+  },
+  "companion": {
+    "generic": "Đồng thời: {{activity}}",
+    "podcast": {
+      "playing": "Đồng thời đang phát {{episode}}",
+      "playingWithDetails": "Đồng thời đang phát {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "Đã đổi tốc độ phát thành {{rate}}×",
+      "liveCaptionsActivated": "Đã bật phụ đề trực tiếp",
+      "playbackStarted": "Đã bắt đầu phát podcast",
+      "playbackPaused": "Đã tạm dừng podcast",
+      "playbackCompleted": "Đã phát xong podcast",
+      "liveCaptionsPaused": "Đã tạm dừng phụ đề trực tiếp",
+      "liveCaptionsDeactivated": "Đã tắt phụ đề trực tiếp",
+      "favoriteAdded": "Đã thêm {{target}} vào mục yêu thích",
+      "favoriteRemoved": "Đã xóa {{target}} khỏi mục yêu thích",
+      "episodeAddedToPlaylist": "Đã thêm {{target}} vào {{playlist}}",
+      "episodeRemovedFromPlaylist": "Đã xóa {{target}} khỏi {{playlist}}",
+      "playlistCreated": "Đã tạo {{playlist}}",
+      "playlistRenamed": "Đã đổi tên danh sách phát",
+      "playlistRenamedTo": "Đã đổi tên danh sách phát thành “{{name}}”",
+      "playlistRenamedFromTo": "Đã đổi tên danh sách phát “{{previousName}}” thành “{{name}}”",
+      "playlistDeleted": "Đã xóa {{playlist}}",
+      "playlistReordered": "Đã sắp xếp lại các tập trong {{playlist}}",
+      "playlistReorderedPositions": "Đã chuyển một tập trong {{playlist}} từ vị trí {{from}} sang {{to}}",
+      "feedSubscribed": "Đã đăng ký {{channel}}",
+      "feedUnsubscribed": "Đã hủy đăng ký {{channel}}",
+      "subscriptionsImported_other": "Đã nhập {{count}} đăng ký podcast",
+      "subscriptionsImportedUnknown": "Đã nhập các đăng ký podcast",
+      "downloadStarted": "Đã bắt đầu tải {{target}}",
+      "downloadCompleted": "Đã tải xong {{target}}",
+      "downloadCancelled": "Đã hủy tải {{target}}",
+      "downloadFailed": "Không thể tải {{target}}",
+      "downloadRemoved": "Đã xóa tệp ngoại tuyến của {{target}}",
+      "downloadsCleared_other": "Đã xóa {{count}} bản tải podcast",
+      "downloadsClearedUnknown": "Đã xóa các bản tải podcast",
+      "transcriptionStarted": "Đã bắt đầu tạo bản chép lời cho {{target}}",
+      "retranscriptionStarted": "Đã bắt đầu tạo lại bản chép lời cho {{target}}",
+      "transcriptionCompleted": "Đã tạo xong bản chép lời cho {{target}}",
+      "transcriptionFailed": "Không thể tạo bản chép lời cho {{target}}"
+    },
+    "pdf": {
+      "highlightCreated": "Đã tạo phần tô sáng trong {{target}}",
+      "highlightCreatedOnPage": "Đã tạo phần tô sáng ở trang {{page}} của {{target}}",
+      "highlightRemoved": "Đã xóa phần tô sáng khỏi {{target}}",
+      "highlightRemovedOnPage": "Đã xóa phần tô sáng khỏi trang {{page}} của {{target}}"
+    },
+    "visual": {
+      "ocrStarted": "Đã bắt đầu nhận dạng văn bản trong {{target}}",
+      "ocrCompleted": "Đã nhận dạng xong văn bản trong {{target}}",
+      "ocrCompletedWithProgress": "Đã nhận dạng xong văn bản trong {{target}} ({{processed}}/{{total}} mục)",
+      "ocrFailed": "Không thể nhận dạng văn bản trong {{target}}"
+    },
+    "library": {
+      "indexRefreshStarted": "Đã bắt đầu làm mới chỉ mục thư viện nội dung",
+      "indexRefreshStartedFor": "Đã bắt đầu làm mới {{title}}",
+      "indexRefreshCompleted": "Đã làm mới xong chỉ mục thư viện nội dung",
+      "indexRefreshCompletedFor": "Đã làm mới xong {{title}}",
+      "indexRefreshCompletedWithCount": "Đã làm mới xong chỉ mục thư viện nội dung ({{count}} mục)",
+      "indexRefreshCompletedForWithCount": "Đã làm mới xong {{title}} ({{count}} mục)",
+      "indexRefreshFailed": "Không thể làm mới chỉ mục thư viện nội dung",
+      "indexRefreshFailedFor": "Không thể làm mới {{title}}",
+      "itemOpened": "Đã mở nội dung học tập",
+      "itemOpenedWithTitle": "Đã mở “{{title}}”"
+    },
+    "media": {
+      "segmentReplayed": "Đã phát lại một đoạn",
+      "segmentReplayedNumbered": "Đã phát lại đoạn {{segment}}",
+      "segmentRepeated": "Đã phát lại cùng một đoạn {{count}} lần trong vòng {{window}} giây",
+      "rangeRepeated": "Đã phát lại phần gần giây thứ {{start}} {{count}} lần trong vòng {{window}} giây",
+      "playbackRewound": "Đã tua lại từ giây thứ {{from}} đến {{to}}",
+      "sentenceBookmarked": "Đã đánh dấu một câu",
+      "unclearMarked": "Đã đánh dấu nội dung là chưa rõ"
+    },
+    "lookup": {
+      "pronunciationRequested": "Đã phát âm thanh phát âm của mục tra cứu",
+      "pronunciationRequestedFor": "Đã phát cách phát âm của {{target}}",
+      "opened": "Đã mở tra cứu theo ngữ cảnh",
+      "openedFor": "Đã tra cứu {{target}}",
+      "sectionViewed": "Đã xem nội dung tra cứu",
+      "sectionViewedNamed": "Đã xem {{section}}",
+      "sectionViewedFor": "Đã xem nội dung tra cứu cho {{target}}",
+      "sectionViewedNamedFor": "Đã xem {{section}} cho {{target}}",
+      "styleSelected": "Đã đổi kiểu giải thích tra cứu",
+      "styleSelectedNamed": "Đã đổi phần giải thích tra cứu thành {{style}}",
+      "styleSelectedFor": "Đã đổi kiểu giải thích cho {{target}}",
+      "styleSelectedNamedFor": "Đã đổi phần giải thích cho {{target}} thành {{style}}",
+      "relatedTermSelected": "Đã xem một thuật ngữ liên quan",
+      "relatedTermSelectedNamed": "Đã xem thuật ngữ liên quan {{selected}}",
+      "relatedTermSelectedFrom": "Đã chuyển từ {{target}} sang thuật ngữ liên quan {{selected}}",
+      "visualizationRequested": "Đã yêu cầu hình minh họa tra cứu",
+      "visualizationRequestedFor": "Đã yêu cầu hình minh họa cho {{target}}",
+      "visualizationCompleted": "Đã tạo hình minh họa tra cứu",
+      "visualizationCompletedFor": "Đã tạo hình minh họa cho {{target}}",
+      "followUpSubmitted": "Đã gửi câu hỏi tiếp theo cho tra cứu theo ngữ cảnh",
+      "followUpSubmittedFor": "Đã gửi câu hỏi tiếp theo về {{target}}",
+      "followUpCompleted": "Đã hoàn tất câu hỏi tiếp theo cho tra cứu theo ngữ cảnh",
+      "followUpCompletedFor": "Đã hoàn tất câu hỏi tiếp theo về {{target}}"
+    },
+    "review": {
+      "helpRequested": "Đã yêu cầu trợ giúp ôn tập",
+      "stillUnclear": "Vẫn chưa rõ sau khi dùng trợ giúp",
+      "continuedAfterHelp": "Đã tiếp tục ôn tập sau khi dùng trợ giúp",
+      "helpSkipped": "Đã bỏ qua trợ giúp ôn tập",
+      "contextRevealed": "Đã xem thêm ngữ cảnh",
+      "audioPlayed": "Đã phát âm thanh ôn tập",
+      "responseRecorded": "Đã ghi nhận câu trả lời ôn tập",
+      "itemAdvanced": "Đã chuyển sang mục học tập tiếp theo",
+      "sessionStarted": "Đã bắt đầu ôn tập",
+      "sessionCompleted": "Đã hoàn tất buổi ôn tập",
+      "sessionExited": "Đã rời buổi ôn tập"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "Đã ghi nhận câu trả lời học câu",
+      "itemAdvanced": "Đã chuyển sang mục học tập tiếp theo",
+      "itemRevisited": "Đã quay lại mục học tập trước",
+      "sessionStarted": "Đã bắt đầu học câu",
+      "sessionCompleted": "Đã hoàn tất học câu",
+      "sessionExited": "Đã rời phần học câu",
+      "assistanceRequested": "Đã yêu cầu giải thích thêm"
+    },
+    "reading": {
+      "assistanceRequested": "Đã yêu cầu giải thích thêm"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "Đã thêm một mục vào ôn tập từ vựng",
+      "masteryChanged": "Đã cập nhật mức độ thành thạo từ vựng"
+    },
+    "voice": {
+      "practiceResponseRecorded": "Đã hoàn tất một câu trả lời luyện nói"
+    },
+    "fallback": {
+      "pattern": "Đã phát hiện một kiểu hoạt động gần đây",
+      "action": "Đã hoàn tất một hoạt động gần đây"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "Trang này chưa báo cáo hoạt động miền nào",
+    "producerStale": "Nguồn hoạt động {{producer}} đã quá hạn",
+    "producerDisconnected": "Nguồn hoạt động {{producer}} đã ngắt kết nối",
+    "sequenceGap_other": "Luồng hoạt động đang thiếu {{count}} khung"
+  },
+  "inspector": {
+    "current": "Hiện tại",
+    "background": "Nền",
+    "noOngoing": "Hiện không có hoạt động học tập nào đang diễn ra",
+    "noRecent": "Không có hoạt động học tập gần đây",
+    "justNow": "Vừa xong"
+  }
+}

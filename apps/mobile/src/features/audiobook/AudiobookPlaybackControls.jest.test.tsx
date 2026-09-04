@@ -40,7 +40,7 @@ describe("AudiobookPlaybackControls under Jest", () => {
 
     expect(screen.getByLabelText("Seek audiobook")).toBeTruthy();
     expect(screen.getByText("30s")).toBeTruthy();
-    expect(screen.getByText("120s")).toBeTruthy();
+    expect(screen.getByText("2m")).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText("Transcribe audiobook"));
     fireEvent.press(screen.getByLabelText("Skip back 10 seconds"));

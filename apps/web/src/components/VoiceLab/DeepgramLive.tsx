@@ -1,10 +1,24 @@
 import { useState, useEffect, useRef } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Card, Button, Tag } from "../ui";
 import { Mic, MicOff, AlertCircle } from "lucide-react";
 import { getAccessToken } from "../../api/auth";
 import { resolveAuthedWsUrl } from "../../utils/backendEndpoint";
+import { getVoiceLabFailureDescriptor } from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
+
+const CONNECTION_LABELS: Record<ConnectionState, MessageKey> = {
+  disconnected: "voice:practice.statuses.disconnected",
+  connecting: "voice:lab.states.connecting",
+  connected: "voice:lab.states.connected",
+  error: "voice:lab.states.error",
+};
 
 interface DeepgramMessage {
   type?: "transcript" | "error";
@@ -13,11 +27,12 @@ interface DeepgramMessage {
 }
 
 const DeepgramLive = () => {
+  const { formatMessage, t } = useI18n();
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("disconnected");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
 
   const microphoneRef = useRef<MediaRecorder | null>(null);
   const connectionRef = useRef<WebSocket | null>(null);
@@ -44,13 +59,11 @@ const DeepgramLive = () => {
 
       ws.onopen = () => {
         setConnectionState("connected");
-        console.log("Deepgram: Connected via Proxy");
         startMicrophone(stream, ws);
       };
 
       ws.onclose = () => {
         setConnectionState("disconnected");
-        console.log("Deepgram: Disconnected");
         stopMicrophone(); // Ensure mic stops
       };
 
@@ -62,23 +75,41 @@ const DeepgramLive = () => {
               setTranscript((prev) => prev + (prev ? " " : "") + msg.text);
             }
           } else if (msg.type === "error") {
-            setError(msg.message || "Unknown stream error");
+            setError(
+              getVoiceLabFailureDescriptor(
+                msg,
+                "voice_lab.live_transcription.stream",
+                describeMessage(
+                  "voice:lab.failure.liveTranscriptionInterrupted",
+                ),
+              ),
+            );
           }
         } catch {
           // ignore
         }
       };
 
-      ws.onerror = (err) => {
-        console.error("Deepgram Error:", err);
-        setError("Connection Error");
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureDescriptor(
+            errorEvent,
+            "voice_lab.live_transcription.connection",
+            describeMessage("voice:lab.failure.liveTranscriptionConnect"),
+          ),
+        );
         setConnectionState("error");
       };
 
       setIsListening(true);
-    } catch (err) {
-      console.error("Failed to start Deepgram:", err);
-      setError(err instanceof Error ? err.message : "Failed to start Deepgram");
+    } catch (error) {
+      setError(
+        getVoiceLabFailureDescriptor(
+          error,
+          "voice_lab.live_transcription.start",
+          describeMessage("voice:lab.failure.liveTranscriptionStart"),
+        ),
+      );
       setConnectionState("error");
       stopMicrophone();
     }
@@ -127,12 +158,12 @@ const DeepgramLive = () => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <Card title="Deepgram Control">
+      <Card title={t("voice:lab.transcriptionTools.deepgramControl")}>
         <div className="space-y-6">
           <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
-                State
+                {t("voice:lab.common.state")}
               </span>
               <Tag
                 color={
@@ -145,14 +176,17 @@ const DeepgramLive = () => {
                         : "gray"
                 }
               >
-                {connectionState.toUpperCase()}
+                {t(CONNECTION_LABELS[connectionState])}
               </Tag>
             </div>
 
             {error && (
-              <div className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2">
+              <div
+                role="alert"
+                className="mb-4 p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded flex items-start gap-2"
+              >
                 <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                <span>{error}</span>
+                <span>{formatMessage(error)}</span>
               </div>
             )}
 
@@ -165,25 +199,27 @@ const DeepgramLive = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" /> Stop Transcription{" "}
+                  <MicOff size={16} className="me-2" />
+                  {t("voice:lab.common.stopTranscription")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" /> Start Transcription{" "}
+                  <Mic size={16} className="me-2" />
+                  {t("voice:lab.common.startTranscription")}
                 </>
               )}
             </Button>
 
             <p className="mt-3 text-xs text-text-muted text-center">
-              Uses Deepgram "Nova-3" Model via Proxy.
+              {t("voice:lab.transcriptionTools.usesNovaProxy")}
             </p>
           </div>
         </div>
       </Card>
 
       <Card
-        title="Live Transcript"
+        title={t("voice:lab.common.liveTranscript")}
         className="min-h-[300px] flex flex-col relative"
       >
         {transcript ? (
@@ -192,13 +228,17 @@ const DeepgramLive = () => {
           </div>
         ) : (
           <div className="flex-grow flex items-center justify-center text-text-muted/30 font-mono text-sm h-64">
-            {isListening ? "Listening..." : "Ready to transcribe..."}
+            {t(
+              isListening
+                ? "voice:lab.common.listening"
+                : "voice:lab.common.readyToTranscribe",
+            )}
           </div>
         )}
         {transcript && (
-          <div className="absolute top-4 right-4">
+          <div className="absolute end-4 top-4">
             <Button variant="ghost" size="sm" onClick={() => setTranscript("")}>
-              Clear
+              {t("voice:lab.common.clear")}
             </Button>
           </div>
         )}

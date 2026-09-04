@@ -90,29 +90,29 @@ describe("getTranscriptActionMeta", () => {
         isRetranscribing: true,
       }),
     ).toBe("retranscribing");
-    expect(getTranscriptBadgeMeta("retranscribing").label).toBe(
-      "Retranscribing",
+    expect(getTranscriptBadgeMeta("retranscribing").label.id).toBe(
+      "podcast:feed.transcript.retranscribing",
     );
   });
 
   it("teaches click and hold behavior for completed transcripts", () => {
-    expect(getTranscriptActionMeta("completed").title).toBe(
-      "Click to enter intensive listening. Press and hold to retranscribe.",
+    expect(getTranscriptActionMeta("completed").title.id).toBe(
+      "podcast:feed.transcript.openHint",
     );
   });
 
   it("teaches retranscription progress behavior distinctly", () => {
-    expect(getTranscriptActionMeta("retranscribing").title).toBe(
-      "Retranscription in progress. Press and hold to force restart if it seems stuck.",
+    expect(getTranscriptActionMeta("retranscribing").title.id).toBe(
+      "podcast:feed.transcript.retranscriptionProgressHint",
     );
   });
 
   it("teaches progress and force-restart behavior for active transcripts", () => {
-    expect(getTranscriptActionMeta("pending").title).toBe(
-      "Transcription in progress. Press and hold to force restart if it seems stuck.",
+    expect(getTranscriptActionMeta("pending").title.id).toBe(
+      "podcast:feed.transcript.progressHint",
     );
-    expect(getTranscriptActionMeta("processing").title).toBe(
-      "Transcription in progress. Press and hold to force restart if it seems stuck.",
+    expect(getTranscriptActionMeta("processing").title.id).toBe(
+      "podcast:feed.transcript.progressHint",
     );
   });
 });

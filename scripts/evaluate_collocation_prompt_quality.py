@@ -73,6 +73,8 @@ def structural_flags(item: dict[str, Any]) -> list[str]:
     if not text:
         return ["empty_text"]
     tokens = [token.strip(".,!?;:\"'()[]{}") for token in text.split()]
+    if len([token for token in tokens if token]) < 2:
+        return ["single_token_text"]
     if len(tokens) >= 2 and tokens[-2] == "to" and tokens[-1] in DANGLING_TO_MODIFIERS:
         return ["ends_with_modifier"]
     return []
@@ -81,6 +83,7 @@ def structural_flags(item: dict[str, Any]) -> list[str]:
 def evaluate_expectations(
     items: list[dict[str, Any]],
     *,
+    observed_items: Sequence[dict[str, Any]] | None = None,
     must_include: Sequence[str] = (),
     must_include_any: Sequence[Sequence[str]] = (),
     must_exclude: Sequence[str] = (),
@@ -91,6 +94,16 @@ def evaluate_expectations(
         if isinstance(item, dict)
         if (normalized := _normalize_phrase(item.get("text")))
     }
+    observed_texts = (
+        {
+            normalized
+            for item in observed_items
+            if isinstance(item, dict)
+            if (normalized := _normalize_phrase(item.get("text")))
+        }
+        if observed_items is not None
+        else texts
+    )
     required = [_normalize_phrase(value) for value in must_include]
     required_any = [
         [_normalize_phrase(value) for value in alternatives if _normalize_phrase(value)]
@@ -103,7 +116,7 @@ def evaluate_expectations(
         for alternatives in required_any
         if alternatives and not any(value in texts for value in alternatives)
     ]
-    forbidden_hits = [value for value in forbidden if value and value in texts]
+    forbidden_hits = [value for value in forbidden if value and value in observed_texts]
     return {
         "required_total": len(required),
         "required_met": len(required) - len(missing),
@@ -183,17 +196,19 @@ async def _run_completion(
             parsed = service._parse_collocation_payload(raw)
         if parsed is None:
             raise ValueError("model returned an invalid collocation payload")
-        words = service._tokenize_sentence_words(sentence)
-        items = service._normalize_collocation_list(parsed, words)
+        raw_items = [item for item in parsed if isinstance(item, dict)]
         flags = [
             {"text": item.get("text"), "flags": item_flags}
-            for item in items
+            for item in raw_items
             if (item_flags := structural_flags(item))
         ]
+        words = service._tokenize_sentence_words(sentence)
+        items = service._normalize_collocation_list(parsed, words)
         return {
             "ok": True,
             "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
             "raw": raw,
+            "raw_items": raw_items,
             "items": items,
             "structural_flags": flags,
         }
@@ -202,6 +217,7 @@ async def _run_completion(
             "ok": False,
             "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
             "error": f"{type(exc).__name__}: {exc}",
+            "raw_items": [],
             "items": [],
             "structural_flags": [],
         }
@@ -236,6 +252,7 @@ async def _evaluate_case(
                 )
             output["expectations"] = evaluate_expectations(
                 output["items"],
+                observed_items=output["raw_items"],
                 must_include=case["must_include"],
                 must_include_any=case["must_include_any"],
                 must_exclude=case["must_exclude"],
@@ -291,6 +308,15 @@ def _summarize(
     return summary
 
 
+def _has_quality_failures(summary: dict[str, dict[str, Any]]) -> bool:
+    return any(
+        metrics["failed_calls"] > 0
+        or metrics["expectation_passes"] < metrics["calls"]
+        or any(metrics["structural_flag_counts"].values())
+        for metrics in summary.values()
+    )
+
+
 async def run(args: argparse.Namespace) -> int:
     corpus = _load_corpus(args.corpus)
     candidate_instructions = ""
@@ -322,7 +348,7 @@ async def run(args: argparse.Namespace) -> int:
         ]
     )
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "corpus": {
             "name": corpus["name"],
             "case_count": len(corpus["cases"]),
@@ -331,6 +357,7 @@ async def run(args: argparse.Namespace) -> int:
         "model": model,
         "temperature": 0.0,
         "repetitions": max(1, args.repetitions),
+        "assert_quality": bool(args.assert_quality),
         "prompt_template_sha256": _stable_sha256(COLLOCATION_PROMPT),
         "output_contract": "plain_text_csv3",
         "variants": {
@@ -360,9 +387,11 @@ async def run(args: argparse.Namespace) -> int:
         )
     else:
         print(rendered)
-    return (
-        1 if any(value["failed_calls"] for value in report["summary"].values()) else 0
+    provider_failed = any(
+        metrics["failed_calls"] > 0 for metrics in report["summary"].values()
     )
+    quality_failed = args.assert_quality and _has_quality_failures(report["summary"])
+    return 1 if provider_failed or quality_failed else 0
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -375,6 +404,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model")
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--repetitions", type=int, default=1)
+    parser.add_argument(
+        "--assert-quality",
+        action="store_true",
+        help="Exit non-zero for expectation misses or structural violations.",
+    )
     return parser.parse_args(argv)
 
 

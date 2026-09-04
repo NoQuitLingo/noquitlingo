@@ -1,5 +1,14 @@
 import { StyleSheet } from "react-native";
+import { nativeWindFallbackObjectsByTheme } from "@lumoralingo/ui-tokens/generated/nativewind/fallbacks";
+import type { ThemeId } from "@lumoralingo/shared/theme";
 
-import { nativeWindFallbackObjects } from "@lumoralingo/ui-tokens/generated/nativewind/fallbacks";
+type NativeWindFallbacks = (typeof nativeWindFallbackObjectsByTheme)[ThemeId];
 
-export const nativeWindFallbacks = StyleSheet.create(nativeWindFallbackObjects);
+export const nativeWindFallbacksByTheme = Object.fromEntries(
+  Object.entries(nativeWindFallbackObjectsByTheme).map(
+    ([themeId, fallbackObjects]) => [
+      themeId,
+      StyleSheet.create(fallbackObjects),
+    ],
+  ),
+) as Readonly<Record<ThemeId, NativeWindFallbacks>>;

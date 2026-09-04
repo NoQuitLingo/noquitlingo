@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Radio } from "lucide-react";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
-import { formatSeconds } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import PodcastArtworkImage from "../../podcast/PodcastArtworkImage";
 import {
@@ -29,6 +29,7 @@ function PodcastChannelArtwork({
   channel: PodcastChannelEntry;
   rank: number;
 }) {
+  const { formatter, t } = useI18n();
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const hasArtwork = Boolean(channel.image_url?.trim());
@@ -48,7 +49,9 @@ function PodcastChannelArtwork({
         aria-label={
           activeArtworkUrl
             ? undefined
-            : `${channel.title} podcast cover unavailable`
+            : t("learning:performance.podcast.coverUnavailable", {
+                title: channel.title,
+              })
         }
         aria-hidden={activeArtworkUrl ? true : undefined}
       >
@@ -65,21 +68,25 @@ function PodcastChannelArtwork({
         />
       ) : null}
       <span
-        aria-label={`Rank ${rank}`}
+        aria-label={t("learning:performance.podcast.rank", {
+          rank: formatter.formatNumber(rank),
+        })}
         className="absolute bottom-1 right-1 z-10 inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface-inverse/75 text-[9px] font-mono font-bold text-text-inverse shadow-sm"
         data-testid={`podcast-ranking-badge-${channel.feed_id}`}
       >
-        {rank}
+        {formatter.formatNumber(rank)}
       </span>
     </div>
   );
 }
 
 const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
+  const { formatter, t } = useI18n();
+
   if (!channels || channels.length === 0) {
     return (
       <div className="text-text-muted font-mono text-sm italic">
-        {">>"} NO_PODCAST_LISTENING_DATA
+        {t("learning:performance.podcast.noData")}
       </div>
     );
   }
@@ -103,14 +110,19 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
         data-testid="podcast-ranking-summary"
       >
         <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-text-muted">
-          Top Channels
+          {t("learning:performance.podcast.topChannels")}
         </span>
         <span className="text-xs font-mono font-bold text-data-studyTime-podcast">
-          {formatSeconds(totalSeconds)} total
+          {t("learning:performance.podcast.total", {
+            duration: formatter.formatDuration(totalSeconds, {
+              maxUnits: 2,
+              unitDisplay: "narrow",
+            }),
+          })}
         </span>
       </div>
 
-      <ol aria-label="Podcast channel ranking">
+      <ol aria-label={t("learning:performance.podcast.rankingA11y")}>
         {sortedChannels.map((channel, index) => {
           const channelSeconds = Math.max(0, channel.total_seconds);
           const relativeSeconds = channelSeconds / maxSeconds;
@@ -137,10 +149,19 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
                 <div className="mt-2">
                   <div className="flex items-center justify-between gap-3">
                     <span className="shrink-0 text-xs font-mono font-bold text-data-studyTime-podcast">
-                      {formatSeconds(channelSeconds)}
+                      {formatter.formatDuration(channelSeconds, {
+                        maxUnits: 2,
+                        unitDisplay: "narrow",
+                      })}
                     </span>
                     <span className="truncate text-[10px] font-mono text-text-muted">
-                      {percent.toFixed(1)}% of total
+                      {t("learning:performance.podcast.percentOfTotal", {
+                        percent: formatter.formatNumber(percent / 100, {
+                          style: "percent",
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        }),
+                      })}
                     </span>
                   </div>
 

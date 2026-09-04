@@ -1,0 +1,192 @@
+{
+  "embeddedContentTitle": "사전 콘텐츠",
+  "actions": {
+    "lookUp": "{{term}} 검색",
+    "lookupDialog": "{{term}} 검색",
+    "translate": "번역",
+    "hideTranslation": "클릭하여 번역 숨기기",
+    "playAudio": "{{label}} 재생",
+    "playPronunciation": "발음 재생",
+    "playPronunciationFor": "{{term}} 발음 재생",
+    "closeDictionary": "사전 닫기",
+    "showMoreCount": "{{formattedCount}}개 더 보기",
+    "showDetails": "사전 세부 정보 더 보기",
+    "showDetailsFor": "{{term}}의 사전 세부 정보 더 보기",
+    "generateVisualization": "시각 자료 생성",
+    "markKnown": "아는 단어로 표시",
+    "unmarkKnown": "아는 단어 표시 해제",
+    "addToReview": "복습에 추가"
+  },
+  "audio": {
+    "uk": "영국식 음성",
+    "us": "미국식 음성",
+    "generic": "오디오",
+    "pronunciation": "발음 음성",
+    "example": "예문 음성",
+    "numbered": "오디오 {{formattedNumber}}",
+    "forForm": "{{form}} 음성",
+    "playbackError": "발음 음성을 재생하지 못했습니다."
+  },
+  "sections": {
+    "crossReferences": "상호 참조",
+    "forms": "형태",
+    "note": "참고",
+    "senseCollocations": "의미별 연어",
+    "phrasalVerbs": "구동사",
+    "collocations": "연어",
+    "wordOrigin": "어원",
+    "verbTable": "동사 변화표",
+    "baseForm": "기본형",
+    "simpleForms": "단순형",
+    "continuousForms": "진행형",
+    "thesaurus": "유의어 사전",
+    "wordSets": "단어 모음",
+    "extraExamples": "추가 예문",
+    "phrases": "구문",
+    "idioms": "관용구",
+    "relatedTerms": "관련 용어"
+  },
+  "entry": {
+    "frequency": "빈도 {{level}}/5",
+    "origin": "{{origin}}에서 유래",
+    "collocationFallback": "연어 {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "({{formattedCount}})",
+    "remaining": "({{formattedCount}}개 남음)",
+    "showNextCollocations_one": "다음 연어 {{formattedCount}}개 보기, {{formattedRemainingCount}}개 남음",
+    "showNextCollocations_other": "다음 연어 {{formattedCount}}개 보기, {{formattedRemainingCount}}개 남음",
+    "showNextExtraExamples_one": "다음 추가 예문 {{formattedCount}}개 보기, {{formattedRemainingCount}}개 남음",
+    "showNextExtraExamples_other": "다음 추가 예문 {{formattedCount}}개 보기, {{formattedRemainingCount}}개 남음",
+    "showNextSenses_one": "다음 뜻 {{formattedCount}}개 보기, {{formattedRemainingCount}}개 남음",
+    "showNextSenses_other": "다음 뜻 {{formattedCount}}개 보기, {{formattedRemainingCount}}개 남음"
+  },
+  "senseExamples": {
+    "showFewer": "예문 적게 보기",
+    "showMore_one": "예문 {{formattedCount}}개 더 보기",
+    "showMore_other": "예문 {{formattedCount}}개 더 보기",
+    "a11yShowFewer": "{{formattedSenseNumber}}번 뜻의 예문 적게 보기",
+    "a11yShowMore_one": "{{formattedSenseNumber}}번 뜻의 예문 {{formattedCount}}개 더 보기",
+    "a11yShowMore_other": "{{formattedSenseNumber}}번 뜻의 예문 {{formattedCount}}개 더 보기"
+  },
+  "collocation": {
+    "showExamples": "{{pattern}}의 예문 보기",
+    "hideExamples": "{{pattern}}의 예문 숨기기",
+    "examplesHint_one": "예문 {{formattedCount}}개",
+    "examplesHint_other": "예문 {{formattedCount}}개"
+  },
+  "media": {
+    "illustrationAlt": "사전 삽화",
+    "visualizationTitle": "AI 시각 자료",
+    "visualizationAlt": "{{term}}의 AI 시각 자료"
+  },
+  "sources": {
+    "unknown": "알 수 없는 출처",
+    "numbered": "출처 {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "용례({{formattedCount}})",
+    "history": "기록({{formattedCount}})"
+  },
+  "context": {
+    "otherUsages": "다른 용례",
+    "lookupHistory": "검색 기록",
+    "usageCapacity_one": "문맥 {{formattedCount}} / {{formattedMaximum}}개",
+    "usageCapacity_other": "문맥 {{formattedCount}} / {{formattedMaximum}}개",
+    "encounters_one": "{{formattedCount}}회 만남",
+    "encounters_other": "{{formattedCount}}회 만남",
+    "sources_one": "출처({{formattedCount}})",
+    "sources_other": "출처({{formattedCount}})",
+    "contextCount_one": "(문맥 {{formattedCount}}개)",
+    "contextCount_other": "(문맥 {{formattedCount}}개)",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "날짜 알 수 없음",
+    "new": "새 항목",
+    "loadingUsages": "다른 용례 불러오는 중…",
+    "loadingHistory": "검색 기록 불러오는 중…",
+    "emptyUsages": "다른 용례가 아직 없습니다. 더 많은 글을 읽어 문맥을 쌓아 보세요.",
+    "emptyHistory": "아직 기록이 없습니다. 읽는 동안 단어나 연어를 선택한 뒤 이 탭을 다시 여세요."
+  },
+  "conversation": {
+    "limitTitle": "후속 질문 한도에 도달함",
+    "limitMessage": "이 검색은 질문 {{maxTurns}}개 한도에 도달했습니다.",
+    "label": "후속 대화",
+    "thinking": "생각 중…",
+    "generating": "후속 답변 생성 중",
+    "answerFailed": "후속 답변에 실패했습니다. 다시 시도하세요.",
+    "startFailed": "이 대화를 시작하지 못했습니다. 다시 시도하세요.",
+    "answerFailedAnnouncement": "후속 답변에 실패했습니다.",
+    "answerCompleteAnnouncement": "후속 답변이 완료되었습니다.",
+    "retry": "다시 시도",
+    "retryLabel": "후속 답변 다시 시도",
+    "askLabel": "후속 질문하기",
+    "askPlaceholder": "이 단어나 구문에 관해 질문하세요…",
+    "stopVoice": "음성 입력 중지",
+    "cancelVoice": "음성 입력 취소",
+    "finishingVoice": "음성 입력 마무리 중",
+    "startVoice": "음성 입력 시작",
+    "send": "후속 질문 보내기",
+    "connectingVoice": "음성 입력 연결 중…",
+    "listeningVoice": "듣는 중… 끝나면 중지를 탭하세요.",
+    "finishingTranscription": "받아쓰기 마무리 중…",
+    "voiceError": "음성 입력에 실패했습니다. 다시 시도하세요.",
+    "answering": "답변 중…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "{{word}}의 사전 데이터 불러오는 중…",
+    "lookingUp": "검색 중…",
+    "lookingUpDefinition": "정의 검색 중…",
+    "analyzing": "분석 중…",
+    "retrieving": "데이터 가져오는 중…",
+    "preparing": "검색 준비 중…",
+    "searching": "검색 중…",
+    "generatingImage": "이미지 생성 중…",
+    "connectionError": "연결 오류"
+  },
+  "unavailable": {
+    "title": "사용할 수 있는 사전이 없습니다",
+    "description": "정의, 예문, 발음을 검색할 사전을 설정하세요."
+  },
+  "notFound": {
+    "title": "단어를 찾을 수 없음",
+    "description": "사전에 ‘{{term}}’이(가) 없습니다.",
+    "loadError": "이 정의를 불러오지 못했습니다. 닫은 뒤 다시 시도하세요."
+  },
+  "result": {
+    "title": "사전",
+    "searchPlaceholder": "단어 입력…",
+    "clearSearch": "사전 검색 지우기",
+    "empty": "단어를 입력하면 활성 사전의 정의를 볼 수 있습니다.",
+    "contextAnalysis": "AI 문맥 분석",
+    "lookupFallback": "이 검색"
+  },
+  "readingLookups": {
+    "title": "읽기 검색 기록",
+    "shortTitle": "검색 기록",
+    "description": "이 글에서 검색한 항목입니다.",
+    "desktopScope": "이 챕터에서 직접 검색한 단어와 구문만 표시됩니다. 자동 연어와 다른 자료의 강조 표시는 검색 기록이 아닙니다. 카드를 선택하면 해당 문장으로 돌아갑니다.",
+    "mobileScope": "이 챕터에서 직접 검색한 단어와 구문만 표시됩니다. 자동 연어와 다른 자료의 강조 표시는 검색 기록이 아닙니다. 항목을 선택하면 이동합니다.",
+    "expand": "검색 목록 펼치기",
+    "collapse": "검색 기록 접기",
+    "open": "검색 기록 열기",
+    "close": "검색 기록 닫기",
+    "count": "검색({{countLabel}})",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "검색: {{countLabel}}",
+    "loadFailed": "현재 검색 기록을 불러올 수 없습니다.",
+    "empty": "아직 검색 기록이 없습니다. 단어나 구문을 선택하면 여기에 추가됩니다.",
+    "loading": "불러오는 중…",
+    "retry": "다시 시도",
+    "loadMore": "더 불러오기",
+    "delete": "검색 기록 삭제",
+    "noSentence": "(문장 문맥 없음)",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "읽기에서 {{term}}(으)로 돌아가기",
+    "remove": "검색 기록에서 {{term}} 삭제",
+    "jumpToSentence": "이 문장으로 돌아갑니다.",
+    "loadingA11y": "검색 기록 불러오는 중",
+    "loadFailedMobile": "검색 기록을 불러오지 못했습니다. 다시 시도하세요.",
+    "emptyArticle": "이 글에는 아직 검색 기록이 없습니다."
+  }
+}

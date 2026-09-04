@@ -1,0 +1,567 @@
+{
+  "sentenceAssistance": {
+    "stage": "Tahap {{stage}}",
+    "stageProgress": "Tahap {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "Analisis AI",
+    "processing": "Memproses konteks…",
+    "generating": "Membuat penjelasan…",
+    "readingStages": {
+      "1": "Penjelasan sederhana",
+      "2": "Uraian terperinci",
+      "3": "Penjelasan mendalam"
+    },
+    "studyStages": {
+      "1": "Pemeriksaan kosakata",
+      "2": "Pemeriksaan struktur",
+      "3": "Analisis bahasa Inggris",
+      "4": "Penjelasan mendalam"
+    },
+    "types": {
+      "vocabulary": "Kata",
+      "grammar": "Struktur",
+      "meaning": "Konteks",
+      "both": "Semuanya",
+      "structure": "Struktur",
+      "fundamental": "Semuanya",
+      "collocation": "Kolokasi",
+      "sentence": "Kalimat"
+    },
+    "inspector": {
+      "title": "Bantuan {{type}}",
+      "analysisTitle": "Analisis {{type}}",
+      "sentenceFallback": "Kalimat",
+      "close": "Tutup penjelasan kalimat",
+      "closeAnalysis": "Tutup analisis kalimat",
+      "detailLabel": "Detail penjelasan",
+      "empty": "Pilih tahap untuk menganalisis kalimat ini.",
+      "goDeeper": "Masih belum jelas? Pelajari lebih dalam",
+      "deepestReached": "Tingkat penjelasan terdalam tercapai"
+    },
+    "errors": {
+      "title": "Penjelasan tidak tersedia",
+      "message": "Kami tidak dapat membuat penjelasan ini. Coba lagi."
+    }
+  },
+  "sentenceStudy": {
+    "title": "Studi Kalimat",
+    "library": {
+      "pageTitle": "Pustaka Studi Kalimat",
+      "bookshelfTitle": "Rak Buku Saya",
+      "description": "Pilih buku untuk mulai belajar.",
+      "loading": "Memuat Pustaka...",
+      "epubFormat": "Format EPUB",
+      "empty": "Tidak ada buku di pustaka.",
+      "refresh": "Segarkan Pustaka",
+      "back": "Kembali ke halaman sebelumnya"
+    },
+    "studying": {
+      "exit": "Keluar",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "Kalimat {{current}} / {{total}}",
+      "sentenceNumber": "Kalimat {{number}}",
+      "simplifying": "Menyederhanakan",
+      "undo": "Urungkan",
+      "previousSentenceUndo": "Kalimat sebelumnya (urungkan)",
+      "context": "Konteks",
+      "previousSentence": "Kalimat sebelumnya",
+      "noSentence": "Tidak ada kalimat tersedia",
+      "inspected": "Diperiksa:",
+      "clear": "Jelas",
+      "unclear": "Belum jelas"
+    },
+    "completed": {
+      "back": "Kembali",
+      "status": "Sesi Selesai",
+      "headline": "Sesi Selesai!",
+      "sentences": "Kalimat",
+      "clearRate": "Tingkat Kejelasan",
+      "lookups": "Pencarian",
+      "reviewContent": "Ulas Konten",
+      "explanationHint": "Klik untuk melihat penjelasan",
+      "readFullArticle": "Baca Artikel Lengkap",
+      "backToLibrary": "Kembali ke Pustaka",
+      "clear": "Jelas",
+      "unclear": "Belum jelas",
+      "returnToSources": "Kembali ke Sumber"
+    },
+    "actions": {
+      "goToSources": "Buka sumber",
+      "tryAgain": "Coba lagi",
+      "dismiss": "Tutup"
+    },
+    "success": {
+      "markedKnown": "“{{word}}” ditandai sudah diketahui"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "Artikel tidak tersedia",
+      "articlesUnavailableMessage": "Kami tidak dapat memuat artikel buku ini. Coba lagi.",
+      "unavailableTitle": "Studi Kalimat tidak tersedia",
+      "unavailableMessage": "Kami tidak dapat memuat Studi Kalimat. Coba lagi.",
+      "sessionUnavailableMessage": "Kami tidak dapat memuat sesi Studi Kalimat ini. Coba lagi.",
+      "contentUnavailableMessage": "Konten ini tidak dapat dibuka dalam Studi Kalimat.",
+      "notSupportedMessage": "Konten ini tidak tersedia untuk Studi Kalimat. Buka dalam Membaca sebagai gantinya.",
+      "articleUnavailableTitle": "Artikel tidak tersedia",
+      "articleUnavailableMessage": "Kami tidak dapat membuka artikel Studi Kalimat ini. Coba lagi.",
+      "audioUnavailableTitle": "Audio tidak tersedia",
+      "audioUnavailableMessage": "Kami tidak dapat memutar pelafalan ini. Coba lagi.",
+      "reviewItemNotSavedTitle": "Item ulasan tidak disimpan",
+      "reviewItemNotSavedMessage": "Kami tidak dapat menyimpan item ulasan ini. Coba lagi.",
+      "explanationUnavailableTitle": "Penjelasan tidak tersedia",
+      "explanationUnavailableMessage": "Kami tidak dapat membuat penjelasan ini. Coba lagi.",
+      "statusNotSavedTitle": "Status tidak disimpan",
+      "statusNotSavedMessage": "Kami tidak dapat menyimpan kata ini sebagai sudah diketahui. Coba lagi.",
+      "missingArticleTitle": "ID artikel tidak ditemukan",
+      "missingArticleMessage": "Artikel tidak dapat dimuat. Silakan coba lagi dari Sumber.",
+      "wordNotUpdatedTitle": "Kata tidak diperbarui",
+      "wordNotUpdatedMessage": "Kata tidak berubah. Coba lagi.",
+      "wordNotAddedTitle": "Kata tidak ditambahkan",
+      "wordNotAddedMessage": "Kata tidak ditambahkan ke ulasan. Coba lagi.",
+      "responseNotSavedTitle": "Jawaban tidak disimpan",
+      "responseNotSavedMessage": "Jawaban Anda tidak disimpan. Tetap di sini dan coba lagi.",
+      "invalidHelpResponse": "Bantuan kalimat mengembalikan jawaban yang tidak valid. Coba lagi.",
+      "helpUnavailable": "Bantuan kalimat tidak dapat dimuat. Periksa koneksi Anda lalu coba lagi."
+    }
+  },
+  "sentenceReview": {
+    "title": "Ulasan Kalimat",
+    "queueTitle": "Antrean Ulasan",
+    "loadingQueue": "Memuat Antrean...",
+    "queueSummary": "{{current}} / {{total}} • Jatuh tempo: {{due}}",
+    "cardPosition": "Kartu {{current}} / {{total}}",
+    "pendingCount": "{{count}} tertunda",
+    "cardLabel": "Kartu",
+    "pendingLabel": "Tertunda",
+    "context": "Konteks",
+    "tapHighlights": "Ketuk sorotan untuk definisi",
+    "firstReview": "Ulasan Pertama",
+    "scheduledReview": "Ulasan Terjadwal",
+    "helpStage": "Bantuan AI (Tahap {{stage}}/{{total}})",
+    "stillUnclear": "Masih Belum Jelas",
+    "nextStage": "Tahap Berikutnya",
+    "understandNow": "Sekarang Saya Mengerti",
+    "continue": "Lanjutkan",
+    "skipForNow": "Lewati untuk sekarang",
+    "forgot": "Lupa",
+    "remembered": "Ingat",
+    "easy": "Mudah",
+    "next": "Berikutnya",
+    "back": "Kembali",
+    "backToHub": "Kembali ke pusat ulasan",
+    "playSentence": "Putar audio kalimat",
+    "toggleContext": "Tampilkan atau sembunyikan konteks kalimat",
+    "refreshQueue": "Segarkan antrean",
+    "emptyTitle": "Semua Sudah Selesai",
+    "emptyMessage": "Anda telah menyelesaikan antrean ulasan untuk saat ini. Kerja luar biasa!",
+    "randomReview": "Ulasan Acak",
+    "errors": {
+      "audio": "Audio tidak dapat diputar. Silakan coba lagi.",
+      "action": "Tindakan ulasan gagal. Silakan coba lagi.",
+      "answerNotSavedTitle": "Jawaban tidak disimpan",
+      "answerNotSavedMessage": "Kami tidak dapat menyimpan jawaban Anda. Coba lagi.",
+      "audioUnavailableTitle": "Audio tidak tersedia",
+      "audioUnavailableMessage": "Kami tidak dapat memutar kalimat ini. Coba lagi.",
+      "audioBlocked": "Browser Anda memblokir audio. Periksa izin audio lalu coba lagi."
+    }
+  },
+  "study": {
+    "understood": "Saya mengerti",
+    "gotIt": "Mengerti",
+    "stillUnclear": "Masih belum jelas",
+    "maxLevel": "Tingkat maksimum",
+    "retry": "Coba lagi"
+  },
+  "performance": {
+    "title": "Wawasan Belajar",
+    "activityTitle": "Wawasan belajar",
+    "granularity": {
+      "day": "Hari",
+      "week": "Minggu",
+      "month": "Bulan"
+    },
+    "actions": {
+      "refresh": "Segarkan wawasan belajar",
+      "retry": "Coba lagi",
+      "events": "Peristiwa",
+      "openVoicePractice": "Buka Latihan Suara",
+      "voicePractice": "Latihan Suara",
+      "openVoiceLab": "Buka Lab Suara",
+      "voiceLab": "Lab Suara",
+      "export": "Ekspor Tren Belajar"
+    },
+    "errors": {
+      "detailsTitle": "Beberapa tren tidak tersedia",
+      "detailsMessage": "Kami tidak dapat memuat tren waktu belajar terperinci. Ringkasan Anda tetap tersedia.",
+      "unavailableTitle": "Wawasan belajar tidak tersedia",
+      "unavailableMessage": "Kami tidak dapat memuat wawasan belajar Anda. Periksa koneksi lalu coba lagi.",
+      "previousShown": "Wawasan sebelumnya masih ditampilkan."
+    },
+    "export": {
+      "dialogTitle": "Ekspor Tren Belajar",
+      "readyTitle": "Ekspor siap",
+      "readyMessage": "Tren belajar siap di lembar berbagi.",
+      "unavailableTitle": "Berbagi tidak tersedia",
+      "unavailableMessage": "CSV disimpan sementara di perangkat ini, tetapi berbagi tidak tersedia.",
+      "failedTitle": "Ekspor tidak selesai",
+      "failedMessage": "Tren belajar tidak diekspor. Coba lagi."
+    },
+    "kpis": {
+      "totalTime": "Total Waktu",
+      "wordsRead": "Kata Dibaca",
+      "articles": "Artikel",
+      "clearRate": "Tingkat Kejelasan"
+    },
+    "sections": {
+      "trends": "Tren Belajar",
+      "activity": "Aktivitas Belajar",
+      "podcastRanking": "Peringkat Mendengarkan Podcast"
+    },
+    "loading": {
+      "statistics": "Memuat statistik",
+      "dashboard": "Memuat dasbor statistik",
+      "trends": "Memuat tren"
+    },
+    "series": {
+      "reading": "Membaca",
+      "sentence": "Kalimat",
+      "visual": "Visual",
+      "youtube": "YouTube",
+      "voice": "Suara",
+      "review": "Ulasan",
+      "podcastNormal": "Podcast Biasa",
+      "podcastIntensive": "Podcast Intensif"
+    },
+    "chart": {
+      "noData": ">> TIDAK ADA DATA",
+      "totalLabel": "TOTAL",
+      "total": "TOTAL {{duration}}",
+      "viewDetails": "Lihat detail belajar untuk {{period}}",
+      "showSeries": "Tampilkan {{series}}",
+      "hideSeries": "Sembunyikan {{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "Dibandingkan dengan hari aktif Anda",
+      "less": "Lebih sedikit",
+      "more": "Lebih banyak",
+      "intensity": "Intensitas aktivitas belajar",
+      "studiedMinutes_other": "{{date}}, belajar {{formattedCount}} menit",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> TIDAK ADA DATA MENDENGARKAN PODCAST",
+      "topChannels": "Saluran Teratas",
+      "total": "Total {{duration}}",
+      "percentOfTotal": "{{percent}} dari total",
+      "coverUnavailable": "Sampul podcast {{title}} tidak tersedia",
+      "rank": "Peringkat {{rank}}",
+      "rankingA11y": "Peringkat saluran podcast"
+    },
+    "memory": {
+      "insufficient": ">> DATA TIDAK CUKUP",
+      "continueForData": ">> Data belum cukup. Terus belajar untuk menampilkan kurva Anda.",
+      "index": "Indeks Memori",
+      "better": "+{{percent}} lebih baik",
+      "below": "{{percent}} di bawah",
+      "onTrack": "Sesuai jalur",
+      "latest": "Terbaru",
+      "actual": "Aktual",
+      "theoretical": "Teoretis",
+      "actualCurve": "Kurva memori Anda",
+      "theoreticalCurve": "Kurva lupa Ebbinghaus",
+      "today": "Hari ini",
+      "day": "Hari {{day}}",
+      "shortDay": "{{day}}h",
+      "tooltipDay": "Hari {{day}}",
+      "wordsAnalyzed_other": "Data ulasan untuk {{formattedCount}} kata"
+    },
+    "csv": {
+      "period": "Periode",
+      "totalMinutes": "Total (mnt)",
+      "readingMinutes": "Membaca (mnt)",
+      "visualReadingMinutes": "Bacaan Visual (mnt)",
+      "youtubeMinutes": "YouTube (mnt)",
+      "sentenceMinutes": "Kalimat (mnt)",
+      "voiceMinutes": "Suara (mnt)",
+      "reviewMinutes": "Ulasan (mnt)",
+      "podcastNormalMinutes": "Podcast Biasa (mnt)",
+      "podcastIntensiveMinutes": "Podcast Intensif (mnt)"
+    }
+  },
+  "practice": {
+    "eyebrow": "Latihan",
+    "title": "Latihan percakapan",
+    "description": "Utamakan bahasa alami. Lumora menggunakan konteks Anda untuk memilih langkah bermanfaat berikutnya.",
+    "tabs": {
+      "conversation": "Percakapan",
+      "history": "Riwayat",
+      "context": "Konteks",
+      "preferences": "Preferensi"
+    },
+    "actions": {
+      "retry": "Coba lagi",
+      "dismiss": "Tutup"
+    },
+    "loading": "Memuat latihan…",
+    "restoring": "Memulihkan sesi latihan…",
+    "settingsUnavailable": "Pengaturan latihan sementara tidak tersedia.",
+    "errors": {
+      "unavailableTitle": "Latihan tidak tersedia",
+      "unavailableMessage": "Kami tidak dapat memuat Latihan. Coba lagi.",
+      "conversationUnavailableTitle": "Percakapan tidak tersedia",
+      "conversationUnavailableMessage": "Kami tidak dapat memulihkan percakapan latihan itu. Coba lagi.",
+      "continueTitle": "Percakapan tidak dilanjutkan",
+      "continueMessage": "Kami tidak dapat melanjutkan percakapan latihan itu. Coba lagi.",
+      "historyContinueMessage": "Kami tidak dapat melanjutkan percakapan itu. Coba lagi.",
+      "preferencesTitle": "Preferensi tidak diperbarui",
+      "preferencesMessage": "Kami tidak dapat memperbarui preferensi latihan Anda. Coba lagi.",
+      "contextTitle": "Konteks tidak tersedia",
+      "contextMessage": "Kami tidak dapat memuat konteks latihan ini. Coba lagi.",
+      "historyTitle": "Riwayat latihan tidak tersedia",
+      "historyMessage": "Kami tidak dapat memuat riwayat latihan Anda. Coba lagi.",
+      "messageTitle": "Pesan tidak terkirim",
+      "messageMessage": "Kami tidak dapat mengirim pesan itu. Draf Anda dipulihkan; coba lagi.",
+      "startTitle": "Latihan tidak dimulai",
+      "startMessage": "Kami tidak dapat memulai percakapan latihan ini. Coba lagi."
+    },
+    "context": {
+      "eyebrow": "Konteks weAI",
+      "title": "Yang sedang digunakan Lumora",
+      "description": "Ini adalah ringkasan yang mudah dibaca dari konteks yang disisipkan, bukan prompt mentah yang tersembunyi.",
+      "loading": "Memuat konteks…",
+      "summary": "Ringkasan"
+    },
+    "settings": {
+      "eyebrow": "Preferensi latihan",
+      "title": "Preferensi",
+      "description": "Atur nuansa umpan balik bawaan. Anda tetap dapat langsung menulis.",
+      "feedbackMode": "Mode umpan balik",
+      "feedbackModes": {
+        "explanation": "Bahasa pendukung",
+        "target": "Imersi bahasa Inggris",
+        "bilingual": "Dwibahasa"
+      },
+      "difficulty": "Kesulitan",
+      "difficulties": {
+        "auto": "Otomatis",
+        "easy": "Mudah",
+        "core": "Inti",
+        "stretch": "Menantang"
+      },
+      "reflectionPrompt": "Prompt refleksi",
+      "skeletonHints": "Petunjuk kerangka",
+      "enabled": "Aktif",
+      "disabled": "Nonaktif"
+    },
+    "history": {
+      "eyebrow": "Riwayat latihan",
+      "title": "Percakapan",
+      "description": "Buka kembali percakapan Latihan sebelumnya dan lanjutkan berbicara dalam sesi yang sama.",
+      "loading": "Memuat riwayat…",
+      "empty": "Belum ada riwayat latihan.",
+      "dayMeta_other": "{{date}} · {{formattedCount}} percakapan · {{duration}}",
+      "dayFallback": "Hari latihan",
+      "sessionTimeFallback": "Sesi latihan",
+      "sessionTitleFallback": "Percakapan latihan",
+      "feedbackFallback": "Belum ada ringkasan umpan balik.",
+      "continueConversation": "Lanjutkan percakapan",
+      "resumeConversation": "Lanjutkan kembali percakapan",
+      "starting": "Memulai…",
+      "startFromThis": "Mulai baru dari sini"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "Anda",
+      "fallback": "Beri tahu saya apa yang ingin Anda katakan dalam bahasa Inggris hari ini. Saya akan menjaga latihan tetap terarah dan membantu dengan satu langkah bermanfaat berikutnya.",
+      "a11y": "Percakapan latihan",
+      "thinking": "Lumora sedang membaca konteks dan memilih langkah berikutnya…",
+      "composerA11y": "Kolom penulisan percakapan latihan",
+      "messageLabel": "Pesan",
+      "placeholder": "Jawab secara alami, minta bantuan, atau beri tahu Lumora apa yang ingin Anda katakan.",
+      "sending": "Mengirim…",
+      "send": "Kirim"
+    },
+    "restore": {
+      "eyebrow": "Kalimat tersimpan",
+      "sessionFallback": "Sesi latihan",
+      "task": "Tugas",
+      "taskFallback": "Tidak ada prompt tugas yang disimpan.",
+      "feedback": "Umpan balik",
+      "feedbackFallback": "Belum ada ringkasan umpan balik.",
+      "original": "Asli",
+      "originalFallback": "Tidak ada keluaran asli yang disimpan.",
+      "revision": "Revisi",
+      "revisionFallback": "Belum ada revisi yang disimpan.",
+      "practiceAgain": "Latih lagi dari sini",
+      "pastPractice": "Latihan sebelumnya"
+    },
+    "today": {
+      "coach": "Pelatih latihan",
+      "preparing": "Menyiapkan prompt singkat dari latihan terbaru Anda…"
+    },
+    "coach": {
+      "eyebrow": "Pelatih AI",
+      "title": "Tetap ringan",
+      "description": "Minta petunjuk, pertanyaan lanjutan, atau penjelasan lebih dalam setelah mencoba kalimat Anda sendiri.",
+      "actions": {
+        "skeleton": "Bantu saya membuat kerangka",
+        "followUp": "Ajukan pertanyaan lanjutan kepada saya",
+        "deepAnalysis": "Analisis mendalam",
+        "alternatives": "Ungkapan alternatif",
+        "recommendNext": "Sarankan langkah berikutnya"
+      },
+      "notConnected": "{{action}} akan menggunakan upaya Anda saat ini setelah semua tindakan pelatih terhubung."
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "Ulasan",
+    "reviewModes": "Mode ulasan",
+    "loading": "Memuat antrean ulasan…",
+    "loadingShort": "Memuat antrean",
+    "unavailableTitle": "Ulasan tidak tersedia",
+    "unavailableMessage": "Kami tidak dapat memuat ulasan Anda. Coba lagi.",
+    "mobileUnavailableTitle": "Ulasan tidak tersedia",
+    "mobileUnavailableMessage": "Kami tidak dapat memuat antrean ulasan Anda. Coba lagi.",
+    "retry": "Coba lagi",
+    "coverA11y": "Tutupi item ulasan pertama",
+    "mockCover": "Sampul ulasan contoh",
+    "allCaughtUp": "Semua sudah selesai",
+    "noItems": "Tidak ada item ulasan saat ini",
+    "allDoneDescription": "Anda telah menyelesaikan semua yang jatuh tempo saat ini. Item ulasan baru akan muncul di sini saat jadwalnya siap.",
+    "clear": "Selesai",
+    "statusClear": "Status: Selesai",
+    "nothingDue": "Tidak ada yang jatuh tempo untuk mode ini",
+    "openLibrary": "Buka pustaka",
+    "openPodcasts": "Buka podcast",
+    "due_other": "{{formattedCount}} jatuh tempo",
+    "dueNew": "{{due}} jatuh tempo · {{newCount}} baru",
+    "modeSubtitle": "{{title}} · {{due}} jatuh tempo",
+    "modeSubtitleClear": "{{title}} · Selesai",
+    "modes": {
+      "sentence": {
+        "title": "Ulasan Kalimat",
+        "short": "Kalimat",
+        "eyebrow": "Mengingat Aktif",
+        "description": "Ulas kalimat yang jatuh tempo dengan alur mengingat, audio, konteks, dan tindakan bantuan yang ada tanpa perubahan.",
+        "emptyTitle": "Antrean kalimat selesai",
+        "emptyDescription": "Tidak ada kartu kalimat yang jatuh tempo saat ini. Beralihlah ke mode ulasan lain jika ada yang siap.",
+        "start": "Lanjutkan ulasan kalimat",
+        "fallback": "Buka ulasan kalimat"
+      },
+      "reading": {
+        "title": "Ulasan Artikel",
+        "short": "Artikel",
+        "eyebrow": "Ulasan Konten",
+        "description": "Kunjungi kembali artikel yang jatuh tempo dalam pengalaman Membaca dan kumpulkan kata atau frasa yang belum jelas untuk sesi ini.",
+        "emptyTitle": "Antrean artikel selesai",
+        "emptyDescription": "Tidak ada item ulasan artikel yang jatuh tempo. Artikel berikutnya akan muncul saat jadwalnya siap.",
+        "start": "Lanjutkan ulasan artikel",
+        "fallback": "Tetap di ulasan Artikel"
+      },
+      "podcast": {
+        "title": "Ulasan Podcast",
+        "short": "Podcast",
+        "eyebrow": "Ulasan Mendengarkan",
+        "description": "Ingat Klip pendek terlebih dahulu, lalu tampilkan transkrip atau konteks hanya saat diperlukan.",
+        "mobileDescription": "Putar ulang Klip pendek yang tidak berubah dari sesi mendengarkan intensif, lalu jawab apakah Anda memahaminya sekarang.",
+        "emptyTitle": "Antrean podcast selesai",
+        "emptyDescription": "Tidak ada Klip Podcast yang siap saat ini.",
+        "mobileEmptyDescription": "Tidak ada Klip Podcast yang siap. Selesaikan sesi mendengarkan intensif untuk membuatnya.",
+        "start": "Lanjutkan Ulasan Podcast",
+        "fallback": "Tetap di ulasan Podcast"
+      }
+    },
+    "podcast": {
+      "partialWarning": "Beberapa antrean ulasan tidak dapat disegarkan. Item yang ada tetap ditampilkan.",
+      "syncFailed": "Sinkronisasi Klip tidak selesai. Klip tersimpan Anda tetap dalam antrean agar dapat dicoba lagi.",
+      "waitingToSync_other": "{{formattedCount}} Klip menunggu disinkronkan.",
+      "needsSync_other": "{{formattedCount}} Klip memerlukan upaya sinkronisasi lagi.",
+      "waiting": "Menunggu sinkronisasi",
+      "syncNeeded": "Perlu sinkronisasi",
+      "reviewDue": "Ulas Klip yang jatuh tempo",
+      "learnNew": "Pelajari Klip baru",
+      "retrySync": "Coba sinkronisasi Klip lagi",
+      "pendingSync_other": "{{formattedCount}} sinkronisasi tertunda",
+      "needSync_other": "{{formattedCount}} perlu disinkronkan"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "Titik lemah",
+    "eyebrow": "Pusat Data Pribadi",
+    "title": "Titik Lemah",
+    "search": "Cari titik lemah",
+    "searchMobile": "Cari titik lemah…",
+    "filterType": "Jenis",
+    "filterSort": "Urutkan",
+    "types": {
+      "all": "Semua Jenis",
+      "allShort": "Semua",
+      "word": "Kata",
+      "wordShort": "Kata",
+      "phrase": "Frasa",
+      "phraseShort": "Frasa"
+    },
+    "sort": {
+      "recent": "Paling Baru",
+      "recentShort": "Terbaru",
+      "count": "Paling Sering Dilihat"
+    },
+    "stats": {
+      "words": "Kata",
+      "phrases": "Frasa",
+      "inQueue": "Dalam Antrean"
+    },
+    "loading": "Memuat…",
+    "building": "Membangun peta titik lemah Anda…",
+    "loadedSummary": "{{loaded}} dimuat / total {{total}} item yang belum dikenal",
+    "collapseAll": "Ciutkan Semua",
+    "expandAll": "Perluas Semua",
+    "emptyFiltered": "Tidak ada item untuk filter saat ini.",
+    "empty": "Tidak ada titik lemah ditemukan",
+    "loadMore": "Muat Lebih Banyak",
+    "loadMoreProgress": "Muat Lebih Banyak ({{loaded}} / {{total}})",
+    "loadingMore": "Memuat lebih banyak…",
+    "showing_other": "Menampilkan {{formattedCount}} item",
+    "retry": "Coba lagi",
+    "tryAgain": "Coba lagi",
+    "errors": {
+      "title": "Titik lemah tidak tersedia",
+      "message": "Kami tidak dapat memuat titik lemah Anda. Coba lagi.",
+      "moreTitle": "Titik lemah lainnya tidak tersedia",
+      "moreMessage": "Kami tidak dapat memuat titik lemah lainnya. Coba lagi.",
+      "mobileMessage": "Gagal memuat titik lemah."
+    },
+    "item": {
+      "inReviewQueue": "Dalam antrean ulasan",
+      "inQueue": "Dalam antrean",
+      "encounters": "{{formattedCount}}×",
+      "seen_other": "Dilihat {{formattedCount}} kali",
+      "last": "Terakhir: {{date}}",
+      "reviews": "Ulasan: {{count}}",
+      "reviewsMobile": "Ulasan {{count}}",
+      "next": "Berikutnya: {{date}}",
+      "nextMobile": "Berikutnya {{date}}",
+      "details": "Detail",
+      "noDate": "Tidak ada tanggal",
+      "noContexts": "Belum ada contoh konteks.",
+      "showLess": "Tampilkan lebih sedikit",
+      "showMore": "Tampilkan lebih banyak"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "Penjelasan cepat",
+      "simple": "Penjelasan sederhana",
+      "deep": "Penjelasan mendalam"
+    },
+    "actions": {
+      "close": "Tutup kamus",
+      "simpler": "Lebih sederhana",
+      "goDeeper": "Pelajari mendalam",
+      "playPronunciation": "Putar pelafalan",
+      "markKnown": "Tandai sudah diketahui",
+      "addToReview": "Tambahkan ke ulasan",
+      "generateImage": "Buat bantuan visual"
+    }
+  }
+}

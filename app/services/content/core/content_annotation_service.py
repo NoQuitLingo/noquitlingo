@@ -8,6 +8,7 @@ from app.models.content.content_annotation_schemas import (
 )
 from app.models.orm import ContentAnnotation
 from app.services.content.index import content_index_query_service
+from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_strict_source_id
 
 
@@ -99,12 +100,10 @@ async def create_annotation(
     if not text:
         raise HTTPException(status_code=422, detail="Annotation text cannot be empty.")
     if req.document_revision is None:
-        raise HTTPException(
+        raise ApplicationError(
+            code="pdf.revision_required",
             status_code=422,
-            detail={
-                "code": "pdf_revision_required",
-                "message": "document_revision is required for PDF highlights.",
-            },
+            safe_message="A PDF document revision is required.",
         )
 
     resource = await _resolve_pdf_resource(
@@ -168,12 +167,10 @@ async def delete_annotation(
         raise HTTPException(status_code=404, detail="Annotation not found.")
     if row.source_type == SUPPORTED_SOURCE_TYPE:
         if document_revision is None:
-            raise HTTPException(
+            raise ApplicationError(
+                code="pdf.revision_required",
                 status_code=422,
-                detail={
-                    "code": "pdf_revision_required",
-                    "message": "document_revision is required for PDF highlights.",
-                },
+                safe_message="A PDF document revision is required.",
             )
         resource = await _resolve_pdf_resource(
             db,

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { sentenceStudyApi } from "@lumoralingo/api";
+import {
+  sentenceStudyApi,
+  type CollocationBatchFailure,
+  type CollocationBatchResponse,
+} from "@lumoralingo/api";
+import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 
 const PREFETCH_DEBOUNCE_MS = 250;
 const PREFETCH_BATCH_LIMIT = 5;
@@ -7,18 +12,24 @@ const FOREGROUND_BATCH_LIMIT = 10;
 const MAX_OVERLOAD_RETRIES = 2;
 const DEFAULT_RETRY_AFTER_MS = 1_000;
 const MAX_RETRY_AFTER_MS = 5_000;
+const DEFAULT_FAILURE_RETRY_AFTER_MS = 5_000;
+const MAX_FAILURE_RETRY_AFTER_MS = 60_000;
+// Root chunks always get one attempt; recursive legacy-503 probes share this budget.
+const MAX_LEGACY_SPLIT_REQUESTS = 8;
 
 interface ForegroundRequest {
   controller: AbortController;
   generation: number;
   hashes: Set<string>;
   key: string;
+  pending: Set<string>;
   promise: Promise<void>;
 }
 
 interface PrefetchRequest {
   controller: AbortController;
   hashes: string[];
+  prefetched: Set<string>;
 }
 
 /**
@@ -32,6 +43,28 @@ export interface Collocation {
   key_word?: string;
   difficulty?: 1 | 2 | 3;
   confidence?: number;
+}
+
+export interface InitialCollocationEntry {
+  sentence: string;
+  collocations: Collocation[];
+}
+
+export interface CollocationLoaderDiagnostics {
+  initialEntryCount: number;
+  foregroundRequestCount: number;
+  publishWaveCount: number;
+}
+
+interface CollocationScopeState {
+  key: string;
+  cache: Map<string, Collocation[]>;
+  retryAt: Map<string, number>;
+  pending: Set<string>;
+  prefetched: Set<string>;
+  sentenceVersions: Map<string, number>;
+  listeners: Map<string, Set<() => void>>;
+  diagnostics: CollocationLoaderDiagnostics;
 }
 
 /**
@@ -48,6 +81,18 @@ export interface UseCollocationLoaderOptions {
   publishBatchSize?: number;
   /** Publish broad hook cache-version updates. Disable when using collocationStore subscriptions. */
   publishCacheVersion?: boolean;
+  /**
+   * How a changed foreground window interacts with an active request.
+   * Readers should serialize because aborting a client request does not stop
+   * already-started provider work on the server.
+   */
+  foregroundDemandPolicy?: "replace" | "serialize";
+  /** Synchronously seed cache entries before render-sensitive readers mount. */
+  initialEntries?: readonly InitialCollocationEntry[];
+  /** Reset the cache when the owning content source or preview mode changes. */
+  cacheScopeKey?: string;
+  /** Publish lightweight counters for Preview diagnostics. */
+  publishDiagnostics?: boolean;
 }
 
 /**
@@ -77,6 +122,9 @@ export interface UseCollocationLoaderReturn {
 
   /** Store-style API for localized sentence subscriptions. */
   collocationStore: CollocationStore;
+
+  /** Preview-only request/publication counters. */
+  diagnostics: CollocationLoaderDiagnostics;
 }
 
 export interface CollocationStore {
@@ -98,6 +146,38 @@ function normalizePublishBatchSize(value: number | undefined): number {
     return 10;
   }
   return Math.max(1, Math.floor(value));
+}
+
+function buildInitialCache(
+  entries: readonly InitialCollocationEntry[] | undefined,
+): Map<string, Collocation[]> {
+  const cache = new Map<string, Collocation[]>();
+  entries?.forEach(({ sentence, collocations }) => {
+    if (!sentence?.trim()) return;
+    cache.set(hashSentence(sentence), collocations);
+  });
+  return cache;
+}
+
+function createCollocationScopeState(
+  key: string,
+  entries: readonly InitialCollocationEntry[] | undefined,
+): CollocationScopeState {
+  const cache = buildInitialCache(entries);
+  return {
+    key,
+    cache,
+    retryAt: new Map(),
+    pending: new Set(),
+    prefetched: new Set(),
+    sentenceVersions: new Map(),
+    listeners: new Map(),
+    diagnostics: {
+      initialEntryCount: cache.size,
+      foregroundRequestCount: 0,
+      publishWaveCount: 0,
+    },
+  };
 }
 
 function waitForNextFrame(): Promise<void> {
@@ -171,6 +251,16 @@ function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function getFailureRetryAfterMs(
+  failure: CollocationBatchFailure | undefined,
+): number {
+  const seconds = failure?.retry_after_seconds;
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+    return DEFAULT_FAILURE_RETRY_AFTER_MS;
+  }
+  return Math.min(MAX_FAILURE_RETRY_AFTER_MS, Math.round(seconds * 1_000));
+}
+
 /**
  * Hook for loading and caching collocations across different pages
  * (Reading, Audiobook, Podcast, etc.)
@@ -207,32 +297,51 @@ export function useCollocationLoader(
     publishLoading = true,
     publishBatchSize,
     publishCacheVersion = true,
+    foregroundDemandPolicy = "replace",
+    initialEntries,
+    cacheScopeKey = "",
+    publishDiagnostics = false,
   } = options;
 
-  // In-memory cache (persists across re-renders)
-  const cacheRef = useRef<Map<string, Collocation[]>>(new Map());
+  // Loading state is reset synchronously with an owner-scope replacement.
+  const [isLoading, setIsLoading] = useState(false);
+  const [committedScope, setCommittedScope] = useState(() =>
+    createCollocationScopeState(cacheScopeKey, initialEntries),
+  );
+  let scope = committedScope;
+  if (committedScope.key !== cacheScopeKey) {
+    // React discards this render and retries immediately with the new keyed
+    // state, so children never observe or mutate the previous committed store.
+    scope = createCollocationScopeState(cacheScopeKey, initialEntries);
+    setCommittedScope(scope);
+    if (isLoading) setIsLoading(false);
+  }
 
   // Track pending requests to avoid duplicates
-  const pendingRef = useRef<Set<string>>(new Set());
   const foregroundGenerationRef = useRef(0);
   const foregroundRequestRef = useRef<ForegroundRequest | null>(null);
   const mountedRef = useRef(true);
+  const currentScopeRef = useRef(scope);
+  currentScopeRef.current = scope;
+  const loadCollocationsRef = useRef<(sentences: string[]) => Promise<void>>(
+    async () => undefined,
+  );
 
   // Track background prefetch requests separately. A prefetch request warms the
   // backend cache only, so it must not make foreground loads skip the sentence.
-  const prefetchedRef = useRef<Set<string>>(new Set());
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestPrefetchSentencesRef = useRef<string[]>([]);
   const prefetchRequestRef = useRef<PrefetchRequest | null>(null);
 
-  // Loading state
-  const [isLoading, setIsLoading] = useState(false);
-
   // Force re-render when cache updates - this version is used to invalidate getCollocations
   const [version, setVersion] = useState(0);
+  const [, setDiagnosticsVersion] = useState(0);
 
-  const sentenceVersionsRef = useRef<Map<string, number>>(new Map());
-  const listenersRef = useRef<Map<string, Set<() => void>>>(new Map());
+  const publishDiagnosticsUpdate = useCallback(() => {
+    if (publishDiagnostics && mountedRef.current) {
+      setDiagnosticsVersion((current) => current + 1);
+    }
+  }, [publishDiagnostics]);
 
   /**
    * Get collocations for a sentence from cache
@@ -242,28 +351,31 @@ export function useCollocationLoader(
     (sentence: string): Collocation[] | undefined => {
       if (!enabled || !sentence) return undefined;
       const hash = hashSentence(sentence);
-      return cacheRef.current.get(hash);
+      return scope.cache.get(hash);
     },
-    [enabled, version], // version dependency ensures this updates when cache changes
+    [enabled, scope, version], // version dependency ensures this updates when cache changes
   );
 
   const getCollocationsStable = useCallback(
     (sentence: string): Collocation[] | undefined => {
       if (!enabled || !sentence) return undefined;
-      return cacheRef.current.get(hashSentence(sentence));
+      return scope.cache.get(hashSentence(sentence));
     },
-    [enabled],
+    [enabled, scope],
   );
 
-  const getSentencesSnapshot = useCallback((sentences: string[]): string => {
-    if (!sentences.length) return "";
-    return sentences
-      .map((sentence) => {
-        const hash = hashSentence(sentence);
-        return `${hash}:${sentenceVersionsRef.current.get(hash) || 0}`;
-      })
-      .join("|");
-  }, []);
+  const getSentencesSnapshot = useCallback(
+    (sentences: string[]): string => {
+      if (!sentences.length) return "";
+      return sentences
+        .map((sentence) => {
+          const hash = hashSentence(sentence);
+          return `${hash}:${scope.sentenceVersions.get(hash) || 0}`;
+        })
+        .join("|");
+    },
+    [scope],
+  );
 
   const subscribeSentences = useCallback(
     (sentences: string[], listener: () => void): (() => void) => {
@@ -273,47 +385,50 @@ export function useCollocationLoader(
       if (!hashes.length) return () => {};
 
       hashes.forEach((hash) => {
-        let listeners = listenersRef.current.get(hash);
+        let listeners = scope.listeners.get(hash);
         if (!listeners) {
           listeners = new Set();
-          listenersRef.current.set(hash, listeners);
+          scope.listeners.set(hash, listeners);
         }
         listeners.add(listener);
       });
 
       return () => {
         hashes.forEach((hash) => {
-          const listeners = listenersRef.current.get(hash);
+          const listeners = scope.listeners.get(hash);
           if (!listeners) return;
           listeners.delete(listener);
           if (listeners.size === 0) {
-            listenersRef.current.delete(hash);
+            scope.listeners.delete(hash);
           }
         });
       };
     },
-    [],
+    [scope],
   );
 
-  const publishSentenceUpdates = useCallback((hashes: string[]) => {
-    const listeners = new Set<() => void>();
-    hashes.forEach((hash) => {
-      sentenceVersionsRef.current.set(
-        hash,
-        (sentenceVersionsRef.current.get(hash) || 0) + 1,
-      );
-      listenersRef.current.get(hash)?.forEach((listener) => {
-        listeners.add(listener);
+  const publishSentenceUpdates = useCallback(
+    (hashes: string[]) => {
+      const listeners = new Set<() => void>();
+      hashes.forEach((hash) => {
+        scope.sentenceVersions.set(
+          hash,
+          (scope.sentenceVersions.get(hash) || 0) + 1,
+        );
+        scope.listeners.get(hash)?.forEach((listener) => {
+          listeners.add(listener);
+        });
       });
-    });
-    listeners.forEach((listener) => listener());
-  }, []);
+      listeners.forEach((listener) => listener());
+    },
+    [scope],
+  );
 
   const cancelActivePrefetch = useCallback(() => {
     const request = prefetchRequestRef.current;
     if (!request) return;
     request.controller.abort();
-    request.hashes.forEach((hash) => prefetchedRef.current.delete(hash));
+    request.hashes.forEach((hash) => request.prefetched.delete(hash));
     prefetchRequestRef.current = null;
   }, []);
 
@@ -324,9 +439,9 @@ export function useCollocationLoader(
     (sentence: string): boolean => {
       if (!enabled || !sentence) return false;
       const hash = hashSentence(sentence);
-      return cacheRef.current.has(hash);
+      return scope.cache.has(hash);
     },
-    [enabled],
+    [enabled, scope],
   );
 
   /**
@@ -343,7 +458,12 @@ export function useCollocationLoader(
       const toLoad = sentences.filter((sentence) => {
         if (!sentence?.trim()) return false;
         const hash = hashSentence(sentence);
-        if (seen.has(hash) || cacheRef.current.has(hash)) return false;
+        if (seen.has(hash) || scope.cache.has(hash)) return false;
+        const retryAt = scope.retryAt.get(hash);
+        if (retryAt !== undefined) {
+          if (retryAt > Date.now()) return false;
+          scope.retryAt.delete(hash);
+        }
         seen.add(hash);
         return true;
       });
@@ -351,17 +471,29 @@ export function useCollocationLoader(
       if (!toLoad.length) return;
 
       const hashes = new Set(toLoad.map(hashSentence));
-      const requestKey = Array.from(hashes).sort().join("|");
+      const requestKey = `${scope.key}|${Array.from(hashes).sort().join("|")}`;
       const existing = foregroundRequestRef.current;
       if (existing?.key === requestKey) {
         return existing.promise;
+      }
+
+      if (existing && foregroundDemandPolicy === "serialize") {
+        const queuedScope = scope;
+        return existing.promise.then(() => {
+          if (!mountedRef.current || currentScopeRef.current !== queuedScope) {
+            return;
+          }
+          // Re-evaluate after the active request publishes. Overlapping
+          // sentences are now cache hits, so only the shifted remainder is sent.
+          return loadCollocationsRef.current(sentences);
+        });
       }
 
       foregroundGenerationRef.current += 1;
       const generation = foregroundGenerationRef.current;
       if (existing) {
         existing.controller.abort();
-        existing.hashes.forEach((hash) => pendingRef.current.delete(hash));
+        existing.hashes.forEach((hash) => existing.pending.delete(hash));
       }
       cancelActivePrefetch();
 
@@ -369,121 +501,189 @@ export function useCollocationLoader(
         setIsLoading(true);
       }
 
-      hashes.forEach((hash) => pendingRef.current.add(hash));
+      hashes.forEach((hash) => scope.pending.add(hash));
       const controller = new AbortController();
 
       const run = async () => {
+        const legacySplitState = {
+          remaining: MAX_LEGACY_SPLIT_REQUESTS,
+          failedSentenceCount: 0,
+        };
+        const ensureActive = () => {
+          if (
+            controller.signal.aborted ||
+            foregroundGenerationRef.current !== generation
+          ) {
+            throw createAbortError();
+          }
+        };
+
+        const markForRetry = (chunk: string[], retryAfterMs: number) => {
+          const retryAt = Date.now() + retryAfterMs;
+          chunk.forEach((sentence) => {
+            scope.retryAt.set(hashSentence(sentence), retryAt);
+          });
+        };
+
+        const requestChunk = async (
+          chunk: string[],
+        ): Promise<CollocationBatchResponse> => {
+          let batchResult: CollocationBatchResponse | undefined;
+          for (let attempt = 0; attempt <= MAX_OVERLOAD_RETRIES; attempt += 1) {
+            try {
+              scope.diagnostics.foregroundRequestCount += 1;
+              publishDiagnosticsUpdate();
+              batchResult = await sentenceStudyApi.detectCollocationsBatch(
+                chunk,
+                { signal: controller.signal },
+              );
+              break;
+            } catch (error) {
+              ensureActive();
+              if (isAbortError(error)) throw createAbortError();
+              if (
+                getErrorStatus(error) !== 429 ||
+                attempt >= MAX_OVERLOAD_RETRIES
+              ) {
+                throw error;
+              }
+              await waitForRetry(getRetryAfterMs(error), controller.signal);
+            }
+          }
+          ensureActive();
+          if (!batchResult)
+            throw new Error("Collocation batch returned no result");
+          return batchResult;
+        };
+
+        const publishBatchResult = async (
+          chunk: string[],
+          batchResult: CollocationBatchResponse,
+        ) => {
+          const results = batchResult.results || {};
+          const failures = batchResult.failures || {};
+          const publishItems = chunk.flatMap((sentence) => {
+            if (!Object.prototype.hasOwnProperty.call(results, sentence)) {
+              const hash = hashSentence(sentence);
+              scope.retryAt.set(
+                hash,
+                Date.now() + getFailureRetryAfterMs(failures[sentence]),
+              );
+              return [];
+            }
+            return [
+              {
+                sentence,
+                collocations: results[sentence] as Collocation[],
+              },
+            ];
+          });
+          const normalizedPublishBatchSize =
+            normalizePublishBatchSize(publishBatchSize);
+
+          for (
+            let publishIndex = 0;
+            publishIndex < publishItems.length;
+            publishIndex += normalizedPublishBatchSize
+          ) {
+            ensureActive();
+            const publishBatch = publishItems.slice(
+              publishIndex,
+              publishIndex + normalizedPublishBatchSize,
+            );
+            publishBatch.forEach(({ sentence, collocations }) => {
+              const hash = hashSentence(sentence);
+              scope.cache.set(hash, collocations);
+              scope.retryAt.delete(hash);
+              scope.pending.delete(hash);
+            });
+
+            publishSentenceUpdates(
+              publishBatch.map(({ sentence }) => hashSentence(sentence)),
+            );
+            scope.diagnostics.publishWaveCount += 1;
+            publishDiagnosticsUpdate();
+
+            if (publishCacheVersion && mountedRef.current) {
+              setVersion((current) => current + 1);
+            }
+
+            if (
+              publishIndex + normalizedPublishBatchSize <
+              publishItems.length
+            ) {
+              await waitForNextFrame();
+            }
+          }
+        };
+
+        const loadChunk = async (
+          chunk: string[],
+          isRootChunk = false,
+        ): Promise<void> => {
+          ensureActive();
+          if (!isRootChunk) {
+            if (legacySplitState.remaining <= 0) {
+              markForRetry(chunk, DEFAULT_FAILURE_RETRY_AFTER_MS);
+              legacySplitState.failedSentenceCount += chunk.length;
+              return;
+            }
+            legacySplitState.remaining -= 1;
+          }
+
+          try {
+            const batchResult = await requestChunk(chunk);
+            await publishBatchResult(chunk, batchResult);
+          } catch (error) {
+            ensureActive();
+            if (isAbortError(error)) throw createAbortError();
+            if (getErrorStatus(error) !== 503) throw error;
+
+            if (chunk.length > 1 && legacySplitState.remaining >= 2) {
+              const midpoint = Math.floor(chunk.length / 2);
+              await loadChunk(chunk.slice(0, midpoint));
+              await loadChunk(chunk.slice(midpoint));
+              return;
+            }
+
+            markForRetry(chunk, getRetryAfterMs(error));
+            legacySplitState.failedSentenceCount += chunk.length;
+          }
+        };
+
         try {
           for (
             let index = 0;
             index < toLoad.length;
             index += FOREGROUND_BATCH_LIMIT
           ) {
-            if (
-              controller.signal.aborted ||
-              foregroundGenerationRef.current !== generation
-            ) {
-              throw createAbortError();
-            }
-
+            ensureActive();
             const chunk = toLoad.slice(index, index + FOREGROUND_BATCH_LIMIT);
-            let batchResult:
-              | { results?: Record<string, unknown[]> }
-              | undefined;
-
-            for (
-              let attempt = 0;
-              attempt <= MAX_OVERLOAD_RETRIES;
-              attempt += 1
-            ) {
-              try {
-                batchResult = await sentenceStudyApi.detectCollocationsBatch(
-                  chunk,
-                  { signal: controller.signal },
-                );
-                break;
-              } catch (error) {
-                if (
-                  controller.signal.aborted ||
-                  foregroundGenerationRef.current !== generation ||
-                  isAbortError(error)
-                ) {
-                  throw createAbortError();
-                }
-                if (
-                  getErrorStatus(error) !== 429 ||
-                  attempt >= MAX_OVERLOAD_RETRIES
-                ) {
-                  throw error;
-                }
-                await waitForRetry(getRetryAfterMs(error), controller.signal);
-              }
-            }
-
-            if (
-              !batchResult ||
-              controller.signal.aborted ||
-              foregroundGenerationRef.current !== generation
-            ) {
-              throw createAbortError();
-            }
-
-            const results = batchResult.results || {};
-            const publishItems = chunk.map((sentence) => ({
-              sentence,
-              collocations: (results[sentence] || []) as Collocation[],
-            }));
-            const normalizedPublishBatchSize =
-              normalizePublishBatchSize(publishBatchSize);
-
-            for (
-              let publishIndex = 0;
-              publishIndex < publishItems.length;
-              publishIndex += normalizedPublishBatchSize
-            ) {
-              if (
-                controller.signal.aborted ||
-                foregroundGenerationRef.current !== generation
-              ) {
-                throw createAbortError();
-              }
-
-              const publishBatch = publishItems.slice(
-                publishIndex,
-                publishIndex + normalizedPublishBatchSize,
+            const failuresBefore = legacySplitState.failedSentenceCount;
+            await loadChunk(chunk, true);
+            const failedSentenceCount =
+              legacySplitState.failedSentenceCount - failuresBefore;
+            if (failedSentenceCount > 0) {
+              reportSharedActionFailure(
+                { status: 503, code: "collocation_provider_failed" },
+                {
+                  operation: "sentence_study.collocations.load",
+                  severity: "warning",
+                },
               );
-              publishBatch.forEach(({ sentence, collocations }) => {
-                const hash = hashSentence(sentence);
-                cacheRef.current.set(hash, collocations);
-                pendingRef.current.delete(hash);
-              });
-
-              publishSentenceUpdates(
-                publishBatch.map(({ sentence }) => hashSentence(sentence)),
-              );
-
-              if (publishCacheVersion && mountedRef.current) {
-                setVersion((current) => current + 1);
-              }
-
-              if (
-                publishIndex + normalizedPublishBatchSize <
-                publishItems.length
-              ) {
-                await waitForNextFrame();
-              }
             }
           }
         } catch (error) {
           if (!isAbortError(error) && !controller.signal.aborted) {
-            console.error(
-              `[useCollocationLoader] Batch load failed status=${getErrorStatus(error) ?? "unknown"}`,
-            );
+            reportSharedActionFailure(error, {
+              operation: "sentence_study.collocations.load",
+              severity: "warning",
+            });
           }
         } finally {
           const current = foregroundRequestRef.current;
           if (current?.generation === generation) {
-            hashes.forEach((hash) => pendingRef.current.delete(hash));
+            hashes.forEach((hash) => scope.pending.delete(hash));
             foregroundRequestRef.current = null;
             if (publishLoading && mountedRef.current) {
               setIsLoading(false);
@@ -497,6 +697,7 @@ export function useCollocationLoader(
         generation,
         hashes,
         key: requestKey,
+        pending: scope.pending,
         promise: Promise.resolve(),
       };
       request.promise = run();
@@ -506,12 +707,16 @@ export function useCollocationLoader(
     [
       cancelActivePrefetch,
       enabled,
+      foregroundDemandPolicy,
       publishBatchSize,
       publishCacheVersion,
       publishLoading,
+      publishDiagnosticsUpdate,
       publishSentenceUpdates,
+      scope,
     ],
   );
+  loadCollocationsRef.current = loadCollocations;
 
   const collocationStore = useMemo<CollocationStore>(
     () => ({
@@ -554,9 +759,9 @@ export function useCollocationLoader(
           const hash = hashSentence(sentence);
           if (
             seen.has(hash) ||
-            cacheRef.current.has(hash) ||
-            pendingRef.current.has(hash) ||
-            prefetchedRef.current.has(hash)
+            scope.cache.has(hash) ||
+            scope.pending.has(hash) ||
+            scope.prefetched.has(hash)
           ) {
             continue;
           }
@@ -569,15 +774,19 @@ export function useCollocationLoader(
 
         cancelActivePrefetch();
         toFetch.forEach((sentence) => {
-          prefetchedRef.current.add(hashSentence(sentence));
+          scope.prefetched.add(hashSentence(sentence));
         });
         const prefetchHashes = toFetch.map(hashSentence);
         const controller = new AbortController();
-        const activePrefetch = { controller, hashes: prefetchHashes };
+        const activePrefetch = {
+          controller,
+          hashes: prefetchHashes,
+          prefetched: scope.prefetched,
+        };
         prefetchRequestRef.current = activePrefetch;
         const releasePrefetched = () => {
           prefetchHashes.forEach((hash) => {
-            prefetchedRef.current.delete(hash);
+            scope.prefetched.delete(hash);
           });
         };
         const clearActivePrefetch = () => {
@@ -603,9 +812,10 @@ export function useCollocationLoader(
             releasePrefetched();
             clearActivePrefetch();
             if (!controller.signal.aborted && !isAbortError(error)) {
-              console.error(
-                `[useCollocationLoader] Prefetch failed status=${getErrorStatus(error) ?? "unknown"}`,
-              );
+              reportSharedActionFailure(error, {
+                operation: "sentence_study.collocations.prefetch",
+                severity: "warning",
+              });
             }
           };
 
@@ -628,14 +838,15 @@ export function useCollocationLoader(
           releasePrefetched();
           clearActivePrefetch();
           if (!controller.signal.aborted && !isAbortError(error)) {
-            console.error(
-              `[useCollocationLoader] Prefetch failed status=${getErrorStatus(error) ?? "unknown"}`,
-            );
+            reportSharedActionFailure(error, {
+              operation: "sentence_study.collocations.prefetch",
+              severity: "warning",
+            });
           }
         }
       }, PREFETCH_DEBOUNCE_MS);
     },
-    [cancelActivePrefetch, enabled, prefetchAhead],
+    [cancelActivePrefetch, enabled, prefetchAhead, scope],
   );
 
   useEffect(() => {
@@ -645,7 +856,7 @@ export function useCollocationLoader(
       foregroundGenerationRef.current += 1;
       const foreground = foregroundRequestRef.current;
       foreground?.controller.abort();
-      foreground?.hashes.forEach((hash) => pendingRef.current.delete(hash));
+      foreground?.hashes.forEach((hash) => foreground.pending.delete(hash));
       foregroundRequestRef.current = null;
       if (prefetchTimerRef.current !== null) {
         clearTimeout(prefetchTimerRef.current);
@@ -653,14 +864,14 @@ export function useCollocationLoader(
       }
       cancelActivePrefetch();
     };
-  }, [cancelActivePrefetch]);
+  }, [cancelActivePrefetch, scope]);
 
   useEffect(() => {
     if (enabled) return;
     foregroundGenerationRef.current += 1;
     const foreground = foregroundRequestRef.current;
     foreground?.controller.abort();
-    foreground?.hashes.forEach((hash) => pendingRef.current.delete(hash));
+    foreground?.hashes.forEach((hash) => foreground.pending.delete(hash));
     foregroundRequestRef.current = null;
     if (prefetchTimerRef.current !== null) {
       clearTimeout(prefetchTimerRef.current);
@@ -668,10 +879,10 @@ export function useCollocationLoader(
     }
     cancelActivePrefetch();
     if (publishLoading) setIsLoading(false);
-  }, [cancelActivePrefetch, enabled, publishLoading]);
+  }, [cancelActivePrefetch, enabled, publishLoading, scope]);
 
   return {
-    collocationsMap: cacheRef.current,
+    collocationsMap: scope.cache,
     getCollocations,
     loadCollocations,
     prefetchCollocations,
@@ -679,5 +890,6 @@ export function useCollocationLoader(
     isLoading,
     cacheVersion: version,
     collocationStore,
+    diagnostics: { ...scope.diagnostics },
   };
 }

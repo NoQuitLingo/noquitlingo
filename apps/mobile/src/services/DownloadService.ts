@@ -9,17 +9,20 @@ import {
 } from "expo-file-system/legacy";
 import { useDownloadStore, useSettingsStore } from "@lumoralingo/store";
 import type { PodcastEpisode } from "@lumoralingo/api";
+import { message as describeMessage } from "@lumoralingo/i18n";
 import {
   podcastActivity,
   podcastTaskActivity,
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
+import { showNativeNotice } from "../components/ui/nativeNotice";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../features/podcast/downloadScope";
 import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
 const DOWNLOAD_PROGRESS_MIN_UPDATE_INTERVAL_MS = 500;
@@ -99,14 +102,11 @@ class DownloadService {
 
     for (const item of activeDownloads) {
       if (item.status === "downloading") {
-        console.log(
-          `[DownloadService] Marking orphaned download as paused: ${item.episode?.title || item.episodeId}`,
-        );
         store.updateActiveDownload(
           item.episodeId,
           {
             status: "paused",
-            error: "Interrupted by app restart",
+            error: "app_restarted",
             scopeId: item.scopeId,
           },
           item.scopeId,
@@ -131,12 +131,6 @@ class DownloadService {
         });
       }
     }
-
-    if (activeDownloads.length > 0) {
-      console.log(
-        `[DownloadService] Found ${activeDownloads.length} active downloads from previous session`,
-      );
-    }
   }
 
   /**
@@ -152,7 +146,14 @@ class DownloadService {
     );
 
     if (!activeDownload?.episode) {
-      console.error("Cannot retry: no episode data for", episodeId);
+      showNativeNotice({
+        title: describeMessage("podcast:player.download.unavailableTitle"),
+        message: describeMessage(
+          "podcast:player.download.missingDetailsMessage",
+        ),
+        tone: "warning",
+        dedupeKey: `podcast-download-retry-missing:${episodeId}`,
+      });
       return;
     }
 
@@ -308,8 +309,21 @@ class DownloadService {
         // anything that is not a clean 200 so the user never ends up with
         // a poisoned file in their offline downloads.
         if (result.status !== 200) {
-          await deleteAsync(result.uri, { idempotent: true }).catch(() => {});
-          throw new Error(`Download failed (HTTP ${result.status})`);
+          try {
+            await deleteAsync(result.uri, { idempotent: true });
+          } catch (cleanupError) {
+            reportMobileActionFailure(cleanupError, {
+              operation: "podcast.download.invalid_file_cleanup",
+              severity: "warning",
+            });
+          }
+          throw Object.assign(
+            new Error("The download could not be completed."),
+            {
+              code: "download_http_error",
+              status: result.status,
+            },
+          );
         }
 
         // Complete - get actual file size from filesystem
@@ -334,14 +348,16 @@ class DownloadService {
         podcastTaskActivity.downloadCompleted(activityRef);
         delete this.downloadActivityRefs[downloadKey];
       }
-    } catch (e) {
+    } catch (error) {
       if (isDownloadStillActive()) {
-        console.error("Download failed", e);
+        reportMobileActionFailure(error, {
+          operation: "podcast.download",
+        });
         store.updateActiveDownload(
           episode.id,
           {
             status: "error",
-            error: "Download failed",
+            error: "connection_interrupted",
             scopeId,
           },
           scopeId,
@@ -349,6 +365,12 @@ class DownloadService {
         podcastTaskActivity.downloadFailed({
           ...activityRef,
           errorCode: "download_failed",
+        });
+        showNativeNotice({
+          title: describeMessage("podcast:player.download.failedTitle"),
+          message: describeMessage("podcast:player.download.failedMessage"),
+          tone: "warning",
+          dedupeKey: `podcast-download-failed:${episode.id}`,
         });
         delete this.downloadActivityRefs[downloadKey];
       }
@@ -496,8 +518,17 @@ class DownloadService {
     if (download) {
       try {
         await deleteAsync(download.localPath, { idempotent: true });
-      } catch (e) {
-        console.warn("File delete failed (might be already gone)", e);
+      } catch (error) {
+        reportMobileActionFailure(error, {
+          operation: "podcast.download.delete",
+        });
+        showNativeNotice({
+          title: describeMessage("podcast:player.download.notRemovedTitle"),
+          message: describeMessage("podcast:player.download.notRemovedMessage"),
+          tone: "warning",
+          dedupeKey: `podcast-download-delete-failed:${episodeId}`,
+        });
+        return;
       }
       store.removeDownload(episodeId, scope.scopeId);
       podcastActivity.downloadRemoved({

@@ -75,7 +75,10 @@ def test_default_mobile_e2e_stays_state_independent():
         )
 
     smoke_text = (MOBILE_ROOT / "maestro" / "smoke.yaml").read_text(encoding="utf-8")
-    assert "lumoralingo://auth/add-account" in smoke_text
+    startup_wait = 'visible: "Welcome|Home|Sources|Review|Stats|Settings"'
+    add_account_link = 'openLink: "lumoralingo://auth/add-account"'
+    assert startup_wait in smoke_text
+    assert smoke_text.index(startup_wait) < smoke_text.index(add_account_link)
     assert "Welcome back|Sign in|Sign-in options|Sources|Review|Stats" not in smoke_text
 
 
@@ -382,11 +385,11 @@ def test_authenticated_player_smoke_covers_unified_player_shells_without_playbac
     for expected_signal in [
         "lumoralingo://player/podcast/mobile-e2e-episode",
         "Podcast",
-        "Intensive Listening",
-        'text: "Focus"',
-        'text: "Intensive"',
-        "Listen first, read later",
-        "Transcript",
+        'text: "Show"',
+        'text: "Mask"',
+        'text: "Session tools"',
+        'text: "Replay after Mark"',
+        'text: "Reveal context on final replay"',
         "No transcript segments available",
         "lumoralingo://player/audiobook/mobile-e2e-missing-audiobook",
         "Failed to load player|Audiobook",

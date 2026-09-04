@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +22,9 @@ vi.mock("../../utils/ttsAudio", () => ({
   requestAuthenticatedTtsAudio: requestAudioMock,
 }));
 vi.mock("../ui", () => ({
-  Card: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+  Card: ({ children }: { children: ReactNode }) => (
+    <section>{children}</section>
+  ),
   Button: ({
     children,
     disabled,
@@ -90,7 +98,7 @@ describe("ConversationLoop cancellation behavior", () => {
     });
     const { getByRole, unmount } = render(<ConversationLoop />);
 
-    fireEvent.click(getByRole("button", { name: "START LOOP" }));
+    fireEvent.click(getByRole("button", { name: "START CONVERSATION" }));
     unmount();
     await act(async () => pendingStream.resolve(media.stream));
 
@@ -146,7 +154,7 @@ describe("ConversationLoop cancellation behavior", () => {
     );
     const { getByRole, unmount } = render(<ConversationLoop />);
 
-    fireEvent.click(getByRole("button", { name: "START LOOP" }));
+    fireEvent.click(getByRole("button", { name: "START CONVERSATION" }));
     await waitFor(() =>
       expect(getByRole("button", { name: "STOP RECORDING" })).toBeTruthy(),
     );

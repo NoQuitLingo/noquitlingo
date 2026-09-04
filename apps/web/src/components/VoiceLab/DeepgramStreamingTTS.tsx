@@ -1,9 +1,26 @@
 import React, { useState, useEffect, useRef } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { Card, Button, Tag, Select } from "../ui";
 import { Play } from "lucide-react";
 import { resolveWsUrl } from "../../utils/backendEndpoint";
+import {
+  getVoiceLabFailureDescriptor,
+  reportVoiceLabFailure,
+} from "./voiceLabFailure";
 
 type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
+
+const CONNECTION_LABELS: Record<ConnectionState, MessageKey> = {
+  disconnected: "voice:practice.statuses.disconnected",
+  connecting: "voice:lab.states.connecting",
+  connected: "voice:lab.states.connected",
+  error: "voice:lab.states.error",
+};
 
 interface ServerMessage {
   type?: string;
@@ -11,12 +28,13 @@ interface ServerMessage {
 }
 
 const DeepgramStreamingTTS = () => {
+  const { formatMessage, formatter, t } = useI18n();
   const [textInput, setTextInput] = useState(
-    "Hello! This is a streaming Text to Speech test.",
+    "Hello! This is a streaming speech test.",
   );
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("disconnected");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [voice, setVoice] = useState("aura-2-asteria-en");
   const [bufferStatus, setBufferStatus] = useState(0);
 
@@ -34,7 +52,9 @@ const DeepgramStreamingTTS = () => {
           .webkitAudioContext as typeof AudioContext);
       audioContextRef.current = new AudioContextCtor({ sampleRate: 24000 });
     } else if (audioContextRef.current.state === "suspended") {
-      void audioContextRef.current.resume();
+      void audioContextRef.current.resume().catch((error) => {
+        reportVoiceLabFailure(error, "voice_lab.streaming_tts.audio_resume");
+      });
     }
     return audioContextRef.current;
   };
@@ -97,14 +117,20 @@ const DeepgramStreamingTTS = () => {
         source.start(startTime);
         nextStartTimeRef.current = startTime + buffer.duration;
       }
-    } catch (err) {
-      console.error("Audio processing error:", err);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureDescriptor(
+          error,
+          "voice_lab.streaming_tts.audio_process",
+          describeMessage("voice:lab.failure.generatedAudioPlayback"),
+        ),
+      );
     }
 
     isProcessingRef.current = false;
 
     // Check if more arrived
-    if (audioQueueRef.current.length > 0) processAudioQueue();
+    if (audioQueueRef.current.length > 0) void processAudioQueue();
   };
 
   const connectWebSocket = () => {
@@ -123,43 +149,70 @@ const DeepgramStreamingTTS = () => {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log("TTS WebSocket Connected");
         setConnectionState("connected");
-        // Allow user to click "Speak" now
       };
 
-      ws.onmessage = async (event) => {
-        if (typeof event.data === "string") {
-          const msg = JSON.parse(event.data) as ServerMessage;
-          if (msg.type === "error")
-            setError(msg.message || "Unknown server error");
-          if (msg.type === "flushed") console.log("Flushed");
-        } else if (event.data instanceof ArrayBuffer) {
-          // Audio Data received
-          // Skip WAV header if present (first 44 bytes usually)
-          // Simple check: RIFF header
-          let data = event.data;
-          const view = new DataView(data);
+      ws.onmessage = (event) => {
+        try {
+          if (typeof event.data === "string") {
+            const msg = JSON.parse(event.data) as ServerMessage;
+            if (msg.type === "error") {
+              setError(
+                getVoiceLabFailureDescriptor(
+                  msg,
+                  "voice_lab.streaming_tts.stream",
+                  describeMessage(
+                    "voice:lab.failure.audioGenerationInterrupted",
+                  ),
+                ),
+              );
+            }
+          } else if (event.data instanceof ArrayBuffer) {
+            let data = event.data;
+            const view = new DataView(data);
 
-          // Rudimentary header skip if RIFF present
-          if (data.byteLength > 44 && view.getUint32(0) === 0x52494646) {
-            // RIFF
-            data = data.slice(44);
+            if (data.byteLength > 44 && view.getUint32(0) === 0x52494646) {
+              data = data.slice(44);
+            }
+
+            audioQueueRef.current.push(new Int16Array(data));
+            setBufferStatus((prev) => prev + 1);
+            void processAudioQueue();
           }
-
-          audioQueueRef.current.push(new Int16Array(data));
-          setBufferStatus((prev) => prev + 1);
-          processAudioQueue();
+        } catch (error) {
+          reportVoiceLabFailure(
+            error,
+            "voice_lab.streaming_tts.message_process",
+          );
+          setError(
+            describeMessage("voice:lab.failure.audioGenerationReconnect"),
+          );
         }
+      };
+
+      ws.onerror = (errorEvent) => {
+        setError(
+          getVoiceLabFailureDescriptor(
+            errorEvent,
+            "voice_lab.streaming_tts.connection",
+            describeMessage("voice:lab.failure.audioGenerationConnect"),
+          ),
+        );
+        setConnectionState("error");
       };
 
       ws.onclose = () => {
         setConnectionState("disconnected");
         wsRef.current = null;
       };
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setError(message);
+    } catch (error) {
+      setError(
+        getVoiceLabFailureDescriptor(
+          error,
+          "voice_lab.streaming_tts.connect",
+          describeMessage("voice:lab.failure.audioGenerationConnect"),
+        ),
+      );
       setConnectionState("error");
     }
   };
@@ -203,14 +256,15 @@ const DeepgramStreamingTTS = () => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <Card title="Streaming TTS Config">
+      <Card title={t("voice:lab.streamingTts.title")}>
         <div className="space-y-6">
           <div className="p-4 bg-surface-raised rounded border border-border">
             <div className="flex items-center justify-between mb-4">
               <span className="text-xs font-mono text-text-muted uppercase font-bold">
-                Status
+                {t("voice:lab.common.status")}
               </span>
               <Tag
+                aria-live="polite"
                 color={
                   connectionState === "connected"
                     ? "green"
@@ -221,23 +275,34 @@ const DeepgramStreamingTTS = () => {
                         : "gray"
                 }
               >
-                {connectionState.toUpperCase()}
+                {t(CONNECTION_LABELS[connectionState])}
               </Tag>
             </div>
 
             <div className="mb-4">
-              <label className="block text-xs font-mono text-text-muted mb-2">
-                Voice
-              </label>
               <Select
+                label={t("voice:lab.common.voice")}
+                aria-label={t("voice:lab.common.voice")}
                 value={voice}
                 onChange={(e) => setVoice(e.target.value)}
                 disabled={connectionState === "connected"}
                 options={[
-                  { value: "aura-2-asteria-en", label: "Asteria (US Female)" },
-                  { value: "aura-2-luna-en", label: "Luna (US Female)" },
-                  { value: "aura-2-stella-en", label: "Stella (US Female)" },
-                  { value: "aura-2-athena-en", label: "Athena (UK Female)" },
+                  {
+                    value: "aura-2-asteria-en",
+                    label: t("voice:lab.streamingTts.voices.asteria"),
+                  },
+                  {
+                    value: "aura-2-luna-en",
+                    label: t("voice:lab.streamingTts.voices.luna"),
+                  },
+                  {
+                    value: "aura-2-stella-en",
+                    label: t("voice:lab.streamingTts.voices.stella"),
+                  },
+                  {
+                    value: "aura-2-athena-en",
+                    label: t("voice:lab.streamingTts.voices.athena"),
+                  },
                 ]}
               />
             </div>
@@ -248,28 +313,37 @@ const DeepgramStreamingTTS = () => {
                 onClick={connectWebSocket}
                 isLoading={connectionState === "connecting"}
               >
-                Connect Server
+                {t("voice:lab.common.connectVoiceService")}
               </Button>
             ) : (
               <Button fullWidth variant="danger" onClick={disconnect}>
-                Disconnect
+                {t("voice:lab.common.disconnect")}
               </Button>
             )}
 
             <div className="mt-4 text-xs font-mono text-text-muted">
-              Buffer Chunks: {bufferStatus}
+              {t("voice:lab.streamingTts.audioQueued", {
+                amount:
+                  bufferStatus > 0
+                    ? t("voice:lab.streamingTts.queuedParts", {
+                        count: bufferStatus,
+                        formattedCount: formatter.formatNumber(bufferStatus),
+                      })
+                    : t("voice:lab.common.no"),
+              })}
             </div>
           </div>
         </div>
       </Card>
 
-      <Card title="Streaming Input">
+      <Card title={t("voice:lab.streamingTts.textTitle")}>
         <div className="flex flex-col h-full space-y-4">
           <textarea
+            aria-label={t("voice:lab.tts.textLabel")}
             className="w-full flex-grow p-3 bg-surface-canvas border border-border rounded font-serif text-lg focus:border-status-info-fg outline-none resize-none min-h-[150px]"
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}
-            placeholder="Type text to stream..."
+            placeholder={t("voice:lab.streamingTts.placeholder")}
           />
 
           <div className="flex gap-2">
@@ -279,16 +353,20 @@ const DeepgramStreamingTTS = () => {
               onClick={speakText}
               disabled={connectionState !== "connected" || !textInput}
             >
-              <Play size={16} className="mr-2" /> Speak Stream
+              <Play size={16} className="me-2" />
+              {t("voice:lab.streamingTts.speakText")}
             </Button>
             <Button variant="ghost" onClick={() => setTextInput("")}>
-              Clear
+              {t("voice:lab.common.clear")}
             </Button>
           </div>
 
           {error && (
-            <div className="p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded">
-              {error}
+            <div
+              role="alert"
+              className="p-2 bg-status-error-fg/10 border border-status-error-fg/50 text-status-error-fg text-xs rounded"
+            >
+              {formatMessage(error)}
             </div>
           )}
         </div>

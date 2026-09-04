@@ -1,6 +1,14 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Response,
+    UploadFile,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -17,7 +25,11 @@ from app.models.learning.wordbook_schemas import (
     WordbookSummary,
 )
 from app.services.core.cache_invalidation import invalidate_highlight_state
-from app.services.learning.wordbook_parser import WordbookParseError, parse_wordbook_upload
+from app.services.core.observability import ApplicationError
+from app.services.learning.wordbook_parser import (
+    WordbookParseError,
+    parse_wordbook_upload,
+)
 from app.services.learning.wordbook_settings_service import (
     WordbookCounts,
     WordbookDatabaseBusyError,
@@ -54,9 +66,11 @@ async def _read_bounded(file: UploadFile) -> bytes:
         if not chunk:
             return bytes(content)
         content.extend(chunk)
-    raise HTTPException(
+    raise ApplicationError(
+        code="wordbook.upload_too_large",
         status_code=413,
-        detail={"code": "wordbook_upload_too_large", "message": "The file is too large"},
+        safe_message="The wordbook file is too large.",
+        safe_params={"max_bytes": settings.WORD_BOOK_MAX_UPLOAD_BYTES},
     )
 
 
@@ -66,7 +80,9 @@ async def list_wordbooks(
     user_id: str = Depends(get_current_user_id),
 ):
     rows = await wordbook_settings_service.list_wordbooks_with_counts(db, user_id)
-    return WordbookListResponse(items=[_to_summary(book, counts) for book, counts in rows])
+    return WordbookListResponse(
+        items=[_to_summary(book, counts) for book, counts in rows]
+    )
 
 
 @router.post("/import", response_model=WordbookImportResponse)
@@ -92,28 +108,32 @@ async def import_wordbook_file(
         )
     except WordbookQuotaError as exc:
         await db.rollback()
-        raise HTTPException(
-            status_code=422, detail={"code": exc.code, "message": str(exc)}
+        raise ApplicationError(
+            code=exc.code,
+            status_code=422,
+            safe_message="The wordbook limit was reached.",
         ) from exc
     except (WordbookParseError, ValueError) as exc:
         await db.rollback()
-        raise HTTPException(
+        raise ApplicationError(
+            code="wordbook.file_invalid",
             status_code=422,
-            detail={"code": "invalid_wordbook_file", "message": str(exc)},
+            safe_message="The wordbook file could not be imported.",
         ) from exc
     except IntegrityError as exc:
         await db.rollback()
-        raise HTTPException(
+        raise ApplicationError(
+            code="wordbook.write_conflict",
             status_code=409,
-            detail={"code": "wordbook_write_conflict", "message": "Wordbook write conflict"},
+            safe_message="The wordbook changed before it could be saved.",
+            retryable=True,
         ) from exc
     except WordbookDatabaseBusyError as exc:
-        raise HTTPException(
+        raise ApplicationError(
+            code="wordbook.database_busy",
             status_code=503,
-            detail={
-                "code": "wordbook_database_busy",
-                "message": "Wordbook storage is busy. Please retry.",
-            },
+            safe_message="Wordbook storage is busy. Try again shortly.",
+            retryable=True,
         ) from exc
     await invalidate_highlight_state(user_id)
     return WordbookImportResponse(
@@ -144,9 +164,11 @@ async def set_wordbook_active(
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except WordbookDatabaseBusyError as exc:
-        raise HTTPException(
+        raise ApplicationError(
+            code="wordbook.database_busy",
             status_code=503,
-            detail={"code": "wordbook_database_busy", "message": "Wordbook storage is busy. Please retry."},
+            safe_message="Wordbook storage is busy. Try again shortly.",
+            retryable=True,
         ) from exc
     await invalidate_highlight_state(user_id)
     return WordbookSetActiveResponse(item=_to_summary(book, counts))
@@ -169,9 +191,11 @@ async def delete_wordbook(
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except WordbookDatabaseBusyError as exc:
-        raise HTTPException(
+        raise ApplicationError(
+            code="wordbook.database_busy",
             status_code=503,
-            detail={"code": "wordbook_database_busy", "message": "Wordbook storage is busy. Please retry."},
+            safe_message="Wordbook storage is busy. Try again shortly.",
+            retryable=True,
         ) from exc
     await invalidate_highlight_state(user_id)
     return {"status": "ok", "book_id": book_id}

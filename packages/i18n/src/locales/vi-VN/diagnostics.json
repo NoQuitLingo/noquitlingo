@@ -1,0 +1,182 @@
+{
+  "index": {
+    "backHome": "Về trang chủ",
+    "eyebrow": "Công cụ phát triển",
+    "title": "Không gian gỡ lỗi",
+    "tools": {
+      "analytics": {
+        "title": "Trình theo dõi phân tích",
+        "description": "Kiểm tra hàng đợi của trình theo dõi frontend, các tải trọng gần đây và những lần thử gửi."
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "Truyền âm thanh micrô đến điểm cuối phiên âm WebSocket thời gian thực của vLLM."
+      },
+      "voiceLab": {
+        "title": "Phòng thí nghiệm giọng nói",
+        "description": "Kiểm thử tích hợp nhà cung cấp giọng nói cho TTS, STT, âm thanh trực tiếp và vòng lặp tác nhân."
+      },
+      "practice": {
+        "title": "Luyện tập",
+        "description": "Kiểm thử luồng luyện tập một câu, lịch sử, cài đặt và API phản hồi."
+      }
+    }
+  },
+  "common": {
+    "back": "Quay lại",
+    "clear": "Xóa",
+    "apply": "Áp dụng",
+    "previous": "Trước",
+    "next": "Tiếp",
+    "yes": "Có",
+    "no": "Không",
+    "success": "Thành công",
+    "failed": "Thất bại"
+  },
+  "analytics": {
+    "back": "Quay lại chẩn đoán",
+    "eyebrow": "Phân tích frontend",
+    "inspectorTitle": "Trình kiểm tra theo dõi",
+    "mobileTitle": "Gỡ lỗi phân tích",
+    "actions": {
+      "sample": "Mẫu",
+      "sampleEvent": "Sự kiện mẫu",
+      "flush": "Gửi",
+      "flushNow": "Gửi ngay",
+      "clear": "Xóa",
+      "clearDebugState": "Xóa trạng thái gỡ lỗi"
+    },
+    "state": {
+      "title": "Trạng thái trình theo dõi",
+      "initialized": "Đã khởi tạo",
+      "queueLength": "Độ dài hàng đợi",
+      "flushing": "Đang gửi"
+    },
+    "history": {
+      "tracked": "Lịch sử sự kiện được theo dõi",
+      "recentQueue": "Sự kiện hàng đợi gần đây",
+      "flush": "Lịch sử gửi",
+      "server": "Sự kiện máy chủ",
+      "filterModule": "Lọc mô-đun (ví dụ: reading)",
+      "module": "Mô-đun",
+      "filterEventName": "Lọc tên sự kiện",
+      "eventName": "Tên sự kiện",
+      "total": "Tổng: {{count}}",
+      "page": "Trang {{page}}",
+      "loading": "Đang tải lịch sử sự kiện…",
+      "emptyFiltered": "Không có sự kiện nào khớp với bộ lọc hiện tại.",
+      "emptyQueue": "Không có sự kiện nào trong hàng đợi cục bộ.",
+      "emptyFlush": "Chưa ghi nhận lần thử gửi nào.",
+      "emptyServer": "Không tìm thấy sự kiện máy chủ.",
+      "eventCount_other": "{{formattedCount}} sự kiện",
+      "started": "Bắt đầu: {{date}}",
+      "finished": "Kết thúc: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "Quay lại chẩn đoán",
+    "eyebrow": "Gỡ lỗi ASR thời gian thực",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "Đang chờ",
+      "connecting": "Đang kết nối",
+      "recording": "Đang ghi âm",
+      "stopping": "Đang dừng",
+      "error": "Cần chú ý"
+    },
+    "fields": {
+      "websocketUrl": "URL WebSocket",
+      "model": "Mô hình",
+      "token": "Giá trị giao thức token Bearer / khóa API (không bắt buộc)",
+      "tokenPlaceholder": "Để trống nếu vLLM không có khóa API"
+    },
+    "actions": {
+      "start": "Bắt đầu phiên âm từ micrô",
+      "stop": "Dừng",
+      "clear": "Xóa"
+    },
+    "transcript": {
+      "partial": "Tạm thời",
+      "partialEmpty": "Nói vào micrô để xem văn bản trực tiếp…",
+      "final": "Bản chép lời cuối cùng",
+      "finalEmpty": "Bản chép lời cuối cùng đã xác nhận sẽ xuất hiện ở đây."
+    },
+    "events": {
+      "title": "Nhật ký sự kiện",
+      "a11y": "Các sự kiện kết nối có giới hạn",
+      "empty": "Chưa có sự kiện.",
+      "directions": {
+        "client": "máy khách",
+        "server": "máy chủ",
+        "system": "hệ thống"
+      }
+    },
+    "logs": {
+      "connecting": "Đang kết nối an toàn.",
+      "received": "Đã nhận sự kiện {{event}}.",
+      "interrupted": "Kết nối trực tiếp đã bị gián đoạn.",
+      "closed": "Kết nối trực tiếp đã đóng.",
+      "sessionSettingsSent": "Đã gửi cài đặt phiên.",
+      "audioPrepared": "Luồng âm thanh đã sẵn sàng.",
+      "chunksSent": "Đã gửi {{count}} đoạn âm thanh.",
+      "recordingFormat": "Đang ghi ở {{sampleRate}} Hz → 16 kHz PCM16.",
+      "serviceError": "Dịch vụ phiên âm trực tiếp đã báo lỗi.",
+      "audioFinished": "Luồng âm thanh đã kết thúc.",
+      "microphoneStopped": "Micrô đã dừng; đang chờ transcription.done.",
+      "timeout": "Đã hết thời gian chờ transcription.done; đang đóng WebSocket."
+    }
+  },
+  "readingBenchmark": {
+    "title": "Đo hiệu năng đọc",
+    "back": "Quay lại",
+    "resetRun": "Đặt lại lượt chạy",
+    "milliseconds": "{{value}} ms",
+    "metrics": {
+      "corpus": "ngữ liệu",
+      "sentences": "câu",
+      "nodes": "nút",
+      "lookups": "tra cứu",
+      "collocations": "cụm từ kết hợp",
+      "commits": "lần cập nhật",
+      "mount": "gắn",
+      "last": "cuối",
+      "max": "tối đa",
+      "average": "trung bình",
+      "base": "cơ sở",
+      "initial": "ban đầu",
+      "stress": "tải nặng",
+      "visible": "hiển thị",
+      "items": "mục",
+      "capture": "ghi nhận",
+      "scrollRun": "lượt cuộn",
+      "scrollMax": "cuộn tối đa",
+      "layoutShifts": "dịch chuyển bố cục",
+      "hydrate": "khôi phục trạng thái",
+      "tapCommitCancel": "chạm c/h"
+    },
+    "states": {
+      "locked": "đã khóa",
+      "capturing": "đang ghi nhận"
+    },
+    "actions": {
+      "longX4": "Dài ×4",
+      "baseline": "Đường cơ sở",
+      "static": "Tĩnh",
+      "asyncBurst": "Bùng nổ bất đồng bộ",
+      "scrollDownLoading": "Cuộn xuống khi tải",
+      "scrollUpLoading": "Cuộn lên khi tải",
+      "tapWhileLoading": "Chạm khi tải",
+      "realResume": "Tiếp tục thực",
+      "pinnedChunks": "Đoạn được ghim",
+      "restoreProbe": "Phép dò khôi phục",
+      "replayProbe": "Phép dò phát lại"
+    },
+    "hint": "Vuốt sau lần khóa ban đầu để tạo một lượt cuộn; chạm vào từ để tạo phép dò thao tác.",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} đoạn",
+    "chunkMarker": "đoạn {{current}}/{{total}} · câu {{range}}",
+    "resume": {
+      "title": "Bộ thử tiếp tục thực",
+      "bootstrapping": "Đang khởi tạo bài viết mẫu…"
+    }
+  }
+}

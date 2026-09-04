@@ -33,8 +33,6 @@ const mocks = vi.hoisted(() => ({
   settings: {
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
-    realtimeCaptionProvider: "",
-    realtimeCaptionWsUrl: "",
     desktopContentDownloadDir: "",
   },
 }));
@@ -67,10 +65,6 @@ vi.mock("../components/ui", () => ({
 
 vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: mocks.isDesktopRuntime,
-}));
-
-vi.mock("../utils/backendEndpoint", () => ({
-  resolveWsUrl: () => "ws://captions.test/api/realtime-captions/ws",
 }));
 
 vi.mock("./DesktopRuntimeContext", () => ({
@@ -357,8 +351,6 @@ describe("PodcastProvider playlist completion", () => {
     );
     mocks.settings.podcastSpeed = 1;
     mocks.settings.podcastProxyPlaybackEnabled = false;
-    mocks.settings.realtimeCaptionProvider = "";
-    mocks.settings.realtimeCaptionWsUrl = "";
     mocks.settings.desktopContentDownloadDir = "";
     mocks.usePodcastDownloadManager.mockReturnValue({
       downloadState: {},

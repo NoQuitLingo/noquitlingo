@@ -21,7 +21,13 @@ describe("streamWebExplanation", () => {
     );
 
     const cleanup = streamWebExplanation(
-      { text: "opaque", sentence: "It was opaque.", style: "default" },
+      {
+        text: "opaque",
+        sentence: "It was opaque.",
+        style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
+      },
       {
         isCurrent: () => true,
         onChunk: vi.fn(),
@@ -66,7 +72,13 @@ describe("streamWebExplanation", () => {
     };
 
     streamWebExplanation(
-      { text: "opaque", sentence: "It was opaque.", style: "default" },
+      {
+        text: "opaque",
+        sentence: "It was opaque.",
+        style: "default",
+        learning_language: "en",
+        explanation_locale: "zh-CN",
+      },
       handlers,
     );
 

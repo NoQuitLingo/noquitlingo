@@ -11,10 +11,7 @@ import {
 } from "./podcastHomeHelpers";
 
 export type PodcastArtworkSource =
-  | "episode-endpoint"
-  | "episode"
-  | "feed"
-  | "none";
+  "episode-endpoint" | "episode" | "feed" | "none";
 
 export type PodcastArtworkDescriptor = {
   /** Stable absolute URL for MediaSession/native metadata. */
@@ -121,23 +118,5 @@ export function resolvePodcastArtworkDescriptor(
         : feedHttpUrl
           ? "feed"
           : "none",
-  };
-}
-
-export function getPodcastArtworkLogFields(episode?: PodcastEpisode | null) {
-  const descriptor = resolvePodcastArtworkDescriptor(episode);
-  let artworkHost: string | undefined;
-  if (descriptor.primaryUrl) {
-    try {
-      artworkHost = new URL(descriptor.primaryUrl).host || undefined;
-    } catch {
-      artworkHost = undefined;
-    }
-  }
-
-  return {
-    artworkPresent: Boolean(descriptor.primaryUrl),
-    artworkSource: descriptor.source,
-    ...(artworkHost ? { artworkHost } : {}),
   };
 }

@@ -14,8 +14,10 @@ from starlette.responses import StreamingResponse
 
 from app.api.routers.content_interfaces import content_bundle as router
 from app.models.content.content_schemas import (
+    CollocationBootstrapSnapshot,
     ContentBlock,
     ContentBundle,
+    ContentBundleResponse,
     ContentSentence,
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
@@ -309,7 +311,10 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
         await router.get_content_bundle("podcast:x:1", user_id="u1", db=object())
     assert exc2.value.status_code == 400
 
+    captured_article_kwargs = {}
+
     async def _fake_get_article_content(**kwargs):
+        captured_article_kwargs.update(kwargs)
         return {"ok": True, "source_id": kwargs["source_id"]}
 
     monkeypatch.setattr(
@@ -321,6 +326,8 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
     out = await router.get_content_bundle(
         "epub:book:1",
         include_sentences=False,
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=7,
         book_code="nce1",
         min_sequence=2,
         max_sequence=8,
@@ -328,6 +335,8 @@ async def test_get_content_bundle_validates_and_dispatches(monkeypatch):
         db=object(),
     )
     assert out == {"ok": True, "source_id": "epub:book:1"}
+    assert captured_article_kwargs["include_collocation_bootstrap"] is True
+    assert captured_article_kwargs["collocation_anchor_index"] == 7
 
 
 def test_core_bundle_payload_omits_flat_sentences_but_counts_block_sentences():
@@ -350,6 +359,99 @@ def test_core_bundle_payload_omits_flat_sentences_but_counts_block_sentences():
     assert "sentences" not in payload
     assert payload["sentence_count"] == 2
     assert payload["full_text"] == "First sentence. Second sentence."
+
+
+def test_collocation_bootstrap_sentence_texts_match_native_normalization():
+    assert router._get_sentence_texts_from_bundle_payload(
+        {
+            "sentences": [
+                {"text": "  First sentence.  "},
+                {"text": "   "},
+                {"text": "Second sentence."},
+            ]
+        }
+    ) == ["First sentence.", "Second sentence."]
+    assert router._get_sentence_texts_from_bundle_payload(
+        {
+            "blocks": [
+                {
+                    "type": "paragraph",
+                    "sentences": ["  First sentence.  ", "", "Second sentence."],
+                }
+            ]
+        }
+    ) == ["First sentence.", "Second sentence."]
+
+
+@pytest.mark.parametrize(
+    ("metadata", "expected"),
+    [
+        ({"progress_unit": "sentence", "content_profile": "prose"}, True),
+        ({"progress_unit": "page", "content_profile": "mixed"}, False),
+        ({"progress_unit": "region", "content_profile": "mixed"}, False),
+        ({"progress_unit": "sentence", "content_profile": "image_pages"}, False),
+        ({"content_profile": "fixed_layout"}, False),
+    ],
+)
+def test_collocation_bootstrap_supports_only_prose_bundles(metadata, expected):
+    assert router._supports_collocation_bootstrap({"metadata": metadata}) is expected
+
+
+def test_content_bundle_response_preserves_core_fields_without_null_decoration():
+    response = ContentBundleResponse.model_validate(
+        {
+            "id": "epub:book:1",
+            "title": "Chapter",
+            "full_text": None,
+            "metadata": {"resume_anchor": None},
+        }
+    )
+
+    assert response.model_dump(mode="json", exclude_unset=True) == {
+        "id": "epub:book:1",
+        "title": "Chapter",
+        "full_text": None,
+        "metadata": {"resume_anchor": None},
+    }
+
+
+def test_content_bundle_response_does_not_reintroduce_null_collocation_fields():
+    response = ContentBundleResponse.model_validate(
+        {
+            "collocation_bootstrap": {
+                "anchor_index": 0,
+                "anchor_source": "start",
+                "start_index": 0,
+                "end_index": 0,
+                "requested_sentence_count": 1,
+                "cache_hit_count": 1,
+                "cache_miss_count": 0,
+                "entries": [
+                    {
+                        "sentence_index": 0,
+                        "collocations": [
+                            {
+                                "text": "in context",
+                                "start_word_idx": 0,
+                                "end_word_idx": 1,
+                                "difficulty": 2,
+                            }
+                        ],
+                    }
+                ],
+            }
+        }
+    )
+
+    collocation = response.model_dump(mode="json", exclude_unset=True)[
+        "collocation_bootstrap"
+    ]["entries"][0]["collocations"][0]
+    assert collocation == {
+        "text": "in context",
+        "start_word_idx": 0,
+        "end_word_idx": 1,
+        "difficulty": 2,
+    }
 
 
 def test_core_bundle_payload_preserves_list_presentation_metadata():
@@ -475,8 +577,31 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
         _resume_metadata,
     )
 
+    async def _collocation_snapshot(**kwargs):
+        assert kwargs["sentences"] == ["A sentence."]
+        assert kwargs["anchor_hint"] == 0
+        assert kwargs["resume_anchor"] == {"kind": "sentence", "index": 0}
+        return CollocationBootstrapSnapshot(
+            anchor_index=0,
+            anchor_source="client_hint",
+            start_index=0,
+            end_index=0,
+            requested_sentence_count=1,
+            cache_hit_count=1,
+            cache_miss_count=0,
+            entries=[{"sentence_index": 0, "collocations": []}],
+        )
+
+    monkeypatch.setattr(
+        router.collocation_bootstrap_service,
+        "build_cached_snapshot",
+        _collocation_snapshot,
+    )
+
     result = await router.get_article_content(
         "epub:book:1",
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=0,
         user_id="u1",
         db=_CacheableDB(),
     )
@@ -484,9 +609,54 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
     assert result["study_highlights"] == ["overlayword"]
     assert result["unclear_sentences"] == [{"sentence_index": 0, "reason": "unclear"}]
     assert result["metadata"]["resume_anchor"] == {"kind": "sentence", "index": 0}
+    assert result["collocation_bootstrap"]["cache_hit_count"] == 1
     assert core_payload["study_highlights"] == []
     assert "unclear_sentences" not in core_payload
+    assert "collocation_bootstrap" not in core_payload
     assert core_payload["metadata"] == {"filename": "book.epub"}
+
+    async def _collocation_failure(**_kwargs):
+        raise RuntimeError("cache unavailable")
+
+    monkeypatch.setattr(
+        router.collocation_bootstrap_service,
+        "build_cached_snapshot",
+        _collocation_failure,
+    )
+    fail_open_result = await router.get_article_content(
+        "epub:book:1",
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=0,
+        user_id="u1",
+        db=_CacheableDB(),
+    )
+    assert "collocation_bootstrap" not in fail_open_result
+    assert fail_open_result["metadata"]["resume_anchor"] == {
+        "kind": "sentence",
+        "index": 0,
+    }
+
+    async def _unexpected_page_snapshot(**_kwargs):
+        raise AssertionError("page-mode EPUB must not query collocation caches")
+
+    monkeypatch.setattr(
+        router.collocation_bootstrap_service,
+        "build_cached_snapshot",
+        _unexpected_page_snapshot,
+    )
+    core_payload["metadata"] = {
+        "filename": "book.epub",
+        "progress_unit": "page",
+        "content_profile": "fixed_layout",
+    }
+    page_result = await router.get_article_content(
+        "epub:book:1",
+        include_collocation_bootstrap=True,
+        collocation_anchor_index=0,
+        user_id="u1",
+        db=_CacheableDB(),
+    )
+    assert "collocation_bootstrap" not in page_result
 
 
 @pytest.mark.asyncio
@@ -704,7 +874,7 @@ async def test_get_content_bundle_rejects_stale_pdf_unit_revision(
         await router.get_content_bundle("pdf:pdf-item:0", user_id="u1", db=db_session)
 
     assert exc.value.status_code == 409
-    assert exc.value.detail["code"] == "pdf_revision_unavailable"
+    assert exc.value.code == "pdf.revision.unavailable"
 
 
 @pytest.mark.asyncio
@@ -841,6 +1011,47 @@ async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_get_content_asset_supports_indexed_pdf_thumbnail(
+    db_session, monkeypatch
+):
+    revision = "sha256:" + "a" * 64
+    await _seed_indexed_pdf_source_item(db_session, document_revision=revision)
+
+    class _Provider:
+        def get_page_image(
+            self,
+            filename,
+            asset_path,
+            *,
+            item_id=None,
+            expected_document_revision=None,
+            expected_source_size_bytes=None,
+            expected_source_mtime_ns=None,
+        ):
+            assert filename == "sample.pdf"
+            assert asset_path == "page-thumbnails/v1/0"
+            assert item_id == "pdf-item"
+            assert expected_document_revision == revision
+            assert expected_source_size_bytes is None
+            assert expected_source_mtime_ns is None
+            return b"webp", "image/webp"
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
+
+    response = await router.get_content_asset(
+        "pdf:pdf-item:0",
+        "page-thumbnails/v1/0",
+        document_revision=revision,
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.media_type == "image/webp"
+    assert response.body == b"webp"
+    assert response.headers["cache-control"] == ("private, max-age=31536000, immutable")
+
+
+@pytest.mark.asyncio
 async def test_get_content_asset_returns_stable_pdf_runtime_overload(
     db_session, monkeypatch
 ):
@@ -852,7 +1063,7 @@ async def test_get_content_asset_returns_stable_pdf_runtime_overload(
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_content_asset(
             "pdf:pdf-item:0",
             "pages/0",
@@ -861,7 +1072,8 @@ async def test_get_content_asset_returns_stable_pdf_runtime_overload(
         )
 
     assert exc.value.status_code == 503
-    assert exc.value.detail["code"] == "pdf_runtime_busy"
+    assert exc.value.code == "pdf.runtime.busy"
+    assert exc.value.retryable is True
     assert int(exc.value.headers["Retry-After"]) >= 1
 
 
@@ -915,9 +1127,8 @@ async def test_get_content_asset_rejects_requested_stale_pdf_revision(
         )
 
     assert exc.value.status_code == 409
-    assert exc.value.detail == {
-        "code": "pdf_revision_changed",
-        "message": "PDF document revision changed; reload the document.",
+    assert exc.value.code == "pdf.revision.changed"
+    assert exc.value.safe_params == {
         "current_document_revision": "sha256:" + "b" * 64,
     }
 
@@ -1024,7 +1235,7 @@ async def test_get_content_asset_rejects_pdf_file_changed_after_index(
         )
 
     assert exc.value.status_code == 409
-    assert exc.value.detail["code"] == "pdf_revision_changed"
+    assert exc.value.code == "pdf.revision.changed"
 
 
 @pytest.mark.asyncio
@@ -1198,17 +1409,14 @@ async def test_get_content_asset_rejects_oversized_pdf_document(
     monkeypatch.setattr(router, "PdfProvider", _Provider)
     monkeypatch.setattr(router, "_MAX_PDF_DOCUMENT_BYTES", 9)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_content_asset(
             "pdf:pdf-item:0", "document", user_id="u1", db=db_session
         )
 
     assert exc.value.status_code == 413
-    assert exc.value.detail == {
-        "code": "pdf_document_too_large",
-        "message": "PDF document exceeds the serving size limit.",
-        "max_bytes": 9,
-    }
+    assert exc.value.code == "pdf.document.too.large"
+    assert exc.value.safe_params == {"max_bytes": 9}
 
 
 @pytest.mark.asyncio
@@ -1270,7 +1478,7 @@ async def test_get_content_asset_rejects_invalid_pdf_document_range(
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_content_asset(
             "pdf:pdf-item:0",
             "document",
@@ -1280,6 +1488,8 @@ async def test_get_content_asset_rejects_invalid_pdf_document_range(
         )
 
     assert exc.value.status_code == 416
+    assert exc.value.code == "pdf.range.not.satisfiable"
+    assert exc.value.safe_params == {"size_bytes": len(pdf_bytes)}
 
 
 def test_get_content_asset_route_supports_pdf_document_head(monkeypatch, tmp_path):
@@ -1535,7 +1745,12 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         _FakeDB(
             [
                 _ExecResult([(["alpha", "MasteredWord"], ["cool phrase"])]),
-                _ExecResult([("lookup phrase",), ("MasteredLookup",)]),
+                _ExecResult(
+                    [
+                        ("lookup phrase", "epub:book:0"),
+                        ("MasteredLookup", "epub:book:0"),
+                    ]
+                ),
                 _ExecResult(
                     [
                         (
@@ -2052,13 +2267,18 @@ async def test_get_article_content_surfaces_terminal_migration_blocker_without_r
     )
     monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
 
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.get_article_content(
             "epub:book:0", user_id="u1", db=cast(Any, object())
         )
 
     assert exc.value.status_code == 422
-    assert exc.value.detail == blocker
+    assert exc.value.code == "epub.migration.blocked"
+    assert exc.value.safe_params == {
+        "index_status": "migration_blocked",
+        "policy_version": None,
+    }
+    assert "error" not in exc.value.safe_params
     assert triggered == []
 
 

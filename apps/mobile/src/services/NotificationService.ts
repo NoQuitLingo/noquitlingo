@@ -1,13 +1,27 @@
 import * as Device from "expo-device";
 import type * as ExpoNotifications from "expo-notifications";
-import { Platform } from "react-native";
+import { Appearance, Platform } from "react-native";
+import { resolveThemePreference } from "@lumoralingo/shared/theme";
+import { useSettingsStore } from "@lumoralingo/store";
+import type { MessageKey } from "@lumoralingo/i18n";
 import { mobileRoutes } from "../navigation/routes";
-import { colorTokens } from "../styles/tokens";
+import { getMobileTheme } from "../theme/mobileTheme";
+import { reportMobileActionFailure } from "../utils/mobileActionFailure";
+import { getMobileI18nRuntime } from "../i18n/mobileI18n";
 
 type NotificationsModule = typeof ExpoNotifications;
 
-let notificationsModulePromise: Promise<NotificationsModule | null> | null = null;
+let notificationsModulePromise: Promise<NotificationsModule | null> | null =
+  null;
 let notificationHandlerConfigured = false;
+
+const translateNotificationMessage = (id: MessageKey, fallback: string) => {
+  try {
+    return getMobileI18nRuntime().t(id);
+  } catch {
+    return fallback;
+  }
+};
 
 const configureNotificationHandler = (Notifications: NotificationsModule) => {
   if (notificationHandlerConfigured) return;
@@ -25,7 +39,10 @@ const configureNotificationHandler = (Notifications: NotificationsModule) => {
       }),
     });
   } catch (error) {
-    console.warn("Failed to configure notification handler", error);
+    reportMobileActionFailure(error, {
+      operation: "notifications.handler.configure",
+      severity: "warning",
+    });
   }
 };
 
@@ -37,10 +54,10 @@ const getNotificationsModule = async () => {
         return Notifications;
       })
       .catch((error) => {
-        console.warn(
-          "expo-notifications is unavailable in this environment",
-          error,
-        );
+        reportMobileActionFailure(error, {
+          operation: "notifications.module.load",
+          severity: "warning",
+        });
         return null;
       });
   }
@@ -67,16 +84,23 @@ class NotificationService {
       if (!Notifications) return false;
 
       if (Platform.OS === "android") {
+        const theme = resolveThemePreference(
+          useSettingsStore.getState().theme,
+          Appearance.getColorScheme(),
+        );
+        const { colors } = getMobileTheme(theme);
         await Notifications.setNotificationChannelAsync("daily-reminder", {
-          name: "Daily Reminder",
+          name: translateNotificationMessage(
+            "settings:notifications.channelName",
+            "Daily reminder",
+          ),
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: colorTokens.action.infoBg,
+          lightColor: colors.action.infoBg,
         });
       }
 
       if (!Device.isDevice) {
-        console.warn("Push notifications require a physical device");
         return false;
       }
 
@@ -91,10 +115,10 @@ class NotificationService {
 
       return finalStatus === "granted";
     } catch (error) {
-      console.warn(
-        "Push notifications are unavailable in this environment",
-        error,
-      );
+      reportMobileActionFailure(error, {
+        operation: "notifications.permission.request",
+        severity: "warning",
+      });
       return false;
     }
   }
@@ -111,7 +135,10 @@ class NotificationService {
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
     } catch (error) {
-      console.warn("Failed to clear existing notification schedule", error);
+      reportMobileActionFailure(error, {
+        operation: "notifications.schedule.clear",
+        severity: "warning",
+      });
       return false;
     }
 
@@ -131,30 +158,27 @@ class NotificationService {
     try {
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: "Time to Practice! 🧠",
-          body: "Keep your streak alive. 15 minutes a day masters the tense.",
+          title: translateNotificationMessage(
+            "settings:notifications.title",
+            "Time to practice! 🧠",
+          ),
+          body: translateNotificationMessage(
+            "settings:notifications.body",
+            "Keep your streak alive. Fifteen minutes of practice can move you forward.",
+          ),
           sound: true,
           data: { url: mobileRoutes.tabReview() },
         },
         trigger,
       });
       return true;
-    } catch (e) {
-      console.warn("Failed to schedule notification", e);
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "notifications.schedule.create",
+        severity: "warning",
+      });
       return false;
     }
-  }
-
-  // Debugging helper
-  async checkScheduled() {
-    const Notifications = await getNotificationsModule();
-    if (!Notifications) return;
-
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    console.log(
-      "Scheduled Notifications:",
-      scheduled.map((n) => n.trigger),
-    );
   }
 
   async syncDailyReminder(reminderTime: string, isEnabled: boolean) {

@@ -1,0 +1,275 @@
+{
+  "library": {
+    "title": "ローカルライブラリ",
+    "subtitle": "ローカルコンテンツを閲覧します。",
+    "activityTitle": "ソースライブラリ",
+    "generatedCover": {
+      "accessibility": "{{title}}の生成カバー、{{kind}}",
+      "kinds": {
+        "book": "本",
+        "audio": "音声",
+        "comic": "コミック",
+        "pdf": "PDF",
+        "podcast": "ポッドキャスト"
+      }
+    },
+    "shelves": "本棚",
+    "sourceTypes": {
+      "reading": "本",
+      "podcast": "ポッドキャスト",
+      "visualReading": "コミック",
+      "audiobook": "音声",
+      "other": "ソース"
+    },
+    "searchNouns": {
+      "reading": "本",
+      "podcast": "ポッドキャスト",
+      "visualReading": "コミック",
+      "audiobook": "音声",
+      "other": "項目"
+    },
+    "itemCount_one": "{{formattedCount}}項目",
+    "itemCount_other": "{{formattedCount}}項目",
+    "modeCount_one": "{{formattedCount}}モード",
+    "modeCount_other": "{{formattedCount}}モード",
+    "unitCount_one": "{{formattedCount}}ユニット",
+    "unitCount_other": "{{formattedCount}}ユニット",
+    "availableModeCount_one": "利用可能なモード{{formattedCount}}件",
+    "availableModeCount_other": "利用可能なモード{{formattedCount}}件",
+    "collections": {
+      "groupLabel": "ライブラリのコレクション",
+      "all": "すべてのコレクション"
+    },
+    "modes": {
+      "reading": {
+        "title": "リーディング",
+        "description": "この本をローカルのリーディング画面で開きます。"
+      },
+      "podcast": {
+        "title": "ポッドキャスト",
+        "description": "このフィードをローカルのポッドキャストライブラリで開きます。"
+      },
+      "sentenceStudy": {
+        "title": "センテンス学習",
+        "description": "文単位の練習でこの本を学習します。"
+      },
+      "visualReading": {
+        "title": "ビジュアルリーディング",
+        "description": "保存したページ進捗からビジュアルリーダーを開きます。"
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "保存したページ進捗からPDFリーダーを開きます。"
+      },
+      "audiobookCasual": {
+        "title": "気軽に聴く",
+        "description": "オーディオブックプレーヤーで気軽に聴きます。"
+      },
+      "audiobookTimeline": {
+        "title": "タイムライン学習",
+        "description": "タイムライン字幕を使ってオーディオブックを学習します。"
+      },
+      "other": {
+        "title": "学習モード",
+        "description": "選択した学習モードでこの項目を開きます。"
+      },
+      "sectionTitle": "学習モード",
+      "selectToStart": "選択して開始",
+      "none": "利用できるモードがありません。"
+    },
+    "index": {
+      "indexing": "インデックスを作成中",
+      "indexingShelf": "本棚のインデックスを作成中",
+      "indexingProgress": "インデックスを作成中 {{processed}}/{{total}}",
+      "indexingCurrent": "インデックスを作成中・{{title}}",
+      "indexingProgressCurrent": "インデックスを作成中 {{processed}}/{{total}}・{{title}}",
+      "indexingDetail": "リーディングユニットを生成しています。インデックスの作成が終わると、この本を利用できます。",
+      "queued": "待機中",
+      "queuedDetail": "リーディングモードを利用できるようになるまで、バックグラウンドのインデックス作成を待っています。",
+      "tooLarge": "サイズが大きすぎます",
+      "tooLargeDetail": "リーディングは利用できますが、この本から生成されたユニットが多すぎるため、センテンス学習用のインデックス作成をスキップしました。文単位で学習するには、小さいEPUBに分割するかインデックス上限を引き上げてください。",
+      "learningMigration": "学習データを移行中",
+      "learningMigrationDetail": "保存済みのリーディングと復習位置を移行しています。学習データは保持されます。インデックス作成後に、この本をもう一度お試しください。",
+      "drmBlocked": "DRMで保護されています",
+      "drmBlockedDetail": "このファイルはDRMで保護されています。代わりにDRMなしのEPUBをインポートしてください。",
+      "formatDrmBlockedDetail": "{{format}}はDRMで保護されています。代わりにDRMなしのEPUBをインポートしてください。",
+      "conversionFailed": "変換に失敗しました",
+      "conversionFailedDetail": "このローカル本のインデックスを作成できませんでした。有効なDRMなしのEPUBをインポートしてください。",
+      "formatConversionFailedDetail": "{{format}}の変換に失敗しました。有効なDRMなしのEPUBをインポートしてください。",
+      "unsupported": "未対応",
+      "pdfUnsupportedDetail": "PDFのリーディングにはまだ対応していません。",
+      "formatUnsupportedDetail": "{{format}}のリーディングにはまだ対応していません。",
+      "unsupportedDetail": "このローカル本の形式は、まだリーディングに対応していません。",
+      "notReady": "準備中",
+      "notReadyDetail": "この本はまだリーディングモードで開く準備ができていません。",
+      "statusA11y": "インデックスの状態：{{status}}"
+    },
+    "fallbackSummary": "学習できるローカルライブラリ項目です。",
+    "noTimestamp": "ローカルの日時情報なし",
+    "actions": {
+      "back": "ライブラリに戻る",
+      "refresh": "本棚を更新",
+      "refreshing": "更新中…",
+      "tryAgain": "もう一度試す",
+      "dismissMessage": "メッセージを閉じる",
+      "clearSearch": "ライブラリ検索をクリア",
+      "clearSearchTitle": "検索をクリア",
+      "showAll": "すべての項目を表示"
+    },
+    "search": {
+      "label": "{{noun}}を検索",
+      "placeholder": "{{noun}}を検索…",
+      "loading": "ライブラリ全体を検索中…",
+      "loadingMore": "一致する項目をさらに読み込み中…",
+      "noneTitle": "一致する{{noun}}はありません",
+      "noneMessage": "別のタイトル、形式、またはフォルダー名をお試しください。"
+    },
+    "loading": {
+      "sources": "ソースを読み込み中…",
+      "sourcesDescription": "ローカルの本、コミック、オーディオブックを読み込み中です。",
+      "shelfItems": "本棚の項目を読み込み中…"
+    },
+    "empty": {
+      "shelf": "このソースの本棚にはまだ項目がありません。",
+      "sourcesTitle": "ローカルライブラリのソースがありません",
+      "sourcesMessage": "ローカルテキストをインポートするか、設定済みのローカルライブラリフォルダーにコンテンツを追加して、本棚を更新してください。"
+    },
+    "a11y": {
+      "sourceShelves": "ソースの本棚",
+      "shelf": "{{type}}の本棚、{{count}}",
+      "collection": "{{label}}、{{count}}",
+      "openItem": "{{title}}を開く",
+      "openItemDetails": "{{title}}の詳細を開く",
+      "shelfItems": "{{title}}の本棚項目"
+    },
+    "errors": {
+      "sourcesTitle": "ソースを利用できません",
+      "sourcesMessage": "ソースを読み込めませんでした。もう一度お試しください。",
+      "itemsTitle": "本棚の項目を利用できません",
+      "itemsMessage": "本棚の追加項目を読み込めませんでした。もう一度お試しください。",
+      "searchTitle": "検索を利用できません",
+      "searchMessage": "本棚を検索できませんでした。もう一度お試しください。",
+      "refreshTitle": "本棚を更新できませんでした",
+      "refreshMessage": "本棚を更新できませんでした。既存の項目は引き続き利用できます。",
+      "modeTitle": "学習モードを利用できません",
+      "modeMessage": "この学習モードを開けませんでした。別のモードを選ぶか、もう一度お試しください。"
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "トピックとシリーズ",
+      "topicInstruction": "トピックごとにまとめ、同じシリーズの本を一緒にしてください。",
+      "levelLabel": "英語レベル",
+      "levelInstruction": "英語レベル（初級、中級、上級）でまとめてください。",
+      "typeLabel": "本の種類",
+      "typeInstruction": "小説、ノンフィクション、語学学習、参考書を分けてください。"
+    },
+    "counts": {
+      "book_one": "{{formattedCount}}冊",
+      "book_other": "{{formattedCount}}冊",
+      "collection_one": "{{formattedCount}}コレクション",
+      "collection_other": "{{formattedCount}}コレクション",
+      "categorizedBook_one": "分類済み{{formattedCount}}冊",
+      "categorizedBook_other": "分類済み{{formattedCount}}冊",
+      "unclassifiedBook_one": "未分類{{formattedCount}}冊",
+      "unclassifiedBook_other": "未分類{{formattedCount}}冊",
+      "newBook_one": "新しい本{{formattedCount}}冊",
+      "newBook_other": "新しい本{{formattedCount}}冊",
+      "existingCollection_one": "既存コレクション{{formattedCount}}件",
+      "existingCollection_other": "既存コレクション{{formattedCount}}件",
+      "newCollection_one": "新しいコレクション{{formattedCount}}件",
+      "newCollection_other": "新しいコレクション{{formattedCount}}件",
+      "joiningExisting": "既存に追加 {{formattedCount}}冊",
+      "categorized": "分類済み {{formattedCount}}冊",
+      "unclassified": "未分類 {{formattedCount}}冊"
+    },
+    "bookList": {
+      "empty": "現在の本はありません。このコレクションは今後の本にも使用できます。",
+      "keptUnclassified": "AIの確認後も未分類のまま"
+    },
+    "quality": {
+      "verifiedTitle": "2回目の確認が完了しました",
+      "reviewTitle": "これらの提案を慎重に確認してください",
+      "checked_one": "このプレビューを返す前に{{formattedCount}}冊を確認しました。",
+      "checked_other": "このプレビューを返す前に{{formattedCount}}冊を確認しました。",
+      "unverified": "一部の割り当ては個別に検証できませんでした。"
+    },
+    "initial": {
+      "description": "現在の自動またはAIコレクションを置き換える前に、提案された構成を確認してください。",
+      "mobileDescription": "本棚に適用する前に、この構成を確認してください。",
+      "title": "提案されたコレクション"
+    },
+    "pending": {
+      "description": "既存の本の所属は変更されません。",
+      "title": "判断を確認"
+    },
+    "rows": {
+      "fallback": "代替",
+      "unclassified": "未分類",
+      "unclassifiedSummary": "確認済みのコレクションに安全に一致しない本です。",
+      "joinExisting": "既存のコレクションに追加",
+      "createNew": "新しいコレクションを作成",
+      "keepUnclassified": "未分類のままにする",
+      "keepUnclassifiedSummary": "これらの本は「すべての本」と「未分類」から引き続き利用できます。"
+    },
+    "errorTitle": "本棚を整理できませんでした",
+    "mobileErrorTitle": "AIによる整理を完了できませんでした",
+    "actions": {
+      "openSettings": "設定を開く",
+      "cancel": "キャンセル",
+      "applying": "適用中…",
+      "changeInstruction": "指示を変更",
+      "editInstruction": "指示を編集",
+      "applyCollections": "コレクションを適用",
+      "applyDecisions": "判断を適用",
+      "tryAgain": "もう一度試す",
+      "preview": "整理内容をプレビュー"
+    },
+    "loading": {
+      "creating": "提案を作成して確認中…",
+      "creatingMessage": "結果を確認して適用するまで、変更は行われません。",
+      "applying": "確認済みのコレクションを適用中…"
+    },
+    "prompt": {
+      "label": "この本棚をどのように整理しますか？",
+      "placeholder": "例：トピック別にまとめ、シリーズを一緒にし、参考書を分ける。",
+      "hint": "1文で十分です。",
+      "examples": "例",
+      "privacy": "AIにはタイトル、著者、概要、言語、形式、フォルダー名などの本のメタデータが送信されます。本の内容や絶対パスは送信されません。"
+    },
+    "a11y": {
+      "expand": "本の一覧を展開します。",
+      "collapse": "本の一覧を折りたたみます。",
+      "row": "{{title}}、{{count}}",
+      "openPreview": "確認可能なAIコレクションのプレビューを開きます。",
+      "closeDialog": "ダイアログを閉じる",
+      "send": "指示を送信",
+      "sendHint": "確認可能なAI整理のプレビューを作成します。",
+      "fill": "入力：{{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "新しい{{formattedCount}}冊を確認",
+      "reorganize": "AIで再整理",
+      "organize": "AIで整理",
+      "pendingTitle": "新しい本を確認",
+      "reorganizeTitle": "AIで本を再整理",
+      "organizeTitle": "AIで本を整理",
+      "limit": "AIによる整理では、1回のプレビューで最大{{formattedCount}}冊まで対応できます。"
+    },
+    "errors": {
+      "conflict": "このプレビューを開いている間に本棚が変更されました。新しいプレビューを作成して、もう一度お試しください。",
+      "mobileConflict": "本棚またはコレクション構成が変更されました。適用する前に新しいプレビューを作成してください。",
+      "service": "現在AIによる整理を利用できません。AIサービスの設定を確認して、もう一度お試しください。",
+      "mobileService": "現在AIによる整理を利用できません。AI設定を確認して、もう一度お試しください。",
+      "tooLarge": "この本棚は大きすぎて一度に整理できません。代わりに小さいコレクションを整理してください。",
+      "mobileTooLarge": "この本棚は、1回のAI整理プレビューには大きすぎます。小さい本棚を整理して、もう一度お試しください。",
+      "default": "本棚を整理できませんでした。もう一度お試しください。",
+      "mobileTitle": "本を整理できませんでした",
+      "mobileMessage": "これらの本を整理できませんでした。コレクションは変更されていません。もう一度お試しください。"
+    },
+    "appliedInitial_one": "{{collections}}を適用しました。{{unclassified}}は未分類に残っています。",
+    "appliedInitial_other": "{{collections}}を適用しました。{{unclassified}}は未分類に残っています。",
+    "appliedPending_one": "{{reviewed}}を確認しました。{{unclassified}}は未分類に残っています。",
+    "appliedPending_other": "{{reviewed}}を確認しました。{{unclassified}}は未分類に残っています。"
+  }
+}

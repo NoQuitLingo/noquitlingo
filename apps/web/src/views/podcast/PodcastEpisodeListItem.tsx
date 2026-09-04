@@ -1,4 +1,6 @@
 import type { MouseEvent, ReactNode, Ref } from "react";
+import type { MessageDescriptor } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -74,7 +76,7 @@ interface PodcastEpisodeListItemProps {
   showTranscriptActionHint: boolean;
   showTranscriptBadge?: boolean;
   transcriptStatusIconKind: TranscriptIconKind;
-  transcriptBadgeMeta: { label: string; className: string };
+  transcriptBadgeMeta: { label: MessageDescriptor; className: string };
   onPlay: () => void;
   onToggleFavorite: () => void;
   onOpenPlaylist: () => void;
@@ -112,6 +114,7 @@ export default function PodcastEpisodeListItem({
   intensiveListeningButton,
   downloadButton,
 }: PodcastEpisodeListItemProps) {
+  const { formatMessage, formatter, t } = useI18n();
   const episodeImageSource =
     cleanOptionalString(episode.artwork?.image_url) ||
     cleanOptionalString(episode.image_url);
@@ -140,7 +143,7 @@ export default function PodcastEpisodeListItem({
         expandedId={swipedEpisodeId}
         onExpandedChange={onSwipedEpisodeChange}
         showSwipeHint={showSwipeHint}
-        swipeHintText="Swipe left for quick actions"
+        swipeHintText={t("podcast:actions.swipeForActions")}
         className={`${
           isCurrentEpisode
             ? PODCAST_EPISODE_CURRENT_CARD_CLASS
@@ -175,31 +178,35 @@ export default function PodcastEpisodeListItem({
             >
               {episode.title}
               {isOffline && (
-                <CloudOff className="inline-block w-3 h-3 ml-1.5 text-status-success-fg" />
+                <CloudOff className="ms-1.5 inline-block h-3 w-3 text-status-success-fg" />
               )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
               {episode.published_at && (
                 <span className="flex items-center gap-1.5">
                   <Clock className="w-3 h-3 text-text-muted/40" />
-                  {formatDate(episode.published_at)}
+                  {formatDate(episode.published_at, formatter)}
                 </span>
               )}
               {episode.duration_seconds && (
                 <span className="flex items-center gap-1.5">
                   <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-                  {formatDuration(episode.duration_seconds)}
+                  {formatDuration(episode.duration_seconds, formatter)}
                 </span>
               )}
               {(episode.file_size ?? 0) > 0 && (
                 <span className="flex items-center gap-1.5">
                   <span className="w-1 h-1 rounded-full bg-text-muted/40" />
-                  {formatFileSize(episode.file_size)}
+                  {formatFileSize(episode.file_size, formatter)}
                 </span>
               )}
               {episode.chapters && episode.chapters.length > 0 && (
                 <span className="text-action-primary-bg">
-                  {episode.chapters.length} CH
+                  {t("podcast:feed.episodeState.chapterShort", {
+                    formattedCount: formatter.formatNumber(
+                      episode.chapters.length,
+                    ),
+                  })}
                 </span>
               )}
               {shouldShowTranscriptBadge && (
@@ -213,12 +220,12 @@ export default function PodcastEpisodeListItem({
                   ) : (
                     <CheckCircle2 className="w-3 h-3" />
                   )}
-                  {transcriptBadgeMeta.label}
+                  {formatMessage(transcriptBadgeMeta.label)}
                 </span>
               )}
               {showTranscriptActionHint && (
                 <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
-                  Tap to open. Press and hold to retranscribe.
+                  {t("podcast:feed.transcript.readyLongPressHint")}
                 </span>
               )}
               {(() => {
@@ -227,8 +234,16 @@ export default function PodcastEpisodeListItem({
                 }
                 if (position > 0) {
                   return (
-                    <span className="text-action-primary-bg ml-auto">
-                      {progressPercent}% COMPLETE
+                    <span className="text-action-primary-bg ms-auto">
+                      {t("podcast:feed.episodeState.progress", {
+                        progress: formatter.formatNumber(
+                          progressPercent / 100,
+                          {
+                            style: "percent",
+                            maximumFractionDigits: 0,
+                          },
+                        ),
+                      })}
                     </span>
                   );
                 }
@@ -249,7 +264,11 @@ export default function PodcastEpisodeListItem({
                   ? "text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/30"
                   : "text-text-muted hover:text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/20"
               }`}
-              title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+              title={t(
+                isFavorite
+                  ? "podcast:actions.removeFromFavorites"
+                  : "podcast:actions.addToFavorites",
+              )}
             >
               <Heart
                 className={PODCAST_EPISODE_ACTION_ICON_CLASS}
@@ -262,7 +281,7 @@ export default function PodcastEpisodeListItem({
                 onOpenPlaylist();
               }}
               className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
-              title="Add to playlist"
+              title={t("podcast:actions.addEpisodeToPlaylist")}
             >
               <ListPlus className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
             </button>

@@ -7,6 +7,7 @@ import React, {
   useRef,
 } from "react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type {
   Collocation,
@@ -20,6 +21,7 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
+import { getReaderSourceLabel } from "./readerSourceLabel";
 import {
   getNodeIndexForFragment,
   getSentenceRangeForNodes,
@@ -169,28 +171,39 @@ const ArticleHeader = ({
   title: string;
   sentenceCount?: number;
   filename?: string;
-}) => (
-  <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
-    <div className="flex items-center gap-3 mb-6">
-      <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
-        Reading Mode
-      </span>
-      <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1" />
-    </div>
-    <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
-      {title}
-    </h1>
-    <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
-      <span>{sentenceCount || 0} SENTENCES</span>
-      {filename && (
-        <>
-          <span className="text-text-muted/40">/</span>
-          <span>{filename.split(".").slice(0, 2).join(" ")}</span>
-        </>
-      )}
-    </div>
-  </header>
-);
+}) => {
+  const { t, formatter } = useI18n();
+  const sourceLabel = getReaderSourceLabel(filename);
+  const count = sentenceCount || 0;
+
+  return (
+    <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
+      <div className="flex items-center gap-3 mb-6">
+        <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
+          {t("reading:modeTitle")}
+        </span>
+        <div className="h-px bg-gradient-to-r from-action-primary-bg/30 to-transparent flex-1" />
+      </div>
+      <h1 className="font-serif text-3xl md:text-5xl text-text-primary mb-6 leading-[1.1] tracking-tight">
+        {title}
+      </h1>
+      <div className="flex items-center gap-4 text-xs text-text-muted font-mono uppercase tracking-wider border-t border-border/60 pt-6">
+        <span>
+          {t("reading:reader.sentenceCount", {
+            count,
+            formattedCount: formatter.formatNumber(count),
+          })}
+        </span>
+        {sourceLabel && (
+          <>
+            <span className="text-text-muted/40">/</span>
+            <span>{sourceLabel}</span>
+          </>
+        )}
+      </div>
+    </header>
+  );
+};
 
 const Footer = () => <div className="h-32" />;
 
@@ -496,7 +509,7 @@ const ReadingVirtualizedRenderer = forwardRef<
         }
         if (node.semanticRole === "blockquote") {
           return (
-            <blockquote className="my-4 border-l-4 border-border pl-4 italic text-text-secondary">
+            <blockquote className="my-4 border-s-4 border-border ps-4 italic text-text-secondary">
               {content}
             </blockquote>
           );
@@ -571,7 +584,7 @@ const ReadingVirtualizedRenderer = forwardRef<
 
       const paragraphClassName =
         node.semanticRole === "blockquote"
-          ? "mb-4 border-l-4 border-border pl-4 italic text-text-secondary"
+          ? "mb-4 border-s-4 border-border ps-4 italic text-text-secondary"
           : node.semanticRole === "table_cell" ||
               node.semanticRole === "table_header"
             ? "mb-2 border border-border/60 px-3 py-2"
@@ -622,7 +635,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     <div
       className={
         reserveReviewChromeSpace
-          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:pl-[20rem]"
+          ? "h-full px-4 box-border pb-[calc(var(--app-mobile-bottom-nav-height,0px)+6rem+env(safe-area-inset-bottom,0px))] lg:pb-0 lg:ps-[20rem]"
           : "h-full px-4"
       }
     >
@@ -642,6 +655,7 @@ const ReadingVirtualizedRenderer = forwardRef<
           const node = normalized.nodes[index];
           return (
             <div
+              dir="ltr"
               className="prose prose-lg max-w-3xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
               style={{ contain: "content" }}
               data-selected-word={selectedWord || ""}

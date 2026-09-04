@@ -1,0 +1,46 @@
+{
+  "name": "@lumoralingo/i18n",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./react": {
+      "types": "./src/react/index.ts",
+      "default": "./src/react/index.ts"
+    },
+    "./testing": {
+      "types": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
+    }
+  },
+  "scripts": {
+    "generate": "node ./scripts/generate-message-keys.mjs && node ./scripts/generate-catalog-registry.mjs",
+    "check:generated": "node ./scripts/generate-message-keys.mjs --check && node ./scripts/generate-catalog-registry.mjs --check",
+    "inventory:product-copy": "node ./scripts/check-product-copy.mjs --report",
+    "lint:catalogs": "node ./scripts/check-catalogs.mjs",
+    "lint:product-copy": "node ./scripts/check-product-copy.mjs",
+    "lint": "pnpm run lint:catalogs && pnpm run check:generated && pnpm run lint:product-copy",
+    "test": "node ../../scripts/run-vitest.mjs run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "i18next": "^26.4.1",
+    "react-i18next": "^17.0.13"
+  },
+  "peerDependencies": {
+    "react": ">=19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.3",
+    "react": "19.2.3",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

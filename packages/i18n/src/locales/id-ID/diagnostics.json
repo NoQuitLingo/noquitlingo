@@ -1,0 +1,182 @@
+{
+  "index": {
+    "backHome": "Kembali ke beranda",
+    "eyebrow": "Alat pengembangan",
+    "title": "Ruang kerja debug",
+    "tools": {
+      "analytics": {
+        "title": "Pelacak analitik",
+        "description": "Periksa antrean pelacak frontend, payload terbaru, dan upaya pengiriman."
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "Alirkan audio mikrofon ke endpoint transkripsi WebSocket waktu nyata milik vLLM."
+      },
+      "voiceLab": {
+        "title": "Lab Suara",
+        "description": "Uji integrasi penyedia suara untuk TTS, STT, audio langsung, dan loop agen."
+      },
+      "practice": {
+        "title": "Latihan",
+        "description": "Uji alur latihan satu kalimat, riwayat, pengaturan, dan API umpan balik."
+      }
+    }
+  },
+  "common": {
+    "back": "Kembali",
+    "clear": "Bersihkan",
+    "apply": "Terapkan",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
+    "yes": "Ya",
+    "no": "Tidak",
+    "success": "Berhasil",
+    "failed": "Gagal"
+  },
+  "analytics": {
+    "back": "Kembali ke diagnostik",
+    "eyebrow": "Analitik frontend",
+    "inspectorTitle": "Pemeriksa pelacak",
+    "mobileTitle": "Debug analitik",
+    "actions": {
+      "sample": "Sampel",
+      "sampleEvent": "Peristiwa sampel",
+      "flush": "Kirim",
+      "flushNow": "Kirim sekarang",
+      "clear": "Bersihkan",
+      "clearDebugState": "Bersihkan status debug"
+    },
+    "state": {
+      "title": "Status pelacak",
+      "initialized": "Diinisialisasi",
+      "queueLength": "Panjang antrean",
+      "flushing": "Sedang mengirim"
+    },
+    "history": {
+      "tracked": "Riwayat peristiwa terlacak",
+      "recentQueue": "Peristiwa antrean terbaru",
+      "flush": "Riwayat pengiriman",
+      "server": "Peristiwa server",
+      "filterModule": "Filter modul (mis. reading)",
+      "module": "Modul",
+      "filterEventName": "Filter nama peristiwa",
+      "eventName": "Nama peristiwa",
+      "total": "Total: {{count}}",
+      "page": "Halaman {{page}}",
+      "loading": "Memuat riwayat peristiwa…",
+      "emptyFiltered": "Tidak ada peristiwa yang cocok dengan filter saat ini.",
+      "emptyQueue": "Tidak ada peristiwa dalam antrean lokal.",
+      "emptyFlush": "Belum ada upaya pengiriman yang dicatat.",
+      "emptyServer": "Tidak ada peristiwa server yang ditemukan.",
+      "eventCount_other": "{{formattedCount}} peristiwa",
+      "started": "Dimulai: {{date}}",
+      "finished": "Selesai: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "Kembali ke diagnostik",
+    "eyebrow": "Debug ASR waktu nyata",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "Tidak aktif",
+      "connecting": "Menghubungkan",
+      "recording": "Merekam",
+      "stopping": "Menghentikan",
+      "error": "Perlu perhatian"
+    },
+    "fields": {
+      "websocketUrl": "URL WebSocket",
+      "model": "Model",
+      "token": "Nilai protokol token Bearer / kunci API (opsional)",
+      "tokenPlaceholder": "Biarkan kosong jika vLLM tidak memiliki kunci API"
+    },
+    "actions": {
+      "start": "Mulai transkripsi mikrofon",
+      "stop": "Hentikan",
+      "clear": "Bersihkan"
+    },
+    "transcript": {
+      "partial": "Sementara",
+      "partialEmpty": "Bicaralah ke mikrofon untuk melihat teks langsung…",
+      "final": "Transkrip akhir",
+      "finalEmpty": "Transkrip akhir yang dikomit akan muncul di sini."
+    },
+    "events": {
+      "title": "Log peristiwa",
+      "a11y": "Peristiwa koneksi terbatas",
+      "empty": "Belum ada peristiwa.",
+      "directions": {
+        "client": "klien",
+        "server": "server",
+        "system": "sistem"
+      }
+    },
+    "logs": {
+      "connecting": "Menghubungkan dengan aman.",
+      "received": "Menerima peristiwa {{event}}.",
+      "interrupted": "Koneksi langsung terputus.",
+      "closed": "Koneksi langsung ditutup.",
+      "sessionSettingsSent": "Pengaturan sesi dikirim.",
+      "audioPrepared": "Aliran audio disiapkan.",
+      "chunksSent": "Mengirim {{count}} potongan audio.",
+      "recordingFormat": "Merekam pada {{sampleRate}} Hz → 16 kHz PCM16.",
+      "serviceError": "Layanan transkripsi langsung melaporkan kesalahan.",
+      "audioFinished": "Aliran audio selesai.",
+      "microphoneStopped": "Mikrofon berhenti; menunggu transcription.done.",
+      "timeout": "Waktu tunggu transcription.done habis; WebSocket ditutup."
+    }
+  },
+  "readingBenchmark": {
+    "title": "Tolok ukur membaca",
+    "back": "Kembali",
+    "resetRun": "Setel ulang proses",
+    "milliseconds": "{{value}} md",
+    "metrics": {
+      "corpus": "korpus",
+      "sentences": "kalimat",
+      "nodes": "simpul",
+      "lookups": "pencarian",
+      "collocations": "kolokasi",
+      "commits": "komit",
+      "mount": "pemasangan",
+      "last": "terakhir",
+      "max": "maks",
+      "average": "rata-rata",
+      "base": "dasar",
+      "initial": "awal",
+      "stress": "beban",
+      "visible": "terlihat",
+      "items": "item",
+      "capture": "tangkapan",
+      "scrollRun": "proses gulir",
+      "scrollMax": "gulir maks",
+      "layoutShifts": "pergeseran tata letak",
+      "hydrate": "hidrasi",
+      "tapCommitCancel": "ketuk k/b"
+    },
+    "states": {
+      "locked": "terkunci",
+      "capturing": "menangkap"
+    },
+    "actions": {
+      "longX4": "Panjang ×4",
+      "baseline": "Garis dasar",
+      "static": "Statis",
+      "asyncBurst": "Ledakan asinkron",
+      "scrollDownLoading": "Gulir turun saat memuat",
+      "scrollUpLoading": "Gulir naik saat memuat",
+      "tapWhileLoading": "Ketuk saat memuat",
+      "realResume": "Lanjutkan nyata",
+      "pinnedChunks": "Potongan tersemat",
+      "restoreProbe": "Probe pemulihan",
+      "replayProbe": "Probe pemutaran ulang"
+    },
+    "hint": "Geser setelah kunci awal untuk menghasilkan proses gulir; ketuk kata untuk menghasilkan probe ketuk.",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} potongan",
+    "chunkMarker": "potongan {{current}}/{{total}} · kalimat {{range}}",
+    "resume": {
+      "title": "Harness lanjutkan nyata",
+      "bootstrapping": "Menyiapkan artikel fixture…"
+    }
+  }
+}

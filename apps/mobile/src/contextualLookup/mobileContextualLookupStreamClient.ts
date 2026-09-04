@@ -39,34 +39,29 @@ function statusError(status: number): ContextualLookupTransportError {
   if (status === 404) {
     return {
       code: "feature_unavailable",
-      message: "AI follow-up is not supported by this server.",
       retryable: false,
     };
   }
   if (status === 401 || status === 403) {
     return {
       code: "invalid_request",
-      message: "Sign in again to ask an AI follow-up question.",
       retryable: false,
     };
   }
   if (status === 400 || status === 422) {
     return {
       code: "invalid_request",
-      message: "The AI follow-up request was rejected.",
       retryable: false,
     };
   }
   if (status >= 500) {
     return {
       code: "upstream_error",
-      message: "AI follow-up is temporarily unavailable.",
       retryable: true,
     };
   }
   return {
     code: "network_error",
-    message: "Unable to reach the AI follow-up service.",
     retryable: true,
   };
 }
@@ -142,7 +137,6 @@ export function createMobileContextualLookupStreamClient({
         } catch {
           failTransport({
             code: "network_error",
-            message: "Unable to start the AI follow-up request.",
             retryable: true,
           });
           return;
@@ -178,7 +172,6 @@ export function createMobileContextualLookupStreamClient({
             } catch {
               failTransport({
                 code: "protocol_error",
-                message: "AI follow-up returned an invalid stream.",
                 retryable: true,
               });
             }
@@ -196,7 +189,6 @@ export function createMobileContextualLookupStreamClient({
           if (closed || finishing) return;
           failTransport({
             code: "protocol_error",
-            message: "AI follow-up stream ended before completion.",
             retryable: true,
           });
         });
@@ -212,7 +204,6 @@ export function createMobileContextualLookupStreamClient({
           .catch(() => {
             failTransport({
               code: "network_error",
-              message: "Unable to authenticate the AI follow-up request.",
               retryable: true,
             });
           });

@@ -12,7 +12,13 @@ import {
   type ReactNode,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronLeft, Loader2, List, PanelRight, X } from "lucide-react";
+import { Loader2, List, PanelRight, X } from "lucide-react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import {
   rendererRegistry,
   initializeRenderers,
@@ -40,6 +46,10 @@ import { useHighlightState } from "../../hooks/useHighlightState";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import { useActivitySource } from "../../utils/currentActivity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import type {
@@ -137,10 +147,11 @@ export interface AudiobookPlayerShellProps {
   currentTrack: number;
   showTrackList: boolean;
   isLoading: boolean;
-  error?: string | null;
+  error?: MessageDescriptor | null;
   content?: ReactNode;
   inspector?: ReactNode;
   onBack: () => void;
+  onRetry?: () => void;
   onToggleTrackList: () => void;
   onCloseTrackList: () => void;
   onTrackChange: (trackIndex: number) => void;
@@ -150,6 +161,7 @@ export interface AudiobookPlayerShellProps {
 initializeRenderers();
 
 export default function AudiobookPlayerView() {
+  const { formatMessage, t } = useI18n();
   const { bookId } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -162,7 +174,8 @@ export default function AudiobookPlayerView() {
 
   const [bundle, setBundle] = useState<AudiobookBundle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
   const highlightState = useHighlightState();
@@ -259,7 +272,7 @@ export default function AudiobookPlayerView() {
     const contribution = createMediaActivityContribution({
       id: "web:audiobook-player",
       platform: getActivityPlatform(),
-      title: bundle?.title || "Audiobook",
+      title: bundle?.title || t("content:audiobook.singular"),
       priority: 50,
       resource: audiobookResource,
       sourceType: "audiobook",
@@ -310,6 +323,7 @@ export default function AudiobookPlayerView() {
     activitySegmentIndex,
     selectedWord,
     showTrackList,
+    t,
   ]);
 
   useActivitySource(
@@ -345,28 +359,38 @@ export default function AudiobookPlayerView() {
 
   // Fetch audiobook content
   useEffect(() => {
+    let cancelled = false;
+
     const fetchAudiobook = async () => {
       if (!bookId) return;
       setIsLoading(true);
       setError(null);
       try {
         const data = await getAudiobook(bookId, currentTrack, contentOrigin);
-        setBundle(data);
+        if (!cancelled) setBundle(data);
       } catch (err: unknown) {
-        if (err instanceof Error) {
-          setError(err.message);
-        } else {
-          setError("Unknown error");
-        }
+        if (cancelled) return;
+        const feedback = resolveWebActionFailure(
+          err,
+          {
+            titleDescriptor: describeMessage(
+              "content:audiobook.readerUnavailable",
+            ),
+            messageDescriptor: describeMessage("content:audiobook.openFailed"),
+          },
+          { operation: "audiobook.player.load" },
+        );
+        setError(feedback.messageDescriptor);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
-    if (bookId) {
-      fetchAudiobook();
-    }
-  }, [bookId, contentOrigin, currentTrack]);
+    void fetchAudiobook();
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, contentOrigin, currentTrack, reloadVersion]);
 
   useEffect(() => {
     setSessionKnownWords(new Set());
@@ -494,13 +518,20 @@ export default function AudiobookPlayerView() {
     ],
   );
 
-  const handlePlayInspectorAudio = useCallback((text: string) => {
-    if (!text) return;
-    inspectorAudioSessionRef.current!.play(text).catch((error) => {
-      if (error instanceof Error && error.name === "AbortError") return;
-      console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
-    });
-  }, []);
+  const handlePlayInspectorAudio = useCallback(
+    (text: string) => {
+      if (!text) return;
+      inspectorAudioSessionRef.current!.play(text).catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        reportWebActionFailure(error, {
+          operation: "audiobook.pronunciation.play",
+          severity: "warning",
+        });
+        addToast(t("content:audiobook.pronunciationFailed"), "error");
+      });
+    },
+    [addToast, t],
+  );
 
   useEffect(() => {
     return () => {
@@ -527,14 +558,25 @@ export default function AudiobookPlayerView() {
           next.add(normalizedWord);
           return next;
         });
-        addToast(`Marked "${word}" as known`, "success");
+        addToast(t("content:audiobook.markedKnown", { word }), "success");
         closeInspector();
       } catch (error) {
-        console.error("[AudiobookPlayer] Failed to mark word as known:", error);
-        addToast("Failed to sync status to server", "error");
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "content:audiobook.statusNotSaved",
+            ),
+            messageDescriptor: describeMessage(
+              "content:audiobook.wordKnownMessage",
+            ),
+          },
+          { operation: "audiobook.word.mark_known" },
+        );
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
-    [addToast, closeInspector, recordLookupInteraction],
+    [addToast, closeInspector, formatMessage, recordLookupInteraction, t],
   );
 
   // Handle track change
@@ -564,17 +606,21 @@ export default function AudiobookPlayerView() {
         settings.transcriptionRemoteUrl,
         contentOrigin,
       );
-      addToast(
-        "Transcription started. This may take a few minutes.",
-        "success",
-      );
+      addToast(t("content:audiobook.transcriptionBackground"), "success");
     } catch (err: unknown) {
-      console.error("Transcription failed:", err);
-      if (err instanceof Error) {
-        addToast(err.message || "Failed to start transcription", "error");
-      } else {
-        addToast("Failed to start transcription", "error");
-      }
+      const feedback = resolveWebActionFailure(
+        err,
+        {
+          titleDescriptor: describeMessage(
+            "content:audiobook.transcriptionFailed",
+          ),
+          messageDescriptor: describeMessage(
+            "content:audiobook.transcriptionFailedMessage",
+          ),
+        },
+        { operation: "audiobook.transcription.start" },
+      );
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       setIsTranscribing(false);
     }
@@ -583,8 +629,10 @@ export default function AudiobookPlayerView() {
     currentTrack,
     bundle,
     addToast,
+    formatMessage,
     settings.transcriptionRemoteUrl,
     contentOrigin,
+    t,
   ]);
 
   useEffect(() => {
@@ -621,7 +669,10 @@ export default function AudiobookPlayerView() {
           contentOrigin,
         );
       } catch (error) {
-        console.warn("[AudiobookPlayer] Failed to mark casual mode:", error);
+        reportWebActionFailure(error, {
+          operation: "audiobook.progress.mark_casual",
+          severity: "warning",
+        });
       }
     };
 
@@ -710,6 +761,7 @@ export default function AudiobookPlayerView() {
       content={renderedContent}
       inspector={inspectorContent}
       onBack={() => navigateToAudiobookLibrary(navigate)}
+      onRetry={() => setReloadVersion((version) => version + 1)}
       onToggleTrackList={() => setShowTrackList(!showTrackList)}
       onCloseTrackList={() => setShowTrackList(false)}
       onTrackChange={handleTrackChange}
@@ -728,10 +780,12 @@ export function AudiobookPlayerShell({
   content,
   inspector,
   onBack,
+  onRetry,
   onToggleTrackList,
   onCloseTrackList,
   onTrackChange,
 }: AudiobookPlayerShellProps) {
+  const { formatMessage, formatter, t } = useI18n();
   const trackCount = trackCountProp ?? tracks.length;
 
   return (
@@ -742,14 +796,14 @@ export function AudiobookPlayerShell({
           onClick={onBack}
           className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
         >
-          <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+          <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
-            Library
+            {t("content:audiobook.library")}
           </span>
         </button>
 
         {title && (
-          <h1 className="ml-4 text-sm font-semibold truncate flex-1">
+          <h1 className="ms-4 text-sm font-semibold truncate flex-1">
             {title}
           </h1>
         )}
@@ -758,16 +812,16 @@ export function AudiobookPlayerShell({
         {trackCount > 1 && (
           <button
             onClick={onToggleTrackList}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ml-4 ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ms-4 ${
               showTrackList
                 ? "bg-action-primary-bg/10 border-action-primary-bg/20 text-action-primary-bg"
                 : "bg-surface-raised border-border-default hover:bg-surface-card text-text-secondary"
             }`}
-            title="Toggle Chapter List"
+            title={t("content:audiobook.toggleChapters")}
           >
             <PanelRight className="w-4 h-4" />
             <span className="text-xs font-medium hidden sm:inline">
-              Chapters
+              {t("content:audiobook.chapters")}
             </span>
           </button>
         )}
@@ -782,31 +836,52 @@ export function AudiobookPlayerShell({
               <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
             </div>
           ) : error ? (
-            <div className="flex-1 flex items-center justify-center text-text-muted">
-              <div className="text-center">
-                <p className="text-lg mb-2">Failed to load audiobook</p>
-                <p className="text-sm">{error}</p>
+            <div className="flex flex-1 items-center justify-center px-6 text-text-muted">
+              <div className="max-w-md text-center">
+                <h2 className="mb-2 text-lg font-semibold text-text-primary">
+                  {t("content:audiobook.readerUnavailable")}
+                </h2>
+                <p className="text-sm">{formatMessage(error)}</p>
+                <div className="mt-5 flex justify-center gap-3">
+                  {onRetry ? (
+                    <button
+                      type="button"
+                      onClick={onRetry}
+                      className="rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
+                    >
+                      {t("common:actions.retry")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="rounded-full border border-border-default px-4 py-2 text-sm font-semibold text-text-primary"
+                  >
+                    {t("content:audiobook.backToAudiobooks")}
+                  </button>
+                </div>
               </div>
             </div>
           ) : content ? (
             content
           ) : (
             <div className="flex-1 flex items-center justify-center text-text-muted">
-              <p>No renderer available for this content type</p>
+              <p>{t("content:audiobook.noRenderer")}</p>
             </div>
           )}
         </div>
 
         {/* Track List Sidebar */}
         {trackCount > 1 && showTrackList && (
-          <div className="absolute inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col border-l border-border-default bg-surface-card shadow-2xl lg:static lg:inset-auto lg:w-80 lg:shadow-none">
+          <div className="absolute inset-y-0 end-0 z-10 flex w-72 shrink-0 flex-col border-s border-border-default bg-surface-card shadow-2xl lg:static lg:inset-auto lg:w-80 lg:shadow-none">
             <div className="flex shrink-0 items-center justify-between border-b border-border-subtle p-3 lg:p-4">
               <h2 className="text-xs lg:text-sm font-semibold flex items-center gap-2">
                 <List className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-action-primary-bg" />
-                Chapters
+                {t("content:audiobook.chapters")}
               </h2>
               <button
                 onClick={onCloseTrackList}
+                aria-label={t("content:audiobook.closeChapters")}
                 className="rounded-md p-1 hover:bg-surface-raised lg:hidden"
               >
                 <X className="w-4 h-4" />
@@ -817,7 +892,7 @@ export function AudiobookPlayerShell({
                 <button
                   key={track.index}
                   onClick={() => onTrackChange(track.index)}
-                  className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-left rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
+                  className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-start rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
                     track.index === currentTrack
                       ? "bg-action-primary-bg/10 text-action-primary-bg ring-1 ring-action-primary-bg/20"
                       : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
@@ -830,7 +905,10 @@ export function AudiobookPlayerShell({
                         : "text-text-muted group-hover:text-text-secondary"
                     }`}
                   >
-                    {String(track.index + 1).padStart(2, "0")}
+                    {formatter.formatNumber(track.index + 1, {
+                      minimumIntegerDigits: 2,
+                      useGrouping: false,
+                    })}
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="text-xs lg:text-sm font-medium leading-snug truncate">
@@ -838,7 +916,10 @@ export function AudiobookPlayerShell({
                     </div>
                     {track.start_time !== undefined && (
                       <div className="text-[10px] lg:text-xs opacity-50 mt-0.5 lg:mt-1">
-                        {formatTime(track.start_time)}
+                        {formatter.formatDuration(track.start_time, {
+                          maxUnits: 3,
+                          unitDisplay: "narrow",
+                        })}
                       </div>
                     )}
                   </div>
@@ -853,21 +934,11 @@ export function AudiobookPlayerShell({
 
         {/* Word Inspector Sidebar */}
         {inspector && (
-          <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-surface-card shadow-2xl">
+          <div className="absolute inset-y-0 end-0 z-20 w-96 shrink-0 overflow-y-auto border-s border-border-default bg-surface-card shadow-2xl">
             {inspector}
           </div>
         )}
       </div>
     </div>
   );
-}
-
-// Helper for time formatting
-function formatTime(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  if (h > 0)
-    return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  return `${m}:${s.toString().padStart(2, "0")}`;
 }

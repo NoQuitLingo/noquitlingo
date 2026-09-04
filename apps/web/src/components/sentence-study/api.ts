@@ -6,6 +6,7 @@ import { authFetch, apiGet, apiPost } from "../../api/auth";
 import { setLexicalMastery } from "../../api/client";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import {
   getReadingBundle,
   getReadingCatalog,
@@ -44,7 +45,9 @@ export function getSentenceStudySourceType(sourceId?: string | null): string {
   return normalized.slice(0, separatorIndex);
 }
 
-export function getSentenceStudyItemId(sourceId?: string | null): string | null {
+export function getSentenceStudyItemId(
+  sourceId?: string | null,
+): string | null {
   const normalized = (sourceId || "").trim();
   const parts = normalized.split(":");
   return parts.length >= 3 && parts[1] ? parts[1] : null;
@@ -70,7 +73,8 @@ async function shouldUseDesktopLocalSentenceStudy(
   try {
     const runtimeInfo = await getDesktopRuntimeInfo();
     return (
-      runtimeInfo?.backendMode === "managed" || runtimeInfo?.backendMode === "sidecar"
+      runtimeInfo?.backendMode === "managed" ||
+      runtimeInfo?.backendMode === "sidecar"
     );
   } catch {
     return true;
@@ -187,7 +191,12 @@ export const sentenceStudyApi = {
     if (!sentences || sentences.length === 0) return;
     apiPost(`${BASE_URL}/api/sentence-study/prefetch-collocations`, {
       sentences: sentences.slice(0, 5),
-    }).catch(() => {});
+    }).catch((error) => {
+      reportWebActionFailure(error, {
+        operation: "sentence_study.collocations.prefetch",
+        severity: "warning",
+      });
+    });
   },
 
   // Get all words/phrases looked up during study (for COMPLETED view)
@@ -232,7 +241,9 @@ export const sentenceStudyApi = {
     try {
       const response = await dictionaryApi.lookupSources(word);
       const results = Array.isArray(response?.results) ? response.results : [];
-      return results.find((result: any) => result?.found && result?.entry) || null;
+      return (
+        results.find((result: any) => result?.found && result?.entry) || null
+      );
     } catch {
       return null;
     }

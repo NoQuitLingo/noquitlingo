@@ -10,7 +10,11 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDictionarySourceSelectionEnabled } from "@lumoralingo/shared";
+import type { UiLocalePreference } from "@lumoralingo/i18n";
+import {
+  setDictionarySourceSelectionEnabled,
+  type ExplanationLocale,
+} from "@lumoralingo/shared";
 
 import SettingsPage from "./SettingsPage";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
@@ -18,6 +22,9 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
+    theme: "system" as "system" | "light" | "dark",
+    uiLocalePreference: "system" as UiLocalePreference,
+    explanationLocale: "en-US" as ExplanationLocale,
     autoPronounce: true,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
@@ -26,10 +33,9 @@ const settingsMocks = vi.hoisted(() => ({
     podcastKeymapMode: "standard",
     focusListeningQuickMarkEnabled: false,
     unclearMarkAutoReplayCount: 0,
+    unclearMarkRevealContextOnFinalReplay: false,
     focusListeningTranscriptRevealOnDemand: false,
     backendOverrideEnabled: false,
-    realtimeCaptionProvider: "",
-    realtimeCaptionWsUrl: "",
     transcriptionRemoteUrl: "",
     enabledDictionarySourceIds: undefined as string[] | undefined,
     contextualLookupMaxTurns: 10,
@@ -260,6 +266,9 @@ describe("SettingsPage Storybook opener", () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
     settingsMocks.globalSettings = {
+      theme: "system",
+      uiLocalePreference: "system",
+      explanationLocale: "en-US",
       autoPronounce: true,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
@@ -268,10 +277,9 @@ describe("SettingsPage Storybook opener", () => {
       podcastKeymapMode: "standard",
       focusListeningQuickMarkEnabled: false,
       unclearMarkAutoReplayCount: 0,
+      unclearMarkRevealContextOnFinalReplay: false,
       focusListeningTranscriptRevealOnDemand: false,
       backendOverrideEnabled: false,
-      realtimeCaptionProvider: "",
-      realtimeCaptionWsUrl: "",
       transcriptionRemoteUrl: "",
       enabledDictionarySourceIds: undefined,
       contextualLookupMaxTurns: 10,
@@ -354,7 +362,7 @@ describe("SettingsPage Storybook opener", () => {
       await screen.findByRole("button", { name: /Account/i }),
     ).toBeInTheDocument();
     expect(screen.getByText("Ada")).toBeInTheDocument();
-    expect(screen.getByText("http://127.0.0.1:8000")).toBeInTheDocument();
+    expect(screen.getByText("127.0.0.1")).toBeInTheDocument();
     expect(screen.queryByText("Account manager")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Account/i }));
@@ -369,7 +377,7 @@ describe("SettingsPage Storybook opener", () => {
     expect(await screen.findByText("App & UI")).toBeInTheDocument();
     expect(screen.getByText("Learning")).toBeInTheDocument();
     expect(screen.getByText("Content & Playback")).toBeInTheDocument();
-    expect(screen.getByText("System")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "System" })).toBeInTheDocument();
     expect(screen.queryByText("General Preferences")).not.toBeInTheDocument();
     expect(screen.queryByText("Podcast Defaults")).not.toBeInTheDocument();
   });
@@ -379,9 +387,12 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(await screen.findByText("App & UI")).toBeInTheDocument();
 
+    const appAndUi = sectionNamed("App & UI");
+    expect(appAndUi.getByText("Appearance")).toBeInTheDocument();
     expect(
-      sectionNamed("App & UI").getByText("Auto-Pronunciation"),
+      appAndUi.getByRole("button", { name: "System" }),
     ).toBeInTheDocument();
+    expect(appAndUi.getByText("Auto-Pronunciation")).toBeInTheDocument();
     const learning = sectionNamed("Learning");
     expect(
       learning.getByText("Marker Mode Prefetch Explanation"),
@@ -392,30 +403,59 @@ describe("SettingsPage Storybook opener", () => {
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
     expect(learning.getByText("Active Dictionaries")).toBeInTheDocument();
+    expect(learning.getByText("Replay After Mark")).toBeInTheDocument();
     expect(
-      learning.getByText("Focus Listening Quick Mark"),
+      learning.getByText("Reveal Context On Final Replay"),
     ).toBeInTheDocument();
+    expect(
+      learning.queryByText("Focus Listening Quick Mark"),
+    ).not.toBeInTheDocument();
 
     const contentPlayback = sectionNamed("Content & Playback");
     expect(
       contentPlayback.getByText("Default Playback Speed"),
     ).toBeInTheDocument();
     expect(
-      contentPlayback.getByText("Podcast Audio Proxy"),
-    ).toBeInTheDocument();
-    expect(
-      contentPlayback.getByText("Realtime Caption Provider"),
+      contentPlayback.getByText("Use Server for Podcast Audio"),
     ).toBeInTheDocument();
     expect(
       contentPlayback.queryByText("Focus Listening Quick Mark"),
     ).not.toBeInTheDocument();
 
     const system = sectionNamed("System");
-    expect(system.getByText("Backend Override")).toBeInTheDocument();
+    expect(system.getByText("Use a Custom Server")).toBeInTheDocument();
     expect(system.getByText("Design System")).toBeInTheDocument();
     expect(
-      system.queryByText("Realtime Caption Provider"),
+      screen.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
+  });
+
+  it("updates the synced theme preference", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("button", { name: "Dark" }));
+
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith("theme", "dark");
+  });
+
+  it("updates app and explanation languages independently", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+
+    const appAndUi = sectionNamed("App & UI");
+    await user.click(await appAndUi.findByRole("button", { name: "简体中文" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "uiLocalePreference",
+      "zh-CN",
+    );
+
+    const learning = sectionNamed("Learning");
+    await user.click(learning.getByRole("button", { name: "简体中文" }));
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "explanationLocale",
+      "zh-CN",
+    );
   });
 
   it("updates the global collocation display level", async () => {
@@ -455,9 +495,13 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("暂无可用词典")).toBeInTheDocument();
     expect(
-      screen.getByText("完成词典配置后，即可查询单词释义、例句和发音。"),
+      await screen.findByText("No dictionary is available"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Configure a dictionary to look up definitions, examples, and pronunciation.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -468,7 +512,9 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("暂无可用词典")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No dictionary is available"),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("Network request failed"),
     ).not.toBeInTheDocument();
@@ -498,7 +544,57 @@ describe("SettingsPage Storybook opener", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the backend runtime content root without persisting Downloads fallback", async () => {
+  it("confirms when local desktop logs open without implying an upload", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/private/desktop.log",
+    });
+    settingsMocks.openDesktopLogDirectory.mockResolvedValue(true);
+
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("button", { name: "Open Logs" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Local logs opened. Nothing was uploaded.",
+    );
+    expect(screen.queryByText(/C:\/private/)).not.toBeInTheDocument();
+  });
+
+  it("offers diagnostics when the desktop log folder cannot open", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/private/desktop.log",
+    });
+    settingsMocks.openDesktopLogDirectory.mockResolvedValue(false);
+
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("button", { name: "Open Logs" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "The log folder couldn't be opened. Export diagnostics instead.",
+    );
+    expect(screen.queryByText(/C:\/private/)).not.toBeInTheDocument();
+  });
+
+  it("keeps desktop content paths private and does not persist a fallback", async () => {
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
       appVersion: "1.2.3",
@@ -522,16 +618,14 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Current path: C:\\tmp\\lumora-local\\content/),
-      ).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(settingsMocks.getDesktopSystemPath).toHaveBeenCalledWith(
-        "downloads",
-      );
-    });
+    expect(
+      await screen.findByText("Learning Content Folder"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/C:\\tmp\\lumora-local/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/C:\\from-electron/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/C:\\Users\\Ada/)).not.toBeInTheDocument();
+    expect(settingsMocks.getDesktopLocalRuntimeFromApi).not.toHaveBeenCalled();
+    expect(settingsMocks.getDesktopSystemPath).not.toHaveBeenCalled();
     expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
       "desktopContentDownloadDir",
       "C:\\Users\\Ada\\Downloads",
@@ -566,7 +660,7 @@ describe("SettingsPage Storybook opener", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Pending changes")).toBeInTheDocument();
     expect(screen.getByText("Conflicts")).toBeInTheDocument();
-    expect(screen.getByText(/2 files \/ 2\.0 KB/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 files \/ 2 KB/i)).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: /Export Local Backup/i }),
@@ -582,7 +676,7 @@ describe("SettingsPage Storybook opener", () => {
     ).toBeInTheDocument();
   });
 
-  it("saves Desktop Local-Only provider configuration under desktop settings", async () => {
+  it("saves device-only service configuration under desktop settings", async () => {
     const user = userEvent.setup();
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
@@ -607,26 +701,18 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("Local Providers")).toBeInTheDocument();
     expect(
-      screen.getByText(/apply only to Desktop's managed local backend/i),
-    ).toHaveTextContent(
-      /explicit values here override its environment defaults/i,
-    );
+      await screen.findByText("AI and Voice Services"),
+    ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /API keys and other secrets stay in the backend environment or secure runtime/i,
-      ),
-    ).toHaveTextContent(/Desktop settings do not store them/i);
+      screen.getByText(/apply only to device-only Desktop mode/i),
+    ).toHaveTextContent(/Passwords and access keys aren't stored here/i);
     expect(
-      screen.getByText(/Saved changes take effect after restarting Desktop/i),
-    ).toHaveTextContent(/managed local backend/i);
+      screen.getByText(/Connected services may receive selected content/i),
+    ).toBeInTheDocument();
 
-    await user.selectOptions(
-      screen.getByLabelText("AI provider mode"),
-      "local",
-    );
-    const endpointInput = screen.getByLabelText("AI provider endpoint");
+    await user.selectOptions(screen.getByLabelText("AI service mode"), "local");
+    const endpointInput = screen.getByLabelText("AI service address");
     await user.type(endpointInput, "http://127.0.0.1:11434");
     fireEvent.blur(endpointInput);
 
@@ -645,12 +731,12 @@ describe("SettingsPage Storybook opener", () => {
     });
     expect(
       await screen.findByText(
-        "Local provider settings saved. Restart Desktop to apply them to the managed local backend.",
+        "Local service settings saved. Restart LumoraLingo Desktop to apply them.",
       ),
     ).toBeInTheDocument();
   });
 
-  it("hides and does not save Local Providers when the active API is remote", async () => {
+  it("hides and does not save device-only services when the active API is remote", async () => {
     settingsMocks.getAuthBaseUrl.mockReturnValue("https://api.example.com");
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
@@ -683,7 +769,7 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(await screen.findByText("App Version")).toBeInTheDocument();
-    expect(screen.queryByText("Local Providers")).not.toBeInTheDocument();
+    expect(screen.queryByText("AI and Voice Services")).not.toBeInTheDocument();
     expect(settingsMocks.patchDesktopSettingsSnapshot).not.toHaveBeenCalled();
   });
 
@@ -722,9 +808,11 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByText("Local Providers")).toBeInTheDocument();
-    const providerInput = screen.getByLabelText("AI provider name");
-    const endpointInput = screen.getByLabelText("AI provider endpoint");
+    expect(
+      await screen.findByText("AI and Voice Services"),
+    ).toBeInTheDocument();
+    const providerInput = screen.getByLabelText("AI service name");
+    const endpointInput = screen.getByLabelText("AI service address");
     expect(providerInput).toHaveValue("ollama");
     expect(endpointInput).toHaveValue("http://127.0.0.1:11434");
 
@@ -734,7 +822,7 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(settingsMocks.patchDesktopSettingsSnapshot).not.toHaveBeenCalled();
     expect(
-      screen.queryByText("Saving local provider settings..."),
+      screen.queryByText("Saving service settings…"),
     ).not.toBeInTheDocument();
   });
 
@@ -772,7 +860,7 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    const title = await screen.findByText("Runtime Artifact Directory");
+    const title = await screen.findByText("Dictionary Files Folder");
     const row = title.closest(".pt-4");
     expect(row).not.toBeNull();
     const artifactPath = within(row as HTMLElement).getByText(
@@ -799,10 +887,10 @@ describe("SettingsPage Storybook opener", () => {
       });
     });
     expect(settingsMocks.pickDesktopDirectory).toHaveBeenCalledWith(
-      "Choose dictionary runtime artifact folder",
+      "Choose processed dictionary folder",
     );
     expect(
-      await screen.findByText(/Dictionary artifact directory saved/i),
+      await screen.findByText(/Dictionary folder saved/i),
     ).toBeInTheDocument();
   });
 
@@ -831,7 +919,7 @@ describe("SettingsPage Storybook opener", () => {
       screen.getByRole("button", { name: /Podcast/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Backend Connection/i }),
+      screen.getByRole("button", { name: /Server Connection/i }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Auto-Pronunciation")).not.toBeInTheDocument();
 
@@ -1000,7 +1088,7 @@ describe("SettingsPage Storybook opener", () => {
         name: /Delete common words sample 1/i,
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete wordbook" }));
 
     expect(
       await screen.findByText("No wordbooks yet. Import a file to create one."),
@@ -1330,11 +1418,11 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(
-      await screen.findByRole("button", { name: /0 \(mark only\)/i }),
-    );
+    await user.click(await screen.findByRole("button", { name: /off/i }));
 
-    const option = await screen.findByRole("button", { name: /1 loop/i });
+    const option = await screen.findByRole("button", {
+      name: /1 total play/i,
+    });
     const menu = option.closest(".fixed") as HTMLElement | null;
 
     expect(menu).not.toBeNull();
@@ -1704,7 +1792,9 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(
-      await screen.findByText(/local dictionary import is disabled/i),
+      await screen.findByText(
+        /dictionary import isn't available in this setup/i,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^scan$/i })).toBeNull();
     expect(settingsMocks.dictionaryListLocalImportJobs).not.toHaveBeenCalled();

@@ -7,6 +7,7 @@ import {
   getLatestPosition,
   savePositionLocal,
 } from "../../utils/localProgress";
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { clearStoredSubtitleOffset } from "../player/useSubtitleOffset";
 
 export type PodcastPlaybackAudioRepair = DesktopAudioRepair;
@@ -53,12 +54,7 @@ export async function applyPodcastPlaybackAudioRepair({
       latest.position,
       repair,
     );
-    await savePositionLocal(
-      episodeId,
-      mappedPosition,
-      1,
-      latest.isFinished,
-    );
+    await savePositionLocal(episodeId, mappedPosition, 1, latest.isFinished);
     await podcastApi.syncPosition(episodeId, {
       position: mappedPosition,
       duration: repair.repairedDurationSeconds,
@@ -68,9 +64,9 @@ export async function applyPodcastPlaybackAudioRepair({
   } catch (error) {
     // The repaired asset is already authoritative. Progress migration is
     // best-effort and can be reconciled by the normal player sync later.
-    console.warn(
-      "[Podcast] Repaired audio registered, but progress migration failed:",
-      error,
-    );
+    reportWebActionFailure(error, {
+      operation: "podcast.audio_repair.progress_migrate",
+      severity: "warning",
+    });
   }
 }

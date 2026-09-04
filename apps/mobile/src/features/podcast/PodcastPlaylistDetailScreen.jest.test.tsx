@@ -131,7 +131,43 @@ describe("PodcastPlaylistDetailScreen", () => {
 
     expect(view.queryByText("Playlist not found")).toBeNull();
     expect(view.queryByText("This playlist is empty.")).toBeNull();
-    expect(view.getByText("Loading playlist...")).toBeTruthy();
+    expect(view.getByText("Loading playlist…")).toBeTruthy();
+  });
+
+  it("shows safe recovery when the playlist cannot be loaded", async () => {
+    jest
+      .mocked(getPlaylistById)
+      .mockRejectedValueOnce(
+        new Error("GET https://private.example/playlist?token=secret failed"),
+      )
+      .mockResolvedValueOnce(playlist as never);
+
+    render(<PodcastPlaylistDetailScreen />);
+
+    await screen.findByText("Playlist unavailable");
+    expect(screen.queryByText(/private\.example|secret/)).toBeNull();
+    fireEvent.press(screen.getByText("Try Again"));
+
+    await screen.findByText("Learning Mix");
+    expect(getPlaylistById).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries when playlist episodes cannot be loaded", async () => {
+    jest
+      .mocked(podcastApi.getEpisodesBatch)
+      .mockRejectedValueOnce(new Error("private episode request failed"));
+
+    render(<PodcastPlaylistDetailScreen />);
+
+    await screen.findByText("Episodes unavailable");
+    jest.mocked(podcastApi.getEpisodesBatch).mockResolvedValueOnce([
+      { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
+      { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
+    ] as never);
+    fireEvent.press(screen.getByText("Try Again"));
+
+    await screen.findByText("Current episode");
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledTimes(2);
   });
 
   it("renames the playlist from the detail title", async () => {

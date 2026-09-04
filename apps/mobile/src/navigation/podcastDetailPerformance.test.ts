@@ -61,7 +61,9 @@ describe("Podcast detail performance contracts", () => {
     );
     expect(routeSource).not.toContain("isSecondaryPlayerUiReady");
     expect(routeSource).not.toContain("deferredActionPlaceholder");
-    expect(routeSource).toContain("contentContainerStyle={styles.actionRow}");
+    expect(routeSource).toContain(
+      "contentContainerStyle={themedStyles.actionRow}",
+    );
     expect(routeSource).toContain("playlistModalOpen ? (");
     expect(routeSource).toContain("currentListModalOpen ? (");
   });

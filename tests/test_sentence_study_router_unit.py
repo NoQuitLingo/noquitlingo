@@ -2,7 +2,6 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
 
 from app.api.routers.learning import sentence_study as router
 from app.services.core import cache_invalidation
@@ -96,15 +95,27 @@ async def test_last_session_and_progress_paths():
 
 @pytest.mark.asyncio
 async def test_explain_sync_and_streaming_validations(monkeypatch):
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(router.ApplicationError) as exc:
         await router.explain_word_in_context(
-            router.ExplainWordRequest(word=None, text=None, sentence="s")
+            router.ExplainWordRequest(
+                word=None,
+                text=None,
+                sentence="s",
+                learning_language="en",
+                explanation_locale="zh-CN",
+            )
         )
     assert exc.value.status_code == 400
 
-    with pytest.raises(HTTPException) as exc2:
+    with pytest.raises(router.ApplicationError) as exc2:
         await router.explain_word_sync(
-            router.ExplainWordRequest(word=None, text=None, sentence="s")
+            router.ExplainWordRequest(
+                word=None,
+                text=None,
+                sentence="s",
+                learning_language="en",
+                explanation_locale="zh-CN",
+            )
         )
     assert exc2.value.status_code == 400
 
@@ -118,7 +129,13 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
     )
     monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _ok)
     ok = await router.explain_word_sync(
-        router.ExplainWordRequest(word="run", text=None, sentence="I run")
+        router.ExplainWordRequest(
+            word="run",
+            text=None,
+            sentence="I run",
+            learning_language="en",
+            explanation_locale="zh-CN",
+        )
     )
     assert ok["content"] == "explanation"
 
@@ -126,9 +143,15 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _fail)
-    with pytest.raises(HTTPException) as exc3:
+    with pytest.raises(router.ApplicationError) as exc3:
         await router.explain_word_sync(
-            router.ExplainWordRequest(word="run", text=None, sentence="I run")
+            router.ExplainWordRequest(
+                word="run",
+                text=None,
+                sentence="I run",
+                learning_language="en",
+                explanation_locale="zh-CN",
+            )
         )
     assert exc3.value.status_code == 500
 
@@ -137,7 +160,10 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
 async def test_collocation_prefetch_and_batch(monkeypatch):
     async def _detect(sentence, _session_factory=None):
         if "bad" in sentence:
-            raise router.CollocationGenerationError("failed")
+            raise router.CollocationGenerationError(
+                "failed",
+                reason="single_token_output",
+            )
         return [
             {
                 "text": "kick off",
@@ -182,13 +208,39 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
     monkeypatch.setattr(asyncio, "create_task", original_create_task)
 
+    batch = await router.detect_collocations_batch(
+        router.DetectCollocationsBatchRequest(
+            sentences=["ok one", "bad one"],
+            allow_partial_results=True,
+        )
+    )
+
+    assert [item.text for item in batch.results["ok one"]] == ["kick off"]
+    assert "bad one" not in batch.results
+    assert batch.failures["bad one"].code == "collocation.provider.output.invalid"
+    assert batch.failures["bad one"].retryable is True
+    assert batch.failures["bad one"].retry_after_seconds == 5
+
+
+@pytest.mark.asyncio
+async def test_collocation_batch_requires_partial_success_capability(monkeypatch):
+    async def _detect(sentence, _session_factory=None):
+        if sentence == "bad one":
+            raise router.CollocationGenerationError(
+                "failed",
+                reason="single_token_output",
+            )
+        return []
+
+    monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", _detect)
+
     with pytest.raises(router.ApplicationError) as exc:
         await router.detect_collocations_batch(
             router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
         )
+
     assert exc.value.status_code == 503
-    assert exc.value.code == "COLLOCATION_PROVIDER_UNAVAILABLE"
-    assert exc.value.diagnostic_fields["batch_size"] == 2
+    assert exc.value.code == "collocation.provider.output.invalid"
     assert exc.value.headers == {"Retry-After": "5"}
 
 
@@ -502,7 +554,14 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", _detect)
 
     simplify_resp = await router.simplify_sentence(
-        router.SimplifyRequest(sentence="Complex.", simplify_type="normal", stage=1)
+        router.SimplifyRequest(
+            sentence="Complex.",
+            simplify_type="normal",
+            workflow="sentence_study",
+            stage=1,
+            learning_language="en",
+            explanation_locale="zh-CN",
+        )
     )
     simplify_chunks = [chunk async for chunk in simplify_resp.body_iterator]
     simplify_text = "".join(simplify_chunks)
@@ -510,7 +569,12 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     assert simplify_resp.headers["x-accel-buffering"] == "no"
 
     explain_resp = await router.explain_word_in_context(
-        router.ExplainWordRequest(word="take off", sentence="They take off at noon.")
+        router.ExplainWordRequest(
+            word="take off",
+            sentence="They take off at noon.",
+            learning_language="en",
+            explanation_locale="zh-CN",
+        )
     )
     explain_chunks = [chunk async for chunk in explain_resp.body_iterator]
     explain_text = "".join(explain_chunks)

@@ -111,7 +111,7 @@ describe("PerformanceReport loading", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
     expect(screen.getByText("1h 30m")).toBeVisible();
-    expect(screen.getByText("1.3k")).toBeVisible();
+    expect(screen.getByText("1.3K")).toBeVisible();
     expect(screen.getByText("80%")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Export Learning Trends" }),
@@ -202,7 +202,12 @@ describe("PerformanceReport loading", () => {
     expect(
       screen.getByRole("status", { name: "Loading statistics dashboard" }),
     ).toBeVisible();
-    expect(await screen.findByText("DATA_FETCH_ERROR")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "We couldn't load your learning insights. Check your connection and try again.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText("DATA_FETCH_ERROR")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });

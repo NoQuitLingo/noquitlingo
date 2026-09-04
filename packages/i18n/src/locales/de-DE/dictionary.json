@@ -1,0 +1,192 @@
+{
+  "embeddedContentTitle": "Wörterbuchinhalt",
+  "actions": {
+    "lookUp": "{{term}} nachschlagen",
+    "lookupDialog": "{{term}} nachschlagen",
+    "translate": "Übersetzen",
+    "hideTranslation": "Zum Ausblenden klicken",
+    "playAudio": "{{label}} abspielen",
+    "playPronunciation": "Aussprache abspielen",
+    "playPronunciationFor": "Aussprache von {{term}} abspielen",
+    "closeDictionary": "Wörterbuch schließen",
+    "showMoreCount": "Weitere {{formattedCount}} anzeigen",
+    "showDetails": "Weitere Wörterbuchdetails anzeigen",
+    "showDetailsFor": "Weitere Wörterbuchdetails zu {{term}} anzeigen",
+    "generateVisualization": "Visualisierung erstellen",
+    "markKnown": "Als bekannt markieren",
+    "unmarkKnown": "Markierung als bekannt aufheben",
+    "addToReview": "Zur Wiederholung hinzufügen"
+  },
+  "audio": {
+    "uk": "Britische Aussprache",
+    "us": "Amerikanische Aussprache",
+    "generic": "Audio",
+    "pronunciation": "Ausspracheaudio",
+    "example": "Beispielaudio",
+    "numbered": "Audio {{formattedNumber}}",
+    "forForm": "Audio für {{form}}",
+    "playbackError": "Das Ausspracheaudio konnte nicht wiedergegeben werden."
+  },
+  "sections": {
+    "crossReferences": "Querverweise",
+    "forms": "Wortformen",
+    "note": "Hinweis",
+    "senseCollocations": "Bedeutungsspezifische Kollokationen",
+    "phrasalVerbs": "Verben mit Partikeln",
+    "collocations": "Kollokationen",
+    "wordOrigin": "Wortherkunft",
+    "verbTable": "Verbtabelle",
+    "baseForm": "Grundform",
+    "simpleForms": "Einfache Formen",
+    "continuousForms": "Verlaufsformen",
+    "thesaurus": "Thesaurus",
+    "wordSets": "Wortgruppen",
+    "extraExamples": "Weitere Beispiele",
+    "phrases": "Wendungen",
+    "idioms": "Redewendungen",
+    "relatedTerms": "Verwandte Begriffe"
+  },
+  "entry": {
+    "frequency": "Häufigkeit {{level}}/5",
+    "origin": "aus {{origin}}",
+    "collocationFallback": "Kollokation {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "({{formattedCount}})",
+    "remaining": "({{formattedCount}} verbleibend)",
+    "showNextCollocations_one": "Nächste {{formattedCount}} Kollokation anzeigen, {{formattedRemainingCount}} verbleibend",
+    "showNextCollocations_other": "Nächste {{formattedCount}} Kollokationen anzeigen, {{formattedRemainingCount}} verbleibend",
+    "showNextExtraExamples_one": "Nächstes {{formattedCount}} weiteres Beispiel anzeigen, {{formattedRemainingCount}} verbleibend",
+    "showNextExtraExamples_other": "Nächste {{formattedCount}} weitere Beispiele anzeigen, {{formattedRemainingCount}} verbleibend",
+    "showNextSenses_one": "Nächste {{formattedCount}} Bedeutung anzeigen, {{formattedRemainingCount}} verbleibend",
+    "showNextSenses_other": "Nächste {{formattedCount}} Bedeutungen anzeigen, {{formattedRemainingCount}} verbleibend"
+  },
+  "senseExamples": {
+    "showFewer": "Weniger Beispiele anzeigen",
+    "showMore_one": "{{formattedCount}} weiteres Beispiel anzeigen",
+    "showMore_other": "{{formattedCount}} weitere Beispiele anzeigen",
+    "a11yShowFewer": "Weniger Beispiele für Bedeutung {{formattedSenseNumber}} anzeigen",
+    "a11yShowMore_one": "{{formattedCount}} weiteres Beispiel für Bedeutung {{formattedSenseNumber}} anzeigen",
+    "a11yShowMore_other": "{{formattedCount}} weitere Beispiele für Bedeutung {{formattedSenseNumber}} anzeigen"
+  },
+  "collocation": {
+    "showExamples": "Beispiele für {{pattern}} anzeigen",
+    "hideExamples": "Beispiele für {{pattern}} ausblenden",
+    "examplesHint_one": "{{formattedCount}} Beispiel",
+    "examplesHint_other": "{{formattedCount}} Beispiele"
+  },
+  "media": {
+    "illustrationAlt": "Wörterbuchillustration",
+    "visualizationTitle": "KI-Visualisierung",
+    "visualizationAlt": "KI-Visualisierung für {{term}}"
+  },
+  "sources": {
+    "unknown": "Unbekannte Quelle",
+    "numbered": "Quelle {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "Verwendungen ({{formattedCount}})",
+    "history": "Verlauf ({{formattedCount}})"
+  },
+  "context": {
+    "otherUsages": "Andere Verwendungen",
+    "lookupHistory": "Suchverlauf",
+    "usageCapacity_one": "{{formattedCount}} / {{formattedMaximum}} Kontext",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} Kontexte",
+    "encounters_one": "{{formattedCount}} Vorkommen",
+    "encounters_other": "{{formattedCount}} Vorkommen",
+    "sources_one": "Quellen ({{formattedCount}})",
+    "sources_other": "Quellen ({{formattedCount}})",
+    "contextCount_one": "({{formattedCount}} Kontext)",
+    "contextCount_other": "({{formattedCount}} Kontexte)",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "Unbekanntes Datum",
+    "new": "Neu",
+    "loadingUsages": "Andere Verwendungen werden geladen…",
+    "loadingHistory": "Suchverlauf wird geladen…",
+    "emptyUsages": "Noch keine anderen Verwendungen gefunden. Lesen Sie weitere Artikel, um mehr Kontexte zu sammeln.",
+    "emptyHistory": "Noch kein Verlauf. Wählen Sie beim Lesen Wörter oder Kollokationen aus und öffnen Sie diesen Tab anschließend erneut."
+  },
+  "conversation": {
+    "limitTitle": "Limit für Anschlussfragen erreicht",
+    "limitMessage": "Für diesen Suchvorgang wurde das Limit von {{maxTurns}} Fragen erreicht.",
+    "label": "Gespräch mit Anschlussfragen",
+    "thinking": "Überlegung läuft…",
+    "generating": "Antwort auf Anschlussfrage wird erstellt",
+    "answerFailed": "Die Anschlussfrage konnte nicht beantwortet werden. Versuchen Sie es erneut.",
+    "startFailed": "Dieses Gespräch konnte nicht gestartet werden. Versuchen Sie es erneut.",
+    "answerFailedAnnouncement": "Anschlussfrage konnte nicht beantwortet werden.",
+    "answerCompleteAnnouncement": "Antwort auf Anschlussfrage abgeschlossen.",
+    "retry": "Erneut versuchen",
+    "retryLabel": "Antwort auf Anschlussfrage erneut versuchen",
+    "askLabel": "Anschlussfrage stellen",
+    "askPlaceholder": "Fragen Sie etwas zu diesem Wort oder Ausdruck…",
+    "stopVoice": "Spracheingabe beenden",
+    "cancelVoice": "Spracheingabe abbrechen",
+    "finishingVoice": "Spracheingabe wird abgeschlossen",
+    "startVoice": "Spracheingabe starten",
+    "send": "Anschlussfrage senden",
+    "connectingVoice": "Spracheingabe wird verbunden…",
+    "listeningVoice": "Es wird zugehört… Tippen Sie nach dem Sprechen auf Beenden.",
+    "finishingTranscription": "Transkription wird abgeschlossen…",
+    "voiceError": "Spracheingabe fehlgeschlagen. Versuchen Sie es erneut.",
+    "answering": "Antwort wird erstellt…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "Wörterbuchdaten für {{word}} werden geladen…",
+    "lookingUp": "Wird nachgeschlagen…",
+    "lookingUpDefinition": "Definition wird nachgeschlagen…",
+    "analyzing": "Analyse läuft…",
+    "retrieving": "Daten werden abgerufen…",
+    "preparing": "Suche wird vorbereitet…",
+    "searching": "Suche läuft…",
+    "generatingImage": "Bild wird erstellt…",
+    "connectionError": "Verbindungsfehler"
+  },
+  "unavailable": {
+    "title": "Kein Wörterbuch verfügbar",
+    "description": "Richten Sie ein Wörterbuch ein, um Definitionen, Beispiele und Aussprache nachzuschlagen."
+  },
+  "notFound": {
+    "title": "Wort nicht gefunden",
+    "description": "„{{term}}“ ist in unseren Wörterbüchern nicht enthalten.",
+    "loadError": "Diese Definition konnte nicht geladen werden. Schließen Sie sie und versuchen Sie es erneut."
+  },
+  "result": {
+    "title": "Wörterbuch",
+    "searchPlaceholder": "Wort eingeben…",
+    "clearSearch": "Wörterbuchsuche leeren",
+    "empty": "Geben Sie ein Wort ein, um Definitionen aus aktiven Wörterbüchern anzuzeigen.",
+    "contextAnalysis": "KI-Kontextanalyse",
+    "lookupFallback": "dieser Suchvorgang"
+  },
+  "readingLookups": {
+    "title": "Nachgeschlagene Lesewörter",
+    "shortTitle": "Nachgeschlagen",
+    "description": "Gesammelte Suchvorgänge für diesen Lesetext.",
+    "desktopScope": "Hier erscheinen nur Wörter und Ausdrücke, die Sie in diesem Kapitel nachschlagen. Automatische Kollokationen und Hervorhebungen aus anderen Materialien gehören nicht zum Suchverlauf. Wählen Sie eine Karte aus, um zum Satz zurückzukehren.",
+    "mobileScope": "Hier erscheinen nur Wörter und Ausdrücke, die Sie in diesem Kapitel nachschlagen. Automatische Kollokationen und Hervorhebungen aus anderen Materialien gehören nicht zum Suchverlauf. Wählen Sie ein Element aus, um zurückzuspringen.",
+    "expand": "Liste der Suchvorgänge erweitern",
+    "collapse": "Suchvorgänge reduzieren",
+    "open": "Suchvorgänge öffnen",
+    "close": "Suchvorgänge schließen",
+    "count": "Nachgeschlagen ({{countLabel}})",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "Nachgeschlagen: {{countLabel}}",
+    "loadFailed": "Der Suchverlauf kann derzeit nicht geladen werden.",
+    "empty": "Noch nichts nachgeschlagen. Wählen Sie ein Wort oder einen Ausdruck aus, um es hier hinzuzufügen.",
+    "loading": "Wird geladen…",
+    "retry": "Erneut versuchen",
+    "loadMore": "Mehr laden",
+    "delete": "Suchvorgang löschen",
+    "noSentence": "(Kein Satzkontext)",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "Zu {{term}} im Lesetext zurückkehren",
+    "remove": "{{term}} aus dem Suchverlauf entfernen",
+    "jumpToSentence": "Zu diesem Satz zurückspringen.",
+    "loadingA11y": "Suchvorgänge werden geladen",
+    "loadFailedMobile": "Ihre Suchvorgänge konnten nicht geladen werden. Versuchen Sie es erneut.",
+    "emptyArticle": "Für diesen Artikel wurde noch nichts nachgeschlagen."
+  }
+}

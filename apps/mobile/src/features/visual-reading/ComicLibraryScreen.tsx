@@ -13,14 +13,15 @@ import {
   deriveVisualReadingCardState,
   sortVisualReadingItems,
 } from "@lumoralingo/shared";
-import { ArrowLeft, AlertTriangle, RefreshCw } from "lucide-react-native";
+import { AlertTriangle, RefreshCw } from "lucide-react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { mobileRoutes } from "../../navigation/routes";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../styles/surfaces";
-import { colorTokens } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
+import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import { getComicSourceId } from "./comicReaderState";
 import {
   fetchComicCatalogWithProgress,
@@ -33,8 +34,7 @@ import {
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { isActiveOcrJob } from "./comicOcrJobState";
 import { ComicLibraryCard } from "./ComicLibraryParts";
-
-const ICON_COLOR = colorTokens.text.secondary;
+import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const getComicItemId = (item: ComicCatalogItemWithProgress) =>
   String(item.id || item.filename || "").trim();
@@ -47,6 +47,8 @@ const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
 };
 
 export default function ComicLibraryScreen() {
+  const { formatter, t } = useI18n();
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const router = useRouter();
   const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
     useComicImageAuthToken();
@@ -63,8 +65,8 @@ export default function ComicLibraryScreen() {
   });
 
   const items = useMemo(
-    () => sortVisualReadingItems(comicsQuery.data || []),
-    [comicsQuery.data],
+    () => sortVisualReadingItems(comicsQuery.data || [], formatter.compare),
+    [comicsQuery.data, formatter],
   );
   const sourceIds = useMemo(
     () =>
@@ -202,7 +204,7 @@ export default function ComicLibraryScreen() {
     <SafeAreaView
       edges={["top", "left", "right"]}
       className="flex-1 bg-surface-canvas"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <MobileNavBackdrop />
       <View className="flex-1 px-5 pt-4">
@@ -211,9 +213,9 @@ export default function ComicLibraryScreen() {
           style={nativeWindFallbacks.borderDefault}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={14} color={ICON_COLOR} />
-          <Text className="text-text-secondary ml-1.5 text-xs font-bold uppercase">
-            Back
+          <BackArrowIcon size={14} color={colors.text.secondary} />
+          <Text className="text-text-secondary ms-1.5 text-xs font-bold uppercase">
+            {t("common:actions.back")}
           </Text>
         </TouchableOpacity>
 
@@ -224,7 +226,7 @@ export default function ComicLibraryScreen() {
               style={nativeWindFallbacks.borderDefault}
             >
               <Text className="text-text-muted text-[10px] font-bold uppercase">
-                Visual Reading
+                {t("content:comic.visualReading")}
               </Text>
             </View>
             <TouchableOpacity
@@ -232,18 +234,17 @@ export default function ComicLibraryScreen() {
               style={nativeWindFallbacks.borderDefault}
               onPress={retryCatalogLoad}
             >
-              <RefreshCw size={13} color={ICON_COLOR} />
+              <RefreshCw size={13} color={colors.text.secondary} />
               <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
-                Refresh
+                {t("common:actions.refresh")}
               </Text>
             </TouchableOpacity>
           </View>
           <Text className="text-text-primary mt-3 text-3xl font-bold tracking-tight">
-            Comics
+            {t("content:comic.title")}
           </Text>
           <Text className="text-text-muted mt-2 text-sm leading-6">
-            CBZ, ZIP, CBR, RAR, and image-page EPUB stories with shared Web and
-            Mobile page progress.
+            {t("content:comic.mobileLibraryDescription")}
           </Text>
         </View>
 
@@ -252,9 +253,9 @@ export default function ComicLibraryScreen() {
             className="rounded-2xl border border-border-default bg-surface-card p-5"
             style={nativeWindFallbacks.borderDefault}
           >
-            <ActivityIndicator size="small" color={colorTokens.text.primary} />
+            <ActivityIndicator size="small" color={colors.text.primary} />
             <Text className="text-text-muted mt-3 text-center text-xs">
-              Loading local comics...
+              {t("content:comic.loadingLocal")}
             </Text>
           </View>
         ) : comicsQuery.error ? (
@@ -263,21 +264,28 @@ export default function ComicLibraryScreen() {
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary text-base font-bold">
-              Visual Reading unavailable
+              {t("content:comic.visualReadingUnavailable")}
             </Text>
             <Text className="text-text-muted mt-2 text-xs leading-5">
-              {comicsQuery.error instanceof Error
-                ? comicsQuery.error.message
-                : "Please retry."}
+              {
+                getMobileActionFailureFeedback(comicsQuery.error, {
+                  titleDescriptor: describeMessage(
+                    "content:comic.visualReadingUnavailable",
+                  ),
+                  messageDescriptor: describeMessage(
+                    "content:comic.mobileLibraryFailed",
+                  ),
+                }).message
+              }
             </Text>
             <TouchableOpacity
               className="mt-4 self-start flex-row items-center rounded-full border border-border-default bg-surface-raised px-3 py-2"
               style={nativeWindFallbacks.borderDefault}
               onPress={retryCatalogLoad}
             >
-              <RefreshCw size={13} color={ICON_COLOR} />
+              <RefreshCw size={13} color={colors.text.secondary} />
               <Text className="text-text-secondary ml-1.5 text-xs font-bold uppercase">
-                Retry
+                {t("common:actions.retry")}
               </Text>
             </TouchableOpacity>
           </View>
@@ -287,11 +295,10 @@ export default function ComicLibraryScreen() {
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-primary text-lg font-bold">
-              No comics yet
+              {t("content:comic.empty")}
             </Text>
             <Text className="text-text-muted mt-2 text-sm leading-6">
-              Add CBZ, ZIP, CBR, RAR, or image-page EPUB files to the local
-              Visual Reading library on your backend, then refresh to scan them.
+              {t("content:comic.mobileAddHint")}
             </Text>
           </View>
         ) : (
@@ -319,8 +326,11 @@ export default function ComicLibraryScreen() {
             contentContainerStyle={{ paddingBottom: 120 }}
             ListHeaderComponent={
               <Text className="text-text-muted mb-3 text-xs font-semibold">
-                {continueCount} continue, {completedCount} completed,{" "}
-                {problemCount} needing attention
+                {t("content:comic.mobileSummary", {
+                  continueCount: formatter.formatNumber(continueCount),
+                  completed: formatter.formatNumber(completedCount),
+                  attention: formatter.formatNumber(problemCount),
+                })}
               </Text>
             }
             ListFooterComponent={
@@ -329,10 +339,9 @@ export default function ComicLibraryScreen() {
                   className="mb-6 mt-1 flex-row rounded-2xl border border-border-default bg-surface-raised p-3"
                   style={nativeWindFallbacks.borderDefault}
                 >
-                  <AlertTriangle size={15} color={ICON_COLOR} />
+                  <AlertTriangle size={15} color={colors.text.secondary} />
                   <Text className="text-text-muted ml-2 flex-1 text-xs leading-5">
-                    Problem cards stay visible so archive issues are easy to
-                    find.
+                    {t("content:comic.problemHint")}
                   </Text>
                 </View>
               ) : null

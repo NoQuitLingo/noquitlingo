@@ -115,7 +115,7 @@ async def perform_deep_diagnosis(
             patterns.append("slow_reading")
 
     deep_dive_count = sum(
-        1 for event in interactions if event.get("style") in ["chinese_deep", "simple"]
+        1 for event in interactions if event.get("style") in ["deep", "simple"]
     )
     if deep_dive_count > 0:
         if gap_type is None:
@@ -127,7 +127,7 @@ async def perform_deep_diagnosis(
 
     if max_simplify_stage is not None:
         if max_simplify_stage >= 3:
-            patterns.append("chinese_dive_needed")
+            patterns.append("deep_explanation_needed")
             confidence = min(1.0, confidence * 1.2)
         elif max_simplify_stage == 2:
             patterns.append("detailed_explanation_needed")

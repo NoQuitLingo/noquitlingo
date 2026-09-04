@@ -1,0 +1,577 @@
+{
+  "sentenceAssistance": {
+    "stage": "ステージ{{stage}}",
+    "stageProgress": "ステージ{{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}：{{description}}",
+    "analysis": "AI分析",
+    "processing": "コンテキストを処理中…",
+    "generating": "解説を生成中…",
+    "readingStages": {
+      "1": "かんたんな解説",
+      "2": "詳しい分解",
+      "3": "深い解説"
+    },
+    "studyStages": {
+      "1": "語彙チェック",
+      "2": "構文チェック",
+      "3": "英語での分析",
+      "4": "深い解説"
+    },
+    "types": {
+      "vocabulary": "単語",
+      "grammar": "構文",
+      "meaning": "文脈",
+      "both": "すべて",
+      "structure": "構文",
+      "fundamental": "すべて",
+      "collocation": "コロケーション",
+      "sentence": "文"
+    },
+    "inspector": {
+      "title": "{{type}}のヘルプ",
+      "analysisTitle": "{{type}}の分析",
+      "sentenceFallback": "文",
+      "close": "文の解説を閉じる",
+      "closeAnalysis": "文の分析を閉じる",
+      "detailLabel": "解説の詳しさ",
+      "empty": "この文を分析するステージを選択してください。",
+      "goDeeper": "まだ不明ですか？さらに詳しく見る",
+      "deepestReached": "最も詳しい解説に到達しました"
+    },
+    "errors": {
+      "title": "解説を利用できません",
+      "message": "解説を生成できませんでした。もう一度お試しください。"
+    }
+  },
+  "sentenceStudy": {
+    "title": "センテンス学習",
+    "library": {
+      "pageTitle": "センテンス学習ライブラリ",
+      "bookshelfTitle": "マイ本棚",
+      "description": "学習を始める本を選択してください。",
+      "loading": "ライブラリを読み込み中…",
+      "epubFormat": "EPUB形式",
+      "empty": "ライブラリに本がありません。",
+      "refresh": "ライブラリを更新",
+      "back": "前のページに戻る"
+    },
+    "studying": {
+      "exit": "終了",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "文 {{current}} / {{total}}",
+      "sentenceNumber": "文 {{number}}",
+      "simplifying": "簡略化中",
+      "undo": "元に戻す",
+      "previousSentenceUndo": "前の文（取り消し）",
+      "context": "文脈",
+      "previousSentence": "前の文",
+      "noSentence": "利用できる文がありません",
+      "inspected": "確認済み：",
+      "clear": "理解できた",
+      "unclear": "不明"
+    },
+    "completed": {
+      "back": "戻る",
+      "status": "セッション完了",
+      "headline": "セッションが完了しました！",
+      "sentences": "文",
+      "clearRate": "理解率",
+      "lookups": "検索回数",
+      "reviewContent": "内容を復習",
+      "explanationHint": "クリックして解説を見る",
+      "readFullArticle": "記事全文を読む",
+      "backToLibrary": "ライブラリに戻る",
+      "clear": "理解できた",
+      "unclear": "不明",
+      "returnToSources": "ソースに戻る"
+    },
+    "actions": {
+      "goToSources": "ソースへ移動",
+      "tryAgain": "もう一度試す",
+      "dismiss": "閉じる"
+    },
+    "success": {
+      "markedKnown": "「{{word}}」を既知として登録しました"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "記事を利用できません",
+      "articlesUnavailableMessage": "この本の記事を読み込めませんでした。もう一度お試しください。",
+      "unavailableTitle": "センテンス学習を利用できません",
+      "unavailableMessage": "センテンス学習を読み込めませんでした。もう一度お試しください。",
+      "sessionUnavailableMessage": "センテンス学習セッションを読み込めませんでした。もう一度お試しください。",
+      "contentUnavailableMessage": "このコンテンツはセンテンス学習で開けません。",
+      "notSupportedMessage": "このコンテンツはセンテンス学習に対応していません。代わりにリーディングで開いてください。",
+      "articleUnavailableTitle": "記事を利用できません",
+      "articleUnavailableMessage": "センテンス学習の記事を開けませんでした。もう一度お試しください。",
+      "audioUnavailableTitle": "音声を利用できません",
+      "audioUnavailableMessage": "発音を再生できませんでした。もう一度お試しください。",
+      "reviewItemNotSavedTitle": "復習項目を保存できませんでした",
+      "reviewItemNotSavedMessage": "復習項目を保存できませんでした。もう一度お試しください。",
+      "explanationUnavailableTitle": "解説を利用できません",
+      "explanationUnavailableMessage": "解説を生成できませんでした。もう一度お試しください。",
+      "statusNotSavedTitle": "状態を保存できませんでした",
+      "statusNotSavedMessage": "この単語を既知として保存できませんでした。もう一度お試しください。",
+      "missingArticleTitle": "記事IDがありません",
+      "missingArticleMessage": "記事を読み込めませんでした。ソースからもう一度お試しください。",
+      "wordNotUpdatedTitle": "単語を更新できませんでした",
+      "wordNotUpdatedMessage": "単語は変更されていません。もう一度お試しください。",
+      "wordNotAddedTitle": "単語を追加できませんでした",
+      "wordNotAddedMessage": "単語を復習に追加できませんでした。もう一度お試しください。",
+      "responseNotSavedTitle": "回答を保存できませんでした",
+      "responseNotSavedMessage": "回答を保存できませんでした。この画面で、もう一度お試しください。",
+      "invalidHelpResponse": "文のヘルプから無効な応答が返されました。もう一度お試しください。",
+      "helpUnavailable": "文のヘルプを読み込めませんでした。接続を確認して、もう一度お試しください。"
+    }
+  },
+  "sentenceReview": {
+    "title": "文の復習",
+    "queueTitle": "復習キュー",
+    "loadingQueue": "キューを読み込み中…",
+    "queueSummary": "{{current}} / {{total}}・期限：{{due}}",
+    "cardPosition": "カード {{current}} / {{total}}",
+    "pendingCount": "保留 {{count}}",
+    "cardLabel": "カード",
+    "pendingLabel": "保留",
+    "context": "文脈",
+    "tapHighlights": "ハイライトをタップして定義を表示",
+    "firstReview": "初回復習",
+    "scheduledReview": "予定された復習",
+    "helpStage": "AIアシスト（ステージ{{stage}}/{{total}}）",
+    "stillUnclear": "まだ分からない",
+    "nextStage": "次のステージ",
+    "understandNow": "理解できました",
+    "continue": "続ける",
+    "skipForNow": "今はスキップ",
+    "forgot": "忘れた",
+    "remembered": "覚えていた",
+    "easy": "簡単",
+    "next": "次へ",
+    "back": "戻る",
+    "backToHub": "復習ハブに戻る",
+    "playSentence": "文の音声を再生",
+    "toggleContext": "文の文脈を表示または非表示",
+    "refreshQueue": "キューを更新",
+    "emptyTitle": "すべて完了しました",
+    "emptyMessage": "現在の復習キューを完了しました。素晴らしい成果です！",
+    "randomReview": "ランダム復習",
+    "errors": {
+      "audio": "音声を再生できませんでした。もう一度お試しください。",
+      "action": "復習操作に失敗しました。もう一度お試しください。",
+      "answerNotSavedTitle": "回答を保存できませんでした",
+      "answerNotSavedMessage": "回答を保存できませんでした。もう一度お試しください。",
+      "audioUnavailableTitle": "音声を利用できません",
+      "audioUnavailableMessage": "この文を再生できませんでした。もう一度お試しください。",
+      "audioBlocked": "ブラウザーが音声をブロックしました。音声の権限を確認して、もう一度お試しください。"
+    }
+  },
+  "study": {
+    "understood": "理解できた",
+    "gotIt": "分かった",
+    "stillUnclear": "まだ分からない",
+    "maxLevel": "最大レベル",
+    "retry": "再試行"
+  },
+  "performance": {
+    "title": "学習インサイト",
+    "activityTitle": "学習インサイト",
+    "granularity": {
+      "day": "日",
+      "week": "週",
+      "month": "月"
+    },
+    "actions": {
+      "refresh": "学習インサイトを更新",
+      "retry": "もう一度試す",
+      "events": "イベント",
+      "openVoicePractice": "音声練習を開く",
+      "voicePractice": "音声練習",
+      "openVoiceLab": "音声ラボを開く",
+      "voiceLab": "音声ラボ",
+      "export": "学習傾向をエクスポート"
+    },
+    "errors": {
+      "detailsTitle": "一部の傾向を利用できません",
+      "detailsMessage": "詳しい学習時間の傾向を読み込めませんでした。概要は引き続き確認できます。",
+      "unavailableTitle": "学習インサイトを利用できません",
+      "unavailableMessage": "学習インサイトを読み込めませんでした。接続を確認して、もう一度お試しください。",
+      "previousShown": "以前のインサイトを引き続き表示しています。"
+    },
+    "export": {
+      "dialogTitle": "学習傾向をエクスポート",
+      "readyTitle": "エクスポートの準備ができました",
+      "readyMessage": "学習傾向を共有シートに用意しました。",
+      "unavailableTitle": "共有を利用できません",
+      "unavailableMessage": "CSVはこの端末に一時保存されましたが、共有機能は利用できません。",
+      "failedTitle": "エクスポートを完了できませんでした",
+      "failedMessage": "学習傾向をエクスポートできませんでした。もう一度お試しください。"
+    },
+    "kpis": {
+      "totalTime": "合計時間",
+      "wordsRead": "読んだ単語数",
+      "articles": "記事",
+      "clearRate": "理解率"
+    },
+    "sections": {
+      "trends": "学習傾向",
+      "activity": "学習アクティビティ",
+      "podcastRanking": "ポッドキャスト視聴ランキング"
+    },
+    "loading": {
+      "statistics": "統計を読み込み中",
+      "dashboard": "統計ダッシュボードを読み込み中",
+      "trends": "傾向を読み込み中"
+    },
+    "series": {
+      "reading": "リーディング",
+      "sentence": "文",
+      "visual": "ビジュアル",
+      "youtube": "YouTube",
+      "voice": "音声",
+      "review": "復習",
+      "podcastNormal": "通常ポッドキャスト",
+      "podcastIntensive": "集中ポッドキャスト"
+    },
+    "chart": {
+      "noData": ">> データがありません",
+      "totalLabel": "合計",
+      "total": "合計 {{duration}}",
+      "viewDetails": "{{period}}の学習詳細を表示",
+      "showSeries": "{{series}}を表示",
+      "hideSeries": "{{series}}を非表示"
+    },
+    "heatmap": {
+      "comparedActiveDays": "学習した日との比較",
+      "less": "少ない",
+      "more": "多い",
+      "intensity": "学習アクティビティの強度",
+      "studiedMinutes_one": "{{date}}、{{formattedCount}}分学習",
+      "studiedMinutes_other": "{{date}}、{{formattedCount}}分学習",
+      "selected": "{{date}}・{{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> ポッドキャストの視聴データがありません",
+      "topChannels": "上位チャンネル",
+      "total": "合計{{duration}}",
+      "percentOfTotal": "合計の{{percent}}",
+      "coverUnavailable": "ポッドキャスト「{{title}}」のカバーを利用できません",
+      "rank": "{{rank}}位",
+      "rankingA11y": "ポッドキャストチャンネルランキング"
+    },
+    "memory": {
+      "insufficient": ">> データが不足しています",
+      "continueForData": ">> まだデータが不足しています。学習を続けると曲線が表示されます。",
+      "index": "記憶指数",
+      "better": "+{{percent}}向上",
+      "below": "{{percent}}低い",
+      "onTrack": "順調",
+      "latest": "最新",
+      "actual": "実測",
+      "theoretical": "理論値",
+      "actualCurve": "あなたの記憶曲線",
+      "theoreticalCurve": "エビングハウスの忘却曲線",
+      "today": "今日",
+      "day": "{{day}}日目",
+      "shortDay": "{{day}}日",
+      "tooltipDay": "{{day}}日目",
+      "wordsAnalyzed_one": "{{formattedCount}}語の復習データ",
+      "wordsAnalyzed_other": "{{formattedCount}}語の復習データ"
+    },
+    "csv": {
+      "period": "期間",
+      "totalMinutes": "合計（分）",
+      "readingMinutes": "リーディング（分）",
+      "visualReadingMinutes": "ビジュアルリーディング（分）",
+      "youtubeMinutes": "YouTube（分）",
+      "sentenceMinutes": "文（分）",
+      "voiceMinutes": "音声（分）",
+      "reviewMinutes": "復習（分）",
+      "podcastNormalMinutes": "通常ポッドキャスト（分）",
+      "podcastIntensiveMinutes": "集中ポッドキャスト（分）"
+    }
+  },
+  "practice": {
+    "eyebrow": "練習",
+    "title": "会話を練習",
+    "description": "まず自然な言葉で話しましょう。Lumoraが文脈から次に役立つ一手を選びます。",
+    "tabs": {
+      "conversation": "会話",
+      "history": "履歴",
+      "context": "文脈",
+      "preferences": "設定"
+    },
+    "actions": {
+      "retry": "もう一度試す",
+      "dismiss": "閉じる"
+    },
+    "loading": "練習を読み込み中…",
+    "restoring": "練習セッションを復元中…",
+    "settingsUnavailable": "練習設定は一時的に利用できません。",
+    "errors": {
+      "unavailableTitle": "練習を利用できません",
+      "unavailableMessage": "練習を読み込めませんでした。もう一度お試しください。",
+      "conversationUnavailableTitle": "会話を利用できません",
+      "conversationUnavailableMessage": "その練習会話を復元できませんでした。もう一度お試しください。",
+      "continueTitle": "会話を続けられませんでした",
+      "continueMessage": "その練習会話を続けられませんでした。もう一度お試しください。",
+      "historyContinueMessage": "その会話を続けられませんでした。もう一度お試しください。",
+      "preferencesTitle": "設定を更新できませんでした",
+      "preferencesMessage": "練習設定を更新できませんでした。もう一度お試しください。",
+      "contextTitle": "文脈を利用できません",
+      "contextMessage": "この練習の文脈を読み込めませんでした。もう一度お試しください。",
+      "historyTitle": "練習履歴を利用できません",
+      "historyMessage": "練習履歴を読み込めませんでした。もう一度お試しください。",
+      "messageTitle": "メッセージを送信できませんでした",
+      "messageMessage": "メッセージを送信できませんでした。下書きを復元しました。もう一度お試しください。",
+      "startTitle": "練習を開始できませんでした",
+      "startMessage": "練習会話を開始できませんでした。もう一度お試しください。"
+    },
+    "context": {
+      "eyebrow": "weAIの文脈",
+      "title": "Lumoraが現在使用している情報",
+      "description": "これは注入された文脈を読みやすくまとめたもので、非公開の生プロンプトではありません。",
+      "loading": "文脈を読み込み中…",
+      "summary": "概要"
+    },
+    "settings": {
+      "eyebrow": "練習設定",
+      "title": "設定",
+      "description": "フィードバックの基本スタイルを設定します。いつでも自由に書けます。",
+      "feedbackMode": "フィードバックモード",
+      "feedbackModes": {
+        "explanation": "サポート言語",
+        "target": "英語に没入",
+        "bilingual": "二言語"
+      },
+      "difficulty": "難易度",
+      "difficulties": {
+        "auto": "自動",
+        "easy": "簡単",
+        "core": "標準",
+        "stretch": "チャレンジ"
+      },
+      "reflectionPrompt": "振り返りプロンプト",
+      "skeletonHints": "文型ヒント",
+      "enabled": "有効",
+      "disabled": "無効"
+    },
+    "history": {
+      "eyebrow": "練習履歴",
+      "title": "会話",
+      "description": "以前の練習会話を開き、同じセッションで会話を続けられます。",
+      "loading": "履歴を読み込み中…",
+      "empty": "練習履歴はまだありません。",
+      "dayMeta_one": "{{date}}・会話{{formattedCount}}件・{{duration}}",
+      "dayMeta_other": "{{date}}・会話{{formattedCount}}件・{{duration}}",
+      "dayFallback": "練習日",
+      "sessionTimeFallback": "練習セッション",
+      "sessionTitleFallback": "練習会話",
+      "feedbackFallback": "フィードバックの概要はまだありません。",
+      "continueConversation": "会話を続ける",
+      "resumeConversation": "会話を再開",
+      "starting": "開始中…",
+      "startFromThis": "ここから新しく始める"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "あなた",
+      "fallback": "今日、英語で何を言いたいか教えてください。練習を絞り、次に役立つ一歩をお手伝いします。",
+      "a11y": "練習会話",
+      "thinking": "Lumoraが文脈を読み、次の一手を選んでいます…",
+      "composerA11y": "練習会話の入力欄",
+      "messageLabel": "メッセージ",
+      "placeholder": "自然に答える、助けを求める、または言いたいことをLumoraに伝えてください。",
+      "sending": "送信中…",
+      "send": "送信"
+    },
+    "restore": {
+      "eyebrow": "保存した文",
+      "sessionFallback": "練習セッション",
+      "task": "課題",
+      "taskFallback": "課題のプロンプトは保存されていません。",
+      "feedback": "フィードバック",
+      "feedbackFallback": "フィードバックの概要はまだありません。",
+      "original": "元の文",
+      "originalFallback": "元の出力は保存されていません。",
+      "revision": "修正文",
+      "revisionFallback": "修正文はまだ保存されていません。",
+      "practiceAgain": "これを使ってもう一度練習",
+      "pastPractice": "過去の練習"
+    },
+    "today": {
+      "coach": "練習コーチ",
+      "preparing": "最近の練習から短いプロンプトを準備中…"
+    },
+    "coach": {
+      "eyebrow": "AIコーチ",
+      "title": "気軽に続けましょう",
+      "description": "自分で文を作ってから、ヒント、追加質問、または詳しい解説を求めましょう。",
+      "actions": {
+        "skeleton": "文の骨組みを作って",
+        "followUp": "追加質問をして",
+        "deepAnalysis": "詳しく分析",
+        "alternatives": "別の表現",
+        "recommendNext": "次を提案"
+      },
+      "notConnected": "すべてのコーチ操作が接続されると、{{action}}は現在の回答を使用します。"
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "復習",
+    "reviewModes": "復習モード",
+    "loading": "復習キューを読み込み中…",
+    "loadingShort": "キューを読み込み中",
+    "unavailableTitle": "復習を利用できません",
+    "unavailableMessage": "復習を読み込めませんでした。もう一度お試しください。",
+    "mobileUnavailableTitle": "復習を利用できません",
+    "mobileUnavailableMessage": "復習キューを読み込めませんでした。もう一度お試しください。",
+    "retry": "もう一度試す",
+    "coverA11y": "最初の復習項目のカバー",
+    "mockCover": "復習用の仮カバー",
+    "allCaughtUp": "すべて完了",
+    "noItems": "現在、復習項目はありません",
+    "allDoneDescription": "現在期限の項目をすべて完了しました。次の予定日になると新しい復習項目が表示されます。",
+    "clear": "完了",
+    "statusClear": "状態：完了",
+    "nothingDue": "このモードで期限の項目はありません",
+    "openLibrary": "ライブラリを開く",
+    "openPodcasts": "ポッドキャストを開く",
+    "due_one": "期限 {{formattedCount}}件",
+    "due_other": "期限 {{formattedCount}}件",
+    "dueNew": "期限 {{due}}件・新規 {{newCount}}件",
+    "modeSubtitle": "{{title}}・期限 {{due}}件",
+    "modeSubtitleClear": "{{title}}・完了",
+    "modes": {
+      "sentence": {
+        "title": "文の復習",
+        "short": "文",
+        "eyebrow": "能動的想起",
+        "description": "従来の想起フロー、音声、文脈、ヘルプ操作をそのまま使って、期限を迎えた文を復習します。",
+        "emptyTitle": "文のキューは完了しました",
+        "emptyDescription": "現在、期限を迎えた文カードはありません。ほかの復習モードに項目があれば切り替えてください。",
+        "start": "文の復習を続ける",
+        "fallback": "文の復習を開く"
+      },
+      "reading": {
+        "title": "記事の復習",
+        "short": "記事",
+        "eyebrow": "コンテンツ復習",
+        "description": "従来のリーディング体験で期限を迎えた記事を読み直し、このセッションで不明な単語やフレーズを集めます。",
+        "emptyTitle": "記事のキューは完了しました",
+        "emptyDescription": "期限を迎えた記事の復習項目はありません。予定日になると次の記事が表示されます。",
+        "start": "記事の復習を続ける",
+        "fallback": "記事の復習に留まる"
+      },
+      "podcast": {
+        "title": "ポッドキャストの復習",
+        "short": "ポッドキャスト",
+        "eyebrow": "リスニング復習",
+        "description": "最初に短いクリップを思い出し、必要なときだけ文字起こしや文脈を表示します。",
+        "mobileDescription": "集中リスニングセッションの短い固定クリップを再生し、今は理解できるか回答します。",
+        "emptyTitle": "ポッドキャストのキューは完了しました",
+        "emptyDescription": "現在、復習できるポッドキャストクリップはありません。",
+        "mobileEmptyDescription": "復習できるポッドキャストクリップはありません。集中リスニングセッションを完了すると作成されます。",
+        "start": "ポッドキャストの復習を続ける",
+        "fallback": "ポッドキャストの復習に留まる"
+      }
+    },
+    "podcast": {
+      "partialWarning": "一部の復習キューを更新できませんでした。既存の項目を引き続き表示しています。",
+      "syncFailed": "クリップの同期を完了できませんでした。保存済みクリップはキューに残っているため、もう一度試せます。",
+      "waitingToSync_one": "{{formattedCount}}件のクリップが同期を待っています。",
+      "waitingToSync_other": "{{formattedCount}}件のクリップが同期を待っています。",
+      "needsSync_one": "{{formattedCount}}件のクリップをもう一度同期する必要があります。",
+      "needsSync_other": "{{formattedCount}}件のクリップをもう一度同期する必要があります。",
+      "waiting": "同期待ち",
+      "syncNeeded": "同期が必要",
+      "reviewDue": "期限を迎えたクリップを復習",
+      "learnNew": "新しいクリップを学習",
+      "retrySync": "クリップの同期を再試行",
+      "pendingSync_one": "同期待ち {{formattedCount}}件",
+      "pendingSync_other": "同期待ち {{formattedCount}}件",
+      "needSync_one": "同期が必要 {{formattedCount}}件",
+      "needSync_other": "同期が必要 {{formattedCount}}件"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "弱点",
+    "eyebrow": "個人データハブ",
+    "title": "弱点",
+    "search": "弱点を検索",
+    "searchMobile": "弱点を検索…",
+    "filterType": "種類",
+    "filterSort": "並べ替え",
+    "types": {
+      "all": "すべての種類",
+      "allShort": "すべて",
+      "word": "単語",
+      "wordShort": "単語",
+      "phrase": "フレーズ",
+      "phraseShort": "フレーズ"
+    },
+    "sort": {
+      "recent": "新しい順",
+      "recentShort": "最近",
+      "count": "表示回数順"
+    },
+    "stats": {
+      "words": "単語",
+      "phrases": "フレーズ",
+      "inQueue": "キュー内"
+    },
+    "loading": "読み込み中…",
+    "building": "弱点マップを作成中…",
+    "loadedSummary": "不明項目を{{total}}件中{{loaded}}件読み込み済み",
+    "collapseAll": "すべて折りたたむ",
+    "expandAll": "すべて展開",
+    "emptyFiltered": "現在のフィルターに一致する項目はありません。",
+    "empty": "弱点は見つかりませんでした",
+    "loadMore": "さらに読み込む",
+    "loadMoreProgress": "さらに読み込む（{{loaded}} / {{total}}）",
+    "loadingMore": "さらに読み込み中…",
+    "showing_one": "{{formattedCount}}件を表示",
+    "showing_other": "{{formattedCount}}件を表示",
+    "retry": "再試行",
+    "tryAgain": "もう一度試す",
+    "errors": {
+      "title": "弱点を利用できません",
+      "message": "弱点を読み込めませんでした。もう一度お試しください。",
+      "moreTitle": "追加の弱点を利用できません",
+      "moreMessage": "追加の弱点を読み込めませんでした。もう一度お試しください。",
+      "mobileMessage": "弱点を読み込めませんでした。"
+    },
+    "item": {
+      "inReviewQueue": "復習キュー内",
+      "inQueue": "キュー内",
+      "encounters": "{{formattedCount}}回",
+      "seen_one": "{{formattedCount}}回表示",
+      "seen_other": "{{formattedCount}}回表示",
+      "last": "最終：{{date}}",
+      "reviews": "復習：{{count}}回",
+      "reviewsMobile": "復習 {{count}}回",
+      "next": "次回：{{date}}",
+      "nextMobile": "次回 {{date}}",
+      "details": "詳細",
+      "noDate": "日付なし",
+      "noContexts": "例文の文脈はまだありません。",
+      "showLess": "表示を減らす",
+      "showMore": "さらに表示"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "簡潔な解説",
+      "simple": "かんたんな解説",
+      "deep": "詳しい解説"
+    },
+    "actions": {
+      "close": "辞書を閉じる",
+      "simpler": "もっと簡単に",
+      "goDeeper": "詳しく見る",
+      "playPronunciation": "発音を再生",
+      "markKnown": "既知として登録",
+      "addToReview": "復習に追加",
+      "generateImage": "視覚教材を生成"
+    }
+  }
+}

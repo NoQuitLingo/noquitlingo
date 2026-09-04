@@ -126,7 +126,6 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       return {
         ok: false,
         errorCode: "write_failed",
-        errorMessage: "Unknown response from desktop runtime.",
       } satisfies SaveFileToPathResult;
     }
     return result as SaveFileToPathResult;
@@ -158,7 +157,6 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
         return {
           ok: false,
           errorCode: "write_failed",
-          errorMessage: "Unknown response from desktop runtime.",
         } satisfies SaveFileToPathResult;
       }
       return result as SaveFileToPathResult;
@@ -303,6 +301,10 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
   },
   closeWindow: async () => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.windowClose);
+    return Boolean(result);
+  },
+  setNativeTheme: async (theme) => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.setNativeTheme, theme);
     return Boolean(result);
   },
   getActivityCaptureEnabled: async () => {

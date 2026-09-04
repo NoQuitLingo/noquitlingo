@@ -37,6 +37,21 @@ def test_lumora_install_creates_pg_stat_statements_extension():
     assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in cli
 
 
+def test_self_host_backup_pairs_database_with_podcast_clip_assets():
+    compose = Path("deploy/self-host/compose.yml").read_text(encoding="utf-8")
+    backup_script = Path("deploy/self-host/scripts/backup.sh").read_text(
+        encoding="utf-8"
+    )
+    cli = Path("deploy/self-host/lumora").read_text(encoding="utf-8")
+
+    assert "app/content/review/podcast-clips:/podcast-clips:ro" in compose
+    assert '"manifest_version": 2' in backup_script
+    assert '"backup_format": "postgres-plus-podcast-clips-v1"' in backup_script
+    assert 'tar -czf "$clip_temporary" -C "$clip_root" .' in backup_script
+    assert "restore_podcast_clip_assets" in cli
+    assert '"$data_root/app/content/review/podcast-clips"' in cli
+
+
 def test_self_host_environment_exposes_mobile_transcription_staging_settings():
     environment = Path("deploy/self-host/.env.example").read_text(encoding="utf-8")
 
@@ -49,8 +64,8 @@ def test_self_host_environment_exposes_mobile_transcription_staging_settings():
 def test_self_host_environment_exposes_realtime_caption_provider_settings():
     environment = Path("deploy/self-host/.env.example").read_text(encoding="utf-8")
 
-    assert "REALTIME_CAPTION_PROVIDER=voxtral" in environment
-    assert "REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral" in environment
+    assert "REALTIME_CAPTION_PROVIDER=disabled" in environment
+    assert "REALTIME_CAPTION_ENABLED_PROVIDERS=[]" in environment
 
 
 def test_nginx_allows_mobile_transcription_uploads():

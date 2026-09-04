@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 import type { SourceCard } from "../navTypes";
 
 const flatListState = vi.hoisted(() => ({
@@ -42,13 +42,6 @@ vi.mock("react-native", async () => {
 vi.mock("../../../components/nav/NavCards", () => ({
   CoverCard: ({ title }: { title: string }) =>
     React.createElement("CoverCard", { title }),
-}));
-
-vi.mock("../../../styles/nativeWindFallbacks", () => ({
-  nativeWindFallbacks: {
-    borderDefault: {},
-    warningSoft: {},
-  },
 }));
 
 vi.mock("lucide-react-native", async () => {

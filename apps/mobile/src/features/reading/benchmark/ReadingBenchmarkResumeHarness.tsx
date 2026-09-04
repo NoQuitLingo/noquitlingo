@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Text, View } from "react-native";
 
 import { normalizeArticleNodes } from "../native/normalizeArticleNodes";
@@ -11,8 +18,8 @@ import {
   createReadingBenchmarkCollocationStore,
   type ReadingBenchmarkData,
 } from "./readingBenchmarkData";
-import { colorTokens } from "../../../styles/tokens";
 
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 interface ReadingBenchmarkResumeHarnessProps {
   captureId: string;
   data: ReadingBenchmarkData;
@@ -36,12 +43,14 @@ export function ReadingBenchmarkResumeHarness({
   data,
   onBenchmarkEvent,
 }: ReadingBenchmarkResumeHarnessProps) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
   const rendererRef = useRef<NativeReadingRendererHandle>(null);
   const [articleReady, setArticleReady] = useState(false);
   const [lookupReady, setLookupReady] = useState(false);
-  const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<number | null>(
-    null,
-  );
+  const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
+    number | null
+  >(null);
   const [viewableSentenceIndex, setViewableSentenceIndex] = useState<
     number | null
   >(null);
@@ -148,11 +157,17 @@ export function ReadingBenchmarkResumeHarness({
   if (!articleReady) {
     return (
       <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
-        <Text style={{ color: colorTokens.text.primary, fontSize: 18, fontWeight: "700" }}>
-          Real Resume Harness
+        <Text
+          style={{
+            color: colors.text.primary,
+            fontSize: 18,
+            fontWeight: "700",
+          }}
+        >
+          {t("diagnostics:readingBenchmark.resume.title")}
         </Text>
-        <Text style={{ color: colorTokens.text.muted, marginTop: 8 }}>
-          Bootstrapping fixture article...
+        <Text style={{ color: colors.text.muted, marginTop: 8 }}>
+          {t("diagnostics:readingBenchmark.resume.bootstrapping")}
         </Text>
       </View>
     );

@@ -11,6 +11,7 @@ import {
   flushAnalyticsTrackerNow,
   trackEvent,
 } from "../../../utils/analyticsTracker";
+import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 
 interface UseMobileReviewActivityTrackerOptions {
   item: ReviewActivityItem | null;
@@ -18,7 +19,10 @@ interface UseMobileReviewActivityTrackerOptions {
 }
 
 const reportTrackerError = (error: unknown) => {
-  console.warn("Failed to flush Review active time", error);
+  reportMobileActionFailure(error, {
+    operation: "review.activity.flush",
+    severity: "warning",
+  });
 };
 
 export function useMobileReviewActivityTracker({

@@ -1,0 +1,224 @@
+"""DashScope Fun-ASR realtime caption adapter."""
+
+import asyncio
+import json
+import uuid
+from contextlib import suppress
+from typing import Any
+
+from websockets.asyncio.client import connect as connect_websocket
+
+from app.services.voice.shared.errors import (
+    ProviderProtocolError,
+    ProviderTimeoutError,
+    ProviderUnavailableError,
+)
+from app.services.voice.shared.profiles import ProviderSessionMetadata
+
+from ..models import (
+    CaptionEndOfUtterance,
+    CaptionProviderTerminal,
+    CaptionTranscriptFinal,
+    CaptionTranscriptSnapshot,
+    FunAsrCaptionSettings,
+)
+from ._events import CaptionEventStream
+
+FUN_ASR_REALTIME_WS_URL = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
+TASK_STARTED_TIMEOUT_SECONDS = 10.0
+
+
+def build_run_task_message(task_id: str, settings: FunAsrCaptionSettings) -> str:
+    return json.dumps(
+        {
+            "header": {
+                "action": "run-task",
+                "task_id": task_id,
+                "streaming": "duplex",
+            },
+            "payload": {
+                "task_group": "audio",
+                "task": "asr",
+                "function": "recognition",
+                "model": settings.model,
+                "parameters": {
+                    "format": settings.audio_format,
+                    "sample_rate": settings.sample_rate_hz,
+                },
+                "input": {},
+            },
+        }
+    )
+
+
+def build_finish_task_message(task_id: str) -> str:
+    return json.dumps(
+        {
+            "header": {
+                "action": "finish-task",
+                "task_id": task_id,
+                "streaming": "duplex",
+            },
+            "payload": {"input": {}},
+        }
+    )
+
+
+class FunAsrRealtimeCaptionAdapter:
+    provider_id = "fun_asr"
+
+    def __init__(self, *, connect=connect_websocket) -> None:
+        self._connect = connect
+
+    async def open(
+        self,
+        settings: FunAsrCaptionSettings,
+        metadata: ProviderSessionMetadata,
+    ) -> "FunAsrRealtimeCaptionSession":
+        del metadata
+        if not isinstance(settings, FunAsrCaptionSettings):
+            raise ProviderProtocolError("Fun-ASR caption settings were invalid")
+        try:
+            upstream = await self._connect(
+                FUN_ASR_REALTIME_WS_URL,
+                additional_headers={"Authorization": f"Bearer {settings.api_key}"},
+                max_size=None,
+                proxy=settings.proxy,
+            )
+        except Exception as exc:
+            raise ProviderUnavailableError(
+                "Fun-ASR realtime caption connection failed"
+            ) from exc
+        task_id = uuid.uuid4().hex
+        session = FunAsrRealtimeCaptionSession(
+            upstream=upstream,
+            settings=settings,
+            task_id=task_id,
+        )
+        await session.start()
+        return session
+
+
+class FunAsrRealtimeCaptionSession:
+    def __init__(
+        self,
+        *,
+        upstream: Any,
+        settings: FunAsrCaptionSettings,
+        task_id: str,
+    ) -> None:
+        self._upstream = upstream
+        self._settings = settings
+        self._task_id = task_id
+        self._task_started = asyncio.Event()
+        self._events = CaptionEventStream()
+        self._reader_task: asyncio.Task[None] | None = None
+        self._finished = False
+        self._closed = False
+
+    async def start(self) -> None:
+        self._reader_task = asyncio.create_task(
+            self._read_upstream(),
+            name="fun-asr-caption-reader",
+        )
+        await self._upstream.send(build_run_task_message(self._task_id, self._settings))
+
+    async def send_audio(self, pcm16_16khz_mono: bytes) -> None:
+        if self._finished:
+            return
+        await self._wait_until_started()
+        await self._upstream.send(pcm16_16khz_mono)
+
+    async def finish_input(self) -> None:
+        if self._finished:
+            return
+        self._finished = True
+        await self._wait_until_started()
+        await self._upstream.send(build_finish_task_message(self._task_id))
+
+    def events(self):
+        return self._events.events()
+
+    async def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        reader = self._reader_task
+        self._reader_task = None
+        if reader is not None:
+            reader.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await reader
+        with suppress(Exception):
+            await self._upstream.close()
+        await self._events.end()
+
+    async def _wait_until_started(self) -> None:
+        try:
+            async with asyncio.timeout(TASK_STARTED_TIMEOUT_SECONDS):
+                await self._task_started.wait()
+        except TimeoutError as exc:
+            raise ProviderTimeoutError("Fun-ASR task did not start in time") from exc
+
+    async def _read_upstream(self) -> None:
+        try:
+            async for raw in self._upstream:
+                if isinstance(raw, bytes):
+                    continue
+                try:
+                    payload = json.loads(str(raw))
+                except json.JSONDecodeError as exc:
+                    raise ProviderProtocolError(
+                        "Fun-ASR returned a non-JSON event"
+                    ) from exc
+                if not isinstance(payload, dict):
+                    raise ProviderProtocolError(
+                        "Fun-ASR returned an invalid event object"
+                    )
+                header = payload.get("header")
+                header = header if isinstance(header, dict) else {}
+                event_type = header.get("event")
+                if event_type == "task-started":
+                    self._task_started.set()
+                    continue
+                if event_type == "result-generated":
+                    sentence = _extract_sentence(payload)
+                    if sentence is None or sentence.get("heartbeat") is True:
+                        continue
+                    text = sentence.get("text")
+                    if not isinstance(text, str) or not text:
+                        continue
+                    if sentence.get("sentence_end") is True:
+                        await self._events.emit(CaptionTranscriptFinal(text))
+                        await self._events.emit(CaptionEndOfUtterance())
+                    else:
+                        await self._events.emit(CaptionTranscriptSnapshot(text))
+                    continue
+                if event_type == "task-finished":
+                    await self._events.emit(CaptionProviderTerminal())
+                    await self._events.end()
+                    return
+                if event_type == "task-failed":
+                    raise ProviderProtocolError("Fun-ASR realtime task failed")
+            raise ProviderProtocolError(
+                "Fun-ASR event stream ended without task-finished"
+            )
+        except asyncio.CancelledError:
+            raise
+        except ProviderProtocolError as exc:
+            await self._events.fail(exc)
+        except Exception:
+            await self._events.fail(
+                ProviderUnavailableError("Fun-ASR realtime caption stream failed")
+            )
+
+
+def _extract_sentence(payload: dict[str, object]) -> dict[str, object] | None:
+    event_payload = payload.get("payload")
+    if not isinstance(event_payload, dict):
+        return None
+    output = event_payload.get("output")
+    if not isinstance(output, dict):
+        return None
+    sentence = output.get("sentence")
+    return sentence if isinstance(sentence, dict) else None

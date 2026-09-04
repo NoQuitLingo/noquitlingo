@@ -1,0 +1,577 @@
+{
+  "sentenceAssistance": {
+    "stage": "Stage {{stage}}",
+    "stageProgress": "Stage {{stage}}/{{total}}",
+    "stageA11y": "{{stageLabel}}: {{description}}",
+    "analysis": "AI analysis",
+    "processing": "Processing context…",
+    "generating": "Generating explanation…",
+    "readingStages": {
+      "1": "Simple explanation",
+      "2": "Detailed breakdown",
+      "3": "Deep explanation"
+    },
+    "studyStages": {
+      "1": "Vocabulary check",
+      "2": "Structure check",
+      "3": "English analysis",
+      "4": "Deep explanation"
+    },
+    "types": {
+      "vocabulary": "Words",
+      "grammar": "Structure",
+      "meaning": "Context",
+      "both": "Everything",
+      "structure": "Structure",
+      "fundamental": "Everything",
+      "collocation": "Collocation",
+      "sentence": "Sentence"
+    },
+    "inspector": {
+      "title": "{{type}} help",
+      "analysisTitle": "{{type}} analysis",
+      "sentenceFallback": "Sentence",
+      "close": "Close sentence explanation",
+      "closeAnalysis": "Close sentence analysis",
+      "detailLabel": "Explanation detail",
+      "empty": "Select a stage to analyze this sentence.",
+      "goDeeper": "Still unclear? Go deeper",
+      "deepestReached": "Deepest explanation level reached"
+    },
+    "errors": {
+      "title": "Explanation unavailable",
+      "message": "We couldn't generate this explanation. Try again."
+    }
+  },
+  "sentenceStudy": {
+    "title": "Sentence Study",
+    "library": {
+      "pageTitle": "Sentence Study Library",
+      "bookshelfTitle": "My Bookshelf",
+      "description": "Select a book to start studying.",
+      "loading": "Loading Library...",
+      "epubFormat": "EPUB Format",
+      "empty": "No books found in the library.",
+      "refresh": "Refresh Library",
+      "back": "Back to previous page"
+    },
+    "studying": {
+      "exit": "Exit",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "Sentence {{current}} / {{total}}",
+      "sentenceNumber": "Sentence {{number}}",
+      "simplifying": "Simplifying",
+      "undo": "Undo",
+      "previousSentenceUndo": "Previous sentence (undo)",
+      "context": "Context",
+      "previousSentence": "Previous sentence",
+      "noSentence": "No sentence available",
+      "inspected": "Inspected:",
+      "clear": "Clear",
+      "unclear": "Unclear"
+    },
+    "completed": {
+      "back": "Back",
+      "status": "Session Complete",
+      "headline": "Session Complete!",
+      "sentences": "Sentences",
+      "clearRate": "Clear Rate",
+      "lookups": "Lookups",
+      "reviewContent": "Review Content",
+      "explanationHint": "Click to see explanation",
+      "readFullArticle": "Read Full Article",
+      "backToLibrary": "Back to Library",
+      "clear": "Clear",
+      "unclear": "Unclear",
+      "returnToSources": "Return to Sources"
+    },
+    "actions": {
+      "goToSources": "Go to sources",
+      "tryAgain": "Try again",
+      "dismiss": "Dismiss"
+    },
+    "success": {
+      "markedKnown": "Marked “{{word}}” as known"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "Articles unavailable",
+      "articlesUnavailableMessage": "We couldn't load this book's articles. Try again.",
+      "unavailableTitle": "Sentence Study unavailable",
+      "unavailableMessage": "We couldn't load Sentence Study. Try again.",
+      "sessionUnavailableMessage": "We couldn't load this Sentence Study session. Try again.",
+      "contentUnavailableMessage": "This content cannot be opened in Sentence Study.",
+      "notSupportedMessage": "This content is not available for Sentence Study. Open it in Reading instead.",
+      "articleUnavailableTitle": "Article unavailable",
+      "articleUnavailableMessage": "We couldn't open this Sentence Study article. Try again.",
+      "audioUnavailableTitle": "Audio unavailable",
+      "audioUnavailableMessage": "We couldn't play this pronunciation. Try again.",
+      "reviewItemNotSavedTitle": "Review item not saved",
+      "reviewItemNotSavedMessage": "We couldn't save this review item. Try again.",
+      "explanationUnavailableTitle": "Explanation unavailable",
+      "explanationUnavailableMessage": "We couldn't generate this explanation. Try again.",
+      "statusNotSavedTitle": "Status not saved",
+      "statusNotSavedMessage": "We couldn't save this word as known. Try again.",
+      "missingArticleTitle": "Missing article ID",
+      "missingArticleMessage": "Could not load the article. Please try again from Sources.",
+      "wordNotUpdatedTitle": "Word not updated",
+      "wordNotUpdatedMessage": "The word is unchanged. Try again.",
+      "wordNotAddedTitle": "Word not added",
+      "wordNotAddedMessage": "The word wasn't added to review. Try again.",
+      "responseNotSavedTitle": "Response not saved",
+      "responseNotSavedMessage": "Your response wasn't saved. Stay here and try again.",
+      "invalidHelpResponse": "Sentence help returned an invalid response. Try again.",
+      "helpUnavailable": "Sentence help could not be loaded. Check your connection and try again."
+    }
+  },
+  "sentenceReview": {
+    "title": "Sentence Review",
+    "queueTitle": "Review Queue",
+    "loadingQueue": "Loading Queue...",
+    "queueSummary": "{{current}} / {{total}} • Due: {{due}}",
+    "cardPosition": "Card {{current}} / {{total}}",
+    "pendingCount": "Pending {{count}}",
+    "cardLabel": "Card",
+    "pendingLabel": "Pending",
+    "context": "Context",
+    "tapHighlights": "Tap highlights for definition",
+    "firstReview": "First Review",
+    "scheduledReview": "Scheduled Review",
+    "helpStage": "AI Assistance (Stage {{stage}}/{{total}})",
+    "stillUnclear": "Still Unclear",
+    "nextStage": "Next Stage",
+    "understandNow": "I Understand Now",
+    "continue": "Continue",
+    "skipForNow": "Skip for now",
+    "forgot": "Forgot",
+    "remembered": "Remembered",
+    "easy": "Easy",
+    "next": "Next",
+    "back": "Back",
+    "backToHub": "Back to review hub",
+    "playSentence": "Play sentence audio",
+    "toggleContext": "Show or hide sentence context",
+    "refreshQueue": "Refresh queue",
+    "emptyTitle": "All Caught Up",
+    "emptyMessage": "You've completed your review queue for now. Outstanding effort!",
+    "randomReview": "Random Review",
+    "errors": {
+      "audio": "Audio could not be played. Please try again.",
+      "action": "Review action failed. Please try again.",
+      "answerNotSavedTitle": "Answer not saved",
+      "answerNotSavedMessage": "We couldn't save your answer. Try again.",
+      "audioUnavailableTitle": "Audio unavailable",
+      "audioUnavailableMessage": "We couldn't play this sentence. Try again.",
+      "audioBlocked": "Your browser blocked audio. Check audio permissions and try again."
+    }
+  },
+  "study": {
+    "understood": "I understand",
+    "gotIt": "Got it",
+    "stillUnclear": "Still unclear",
+    "maxLevel": "Max level",
+    "retry": "Retry"
+  },
+  "performance": {
+    "title": "Learning Insights",
+    "activityTitle": "Learning insights",
+    "granularity": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month"
+    },
+    "actions": {
+      "refresh": "Refresh learning insights",
+      "retry": "Try again",
+      "events": "Events",
+      "openVoicePractice": "Open Voice Practice",
+      "voicePractice": "Voice Practice",
+      "openVoiceLab": "Open Voice Lab",
+      "voiceLab": "Voice Lab",
+      "export": "Export Learning Trends"
+    },
+    "errors": {
+      "detailsTitle": "Some trends are unavailable",
+      "detailsMessage": "We couldn't load the detailed study-time trends. Your summary is still available.",
+      "unavailableTitle": "Learning insights unavailable",
+      "unavailableMessage": "We couldn't load your learning insights. Check your connection and try again.",
+      "previousShown": "Your previous insights are still shown."
+    },
+    "export": {
+      "dialogTitle": "Export Learning Trends",
+      "readyTitle": "Export ready",
+      "readyMessage": "Learning trends are ready in the share sheet.",
+      "unavailableTitle": "Sharing unavailable",
+      "unavailableMessage": "The CSV was saved temporarily on this device, but sharing isn't available.",
+      "failedTitle": "Export not completed",
+      "failedMessage": "Learning trends weren't exported. Try again."
+    },
+    "kpis": {
+      "totalTime": "Total Time",
+      "wordsRead": "Words Read",
+      "articles": "Articles",
+      "clearRate": "Clear Rate"
+    },
+    "sections": {
+      "trends": "Learning Trends",
+      "activity": "Learning Activity",
+      "podcastRanking": "Podcast Listening Ranking"
+    },
+    "loading": {
+      "statistics": "Loading statistics",
+      "dashboard": "Loading statistics dashboard",
+      "trends": "Loading trends"
+    },
+    "series": {
+      "reading": "Reading",
+      "sentence": "Sentence",
+      "visual": "Visual",
+      "youtube": "YouTube",
+      "voice": "Voice",
+      "review": "Review",
+      "podcastNormal": "Podcast Normal",
+      "podcastIntensive": "Podcast Intensive"
+    },
+    "chart": {
+      "noData": ">> NO_DATA_AVAILABLE",
+      "totalLabel": "TOTAL",
+      "total": "TOTAL {{duration}}",
+      "viewDetails": "View study details for {{period}}",
+      "showSeries": "Show {{series}}",
+      "hideSeries": "Hide {{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "Compared with your active days",
+      "less": "Less",
+      "more": "More",
+      "intensity": "Learning activity intensity",
+      "studiedMinutes_one": "{{date}}, {{formattedCount}} minute studied",
+      "studiedMinutes_other": "{{date}}, {{formattedCount}} minutes studied",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> NO_PODCAST_LISTENING_DATA",
+      "topChannels": "Top Channels",
+      "total": "{{duration}} total",
+      "percentOfTotal": "{{percent}} of total",
+      "coverUnavailable": "{{title}} podcast cover unavailable",
+      "rank": "Rank {{rank}}",
+      "rankingA11y": "Podcast channel ranking"
+    },
+    "memory": {
+      "insufficient": ">> INSUFFICIENT_DATA",
+      "continueForData": ">> Not enough data yet. Keep learning to reveal your curve.",
+      "index": "Memory Index",
+      "better": "+{{percent}} better",
+      "below": "{{percent}} below",
+      "onTrack": "On track",
+      "latest": "Latest",
+      "actual": "Actual",
+      "theoretical": "Theoretical",
+      "actualCurve": "Your memory curve",
+      "theoreticalCurve": "Ebbinghaus forgetting curve",
+      "today": "Today",
+      "day": "Day {{day}}",
+      "shortDay": "{{day}}d",
+      "tooltipDay": "Day {{day}}",
+      "wordsAnalyzed_one": "Review data for {{formattedCount}} word",
+      "wordsAnalyzed_other": "Review data for {{formattedCount}} words"
+    },
+    "csv": {
+      "period": "Period",
+      "totalMinutes": "Total (min)",
+      "readingMinutes": "Reading (min)",
+      "visualReadingMinutes": "Visual Reading (min)",
+      "youtubeMinutes": "YouTube (min)",
+      "sentenceMinutes": "Sentence (min)",
+      "voiceMinutes": "Voice (min)",
+      "reviewMinutes": "Review (min)",
+      "podcastNormalMinutes": "Podcast Normal (min)",
+      "podcastIntensiveMinutes": "Podcast Intensive (min)"
+    }
+  },
+  "practice": {
+    "eyebrow": "Practice",
+    "title": "Practice conversation",
+    "description": "Natural language first. Lumora uses your context to choose the next useful move.",
+    "tabs": {
+      "conversation": "Conversation",
+      "history": "History",
+      "context": "Context",
+      "preferences": "Preferences"
+    },
+    "actions": {
+      "retry": "Try again",
+      "dismiss": "Dismiss"
+    },
+    "loading": "Loading practice…",
+    "restoring": "Restoring practice session…",
+    "settingsUnavailable": "Practice settings are temporarily unavailable.",
+    "errors": {
+      "unavailableTitle": "Practice unavailable",
+      "unavailableMessage": "We couldn't load Practice. Try again.",
+      "conversationUnavailableTitle": "Conversation unavailable",
+      "conversationUnavailableMessage": "We couldn't restore that practice conversation. Try again.",
+      "continueTitle": "Conversation not continued",
+      "continueMessage": "We couldn't continue that practice conversation. Try again.",
+      "historyContinueMessage": "We couldn't continue that conversation. Try again.",
+      "preferencesTitle": "Preferences not updated",
+      "preferencesMessage": "We couldn't update your practice preferences. Try again.",
+      "contextTitle": "Context unavailable",
+      "contextMessage": "We couldn't load this practice context. Try again.",
+      "historyTitle": "Practice history unavailable",
+      "historyMessage": "We couldn't load your practice history. Try again.",
+      "messageTitle": "Message not sent",
+      "messageMessage": "We couldn't send that message. Your draft was restored; try again.",
+      "startTitle": "Practice not started",
+      "startMessage": "We couldn't start this practice conversation. Try again."
+    },
+    "context": {
+      "eyebrow": "weAI context",
+      "title": "What Lumora is using now",
+      "description": "This is a readable summary of the injected context, not the raw hidden prompt.",
+      "loading": "Loading context…",
+      "summary": "Summary"
+    },
+    "settings": {
+      "eyebrow": "Practice preferences",
+      "title": "Preferences",
+      "description": "Set the default feel of feedback. You can still just write.",
+      "feedbackMode": "Feedback mode",
+      "feedbackModes": {
+        "explanation": "Support language",
+        "target": "English immersion",
+        "bilingual": "Bilingual"
+      },
+      "difficulty": "Difficulty",
+      "difficulties": {
+        "auto": "Auto",
+        "easy": "Easy",
+        "core": "Core",
+        "stretch": "Stretch"
+      },
+      "reflectionPrompt": "Reflection prompt",
+      "skeletonHints": "Skeleton hints",
+      "enabled": "Enabled",
+      "disabled": "Disabled"
+    },
+    "history": {
+      "eyebrow": "Practice history",
+      "title": "Conversations",
+      "description": "Reopen a previous Practice conversation and keep talking in the same session.",
+      "loading": "Loading history…",
+      "empty": "No practice history yet.",
+      "dayMeta_one": "{{date}} · {{formattedCount}} conversation · {{duration}}",
+      "dayMeta_other": "{{date}} · {{formattedCount}} conversations · {{duration}}",
+      "dayFallback": "Practice day",
+      "sessionTimeFallback": "Practice session",
+      "sessionTitleFallback": "Practice conversation",
+      "feedbackFallback": "No feedback summary yet.",
+      "continueConversation": "Continue conversation",
+      "resumeConversation": "Resume conversation",
+      "starting": "Starting…",
+      "startFromThis": "Start new from this"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "You",
+      "fallback": "Tell me what you want to say in English today. I will keep the loop focused and help with one useful next move.",
+      "a11y": "Practice conversation",
+      "thinking": "Lumora is reading the context and choosing the next move…",
+      "composerA11y": "Practice conversation composer",
+      "messageLabel": "Message",
+      "placeholder": "Answer naturally, ask for help, or tell Lumora what you want to say.",
+      "sending": "Sending…",
+      "send": "Send"
+    },
+    "restore": {
+      "eyebrow": "Saved sentence",
+      "sessionFallback": "Practice session",
+      "task": "Task",
+      "taskFallback": "No task prompt saved.",
+      "feedback": "Feedback",
+      "feedbackFallback": "No feedback summary yet.",
+      "original": "Original",
+      "originalFallback": "No original output saved.",
+      "revision": "Revision",
+      "revisionFallback": "No revision saved yet.",
+      "practiceAgain": "Practice from this again",
+      "pastPractice": "Past practice"
+    },
+    "today": {
+      "coach": "Practice coach",
+      "preparing": "Preparing a small prompt from your recent practice…"
+    },
+    "coach": {
+      "eyebrow": "AI Coach",
+      "title": "Keep it light",
+      "description": "Ask for a hint, a follow-up, or a deeper explanation after you have tried your own sentence.",
+      "actions": {
+        "skeleton": "Help me build a skeleton",
+        "followUp": "Ask me a follow-up",
+        "deepAnalysis": "Deep analysis",
+        "alternatives": "Alternative expressions",
+        "recommendNext": "Recommend next"
+      },
+      "notConnected": "{{action}} will use your current attempt once the full coach actions are connected."
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "Review",
+    "reviewModes": "Review modes",
+    "loading": "Loading review queues…",
+    "loadingShort": "Loading queues",
+    "unavailableTitle": "Reviews unavailable",
+    "unavailableMessage": "We couldn't load your reviews. Try again.",
+    "mobileUnavailableTitle": "Review unavailable",
+    "mobileUnavailableMessage": "We couldn't load your review queues. Try again.",
+    "retry": "Try again",
+    "coverA11y": "Cover first review item",
+    "mockCover": "Mock review cover",
+    "allCaughtUp": "All caught up",
+    "noItems": "No review items right now",
+    "allDoneDescription": "You've finished everything currently due. New review items will appear here when their schedule is ready.",
+    "clear": "Clear",
+    "statusClear": "Status: Clear",
+    "nothingDue": "Nothing due for this mode",
+    "openLibrary": "Open library",
+    "openPodcasts": "Open podcasts",
+    "due_one": "{{formattedCount}} due",
+    "due_other": "{{formattedCount}} due",
+    "dueNew": "{{due}} due · {{newCount}} new",
+    "modeSubtitle": "{{title}} · {{due}} due",
+    "modeSubtitleClear": "{{title}} · Clear",
+    "modes": {
+      "sentence": {
+        "title": "Sentence Review",
+        "short": "Sentence",
+        "eyebrow": "Active Recall",
+        "description": "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
+        "emptyTitle": "Sentence queue is clear",
+        "emptyDescription": "There are no due sentence cards right now. Switch to another review mode if it has work ready.",
+        "start": "Continue sentence review",
+        "fallback": "Open sentence review"
+      },
+      "reading": {
+        "title": "Article Review",
+        "short": "Article",
+        "eyebrow": "Content Review",
+        "description": "Revisit due articles in the existing Reading experience and collect unclear words or phrases for this session.",
+        "emptyTitle": "Article queue is clear",
+        "emptyDescription": "No article review item is due. The next article will appear when its schedule is ready.",
+        "start": "Continue article review",
+        "fallback": "Stay in Article review"
+      },
+      "podcast": {
+        "title": "Podcast Review",
+        "short": "Podcast",
+        "eyebrow": "Listening Review",
+        "description": "Recall short Clips first, then reveal transcript or context only when needed.",
+        "mobileDescription": "Replay short, immutable Clips from your intensive listening session, then answer whether you understand them now.",
+        "emptyTitle": "Podcast queue is clear",
+        "emptyDescription": "No Podcast Clips are ready right now.",
+        "mobileEmptyDescription": "No Podcast Clips are ready. Finish an intensive listening session to create them.",
+        "start": "Continue Podcast Review",
+        "fallback": "Stay in Podcast review"
+      }
+    },
+    "podcast": {
+      "partialWarning": "Some review queues couldn't be refreshed. Existing items are still shown.",
+      "syncFailed": "Clip sync wasn't completed. Your saved clips remain queued so you can try again.",
+      "waitingToSync_one": "{{formattedCount}} Clip is waiting to sync.",
+      "waitingToSync_other": "{{formattedCount}} Clips are waiting to sync.",
+      "needsSync_one": "{{formattedCount}} Clip needs another sync attempt.",
+      "needsSync_other": "{{formattedCount}} Clips need another sync attempt.",
+      "waiting": "Waiting to sync",
+      "syncNeeded": "Sync needed",
+      "reviewDue": "Review due Clips",
+      "learnNew": "Learn new Clips",
+      "retrySync": "Retry Clip sync",
+      "pendingSync_one": "{{formattedCount}} pending sync",
+      "pendingSync_other": "{{formattedCount}} pending sync",
+      "needSync_one": "{{formattedCount}} needs sync",
+      "needSync_other": "{{formattedCount}} need sync"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "Weak points",
+    "eyebrow": "Personal Data Hub",
+    "title": "Weak Points",
+    "search": "Search weak points",
+    "searchMobile": "Search weak points…",
+    "filterType": "Type",
+    "filterSort": "Sort",
+    "types": {
+      "all": "All Types",
+      "allShort": "All",
+      "word": "Words",
+      "wordShort": "Word",
+      "phrase": "Phrases",
+      "phraseShort": "Phrase"
+    },
+    "sort": {
+      "recent": "Most Recent",
+      "recentShort": "Recent",
+      "count": "Most Seen"
+    },
+    "stats": {
+      "words": "Words",
+      "phrases": "Phrases",
+      "inQueue": "In Queue"
+    },
+    "loading": "Loading…",
+    "building": "Building your weak-point map…",
+    "loadedSummary": "{{loaded}} loaded / {{total}} total unfamiliar items",
+    "collapseAll": "Collapse All",
+    "expandAll": "Expand All",
+    "emptyFiltered": "No items found for current filters.",
+    "empty": "No weak points found",
+    "loadMore": "Load More",
+    "loadMoreProgress": "Load More ({{loaded}} / {{total}})",
+    "loadingMore": "Loading more…",
+    "showing_one": "Showing {{formattedCount}} item",
+    "showing_other": "Showing {{formattedCount}} items",
+    "retry": "Retry",
+    "tryAgain": "Try again",
+    "errors": {
+      "title": "Weak points unavailable",
+      "message": "We couldn't load your weak points. Try again.",
+      "moreTitle": "More weak points unavailable",
+      "moreMessage": "We couldn't load more weak points. Try again.",
+      "mobileMessage": "Failed to load weak points."
+    },
+    "item": {
+      "inReviewQueue": "In review queue",
+      "inQueue": "In queue",
+      "encounters": "{{formattedCount}}×",
+      "seen_one": "Seen {{formattedCount}} time",
+      "seen_other": "Seen {{formattedCount}} times",
+      "last": "Last: {{date}}",
+      "reviews": "Reviews: {{count}}",
+      "reviewsMobile": "Reviews {{count}}",
+      "next": "Next: {{date}}",
+      "nextMobile": "Next {{date}}",
+      "details": "Details",
+      "noDate": "No date",
+      "noContexts": "No sample contexts available yet.",
+      "showLess": "Show less",
+      "showMore": "Show more"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "Quick explanation",
+      "simple": "Simple explanation",
+      "deep": "Deep explanation"
+    },
+    "actions": {
+      "close": "Close dictionary",
+      "simpler": "Simpler",
+      "goDeeper": "Deep dive",
+      "playPronunciation": "Play pronunciation",
+      "markKnown": "Mark as known",
+      "addToReview": "Add to review",
+      "generateImage": "Generate visual aid"
+    }
+  }
+}

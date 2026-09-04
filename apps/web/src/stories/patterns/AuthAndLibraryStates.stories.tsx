@@ -254,7 +254,7 @@ function LibraryGrid({ items }: { items: CoverCardStoryItem[] }) {
           key={item.id}
           type="button"
           onClick={noop}
-          className="group text-left"
+          className="group text-start"
         >
           <CoverCard item={item} />
           <p className="mt-3 line-clamp-2 text-sm font-bold text-text-primary">
@@ -339,7 +339,8 @@ export const PodcastListShellStates: Story = {
                 Podcast subscriptions
               </p>
               <p className="text-xs text-text-muted">
-                OPML import completed with partial failures.
+                Subscription list import completed with some items needing
+                attention.
               </p>
             </div>
             <Button
@@ -348,7 +349,7 @@ export const PodcastListShellStates: Story = {
               icon={Headphones}
               onClick={noop}
             >
-              Import OPML
+              Import list
             </Button>
           </div>
           <div className="space-y-2 rounded-xl border border-status-warning-fg/25 bg-status-warning-fg/10 p-3 text-xs text-text-secondary">
@@ -356,7 +357,7 @@ export const PodcastListShellStates: Story = {
               <strong className="text-text-primary">18 imported</strong> · 3
               skipped · 2 failed
             </p>
-            <p>Broken feed URL · Private channel requires authentication</p>
+            <p>Unavailable podcast · Access required</p>
           </div>
         </div>
       </StorySection>

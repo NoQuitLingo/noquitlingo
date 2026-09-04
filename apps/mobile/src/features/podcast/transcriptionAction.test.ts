@@ -11,8 +11,8 @@ describe("getPodcastTranscriptAction", () => {
   it("opens intensive listening when the transcript is ready", () => {
     expect(getPodcastTranscriptAction("completed")).toEqual({
       kind: "open",
-      label: "Transcript",
-      description: "Open Intensive Listening",
+      labelDescriptor: { id: "podcast:transcription.action.label" },
+      descriptionDescriptor: { id: "podcast:transcription.action.open" },
       disabled: false,
       force: false,
     });
@@ -21,8 +21,8 @@ describe("getPodcastTranscriptAction", () => {
   it("starts transcript generation for intensive listening", () => {
     expect(getPodcastTranscriptAction("none")).toEqual({
       kind: "start",
-      label: "Transcript",
-      description: "Generate for Intensive Listening",
+      labelDescriptor: { id: "podcast:transcription.action.label" },
+      descriptionDescriptor: { id: "podcast:transcription.action.start" },
       disabled: false,
       force: false,
     });
@@ -31,8 +31,8 @@ describe("getPodcastTranscriptAction", () => {
   it("waits while transcription is already running", () => {
     expect(getPodcastTranscriptAction("processing")).toMatchObject({
       kind: "wait",
-      label: "Transcript",
-      description: "Generating transcript",
+      labelDescriptor: { id: "podcast:transcription.action.label" },
+      descriptionDescriptor: { id: "podcast:transcription.action.wait" },
       disabled: true,
       force: false,
     });
@@ -41,8 +41,8 @@ describe("getPodcastTranscriptAction", () => {
   it("retries failed transcription jobs with force", () => {
     expect(getPodcastTranscriptAction("failed")).toMatchObject({
       kind: "retry",
-      label: "Transcript",
-      description: "Retry generation",
+      labelDescriptor: { id: "podcast:transcription.action.label" },
+      descriptionDescriptor: { id: "podcast:transcription.action.retry" },
       disabled: false,
       force: true,
     });
@@ -56,9 +56,9 @@ describe("getPodcastTranscriptAction", () => {
       "pending",
       "processing",
     ]) {
-      expect(getPodcastTranscriptAction(status).description).not.toMatch(
-        /study/i,
-      );
+      expect(
+        getPodcastTranscriptAction(status).descriptionDescriptor.id,
+      ).not.toMatch(/study/i);
     }
   });
 
@@ -132,7 +132,9 @@ describe("getPodcastTranscriptAction", () => {
     });
 
     expect(action.kind).toBe("open");
-    expect(action.description).toBe("Open Intensive Listening");
+    expect(action.descriptionDescriptor).toEqual({
+      id: "podcast:transcription.action.open",
+    });
     expect(upserts).toEqual([[42, "completed"]]);
   });
 

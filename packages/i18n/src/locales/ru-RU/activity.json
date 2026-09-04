@@ -1,0 +1,283 @@
+{
+  "narration": {
+    "updated": "Текущая активность обновлена",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "Живые субтитры неактивны",
+      "connecting": "Подключение живых субтитров",
+      "listening": "Живые субтитры слушают",
+      "synced": "Живые субтитры синхронизированы",
+      "paused": "Живые субтитры приостановлены",
+      "stopping": "Остановка живых субтитров",
+      "error": "Живые субтитры недоступны"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "текущая статья",
+      "term": "«{{term}}»"
+    },
+    "podcast": {
+      "current": "этот подкаст",
+      "titled": "подкаст «{{title}}»"
+    },
+    "podcastChannel": {
+      "current": "этот канал подкаста",
+      "titled": "канал подкаста «{{title}}»"
+    },
+    "playlist": {
+      "current": "плейлист",
+      "titled": "плейлист «{{title}}»"
+    },
+    "episode": {
+      "current": "текущий выпуск",
+      "titled": "«{{title}}»"
+    },
+    "visual": {
+      "content": "текущий материал",
+      "comic": "текущий комикс",
+      "pdf": "текущий PDF-файл",
+      "titled": "«{{title}}»"
+    },
+    "library": {
+      "content": "учебный материал",
+      "titled": "«{{title}}»"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "словарное определение",
+      "usages": "другие контексты",
+      "history": "история поиска",
+      "conversation": "история дополнительных вопросов",
+      "content": "материалы поиска"
+    },
+    "styles": {
+      "default": "обычное объяснение",
+      "simple": "простое объяснение",
+      "deep": "подробное объяснение",
+      "explanation": "объяснение"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "Поиск подкастов",
+      "browsingView": "Просмотр раздела подкастов {{view}}",
+      "browsingSource": "Просмотр {{source}}",
+      "browsing": "Просмотр подкастов"
+    },
+    "lookup": {
+      "active": "Поиск: {{target}}",
+      "activeWithDetails": "Поиск: {{target}} ({{details}})"
+    },
+    "reading": {
+      "active": "Чтение",
+      "withTitle": "Чтение «{{title}}»"
+    },
+    "review": {
+      "choosing": "Выбор режима повторения",
+      "active": "Повторение"
+    },
+    "sentenceStudy": "Изучение по предложениям",
+    "audiobook": {
+      "browsing": "Просмотр аудиокниг",
+      "listening": "Прослушивание аудиокниги",
+      "withTitle": "Прослушивание «{{title}}»"
+    },
+    "comic": {
+      "browsing": "Просмотр комиксов",
+      "reading": "Чтение комикса",
+      "withTitle": "Чтение «{{title}}»"
+    },
+    "pdf": {
+      "reading": "Чтение PDF-файла",
+      "withTitle": "Чтение «{{title}}»"
+    },
+    "media": {
+      "listening": "Прослушивание",
+      "listeningWithTitle": "Прослушивание «{{title}}»",
+      "watching": "Просмотр",
+      "watchingWithTitle": "Просмотр «{{title}}»",
+      "learning": "Обучение с медиаматериалом",
+      "learningWithTitle": "Обучение с «{{title}}»"
+    },
+    "library": {
+      "browsing": "Просмотр библиотеки материалов",
+      "withTitle": "Просмотр «{{title}}»"
+    },
+    "settings": "Настройка обучения",
+    "insights": "Просмотр статистики обучения",
+    "account": "Управление аккаунтом",
+    "navigation": "Просмотр LumoraLingo",
+    "voice": "Разговорная практика",
+    "generic": "Выполняется учебное действие",
+    "genericWithTitle": "Активно в «{{title}}»"
+  },
+  "companion": {
+    "generic": "Также: {{activity}}",
+    "podcast": {
+      "playing": "Также воспроизводится {{episode}}",
+      "playingWithDetails": "Также воспроизводится {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "Скорость воспроизведения изменена на {{rate}}×",
+      "liveCaptionsActivated": "Живые субтитры включены",
+      "playbackStarted": "Воспроизведение подкаста начато",
+      "playbackPaused": "Подкаст приостановлен",
+      "playbackCompleted": "Воспроизведение подкаста завершено",
+      "liveCaptionsPaused": "Живые субтитры приостановлены",
+      "liveCaptionsDeactivated": "Живые субтитры выключены",
+      "favoriteAdded": "{{target}} добавлен в избранное",
+      "favoriteRemoved": "{{target}} удалён из избранного",
+      "episodeAddedToPlaylist": "{{target}} добавлен в {{playlist}}",
+      "episodeRemovedFromPlaylist": "{{target}} удалён из {{playlist}}",
+      "playlistCreated": "Создан {{playlist}}",
+      "playlistRenamed": "Плейлист переименован",
+      "playlistRenamedTo": "Плейлист переименован в «{{name}}»",
+      "playlistRenamedFromTo": "Плейлист «{{previousName}}» переименован в «{{name}}»",
+      "playlistDeleted": "Удалён {{playlist}}",
+      "playlistReordered": "Выпуски в {{playlist}} переупорядочены",
+      "playlistReorderedPositions": "Выпуск в {{playlist}} перемещён с позиции {{from}} на {{to}}",
+      "feedSubscribed": "Оформлена подписка на {{channel}}",
+      "feedUnsubscribed": "Подписка на {{channel}} отменена",
+      "subscriptionsImported_one": "Импортирована {{count}} подписка на подкаст",
+      "subscriptionsImported_few": "Импортировано {{count}} подписки на подкасты",
+      "subscriptionsImported_many": "Импортировано {{count}} подписок на подкасты",
+      "subscriptionsImported_other": "Импортировано {{count}} подписки на подкасты",
+      "subscriptionsImportedUnknown": "Импортированы подписки на подкасты",
+      "downloadStarted": "Начато скачивание {{target}}",
+      "downloadCompleted": "Скачивание {{target}} завершено",
+      "downloadCancelled": "Скачивание {{target}} отменено",
+      "downloadFailed": "Не удалось скачать {{target}}",
+      "downloadRemoved": "Офлайн-файл {{target}} удалён",
+      "downloadsCleared_one": "Удалено {{count}} скачивание подкаста",
+      "downloadsCleared_few": "Удалено {{count}} скачивания подкастов",
+      "downloadsCleared_many": "Удалено {{count}} скачиваний подкастов",
+      "downloadsCleared_other": "Удалено {{count}} скачивания подкастов",
+      "downloadsClearedUnknown": "Скачивания подкастов удалены",
+      "transcriptionStarted": "Начата транскрипция {{target}}",
+      "retranscriptionStarted": "Начата повторная транскрипция {{target}}",
+      "transcriptionCompleted": "Транскрипция {{target}} завершена",
+      "transcriptionFailed": "Не удалось транскрибировать {{target}}"
+    },
+    "pdf": {
+      "highlightCreated": "Создано выделение в {{target}}",
+      "highlightCreatedOnPage": "Создано выделение на странице {{page}} в {{target}}",
+      "highlightRemoved": "Выделение удалено из {{target}}",
+      "highlightRemovedOnPage": "Выделение удалено со страницы {{page}} в {{target}}"
+    },
+    "visual": {
+      "ocrStarted": "Начато распознавание текста в {{target}}",
+      "ocrCompleted": "Распознавание текста в {{target}} завершено",
+      "ocrCompletedWithProgress": "Распознавание текста в {{target}} завершено ({{processed}}/{{total}} элементов)",
+      "ocrFailed": "Не удалось распознать текст в {{target}}"
+    },
+    "library": {
+      "indexRefreshStarted": "Начато обновление индекса библиотеки материалов",
+      "indexRefreshStartedFor": "Начато обновление {{title}}",
+      "indexRefreshCompleted": "Обновление индекса библиотеки материалов завершено",
+      "indexRefreshCompletedFor": "Обновление {{title}} завершено",
+      "indexRefreshCompletedWithCount": "Обновление индекса библиотеки материалов завершено ({{count}} элементов)",
+      "indexRefreshCompletedForWithCount": "Обновление {{title}} завершено ({{count}} элементов)",
+      "indexRefreshFailed": "Не удалось обновить индекс библиотеки материалов",
+      "indexRefreshFailedFor": "Не удалось обновить {{title}}",
+      "itemOpened": "Учебный материал открыт",
+      "itemOpenedWithTitle": "Открыто «{{title}}»"
+    },
+    "media": {
+      "segmentReplayed": "Фрагмент воспроизведён повторно",
+      "segmentReplayedNumbered": "Фрагмент {{segment}} воспроизведён повторно",
+      "segmentRepeated": "Один и тот же фрагмент воспроизведён {{count}} раз за {{window}} секунд",
+      "rangeRepeated": "Участок около {{start}} секунд воспроизведён {{count}} раз за {{window}} секунд",
+      "playbackRewound": "Перемотка с {{from}} на {{to}} секунд",
+      "sentenceBookmarked": "Предложение добавлено в закладки",
+      "unclearMarked": "Материал отмечен как непонятный"
+    },
+    "lookup": {
+      "pronunciationRequested": "Воспроизведено произношение из поиска",
+      "pronunciationRequestedFor": "Воспроизведено произношение {{target}}",
+      "opened": "Открыт контекстный поиск",
+      "openedFor": "Выполнен поиск {{target}}",
+      "sectionViewed": "Просмотрены материалы поиска",
+      "sectionViewedNamed": "Просмотрено: {{section}}",
+      "sectionViewedFor": "Просмотрены материалы поиска для {{target}}",
+      "sectionViewedNamedFor": "Просмотрено {{section}} для {{target}}",
+      "styleSelected": "Изменён стиль объяснения в поиске",
+      "styleSelectedNamed": "Объяснение в поиске изменено на {{style}}",
+      "styleSelectedFor": "Изменён стиль объяснения для {{target}}",
+      "styleSelectedNamedFor": "Объяснение для {{target}} изменено на {{style}}",
+      "relatedTermSelected": "Просмотрен связанный термин",
+      "relatedTermSelectedNamed": "Просмотрен связанный термин {{selected}}",
+      "relatedTermSelectedFrom": "Вместо {{target}} выбран связанный термин {{selected}}",
+      "visualizationRequested": "Запрошена визуализация поиска",
+      "visualizationRequestedFor": "Запрошена визуализация для {{target}}",
+      "visualizationCompleted": "Создана визуализация поиска",
+      "visualizationCompletedFor": "Создана визуализация для {{target}}",
+      "followUpSubmitted": "Отправлен дополнительный вопрос контекстного поиска",
+      "followUpSubmittedFor": "Отправлен дополнительный вопрос о {{target}}",
+      "followUpCompleted": "Дополнительный вопрос контекстного поиска обработан",
+      "followUpCompletedFor": "Дополнительный вопрос о {{target}} обработан"
+    },
+    "review": {
+      "helpRequested": "Запрошена помощь при повторении",
+      "stillUnclear": "После помощи всё ещё непонятно",
+      "continuedAfterHelp": "Повторение продолжено после помощи",
+      "helpSkipped": "Помощь при повторении пропущена",
+      "contextRevealed": "Просмотрен дополнительный контекст",
+      "audioPlayed": "Воспроизведено аудио повторения",
+      "responseRecorded": "Записан ответ при повторении",
+      "itemAdvanced": "Переход к следующему учебному элементу",
+      "sessionStarted": "Повторение начато",
+      "sessionCompleted": "Повторение завершено",
+      "sessionExited": "Выход из повторения"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "Записан ответ при изучении предложения",
+      "itemAdvanced": "Переход к следующему учебному элементу",
+      "itemRevisited": "Возврат к предыдущему учебному элементу",
+      "sessionStarted": "Изучение предложений начато",
+      "sessionCompleted": "Изучение предложений завершено",
+      "sessionExited": "Выход из изучения предложений",
+      "assistanceRequested": "Запрошено дополнительное объяснение"
+    },
+    "reading": {
+      "assistanceRequested": "Запрошено дополнительное объяснение"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "Элемент добавлен к повторению слов",
+      "masteryChanged": "Уровень освоения слова обновлён"
+    },
+    "voice": {
+      "practiceResponseRecorded": "Ответ в разговорной практике завершён"
+    },
+    "fallback": {
+      "pattern": "Обнаружена недавняя закономерность активности",
+      "action": "Недавнее действие завершено"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "Эта страница ещё не сообщала об активности предметной области",
+    "producerStale": "Источник активности {{producer}} устарел",
+    "producerDisconnected": "Источник активности {{producer}} отключён",
+    "sequenceGap_one": "В потоке активности отсутствует {{count}} кадр",
+    "sequenceGap_few": "В потоке активности отсутствуют {{count}} кадра",
+    "sequenceGap_many": "В потоке активности отсутствует {{count}} кадров",
+    "sequenceGap_other": "В потоке активности отсутствуют {{count}} кадра"
+  },
+  "inspector": {
+    "current": "Текущая",
+    "background": "Фоновая",
+    "noOngoing": "Сейчас нет активного учебного действия",
+    "noRecent": "Нет недавних учебных действий",
+    "justNow": "Только что"
+  }
+}

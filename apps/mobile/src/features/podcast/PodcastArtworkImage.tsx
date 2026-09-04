@@ -1,15 +1,13 @@
 import { useMemo, useRef, useState } from "react";
-import {
-  StyleSheet,
-  type StyleProp,
-  type ViewStyle,
-  View,
-} from "react-native";
+import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
 import { Image, type ImageProps } from "expo-image";
 import { Headphones } from "lucide-react-native";
 
-import { colorTokens } from "../../styles/tokens";
-
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
 type PodcastArtworkImageProps = {
   uri?: string | null;
   uris?: readonly (string | null | undefined)[];
@@ -21,21 +19,21 @@ type PodcastArtworkImageProps = {
   fallbackTestID?: string;
 };
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   frame: {
     overflow: "hidden",
   },
   fallback: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
   },
   imageFill: {
     ...StyleSheet.absoluteFill,
     height: "100%",
     width: "100%",
   },
-});
+}));
 
 const cleanUri = (value?: string | null) => {
   const trimmed = value?.trim();
@@ -52,6 +50,8 @@ export function PodcastArtworkImage({
   testID = "podcast-artwork-image",
   fallbackTestID = "podcast-artwork-fallback",
 }: PodcastArtworkImageProps) {
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const imageUris = useMemo(
     () =>
       [uri, ...(uris ?? [])]
@@ -75,18 +75,26 @@ export function PodcastArtworkImage({
     uris: string[];
   }>({ generation: -1, uris: [] });
   const failedUris =
-    failedUriState.generation === imageUrisGeneration ? failedUriState.uris : [];
-  const imageUri = imageUris.find((candidate) => !failedUris.includes(candidate));
+    failedUriState.generation === imageUrisGeneration
+      ? failedUriState.uris
+      : [];
+  const imageUri = imageUris.find(
+    (candidate) => !failedUris.includes(candidate),
+  );
   const shouldRenderImage = Boolean(imageUri);
 
   if (!shouldRenderImage) {
     return (
       <View
         className={className}
-        style={[styles.frame, styles.fallback, style as StyleProp<ViewStyle>]}
+        style={[
+          themedStyles.frame,
+          themedStyles.fallback,
+          style as StyleProp<ViewStyle>,
+        ]}
         testID={fallbackTestID}
       >
-        <Headphones size={fallbackIconSize} color={colorTokens.text.muted} />
+        <Headphones size={fallbackIconSize} color={colors.text.muted} />
       </View>
     );
   }
@@ -94,7 +102,7 @@ export function PodcastArtworkImage({
   return (
     <View
       className={className}
-      style={[styles.frame, style as StyleProp<ViewStyle>]}
+      style={[themedStyles.frame, style as StyleProp<ViewStyle>]}
       testID="podcast-artwork-frame"
     >
       <Image
@@ -115,7 +123,7 @@ export function PodcastArtworkImage({
           }
         }}
         source={{ uri: imageUri }}
-        style={[styles.imageFill, style]}
+        style={[themedStyles.imageFill, style]}
         testID={testID}
       />
     </View>

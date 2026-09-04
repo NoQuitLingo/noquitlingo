@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -14,6 +15,11 @@ import {
   useAudioStream,
   type AudioStreamBuffer,
 } from "expo-audio";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { RealtimeVoiceAudioSession } from "../../../services/voice/RealtimeVoiceAudioSession";
 import {
@@ -30,18 +36,22 @@ import {
   calculatePcm16Level,
   normalizePcm16Mono,
 } from "../../../services/voice/pcmAudio";
-import { colorTokens, rgbaToken } from "../../../styles";
+import { rgbaToken } from "../../../styles";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const DEFAULT_INSTRUCTION =
   "You are a concise English conversation coach. Respond naturally, then give one brief correction when useful.";
 
 export type ConversationPhase =
-  | "idle"
-  | "connecting"
-  | "listening"
-  | "responding"
-  | "stopping"
-  | "error";
+  "idle" | "connecting" | "listening" | "responding" | "stopping" | "error";
 
 interface TranscriptRow {
   id: string;
@@ -67,7 +77,7 @@ interface MobileRealtimeConversationPanelProps {
 }
 
 export default function MobileRealtimeConversationPanel({
-  caption = "16 kHz microphone · 24 kHz playback · transcripts · barge-in",
+  caption,
   disabled = false,
   initialInstruction = DEFAULT_INSTRUCTION,
   onConnectionStateChange,
@@ -76,17 +86,25 @@ export default function MobileRealtimeConversationPanel({
   onTranscript,
   showAudioEngineSelector = false,
   showInstruction = true,
-  startLabel = "Start session",
-  title = "Realtime Conversation V1",
+  startLabel,
+  title,
 }: MobileRealtimeConversationPanelProps = {}) {
+  const { formatMessage, formatter, t } = useI18n();
+  const { colors } = useMobileTheme();
+  const resolvedCaption = caption ?? t("voice:conversation.defaultCaption");
+  const resolvedStartLabel = startLabel ?? t("voice:conversation.startSession");
+  const resolvedTitle = title ?? t("voice:conversation.defaultTitle");
+  const themedStyles = useThemedStyles(styles);
   const [connectionState, setConnectionState] =
     useState<RealtimeConversationConnectionState>("disconnected");
   const [phase, setPhase] = useState<ConversationPhase>("idle");
   const [instruction, setInstruction] = useState(initialInstruction);
-  const [status, setStatus] = useState(
-    "Start a session for continuous microphone streaming.",
+  const [status, setStatus] = useState<MessageDescriptor>(() =>
+    describeMessage("voice:conversation.status.initial"),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const [microphonePermissionDenied, setMicrophonePermissionDenied] =
+    useState(false);
   const [microphoneLevel, setMicrophoneLevel] = useState(0);
   const [outputBytes, setOutputBytes] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -146,7 +164,7 @@ export default function MobileRealtimeConversationPanel({
     sessionGenerationRef.current += 1;
     startInFlightRef.current = false;
     setPhase("stopping");
-    setStatus("Closing conversation…");
+    setStatus(describeMessage("voice:conversation.status.closing"));
     try {
       audioStreamRef.current.stop();
     } catch {
@@ -159,13 +177,20 @@ export default function MobileRealtimeConversationPanel({
     playerRef.current = null;
     try {
       await client?.close();
+    } catch (cause) {
+      reportMobileActionFailure(cause, {
+        operation: "voice.conversation.disconnect",
+      });
     } finally {
-      await player?.close();
+      await closeConversationAudioSession(
+        player,
+        "voice.conversation.audio_cleanup",
+      );
       if (mountedRef.current) {
         setConnectionState("disconnected");
         setPhase("idle");
         setPlaying(false);
-        setStatus("Conversation stopped.");
+        setStatus(describeMessage("voice:conversation.status.stopped"));
       }
     }
   }, [connectionState]);
@@ -198,7 +223,10 @@ export default function MobileRealtimeConversationPanel({
       clientRef.current = null;
       playerRef.current = null;
       client?.disconnect();
-      void player?.close();
+      void closeConversationAudioSession(
+        player,
+        "voice.conversation.audio_cleanup",
+      );
     };
   }, []);
 
@@ -214,21 +242,25 @@ export default function MobileRealtimeConversationPanel({
     const generation = sessionGenerationRef.current + 1;
     sessionGenerationRef.current = generation;
     setError(null);
+    setMicrophonePermissionDenied(false);
     setOutputBytes(0);
     setTranscripts([]);
     setMicrophoneLevel(0);
     setPhase("connecting");
-    setStatus("Requesting microphone access…");
+    setStatus(
+      describeMessage("voice:conversation.status.requestingMicrophone"),
+    );
 
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) {
         startInFlightRef.current = false;
         setPhase("error");
-        setError(
-          "Microphone permission is required for realtime conversation.",
+        setMicrophonePermissionDenied(true);
+        setError(describeMessage("voice:conversation.errors.microphoneDenied"));
+        setStatus(
+          describeMessage("voice:conversation.status.microphoneNeeded"),
         );
-        setStatus("Microphone access denied.");
         return;
       }
     } catch (cause) {
@@ -237,8 +269,23 @@ export default function MobileRealtimeConversationPanel({
         return;
       }
       setPhase("error");
-      setError(readError(cause));
-      setStatus("Microphone permission check failed.");
+      setError(
+        getMobileActionFailureFeedback(
+          cause,
+          {
+            titleDescriptor: describeMessage(
+              "voice:conversation.errors.microphoneUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "voice:conversation.errors.microphoneUnavailableMessage",
+            ),
+          },
+          { operation: "voice.microphone_permission.check" },
+        ).messageDescriptor,
+      );
+      setStatus(
+        describeMessage("voice:conversation.status.microphoneCheckFailed"),
+      );
       return;
     }
     if (!mountedRef.current || sessionGenerationRef.current !== generation) {
@@ -259,9 +306,22 @@ export default function MobileRealtimeConversationPanel({
         },
         onError: (cause) => {
           if (!mountedRef.current) return;
-          setError(cause.message);
+          setError(
+            getMobileActionFailureFeedback(
+              cause,
+              {
+                titleDescriptor: describeMessage(
+                  "voice:conversation.errors.audioStoppedTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "voice:conversation.errors.audioStoppedMessage",
+                ),
+              },
+              { operation: "voice.conversation.audio" },
+            ).messageDescriptor,
+          );
           setPhase("error");
-          setStatus("Conversation audio failed.");
+          setStatus(describeMessage("voice:conversation.status.audioStopped"));
         },
         onPlaybackChange: (nextPlaying) => {
           if (mountedRef.current) setPlaying(nextPlaying);
@@ -278,32 +338,55 @@ export default function MobileRealtimeConversationPanel({
       },
       onError: (event) => {
         if (!mountedRef.current) return;
-        setError(event.message);
+        setError(
+          getMobileActionFailureFeedback(
+            { code: event.code },
+            {
+              titleDescriptor: describeMessage(
+                "voice:conversation.errors.conversationStoppedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:conversation.errors.conversationStoppedMessage",
+              ),
+            },
+            { operation: "voice.conversation.stream" },
+          ).messageDescriptor,
+        );
         setPhase("error");
-        setStatus(`Protocol error: ${event.code}`);
+        setStatus(
+          describeMessage("voice:conversation.status.conversationStopped"),
+        );
       },
       onInputReady: () => {
         if (!mountedRef.current) return;
         setPhase("listening");
-        setStatus("Listening continuously. Speak naturally.");
+        setStatus(
+          describeMessage("voice:conversation.status.listeningContinuously"),
+        );
       },
       onPlaybackReset: () => player.clearOutput(),
       onResponseStarted: () => {
         player.clearOutput();
         if (!mountedRef.current) return;
         setPhase("responding");
-        setStatus("Assistant is responding; speak to barge in.");
+        setStatus(
+          describeMessage("voice:conversation.status.assistantResponding"),
+        );
       },
       onResponseDone: (event) => {
         if (event.status === "completed") {
           player.finishOutput();
           if (mountedRef.current) {
-            setStatus("Response complete; listening for the next turn.");
+            setStatus(
+              describeMessage("voice:conversation.status.responseComplete"),
+            );
           }
         } else {
           player.clearOutput();
           if (mountedRef.current) {
-            setStatus(`Response ${event.status}; listening continues.`);
+            setStatus(
+              describeMessage("voice:conversation.status.responseStopped"),
+            );
           }
         }
       },
@@ -326,9 +409,12 @@ export default function MobileRealtimeConversationPanel({
         if (clientRef.current === client) {
           clientRef.current = null;
           playerRef.current = null;
-          void player.close();
+          void closeConversationAudioSession(
+            player,
+            "voice.conversation.disconnect_cleanup",
+          );
           setPhase("idle");
-          setStatus("Conversation disconnected.");
+          setStatus(describeMessage("voice:conversation.status.disconnected"));
         }
         if (mountedRef.current) {
           setMicrophoneLevel(0);
@@ -340,11 +426,16 @@ export default function MobileRealtimeConversationPanel({
     playerRef.current = player;
 
     try {
-      setStatus("Connecting to Conversation V1…");
+      setStatus(
+        describeMessage("voice:conversation.status.connectingSecurely"),
+      );
       await player.prepare();
       if (!mountedRef.current || sessionGenerationRef.current !== generation) {
         client.disconnect();
-        void player.close();
+        void closeConversationAudioSession(
+          player,
+          "voice.conversation.stale_audio_cleanup",
+        );
         return;
       }
       const ready = await client.connect({ systemInstruction: instruction });
@@ -354,7 +445,10 @@ export default function MobileRealtimeConversationPanel({
         sessionGenerationRef.current !== generation
       ) {
         client.disconnect();
-        void player.close();
+        void closeConversationAudioSession(
+          player,
+          "voice.conversation.stale_audio_cleanup",
+        );
         return;
       }
       if (audioEngine === "rnaa-pcm") {
@@ -364,7 +458,7 @@ export default function MobileRealtimeConversationPanel({
       }
       startInFlightRef.current = false;
       setPhase("listening");
-      setStatus(`Listening with ${ready.profile_id}.`);
+      setStatus(describeMessage("voice:conversation.status.listening"));
       onSessionStarted?.(ready.profile_id);
     } catch (cause) {
       try {
@@ -373,15 +467,31 @@ export default function MobileRealtimeConversationPanel({
         // Capture may not have started.
       }
       client.disconnect();
-      void player.close();
+      void closeConversationAudioSession(
+        player,
+        "voice.conversation.failed_start_cleanup",
+      );
       if (clientRef.current === client) clientRef.current = null;
       if (playerRef.current === player) playerRef.current = null;
       startInFlightRef.current = false;
       if (mountedRef.current && sessionGenerationRef.current === generation) {
         setConnectionState("disconnected");
         setPhase("error");
-        setError(readError(cause));
-        setStatus("Conversation failed to start.");
+        setError(
+          getMobileActionFailureFeedback(
+            cause,
+            {
+              titleDescriptor: describeMessage(
+                "voice:conversation.errors.notStartedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:conversation.errors.notStartedMessage",
+              ),
+            },
+            { operation: "voice.conversation.start" },
+          ).messageDescriptor,
+        );
+        setStatus(describeMessage("voice:conversation.status.notStarted"));
       }
     }
   };
@@ -389,34 +499,86 @@ export default function MobileRealtimeConversationPanel({
   const interrupt = () => {
     clientRef.current?.interrupt();
     playerRef.current?.clearOutput();
-    setStatus("Response interruption requested; microphone remains live.");
+    setStatus(describeMessage("voice:conversation.status.stoppingResponse"));
+  };
+
+  const openMicrophoneSettings = async () => {
+    try {
+      await Linking.openSettings();
+    } catch (cause) {
+      setError(
+        getMobileActionFailureFeedback(
+          cause,
+          {
+            titleDescriptor: describeMessage(
+              "voice:conversation.errors.settingsUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "voice:conversation.errors.settingsUnavailableMessage",
+            ),
+          },
+          { operation: "voice.microphone_permission.open_settings" },
+        ).messageDescriptor,
+      );
+    }
   };
 
   const connected = connectionState === "ready";
   const responseActive = clientRef.current?.responseId != null;
 
   return (
-    <View style={styles.card} testID="mobile-realtime-conversation-panel">
-      <View style={styles.headingRow}>
-        <AudioLines size={18} color={colorTokens.status.success} />
-        <View style={styles.headingCopy}>
-          <Text style={styles.heading}>{title}</Text>
-          <Text style={styles.caption}>{caption}</Text>
+    <View style={themedStyles.card} testID="mobile-realtime-conversation-panel">
+      <View style={themedStyles.headingRow}>
+        <AudioLines size={18} color={colors.status.success} />
+        <View style={themedStyles.headingCopy}>
+          <Text style={themedStyles.heading}>{resolvedTitle}</Text>
+          <Text style={themedStyles.caption}>{resolvedCaption}</Text>
         </View>
-        <View style={[styles.badge, connected && styles.badgeReady]}>
-          <Text style={styles.badgeText}>{phase}</Text>
+        <View
+          style={[themedStyles.badge, connected && themedStyles.badgeReady]}
+        >
+          <Text style={themedStyles.badgeText}>
+            {t(
+              phase === "idle"
+                ? "voice:conversation.badges.ready"
+                : phase === "responding"
+                  ? "voice:conversation.badges.responding"
+                  : phase === "stopping"
+                    ? "voice:conversation.badges.stopping"
+                    : phase === "error"
+                      ? "voice:conversation.badges.needsAttention"
+                      : phase === "connecting"
+                        ? "voice:conversation.badges.connecting"
+                        : "voice:conversation.badges.listening",
+            )}
+          </Text>
         </View>
       </View>
 
       {showAudioEngineSelector ? (
         <>
-          <Text style={styles.label}>Voice Lab duplex engine</Text>
-          <View style={styles.engineRow}>
+          <Text style={themedStyles.label}>
+            {t("voice:conversation.audioMode")}
+          </Text>
+          <View style={themedStyles.engineRow}>
             {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
               const selected = engine.id === audioEngine;
+              const engineLabel = t(
+                engine.id === "rnaa-pcm"
+                  ? "voice:audioEngines.lowDelay.label"
+                  : "voice:audioEngines.compatible.label",
+              );
+              const engineDetail = t(
+                engine.id === "rnaa-pcm"
+                  ? "voice:audioEngines.lowDelay.detail"
+                  : "voice:audioEngines.compatible.detail",
+              );
               return (
                 <Pressable
-                  accessibilityLabel={`Use ${engine.label} duplex audio`}
+                  accessibilityLabel={t(
+                    "voice:audioEngines.useConversationA11y",
+                    { engine: engineLabel },
+                  )}
                   accessibilityRole="button"
                   accessibilityState={{
                     selected,
@@ -426,20 +588,20 @@ export default function MobileRealtimeConversationPanel({
                   key={engine.id}
                   onPress={() => setAudioEngine(engine.id)}
                   style={[
-                    styles.engineChoice,
-                    selected && styles.engineChoiceSelected,
+                    themedStyles.engineChoice,
+                    selected && themedStyles.engineChoiceSelected,
                   ]}
                   testID={`conversation-engine-${engine.id}`}
                 >
                   <Text
                     style={[
-                      styles.engineName,
-                      selected && styles.engineNameSelected,
+                      themedStyles.engineName,
+                      selected && themedStyles.engineNameSelected,
                     ]}
                   >
-                    {engine.label}
+                    {engineLabel}
                   </Text>
-                  <Text style={styles.engineDetail}>{engine.detail}</Text>
+                  <Text style={themedStyles.engineDetail}>{engineDetail}</Text>
                 </Pressable>
               );
             })}
@@ -449,57 +611,78 @@ export default function MobileRealtimeConversationPanel({
 
       {showInstruction ? (
         <>
-          <Text style={styles.label}>System instruction</Text>
+          <Text style={themedStyles.label}>
+            {t("voice:conversation.instructions")}
+          </Text>
           <TextInput
-            accessibilityLabel="Conversation system instruction"
+            accessibilityLabel={t("voice:conversation.instructions")}
             editable={!connected && connectionState !== "connecting"}
             multiline
             onChangeText={setInstruction}
-            style={styles.textInput}
+            style={themedStyles.textInput}
             value={instruction}
           />
         </>
       ) : null}
 
-      <View style={styles.meterRow}>
-        <View style={styles.meterTrack}>
+      <View style={themedStyles.meterRow}>
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t("voice:conversation.microphoneLevel")}
+          accessibilityValue={{
+            min: 0,
+            max: 100,
+            now: Math.round(microphoneLevel * 100),
+          }}
+          style={themedStyles.meterTrack}
+        >
           <View
             style={[
-              styles.meterFill,
+              themedStyles.meterFill,
               { width: `${Math.max(2, microphoneLevel * 100)}%` },
             ]}
           />
         </View>
-        <Text style={styles.metric}>
-          {showAudioEngineSelector ? `${audioEngine} · ` : ""}mic{" "}
-          {Math.round(microphoneLevel * 100)}% · output{" "}
-          {Math.round(outputBytes / 1_024)} KiB{playing ? " · playing" : ""}
+        <Text style={themedStyles.metric}>
+          {t(
+            outputBytes > 0 && playing
+              ? "voice:conversation.microphoneMetricResponsePlaying"
+              : outputBytes > 0
+                ? "voice:conversation.microphoneMetricResponse"
+                : playing
+                  ? "voice:conversation.microphoneMetricPlaying"
+                  : "voice:conversation.microphoneMetric",
+            {
+              level: formatter.formatNumber(microphoneLevel, {
+                style: "percent",
+                maximumFractionDigits: 0,
+              }),
+            },
+          )}
         </Text>
       </View>
 
-      <View style={styles.buttonRow}>
+      <View style={themedStyles.buttonRow}>
         {!connected ? (
           <ActionButton
             disabled={disabled || connectionState !== "disconnected"}
             icon={
               connectionState === "connecting" ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colorTokens.text.inverse}
-                />
+                <ActivityIndicator size="small" color={colors.text.inverse} />
               ) : (
-                <Mic size={16} color={colorTokens.text.inverse} />
+                <Mic size={16} color={colors.text.inverse} />
               )
             }
-            label={startLabel}
+            label={resolvedStartLabel}
             onPress={() => void startSession()}
             primary
             testID="conversation-start"
           />
         ) : (
           <ActionButton
-            icon={<MicOff size={16} color={colorTokens.text.primary} />}
-            label="Stop session"
+            icon={<MicOff size={16} color={colors.text.primary} />}
+            label={t("voice:conversation.stopSession")}
             onPress={() => void stopSession()}
             testID="conversation-stop"
           />
@@ -507,45 +690,90 @@ export default function MobileRealtimeConversationPanel({
         <ActionButton
           destructive
           disabled={disabled || !connected || !responseActive}
-          icon={<Pause size={16} color={colorTokens.status.error} />}
-          label="Interrupt response"
+          icon={<Pause size={16} color={colors.status.error} />}
+          label={t("voice:conversation.interruptResponse")}
           onPress={interrupt}
           testID="conversation-interrupt"
         />
       </View>
 
-      <Text accessibilityLiveRegion="polite" style={styles.status}>
-        {status}
+      <Text accessibilityLiveRegion="polite" style={themedStyles.status}>
+        {formatMessage(status)}
       </Text>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <>
+          <Text
+            accessibilityLiveRegion="assertive"
+            accessibilityRole="alert"
+            style={themedStyles.error}
+          >
+            {formatMessage(error)}
+          </Text>
+          {microphonePermissionDenied ? (
+            <Pressable
+              accessibilityLabel={t("voice:conversation.openSettings")}
+              accessibilityRole="button"
+              onPress={() => void openMicrophoneSettings()}
+              style={themedStyles.settingsButton}
+            >
+              <Text style={themedStyles.settingsButtonText}>
+                {t("voice:conversation.openSettings")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </>
+      ) : null}
 
-      <View style={styles.transcriptArea}>
-        <View style={styles.transcriptHeadingRow}>
-          <Radio size={13} color={colorTokens.text.muted} />
-          <Text style={styles.transcriptHeading}>Live transcripts</Text>
+      <View style={themedStyles.transcriptArea}>
+        <View style={themedStyles.transcriptHeadingRow}>
+          <Radio size={13} color={colors.text.muted} />
+          <Text style={themedStyles.transcriptHeading}>
+            {t("voice:conversation.liveTranscripts")}
+          </Text>
         </View>
         {transcripts.length ? (
           transcripts.map((row) => (
             <View
               key={row.id}
               style={[
-                styles.transcriptRow,
-                row.role === "assistant" && styles.assistantTranscript,
+                themedStyles.transcriptRow,
+                row.role === "assistant" && themedStyles.assistantTranscript,
               ]}
             >
-              <Text style={styles.transcriptRole}>{row.role}</Text>
-              <Text style={styles.transcriptText}>{row.text || "…"}</Text>
-              {!row.final ? <Text style={styles.partial}>live</Text> : null}
+              <Text style={themedStyles.transcriptRole}>
+                {t(
+                  row.role === "assistant"
+                    ? "voice:conversation.roles.assistant"
+                    : "voice:conversation.roles.user",
+                )}
+              </Text>
+              <Text style={themedStyles.transcriptText}>{row.text || "…"}</Text>
+              {!row.final ? (
+                <Text style={themedStyles.partial}>
+                  {t("voice:conversation.live")}
+                </Text>
+              ) : null}
             </View>
           ))
         ) : (
-          <Text style={styles.emptyTranscript}>
-            User and assistant transcript events will appear here.
+          <Text style={themedStyles.emptyTranscript}>
+            {t("voice:conversation.emptyTranscript")}
           </Text>
         )}
       </View>
     </View>
   );
+}
+
+async function closeConversationAudioSession(
+  player: RealtimeVoiceAudioSession | null,
+  operation: string,
+): Promise<void> {
+  try {
+    await player?.close();
+  } catch (cause) {
+    reportMobileActionFailure(cause, { operation });
+  }
 }
 
 function ActionButton({
@@ -565,25 +793,27 @@ function ActionButton({
   primary?: boolean;
   testID?: string;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={[
-        styles.button,
-        primary && styles.buttonPrimary,
-        destructive && styles.buttonDestructive,
-        disabled && styles.buttonDisabled,
+        themedStyles.button,
+        primary && themedStyles.buttonPrimary,
+        destructive && themedStyles.buttonDestructive,
+        disabled && themedStyles.buttonDisabled,
       ]}
       testID={testID}
     >
       {icon}
       <Text
         style={[
-          styles.buttonText,
-          primary && styles.buttonTextPrimary,
-          destructive && styles.buttonTextDestructive,
+          themedStyles.buttonText,
+          primary && themedStyles.buttonTextPrimary,
+          destructive && themedStyles.buttonTextDestructive,
         ]}
       >
         {label}
@@ -613,25 +843,21 @@ export function updateTranscripts(
   return current.map((row, index) => (index === existingIndex ? nextRow : row));
 }
 
-function readError(error: unknown): string {
-  return error instanceof Error ? error.message : "Voice operation failed.";
-}
-
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   card: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: 1,
     marginBottom: 16,
     padding: 16,
   },
   headingRow: { alignItems: "center", flexDirection: "row", marginBottom: 16 },
-  headingCopy: { flex: 1, marginLeft: 10 },
-  heading: { color: colorTokens.text.primary, fontSize: 16, fontWeight: "700" },
-  caption: { color: colorTokens.text.muted, fontSize: 11, marginTop: 2 },
+  headingCopy: { flex: 1, marginStart: 10 },
+  heading: { color: colors.text.primary, fontSize: 16, fontWeight: "700" },
+  caption: { color: colors.text.muted, fontSize: 11, marginTop: 2 },
   label: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -640,8 +866,8 @@ const styles = StyleSheet.create({
   },
   engineRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   engineChoice: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     flex: 1,
@@ -649,22 +875,22 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   engineChoiceSelected: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.12),
+    borderColor: colors.status.info,
   },
   engineName: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
   },
-  engineNameSelected: { color: colorTokens.status.info },
-  engineDetail: { color: colorTokens.text.muted, fontSize: 9, marginTop: 3 },
+  engineNameSelected: { color: colors.status.info },
+  engineDetail: { color: colors.text.muted, fontSize: 9, marginTop: 3 },
   textInput: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     minHeight: 80,
     padding: 11,
@@ -672,22 +898,22 @@ const styles = StyleSheet.create({
   },
   meterRow: { marginTop: 13 },
   meterTrack: {
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
     borderRadius: 999,
     height: 6,
     overflow: "hidden",
   },
   meterFill: {
-    backgroundColor: colorTokens.status.success,
+    backgroundColor: colors.status.success,
     borderRadius: 999,
     height: 6,
   },
-  metric: { color: colorTokens.text.muted, fontSize: 10, marginTop: 6 },
+  metric: { color: colors.text.muted, fontSize: 10, marginTop: 6 },
   buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
   button: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 9,
     borderWidth: 1,
     flexDirection: "row",
@@ -696,49 +922,63 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   buttonPrimary: {
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
   },
   buttonDestructive: {
-    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.08),
-    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.45),
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.08),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.45),
   },
   buttonDisabled: { opacity: 0.42 },
   buttonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     fontWeight: "700",
   },
-  buttonTextPrimary: { color: colorTokens.text.inverse },
-  buttonTextDestructive: { color: colorTokens.status.error },
+  buttonTextPrimary: { color: colors.text.inverse },
+  buttonTextDestructive: { color: colors.status.error },
   status: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 11,
   },
-  error: { color: colorTokens.status.error, fontSize: 11, marginTop: 7 },
+  error: { color: colors.status.error, fontSize: 11, marginTop: 7 },
+  settingsButton: {
+    alignSelf: "flex-start",
+    borderColor: colors.border.default,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  settingsButtonText: {
+    color: colors.text.primary,
+    fontSize: 12,
+    fontWeight: "600",
+  },
   badge: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
   badgeReady: {
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.12),
-    borderColor: rgbaToken(colorTokens.status.successRgb, 0.5),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.12),
+    borderColor: rgbaToken(colors.status.successRgb, 0.5),
   },
   badgeText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   transcriptArea: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     gap: 7,
@@ -747,35 +987,35 @@ const styles = StyleSheet.create({
   },
   transcriptHeadingRow: { alignItems: "center", flexDirection: "row", gap: 6 },
   transcriptHeading: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   transcriptRow: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.07),
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.07),
     borderRadius: 8,
     padding: 9,
   },
   assistantTranscript: {
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.07),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.07),
   },
   transcriptRole: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
   },
   transcriptText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     lineHeight: 18,
     marginTop: 2,
   },
-  partial: { color: colorTokens.status.info, fontSize: 9, marginTop: 3 },
+  partial: { color: colors.status.info, fontSize: 9, marginTop: 3 },
   emptyTranscript: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 11,
     lineHeight: 16,
   },
-});
+}));

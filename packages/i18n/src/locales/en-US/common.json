@@ -1,0 +1,50 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "English learning with reading, listening, speaking, and vocabulary practice"
+  },
+  "actions": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "clear": "Clear",
+    "close": "Close",
+    "confirm": "Confirm",
+    "continue": "Continue",
+    "delete": "Delete",
+    "notNow": "Not now",
+    "ok": "OK",
+    "openSettings": "Open Settings",
+    "refresh": "Refresh",
+    "retry": "Try again",
+    "save": "Save",
+    "search": "Search"
+  },
+  "status": {
+    "loading": "Loading…",
+    "loadingApp": "Loading LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "Dialog",
+    "closeDialog": "Close dialog",
+    "notifications": "Notifications",
+    "dismissNotification": "Dismiss notification"
+  },
+  "recovery": {
+    "title": "LumoraLingo needs to reload",
+    "message": "Something unexpected happened. Reload the app to continue from your most recently saved progress.",
+    "action": "Reload LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "Desktop setup isn't ready",
+    "unavailableMessage": "LumoraLingo couldn't open your device-only profile. Open Settings to review Desktop setup or export diagnostics."
+  },
+  "placeholders": {
+    "learn": "Learn View (Coming Soon)",
+    "drill": "Drill View (Coming Soon)",
+    "apply": "Apply View (Coming Soon)",
+    "stats": "Stats View (Coming Soon)"
+  },
+  "itemsSelected_one": "{{count}} item selected",
+  "itemsSelected_other": "{{count}} items selected"
+}

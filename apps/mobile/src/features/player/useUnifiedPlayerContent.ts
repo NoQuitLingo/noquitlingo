@@ -123,16 +123,24 @@ export function useUnifiedPlayerContent({
     });
   }, [segments, subtitleOffsetSeconds]);
 
+  const downloadedPodcastAudioPath = useMemo(() => {
+    if (
+      normalizedSourceType !== "podcast" ||
+      !contentId ||
+      podcastScopeKey === null
+    ) {
+      return null;
+    }
+    const episodeId = Number(contentId);
+    if (!Number.isFinite(episodeId) || episodeId <= 0) return null;
+    return (
+      getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey)
+        ?.localPath || null
+    );
+  }, [contentId, downloadMap, normalizedSourceType, podcastScopeKey]);
+
   const playbackUrl = useMemo(() => {
     if (!normalizedSourceType || !contentId) return null;
-    const episodeId = Number(contentId);
-    const downloadedPodcastAudioPath =
-      normalizedSourceType === "podcast" &&
-      Number.isFinite(episodeId) &&
-      episodeId > 0
-        ? getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey)
-            ?.localPath
-        : null;
 
     return resolveUnifiedPlayerPlaybackUrl({
       sourceType: normalizedSourceType,
@@ -148,7 +156,7 @@ export function useUnifiedPlayerContent({
   }, [
     audiobookQuery.data?.audio_url,
     contentId,
-    downloadMap,
+    downloadedPodcastAudioPath,
     normalizedSourceType,
     podcastScopeKey,
     podcastQuery.data?.audio_url,
@@ -175,6 +183,7 @@ export function useUnifiedPlayerContent({
       isPodcastPlayerScopePending(normalizedSourceType, podcastScopeKey) ||
       (activeQuery?.isLoading ?? false),
     error: activeQuery?.error ?? null,
+    retry: () => activeQuery?.refetch(),
     title:
       normalizedSourceType === "podcast"
         ? podcastQuery.data?.title
@@ -182,6 +191,7 @@ export function useUnifiedPlayerContent({
     segments,
     adjustedSegments,
     playbackUrl,
+    downloadedPodcastAudioPath,
     artworkUrl,
   };
 }

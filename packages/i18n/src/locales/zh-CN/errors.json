@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "操作未完成",
+    "message": "暂时无法完成此操作，请重试。"
+  },
+  "authentication": {
+    "title": "需要重新登录",
+    "message": "登录状态已失效，请重新登录后再试。"
+  },
+  "authorization": {
+    "title": "无法执行此操作",
+    "message": "当前账号没有执行此操作的权限。"
+  },
+  "connection": {
+    "title": "网络连接异常",
+    "message": "请检查网络连接后重试。"
+  },
+  "fileTooLarge": {
+    "title": "文件过大",
+    "message": "所选文件超过了服务器允许的上传大小。"
+  },
+  "rateLimited": {
+    "title": "请稍后再试",
+    "message": "服务当前较忙，请稍等片刻后重试。"
+  },
+  "service": {
+    "title": "服务暂不可用",
+    "message": "服务暂时无法完成此操作，请稍后重试。"
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "移动端转录暂不可用",
+    "mobileUnavailableMessage": "此服务器尚未配置为接收移动端播客音频。请联系管理员启用移动端转录后重试。",
+    "unavailableTitle": "转录暂不可用",
+    "unavailableMessage": "此服务器未启用转录。请联系管理员启用后重试。",
+    "signInTitle": "需要重新登录",
+    "signInMessage": "登录状态已过期。请重新登录后重试转录。",
+    "notAllowedTitle": "不允许转录",
+    "notAllowedMessage": "当前账户无权转录此音频。请检查当前账户后重试。",
+    "busyTitle": "转录服务繁忙",
+    "busyMessage": "请等待其他转录完成片刻后再重试。",
+    "episodeTooLargeTitle": "单集过大",
+    "audioTooLargeTitle": "音频过大",
+    "episodeTooLargeMessage": "这一集超过了服务器的转录上传大小限制。",
+    "audiobookTooLargeMessage": "这个有声书音轨超过了服务器的转录大小限制。",
+    "recordingTooLargeMessage": "这段录音超过了服务器的转录大小限制。",
+    "connectionTitle": "网络连接异常",
+    "connectionMessage": "请检查网络连接后重试。",
+    "downloadUnavailableTitle": "已下载音频不可用",
+    "downloadUnavailableMessage": "请删除并重新下载这一集，然后重试转录。",
+    "formatUnsupportedTitle": "不支持此音频格式",
+    "episodeFormatUnsupportedMessage": "转录暂不支持这一集的音频格式。",
+    "audiobookFormatUnsupportedMessage": "转录暂不支持这个有声书的音频格式。",
+    "recordingFormatUnsupportedMessage": "不支持此录音格式。请重新录制后再试一次。",
+    "notStartedTitle": "未能开始转录",
+    "episodeNotStartedMessage": "无法开始转录这一集，请重试。",
+    "audiobookNotStartedMessage": "无法开始转录这个有声书，请重试。",
+    "recordingNotStartedMessage": "无法转录这段录音，请重试。"
+  }
+}

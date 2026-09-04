@@ -10,6 +10,8 @@ from app.models.learning.contextual_lookup_schemas import ContextualLookupTurnRe
 
 def valid_payload() -> dict:
     return {
+        "learning_language": "en",
+        "explanation_locale": "zh-CN",
         "context": {
             "version": 1,
             "target": {

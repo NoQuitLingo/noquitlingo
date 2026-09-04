@@ -1,0 +1,274 @@
+{
+  "fallback": {
+    "title": "Интерактивный материал",
+    "loading": "Загрузка интерактивного материала…"
+  },
+  "websocket": {
+    "available": "AUI WebSocket доступен."
+  },
+  "errors": {
+    "invalidStreamType": "Запрошенный интерактивный поток недоступен.",
+    "streamFailed": "Интерактивный поток неожиданно остановился."
+  },
+  "vocabulary": {
+    "beginner": "Вот слова: {{words}}",
+    "review": "Повторите эти слова: {{words}}",
+    "advanced": "Продвинутое повторение: {{words}}"
+  },
+  "story": {
+    "fallback": "История: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "Правило для {{tense}}: подлежащее + have/has + V3",
+    "timeline": "Покажем {{tense}} на временной шкале."
+  },
+  "correction": {
+    "fallback": "Исправление: {{original}} → {{corrected}}",
+    "hint": "Подсказка: проверьте {{original}}"
+  },
+  "demo": {
+    "title": "Демонстрация потоковой передачи AUI",
+    "subtitle": "Стенд потоковых событий с выбором транспорта",
+    "transport": "Используется WebSocket (двусторонний)",
+    "selectWordBook": "Выберите сборник слов",
+    "selectDemo": "Выберите демонстрацию",
+    "reset": "Сбросить поток",
+    "activeStream": "Активный поток",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "Вывод потока",
+    "websocket": "WebSocket",
+    "awaitingSignal": "Ожидание сигнала",
+    "selectToStart": "Выберите демонстрацию, чтобы начать потоковую передачу",
+    "back": "Назад",
+    "items": {
+      "bookPractice": {
+        "label": "Практика по сборнику",
+        "description": "Практика слов из выбранного сборника"
+      },
+      "story": {
+        "label": "Поток истории",
+        "description": "Постепенная потоковая передача текста"
+      },
+      "vocabulary": {
+        "label": "Словарный запас",
+        "description": "Карточки слов"
+      },
+      "stateSync": {
+        "label": "Синхронизация состояния",
+        "description": "Обновления JSON Patch"
+      },
+      "vocabPatch": {
+        "label": "Изменение карточки",
+        "description": "Анимация переворота карточки"
+      },
+      "stateSnapshot": {
+        "label": "Снимок состояния",
+        "description": "Шаблон «снимок + изменения»"
+      },
+      "activity": {
+        "label": "Ход выполнения",
+        "description": "Ход многоэтапной задачи"
+      },
+      "toolCall": {
+        "label": "Вызов инструмента",
+        "description": "Жизненный цикл выполнения инструмента"
+      },
+      "agentSuccess": {
+        "label": "Запуск агента ✅",
+        "description": "Успешный запуск агента"
+      },
+      "agentError": {
+        "label": "Запуск агента ❌",
+        "description": "Неудачный запуск агента"
+      },
+      "multiMessages": {
+        "label": "Несколько сообщений",
+        "description": "Параллельные текстовые потоки"
+      },
+      "interactive": {
+        "label": "Цикл с пользователем",
+        "description": "Пауза и ожидание ввода"
+      },
+      "interrupt": {
+        "label": "План обучения",
+        "description": "Тренер запрашивает подтверждение"
+      },
+      "contexts": {
+        "label": "Ресурсы контекста",
+        "description": "Примеры из словаря и озвучивание"
+      },
+      "ldoce": {
+        "label": "Словарь LDOCE",
+        "description": "Структурированный разбор LDOCE"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "Не удалось продолжить это обновление в реальном времени. Повторите попытку.",
+    "paused": "Обновление в реальном времени приостановлено",
+    "retry": "Повторить",
+    "connecting": "Подключение к потоку…",
+    "streaming": "● передача…",
+    "complete": "✓ завершено",
+    "waitingContent": "ожидание содержимого…",
+    "waiting": "Ожидание…",
+    "activityStatuses": {
+      "completed": "Завершено",
+      "running": "Выполняется",
+      "failed": "Ошибка",
+      "pending": "Ожидание"
+    },
+    "toolCalls": "Вызовы инструментов",
+    "helperAction": "Вспомогательное действие",
+    "completed": "Завершено",
+    "stopped": "Остановлено",
+    "resultReceived": "Результат получен",
+    "durationMilliseconds": "{{duration}} мс",
+    "agentRun": "Запуск агента:",
+    "agentRunning": "🔄 Выполняется",
+    "agentFinished": "✅ Завершено",
+    "agentFailed": "Не удалось завершить",
+    "agentFailedMessage": "Не удалось выполнить эту задачу. Повторите попытку.",
+    "interrupt": {
+      "responseSubmitted": "Ответ отправлен",
+      "confirmationRequired": "Требуется подтверждение",
+      "id": "ID: {{id}}…",
+      "reason": "Причина:",
+      "action": "Действие:",
+      "plan": "План:",
+      "duration": "Длительность:",
+      "dailyTime": "Время в день:",
+      "focusAreas": "Области внимания:",
+      "expectedImprovement": "Ожидаемое улучшение:",
+      "selected": "Выбрано:",
+      "days_one": "{{formattedCount}} день",
+      "days_few": "{{formattedCount}} дня",
+      "days_many": "{{formattedCount}} дней",
+      "days_other": "{{formattedCount}} дня",
+      "minutes_one": "{{formattedCount}} минута",
+      "minutes_few": "{{formattedCount}} минуты",
+      "minutes_many": "{{formattedCount}} минут",
+      "minutes_other": "{{formattedCount}} минуты",
+      "sessions_one": "{{formattedCount}} сеанс",
+      "sessions_few": "{{formattedCount}} сеанса",
+      "sessions_many": "{{formattedCount}} сеансов",
+      "sessions_other": "{{formattedCount}} сеанса",
+      "confirm": "Подтвердить",
+      "cancel": "Отмена"
+    },
+    "component": {
+      "displayFailed": "Не удалось отобразить этот материал.",
+      "loading": "Загрузка материала…",
+      "rendering": "Отрисовка {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "Источник",
+      "status": {
+        "unseen": "Не встречалось",
+        "learning": "Изучается",
+        "mastered": "Освоено"
+      },
+      "changeStatus": "Нажмите, чтобы изменить (сейчас: {{status}})",
+      "hideTranslation": "Нажмите, чтобы скрыть",
+      "showTranslation": "Показать перевод",
+      "stopAudio": "Остановить",
+      "listen": "Прослушать",
+      "dictionary": "Словарь",
+      "gotIt": "Понятно",
+      "audioUnavailableTitle": "Аудио недоступно",
+      "audioFailed": "Не удалось воспроизвести это аудио. Повторите попытку.",
+      "audioBlocked": "Браузер заблокировал аудио. Проверьте разрешения и повторите попытку.",
+      "selectWord": "Выберите слово, чтобы увидеть контексты",
+      "noneForWord": "Для «{{word}}» нет доступных контекстов",
+      "forWord": "Контексты для «{{word}}»",
+      "total_one": "всего {{formattedCount}}",
+      "total_few": "всего {{formattedCount}}",
+      "total_many": "всего {{formattedCount}}",
+      "total_other": "всего {{formattedCount}}",
+      "masteredCount_one": "освоено: {{formattedCount}}",
+      "masteredCount_few": "освоено: {{formattedCount}}",
+      "masteredCount_many": "освоено: {{formattedCount}}",
+      "masteredCount_other": "освоено: {{formattedCount}}",
+      "learningCount_one": "изучается: {{formattedCount}}",
+      "learningCount_few": "изучается: {{formattedCount}}",
+      "learningCount_many": "изучается: {{formattedCount}}",
+      "learningCount_other": "изучается: {{formattedCount}}",
+      "unseenCount_one": "не встречалось: {{formattedCount}}",
+      "unseenCount_few": "не встречалось: {{formattedCount}}",
+      "unseenCount_many": "не встречалось: {{formattedCount}}",
+      "unseenCount_other": "не встречалось: {{formattedCount}}"
+    },
+    "diff": {
+      "correction": "Исправление",
+      "youSaid": "Вы сказали",
+      "better": "Лучше"
+    },
+    "flashcard": {
+      "definitionA11y": "Определение для {{word}}. Нажмите Enter, чтобы перевернуть обратно.",
+      "wordA11y": "Слово: {{word}}. Нажмите Enter, чтобы показать определение.",
+      "position": "Слово {{current}} / {{total}}",
+      "tapReveal": "Нажмите, чтобы показать",
+      "translationPlaceholder": "Перевод недоступен",
+      "nextWord": "Следующее слово"
+    },
+    "sense": {
+      "hideMeaning": "Нажмите, чтобы скрыть",
+      "showMeaning": "Показать значение",
+      "synonyms": "Синонимы"
+    },
+    "vocab": {
+      "review": "Повторение слов",
+      "recallChallenge": "Проверка запоминания",
+      "learningLanguageOnly": "Только английский",
+      "define": "Дайте определение: {{word}}",
+      "translation": "Перевод",
+      "tapVerify": "Нажмите для проверки",
+      "hint": "Наведите курсор на карточку, чтобы проверить значение"
+    },
+    "task": {
+      "statuses": {
+        "running": "Выполняется",
+        "completed": "Завершено",
+        "pending": "Ожидание",
+        "idle": "Неактивно"
+      },
+      "systemProgress": "Ход работы системы",
+      "cpuLoad": "Загрузка ЦП",
+      "memory": "Память",
+      "memoryMegabytes": "{{amount}} МБ",
+      "subTasks": "Подзадачи",
+      "terminalOutput": "Вывод терминала"
+    },
+    "timeline": {
+      "now": "Сейчас",
+      "past": "Прошлое",
+      "future": "Будущее",
+      "pastAction": "Действие в прошлом",
+      "pastActionTooltip": "Действие произошло в прошлом",
+      "effectContinues": "Результат сохраняется",
+      "effectTooltip": "Значимость продолжается до настоящего",
+      "presentPerfectDescription": "Связывает действие в прошлом с его значимостью в настоящем",
+      "earlierPast": "Более раннее прошлое",
+      "earlierPastTooltip": "Первое действие завершено",
+      "laterPast": "Более позднее прошлое",
+      "laterPastTooltip": "Второе действие (точка отсчёта)",
+      "pastPerfectDescription": "Действие завершилось до другого действия в прошлом",
+      "futurePoint": "Точка в будущем",
+      "futurePointTooltip": "Опорное время в будущем",
+      "completion": "Завершение",
+      "completionTooltip": "Действие завершается до опорного времени",
+      "futurePerfectDescription": "Действие завершится до момента в будущем",
+      "fallbackDescription": "Визуализация на временной шкале",
+      "notApplicable": "Н/Д",
+      "hoverHint": "Наведите курсор на точки временной шкалы, чтобы увидеть подробные объяснения",
+      "simplifiedTitle": "Уровень 2 (упрощённый)",
+      "simplifiedDescription": "Только ключевые события. Перейдите на уровень 3, чтобы увидеть полную шкалу и интерактивные подсказки."
+    },
+    "interactive": {
+      "initializing": "Инициализация…",
+      "waitingAgent": "Ожидание агента…"
+    }
+  }
+}

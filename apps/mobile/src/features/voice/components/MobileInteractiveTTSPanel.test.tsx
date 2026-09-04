@@ -62,13 +62,13 @@ vi.mock("../../../services/voice/createVoiceLabAudioSession", () => ({
   VOICE_LAB_AUDIO_ENGINES: [
     {
       id: "expo-wav",
-      label: "Expo WAV",
-      detail: "working baseline · temporary files",
+      label: "Compatible playback",
+      detail: "stable · uses temporary audio files",
     },
     {
       id: "rnaa-pcm",
-      label: "RNAA PCM",
-      detail: "experimental · direct memory queue",
+      label: "Low-delay playback",
+      detail: "experimental · plays audio directly",
     },
   ],
   createVoiceLabAudioSession: vi.fn(
@@ -108,10 +108,7 @@ describe("MobileInteractiveTTSPanel", () => {
     expect(harness.client.connect).toHaveBeenCalledWith("flux");
     expect(harness.player.prepare).toHaveBeenCalledTimes(1);
 
-    fireEvent.changeText(
-      screen.getByLabelText("Interactive TTS text"),
-      "Hello world",
-    );
+    fireEvent.changeText(screen.getByLabelText("Text to speak"), "Hello world");
     fireEvent.press(screen.getByTestId("interactive-tts-stream"));
     await waitFor(() =>
       expect(harness.client.endText).toHaveBeenCalledWith("utt-1"),
@@ -134,7 +131,11 @@ describe("MobileInteractiveTTSPanel", () => {
     });
     expect(harness.player.finishOutput).toHaveBeenCalledTimes(1);
     await waitFor(() =>
-      expect(screen.getByText(/Connection remains reusable/)).toBeTruthy(),
+      expect(
+        screen.getByText(
+          "Speech complete. The connection is ready for more text.",
+        ),
+      ).toBeTruthy(),
     );
   });
 

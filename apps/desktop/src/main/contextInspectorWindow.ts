@@ -1,6 +1,8 @@
+import type { SupportedUiLocale } from "@lumoralingo/i18n";
 import { BrowserWindow, screen, type Display, type Rectangle } from "electron";
 import type {
   ContextInspectorPointerMode,
+  CurrentActivityHubStateV1,
   CurrentActivityInspectorStateV1,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
@@ -12,10 +14,11 @@ import {
 
 export interface ContextInspectorWindowControllerOptions {
   getMainWindow: () => BrowserWindow | null;
-  getState: () => CurrentActivityInspectorStateV1;
+  getState: () => CurrentActivityHubStateV1;
   subscribeState: (
-    listener: (state: CurrentActivityInspectorStateV1) => void,
+    listener: (state: CurrentActivityHubStateV1) => void,
   ) => () => void;
+  getUiLocale: () => SupportedUiLocale;
   logDesktop: (message: string) => void;
 }
 
@@ -51,6 +54,7 @@ export function createContextInspectorWindowController({
   getMainWindow,
   getState,
   subscribeState,
+  getUiLocale,
   logDesktop,
 }: ContextInspectorWindowControllerOptions): ContextInspectorWindowController {
   let inspectorWindow: BrowserWindow | null = null;
@@ -125,11 +129,18 @@ export function createContextInspectorWindowController({
     showIfReady();
   };
 
+  const toInspectorState = (
+    state: CurrentActivityHubStateV1,
+  ): CurrentActivityInspectorStateV1 => ({
+    ...state,
+    uiLocale: getUiLocale(),
+  });
+
   const unsubscribeState = subscribeState((state) => {
     if (!inspectorWindow || inspectorWindow.isDestroyed()) return;
     inspectorWindow.webContents.send(
       IPC_CHANNELS.contextInspectorStateChanged,
-      state,
+      toInspectorState(state),
     );
   });
 
@@ -142,7 +153,7 @@ export function createContextInspectorWindowController({
       if (!inspectorWindow.webContents.isLoading()) {
         inspectorWindow.webContents.send(
           IPC_CHANNELS.contextInspectorStateChanged,
-          getState(),
+          toInspectorState(getState()),
         );
       }
       return inspectorWindow;
@@ -185,7 +196,7 @@ export function createContextInspectorWindowController({
       if (!win.isDestroyed()) {
         win.webContents.send(
           IPC_CHANNELS.contextInspectorStateChanged,
-          getState(),
+          toInspectorState(getState()),
         );
       }
     });

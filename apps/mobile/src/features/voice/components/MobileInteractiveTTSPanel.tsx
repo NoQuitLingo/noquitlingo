@@ -9,6 +9,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import {
   fetchInteractiveTTSProfiles,
@@ -22,10 +27,19 @@ import {
   type VoiceLabAudioEngine,
   VOICE_LAB_AUDIO_ENGINES,
 } from "../../../services/voice/createVoiceLabAudioSession";
-import { colorTokens, rgbaToken } from "../../../styles";
+import { rgbaToken } from "../../../styles";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../../utils/mobileActionFailure";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../../theme/mobileTheme";
 
 const DEFAULT_TEXT =
-  "Welcome to interactive speech synthesis. This sentence is sent incrementally so you can test low-latency playback and interruption.";
+  "Welcome to interactive speech. This sentence arrives in small parts so playback can begin quickly and be stopped at any time.";
 
 interface MobileInteractiveTTSPanelProps {
   disabled?: boolean;
@@ -36,6 +50,9 @@ export default function MobileInteractiveTTSPanel({
   disabled = false,
   onConnectionStateChange,
 }: MobileInteractiveTTSPanelProps = {}) {
+  const { formatMessage, t } = useI18n();
+  const { colors } = useMobileTheme();
+  const themedStyles = useThemedStyles(styles);
   const [profiles, setProfiles] = useState<InteractiveTTSProfile[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
     null,
@@ -44,11 +61,14 @@ export default function MobileInteractiveTTSPanel({
   const [connectionState, setConnectionState] =
     useState<InteractiveTTSConnectionState>("disconnected");
   const [utteranceActive, setUtteranceActive] = useState(false);
-  const [status, setStatus] = useState("Load a profile, then connect.");
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<MessageDescriptor>(() =>
+    describeMessage("voice:interactive.status.initial"),
+  );
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const [audioBytes, setAudioBytes] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [loadingProfiles, setLoadingProfiles] = useState(true);
+  const [profileLoadAttempt, setProfileLoadAttempt] = useState(0);
   const [audioEngine, setAudioEngine] =
     useState<VoiceLabAudioEngine>("expo-wav");
   const clientRef = useRef<InteractiveTTSClient | null>(null);
@@ -61,6 +81,8 @@ export default function MobileInteractiveTTSPanel({
   useEffect(() => {
     let cancelled = false;
     mountedRef.current = true;
+    setLoadingProfiles(true);
+    setError(null);
     void fetchInteractiveTTSProfiles()
       .then((catalog) => {
         if (cancelled) return;
@@ -69,15 +91,32 @@ export default function MobileInteractiveTTSPanel({
           catalog.default_profile_id ?? catalog.profiles[0]?.id ?? null,
         );
         setStatus(
-          catalog.profiles.length
-            ? "Ready to connect."
-            : "No interactive speech profiles are configured.",
+          describeMessage(
+            catalog.profiles.length
+              ? "voice:interactive.status.ready"
+              : "voice:interactive.status.noProfiles",
+          ),
         );
       })
       .catch((cause) => {
         if (cancelled) return;
-        setError(readError(cause));
-        setStatus("Profile discovery failed.");
+        setError(
+          getMobileActionFailureFeedback(
+            cause,
+            {
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.voicesUnavailableTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.voicesUnavailableMessage",
+              ),
+            },
+            { operation: "voice.interactive_tts.profiles.load" },
+          ).messageDescriptor,
+        );
+        setStatus(
+          describeMessage("voice:interactive.status.profilesUnavailable"),
+        );
       })
       .finally(() => {
         if (!cancelled) setLoadingProfiles(false);
@@ -93,9 +132,9 @@ export default function MobileInteractiveTTSPanel({
       clientRef.current = null;
       playerRef.current = null;
       client?.disconnect();
-      void player?.close();
+      void closeAudioSession(player, "voice.interactive_tts.audio_cleanup");
     };
-  }, []);
+  }, [profileLoadAttempt]);
 
   useEffect(() => {
     onConnectionStateChange?.(connectionState);
@@ -122,13 +161,26 @@ export default function MobileInteractiveTTSPanel({
     setConnectionState("connecting");
     setError(null);
     setAudioBytes(0);
-    setStatus("Connecting to interactive speech synthesis…");
+    setStatus(describeMessage("voice:interactive.status.connecting"));
 
     const player = createVoiceLabAudioSession(audioEngine, {
       onError: (cause) => {
         if (!mountedRef.current) return;
-        setError(cause.message);
-        setStatus("Audio playback failed.");
+        setError(
+          getMobileActionFailureFeedback(
+            cause,
+            {
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.audioStoppedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.audioStoppedMessage",
+              ),
+            },
+            { operation: "voice.interactive_tts.audio" },
+          ).messageDescriptor,
+        );
+        setStatus(describeMessage("voice:interactive.status.audioStopped"));
       },
       onPlaybackChange: (nextPlaying) => {
         if (mountedRef.current) setPlaying(nextPlaying);
@@ -143,24 +195,43 @@ export default function MobileInteractiveTTSPanel({
       },
       onError: (event) => {
         if (!mountedRef.current) return;
-        setError(event.message);
-        setStatus(`Protocol error: ${event.code}`);
+        setError(
+          getMobileActionFailureFeedback(
+            { code: event.code },
+            {
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.connectionStoppedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.connectionStoppedMessage",
+              ),
+            },
+            { operation: "voice.interactive_tts.stream" },
+          ).messageDescriptor,
+        );
+        setStatus(
+          describeMessage("voice:interactive.status.connectionStopped"),
+        );
       },
       onPlaybackReset: () => player.clearOutput(),
       onStateChange: (state) => {
         if (mountedRef.current) setConnectionState(state);
       },
       onUtteranceStarted: () => {
-        if (mountedRef.current) setStatus("Receiving PCM audio…");
+        if (mountedRef.current) {
+          setStatus(describeMessage("voice:interactive.status.receiving"));
+        }
       },
       onUtteranceDone: (event) => {
         if (!mountedRef.current) return;
         if (event.status === "completed") player.finishOutput();
         setUtteranceActive(false);
         setStatus(
-          event.status === "completed"
-            ? "Utterance complete. Connection remains reusable."
-            : `Utterance ${event.status}. Connection remains reusable.`,
+          describeMessage(
+            event.status === "completed"
+              ? "voice:interactive.status.complete"
+              : "voice:interactive.status.stopped",
+          ),
         );
       },
       onDisconnect: () => {
@@ -168,11 +239,14 @@ export default function MobileInteractiveTTSPanel({
         if (clientRef.current === client) {
           clientRef.current = null;
           playerRef.current = null;
-          void player.close();
+          void closeAudioSession(
+            player,
+            "voice.interactive_tts.disconnect_cleanup",
+          );
         }
         if (mountedRef.current) {
           setUtteranceActive(false);
-          setStatus("Disconnected.");
+          setStatus(describeMessage("voice:interactive.status.disconnected"));
         }
       },
     });
@@ -186,24 +260,33 @@ export default function MobileInteractiveTTSPanel({
         connectionGenerationRef.current !== generation
       ) {
         client.disconnect();
-        void player.close();
+        void closeAudioSession(
+          player,
+          "voice.interactive_tts.stale_audio_cleanup",
+        );
         return;
       }
-      const ready = await client.connect(selectedProfileId);
+      await client.connect(selectedProfileId);
       if (
         clientRef.current !== client ||
         !mountedRef.current ||
         connectionGenerationRef.current !== generation
       ) {
         client.disconnect();
-        void player.close();
+        void closeAudioSession(
+          player,
+          "voice.interactive_tts.stale_audio_cleanup",
+        );
         return;
       }
       connectInFlightRef.current = false;
-      setStatus(`Connected with ${ready.profile_id} via ${audioEngine}.`);
+      setStatus(describeMessage("voice:interactive.status.connected"));
     } catch (cause) {
       client.disconnect();
-      void player.close();
+      void closeAudioSession(
+        player,
+        "voice.interactive_tts.failed_start_cleanup",
+      );
       if (clientRef.current === client) clientRef.current = null;
       if (playerRef.current === player) playerRef.current = null;
       connectInFlightRef.current = false;
@@ -212,8 +295,21 @@ export default function MobileInteractiveTTSPanel({
         connectionGenerationRef.current === generation
       ) {
         setConnectionState("disconnected");
-        setError(readError(cause));
-        setStatus("Connection failed.");
+        setError(
+          getMobileActionFailureFeedback(
+            cause,
+            {
+              titleDescriptor: describeMessage(
+                "voice:interactive.errors.connectionFailedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "voice:interactive.errors.connectionFailedMessage",
+              ),
+            },
+            { operation: "voice.interactive_tts.connect" },
+          ).messageDescriptor,
+        );
+        setStatus(describeMessage("voice:interactive.status.connectionFailed"));
       }
     }
   };
@@ -226,7 +322,7 @@ export default function MobileInteractiveTTSPanel({
     setError(null);
     setAudioBytes(0);
     setUtteranceActive(true);
-    setStatus("Streaming text chunks…");
+    setStatus(describeMessage("voice:interactive.status.sending"));
     playerRef.current?.clearOutput();
 
     try {
@@ -240,20 +336,33 @@ export default function MobileInteractiveTTSPanel({
       }
       if (streamGenerationRef.current === generation) {
         client.endText(utteranceId);
-        setStatus("Text complete; waiting for final audio…");
+        setStatus(describeMessage("voice:interactive.status.waitingForAudio"));
       }
     } catch (cause) {
       if (streamGenerationRef.current !== generation) return;
       setUtteranceActive(false);
-      setError(readError(cause));
-      setStatus("Utterance failed.");
+      setError(
+        getMobileActionFailureFeedback(
+          cause,
+          {
+            titleDescriptor: describeMessage(
+              "voice:interactive.errors.speechFailedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "voice:interactive.errors.speechFailedMessage",
+            ),
+          },
+          { operation: "voice.interactive_tts.utterance" },
+        ).messageDescriptor,
+      );
+      setStatus(describeMessage("voice:interactive.status.generationFailed"));
     }
   };
 
   const interrupt = () => {
     streamGenerationRef.current += 1;
     clientRef.current?.interrupt("mobile_voice_lab");
-    setStatus("Interrupt requested; stale playback cleared.");
+    setStatus(describeMessage("voice:interactive.status.stopping"));
   };
 
   const disconnect = async () => {
@@ -267,35 +376,56 @@ export default function MobileInteractiveTTSPanel({
     playerRef.current = null;
     try {
       await client?.close();
+    } catch (cause) {
+      reportMobileActionFailure(cause, {
+        operation: "voice.interactive_tts.disconnect",
+      });
     } finally {
-      await player?.close();
+      await closeAudioSession(
+        player,
+        "voice.interactive_tts.disconnect_cleanup",
+      );
       if (mountedRef.current) {
         setConnectionState("disconnected");
-        setStatus("Disconnected.");
+        setStatus(describeMessage("voice:interactive.status.disconnected"));
       }
     }
   };
 
   return (
-    <View style={styles.card} testID="mobile-interactive-tts-panel">
-      <View style={styles.headingRow}>
-        <Radio size={18} color={colorTokens.status.info} />
-        <View style={styles.headingCopy}>
-          <Text style={styles.heading}>Interactive TTS V1</Text>
-          <Text style={styles.caption}>
-            Incremental text · PCM16 mono 24 kHz · interrupt · reuse
+    <View style={themedStyles.card} testID="mobile-interactive-tts-panel">
+      <View style={themedStyles.headingRow}>
+        <Radio size={18} color={colors.status.info} />
+        <View style={themedStyles.headingCopy}>
+          <Text style={themedStyles.heading}>
+            {t("voice:interactive.title")}
+          </Text>
+          <Text style={themedStyles.caption}>
+            {t("voice:interactive.caption")}
           </Text>
         </View>
         <StateBadge state={connectionState} />
       </View>
 
-      <Text style={styles.label}>Voice Lab playback engine</Text>
-      <View style={styles.engineRow}>
+      <Text style={themedStyles.label}>{t("voice:interactive.audioMode")}</Text>
+      <View style={themedStyles.engineRow}>
         {VOICE_LAB_AUDIO_ENGINES.map((engine) => {
           const selected = engine.id === audioEngine;
+          const engineLabel = t(
+            engine.id === "rnaa-pcm"
+              ? "voice:audioEngines.lowDelay.label"
+              : "voice:audioEngines.compatible.label",
+          );
+          const engineDetail = t(
+            engine.id === "rnaa-pcm"
+              ? "voice:audioEngines.lowDelay.detail"
+              : "voice:audioEngines.compatible.detail",
+          );
           return (
             <Pressable
-              accessibilityLabel={`Use ${engine.label} playback`}
+              accessibilityLabel={t("voice:audioEngines.useA11y", {
+                engine: engineLabel,
+              })}
               accessibilityRole="button"
               accessibilityState={{
                 selected,
@@ -305,38 +435,48 @@ export default function MobileInteractiveTTSPanel({
               key={engine.id}
               onPress={() => setAudioEngine(engine.id)}
               style={[
-                styles.engineChoice,
-                selected && styles.engineChoiceSelected,
+                themedStyles.engineChoice,
+                selected && themedStyles.engineChoiceSelected,
               ]}
               testID={`interactive-tts-engine-${engine.id}`}
             >
               <Text
                 style={[
-                  styles.engineName,
-                  selected && styles.engineNameSelected,
+                  themedStyles.engineName,
+                  selected && themedStyles.engineNameSelected,
                 ]}
               >
-                {engine.label}
+                {engineLabel}
               </Text>
-              <Text style={styles.engineDetail}>{engine.detail}</Text>
+              <Text style={themedStyles.engineDetail}>{engineDetail}</Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Text style={styles.label}>Backend profile</Text>
+      <Text style={themedStyles.label}>{t("voice:interactive.voice")}</Text>
       {loadingProfiles ? (
-        <ActivityIndicator color={colorTokens.status.info} />
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={t("voice:interactive.loadingVoices")}
+        >
+          <ActivityIndicator color={colors.status.info} />
+        </View>
       ) : (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.profileRow}
+          contentContainerStyle={themedStyles.profileRow}
         >
           {profiles.map((profile) => {
             const selected = profile.id === selectedProfileId;
             return (
               <Pressable
+                accessibilityLabel={t("voice:interactive.profileA11y", {
+                  profile: profile.display_name,
+                  voice: profile.voice_display_name,
+                })}
                 accessibilityRole="button"
                 accessibilityState={{
                   selected,
@@ -346,19 +486,19 @@ export default function MobileInteractiveTTSPanel({
                 key={profile.id}
                 onPress={() => setSelectedProfileId(profile.id)}
                 style={[
-                  styles.profileChip,
-                  selected && styles.profileChipSelected,
+                  themedStyles.profileChip,
+                  selected && themedStyles.profileChipSelected,
                 ]}
               >
                 <Text
                   style={[
-                    styles.profileName,
-                    selected && styles.profileNameSelected,
+                    themedStyles.profileName,
+                    selected && themedStyles.profileNameSelected,
                   ]}
                 >
                   {profile.display_name}
                 </Text>
-                <Text style={styles.profileVoice}>
+                <Text style={themedStyles.profileVoice}>
                   {profile.voice_display_name}
                 </Text>
               </Pressable>
@@ -367,17 +507,19 @@ export default function MobileInteractiveTTSPanel({
         </ScrollView>
       )}
 
-      <Text style={styles.label}>Text stream</Text>
+      <Text style={themedStyles.label}>
+        {t("voice:interactive.textToSpeak")}
+      </Text>
       <TextInput
-        accessibilityLabel="Interactive TTS text"
+        accessibilityLabel={t("voice:interactive.textToSpeak")}
         editable={!utteranceActive}
         multiline
         onChangeText={setText}
-        style={styles.textInput}
+        style={themedStyles.textInput}
         value={text}
       />
 
-      <View style={styles.buttonRow}>
+      <View style={themedStyles.buttonRow}>
         {!connected ? (
           <ActionButton
             disabled={
@@ -387,62 +529,98 @@ export default function MobileInteractiveTTSPanel({
             }
             icon={
               connectionState === "connecting" ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colorTokens.text.inverse}
-                />
+                <ActivityIndicator size="small" color={colors.text.inverse} />
               ) : (
-                <Radio size={16} color={colorTokens.text.inverse} />
+                <Radio size={16} color={colors.text.inverse} />
               )
             }
-            label="Connect"
+            label={t("voice:interactive.connect")}
             onPress={() => void connect()}
             primary
             testID="interactive-tts-connect"
           />
         ) : (
           <ActionButton
-            icon={<Unplug size={16} color={colorTokens.text.primary} />}
-            label="Disconnect"
+            icon={<Unplug size={16} color={colors.text.primary} />}
+            label={t("voice:interactive.disconnect")}
             onPress={() => void disconnect()}
           />
         )}
         <ActionButton
           disabled={disabled || !connected || utteranceActive || !text.trim()}
-          icon={<Play size={16} color={colorTokens.text.inverse} />}
-          label="Stream text"
+          icon={<Play size={16} color={colors.text.inverse} />}
+          label={t("voice:interactive.speakText")}
           onPress={() => void streamText()}
           primary
           testID="interactive-tts-stream"
         />
         <ActionButton
           disabled={disabled || !utteranceActive}
-          icon={<Pause size={16} color={colorTokens.status.error} />}
-          label="Interrupt"
+          icon={<Pause size={16} color={colors.status.error} />}
+          label={t("voice:interactive.stopSpeech")}
           onPress={interrupt}
           destructive
           testID="interactive-tts-interrupt"
         />
       </View>
 
-      <View style={styles.statusRow}>
-        <Text accessibilityLiveRegion="polite" style={styles.status}>
-          {status}
+      <View style={themedStyles.statusRow}>
+        <Text accessibilityLiveRegion="polite" style={themedStyles.status}>
+          {formatMessage(status)}
         </Text>
-        <Text style={styles.metric}>
-          {audioEngine} · {Math.round(audioBytes / 1_024)} KiB
-          {playing ? " · playing" : ""}
+        <Text style={themedStyles.metric}>
+          {t(
+            playing
+              ? "voice:interactive.metrics.playing"
+              : audioBytes > 0
+                ? "voice:interactive.metrics.received"
+                : "voice:interactive.metrics.waiting",
+          )}
         </Text>
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <View style={themedStyles.errorContainer}>
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            style={themedStyles.error}
+          >
+            {formatMessage(error)}
+          </Text>
+          {!loadingProfiles && profiles.length === 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setProfileLoadAttempt((attempt) => attempt + 1)}
+              style={themedStyles.retry}
+            >
+              <Text style={themedStyles.retryText}>
+                {t("voice:interactive.retry")}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 function StateBadge({ state }: { state: InteractiveTTSConnectionState }) {
+  const { t } = useI18n();
+  const themedStyles = useThemedStyles(styles);
+  const label = t(
+    state === "ready"
+      ? "voice:interactive.states.connected"
+      : state === "connecting"
+        ? "voice:interactive.states.connecting"
+        : state === "closing"
+          ? "voice:interactive.states.closing"
+          : "voice:interactive.states.disconnected",
+  );
   return (
-    <View style={[styles.badge, state === "ready" && styles.badgeReady]}>
-      <Text style={styles.badgeText}>{state}</Text>
+    <View
+      style={[themedStyles.badge, state === "ready" && themedStyles.badgeReady]}
+    >
+      <Text style={themedStyles.badgeText}>{label}</Text>
     </View>
   );
 }
@@ -464,25 +642,27 @@ function ActionButton({
   primary?: boolean;
   testID?: string;
 }) {
+  const themedStyles = useThemedStyles(styles);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={[
-        styles.button,
-        primary && styles.buttonPrimary,
-        destructive && styles.buttonDestructive,
-        disabled && styles.buttonDisabled,
+        themedStyles.button,
+        primary && themedStyles.buttonPrimary,
+        destructive && themedStyles.buttonDestructive,
+        disabled && themedStyles.buttonDisabled,
       ]}
       testID={testID}
     >
       {icon}
       <Text
         style={[
-          styles.buttonText,
-          primary && styles.buttonTextPrimary,
-          destructive && styles.buttonTextDestructive,
+          themedStyles.buttonText,
+          primary && themedStyles.buttonTextPrimary,
+          destructive && themedStyles.buttonTextDestructive,
         ]}
       >
         {label}
@@ -504,25 +684,32 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-function readError(error: unknown): string {
-  return error instanceof Error ? error.message : "Voice operation failed.";
+async function closeAudioSession(
+  player: RealtimeVoiceAudioSession | null,
+  operation: string,
+): Promise<void> {
+  try {
+    await player?.close();
+  } catch (cause) {
+    reportMobileActionFailure(cause, { operation });
+  }
 }
 
-const styles = StyleSheet.create({
+const styles = createThemedStyles(({ colors }) => ({
   card: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: 1,
     marginBottom: 16,
     padding: 16,
   },
   headingRow: { alignItems: "center", flexDirection: "row", marginBottom: 16 },
-  headingCopy: { flex: 1, marginLeft: 10 },
-  heading: { color: colorTokens.text.primary, fontSize: 16, fontWeight: "700" },
-  caption: { color: colorTokens.text.muted, fontSize: 11, marginTop: 2 },
+  headingCopy: { flex: 1, marginStart: 10 },
+  heading: { color: colors.text.primary, fontSize: 16, fontWeight: "700" },
+  caption: { color: colors.text.muted, fontSize: 11, marginTop: 2 },
   label: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.5,
@@ -532,8 +719,8 @@ const styles = StyleSheet.create({
   },
   engineRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   engineChoice: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     flex: 1,
@@ -541,20 +728,20 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   engineChoiceSelected: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.12),
+    borderColor: colors.status.info,
   },
   engineName: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
   },
-  engineNameSelected: { color: colorTokens.status.info },
-  engineDetail: { color: colorTokens.text.muted, fontSize: 9, marginTop: 3 },
+  engineNameSelected: { color: colors.status.info },
+  engineDetail: { color: colors.text.muted, fontSize: 9, marginTop: 3 },
   profileRow: { gap: 8, paddingBottom: 12 },
   profileChip: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
     minWidth: 130,
@@ -562,22 +749,22 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   profileChipSelected: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.12),
-    borderColor: colorTokens.status.info,
+    backgroundColor: rgbaToken(colors.status.infoRgb, 0.12),
+    borderColor: colors.status.info,
   },
   profileName: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 12,
     fontWeight: "700",
   },
-  profileNameSelected: { color: colorTokens.status.info },
-  profileVoice: { color: colorTokens.text.muted, fontSize: 10, marginTop: 2 },
+  profileNameSelected: { color: colors.status.info },
+  profileVoice: { color: colors.text.muted, fontSize: 10, marginTop: 2 },
   textInput: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 10,
     borderWidth: 1,
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 13,
     minHeight: 90,
     padding: 12,
@@ -586,8 +773,8 @@ const styles = StyleSheet.create({
   buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 13 },
   button: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 9,
     borderWidth: 1,
     flexDirection: "row",
@@ -596,21 +783,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   buttonPrimary: {
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
   },
   buttonDestructive: {
-    backgroundColor: rgbaToken(colorTokens.status.errorRgb, 0.08),
-    borderColor: rgbaToken(colorTokens.status.errorRgb, 0.45),
+    backgroundColor: rgbaToken(colors.status.errorRgb, 0.08),
+    borderColor: rgbaToken(colors.status.errorRgb, 0.45),
   },
   buttonDisabled: { opacity: 0.42 },
   buttonText: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     fontSize: 12,
     fontWeight: "700",
   },
-  buttonTextPrimary: { color: colorTokens.text.inverse },
-  buttonTextDestructive: { color: colorTokens.status.error },
+  buttonTextPrimary: { color: colors.text.inverse },
+  buttonTextDestructive: { color: colors.status.error },
   statusRow: {
     alignItems: "flex-start",
     flexDirection: "row",
@@ -619,29 +806,42 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   status: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     flex: 1,
     fontSize: 11,
     lineHeight: 16,
   },
-  metric: { color: colorTokens.text.muted, fontSize: 10 },
-  error: { color: colorTokens.status.error, fontSize: 11, marginTop: 7 },
+  metric: { color: colors.text.muted, fontSize: 10 },
+  errorContainer: { alignItems: "flex-start", marginTop: 7 },
+  error: { color: colors.status.error, fontSize: 11 },
+  retry: {
+    backgroundColor: colors.action.primaryBg,
+    borderRadius: 8,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  retryText: {
+    color: colors.text.inverse,
+    fontSize: 11,
+    fontWeight: "700",
+  },
   badge: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
+    backgroundColor: colors.surface.canvas,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
   badgeReady: {
-    backgroundColor: rgbaToken(colorTokens.status.successRgb, 0.12),
-    borderColor: rgbaToken(colorTokens.status.successRgb, 0.5),
+    backgroundColor: rgbaToken(colors.status.successRgb, 0.12),
+    borderColor: rgbaToken(colors.status.successRgb, 0.5),
   },
   badgeText: {
-    color: colorTokens.text.secondary,
+    color: colors.text.secondary,
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
   },
-});
+}));

@@ -7,21 +7,23 @@ import {
 } from "../src/main/trayMenu.ts";
 
 const menu = createMacEditMenu();
-assert.equal(menu.label, "Edit");
-assert.deepEqual(
-  menu.submenu.map((item) => item.role ?? item.type),
-  [
-    "undo",
-    "redo",
-    "separator",
-    "cut",
-    "copy",
-    "paste",
-    "pasteAndMatchStyle",
-    "delete",
-    "selectAll",
-  ],
-);
+assert.equal(menu.role, "editMenu");
+assert.equal(menu.label, undefined);
+
+const translations = {
+  "desktop:tray.inspector.show": "Show Context Inspector",
+  "desktop:tray.inspector.disabled": "Context Inspector disabled",
+  "desktop:tray.inspector.close": "Close Context Inspector",
+  "desktop:tray.inspector.open": "Open Context Inspector",
+  "desktop:tray.showApp": "Show app",
+  "desktop:tray.openTaskCenter": "Open task center",
+  "desktop:tray.retryLoad": "Retry load",
+  "desktop:tray.quit": "Quit",
+};
+const translate = (id, values = {}) =>
+  id === "desktop:tray.summary"
+    ? `Tasks: ${values.running} running, ${values.failed} failed`
+    : translations[id];
 
 let inspectorEnabled = false;
 let inspectorLocked = false;
@@ -45,6 +47,7 @@ const contextInspector = {
 const buildTrayMenu = () =>
   buildTrayMenuTemplate({
     summary: { running: 2, failed: 1 },
+    translate,
     contextInspector,
     showMainWindow: () => {},
     openTaskCenter: () => {},
@@ -58,12 +61,12 @@ assert.deepEqual(
   [
     "Tasks: 2 running, 1 failed",
     "separator",
-    "Show App",
-    "Open Task Center",
+    "Show app",
+    "Open task center",
     "separator",
     "Open Context Inspector",
     "separator",
-    "Retry Load",
+    "Retry load",
     "Quit",
   ],
 );
@@ -107,7 +110,7 @@ trayMenu = buildTrayMenu();
 inspectorItem = trayMenu.find(
   (item) => item.id === TRAY_CONTEXT_INSPECTOR_MENU_ID,
 );
-assert.equal(inspectorItem?.label, "Context Inspector Disabled");
+assert.equal(inspectorItem?.label, "Context Inspector disabled");
 assert.equal(inspectorItem?.enabled, false);
 
 inspectorAvailable = false;

@@ -186,6 +186,18 @@ Deepgram interactive adapter 使用 `/v2/speak`，因此 Model 必须是 `flux-*
 
 > **注意**: websockets v15.x 使用 `additional_headers`（不是 `extra_headers`）
 
+## Realtime Caption Module
+
+正式实时字幕/听写边界位于 `app/services/voice/realtime_caption/`，同时服务 Contextual Lookup 语音输入的 `dictation` 模式和 Podcast Live CC 的 `continuous` 模式。
+
+- 能力探测：authenticated `GET /api/voice/captions/capability`，只返回 `enabled`、`mode=streaming`、`max_seconds`；不得返回 provider、model、endpoint 或 secret。
+- 会话入口：authenticated `WS /api/voice/captions/ws`。控制帧为 JSON，音频帧必须是 binary PCM16 little-endian / 16 kHz / mono。
+- `transcript.partial` 是指定 `segment_id` 的完整可替换假设；只接受更高 `revision`。`transcript.final` 固化片段，`session.completed` 是唯一完成终态。
+- 默认 profile 由后端 `REALTIME_CAPTION_PROVIDER` 和 `REALTIME_CAPTION_ENABLED_PROVIDERS` 显式选择；默认配置为 disabled，不做隐式 provider fallback。
+- Web/Mobile 普通产品客户端不得选择 provider、提交上游 URL、传模型名或持有供应商密钥。Desktop 通过正式 `providerSettings.realtime_caption` 启动其 managed backend。
+- 供应商协议只存在于 adapters：Voxtral 可在其上游内部使用 Base64 JSON，Fun-ASR 使用 DashScope task protocol，Xfyun 使用签名 URL 和节奏化 binary frames；这些都不是产品协议。
+- 脱敏真实冒烟使用 `uv run python scripts/diagnose_realtime_captions.py`。输出只允许 provider ID、事件计数和 transcript 是否存在，不得打印密钥、签名 URL、原始供应商 payload 或 transcript 内容。
+
 ## Google Gemini
 
 正式麦克风对话 Adapter 位于 `app/services/voice/realtime_conversation/gemini.py`，通过 `google-genai` Live API 产生标准化 Transcript、Response terminal 和 24 kHz PCM。`app/services/voice/voice_lab.py` 仍承载其他 Vendor Lab 实验，不得让 Browser/Mobile 直接持有 Gemini Key。
@@ -203,7 +215,7 @@ Deepgram interactive adapter 使用 `/v2/speak`，因此 Model 必须是 `flux-*
 
 **Header**: `Authorization: Bearer {API_KEY}`
 
-Fun-ASR Live CC reuses `DASHSCOPE_API_KEY`; do not expose this key to web or mobile clients. Enable the backend provider with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,fun_asr` and route client sessions through `/api/realtime-captions/ws?provider=fun_asr`.
+Fun-ASR Live CC and dictation reuse `DASHSCOPE_API_KEY`; do not expose this key to web or mobile clients. Select it explicitly with `REALTIME_CAPTION_PROVIDER=fun_asr` and include `fun_asr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`; clients still connect only to `/api/voice/captions/ws`.
 
 ## Xfyun RTASR
 
@@ -211,7 +223,7 @@ Fun-ASR Live CC reuses `DASHSCOPE_API_KEY`; do not expose this key to web or mob
 | ------------ | ------------------------------------------------------------------------------------------------------------ |
 | Realtime STT | `wss://office-api-ast-dx.iflyaisol.com/ast/communicate/v1` (实时语音转写大模型, backend adapter for Live CC) |
 
-Xfyun RTASR Live CC keeps `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET` on the backend. Enable it with `REALTIME_CAPTION_ENABLED_PROVIDERS=voxtral,xfyun_rtasr` and route client sessions through `/api/realtime-captions/ws?provider=xfyun_rtasr`. The adapter signs the WebSocket URL with HMAC-SHA1, forwards PCM16/16 kHz audio as 1280-byte frames paced at 40 ms, and sends Xfyun's `{ "end": true, "sessionId": ... }` marker on final commit.
+Xfyun RTASR keeps `XFYUN_RTASR_APP_ID`, `XFYUN_RTASR_ACCESS_KEY_ID`, and `XFYUN_RTASR_ACCESS_KEY_SECRET` on the backend. Select it explicitly with `REALTIME_CAPTION_PROVIDER=xfyun_rtasr` and include `xfyun_rtasr` in `REALTIME_CAPTION_ENABLED_PROVIDERS`; clients still connect only to `/api/voice/captions/ws`. The adapter signs the WebSocket URL with HMAC-SHA1, forwards PCM16/16 kHz audio as 1280-byte frames paced at 40 ms, and sends Xfyun's `{ "end": true, "sessionId": ... }` marker on final commit.
 
 ## 为什么选择 Raw API 而非 SDK？
 

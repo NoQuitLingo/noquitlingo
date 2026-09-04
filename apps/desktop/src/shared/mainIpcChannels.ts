@@ -38,6 +38,7 @@ export const MAIN_IPC_CHANNELS = {
   windowMinimize: "desktop:window-minimize",
   windowToggleMaximize: "desktop:window-toggle-maximize",
   windowClose: "desktop:window-close",
+  setNativeTheme: "desktop:set-native-theme",
   activityCaptureGetEnabled: "desktop:activity-capture:get-enabled",
   activityCaptureEnabledChanged: "desktop:activity-capture:enabled-changed",
   activityPublishFrame: "desktop:activity-capture:publish-frame",

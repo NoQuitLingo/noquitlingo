@@ -7,13 +7,16 @@ import {
 } from "react-native";
 import { useState } from "react";
 import { useRouter } from "expo-router";
+import { message } from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useAuthStore } from "@lumoralingo/store";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
-import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens } from "../../src/styles/tokens";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function RegisterScreen() {
+  const { t } = useI18n();
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -26,17 +29,17 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     if (!email || !password || !confirmPassword) {
-      setError("Please fill in all required fields");
+      setError(t("auth:register.errors.requiredFields"));
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("auth:register.errors.passwordMismatch"));
       return;
     }
 
     if (password.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError(t("auth:register.errors.passwordTooShort"));
       return;
     }
 
@@ -45,8 +48,19 @@ export default function RegisterScreen() {
     try {
       await register(email, password, username || undefined);
       // Navigation is handled by RootLayout listening to auth state
-    } catch (err: any) {
-      setError(err.message || "Registration failed");
+    } catch (error) {
+      setError(
+        getMobileActionFailureFeedback(
+          error,
+          {
+            title: t("auth:register.errors.accountTitle"),
+            message: t("auth:register.errors.accountMessage"),
+            titleDescriptor: message("auth:register.errors.accountTitle"),
+            messageDescriptor: message("auth:register.errors.accountMessage"),
+          },
+          { operation: "auth.register" },
+        ).message,
+      );
     } finally {
       setLoading(false);
     }
@@ -63,27 +77,27 @@ export default function RegisterScreen() {
   return (
     <SafeAreaView
       className="flex-1 bg-surface-canvas justify-center px-6"
-      style={surfaceStyles.page}
+      style={surfaces.page}
     >
       <View className="mb-10">
         <Text className="text-3xl font-serif text-text-primary mb-2">
-          Create Account
+          {t("auth:register.title")}
         </Text>
         <Text className="text-text-secondary">
-          Join the practice and track your progress
+          {t("auth:register.mobileSubtitle")}
         </Text>
       </View>
 
       <View className="space-y-4">
         <View>
           <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-            Email *
+            {t("auth:register.emailLabel")}
           </Text>
           <TextInput
             className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
-            placeholder="user@example.com"
-            placeholderTextColor={colorTokens.text.muted}
+            placeholder={t("auth:login.email.placeholder")}
+            placeholderTextColor={colors.text.muted}
             autoCapitalize="none"
             keyboardType="email-address"
             value={email}
@@ -93,13 +107,13 @@ export default function RegisterScreen() {
 
         <View className="mt-4">
           <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-            Username (Optional)
+            {t("auth:register.usernameLabel")}
           </Text>
           <TextInput
             className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
-            placeholder="Display Name"
-            placeholderTextColor={colorTokens.text.muted}
+            placeholder={t("auth:register.usernamePlaceholder")}
+            placeholderTextColor={colors.text.muted}
             autoCapitalize="none"
             value={username}
             onChangeText={setUsername}
@@ -108,13 +122,13 @@ export default function RegisterScreen() {
 
         <View className="mt-4">
           <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-            Password *
+            {t("auth:register.passwordLabel")}
           </Text>
           <TextInput
             className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
-            placeholder="Minimum 8 characters"
-            placeholderTextColor={colorTokens.text.muted}
+            placeholder={t("auth:register.passwordPlaceholder")}
+            placeholderTextColor={colors.text.muted}
             secureTextEntry
             value={password}
             onChangeText={setPassword}
@@ -123,13 +137,13 @@ export default function RegisterScreen() {
 
         <View className="mt-4">
           <Text className="text-text-secondary text-xs mb-1 uppercase tracking-wider">
-            Confirm Password *
+            {t("auth:register.confirmPasswordLabel")}
           </Text>
           <TextInput
             className="bg-surface-card border border-border-default rounded-lg p-4 text-text-primary font-mono"
             style={nativeWindFallbacks.borderDefault}
-            placeholder="Re-enter password"
-            placeholderTextColor={colorTokens.text.muted}
+            placeholder={t("auth:register.confirmPasswordPlaceholder")}
+            placeholderTextColor={colors.text.muted}
             secureTextEntry
             value={confirmPassword}
             onChangeText={setConfirmPassword}
@@ -137,21 +151,33 @@ export default function RegisterScreen() {
         </View>
 
         {error && (
-          <Text className="text-action-destructive-bg text-sm mt-2">{error}</Text>
+          <Text
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            className="text-action-destructive-bg text-sm mt-2"
+          >
+            {error}
+          </Text>
         )}
 
         <TouchableOpacity
           className={`bg-action-primary-bg p-4 rounded-lg mt-6 items-center ${
             loading ? "opacity-70" : ""
           }`}
+          accessibilityLabel={t(
+            loading
+              ? "auth:register.actions.creating"
+              : "auth:register.actions.create",
+          )}
+          accessibilityRole="button"
           onPress={handleRegister}
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator color={colorTokens.text.inverse} />
+            <ActivityIndicator color={colors.text.inverse} />
           ) : (
             <Text className="text-text-inverse font-bold uppercase tracking-wider">
-              Create Account
+              {t("auth:register.actions.create")}
             </Text>
           )}
         </TouchableOpacity>
@@ -161,8 +187,10 @@ export default function RegisterScreen() {
           onPress={handleLoginLink}
         >
           <Text className="text-text-secondary">
-            Already have an account?{" "}
-            <Text className="text-action-primary-bg">Sign In</Text>
+            {t("auth:register.existingAccount")}{" "}
+            <Text className="text-action-primary-bg">
+              {t("auth:register.actions.signIn")}
+            </Text>
           </Text>
         </TouchableOpacity>
       </View>

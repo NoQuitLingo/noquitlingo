@@ -1,0 +1,206 @@
+import React from "react";
+import { act, renderHook, waitFor } from "@testing-library/react-native/pure";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  getCurrentTranscriptionJob: vi.fn(),
+  getTranscriptionJob: vi.fn(),
+  getEpisodesBatch: vi.fn(),
+  startMobileTranscriptionJob: vi.fn(),
+  downloadEpisode: vi.fn(),
+  showNativeAlert: vi.fn(),
+  showNativeNotice: vi.fn(),
+  transcriptionStarted: vi.fn(),
+  transcriptionStage: vi.fn(),
+  transcriptionCompleted: vi.fn(),
+  transcriptionFailed: vi.fn(),
+  fileUris: [] as string[],
+  fileExists: true,
+  storeState: {
+    downloads: {} as Record<string, unknown>,
+    activeDownloads: {} as Record<string, unknown>,
+  },
+}));
+
+vi.mock("expo-router", () => ({
+  useRouter: () => ({ push: mocks.push }),
+}));
+
+vi.mock("expo-file-system", () => ({
+  File: class ExpoFileMock {
+    readonly exists = mocks.fileExists;
+    readonly name: string;
+    readonly type = "audio/mpeg";
+    readonly uri: string;
+
+    constructor(uri: string) {
+      this.uri = uri;
+      this.name = uri.split("/").pop() || "podcast.mp3";
+      mocks.fileUris.push(uri);
+    }
+
+    async bytes() {
+      return new Uint8Array([73, 68, 51]);
+    }
+  },
+}));
+
+vi.mock("@lumoralingo/api", () => ({
+  podcastApi: {
+    getCurrentTranscriptionJob: mocks.getCurrentTranscriptionJob,
+    getTranscriptionJob: mocks.getTranscriptionJob,
+    getEpisodesBatch: mocks.getEpisodesBatch,
+    startMobileTranscriptionJob: mocks.startMobileTranscriptionJob,
+  },
+}));
+
+vi.mock("@lumoralingo/store", () => {
+  const useDownloadStore = (selector: (state: unknown) => unknown) =>
+    selector(mocks.storeState);
+  useDownloadStore.getState = () => mocks.storeState;
+  return { useDownloadStore };
+});
+
+vi.mock("@lumoralingo/shared/current-activity", () => ({
+  podcastTaskActivity: {
+    transcriptionStarted: mocks.transcriptionStarted,
+    transcriptionStage: mocks.transcriptionStage,
+    transcriptionCompleted: mocks.transcriptionCompleted,
+    transcriptionFailed: mocks.transcriptionFailed,
+  },
+}));
+
+vi.mock("../../services/DownloadService", () => ({
+  downloadService: { downloadEpisode: mocks.downloadEpisode },
+}));
+
+vi.mock("../../components/ui/nativeDialog", () => ({
+  showNativeAlert: mocks.showNativeAlert,
+}));
+
+vi.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: mocks.showNativeNotice,
+}));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+import { usePodcastIntensiveListeningAction } from "./usePodcastIntensiveListeningAction";
+
+const episode = {
+  id: 42,
+  guid: "episode-42",
+  title: "Episode 42",
+  audio_url: "https://example.com/42.mp3",
+  transcript_status: "none",
+  position_seconds: 0,
+  is_finished: false,
+};
+
+const renderAction = () =>
+  renderHook(() =>
+    usePodcastIntensiveListeningAction({
+      feedId: 7,
+      podcastScopeKey: "scope-1",
+    }),
+  );
+
+const openEpisode = async (hook: ReturnType<typeof renderAction>) => {
+  await act(async () => {
+    await hook.result.current.openIntensiveListening(episode);
+  });
+};
+
+describe("usePodcastIntensiveListeningAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.fileUris.length = 0;
+    mocks.fileExists = true;
+    mocks.storeState.downloads = {
+      episode: {
+        episode,
+        localPath: "file:///downloads/42.mp3",
+        scopeId: "scope-1",
+      },
+    };
+    mocks.storeState.activeDownloads = {};
+    mocks.getCurrentTranscriptionJob.mockResolvedValue(null);
+    mocks.getEpisodesBatch.mockResolvedValue([{ episode }]);
+    mocks.startMobileTranscriptionJob.mockResolvedValue({
+      status: "pending",
+      message: "Uploaded audio queued for transcription.",
+      job_id: "job-42",
+    });
+    mocks.showNativeAlert.mockResolvedValue(undefined);
+  });
+
+  it("uploads an Expo file-backed FormData part instead of a React Native URI object", async () => {
+    const hook = renderAction();
+
+    await openEpisode(hook);
+
+    expect(mocks.fileUris).toEqual(["file:///downloads/42.mp3"]);
+    expect(mocks.startMobileTranscriptionJob).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({
+        file: expect.objectContaining({
+          exists: true,
+          uri: "file:///downloads/42.mp3",
+        }),
+        fileName: "42.mp3",
+        force: false,
+      }),
+    );
+    const uploadOptions = mocks.startMobileTranscriptionJob.mock.calls[0]?.[1];
+    expect(uploadOptions).not.toHaveProperty("fileUri");
+    expect(typeof uploadOptions.file.bytes).toBe("function");
+  });
+
+  it("reports an unsupported backend without opening the development LogBox", async () => {
+    mocks.startMobileTranscriptionJob.mockRejectedValue({
+      status: 503,
+      message:
+        "Transcription provider is disabled. Configure a local or remote transcription provider.",
+    });
+    const hook = renderAction();
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    await openEpisode(hook);
+
+    expect(mocks.showNativeAlert).toHaveBeenCalledWith({
+      title: { id: "errors:transcription.unavailableTitle" },
+      message: { id: "errors:transcription.unavailableMessage" },
+      dedupeKey: "podcast-transcription-failed:42:start",
+    });
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("surfaces a missing transcription runtime reported by a queued job", async () => {
+    mocks.getTranscriptionJob.mockResolvedValueOnce({
+      id: "job-42",
+      episode_id: 42,
+      status: "failed",
+      error_code: "transcription_failed",
+      error_message: "faster-whisper package not installed",
+    });
+    const hook = renderAction();
+
+    await openEpisode(hook);
+
+    await waitFor(() => {
+      expect(mocks.showNativeAlert).toHaveBeenCalledWith({
+        title: { id: "errors:transcription.unavailableTitle" },
+        message: { id: "errors:transcription.unavailableMessage" },
+        dedupeKey: "podcast-transcription-failed:42:job-42",
+      });
+    });
+    expect(mocks.transcriptionFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCode: "transcription_failed",
+      }),
+    );
+  });
+});

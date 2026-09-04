@@ -130,7 +130,7 @@ export const ConnectionErrorPanel = {
         backendBaseUrl: "https://mobile-lab.invalid/api",
         backendOverrideEnabled: true,
         connectionError:
-          "Invalid backend URL. Use an origin like https://your-domain.com",
+          "Enter a server address such as https://learn.example.com, without /api.",
         advancedOpen: true,
       }}
     />

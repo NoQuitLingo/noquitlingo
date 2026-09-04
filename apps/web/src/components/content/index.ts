@@ -10,11 +10,6 @@ export function initializeRenderers(): void {
   rendererRegistry.register("rss", textRenderer);
   rendererRegistry.register("audiobook", audioRenderer);
   rendererRegistry.setFallback(textRenderer);
-
-  console.log(
-    "[ContentRenderer] Initialized:",
-    rendererRegistry.getSupportedTypes(),
-  );
 }
 
 export { rendererRegistry } from "./registry";

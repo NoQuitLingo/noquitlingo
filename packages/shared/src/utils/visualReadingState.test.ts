@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildVisualReadingActivityRequest,
   deriveVisualReadingCardState,
+  getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
   normalizeVisualPages,
   sortVisualReadingItems,
@@ -22,7 +23,6 @@ describe("visualReadingState", () => {
 
     expect(deriveVisualReadingCardState(item)).toBe("continue");
     expect(getVisualReadingProgressInfo(item)).toEqual({
-      label: "Page 2/4",
       percent: 50,
       index: 1,
       pageCount: 4,
@@ -37,6 +37,7 @@ describe("visualReadingState", () => {
             {
               index: 0,
               asset_path: "canonical/pages/0",
+              thumbnail_asset_path: "canonical/page-thumbnails/v1/0",
               width: 1200,
               height: 1800,
             },
@@ -60,16 +61,17 @@ describe("visualReadingState", () => {
       {
         index: 0,
         assetPath: "canonical/pages/0",
+        thumbnailAssetPath: "canonical/page-thumbnails/v1/0",
         width: 1200,
         height: 1800,
-        alt: "Page 1",
+        alt: null,
       },
       {
         index: 1,
         assetPath: "canonical/pages/1",
         width: 1200,
         height: 1800,
-        alt: "Page 2",
+        alt: null,
       },
     ]);
   });
@@ -139,14 +141,35 @@ describe("visualReadingState", () => {
     ).toBe("completed");
   });
 
+  it("does not expose archive or provider details in problem copy", () => {
+    expect(
+      getVisualReadingProblemReason({
+        id: "bad",
+        page_count: 0,
+        metadata: {
+          problem_label: "C:\\private\\book.cbr: provider failed",
+          error: "secret implementation detail",
+        },
+      }),
+    ).toBe("generic_unreadable");
+  });
+
   it("sorts resume-first, then new, completed, and problem items", () => {
     const sorted = sortVisualReadingItems([
-      { id: "bad", title: "Bad", page_count: 0, metadata: { error: "not zip" } },
+      {
+        id: "bad",
+        title: "Bad",
+        page_count: 0,
+        metadata: { error: "not zip" },
+      },
       {
         id: "done",
         title: "Done",
         page_count: 5,
-        progress: { anchor: { kind: "page" as const, index: 4 }, is_completed: true },
+        progress: {
+          anchor: { kind: "page" as const, index: 4 },
+          is_completed: true,
+        },
       },
       { id: "new", title: "Alpha", page_count: 5 },
       {
@@ -169,6 +192,12 @@ describe("visualReadingState", () => {
       },
     ]).map((item) => item.id);
 
-    expect(sorted).toEqual(["continue-new", "continue-old", "new", "done", "bad"]);
+    expect(sorted).toEqual([
+      "continue-new",
+      "continue-old",
+      "new",
+      "done",
+      "bad",
+    ]);
   });
 });

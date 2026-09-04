@@ -133,6 +133,7 @@ async def generate_context(
             word=request.word,
             definition=request.definition,
             target_sentence=request.target_sentence,
+            learning_language=request.learning_language,
         )
         return ContextResponse(scenario=scenario)
     except HTTPException:

@@ -1,7 +1,8 @@
+import { useI18n } from "@lumoralingo/i18n/react";
+
 import Card from "./cards/Card";
 
-const skeletonClass =
-  "bg-surface-raised/80";
+const skeletonClass = "bg-surface-raised/80";
 
 function SkeletonBlock({ className }: { className: string }) {
   return <div className={`${skeletonClass} ${className}`} />;
@@ -54,10 +55,7 @@ function LearningTrendsSkeleton() {
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           {[0, 1, 2, 3, 4, 5, 6, 7].map((item) => (
-            <SkeletonBlock
-              key={item}
-              className="h-2.5 w-full rounded-full"
-            />
+            <SkeletonBlock key={item} className="h-2.5 w-full rounded-full" />
           ))}
         </div>
       </div>
@@ -75,7 +73,12 @@ function LearningTrendsSkeleton() {
 }
 
 function LearningActivitySkeleton() {
-  const cellOpacities = ["opacity-35", "opacity-50", "opacity-65", "opacity-40"];
+  const cellOpacities = [
+    "opacity-35",
+    "opacity-50",
+    "opacity-65",
+    "opacity-40",
+  ];
 
   return (
     <div className="overflow-hidden">
@@ -138,14 +141,18 @@ function PodcastRankingSkeleton() {
 }
 
 export default function PerformanceReportSkeleton() {
+  const { t } = useI18n();
+
   return (
     <div
       role="status"
       aria-live="polite"
       aria-busy="true"
-      aria-label="Loading statistics dashboard"
+      aria-label={t("learning:performance.loading.dashboard")}
     >
-      <span className="sr-only">Loading statistics dashboard</span>
+      <span className="sr-only">
+        {t("learning:performance.loading.dashboard")}
+      </span>
       <div
         aria-hidden="true"
         className="animate-pulse motion-reduce:animate-none"
@@ -161,7 +168,7 @@ export default function PerformanceReportSkeleton() {
 
         <div className="mb-8 sm:mb-10 md:mb-12">
           <Card
-            title="Learning Trends"
+            title={t("learning:performance.sections.trends")}
             action={
               <SkeletonBlock className="h-8 w-8 rounded-lg border border-border-default" />
             }
@@ -171,13 +178,13 @@ export default function PerformanceReportSkeleton() {
         </div>
 
         <div className="mb-8 sm:mb-10 md:mb-12">
-          <Card title="Learning Activity">
+          <Card title={t("learning:performance.sections.activity")}>
             <LearningActivitySkeleton />
           </Card>
         </div>
 
         <div className="mb-8 sm:mb-10 md:mb-12">
-          <Card title="Podcast Listening Ranking">
+          <Card title={t("learning:performance.sections.podcastRanking")}>
             <PodcastRankingSkeleton />
           </Card>
         </div>

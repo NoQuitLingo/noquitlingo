@@ -254,6 +254,10 @@ async def test_pdf_provider_fetch_returns_page_refs_without_sentence_study(
         "reason": "OCR is disabled on this server.",
     }
     assert bundle.metadata["page_refs"][0]["asset_path"] == "pages/0"
+    assert bundle.metadata["page_refs"][0]["thumbnail_asset_path"] == (
+        "page-thumbnails/v1/0"
+    )
+    assert bundle.metadata["page_refs"][0]["thumbnail_media_type"] == "image/webp"
     assert bundle.blocks[0].image_path == "pages/0"
 
 
@@ -393,6 +397,38 @@ def test_pdf_provider_serves_page_asset(monkeypatch, tmp_path):
     assert media_type == "image/png"
     with Image.open(BytesIO(data)) as image:
         assert image.size == (240, 320)
+
+
+def test_pdf_provider_serves_small_page_thumbnail(monkeypatch, tmp_path):
+    _write_pdf(tmp_path / "sample.pdf")
+    scales = []
+
+    class _ScaleCapturingPage(_FakePage):
+        def render(self, *, scale):
+            scales.append(scale)
+            return _FakeBitmap()
+
+    class _ScaleCapturingDocument(_FakePdfDocument):
+        def __init__(self):
+            self.pages = [_ScaleCapturingPage()]
+            self.closed = False
+
+    monkeypatch.setattr(
+        PdfProvider,
+        "_open_pdf_document",
+        lambda self, _path: _ScaleCapturingDocument(),
+    )
+    provider = PdfProvider(main_dir=tmp_path, local_dir=tmp_path / "local")
+
+    data, media_type = provider.get_page_image(
+        "sample.pdf", "page-thumbnails/v1/0", item_id="pdf-item"
+    )
+
+    assert media_type == "image/webp"
+    assert scales == [0.8]
+    with Image.open(BytesIO(data)) as image:
+        assert image.format == "WEBP"
+        assert image.size == (192, 256)
 
 
 def test_pdf_provider_renders_revision_bound_page_from_verified_snapshot(

@@ -1,0 +1,274 @@
+{
+  "narration": {
+    "updated": "อัปเดตกิจกรรมปัจจุบันแล้ว",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "คำบรรยายสดกำลังรอ",
+      "connecting": "กำลังเชื่อมต่อคำบรรยายสด",
+      "listening": "คำบรรยายสดกำลังฟัง",
+      "synced": "ซิงค์คำบรรยายสดแล้ว",
+      "paused": "หยุดคำบรรยายสดชั่วคราวแล้ว",
+      "stopping": "กำลังหยุดคำบรรยายสด",
+      "error": "คำบรรยายสดไม่พร้อมใช้งาน"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "รายการปัจจุบัน",
+      "term": "“{{term}}”"
+    },
+    "podcast": {
+      "current": "พอดแคสต์นี้",
+      "titled": "พอดแคสต์ “{{title}}”"
+    },
+    "podcastChannel": {
+      "current": "ช่องพอดแคสต์นี้",
+      "titled": "ช่องพอดแคสต์ “{{title}}”"
+    },
+    "playlist": {
+      "current": "เพลย์ลิสต์",
+      "titled": "เพลย์ลิสต์ “{{title}}”"
+    },
+    "episode": {
+      "current": "ตอนปัจจุบัน",
+      "titled": "“{{title}}”"
+    },
+    "visual": {
+      "content": "เนื้อหาปัจจุบัน",
+      "comic": "การ์ตูนปัจจุบัน",
+      "pdf": "PDF ปัจจุบัน",
+      "titled": "“{{title}}”"
+    },
+    "library": {
+      "content": "เนื้อหาการเรียนรู้",
+      "titled": "“{{title}}”"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "คำจำกัดความจากพจนานุกรม",
+      "usages": "บริบทอื่น",
+      "history": "ประวัติการค้นหา",
+      "conversation": "ประวัติคำถามต่อเนื่อง",
+      "content": "เนื้อหาการค้นหา"
+    },
+    "styles": {
+      "default": "คำอธิบายเริ่มต้น",
+      "simple": "คำอธิบายแบบง่าย",
+      "deep": "คำอธิบายเชิงลึก",
+      "explanation": "คำอธิบาย"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "กำลังค้นหาพอดแคสต์",
+      "browsingView": "กำลังเรียกดูพอดแคสต์ {{view}}",
+      "browsingSource": "กำลังเรียกดู {{source}}",
+      "browsing": "กำลังเรียกดูพอดแคสต์"
+    },
+    "lookup": {
+      "active": "กำลังค้นหา {{target}}",
+      "activeWithDetails": "กำลังค้นหา {{target}} ({{details}})"
+    },
+    "reading": {
+      "active": "กำลังอ่าน",
+      "withTitle": "กำลังอ่าน “{{title}}”"
+    },
+    "review": {
+      "choosing": "กำลังเลือกโหมดทบทวน",
+      "active": "กำลังทบทวน"
+    },
+    "sentenceStudy": "กำลังเรียนทีละประโยค",
+    "audiobook": {
+      "browsing": "กำลังเรียกดูหนังสือเสียง",
+      "listening": "กำลังฟังหนังสือเสียง",
+      "withTitle": "กำลังฟัง “{{title}}”"
+    },
+    "comic": {
+      "browsing": "กำลังเรียกดูการ์ตูน",
+      "reading": "กำลังอ่านการ์ตูน",
+      "withTitle": "กำลังอ่าน “{{title}}”"
+    },
+    "pdf": {
+      "reading": "กำลังอ่าน PDF",
+      "withTitle": "กำลังอ่าน “{{title}}”"
+    },
+    "media": {
+      "listening": "กำลังฟัง",
+      "listeningWithTitle": "กำลังฟัง “{{title}}”",
+      "watching": "กำลังดู",
+      "watchingWithTitle": "กำลังดู “{{title}}”",
+      "learning": "กำลังเรียนด้วยสื่อ",
+      "learningWithTitle": "กำลังเรียนด้วย “{{title}}”"
+    },
+    "library": {
+      "browsing": "กำลังเรียกดูคลังเนื้อหา",
+      "withTitle": "กำลังเรียกดู “{{title}}”"
+    },
+    "settings": "กำลังปรับการตั้งค่าการเรียนรู้",
+    "insights": "กำลังดูข้อมูลเชิงลึกด้านการเรียนรู้",
+    "account": "กำลังจัดการบัญชี",
+    "navigation": "กำลังเรียกดู LumoraLingo",
+    "voice": "กำลังฝึกพูด",
+    "generic": "มีกิจกรรมการเรียนรู้ที่กำลังดำเนินอยู่",
+    "genericWithTitle": "กำลังใช้งานใน “{{title}}”"
+  },
+  "companion": {
+    "generic": "พร้อมกันนี้: {{activity}}",
+    "podcast": {
+      "playing": "พร้อมกันนี้กำลังเล่น {{episode}}",
+      "playingWithDetails": "พร้อมกันนี้กำลังเล่น {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "เปลี่ยนความเร็วการเล่นเป็น {{rate}}× แล้ว",
+      "liveCaptionsActivated": "เปิดคำบรรยายสดแล้ว",
+      "playbackStarted": "เริ่มเล่นพอดแคสต์แล้ว",
+      "playbackPaused": "หยุดพอดแคสต์ชั่วคราวแล้ว",
+      "playbackCompleted": "เล่นพอดแคสต์จบแล้ว",
+      "liveCaptionsPaused": "หยุดคำบรรยายสดชั่วคราวแล้ว",
+      "liveCaptionsDeactivated": "ปิดคำบรรยายสดแล้ว",
+      "favoriteAdded": "เพิ่ม {{target}} ลงในรายการโปรดแล้ว",
+      "favoriteRemoved": "นำ {{target}} ออกจากรายการโปรดแล้ว",
+      "episodeAddedToPlaylist": "เพิ่ม {{target}} ลงใน {{playlist}} แล้ว",
+      "episodeRemovedFromPlaylist": "นำ {{target}} ออกจาก {{playlist}} แล้ว",
+      "playlistCreated": "สร้าง {{playlist}} แล้ว",
+      "playlistRenamed": "เปลี่ยนชื่อเพลย์ลิสต์แล้ว",
+      "playlistRenamedTo": "เปลี่ยนชื่อเพลย์ลิสต์เป็น “{{name}}” แล้ว",
+      "playlistRenamedFromTo": "เปลี่ยนชื่อเพลย์ลิสต์จาก “{{previousName}}” เป็น “{{name}}” แล้ว",
+      "playlistDeleted": "ลบ {{playlist}} แล้ว",
+      "playlistReordered": "จัดลำดับตอนใน {{playlist}} ใหม่แล้ว",
+      "playlistReorderedPositions": "ย้ายตอนใน {{playlist}} จากตำแหน่ง {{from}} ไปยัง {{to}} แล้ว",
+      "feedSubscribed": "ติดตาม {{channel}} แล้ว",
+      "feedUnsubscribed": "เลิกติดตาม {{channel}} แล้ว",
+      "subscriptionsImported_other": "นำเข้าการติดตามพอดแคสต์ {{count}} รายการแล้ว",
+      "subscriptionsImportedUnknown": "นำเข้าการติดตามพอดแคสต์แล้ว",
+      "downloadStarted": "เริ่มดาวน์โหลด {{target}} แล้ว",
+      "downloadCompleted": "ดาวน์โหลด {{target}} เสร็จแล้ว",
+      "downloadCancelled": "ยกเลิกการดาวน์โหลด {{target}} แล้ว",
+      "downloadFailed": "ไม่สามารถดาวน์โหลด {{target}} ได้",
+      "downloadRemoved": "ลบไฟล์ออฟไลน์ของ {{target}} แล้ว",
+      "downloadsCleared_other": "ล้างรายการดาวน์โหลดพอดแคสต์ {{count}} รายการแล้ว",
+      "downloadsClearedUnknown": "ล้างรายการดาวน์โหลดพอดแคสต์แล้ว",
+      "transcriptionStarted": "เริ่มถอดเสียง {{target}} แล้ว",
+      "retranscriptionStarted": "เริ่มถอดเสียง {{target}} ใหม่แล้ว",
+      "transcriptionCompleted": "ถอดเสียง {{target}} เสร็จแล้ว",
+      "transcriptionFailed": "ไม่สามารถถอดเสียง {{target}} ได้"
+    },
+    "pdf": {
+      "highlightCreated": "สร้างไฮไลต์ใน {{target}} แล้ว",
+      "highlightCreatedOnPage": "สร้างไฮไลต์ที่หน้า {{page}} ของ {{target}} แล้ว",
+      "highlightRemoved": "นำไฮไลต์ออกจาก {{target}} แล้ว",
+      "highlightRemovedOnPage": "นำไฮไลต์ออกจากหน้า {{page}} ของ {{target}} แล้ว"
+    },
+    "visual": {
+      "ocrStarted": "เริ่มรู้จำข้อความใน {{target}} แล้ว",
+      "ocrCompleted": "รู้จำข้อความใน {{target}} เสร็จแล้ว",
+      "ocrCompletedWithProgress": "รู้จำข้อความใน {{target}} เสร็จแล้ว ({{processed}}/{{total}} รายการ)",
+      "ocrFailed": "ไม่สามารถรู้จำข้อความใน {{target}} ได้"
+    },
+    "library": {
+      "indexRefreshStarted": "เริ่มรีเฟรชดัชนีคลังเนื้อหาแล้ว",
+      "indexRefreshStartedFor": "เริ่มรีเฟรช {{title}} แล้ว",
+      "indexRefreshCompleted": "รีเฟรชดัชนีคลังเนื้อหาเสร็จแล้ว",
+      "indexRefreshCompletedFor": "รีเฟรช {{title}} เสร็จแล้ว",
+      "indexRefreshCompletedWithCount": "รีเฟรชดัชนีคลังเนื้อหาเสร็จแล้ว ({{count}} รายการ)",
+      "indexRefreshCompletedForWithCount": "รีเฟรช {{title}} เสร็จแล้ว ({{count}} รายการ)",
+      "indexRefreshFailed": "ไม่สามารถรีเฟรชดัชนีคลังเนื้อหาได้",
+      "indexRefreshFailedFor": "ไม่สามารถรีเฟรช {{title}} ได้",
+      "itemOpened": "เปิดเนื้อหาการเรียนรู้แล้ว",
+      "itemOpenedWithTitle": "เปิด “{{title}}” แล้ว"
+    },
+    "media": {
+      "segmentReplayed": "เล่นช่วงหนึ่งซ้ำแล้ว",
+      "segmentReplayedNumbered": "เล่นช่วงที่ {{segment}} ซ้ำแล้ว",
+      "segmentRepeated": "เล่นช่วงเดิมซ้ำ {{count}} ครั้งภายใน {{window}} วินาที",
+      "rangeRepeated": "เล่นส่วนใกล้วินาทีที่ {{start}} ซ้ำ {{count}} ครั้งภายใน {{window}} วินาที",
+      "playbackRewound": "กรอกลับจากวินาทีที่ {{from}} ไปยัง {{to}} แล้ว",
+      "sentenceBookmarked": "บุ๊กมาร์กประโยคแล้ว",
+      "unclearMarked": "ทำเครื่องหมายว่าเนื้อหาไม่ชัดเจนแล้ว"
+    },
+    "lookup": {
+      "pronunciationRequested": "เล่นเสียงออกคำของรายการที่ค้นหาแล้ว",
+      "pronunciationRequestedFor": "เล่นเสียงออกคำของ {{target}} แล้ว",
+      "opened": "เปิดการค้นหาตามบริบทแล้ว",
+      "openedFor": "ค้นหา {{target}} แล้ว",
+      "sectionViewed": "ดูเนื้อหาการค้นหาแล้ว",
+      "sectionViewedNamed": "ดู {{section}} แล้ว",
+      "sectionViewedFor": "ดูเนื้อหาการค้นหาสำหรับ {{target}} แล้ว",
+      "sectionViewedNamedFor": "ดู {{section}} สำหรับ {{target}} แล้ว",
+      "styleSelected": "เปลี่ยนรูปแบบคำอธิบายการค้นหาแล้ว",
+      "styleSelectedNamed": "เปลี่ยนคำอธิบายการค้นหาเป็น {{style}} แล้ว",
+      "styleSelectedFor": "เปลี่ยนรูปแบบคำอธิบายสำหรับ {{target}} แล้ว",
+      "styleSelectedNamedFor": "เปลี่ยนคำอธิบายสำหรับ {{target}} เป็น {{style}} แล้ว",
+      "relatedTermSelected": "ดูคำที่เกี่ยวข้องแล้ว",
+      "relatedTermSelectedNamed": "ดูคำที่เกี่ยวข้อง {{selected}} แล้ว",
+      "relatedTermSelectedFrom": "เปลี่ยนจาก {{target}} ไปยังคำที่เกี่ยวข้อง {{selected}} แล้ว",
+      "visualizationRequested": "ขอภาพประกอบการค้นหาแล้ว",
+      "visualizationRequestedFor": "ขอภาพประกอบสำหรับ {{target}} แล้ว",
+      "visualizationCompleted": "สร้างภาพประกอบการค้นหาแล้ว",
+      "visualizationCompletedFor": "สร้างภาพประกอบสำหรับ {{target}} แล้ว",
+      "followUpSubmitted": "ส่งคำถามต่อเนื่องสำหรับการค้นหาตามบริบทแล้ว",
+      "followUpSubmittedFor": "ส่งคำถามต่อเนื่องเกี่ยวกับ {{target}} แล้ว",
+      "followUpCompleted": "ตอบคำถามต่อเนื่องสำหรับการค้นหาตามบริบทแล้ว",
+      "followUpCompletedFor": "ตอบคำถามต่อเนื่องเกี่ยวกับ {{target}} แล้ว"
+    },
+    "review": {
+      "helpRequested": "ขอความช่วยเหลือในการทบทวนแล้ว",
+      "stillUnclear": "ยังไม่ชัดเจนหลังใช้ความช่วยเหลือ",
+      "continuedAfterHelp": "ทบทวนต่อหลังใช้ความช่วยเหลือแล้ว",
+      "helpSkipped": "ข้ามความช่วยเหลือในการทบทวนแล้ว",
+      "contextRevealed": "ดูบริบทเพิ่มเติมแล้ว",
+      "audioPlayed": "เล่นเสียงสำหรับทบทวนแล้ว",
+      "responseRecorded": "บันทึกคำตอบในการทบทวนแล้ว",
+      "itemAdvanced": "ไปยังรายการเรียนรู้ถัดไปแล้ว",
+      "sessionStarted": "เริ่มทบทวนแล้ว",
+      "sessionCompleted": "ทบทวนเสร็จแล้ว",
+      "sessionExited": "ออกจากการทบทวนแล้ว"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "บันทึกคำตอบในการเรียนประโยคแล้ว",
+      "itemAdvanced": "ไปยังรายการเรียนรู้ถัดไปแล้ว",
+      "itemRevisited": "กลับไปยังรายการเรียนรู้ก่อนหน้าแล้ว",
+      "sessionStarted": "เริ่มเรียนประโยคแล้ว",
+      "sessionCompleted": "เรียนประโยคเสร็จแล้ว",
+      "sessionExited": "ออกจากการเรียนประโยคแล้ว",
+      "assistanceRequested": "ขอคำอธิบายเพิ่มเติมแล้ว"
+    },
+    "reading": {
+      "assistanceRequested": "ขอคำอธิบายเพิ่มเติมแล้ว"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "เพิ่มรายการลงในการทบทวนคำศัพท์แล้ว",
+      "masteryChanged": "อัปเดตความชำนาญคำศัพท์แล้ว"
+    },
+    "voice": {
+      "practiceResponseRecorded": "ตอบแบบฝึกพูดเสร็จแล้ว"
+    },
+    "fallback": {
+      "pattern": "ตรวจพบรูปแบบกิจกรรมล่าสุด",
+      "action": "ทำกิจกรรมล่าสุดเสร็จแล้ว"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "หน้านี้ยังไม่ได้รายงานกิจกรรมของโดเมน",
+    "producerStale": "ตัวสร้างกิจกรรม {{producer}} ไม่มีการอัปเดต",
+    "producerDisconnected": "ตัวสร้างกิจกรรม {{producer}} ตัดการเชื่อมต่อแล้ว",
+    "sequenceGap_other": "สตรีมกิจกรรมขาดเฟรม {{count}} เฟรม"
+  },
+  "inspector": {
+    "current": "ปัจจุบัน",
+    "background": "เบื้องหลัง",
+    "noOngoing": "ขณะนี้ไม่มีกิจกรรมการเรียนรู้ที่กำลังดำเนินอยู่",
+    "noRecent": "ไม่มีกิจกรรมการเรียนรู้ล่าสุด",
+    "justNow": "เมื่อสักครู่"
+  }
+}

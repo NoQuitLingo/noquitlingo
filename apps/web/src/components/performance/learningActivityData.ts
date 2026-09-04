@@ -15,21 +15,28 @@ export interface LearningActivityStudyEntry {
   podcast_intensive?: number;
 }
 
+export type LearningTrendsCsvHeaders = readonly [
+  period: string,
+  totalMinutes: string,
+  readingMinutes: string,
+  visualReadingMinutes: string,
+  youtubeMinutes: string,
+  sentenceMinutes: string,
+  voiceMinutes: string,
+  reviewMinutes: string,
+  podcastNormalMinutes: string,
+  podcastIntensiveMinutes: string,
+];
+
+const escapeCsvCell = (value: string | number): string => {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
 export const buildLearningTrendsCsv = (
   data: LearningActivityStudyEntry[],
+  headers: LearningTrendsCsvHeaders,
 ): string => {
-  const headers = [
-    "Period",
-    "Total (min)",
-    "Reading (min)",
-    "Visual Reading (min)",
-    "YouTube (min)",
-    "Sentence (min)",
-    "Voice (min)",
-    "Review (min)",
-    "Podcast Normal (min)",
-    "Podcast Intensive (min)",
-  ];
   const rows = data.map((entry) => [
     entry.label || entry.date,
     Math.round(entry.total / 60),
@@ -43,7 +50,9 @@ export const buildLearningTrendsCsv = (
     Math.round((entry.podcast_intensive ?? 0) / 60),
   ]);
 
-  return [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+  return [headers, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(","))
+    .join("\n");
 };
 
 export const selectLearningActivityDailyData = ({

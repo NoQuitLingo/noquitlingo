@@ -15,16 +15,33 @@ vi.mock("react-native", async () => {
     View: createHostComponent("View"),
     Text: createHostComponent("Text"),
     Pressable: createHostComponent("Pressable"),
+    StyleSheet: {
+      create: (styles: Record<string, unknown>) => styles,
+    },
   };
 });
 
 import {
-  getNativeInlineSemanticStyle,
+  getNativeInlineSemanticStyle as getNativeInlineSemanticStyleForTheme,
   getNativeSentenceTokenJoinStyle,
-  getNativeSentenceTokenStyle,
+  getNativeSentenceTokenStyle as getNativeSentenceTokenStyleForTheme,
   isNativeSentenceStudyHighlightEmphasized,
 } from "./NativeSentence";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
+
+const getNativeInlineSemanticStyle = (
+  semantics: Parameters<typeof getNativeInlineSemanticStyleForTheme>[0],
+) => getNativeInlineSemanticStyleForTheme(semantics, "light");
+
+const getNativeSentenceTokenStyle = (
+  variant: Parameters<typeof getNativeSentenceTokenStyleForTheme>[0],
+  emphasizeStudyHighlight = false,
+) =>
+  getNativeSentenceTokenStyleForTheme(
+    variant,
+    "light",
+    emphasizeStudyHighlight,
+  );
 
 describe("getNativeInlineSemanticStyle", () => {
   it("renders every approved EPUB CSS semantic with native styles", () => {
@@ -54,8 +71,11 @@ describe("getNativeInlineSemanticStyle", () => {
 describe("getNativeSentenceTokenStyle", () => {
   it("keeps queried study-word highlights visible with an orange native border", () => {
     expect(getNativeSentenceTokenStyle("study-word")).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.1),
-      borderBottomColor: colorTokens.learning.wordHighlightBorder,
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.learning.wordHighlightBgRgb,
+        0.1,
+      ),
+      borderBottomColor: colorTokensByTheme.light.learning.wordHighlightBorder,
       borderBottomWidth: 1.5,
       borderRadius: 4,
       borderStyle: "solid",
@@ -68,16 +88,22 @@ describe("getNativeSentenceTokenStyle", () => {
 
   it("deepens study highlights only when review emphasis is enabled", () => {
     expect(getNativeSentenceTokenStyle("study-word", true)).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.learning.wordHighlightBgRgb, 0.28),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.learning.wordHighlightBgRgb,
+        0.28,
+      ),
     });
     expect(getNativeSentenceTokenStyle("study-phrase", true)).toMatchObject({
       backgroundColor: rgbaToken(
-        colorTokens.learning.phraseHighlightBgRgb,
+        colorTokensByTheme.light.learning.phraseHighlightBgRgb,
         0.28,
       ),
     });
     expect(getNativeSentenceTokenStyle("vocab", true)).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.05,
+      ),
     });
   });
 
@@ -125,8 +151,14 @@ describe("getNativeSentenceTokenStyle", () => {
 
   it("keeps vocab and collocation emphasis distinct", () => {
     expect(getNativeSentenceTokenStyle("vocab")).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
-      borderBottomColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.05,
+      ),
+      borderBottomColor: rgbaToken(
+        colorTokensByTheme.light.action.primaryBgRgb,
+        0.7,
+      ),
       borderBottomWidth: 1.5,
       borderRadius: 2,
       borderStyle: "dotted",
@@ -136,7 +168,7 @@ describe("getNativeSentenceTokenStyle", () => {
     );
 
     expect(getNativeSentenceTokenStyle("collocation")).toMatchObject({
-      borderBottomColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7),
+      borderBottomColor: colorTokensByTheme.light.learning.collocationUnderline,
       borderBottomWidth: 1.5,
       borderStyle: "solid",
       paddingHorizontal: 2,
@@ -146,6 +178,21 @@ describe("getNativeSentenceTokenStyle", () => {
     );
     expect(getNativeSentenceTokenStyle("collocation")).not.toHaveProperty(
       "backgroundColor",
+    );
+  });
+
+  it("uses the theme-specific semantic collocation underline in dark mode", () => {
+    const darkStyle = getNativeSentenceTokenStyleForTheme(
+      "collocation",
+      "dark",
+    );
+
+    expect(darkStyle).toMatchObject({
+      borderBottomColor: colorTokensByTheme.dark.learning.collocationUnderline,
+      borderBottomWidth: 1.5,
+    });
+    expect(darkStyle.borderBottomColor).not.toBe(
+      rgbaToken(colorTokensByTheme.dark.overlay.scrimRgb, 0.7),
     );
   });
 
@@ -164,10 +211,11 @@ describe("getNativeSentenceTokenStyle", () => {
     expect(getNativeSentenceTokenStyle("study-phrase")).toMatchObject({
       paddingHorizontal: 2,
       backgroundColor: rgbaToken(
-        colorTokens.learning.phraseHighlightBgRgb,
+        colorTokensByTheme.light.learning.phraseHighlightBgRgb,
         0.1,
       ),
-      borderBottomColor: colorTokens.learning.phraseHighlightBorder,
+      borderBottomColor:
+        colorTokensByTheme.light.learning.phraseHighlightBorder,
       borderBottomWidth: 1.5,
       borderRadius: 4,
       borderStyle: "solid",

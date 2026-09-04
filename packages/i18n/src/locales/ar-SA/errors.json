@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "لم يكتمل الإجراء",
+    "message": "تعذّر إكمال هذا الإجراء. حاول مرة أخرى."
+  },
+  "authentication": {
+    "title": "تسجيل الدخول مطلوب",
+    "message": "انتهت صلاحية جلستك. سجّل الدخول مجددًا ثم أعد محاولة الإجراء."
+  },
+  "authorization": {
+    "title": "الإجراء غير مسموح",
+    "message": "لا يملك هذا الحساب إذنًا لإكمال هذا الإجراء."
+  },
+  "connection": {
+    "title": "مشكلة في الاتصال",
+    "message": "تحقق من اتصالك وحاول مرة أخرى."
+  },
+  "fileTooLarge": {
+    "title": "الملف كبير جدًا",
+    "message": "يتجاوز الملف المحدد حد الرفع على الخادم."
+  },
+  "rateLimited": {
+    "title": "يرجى الانتظار",
+    "message": "الخدمة مشغولة. انتظر قليلًا ثم حاول مرة أخرى."
+  },
+  "service": {
+    "title": "الخدمة غير متاحة",
+    "message": "تعذّر على الخدمة إكمال هذا الإجراء. حاول لاحقًا."
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "النسخ على الجوال غير متاح",
+    "mobileUnavailableMessage": "هذا الخادم غير جاهز لاستقبال صوت حلقات Podcast من الجوال. اطلب من المسؤول تفعيل النسخ على الجوال ثم حاول مرة أخرى.",
+    "unavailableTitle": "النسخ غير متاح",
+    "unavailableMessage": "النسخ غير متاح على هذا الخادم. اطلب من المسؤول تفعيله ثم حاول مرة أخرى.",
+    "signInTitle": "تسجيل الدخول مطلوب",
+    "signInMessage": "انتهت صلاحية جلستك. سجّل الدخول مجددًا ثم أعد محاولة النسخ.",
+    "notAllowedTitle": "النسخ غير مسموح",
+    "notAllowedMessage": "لا يملك هذا الحساب صلاحية نسخ هذا الصوت. تحقق من الحساب النشط وحاول مرة أخرى.",
+    "busyTitle": "خدمة النسخ مشغولة",
+    "busyMessage": "انتظر حتى ينتهي نسخ آخر ثم أعد المحاولة.",
+    "episodeTooLargeTitle": "الحلقة كبيرة جدًا",
+    "audioTooLargeTitle": "الصوت كبير جدًا",
+    "episodeTooLargeMessage": "تتجاوز هذه الحلقة حد رفع ملفات النسخ على الخادم.",
+    "audiobookTooLargeMessage": "يتجاوز مسار الكتاب الصوتي حد النسخ على الخادم.",
+    "recordingTooLargeMessage": "يتجاوز هذا التسجيل حد النسخ على الخادم.",
+    "connectionTitle": "مشكلة في الاتصال",
+    "connectionMessage": "تحقق من اتصالك بالإنترنت وحاول مرة أخرى.",
+    "downloadUnavailableTitle": "الصوت المنزّل غير متاح",
+    "downloadUnavailableMessage": "احذف هذه الحلقة ونزّلها مجددًا، ثم أعد محاولة النسخ.",
+    "formatUnsupportedTitle": "تنسيق الصوت غير مدعوم",
+    "episodeFormatUnsupportedMessage": "تنسيق صوت هذه الحلقة غير مدعوم للنسخ.",
+    "audiobookFormatUnsupportedMessage": "تنسيق صوت هذا الكتاب غير مدعوم للنسخ.",
+    "recordingFormatUnsupportedMessage": "تنسيق التسجيل غير مدعوم. سجّله مجددًا ثم حاول مرة أخرى.",
+    "notStartedTitle": "لم يبدأ النسخ",
+    "episodeNotStartedMessage": "تعذّر بدء نسخ هذه الحلقة. حاول مرة أخرى.",
+    "audiobookNotStartedMessage": "تعذّر بدء نسخ هذا الكتاب الصوتي. حاول مرة أخرى.",
+    "recordingNotStartedMessage": "تعذّر نسخ هذا التسجيل. حاول مرة أخرى."
+  }
+}

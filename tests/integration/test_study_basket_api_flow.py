@@ -70,7 +70,10 @@ async def test_study_basket_requires_auth(db_only_client):
     response = await db_only_client.get("/api/study-basket/podcast/episode-1")
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Not authenticated"
+    error = response.json()
+    assert error["error"] == "auth.authentication_required"
+    assert error["message"] == "Sign-in is required."
+    assert "Not authenticated" not in response.text
 
 
 @pytest.mark.asyncio

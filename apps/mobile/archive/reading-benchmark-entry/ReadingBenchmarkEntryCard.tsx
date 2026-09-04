@@ -1,7 +1,7 @@
 import { Text, TouchableOpacity, View } from "react-native";
 import { ArrowRight } from "lucide-react-native";
 
-import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
+import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 interface ReadingBenchmarkEntryCardProps {
   onPress: () => void;
@@ -10,6 +10,7 @@ interface ReadingBenchmarkEntryCardProps {
 export function ReadingBenchmarkEntryCard({
   onPress,
 }: ReadingBenchmarkEntryCardProps) {
+  const { colors, nativeWindFallbacks } = useMobileTheme();
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -33,7 +34,7 @@ export function ReadingBenchmarkEntryCard({
           <Text className="text-text-secondary text-[10px] font-bold uppercase mr-1">
             Open Reading Benchmark
           </Text>
-          <ArrowRight size={12} color="#4b5563" />
+          <ArrowRight size={12} color={colors.text.secondary} />
         </View>
       </View>
     </TouchableOpacity>

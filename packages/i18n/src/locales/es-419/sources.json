@@ -1,0 +1,289 @@
+{
+  "library": {
+    "title": "Biblioteca local",
+    "subtitle": "Explora contenido local.",
+    "activityTitle": "Biblioteca de fuentes",
+    "generatedCover": {
+      "accessibility": "Portada generada para {{title}}, {{kind}}",
+      "kinds": {
+        "book": "Libro",
+        "audio": "Audio",
+        "comic": "Cómic",
+        "pdf": "PDF",
+        "podcast": "Podcast"
+      }
+    },
+    "shelves": "Estanterías",
+    "sourceTypes": {
+      "reading": "Libros",
+      "podcast": "Podcasts",
+      "visualReading": "Cómics",
+      "audiobook": "Audio",
+      "other": "Fuente"
+    },
+    "searchNouns": {
+      "reading": "libros",
+      "podcast": "podcasts",
+      "visualReading": "cómics",
+      "audiobook": "audio",
+      "other": "elementos"
+    },
+    "itemCount_one": "{{formattedCount}} elemento",
+    "itemCount_many": "{{formattedCount}} elementos",
+    "itemCount_other": "{{formattedCount}} elementos",
+    "modeCount_one": "{{formattedCount}} modo",
+    "modeCount_many": "{{formattedCount}} modos",
+    "modeCount_other": "{{formattedCount}} modos",
+    "unitCount_one": "{{formattedCount}} unidad",
+    "unitCount_many": "{{formattedCount}} unidades",
+    "unitCount_other": "{{formattedCount}} unidades",
+    "availableModeCount_one": "{{formattedCount}} modo disponible",
+    "availableModeCount_many": "{{formattedCount}} modos disponibles",
+    "availableModeCount_other": "{{formattedCount}} modos disponibles",
+    "collections": {
+      "groupLabel": "Colecciones de la biblioteca",
+      "all": "Todas las colecciones"
+    },
+    "modes": {
+      "reading": {
+        "title": "Lectura",
+        "description": "Abre el espacio local de lectura de este libro."
+      },
+      "podcast": {
+        "title": "Podcast",
+        "description": "Abre la biblioteca local de podcasts de este canal."
+      },
+      "sentenceStudy": {
+        "title": "Estudio de oraciones",
+        "description": "Estudia este libro mediante práctica oración por oración."
+      },
+      "visualReading": {
+        "title": "Lectura visual",
+        "description": "Abre el lector visual con el progreso guardado."
+      },
+      "pdf": {
+        "title": "PDF",
+        "description": "Abre el lector PDF con el progreso guardado."
+      },
+      "audiobookCasual": {
+        "title": "Escucha libre",
+        "description": "Escucha libremente en el reproductor de audiolibros."
+      },
+      "audiobookTimeline": {
+        "title": "Estudio con línea de tiempo",
+        "description": "Estudia el audiolibro con subtítulos en la línea de tiempo."
+      },
+      "other": {
+        "title": "Modo de aprendizaje",
+        "description": "Abre este elemento en el modo seleccionado."
+      },
+      "sectionTitle": "Modos de estudio",
+      "selectToStart": "Selecciona para comenzar",
+      "none": "No hay un modo disponible."
+    },
+    "index": {
+      "indexing": "Indexando",
+      "indexingShelf": "Indexando estantería",
+      "indexingProgress": "Indexando {{processed}}/{{total}}",
+      "indexingCurrent": "Indexando · {{title}}",
+      "indexingProgressCurrent": "Indexando {{processed}}/{{total}} · {{title}}",
+      "indexingDetail": "Generando unidades de lectura. El libro estará disponible cuando termine la indexación.",
+      "queued": "En cola",
+      "queuedDetail": "Esperando la indexación en segundo plano para habilitar los modos de lectura.",
+      "tooLarge": "Demasiado grande",
+      "tooLargeDetail": "La lectura está disponible, pero se omitió la indexación de Estudio de oraciones porque el libro generó demasiadas unidades. Divídelo en EPUB más pequeños o aumenta el límite para estudiarlo por oración.",
+      "learningMigration": "Migración de aprendizaje",
+      "learningMigrationDetail": "Se están migrando las posiciones guardadas de lectura y repaso. Tus datos están protegidos; inténtalo cuando termine la indexación.",
+      "drmBlocked": "Bloqueado por DRM",
+      "drmBlockedDetail": "Este archivo está protegido con DRM. Importa un EPUB sin DRM.",
+      "formatDrmBlockedDetail": "{{format}} está protegido con DRM. Importa un EPUB sin DRM.",
+      "conversionFailed": "Falló la conversión",
+      "conversionFailedDetail": "No se pudo indexar este libro local. Importa un EPUB válido y sin DRM.",
+      "formatConversionFailedDetail": "Falló la conversión de {{format}}. Importa un EPUB sin DRM.",
+      "unsupported": "No compatible",
+      "pdfUnsupportedDetail": "La lectura de PDF todavía no es compatible.",
+      "formatUnsupportedDetail": "La lectura de {{format}} todavía no es compatible.",
+      "unsupportedDetail": "Este formato de libro local todavía no es compatible con Lectura.",
+      "notReady": "No está listo",
+      "notReadyDetail": "Este libro todavía no está listo para los modos de lectura.",
+      "statusA11y": "Estado del índice: {{status}}"
+    },
+    "fallbackSummary": "Elemento de la biblioteca local listo para aprender.",
+    "noTimestamp": "Sin fecha local",
+    "actions": {
+      "back": "Volver a la biblioteca",
+      "refresh": "Actualizar estantería",
+      "refreshing": "Actualizando…",
+      "tryAgain": "Intentar de nuevo",
+      "dismissMessage": "Descartar mensaje",
+      "clearSearch": "Borrar búsqueda de la biblioteca",
+      "clearSearchTitle": "Borrar búsqueda",
+      "showAll": "Mostrar todos los elementos"
+    },
+    "search": {
+      "label": "Buscar {{noun}}",
+      "placeholder": "Buscar {{noun}}…",
+      "loading": "Buscando en toda la biblioteca…",
+      "loadingMore": "Cargando más coincidencias…",
+      "noneTitle": "No hay {{noun}} que coincidan",
+      "noneMessage": "Prueba con otro título, formato o nombre de carpeta."
+    },
+    "loading": {
+      "sources": "Cargando fuentes…",
+      "sourcesDescription": "Cargando libros, cómics y audiolibros locales.",
+      "shelfItems": "Cargando elementos de la estantería…"
+    },
+    "empty": {
+      "shelf": "Aún no hay elementos en esta estantería.",
+      "sourcesTitle": "No hay fuentes en la biblioteca local",
+      "sourcesMessage": "Importa texto local o agrega contenido en las carpetas configuradas y actualiza la estantería."
+    },
+    "a11y": {
+      "sourceShelves": "Estanterías de fuentes",
+      "shelf": "Estantería de {{type}}, {{count}}",
+      "collection": "{{label}}, {{count}}",
+      "openItem": "Abrir {{title}}",
+      "openItemDetails": "Abrir detalles de {{title}}",
+      "shelfItems": "Elementos de la estantería {{title}}"
+    },
+    "errors": {
+      "sourcesTitle": "Fuentes no disponibles",
+      "sourcesMessage": "No pudimos cargar tus fuentes. Inténtalo de nuevo.",
+      "itemsTitle": "Elementos no disponibles",
+      "itemsMessage": "No pudimos cargar más elementos. Inténtalo de nuevo.",
+      "searchTitle": "Búsqueda no disponible",
+      "searchMessage": "No pudimos buscar en tu estantería. Inténtalo de nuevo.",
+      "refreshTitle": "La estantería no se actualizó",
+      "refreshMessage": "No pudimos actualizar la estantería. Los elementos actuales siguen disponibles.",
+      "modeTitle": "Modo de aprendizaje no disponible",
+      "modeMessage": "No pudimos abrir este modo. Prueba otro o inténtalo de nuevo."
+    }
+  },
+  "organizer": {
+    "examples": {
+      "topicLabel": "Tema y serie",
+      "topicInstruction": "Agrupa por tema y mantén juntos los libros de una misma serie.",
+      "levelLabel": "Nivel de inglés",
+      "levelInstruction": "Agrupa por nivel de inglés: principiante, intermedio y avanzado.",
+      "typeLabel": "Tipo de libro",
+      "typeInstruction": "Separa ficción, no ficción, aprendizaje de idiomas y libros de referencia."
+    },
+    "counts": {
+      "book_one": "{{formattedCount}} libro",
+      "book_many": "{{formattedCount}} libros",
+      "book_other": "{{formattedCount}} libros",
+      "collection_one": "{{formattedCount}} colección",
+      "collection_many": "{{formattedCount}} colecciones",
+      "collection_other": "{{formattedCount}} colecciones",
+      "categorizedBook_one": "{{formattedCount}} libro clasificado",
+      "categorizedBook_many": "{{formattedCount}} libros clasificados",
+      "categorizedBook_other": "{{formattedCount}} libros clasificados",
+      "unclassifiedBook_one": "{{formattedCount}} libro sin clasificar",
+      "unclassifiedBook_many": "{{formattedCount}} libros sin clasificar",
+      "unclassifiedBook_other": "{{formattedCount}} libros sin clasificar",
+      "newBook_one": "{{formattedCount}} libro nuevo",
+      "newBook_many": "{{formattedCount}} libros nuevos",
+      "newBook_other": "{{formattedCount}} libros nuevos",
+      "existingCollection_one": "{{formattedCount}} colección existente",
+      "existingCollection_many": "{{formattedCount}} colecciones existentes",
+      "existingCollection_other": "{{formattedCount}} colecciones existentes",
+      "newCollection_one": "{{formattedCount}} colección nueva",
+      "newCollection_many": "{{formattedCount}} colecciones nuevas",
+      "newCollection_other": "{{formattedCount}} colecciones nuevas",
+      "joiningExisting": "{{formattedCount}} se unirán a existentes",
+      "categorized": "{{formattedCount}} clasificados",
+      "unclassified": "{{formattedCount}} sin clasificar"
+    },
+    "bookList": {
+      "empty": "No hay libros actuales. Esta colección aún podrá usarse para libros futuros.",
+      "keptUnclassified": "Se mantuvo sin clasificar después de las comprobaciones de IA"
+    },
+    "quality": {
+      "verifiedTitle": "Se completó la segunda comprobación",
+      "reviewTitle": "Revisa estas sugerencias con cuidado",
+      "checked_one": "Se comprobó {{formattedCount}} libro antes de mostrar esta vista previa.",
+      "checked_many": "Se comprobaron {{formattedCount}} libros antes de mostrar esta vista previa.",
+      "checked_other": "Se comprobaron {{formattedCount}} libros antes de mostrar esta vista previa.",
+      "unverified": "Algunas asignaciones no pudieron verificarse de manera independiente."
+    },
+    "initial": {
+      "description": "Revisa la estructura propuesta antes de reemplazar las colecciones automáticas o de IA actuales.",
+      "mobileDescription": "Revisa esta estructura antes de aplicarla a tu estantería.",
+      "title": "Colecciones propuestas"
+    },
+    "pending": {
+      "description": "La pertenencia actual de los libros no cambiará.",
+      "title": "Revisar decisiones"
+    },
+    "rows": {
+      "fallback": "Alternativa",
+      "unclassified": "Sin clasificar",
+      "unclassifiedSummary": "Libros que no coinciden de forma segura con una colección confirmada.",
+      "joinExisting": "Unirse a una colección existente",
+      "createNew": "Crear colección nueva",
+      "keepUnclassified": "Mantener sin clasificar",
+      "keepUnclassifiedSummary": "Estos libros seguirán disponibles en Todos los libros y Sin clasificar."
+    },
+    "errorTitle": "La estantería no se organizó",
+    "mobileErrorTitle": "No se completó la organización con IA",
+    "actions": {
+      "openSettings": "Abrir configuración",
+      "cancel": "Cancelar",
+      "applying": "Aplicando…",
+      "changeInstruction": "Cambiar instrucción",
+      "editInstruction": "Editar instrucción",
+      "applyCollections": "Aplicar colecciones",
+      "applyDecisions": "Aplicar decisiones",
+      "tryAgain": "Intentar de nuevo",
+      "preview": "Vista previa de la organización"
+    },
+    "loading": {
+      "creating": "Creando y comprobando sugerencias…",
+      "creatingMessage": "Nada cambiará hasta que revises y apliques el resultado.",
+      "applying": "Aplicando las colecciones revisadas…"
+    },
+    "prompt": {
+      "label": "¿Cómo debería organizarse esta estantería?",
+      "placeholder": "Por ejemplo: agrupa por tema, mantén juntas las series y separa los libros de referencia.",
+      "hint": "Una oración es suficiente.",
+      "examples": "Ejemplos",
+      "privacy": "La IA recibe metadatos como título, autor, resumen, idioma, formato y nombre de carpeta. No se envían el contenido del libro ni rutas absolutas."
+    },
+    "a11y": {
+      "expand": "Expande la lista de libros.",
+      "collapse": "Contrae la lista de libros.",
+      "row": "{{title}}, {{count}}",
+      "openPreview": "Abre una vista previa de colecciones de IA para revisar.",
+      "closeDialog": "Cerrar cuadro de diálogo",
+      "send": "Enviar instrucción",
+      "sendHint": "Crea una vista previa de organización con IA para revisar.",
+      "fill": "Completa: {{instruction}}"
+    },
+    "trigger": {
+      "reviewNew": "Revisar {{formattedCount}} nuevos",
+      "reorganize": "Reorganizar con IA",
+      "organize": "Organizar con IA",
+      "pendingTitle": "Revisar libros nuevos",
+      "reorganizeTitle": "Reorganizar libros con IA",
+      "organizeTitle": "Organizar libros con IA",
+      "limit": "La organización con IA admite hasta {{formattedCount}} libros por vista previa."
+    },
+    "errors": {
+      "conflict": "Tu estantería cambió mientras estaba abierta la vista previa. Crea una nueva e inténtalo de nuevo.",
+      "mobileConflict": "Cambió la estantería o el esquema de colecciones. Crea una vista previa nueva antes de aplicar.",
+      "service": "La organización con IA no está disponible. Revisa la configuración del servicio de IA e inténtalo de nuevo.",
+      "mobileService": "La organización con IA no está disponible. Revisa la configuración de IA e inténtalo de nuevo.",
+      "tooLarge": "La estantería es demasiado grande para organizarla de una vez. Organiza una colección más pequeña.",
+      "mobileTooLarge": "La estantería es demasiado grande para una sola vista previa de IA. Organiza una más pequeña e inténtalo de nuevo.",
+      "default": "No pudimos organizar esta estantería. Inténtalo de nuevo.",
+      "mobileTitle": "Los libros no se organizaron",
+      "mobileMessage": "No pudimos organizar estos libros. No se aplicaron cambios a las colecciones. Inténtalo de nuevo."
+    },
+    "appliedInitial_one": "Se aplicó {{collections}}. {{unclassified}} permanece en Sin clasificar.",
+    "appliedInitial_many": "Se aplicaron {{collections}}. {{unclassified}} permanecen en Sin clasificar.",
+    "appliedInitial_other": "Se aplicaron {{collections}}. {{unclassified}} permanecen en Sin clasificar.",
+    "appliedPending_one": "Se revisó {{reviewed}}. {{unclassified}} permanece en Sin clasificar.",
+    "appliedPending_many": "Se revisaron {{reviewed}}. {{unclassified}} permanecen en Sin clasificar.",
+    "appliedPending_other": "Se revisaron {{reviewed}}. {{unclassified}} permanecen en Sin clasificar."
+  }
+}

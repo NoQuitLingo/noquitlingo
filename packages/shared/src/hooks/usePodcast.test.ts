@@ -134,6 +134,41 @@ describe("podcast discovery queries", () => {
     expect(podcastSearchMock).toHaveBeenCalledWith("speech", 12, "1304");
     expect(podcastGetTrendingMock).toHaveBeenCalledWith(20, "1304");
   });
+
+  it("returns semantic discovery error state without product copy", () => {
+    useQueryMock.mockReturnValue({
+      data: [],
+      isLoading: false,
+      error: new Error(
+        "Request failed for https://user:secret@example.com/podcasts",
+      ),
+    });
+
+    const result = usePodcastSearch("speech");
+
+    expect(result.hasError).toBe(true);
+    expect(result).not.toHaveProperty("error");
+  });
+
+  it("keeps bounded discovery codes while replacing backend messages", () => {
+    useQueryMock.mockReturnValue({
+      data: [],
+      isLoading: false,
+      error: new ApiErrorMock(429, "provider quota for private endpoint", {
+        code: "discovery_rate_limited",
+        retry_after: 30,
+      }),
+    });
+
+    const result = useTrendingPodcasts();
+
+    expect(result).toMatchObject({
+      hasError: true,
+      errorCode: "discovery_rate_limited",
+      retryAfter: 30,
+    });
+    expect(result).not.toHaveProperty("error");
+  });
 });
 
 describe("usePodcastFeedDetailQuery", () => {
@@ -311,6 +346,6 @@ describe("podcast discovery query errors", () => {
     ]);
     expect(result.errorCode).toBe("discovery_rate_limited");
     expect(result.retryAfter).toBe(12);
-    expect(result.error).toBe("Rate limited");
+    expect(result.hasError).toBe(true);
   });
 });

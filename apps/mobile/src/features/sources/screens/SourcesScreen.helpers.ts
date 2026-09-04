@@ -4,8 +4,14 @@ import type {
   LocalSourceLibrarySource,
   SourceShelfItem,
 } from "@lumoralingo/api";
+import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
 
-import { colorTokens } from "../../../styles/tokens";
+import type { ColorTokens } from "../../../styles/tokens";
+
+export type SourcesLocalization = {
+  formatter: LocaleFormatter;
+  t: I18nRuntime["t"];
+};
 
 export const BUILTIN_LOCAL_SOURCE_IDS = new Set([
   "builtin:reading:local",
@@ -16,29 +22,79 @@ export const BUILTIN_LOCAL_SOURCE_IDS = new Set([
 export const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
   BUILTIN_LOCAL_SOURCE_IDS.has(source.source_id);
 
-export const formatSourceTypeLabel = (sourceType?: string) => {
-  if (sourceType === "reading") return "Reading";
-  if (sourceType === "visual-reading") return "Visual Reading";
-  if (sourceType === "audiobook") return "Audiobook";
-  return "Source";
+export const formatSourceTypeLabel = (
+  sourceType: string | undefined,
+  t: I18nRuntime["t"],
+) => {
+  if (sourceType === "reading") {
+    return t("sources:library.sourceTypes.reading");
+  }
+  if (sourceType === "podcast") {
+    return t("sources:library.sourceTypes.podcast");
+  }
+  if (sourceType === "visual-reading") {
+    return t("sources:library.sourceTypes.visualReading");
+  }
+  if (sourceType === "audiobook") {
+    return t("sources:library.sourceTypes.audiobook");
+  }
+  return t("sources:library.sourceTypes.other");
 };
 
-export const formatModeLabel = (mode: string) => {
+export const formatShelfSearchNoun = (
+  sourceType: string | undefined,
+  t: I18nRuntime["t"],
+) => {
+  if (sourceType === "reading") {
+    return t("sources:library.searchNouns.reading");
+  }
+  if (sourceType === "podcast") {
+    return t("sources:library.searchNouns.podcast");
+  }
+  if (sourceType === "visual-reading") {
+    return t("sources:library.searchNouns.visualReading");
+  }
+  if (sourceType === "audiobook") {
+    return t("sources:library.searchNouns.audiobook");
+  }
+  return t("sources:library.searchNouns.other");
+};
+
+export const formatModeLabel = (mode: string, t: I18nRuntime["t"]) => {
   switch (mode) {
     case "reading":
-      return "Reading";
+      return t("sources:library.modes.reading.title");
     case "sentence_study":
-      return "Sentence Study";
+      return t("sources:library.modes.sentenceStudy.title");
     case "audiobook_casual":
-      return "Casual";
+      return t("sources:library.modes.audiobookCasual.title");
     case "audiobook_timeline":
-      return "Timeline";
+      return t("sources:library.modes.audiobookTimeline.title");
     case "visual_reading":
-      return "Visual Reading";
+      return t("sources:library.modes.visualReading.title");
     case "pdf":
-      return "PDF";
+      return t("sources:library.modes.pdf.title");
     default:
-      return mode.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+      return t("sources:library.modes.other.title");
+  }
+};
+
+export const formatModeDescription = (mode: string, t: I18nRuntime["t"]) => {
+  switch (mode) {
+    case "reading":
+      return t("sources:library.modes.reading.description");
+    case "sentence_study":
+      return t("sources:library.modes.sentenceStudy.description");
+    case "audiobook_casual":
+      return t("sources:library.modes.audiobookCasual.description");
+    case "audiobook_timeline":
+      return t("sources:library.modes.audiobookTimeline.description");
+    case "visual_reading":
+      return t("sources:library.modes.visualReading.description");
+    case "pdf":
+      return t("sources:library.modes.pdf.description");
+    default:
+      return t("sources:library.modes.other.description");
   }
 };
 
@@ -86,29 +142,51 @@ const normalizeShelfIndexStatus = (item: SourceShelfItem) => {
 const isDrmIndexFailure = (item: SourceShelfItem) =>
   item.index_error?.toLowerCase().includes("drm") ?? false;
 
-const formatIndexedUnitsLabel = (item: SourceShelfItem) => {
+const formatIndexedUnitsLabel = (
+  item: SourceShelfItem,
+  { formatter, t }: SourcesLocalization,
+) => {
   const count = item.indexed_units;
   if (typeof count !== "number" || count <= 0) return null;
-  return `${count} ${count === 1 ? "unit" : "units"}`;
+  return t("sources:library.unitCount", {
+    count,
+    formattedCount: formatter.formatNumber(count),
+  });
 };
 
-const formatFailedReadingIndexDetail = (item: SourceShelfItem) => {
+const formatFailedReadingIndexDetail = (
+  item: SourceShelfItem,
+  t: I18nRuntime["t"],
+) => {
   const sourceFormat = item.source_format?.trim().toUpperCase() ?? "";
   if (isDrmIndexFailure(item)) {
     return sourceFormat && sourceFormat !== "EPUB"
-      ? `${sourceFormat} DRM blocked. Import a DRM-free EPUB.`
-      : "DRM blocked. Import a DRM-free EPUB.";
+      ? t("sources:library.index.formatDrmBlockedDetail", {
+          format: sourceFormat,
+        })
+      : t("sources:library.index.drmBlockedDetail");
   }
   return sourceFormat && sourceFormat !== "EPUB"
-    ? `${sourceFormat} conversion failed. Import a DRM-free EPUB.`
-    : "This book could not be indexed. Import a valid DRM-free EPUB.";
+    ? t("sources:library.index.formatConversionFailedDetail", {
+        format: sourceFormat,
+      })
+    : t("sources:library.index.conversionFailedDetail");
 };
 
-const formatUnsupportedReadingDetail = (item: SourceShelfItem) => {
+const formatUnsupportedReadingDetail = (
+  item: SourceShelfItem,
+  t: I18nRuntime["t"],
+) => {
   const sourceFormat = item.source_format?.trim().toUpperCase() ?? "";
-  if (sourceFormat === "PDF") return "PDF page rendering is not ready yet.";
-  if (sourceFormat) return `${sourceFormat} reading is not supported yet.`;
-  return "This local book format is not supported for Reading yet.";
+  if (sourceFormat === "PDF") {
+    return t("sources:library.index.pdfUnsupportedDetail");
+  }
+  if (sourceFormat) {
+    return t("sources:library.index.formatUnsupportedDetail", {
+      format: sourceFormat,
+    });
+  }
+  return t("sources:library.index.unsupportedDetail");
 };
 
 export const isReadingIndexPending = (item: SourceShelfItem) => {
@@ -128,56 +206,60 @@ export const isReadingModeBlockedByIndex = (
 
 export const getShelfIndexPresentation = (
   item: SourceShelfItem,
+  localization: SourcesLocalization,
 ): ShelfIndexPresentation | null => {
+  const { t } = localization;
   const status = normalizeShelfIndexStatus(item);
   if (!status || status === "indexed") return null;
   if (status === "indexing") {
     return {
-      label: "Indexing",
-      detail: "Reading units are being generated.",
-      progressLabel: formatIndexedUnitsLabel(item),
+      label: t("sources:library.index.indexing"),
+      detail: t("sources:library.index.indexingDetail"),
+      progressLabel: formatIndexedUnitsLabel(item, localization),
       tone: "info",
     };
   }
   if (status === "discovered" || status === "queued" || status === "pending") {
     return {
-      label: "Queued",
-      detail: "Waiting for background indexing.",
+      label: t("sources:library.index.queued"),
+      detail: t("sources:library.index.queuedDetail"),
       tone: "info",
     };
   }
   if (status === "too_many_units") {
     return {
-      label: "Too large",
-      detail: "Reading is available, but Sentence Study indexing was skipped.",
-      progressLabel: formatIndexedUnitsLabel(item),
+      label: t("sources:library.index.tooLarge"),
+      detail: t("sources:library.index.tooLargeDetail"),
+      progressLabel: formatIndexedUnitsLabel(item, localization),
       tone: "warning",
     };
   }
   if (status === "migration_blocked") {
     return {
-      label: "Learning migration",
-      detail: "Saved reading and review positions are being migrated.",
+      label: t("sources:library.index.learningMigration"),
+      detail: t("sources:library.index.learningMigrationDetail"),
       tone: "warning",
     };
   }
   if (status === "failed") {
     return {
-      label: isDrmIndexFailure(item) ? "DRM blocked" : "Conversion failed",
-      detail: formatFailedReadingIndexDetail(item),
+      label: isDrmIndexFailure(item)
+        ? t("sources:library.index.drmBlocked")
+        : t("sources:library.index.conversionFailed"),
+      detail: formatFailedReadingIndexDetail(item, t),
       tone: "warning",
     };
   }
   if (status === "pending_materialization") {
     return {
-      label: "Unsupported",
-      detail: formatUnsupportedReadingDetail(item),
+      label: t("sources:library.index.unsupported"),
+      detail: formatUnsupportedReadingDetail(item, t),
       tone: "warning",
     };
   }
   return {
-    label: "Not ready",
-    detail: item.index_error || "This book is not ready for reading modes yet.",
+    label: t("sources:library.index.notReady"),
+    detail: t("sources:library.index.notReadyDetail"),
     tone: "muted",
   };
 };
@@ -199,33 +281,33 @@ export const libraryCollectionMatchesItem = (
   );
 };
 
-export const getBookTone = (seed: string) => {
+export const getBookTone = (seed: string, colors: ColorTokens) => {
   const n = seed.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const tones = [
     {
-      cover: colorTokens.status.warning,
-      spine: colorTokens.text.primary,
-      text: colorTokens.text.inverse,
+      cover: colors.status.warning,
+      spine: colors.text.primary,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.status.info,
-      spine: colorTokens.action.infoBg,
-      text: colorTokens.text.inverse,
+      cover: colors.status.info,
+      spine: colors.action.infoBg,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.status.success,
-      spine: colorTokens.text.primary,
-      text: colorTokens.text.inverse,
+      cover: colors.status.success,
+      spine: colors.text.primary,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.action.infoBg,
-      spine: colorTokens.action.primaryBg,
-      text: colorTokens.text.inverse,
+      cover: colors.action.infoBg,
+      spine: colors.action.primaryBg,
+      text: colors.text.inverse,
     },
     {
-      cover: colorTokens.text.secondary,
-      spine: colorTokens.text.primary,
-      text: colorTokens.text.inverse,
+      cover: colors.text.secondary,
+      spine: colors.text.primary,
+      text: colors.text.inverse,
     },
   ];
   return tones[n % tones.length];
@@ -238,16 +320,19 @@ export const getBookMonogram = (title: string) => {
   return `${words[0][0] ?? "B"}${words[1][0] ?? "K"}`.toUpperCase();
 };
 
-export const formatShelfItemTime = (item: SourceShelfItem) => {
+export const formatShelfItemTime = (
+  item: SourceShelfItem,
+  { formatter, t }: SourcesLocalization,
+) => {
   const value = item.published_at || item.updated_at;
-  if (!value) return "No local timestamp";
-  const ts = new Date(value);
-  if (Number.isNaN(ts.getTime())) return "No local timestamp";
-  return ts.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  if (!value) return t("sources:library.noTimestamp");
+  return (
+    formatter.formatInstant(value, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    }) || t("sources:library.noTimestamp")
+  );
 };
 
 export const getFallbackIcon = (sourceType?: string) => {

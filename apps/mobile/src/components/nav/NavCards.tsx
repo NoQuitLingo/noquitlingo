@@ -1,44 +1,40 @@
+import { useI18n } from "@lumoralingo/i18n/react";
 import { memo } from "react";
-import {
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 // Use expo-image (not react-native's bare Image): RN core rejects non-standard
 // MIME types like `image/jpg` (some podcast CDNs, notably cloudfront-served
 // uploads, serve covers with that MIME instead of `image/jpeg`). The rest of
 // the cover surfaces (SourceShelfGrid, PodcastArtworkImage, comic screens)
 // already use expo-image -- keep nav covers consistent with them.
 import { Image } from "expo-image";
-import { ArrowRight } from "lucide-react-native";
 import { withTone } from "../../utils/navHelpers";
-import { surfaceStyles } from "../../styles/surfaces";
-import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { rgbaToken } from "../../styles/tokens";
 import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverImage";
+import { GeneratedCover, getGeneratedCoverKind } from "../GeneratedCover";
 import {
-  GeneratedCover,
-  getGeneratedCoverKind,
-} from "../GeneratedCover";
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
+import { createThemedStyles } from "../../theme/mobileTheme";
+import { ForwardArrowIcon } from "../ui/DirectionalIcons";
 
-const navCardStyles = StyleSheet.create({
+const navCardStyles = createThemedStyles(({ colors }) => ({
   imageFill: {
     ...StyleSheet.absoluteFill,
     height: "100%",
     width: "100%",
   },
   pillSurface: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.85),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.85),
   },
   problemBadge: {
-    backgroundColor: colorTokens.status.warning,
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.65),
+    backgroundColor: colors.status.warning,
+    borderColor: rgbaToken(colors.status.warningRgb, 0.65),
   },
   progressTrack: {
-    backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.7),
+    backgroundColor: rgbaToken(colors.overlay.whiteRgb, 0.7),
   },
-});
+}));
 
 export function SectionHeader({
   title,
@@ -49,6 +45,7 @@ export function SectionHeader({
   subtitle: string;
   rightLabel?: string;
 }) {
+  const { nativeWindFallbacks } = useMobileTheme();
   return (
     <View className="mb-4 mt-7 flex-row items-end justify-between gap-3">
       <View className="flex-1 pr-2">
@@ -100,7 +97,9 @@ export const CoverCard = memo(function CoverCard({
   square?: boolean;
   showBorder?: boolean;
 }) {
-  const tone = withTone(toneIndex);
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const themedNavCardStyles = useThemedStyles(navCardStyles);
+  const tone = withTone(toneIndex, colors);
   const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken);
   const generatedCoverKind = getGeneratedCoverKind(typeLabel);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
@@ -118,8 +117,8 @@ export const CoverCard = memo(function CoverCard({
       }`}
       style={{
         aspectRatio: square ? 1 : 2 / 3,
-        backgroundColor: imageSource ? tone.base : colorTokens.surface.subtle,
-        borderColor: showBorder ? colorTokens.border.subtle : "transparent",
+        backgroundColor: imageSource ? tone.base : colors.surface.subtle,
+        borderColor: showBorder ? colors.border.subtle : "transparent",
       }}
     >
       {imageSource ? (
@@ -135,7 +134,7 @@ export const CoverCard = memo(function CoverCard({
           cachePolicy="memory-disk"
           contentFit="cover"
           recyclingKey={recyclingKey ?? `${typeLabel}:${title}`}
-          style={navCardStyles.imageFill}
+          style={themedNavCardStyles.imageFill}
         />
       ) : (
         <GeneratedCover
@@ -150,7 +149,7 @@ export const CoverCard = memo(function CoverCard({
           <View
             className={`rounded-full px-2 py-1 ${pillBorderClass}`}
             style={[
-              navCardStyles.pillSurface,
+              themedNavCardStyles.pillSurface,
               showBorder ? nativeWindFallbacks.borderSubtle : undefined,
             ]}
           >
@@ -167,7 +166,7 @@ export const CoverCard = memo(function CoverCard({
             {problemLabel ? (
               <View
                 className="mb-1 rounded-full border px-2 py-1"
-                style={navCardStyles.problemBadge}
+                style={themedNavCardStyles.problemBadge}
               >
                 <Text className="text-text-inverse text-[9px] font-black uppercase">
                   {problemLabel}
@@ -178,7 +177,7 @@ export const CoverCard = memo(function CoverCard({
               <View
                 className={`mb-1 rounded-full px-2 py-1 ${pillBorderClass}`}
                 style={[
-                  navCardStyles.pillSurface,
+                  themedNavCardStyles.pillSurface,
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
@@ -191,7 +190,7 @@ export const CoverCard = memo(function CoverCard({
               <View
                 className={`rounded-full px-2 py-1 ${pillBorderClass}`}
                 style={[
-                  navCardStyles.pillSurface,
+                  themedNavCardStyles.pillSurface,
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
@@ -208,7 +207,7 @@ export const CoverCard = memo(function CoverCard({
         <View className="absolute inset-x-3 bottom-3 flex-row justify-end">
           <View
             className="rounded-full px-2 py-1"
-            style={navCardStyles.pillSurface}
+            style={themedNavCardStyles.pillSurface}
           >
             <Text className="text-text-primary text-[10px] font-semibold">
               {progressLabel}%
@@ -220,7 +219,7 @@ export const CoverCard = memo(function CoverCard({
       {imageSource && typeof progress === "number" ? (
         <View
           className="absolute left-0 right-0 bottom-0 h-1.5"
-          style={navCardStyles.progressTrack}
+          style={themedNavCardStyles.progressTrack}
         >
           <View
             className="h-full bg-action-primary-bg"
@@ -245,12 +244,14 @@ export function MiniCoverStack({
     typeLabel?: string;
   }>;
 }) {
+  const { colors } = useMobileTheme();
+  const themedNavCardStyles = useThemedStyles(navCardStyles);
   const previewSources = sources.slice(0, 3);
 
   return (
     <View className="h-14 w-[104px] flex-row items-end justify-end">
       {previewSources.map((source, idx) => {
-        const tone = withTone(source.toneIndex);
+        const tone = withTone(source.toneIndex, colors);
         const imageSource = buildSourceCoverImageSource(
           source.coverImage,
           imageAuthToken,
@@ -271,7 +272,7 @@ export function MiniCoverStack({
               <Image
                 source={imageSource}
                 contentFit="cover"
-                style={navCardStyles.imageFill}
+                style={themedNavCardStyles.imageFill}
               />
             ) : (
               <GeneratedCover
@@ -297,29 +298,35 @@ export type NoHistoryTaskHeroAction = {
 
 export function NoHistoryTaskHero({
   actions,
-  description = "One tap opens the real learning workspace.",
-  title = "Start your first 5-minute session",
+  description,
+  title,
 }: {
   actions: NoHistoryTaskHeroAction[];
   description?: string;
   title?: string;
 }) {
+  const { t } = useI18n();
+  const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
   const [primaryAction, ...secondaryActions] = actions;
+  const resolvedTitle =
+    title ?? t("navigation:dashboard.home.firstSessionTitle");
+  const resolvedDescription =
+    description ?? t("navigation:dashboard.home.oneTapDescription");
 
   return (
     <View
       className="rounded-[32px] border px-5 py-5"
-      style={surfaceStyles.glassCard}
+      style={surfaces.glassCard}
     >
       <Text className="text-text-primary text-2xl font-bold tracking-tight">
-        {title}
+        {resolvedTitle}
       </Text>
       <Text className="text-text-secondary text-sm mt-2 leading-5">
-        {description}
+        {resolvedDescription}
       </Text>
 
       <Text className="text-text-primary text-[10px] mt-4 uppercase font-bold">
-        Quick actions
+        {t("navigation:dashboard.home.quickActions")}
       </Text>
       <View className="mt-2 gap-2">
         {primaryAction ? (
@@ -327,10 +334,10 @@ export function NoHistoryTaskHero({
             className="rounded-2xl bg-action-primary-bg px-4 py-3.5 flex-row items-center justify-center"
             onPress={primaryAction.onPress}
           >
-            <Text className="text-text-inverse text-sm font-semibold mr-1.5">
+            <Text className="text-text-inverse text-sm font-semibold me-1.5">
               {primaryAction.label}
             </Text>
-            <ArrowRight size={14} color={colorTokens.text.inverse} />
+            <ForwardArrowIcon size={14} color={colors.text.inverse} />
           </TouchableOpacity>
         ) : null}
 

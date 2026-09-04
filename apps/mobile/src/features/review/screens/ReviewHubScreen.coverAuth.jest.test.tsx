@@ -5,7 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import ReviewHubScreen from "./ReviewHubScreen";
 
 const mockReviewHub = {
-  getContentQueue: jest.fn(),
+  getPodcastInventory: jest.fn(),
   getReadingQueue: jest.fn(),
   getSentenceQueue: jest.fn(),
   imageAuthToken: null as string | null,
@@ -14,9 +14,9 @@ const mockReviewHub = {
 };
 
 jest.mock("@lumoralingo/api", () => ({
-  contentReviewApi: {
-    getPodcastQueue: (...args: unknown[]) =>
-      mockReviewHub.getContentQueue(...args),
+  podcastReviewApi: {
+    getInventory: (...args: unknown[]) =>
+      mockReviewHub.getPodcastInventory(...args),
   },
   readingReviewApi: {
     getQueue: (...args: unknown[]) => mockReviewHub.getReadingQueue(...args),
@@ -24,6 +24,10 @@ jest.mock("@lumoralingo/api", () => ({
   reviewApi: {
     getQueue: (...args: unknown[]) => mockReviewHub.getSentenceQueue(...args),
   },
+}));
+
+jest.mock("../../../lib/useActiveMobilePersistenceScopeKey", () => ({
+  useActiveMobilePersistenceScopeKey: () => null,
 }));
 
 jest.mock("@lumoralingo/store", () => ({
@@ -72,6 +76,7 @@ jest.mock("lucide-react-native", () => {
     Brain: Icon,
     CheckCircle2: Icon,
     Headphones: Icon,
+    RotateCcw: Icon,
   };
 });
 
@@ -120,11 +125,14 @@ describe("ReviewHubScreen protected covers", () => {
       ],
       total_count: 1,
     });
-    mockReviewHub.getContentQueue.mockReset();
-    mockReviewHub.getContentQueue.mockResolvedValue({
+    mockReviewHub.getPodcastInventory.mockReset();
+    mockReviewHub.getPodcastInventory.mockResolvedValue({
       due_count: 0,
-      items: [],
-      total_count: 0,
+      first_due_clip: null,
+      first_new_clip: null,
+      new_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
     });
     mockReviewHub.setLastReviewMode.mockReset();
     mockReviewHub.syncImageAuthToken.mockReset();

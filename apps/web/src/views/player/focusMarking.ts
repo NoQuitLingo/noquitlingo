@@ -4,7 +4,7 @@ interface SegmentTimeRange {
   endTime: number;
 }
 
-interface ReplayWindow {
+export interface ReplayWindow {
   startTime: number;
   endTime: number;
 }
@@ -147,6 +147,23 @@ export const resolveReplayWindowForSegment = <T extends SegmentTimeRange>(
   }
 
   return { startTime, endTime };
+};
+
+export const getReplayWindowSegmentIndexes = <T extends SegmentTimeRange>(
+  segments: T[],
+  replayWindow: ReplayWindow,
+): number[] => {
+  const startTime = Math.max(0, Number(replayWindow.startTime) || 0);
+  const endTime = Math.max(
+    startTime,
+    Number(replayWindow.endTime) || startTime,
+  );
+  return segments
+    .filter((segment) => {
+      const range = toSafeRange(segment);
+      return range.end > startTime && range.start < endTime;
+    })
+    .map((segment) => segment.index);
 };
 
 export const resolveUnclearMarkReplaySelection = <T extends SegmentTimeRange>(

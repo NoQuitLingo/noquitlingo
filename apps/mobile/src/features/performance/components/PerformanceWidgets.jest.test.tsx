@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 import {
   DailyTrendChart,
   LearningActivityHeatmap,
@@ -83,7 +83,7 @@ describe("PerformanceWidgets", () => {
     expect(
       screen.getByTestId("daily-trend-segment-youtube").props.style,
     ).toMatchObject({
-      backgroundColor: colorTokens.data.studyTimeYoutube,
+      backgroundColor: colorTokensByTheme.light.data.studyTimeYoutube,
       height: "6.25%",
     });
     expect(screen.queryByText("Podcast")).toBeNull();
@@ -166,7 +166,7 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    expect(screen.getByText("TOTAL 50h 0m")).toBeTruthy();
+    expect(screen.getByText("TOTAL 50h")).toBeTruthy();
   });
 
   it("formats mixed hour+minute durations in daily trend", () => {
@@ -338,13 +338,13 @@ describe("PerformanceWidgets", () => {
       );
 
       const day = screen.getByRole("button", {
-        name: "2026-08-25, 95 minutes studied",
+        name: "Aug 25, 2026, 95 minutes studied",
       });
       fireEvent.press(day);
 
       expect(day.props.accessibilityState).toEqual({ selected: true });
-      expect(screen.getByText("2026-08-25")).toBeTruthy();
-      expect(screen.getByText("95 min")).toBeTruthy();
+      expect(screen.getByText("Aug 25, 2026")).toBeTruthy();
+      expect(screen.getByText("1h 35m")).toBeTruthy();
       expect(screen.getByText("Compared with your active days")).toBeTruthy();
       expect(screen.getByText("Less")).toBeTruthy();
       expect(screen.getByText("More")).toBeTruthy();
@@ -399,8 +399,8 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    expect(screen.getByText("50h 0m total")).toBeTruthy();
-    expect(screen.getByText("50h 0m")).toBeTruthy();
+    expect(screen.getByText("50h total")).toBeTruthy();
+    expect(screen.getByText("50h")).toBeTruthy();
   });
 
   it("formats mixed hour+minute durations in podcast ranking", () => {
@@ -450,8 +450,11 @@ describe("PerformanceWidgets", () => {
 
     expect(StyleSheet.flatten(row.props.style)).toMatchObject({
       alignItems: "flex-start",
-      backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
-      borderBottomColor: colorTokens.border.subtle,
+      backgroundColor: rgbaToken(
+        colorTokensByTheme.light.surface.canvasRgb,
+        0.4,
+      ),
+      borderBottomColor: colorTokensByTheme.light.border.subtle,
       borderBottomWidth: StyleSheet.hairlineWidth,
       flexDirection: "row",
       minHeight: 96,
@@ -465,7 +468,7 @@ describe("PerformanceWidgets", () => {
     expect(badgeStyle).toMatchObject({
       bottom: 5,
       height: 24,
-      right: 5,
+      end: 5,
       width: 24,
     });
     expect(badgeStyle.borderColor).toBeUndefined();

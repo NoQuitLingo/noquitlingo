@@ -248,9 +248,10 @@ class GeneralDemosMixin:
 
             yield RunErrorEvent(
                 run_id=run_id,
-                error_message="LLM API rate limit exceeded",
-                error_code="RATE_LIMIT",
-                traceback="Traceback (most recent call last):\n  File 'generator.py', line 42\n    ...",
+                error_message="The service is busy. Try again later.",
+                error_code="service.rate_limited",
+                message_descriptor={"id": "errors:rateLimited.message"},
+                retryable=True,
             )
         else:
             await aui_timing.delay(2.0)

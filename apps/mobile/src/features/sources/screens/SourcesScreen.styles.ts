@@ -1,31 +1,32 @@
 import { StyleSheet } from "react-native";
 
-import { colorTokens, rgbaToken, shadowTokens } from "../../../styles/tokens";
-import { coverOverlayActionStyles } from "../coverOverlayActionStyles";
+import { rgbaToken } from "../../../styles/tokens";
+import { createThemedStyles } from "../../../theme/mobileTheme";
+import { coverOverlayActionStylesByTheme } from "../coverOverlayActionStyles";
 
-export const styles = StyleSheet.create({
+export const styles = createThemedStyles(({ colors, shadows, themeId }) => ({
   pageShell: {
     flex: 1,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   foregroundLayer: {
     flex: 1,
   },
   detailOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
     zIndex: 10,
   },
   glassCard: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colorTokens.border.subtle,
-    ...shadowTokens.soft,
+    borderColor: colors.border.subtle,
+    ...shadows.soft,
   },
   neutralBorderSurface: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: colorTokens.surface.raised,
+    borderColor: colors.border.default,
+    backgroundColor: colors.surface.raised,
     borderWidth: 1,
   },
   sourceSelectorSection: {
@@ -37,11 +38,11 @@ export const styles = StyleSheet.create({
   collectionFilterContent: {
     alignItems: "center",
     gap: 8,
-    paddingRight: 16,
+    paddingEnd: 16,
   },
   collectionFilterChip: {
     alignItems: "center",
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
@@ -50,28 +51,28 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   collectionFilterChipActive: {
-    backgroundColor: colorTokens.action.primaryBg,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
   },
   collectionFilterChipInactive: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
   },
   librarySearchSection: {
     marginBottom: 14,
   },
   librarySearchShell: {
     alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderColor: colorTokens.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    borderColor: colors.border.default,
     borderRadius: 16,
     borderWidth: 1,
     flexDirection: "row",
     minHeight: 44,
     paddingHorizontal: 13,
-    ...shadowTokens.soft,
+    ...shadows.soft,
   },
   librarySearchInput: {
-    color: colorTokens.text.primary,
+    color: colors.text.primary,
     flex: 1,
     fontSize: 14,
     minHeight: 42,
@@ -80,7 +81,7 @@ export const styles = StyleSheet.create({
   },
   librarySearchClearButton: {
     alignItems: "center",
-    backgroundColor: colorTokens.surface.raised,
+    backgroundColor: colors.surface.raised,
     borderRadius: 999,
     height: 28,
     justifyContent: "center",
@@ -91,10 +92,10 @@ export const styles = StyleSheet.create({
     gap: 4,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    borderColor: colors.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
     padding: 4,
-    ...shadowTokens.soft,
+    ...shadows.soft,
   },
   sourceSegmentButton: {
     flex: 1,
@@ -107,7 +108,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 7,
   },
   sourceSegmentButtonActive: {
-    backgroundColor: colorTokens.action.primaryBg,
+    backgroundColor: colors.action.primaryBg,
   },
   sourceSegmentButtonInactive: {
     backgroundColor: "transparent",
@@ -116,13 +117,13 @@ export const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.18),
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.18),
   },
   sourceSegmentCountInactive: {
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    backgroundColor: colorTokens.surface.canvas,
+    backgroundColor: colors.surface.canvas,
   },
   refreshIconButton: {
     width: 42,
@@ -131,9 +132,9 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.35),
-    backgroundColor: colorTokens.text.primary,
-    ...shadowTokens.accent,
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.35),
+    backgroundColor: colors.text.primary,
+    ...shadows.accent,
   },
   disabledControl: {
     opacity: 0.5,
@@ -163,16 +164,16 @@ export const styles = StyleSheet.create({
     overflow: "visible",
   },
   libraryItemCover: {
-    borderColor: colorTokens.border.default,
+    borderColor: colors.border.default,
     width: "100%",
     aspectRatio: 2 / 3,
     position: "relative",
-    ...shadowTokens.soft,
+    ...shadows.soft,
   },
   libraryStatusBadge: {
     alignItems: "center",
-    borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.72),
-    backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.72),
+    borderColor: rgbaToken(colors.surface.cardRgb, 0.72),
+    backgroundColor: rgbaToken(colors.surface.inverseRgb, 0.72),
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
@@ -181,67 +182,67 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     position: "absolute",
-    right: 8,
+    end: 8,
     top: 8,
     zIndex: 20,
   },
   libraryStatusBadgeInfo: {
-    borderColor: rgbaToken(colorTokens.status.infoRgb, 0.45),
+    borderColor: rgbaToken(colors.status.infoRgb, 0.45),
   },
   libraryStatusBadgeWarning: {
-    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.55),
+    borderColor: rgbaToken(colors.status.warningRgb, 0.55),
   },
   libraryStatusBadgeMuted: {
-    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.25),
+    borderColor: rgbaToken(colors.overlay.whiteRgb, 0.25),
   },
   libraryStatusBadgeText: {
-    color: colorTokens.text.inverse,
+    color: colors.text.inverse,
     fontSize: 10,
     fontWeight: "800",
   },
   libraryStatusHint: {
-    color: colorTokens.text.muted,
+    color: colors.text.muted,
     fontSize: 11,
     lineHeight: 15,
     marginTop: 4,
   },
   libraryCoverButtonRow: {
     position: "absolute",
-    right: 8,
+    end: 8,
     top: 8,
     zIndex: 30,
     flexDirection: "row",
     alignItems: "center",
   },
   coverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+    ...coverOverlayActionStylesByTheme[themeId].actionButton,
   },
   coverActionButtonCompleted: {
-    ...coverOverlayActionStyles.actionButtonCompleted,
+    ...coverOverlayActionStylesByTheme[themeId].actionButtonCompleted,
   },
   coverMediaFill: {
     width: "100%",
     height: "100%",
   },
   modeChipNative: {
-    borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.18),
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.08),
+    borderColor: rgbaToken(colors.action.primaryBgRgb, 0.18),
+    backgroundColor: rgbaToken(colors.action.primaryBgRgb, 0.08),
   },
   modeChipFallback: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
+    borderColor: colors.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.9),
   },
   emptyCard: {
     borderRadius: 16,
     borderWidth: 1,
     borderStyle: "dashed",
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.84),
+    borderColor: colors.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.84),
   },
   infoBanner: {
-    borderColor: colorTokens.border.default,
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
+    borderColor: colors.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.95),
     borderWidth: 1,
     borderRadius: 16,
   },
-});
+}));

@@ -24,6 +24,7 @@ from app.models.content.content_note_schemas import (
 )
 from app.models.orm import ContentNote
 from app.services.content.core import content_progress_service
+from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_source_id
 from app.services.desktop_local_mutation_service import (
     append_desktop_local_mutation_without_commit,
@@ -56,11 +57,14 @@ def _not_found() -> HTTPException:
     return HTTPException(status_code=404, detail="Content note not found.")
 
 
-def _version_conflict(*, expected_version: int, current_version: int) -> HTTPException:
-    return HTTPException(
+def _version_conflict(
+    *, expected_version: int, current_version: int
+) -> ApplicationError:
+    return ApplicationError(
+        code="content_note.version_conflict",
         status_code=409,
-        detail={
-            "code": "content_note_version_conflict",
+        safe_message="The note changed before this update could be saved.",
+        safe_params={
             "expected_version": expected_version,
             "current_version": current_version,
         },
@@ -328,9 +332,11 @@ async def create_note(
     note_id = str(req.id or uuid4())
     existing = await db.scalar(select(ContentNote).where(ContentNote.id == note_id))
     if existing is not None:
-        raise HTTPException(
+        raise ApplicationError(
+            code="content_note.id_conflict",
             status_code=409,
-            detail={"code": "content_note_id_conflict", "id": note_id},
+            safe_message="A note with this identifier already exists.",
+            safe_params={"id": note_id},
         )
 
     row = ContentNote(
@@ -361,9 +367,11 @@ async def create_note(
         await db.refresh(row)
     except IntegrityError as exc:
         await db.rollback()
-        raise HTTPException(
+        raise ApplicationError(
+            code="content_note.id_conflict",
             status_code=409,
-            detail={"code": "content_note_id_conflict", "id": note_id},
+            safe_message="A note with this identifier already exists.",
+            safe_params={"id": note_id},
         ) from exc
     except Exception:
         await db.rollback()
@@ -486,6 +494,7 @@ async def delete_note(
                 expected_version=expected_version,
                 current_version=current.version,
             )
+        await db.refresh(row)
         response = ContentNoteDeleteResponse(
             id=UUID(resolved_note_id),
             version=next_version,

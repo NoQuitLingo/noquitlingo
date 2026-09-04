@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { message } from "@lumoralingo/i18n";
 
 import { ReadingLoadState } from "./ReadingLoadState";
 
@@ -12,7 +13,7 @@ describe("ReadingLoadState", () => {
 
     render(
       <ReadingLoadState
-        message="This book needs to be imported again."
+        message={message("reading:errors.loadFailed")}
         onBack={onBack}
         onRetry={onRetry}
       />,
@@ -29,9 +30,11 @@ describe("ReadingLoadState", () => {
         name: "Book unavailable",
       }),
     ).toBeVisible();
-    const message = screen.getByText("This book needs to be imported again.");
-    expect(message).toBeVisible();
-    expect(message.parentElement).toBe(header);
+    const errorMessage = screen.getByText(
+      "We couldn't load this book. Try again.",
+    );
+    expect(errorMessage).toBeVisible();
+    expect(errorMessage.parentElement).toBe(header);
     expect(screen.queryByText("Reading")).not.toBeInTheDocument();
     expect(screen.queryByText("Learning migration")).not.toBeInTheDocument();
     expect(screen.queryByText("Back to library")).not.toBeInTheDocument();

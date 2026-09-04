@@ -1,0 +1,577 @@
+{
+  "sentenceAssistance": {
+    "stage": "第 {{stage}} 階段",
+    "stageProgress": "第 {{stage}}/{{total}} 階段",
+    "stageA11y": "{{stageLabel}}：{{description}}",
+    "analysis": "AI 分析",
+    "processing": "正在分析語境…",
+    "generating": "正在生成講解…",
+    "readingStages": {
+      "1": "簡明解釋",
+      "2": "詳細拆解",
+      "3": "深度講解"
+    },
+    "studyStages": {
+      "1": "詞匯速查",
+      "2": "結構分析",
+      "3": "英文拆解",
+      "4": "深度講解"
+    },
+    "types": {
+      "vocabulary": "詞匯",
+      "grammar": "結構",
+      "meaning": "語境",
+      "both": "全部",
+      "structure": "結構",
+      "fundamental": "全部",
+      "collocation": "搭配",
+      "sentence": "句子"
+    },
+    "inspector": {
+      "title": "{{type}}輔助",
+      "analysisTitle": "{{type}}分析",
+      "sentenceFallback": "句子",
+      "close": "關閉句子講解",
+      "closeAnalysis": "關閉句子分析",
+      "detailLabel": "講解詳細程度",
+      "empty": "請選擇一個階段來分析這句話。",
+      "goDeeper": "還是不清楚？繼續深入",
+      "deepestReached": "已到最深入講解階段"
+    },
+    "errors": {
+      "title": "暫時無法講解",
+      "message": "無法生成這段講解，請重試。"
+    }
+  },
+  "sentenceStudy": {
+    "title": "逐句學習",
+    "library": {
+      "pageTitle": "逐句學習資料庫",
+      "bookshelfTitle": "我的書架",
+      "description": "選擇一本書開始逐句學習。",
+      "loading": "正在載入資料庫…",
+      "epubFormat": "EPUB 格式",
+      "empty": "資料庫中還沒有書籍。",
+      "refresh": "重新整理資料庫",
+      "back": "返回上一頁"
+    },
+    "studying": {
+      "exit": "退出",
+      "progressPosition": "{{current}} / {{total}}",
+      "sentencePosition": "第 {{current}} / {{total}} 句",
+      "sentenceNumber": "第 {{number}} 句",
+      "simplifying": "正在簡化",
+      "undo": "撤銷",
+      "previousSentenceUndo": "返回上一句（撤銷）",
+      "context": "語境",
+      "previousSentence": "上一句",
+      "noSentence": "暫無可學習的句子",
+      "inspected": "已查詢：",
+      "clear": "清楚",
+      "unclear": "不清楚"
+    },
+    "completed": {
+      "back": "返回",
+      "status": "本次學習已完成",
+      "headline": "本次學習已完成！",
+      "sentences": "句子",
+      "clearRate": "清楚率",
+      "lookups": "查詢次數",
+      "reviewContent": "回顧內容",
+      "explanationHint": "按一下檢視講解",
+      "readFullArticle": "閱讀全文",
+      "backToLibrary": "返回資料庫",
+      "clear": "清楚",
+      "unclear": "不清楚",
+      "returnToSources": "返回資源"
+    },
+    "actions": {
+      "goToSources": "前往資源",
+      "tryAgain": "重試",
+      "dismiss": "關閉"
+    },
+    "success": {
+      "markedKnown": "已將“{{word}}”標記為已掌握"
+    },
+    "errors": {
+      "articlesUnavailableTitle": "暫時無法載入文章",
+      "articlesUnavailableMessage": "無法載入這本書的文章，請重試。",
+      "unavailableTitle": "暫時無法使用逐句學習",
+      "unavailableMessage": "無法載入逐句學習，請重試。",
+      "sessionUnavailableMessage": "無法載入本次逐句學習，請重試。",
+      "contentUnavailableMessage": "此內容無法在逐句學習中開啟。",
+      "notSupportedMessage": "此內容不支援逐句學習，請改用閱讀模式開啟。",
+      "articleUnavailableTitle": "暫時無法開啟文章",
+      "articleUnavailableMessage": "無法開啟這篇逐句學習文章，請重試。",
+      "audioUnavailableTitle": "暫時無法播放音訊",
+      "audioUnavailableMessage": "無法播放這段發音，請重試。",
+      "reviewItemNotSavedTitle": "未能儲存複習項",
+      "reviewItemNotSavedMessage": "無法儲存這條複習項，請重試。",
+      "explanationUnavailableTitle": "暫時無法生成講解",
+      "explanationUnavailableMessage": "無法生成這段講解，請重試。",
+      "statusNotSavedTitle": "未能儲存狀態",
+      "statusNotSavedMessage": "無法將這個詞儲存為已掌握，請重試。",
+      "missingArticleTitle": "缺少文章 ID",
+      "missingArticleMessage": "無法載入文章，請從資源頁重新開啟。",
+      "wordNotUpdatedTitle": "未能更新單字",
+      "wordNotUpdatedMessage": "單字狀態未更改，請重試。",
+      "wordNotAddedTitle": "未能新增單字",
+      "wordNotAddedMessage": "未能將這個詞加入複習，請重試。",
+      "responseNotSavedTitle": "未能儲存回答",
+      "responseNotSavedMessage": "你的回答尚未儲存，請留在此頁重試。",
+      "invalidHelpResponse": "句子輔助返回了無效內容，請重試。",
+      "helpUnavailable": "無法載入句子輔助，請檢查網路連線後重試。"
+    }
+  },
+  "sentenceReview": {
+    "title": "句子複習",
+    "queueTitle": "複習佇列",
+    "loadingQueue": "正在載入複習佇列…",
+    "queueSummary": "{{current}} / {{total}} · 待複習：{{due}}",
+    "cardPosition": "卡片 {{current}} / {{total}}",
+    "pendingCount": "待複習 {{count}}",
+    "cardLabel": "卡片",
+    "pendingLabel": "待複習",
+    "context": "語境",
+    "tapHighlights": "按一下醒目提示內容檢視釋義",
+    "firstReview": "首次複習",
+    "scheduledReview": "計劃複習",
+    "helpStage": "AI 輔助（第 {{stage}}/{{total}} 階段）",
+    "stillUnclear": "還是不清楚",
+    "nextStage": "下一階段",
+    "understandNow": "現在明白了",
+    "continue": "繼續",
+    "skipForNow": "暫時跳過",
+    "forgot": "忘記了",
+    "remembered": "記得",
+    "easy": "簡單",
+    "next": "下一條",
+    "back": "返回",
+    "backToHub": "返回複習中心",
+    "playSentence": "播放句子音訊",
+    "toggleContext": "顯示或隱藏句子語境",
+    "refreshQueue": "重新整理佇列",
+    "emptyTitle": "暫時全部完成",
+    "emptyMessage": "你已經完成目前複習佇列，做得很棒！",
+    "randomReview": "隨機複習",
+    "errors": {
+      "audio": "暫時無法播放音訊，請重試。",
+      "action": "複習操作失敗，請重試。",
+      "answerNotSavedTitle": "回答尚未儲存",
+      "answerNotSavedMessage": "無法儲存你的回答，請重試。",
+      "audioUnavailableTitle": "音訊暫時不可用",
+      "audioUnavailableMessage": "無法播放這個句子，請重試。",
+      "audioBlocked": "瀏覽器阻止了音訊播放，請檢查音訊權限後重試。"
+    }
+  },
+  "study": {
+    "understood": "我明白了",
+    "gotIt": "明白了",
+    "stillUnclear": "還是不清楚",
+    "maxLevel": "已到最深層級",
+    "retry": "重試"
+  },
+  "performance": {
+    "title": "學習洞察",
+    "activityTitle": "學習洞察",
+    "granularity": {
+      "day": "按天",
+      "week": "按周",
+      "month": "按月"
+    },
+    "actions": {
+      "refresh": "重新整理學習洞察",
+      "retry": "重試",
+      "events": "事件",
+      "openVoicePractice": "開啟口語練習",
+      "voicePractice": "口語練習",
+      "openVoiceLab": "開啟語音實驗室",
+      "voiceLab": "語音實驗室",
+      "export": "匯出學習趨勢"
+    },
+    "errors": {
+      "detailsTitle": "部分趨勢暫時不可用",
+      "detailsMessage": "無法載入詳細學習時長趨勢，但學習摘要仍然可用。",
+      "unavailableTitle": "暫時無法載入學習洞察",
+      "unavailableMessage": "無法載入你的學習洞察，請檢查網路連線後重試。",
+      "previousShown": "目前仍顯示上一次載入的學習洞察。"
+    },
+    "export": {
+      "dialogTitle": "匯出學習趨勢",
+      "readyTitle": "匯出檔案已就緒",
+      "readyMessage": "學習趨勢已準備好，可在系統分享面板中使用。",
+      "unavailableTitle": "目前無法分享",
+      "unavailableMessage": "CSV 已臨時儲存在此裝置上，但目前無法調用系統分享。",
+      "failedTitle": "未能完成匯出",
+      "failedMessage": "學習趨勢未能匯出，請重試。"
+    },
+    "kpis": {
+      "totalTime": "學習總時長",
+      "wordsRead": "閱讀詞數",
+      "articles": "文章數",
+      "clearRate": "理解率"
+    },
+    "sections": {
+      "trends": "學習趨勢",
+      "activity": "學習活躍度",
+      "podcastRanking": "Podcast收聽排行"
+    },
+    "loading": {
+      "statistics": "正在載入學習統計",
+      "dashboard": "正在載入學習統計面板",
+      "trends": "正在載入趨勢"
+    },
+    "series": {
+      "reading": "閱讀",
+      "sentence": "逐句學習",
+      "visual": "視覺閱讀",
+      "youtube": "YouTube",
+      "voice": "口語",
+      "review": "複習",
+      "podcastNormal": "Podcast常規收聽",
+      "podcastIntensive": "Podcast精聽"
+    },
+    "chart": {
+      "noData": ">> 暫無資料",
+      "totalLabel": "總計",
+      "total": "總計 {{duration}}",
+      "viewDetails": "檢視 {{period}} 的學習詳情",
+      "showSeries": "顯示{{series}}",
+      "hideSeries": "隱藏{{series}}"
+    },
+    "heatmap": {
+      "comparedActiveDays": "按你的活躍學習日比較",
+      "less": "較少",
+      "more": "較多",
+      "intensity": "學習活躍強度",
+      "studiedMinutes_one": "{{date}}，學習了 {{formattedCount}} 分鐘",
+      "studiedMinutes_other": "{{date}}，學習了 {{formattedCount}} 分鐘",
+      "selected": "{{date}} · {{duration}}",
+      "tooltip": "{{date}} — {{duration}}"
+    },
+    "podcast": {
+      "noData": ">> 暫無Podcast收聽資料",
+      "topChannels": "收聽最多的頻道",
+      "total": "總計 {{duration}}",
+      "percentOfTotal": "占總時長 {{percent}}",
+      "coverUnavailable": "{{title}} 的Podcast封面不可用",
+      "rank": "第 {{rank}} 名",
+      "rankingA11y": "Podcast頻道排行"
+    },
+    "memory": {
+      "insufficient": ">> 資料不足",
+      "continueForData": ">> 資料還不夠，繼續學習後即可檢視記憶曲線。",
+      "index": "記憶指數",
+      "better": "高于理論值 {{percent}}",
+      "below": "低于理論值 {{percent}}",
+      "onTrack": "符合理論值",
+      "latest": "最新",
+      "actual": "實際",
+      "theoretical": "理論",
+      "actualCurve": "你的記憶曲線",
+      "theoreticalCurve": "艾賓浩斯遺忘曲線",
+      "today": "今天",
+      "day": "第 {{day}} 天",
+      "shortDay": "{{day}} 天",
+      "tooltipDay": "第 {{day}} 天",
+      "wordsAnalyzed_one": "來自 {{formattedCount}} 個詞的複習資料",
+      "wordsAnalyzed_other": "來自 {{formattedCount}} 個詞的複習資料"
+    },
+    "csv": {
+      "period": "周期",
+      "totalMinutes": "總時長（分鐘）",
+      "readingMinutes": "閱讀（分鐘）",
+      "visualReadingMinutes": "視覺閱讀（分鐘）",
+      "youtubeMinutes": "YouTube（分鐘）",
+      "sentenceMinutes": "逐句學習（分鐘）",
+      "voiceMinutes": "口語（分鐘）",
+      "reviewMinutes": "複習（分鐘）",
+      "podcastNormalMinutes": "Podcast常規收聽（分鐘）",
+      "podcastIntensiveMinutes": "Podcast精聽（分鐘）"
+    }
+  },
+  "practice": {
+    "eyebrow": "口語表達練習",
+    "title": "情境對話練習",
+    "description": "先自然表達。Lumora 會結合你的學習語境，選擇下一步最有幫助的練習。",
+    "tabs": {
+      "conversation": "對話",
+      "history": "歷史",
+      "context": "語境",
+      "preferences": "偏好設定"
+    },
+    "actions": {
+      "retry": "重試",
+      "dismiss": "關閉"
+    },
+    "loading": "正在載入練習…",
+    "restoring": "正在恢復練習工作階段…",
+    "settingsUnavailable": "練習設定暫時不可用。",
+    "errors": {
+      "unavailableTitle": "練習暫時不可用",
+      "unavailableMessage": "無法載入練習，請重試。",
+      "conversationUnavailableTitle": "對話暫時不可用",
+      "conversationUnavailableMessage": "無法恢復該練習對話，請重試。",
+      "continueTitle": "未能繼續對話",
+      "continueMessage": "無法繼續該練習對話，請重試。",
+      "historyContinueMessage": "無法繼續該對話，請重試。",
+      "preferencesTitle": "未能更新偏好設定",
+      "preferencesMessage": "無法更新你的練習偏好，請重試。",
+      "contextTitle": "語境暫時不可用",
+      "contextMessage": "無法載入本次練習語境，請重試。",
+      "historyTitle": "練習歷史暫時不可用",
+      "historyMessage": "無法載入你的練習歷史，請重試。",
+      "messageTitle": "消息未發送",
+      "messageMessage": "無法發送這條消息。草稿已恢復，請重試。",
+      "startTitle": "未能開始練習",
+      "startMessage": "無法開始這次練習對話，請重試。"
+    },
+    "context": {
+      "eyebrow": "weAI 語境",
+      "title": "Lumora 目前使用的資訊",
+      "description": "這裡展示注入語境的可讀摘要，而不是隱藏提示詞的原文。",
+      "loading": "正在載入語境…",
+      "summary": "摘要"
+    },
+    "settings": {
+      "eyebrow": "練習偏好",
+      "title": "偏好設定",
+      "description": "設定意見回饋的預設方式；你也可以隨時直接自然表達。",
+      "feedbackMode": "意見回饋模式",
+      "feedbackModes": {
+        "explanation": "講解語言",
+        "target": "全英文沉浸",
+        "bilingual": "雙語"
+      },
+      "difficulty": "難度",
+      "difficulties": {
+        "auto": "自動",
+        "easy": "簡單",
+        "core": "核心",
+        "stretch": "進階"
+      },
+      "reflectionPrompt": "反思提示",
+      "skeletonHints": "表達框架提示",
+      "enabled": "已開啟",
+      "disabled": "已關閉"
+    },
+    "history": {
+      "eyebrow": "練習歷史",
+      "title": "歷史對話",
+      "description": "重新開啟之前的練習對話，並在同一工作階段中繼續交流。",
+      "loading": "正在載入歷史…",
+      "empty": "還沒有練習歷史。",
+      "dayMeta_one": "{{date}} · {{formattedCount}} 次對話 · {{duration}}",
+      "dayMeta_other": "{{date}} · {{formattedCount}} 次對話 · {{duration}}",
+      "dayFallback": "練習日",
+      "sessionTimeFallback": "練習工作階段",
+      "sessionTitleFallback": "練習對話",
+      "feedbackFallback": "暫無意見回饋摘要。",
+      "continueConversation": "繼續對話",
+      "resumeConversation": "恢復對話",
+      "starting": "正在開始…",
+      "startFromThis": "從這裡開始新對話"
+    },
+    "conversation": {
+      "lumora": "Lumora",
+      "you": "你",
+      "fallback": "告訴我你今天想用英語表達什么。我會讓練習保持聚焦，並幫助你完成下一步最有用的表達。",
+      "a11y": "練習對話",
+      "thinking": "Lumora 正在讀取語境並選擇下一步…",
+      "composerA11y": "練習對話輸入區",
+      "messageLabel": "消息",
+      "placeholder": "自然作答、尋求幫助，或告訴 Lumora 你想表達什么。",
+      "sending": "正在發送…",
+      "send": "發送"
+    },
+    "restore": {
+      "eyebrow": "已儲存的句子",
+      "sessionFallback": "練習工作階段",
+      "task": "任務",
+      "taskFallback": "未儲存任務提示。",
+      "feedback": "意見回饋",
+      "feedbackFallback": "暫無意見回饋摘要。",
+      "original": "原句",
+      "originalFallback": "未儲存原始表達。",
+      "revision": "修改稿",
+      "revisionFallback": "還沒有儲存修改稿。",
+      "practiceAgain": "再次從這裡練習",
+      "pastPractice": "返回歷史練習"
+    },
+    "today": {
+      "coach": "練習教練",
+      "preparing": "正在根據你最近的練習準備一個簡短提示…"
+    },
+    "coach": {
+      "eyebrow": "AI 教練",
+      "title": "保持輕量",
+      "description": "先嘗試自己表達，再讓教練提供提示、追問或更深入的講解。",
+      "actions": {
+        "skeleton": "幫我搭建表達框架",
+        "followUp": "向我追問",
+        "deepAnalysis": "深入分析",
+        "alternatives": "提供其他表達",
+        "recommendNext": "推薦下一步"
+      },
+      "notConnected": "完整教練功能接通後，“{{action}}”會使用你目前的表達。"
+    }
+  },
+  "reviewHub": {
+    "activityTitle": "複習",
+    "reviewModes": "複習模式",
+    "loading": "正在載入複習佇列…",
+    "loadingShort": "正在載入佇列",
+    "unavailableTitle": "複習暫時不可用",
+    "unavailableMessage": "無法載入複習內容，請重試。",
+    "mobileUnavailableTitle": "複習暫時不可用",
+    "mobileUnavailableMessage": "無法載入複習佇列，請重試。",
+    "retry": "重試",
+    "coverA11y": "首個複習項封面",
+    "mockCover": "複習項預設封面",
+    "allCaughtUp": "目前已全部完成",
+    "noItems": "目前沒有待複習內容",
+    "allDoneDescription": "你已經完成目前全部待複習內容。新的複習項會在計劃時間到達後顯示在這裡。",
+    "clear": "已清空",
+    "statusClear": "狀態：已清空",
+    "nothingDue": "此模式目前沒有待複習內容",
+    "openLibrary": "開啟資料庫",
+    "openPodcasts": "開啟Podcast",
+    "due_one": "待複習 {{formattedCount}} 項",
+    "due_other": "待複習 {{formattedCount}} 項",
+    "dueNew": "待複習 {{due}} 項 · 新內容 {{newCount}} 項",
+    "modeSubtitle": "{{title}} · 待複習 {{due}} 項",
+    "modeSubtitleClear": "{{title}} · 已清空",
+    "modes": {
+      "sentence": {
+        "title": "句子複習",
+        "short": "句子",
+        "eyebrow": "主動回憶",
+        "description": "通過現有的回憶流程、音訊、語境和輔助功能複習到期句子。",
+        "emptyTitle": "句子佇列已清空",
+        "emptyDescription": "目前沒有到期的句子卡片。你可以切換到其他有待複習內容的模式。",
+        "start": "繼續句子複習",
+        "fallback": "開啟句子複習"
+      },
+      "reading": {
+        "title": "文章複習",
+        "short": "文章",
+        "eyebrow": "內容複習",
+        "description": "在閱讀體驗中重溫到期文章，並記錄本次仍不清楚的單字或短語。",
+        "emptyTitle": "文章佇列已清空",
+        "emptyDescription": "目前沒有到期的文章複習項。下一篇文章會在計劃時間到達後出現。",
+        "start": "繼續文章複習",
+        "fallback": "留在文章複習"
+      },
+      "podcast": {
+        "title": "Podcast複習",
+        "short": "Podcast",
+        "eyebrow": "聽力複習",
+        "description": "先回憶短片段，只在需要時再檢視字幕或語境。",
+        "mobileDescription": "重播精聽工作階段中儲存的固定短片段，然後判斷自己現在是否已經理解。",
+        "emptyTitle": "Podcast佇列已清空",
+        "emptyDescription": "目前沒有可複習的Podcast片段。",
+        "mobileEmptyDescription": "目前沒有可複習的Podcast片段。完成一次精聽工作階段即可建立片段。",
+        "start": "繼續Podcast複習",
+        "fallback": "留在Podcast複習"
+      }
+    },
+    "podcast": {
+      "partialWarning": "部分複習佇列未能重新整理，目前仍顯示已有內容。",
+      "syncFailed": "片段同步未完成。你儲存的片段仍在佇列中，可以稍後重試。",
+      "waitingToSync_one": "有 {{formattedCount}} 個片段等待同步。",
+      "waitingToSync_other": "有 {{formattedCount}} 個片段等待同步。",
+      "needsSync_one": "有 {{formattedCount}} 個片段需要再次同步。",
+      "needsSync_other": "有 {{formattedCount}} 個片段需要再次同步。",
+      "waiting": "等待同步",
+      "syncNeeded": "需要同步",
+      "reviewDue": "複習到期片段",
+      "learnNew": "學習新片段",
+      "retrySync": "重試片段同步",
+      "pendingSync_one": "{{formattedCount}} 個等待同步",
+      "pendingSync_other": "{{formattedCount}} 個等待同步",
+      "needSync_one": "{{formattedCount}} 個需要同步",
+      "needSync_other": "{{formattedCount}} 個需要同步"
+    }
+  },
+  "weakPoints": {
+    "activityTitle": "薄弱點",
+    "eyebrow": "個人學習資料",
+    "title": "薄弱點",
+    "search": "搜尋薄弱點",
+    "searchMobile": "搜尋薄弱點…",
+    "filterType": "類型",
+    "filterSort": "排序",
+    "types": {
+      "all": "全部類型",
+      "allShort": "全部",
+      "word": "單字",
+      "wordShort": "單字",
+      "phrase": "短語",
+      "phraseShort": "短語"
+    },
+    "sort": {
+      "recent": "最近出現",
+      "recentShort": "最近",
+      "count": "出現最多"
+    },
+    "stats": {
+      "words": "單字",
+      "phrases": "短語",
+      "inQueue": "複習佇列中"
+    },
+    "loading": "正在載入…",
+    "building": "正在生成你的薄弱點圖譜…",
+    "loadedSummary": "已載入 {{loaded}} 項 / 共 {{total}} 項陌生內容",
+    "collapseAll": "全部收起",
+    "expandAll": "全部展開",
+    "emptyFiltered": "目前篩選條件下沒有內容。",
+    "empty": "沒有找到薄弱點",
+    "loadMore": "載入更多",
+    "loadMoreProgress": "載入更多（{{loaded}} / {{total}}）",
+    "loadingMore": "正在載入更多…",
+    "showing_one": "正在顯示 {{formattedCount}} 項",
+    "showing_other": "正在顯示 {{formattedCount}} 項",
+    "retry": "重試",
+    "tryAgain": "重試",
+    "errors": {
+      "title": "薄弱點暫時不可用",
+      "message": "無法載入你的薄弱點，請重試。",
+      "moreTitle": "更多薄弱點暫時不可用",
+      "moreMessage": "無法載入更多薄弱點，請重試。",
+      "mobileMessage": "無法載入薄弱點。"
+    },
+    "item": {
+      "inReviewQueue": "在複習佇列中",
+      "inQueue": "佇列中",
+      "encounters": "{{formattedCount}} 次",
+      "seen_one": "出現過 {{formattedCount}} 次",
+      "seen_other": "出現過 {{formattedCount}} 次",
+      "last": "最近：{{date}}",
+      "reviews": "複習：{{count}} 次",
+      "reviewsMobile": "複習 {{count}} 次",
+      "next": "下次：{{date}}",
+      "nextMobile": "下次 {{date}}",
+      "details": "詳情",
+      "noDate": "無日期",
+      "noContexts": "還沒有可用的示例語境。",
+      "showLess": "收起",
+      "showMore": "展開"
+    }
+  },
+  "dictionary": {
+    "styles": {
+      "default": "快速解釋",
+      "simple": "簡明解釋",
+      "deep": "深度講解"
+    },
+    "actions": {
+      "close": "關閉字典",
+      "simpler": "更簡單",
+      "goDeeper": "深入講解",
+      "playPronunciation": "播放發音",
+      "markKnown": "標記為已掌握",
+      "addToReview": "加入複習",
+      "generateImage": "生成視覺輔助"
+    }
+  }
+}

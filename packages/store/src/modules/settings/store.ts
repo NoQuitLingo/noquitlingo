@@ -1,3 +1,15 @@
+import {
+  DEFAULT_UI_LOCALE_PREFERENCE,
+  normalizeUiLocalePreference,
+} from "@lumoralingo/i18n";
+import {
+  isExplanationLocale,
+  type ExplanationLocale,
+} from "@lumoralingo/shared/language";
+import {
+  DEFAULT_THEME_PREFERENCE,
+  normalizeThemePreference,
+} from "@lumoralingo/shared/theme";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
@@ -13,7 +25,7 @@ function normalizeContextualLookupMaxTurns(value: unknown): number {
   return Math.min(10, Math.max(1, Math.floor(value)));
 }
 
-export function stripDeprecatedPodcastSubtitleOffset(
+export function stripDeprecatedSettings(
   persistedState: unknown,
 ): Record<string, unknown> {
   if (!persistedState || typeof persistedState !== "object") {
@@ -26,13 +38,17 @@ export function stripDeprecatedPodcastSubtitleOffset(
   delete supportedState.setPodcastSubtitleOffsetSeconds;
   delete supportedState.autoAddLookupToReview;
   delete supportedState.setAutoAddLookupToReview;
+  delete supportedState.realtimeCaptionProvider;
+  delete supportedState.setRealtimeCaptionProvider;
+  delete supportedState.realtimeCaptionWsUrl;
   return supportedState;
 }
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      theme: "dark",
+      theme: DEFAULT_THEME_PREFERENCE,
+      uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
       ttsRate: 1.0,
       podcastSpeed: 1.0,
       podcastProxyPlaybackEnabled: false,
@@ -50,14 +66,19 @@ export const useSettingsStore = create<SettingsState>()(
       activeWordbookPhrases: [],
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
+      unclearMarkRevealContextOnFinalReplay: true,
       backendOverrideEnabled: false,
       backendBaseUrl: "",
-      realtimeCaptionProvider: "",
       enabledDictionarySourceIds: [],
       contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
       learningLanguage: "en",
+      explanationLocale: null,
       lastReviewMode: null,
       setTheme: (theme) => set({ theme }),
+      setUiLocalePreference: (uiLocalePreference) =>
+        set({
+          uiLocalePreference: normalizeUiLocalePreference(uiLocalePreference),
+        }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setPodcastSpeed: (podcastSpeed) => set({ podcastSpeed }),
       setPodcastProxyPlaybackEnabled: (podcastProxyPlaybackEnabled) =>
@@ -88,11 +109,12 @@ export const useSettingsStore = create<SettingsState>()(
         set({ audiobookSubtitleOffsetSeconds }),
       setUnclearMarkAutoReplayCount: (unclearMarkAutoReplayCount) =>
         set({ unclearMarkAutoReplayCount }),
+      setUnclearMarkRevealContextOnFinalReplay: (
+        unclearMarkRevealContextOnFinalReplay,
+      ) => set({ unclearMarkRevealContextOnFinalReplay }),
       setBackendOverrideEnabled: (backendOverrideEnabled) =>
         set({ backendOverrideEnabled }),
       setBackendBaseUrl: (backendBaseUrl) => set({ backendBaseUrl }),
-      setRealtimeCaptionProvider: (realtimeCaptionProvider) =>
-        set({ realtimeCaptionProvider }),
       setEnabledDictionarySourceIds: (enabledDictionarySourceIds) =>
         set({ enabledDictionarySourceIds }),
       setContextualLookupMaxTurns: (contextualLookupMaxTurns) =>
@@ -102,6 +124,8 @@ export const useSettingsStore = create<SettingsState>()(
           ),
         }),
       setLearningLanguage: () => set({ learningLanguage: "en" }),
+      setExplanationLocale: (explanationLocale: ExplanationLocale) =>
+        set({ explanationLocale }),
       setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
     {
@@ -109,19 +133,25 @@ export const useSettingsStore = create<SettingsState>()(
       storage: createJSONStorage(() => zustandStorage),
       version: SETTINGS_PERSIST_VERSION,
       migrate: (persistedState) =>
-        stripDeprecatedPodcastSubtitleOffset(
-          persistedState,
-        ) as unknown as SettingsState,
+        stripDeprecatedSettings(persistedState) as unknown as SettingsState,
       merge: (persisted, current) => {
-        const supportedPersisted =
-          stripDeprecatedPodcastSubtitleOffset(persisted);
+        const supportedPersisted = stripDeprecatedSettings(persisted);
         return {
           ...current,
           ...supportedPersisted,
+          theme: normalizeThemePreference(supportedPersisted.theme),
+          uiLocalePreference: normalizeUiLocalePreference(
+            supportedPersisted.uiLocalePreference,
+          ),
           contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
             supportedPersisted.contextualLookupMaxTurns ??
               current.contextualLookupMaxTurns,
           ),
+          explanationLocale: isExplanationLocale(
+            supportedPersisted.explanationLocale,
+          )
+            ? supportedPersisted.explanationLocale
+            : current.explanationLocale,
           activeWordbookWords: [],
           activeWordbookPhrases: [],
         };
@@ -129,3 +159,28 @@ export const useSettingsStore = create<SettingsState>()(
     },
   ),
 );
+
+export function waitForSettingsStoreHydration(): Promise<void> {
+  if (useSettingsStore.persist.hasHydrated()) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let unsubscribe: (() => void) | undefined;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      unsubscribe?.();
+      resolve();
+    };
+
+    unsubscribe = useSettingsStore.persist.onFinishHydration(finish);
+    if (useSettingsStore.persist.hasHydrated()) {
+      finish();
+    }
+    if (settled) {
+      unsubscribe();
+    }
+  });
+}

@@ -1,9 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { X, Loader2, Sparkles, ChevronRight, AlertCircle } from "lucide-react";
+import {
+  message,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { AlertCircle, BookOpenText, Loader2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
 import { authFetch } from "../../api/auth";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import { useModalFocus } from "../../hooks/useModalFocus";
+import { useGlobalState } from "../../context/GlobalContext";
+import { ForwardChevronIcon } from "../ui/DirectionalIcons";
 
 // Get difficulty type label and color
 
@@ -15,9 +25,7 @@ interface UnclearInfo {
 }
 
 type SentenceAssistanceTrigger =
-  | "inspector_opened"
-  | "stage_selected"
-  | "go_deeper";
+  "inspector_opened" | "stage_selected" | "go_deeper";
 
 interface SentenceInspectorProps {
   sentence: string | null;
@@ -36,19 +44,25 @@ interface SimplifyStreamChunk {
   message?: string;
 }
 
+const READING_STAGE_MESSAGE_IDS: Record<1 | 2 | 3, MessageKey> = {
+  1: "learning:sentenceAssistance.readingStages.1",
+  2: "learning:sentenceAssistance.readingStages.2",
+  3: "learning:sentenceAssistance.readingStages.3",
+};
+
 const markdownComponents: Record<
   string,
   ({ children }: { children?: ReactNode }) => ReactElement
 > = {
   p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
   ul: ({ children }) => (
-    <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>
+    <ul className="mb-2 list-disc space-y-1 ps-4">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>
+    <ol className="mb-2 list-decimal space-y-1 ps-4">{children}</ol>
   ),
   li: ({ children }) => (
-    <li className="pl-1 marker:text-action-primary-bg">{children}</li>
+    <li className="ps-1 marker:text-action-primary-bg">{children}</li>
   ),
   strong: ({ children }) => (
     <strong className="text-action-primary-bg font-bold">{children}</strong>
@@ -83,15 +97,23 @@ const SentenceInspector = ({
   isOpen = false,
   onAssistanceRequested,
 }: SentenceInspectorProps) => {
+  const { t, formatMessage } = useI18n();
+  const {
+    state: { settings },
+  } = useGlobalState();
   const [currentStage, setCurrentStage] = useState(1);
   const [explanations, setExplanations] = useState<Record<number, string>>({});
   const explanationsRef = useRef<Record<number, string>>({});
   const completedStagesRef = useRef<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const openedSentenceRef = useRef<string | null>(null);
   const onAssistanceRequestedRef = useRef(onAssistanceRequested);
+  const dialogRef = useModalFocus<HTMLDivElement>({
+    open: Boolean(isOpen && sentence),
+    onClose,
+  });
 
   useEffect(() => {
     onAssistanceRequestedRef.current = onAssistanceRequested;
@@ -137,7 +159,10 @@ const SentenceInspector = ({
           body: JSON.stringify({
             sentence,
             simplify_type: unclearInfo?.unclear_choice || "both",
+            workflow: "reading",
             stage,
+            learning_language: settings.learningLanguage,
+            explanation_locale: settings.explanationLocale,
           }),
           signal: controller.signal,
         });
@@ -197,11 +222,21 @@ const SentenceInspector = ({
           !controller.signal.aborted &&
           (!(errorValue instanceof Error) || errorValue.name !== "AbortError")
         ) {
-          setError(
-            errorValue instanceof Error
-              ? errorValue.message
-              : "Failed to fetch explanation",
+          const feedback = resolveWebActionFailure(
+            errorValue,
+            {
+              title: t("learning:sentenceAssistance.errors.title"),
+              message: t("learning:sentenceAssistance.errors.message"),
+              titleDescriptor: message(
+                "learning:sentenceAssistance.errors.title",
+              ),
+              messageDescriptor: message(
+                "learning:sentenceAssistance.errors.message",
+              ),
+            },
+            { operation: "sentence.explanation.generate" },
           );
+          setError(feedback.messageDescriptor);
         }
       } finally {
         if (abortControllerRef.current === controller) {
@@ -209,7 +244,13 @@ const SentenceInspector = ({
         }
       }
     },
-    [sentence, unclearInfo?.unclear_choice],
+    [
+      sentence,
+      unclearInfo?.unclear_choice,
+      settings.learningLanguage,
+      settings.explanationLocale,
+      t,
+    ],
   );
 
   // Clear stage caches before the fetch effect handles a new sentence.
@@ -244,22 +285,34 @@ const SentenceInspector = ({
   if (!isOpen || !sentence) return null;
 
   const difficultyInfo = getGapTypeInfo(unclearInfo?.unclear_choice || "both");
-  const stageLabels: Record<number, string> = {
-    1: "Simple Explanation",
-    2: "Detailed Breakdown",
-    3: "中文深度解释",
+  const difficultyLabel = t(difficultyInfo.messageId);
+  const stageLabels: Record<1 | 2 | 3, string> = {
+    1: t(READING_STAGE_MESSAGE_IDS[1]),
+    2: t(READING_STAGE_MESSAGE_IDS[2]),
+    3: t(READING_STAGE_MESSAGE_IDS[3]),
   };
+  const normalizedCurrentStage = Math.max(1, Math.min(3, currentStage)) as
+    1 | 2 | 3;
 
   return (
-    <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8">
+    <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8">
       {/* Backdrop */}
       <div
+        aria-hidden="true"
         className="absolute inset-0 bg-surface-canvas/80 md:bg-surface-canvas/50 pointer-events-auto"
         onClick={onClose}
-      ></div>
+      />
 
       {/* Panel */}
-      <div className="pointer-events-auto relative w-full md:w-[480px] bg-surface-card border-t md:border border-border md:shadow-[4px_4px_0px_0px_rgb(var(--color-action-primary-bg-rgb)/0.2)] overflow-hidden flex flex-col h-[85dvh] lg:h-auto lg:max-h-[85vh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sentence-inspector-title"
+        aria-describedby="sentence-inspector-sentence"
+        tabIndex={-1}
+        className="pointer-events-auto relative flex h-[85dvh] w-full flex-col overflow-hidden border-t border-border bg-surface-card md:w-[480px] md:border md:shadow-[4px_4px_0px_0px_rgb(var(--color-action-primary-bg-rgb)/0.2)] lg:h-auto lg:max-h-[85vh]"
+      >
         {/* Header */}
         <div className="p-4 border-b border-border bg-surface-raised shrink-0">
           <div className="flex items-center justify-between mb-3">
@@ -268,29 +321,48 @@ const SentenceInspector = ({
                 className={`w-4 h-4 ${difficultyInfo.cssClasses.text}`}
               />
               <span
+                id="sentence-inspector-title"
                 className={`text-xs font-mono uppercase tracking-wider ${difficultyInfo.cssClasses.text}`}
               >
-                {difficultyInfo.shortLabel} Issue
+                {t("learning:sentenceAssistance.inspector.title", {
+                  type: difficultyLabel,
+                })}
               </span>
             </div>
             <button
+              type="button"
               onClick={onClose}
+              aria-label={t("learning:sentenceAssistance.inspector.close")}
               className="w-8 h-8 flex items-center justify-center border border-border text-text-muted hover:border-status-error-fg hover:text-status-error-fg transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
           {/* Sentence preview */}
-          <p className="text-sm text-text-primary font-serif leading-relaxed line-clamp-3">
+          <p
+            id="sentence-inspector-sentence"
+            className="text-sm text-text-primary font-serif leading-relaxed line-clamp-3"
+          >
             {sentence}
           </p>
         </div>
 
         {/* Stage Tabs */}
-        <div className="flex border-b border-border bg-surface-card shrink-0">
+        <div
+          role="tablist"
+          aria-label={t("learning:sentenceAssistance.inspector.detailLabel")}
+          className="flex border-b border-border bg-surface-card shrink-0"
+        >
           {[1, 2, 3].map((stage) => (
             <button
               key={stage}
+              type="button"
+              role="tab"
+              aria-selected={currentStage === stage}
+              aria-label={t("learning:sentenceAssistance.stageA11y", {
+                stageLabel: t("learning:sentenceAssistance.stage", { stage }),
+                description: stageLabels[stage as 1 | 2 | 3],
+              })}
               onClick={() => selectStage(stage, "stage_selected")}
               className={`flex-1 py-3 text-xs font-mono uppercase tracking-wider transition-colors ${
                 currentStage === stage
@@ -298,44 +370,62 @@ const SentenceInspector = ({
                   : "text-text-muted hover:text-text-secondary"
               }`}
             >
-              Stage {stage}
+              {t("learning:sentenceAssistance.stage", { stage })}
             </button>
           ))}
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+        <div
+          role="tabpanel"
+          aria-label={stageLabels[normalizedCurrentStage]}
+          className="flex-1 overflow-y-auto p-4 custom-scrollbar"
+        >
           {/* Stage Label */}
           <div className="flex items-center gap-2 mb-3">
-            <Sparkles className="w-4 h-4 text-action-primary-bg" />
+            <BookOpenText className="w-4 h-4 text-action-primary-bg" />
             <span className="text-xs text-action-primary-bg uppercase tracking-wider font-mono">
-              {stageLabels[currentStage]}
+              {stageLabels[normalizedCurrentStage]}
             </span>
             {isLoading && (
-              <Loader2 className="w-3 h-3 animate-spin text-action-primary-bg ml-auto" />
+              <Loader2 className="w-3 h-3 animate-spin text-action-primary-bg ms-auto" />
             )}
           </div>
 
           {/* Explanation Content */}
           <div className="text-sm text-text-primary leading-relaxed font-serif">
             {error ? (
-              <div className="text-status-error-fg text-center py-4">
-                {error}
+              <div role="alert" className="py-4 text-center">
+                <p className="text-status-error-fg">{formatMessage(error)}</p>
+                <button
+                  type="button"
+                  onClick={() => void fetchExplanation(currentStage)}
+                  className="mt-3 rounded-full bg-action-primary-bg px-4 py-2 text-xs font-semibold text-text-inverse"
+                >
+                  {t("learning:study.retry")}
+                </button>
               </div>
             ) : explanations[currentStage] ? (
               <ReactMarkdown components={markdownComponents}>
                 {explanations[currentStage]}
               </ReactMarkdown>
             ) : isLoading ? (
-              <div className="flex items-center justify-center py-8 text-text-muted">
-                <Loader2 className="w-5 h-5 animate-spin mr-2" />
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-center py-8 text-text-muted"
+              >
+                <Loader2
+                  aria-hidden="true"
+                  className="w-5 h-5 animate-spin me-2"
+                />
                 <span className="text-xs uppercase tracking-wider font-mono">
-                  Generating explanation...
+                  {t("learning:sentenceAssistance.generating")}
                 </span>
               </div>
             ) : (
               <div className="text-text-muted text-center py-4">
-                Click a stage to load explanation
+                {t("learning:sentenceAssistance.inspector.empty")}
               </div>
             )}
           </div>
@@ -345,16 +435,17 @@ const SentenceInspector = ({
         <div className="p-4 border-t border-border bg-surface-raised shrink-0">
           {currentStage < 3 && (
             <button
+              type="button"
               onClick={() => selectStage(currentStage + 1, "go_deeper")}
               className="w-full py-3 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg transition-colors"
             >
-              <span>Still unclear? Go deeper</span>
-              <ChevronRight className="w-4 h-4" />
+              <span>{t("learning:sentenceAssistance.inspector.goDeeper")}</span>
+              <ForwardChevronIcon className="w-4 h-4" />
             </button>
           )}
           {currentStage === 3 && (
             <div className="text-center text-xs text-text-muted font-mono">
-              This is the deepest level of explanation
+              {t("learning:sentenceAssistance.inspector.deepestReached")}
             </div>
           )}
         </div>

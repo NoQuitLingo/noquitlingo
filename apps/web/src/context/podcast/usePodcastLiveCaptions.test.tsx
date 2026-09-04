@@ -29,10 +29,6 @@ vi.mock("./PodcastRealtimeCaptionController", () => ({
   },
 }));
 
-vi.mock("../../utils/backendEndpoint", () => ({
-  resolveWsUrl: () => "ws://captions.test/api/realtime-captions/ws",
-}));
-
 describe("usePodcastLiveCaptions", () => {
   beforeEach(() => {
     liveCaptionMocks.getContentPlayerBundle.mockReset();
@@ -59,8 +55,6 @@ describe("usePodcastLiveCaptions", () => {
     const { result } = renderHook(() =>
       usePodcastLiveCaptions({
         audioRef,
-        realtimeCaptionProvider: "",
-        realtimeCaptionWsUrl: "",
         addToast,
       }),
     );

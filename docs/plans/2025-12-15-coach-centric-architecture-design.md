@@ -9,9 +9,7 @@ Transform the application from a tab-based navigation model (Learn/Drill/Apply/S
 
 ### Core Philosophy
 
-**在丰富的语境中学会单词 → 通过逐步引导的主动使用来学会运用**
-
-Learn word meanings through rich context → Master usage through guided active production.
+**Learn word meanings through rich context -> master usage through guided active production.**
 
 ### The Paradigm Shift
 
@@ -27,12 +25,14 @@ Users don't navigate UI - they talk to their tutor.
 ### Typical User Flows
 
 **First-Time User:**
+
 1. App opens → Coach greets via voice/text
 2. Coach: "What's your English level? What interests you?"
 3. User responds → Coach builds profile through conversation
 4. Coach immediately starts first lesson based on responses
 
 **Returning User:**
+
 ```
 Coach: "Welcome back! Last time we worked on cooking vocabulary.
         Want to continue or try something new?"
@@ -42,6 +42,7 @@ Coach: [recalls progress] "Great! You mastered 'simmer' and 'sauté'.
 ```
 
 **Self-Directed Learning:**
+
 ```
 User: "I forgot what 'simmer' means"
 Coach: [shows definition] "It means to cook just below boiling point.
@@ -52,6 +53,7 @@ Coach: "Ready to practice using it in sentences?"
 ```
 
 **Adaptive Teaching Session:**
+
 ```
 User: "I want to work on past tense"
 Coach: "Which past tense? Simple, continuous, perfect, or perfect continuous?"
@@ -119,12 +121,14 @@ Coach: [guides through: context → drills → roleplay]
 ### Two Implementation Paths
 
 **Path A: Realtime API (Future)**
+
 - Gemini Live or similar WebSocket-based native audio API
 - Low latency, natural conversation
 - Tool calling when API supports it
 - Cost concern → may need usage limits/tiers
 
 **Path B: STT + LLM + TTS Pipeline (MVP)**
+
 - Wake word activation ("Hey Coach")
 - DeepSeek/Claude for reasoning + tool calls
 - TTS for coach responses
@@ -177,6 +181,7 @@ tools = [
 ### Database Schema
 
 **New Tables:**
+
 ```sql
 CREATE TABLE user_memories (
     id SERIAL PRIMARY KEY,
@@ -208,6 +213,7 @@ CREATE TABLE coach_sessions (
 ```
 
 **Existing Tables (Reused):**
+
 - `stories` → coach calls `present_story()`
 - `chat_history` → coach calls `launch_roleplay()`
 - `user_attempts` → coach analyzes for weak areas
@@ -357,14 +363,14 @@ COACH_TOOLS = [
 
 ### Component Integration
 
-| Tool Call | Renders Component | Props Passed |
-|-----------|-------------------|--------------|
-| `show_vocabulary()` | `<VocabGrid>` or `<VocabCards>` | `vocab`, `mode`, `highlight` |
-| `present_story()` | `<StoryReader>` | `story`, `highlights`, `autoRead` |
-| `start_drill(tense_matrix)` | `<MatrixGrid>` | `data`, `mode="coached"` |
-| `start_drill(quiz)` | `<QuizModal>` | `question`, `onSubmit` |
-| `launch_roleplay()` | `<ChatCard>` | `scenario`, `sessionId` |
-| `explain_concept()` | `<DictionaryModal>` or inline card | `term`, `definitions` |
+| Tool Call                   | Renders Component                  | Props Passed                      |
+| --------------------------- | ---------------------------------- | --------------------------------- |
+| `show_vocabulary()`         | `<VocabGrid>` or `<VocabCards>`    | `vocab`, `mode`, `highlight`      |
+| `present_story()`           | `<StoryReader>`                    | `story`, `highlights`, `autoRead` |
+| `start_drill(tense_matrix)` | `<MatrixGrid>`                     | `data`, `mode="coached"`          |
+| `start_drill(quiz)`         | `<QuizModal>`                      | `question`, `onSubmit`            |
+| `launch_roleplay()`         | `<ChatCard>`                       | `scenario`, `sessionId`           |
+| `explain_concept()`         | `<DictionaryModal>` or inline card | `term`, `definitions`             |
 
 ### New Components Needed
 
@@ -529,7 +535,7 @@ class VoiceController {
 
   async startSession() {
     // Connect to coach WebSocket
-    this.ws = new WebSocket('ws://localhost:8000/ws/coach-voice');
+    this.ws = new WebSocket("ws://localhost:8000/ws/coach-voice");
 
     this.ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
@@ -566,7 +572,7 @@ class VoiceController {
     // 2. Update transcript
     this.updateTranscript({
       user: data.user_transcript,
-      coach: data.coach_text
+      coach: data.coach_text,
     });
 
     // 3. Render tool calls in canvas
@@ -583,17 +589,20 @@ class VoiceController {
 ### Voice Interaction Patterns
 
 **Push-to-Talk (MVP Implementation):**
+
 - User holds/clicks voice button → Records
 - User releases → Stops recording, sends to backend
 - Clear start/end, prevents accidental triggers
 - Lower complexity, good for initial version
 
 **Wake Word + Continuous (Future Enhancement):**
+
 - Always listening for "Hey Coach"
 - Activates → records until silence detected → processes
 - More natural but requires silence detection
 
 **Turn-Based Conversation:**
+
 - User speaks → Coach responds → Waits for user
 - Clear turn-taking, prevents interruptions
 - Good for teaching scenarios
@@ -641,10 +650,7 @@ Voice and text work identically through the same coach service:
         isActive={isListening}
       />
     ) : (
-      <TextInput
-        onSubmit={sendMessage}
-        placeholder="Type your message..."
-      />
+      <TextInput onSubmit={sendMessage} placeholder="Type your message..." />
     )}
 
     <ModeToggle
@@ -663,11 +669,13 @@ Voice and text work identically through the same coach service:
 ### What Changes
 
 **Remove:**
+
 - Tab navigation (Learn/Drill/Apply/Stats)
 - Separate route-based views
 - TopicInput component (replaced by conversation)
 
 **Keep & Reuse:**
+
 - All existing components (VocabGrid, StoryReader, MatrixGrid, QuizModal, ChatCard)
 - All generators (theme, story, sentence, scenario, coach)
 - All database tables (add new coach-specific tables)
@@ -736,6 +744,7 @@ coach_sessions → session summaries
 ## 7. Implementation Roadmap
 
 ### Phase 1: Core Coach Engine (Backend)
+
 - [ ] `CoachService` with tool-calling LLM integration
 - [ ] Tool implementations: `show_vocabulary`, `present_story`, `start_drill`
 - [ ] Memory tools: `remember()`, `recall()`, `get_profile()`
@@ -743,6 +752,7 @@ coach_sessions → session summaries
 - [ ] API endpoints: `/api/coach/start`, `/api/coach/message`
 
 ### Phase 2: Voice Pipeline (STT + TTS)
+
 - [ ] WebSocket endpoint: `/ws/coach-voice`
 - [ ] STT integration (WebSpeech API or Whisper)
 - [ ] TTS integration (Edge TTS or Google TTS)
@@ -750,6 +760,7 @@ coach_sessions → session summaries
 - [ ] Push-to-talk voice input
 
 ### Phase 3: Coach UI (Frontend)
+
 - [ ] `CoachCanvas` component (tool call renderer)
 - [ ] `CoachFooter` component (transcript + controls)
 - [ ] `CoachContext` state management
@@ -758,6 +769,7 @@ coach_sessions → session summaries
 - [ ] Voice/text mode toggle
 
 ### Phase 4: Component Adaptation
+
 - [ ] Add coach mode props to `VocabGrid`
 - [ ] Add coach mode props to `StoryReader`
 - [ ] Add coach mode props to `QuizModal`
@@ -765,6 +777,7 @@ coach_sessions → session summaries
 - [ ] Create `DrillSingle` (one-question interface)
 
 ### Phase 5: Onboarding & Polish
+
 - [ ] First-time conversation flow (level, interests)
 - [ ] Session management (start, pause, resume, end)
 - [ ] Progress tracking and adaptive difficulty
@@ -773,6 +786,7 @@ coach_sessions → session summaries
 - [ ] Performance optimization
 
 ### Phase 6: Testing
+
 - [ ] Backend unit tests (coach service, tools, memory)
 - [ ] E2E tests (onboarding, tool rendering, voice fallback)
 - [ ] Voice integration tests (STT accuracy, TTS generation)
@@ -783,21 +797,25 @@ coach_sessions → session summaries
 ## 8. Technical Decisions
 
 ### LLM Choice
+
 - **DeepSeek-Chat** with function calling
 - Cost-effective, good reasoning
 - OpenAI-compatible API
 
 ### Voice Engines
+
 - **STT:** Browser WebSpeech API (MVP) → Whisper (production)
 - **TTS:** Edge TTS or Google Cloud TTS
 - **Wake word:** Optional future enhancement
 
 ### Communication
+
 - **Voice sessions:** WebSocket (`/ws/coach-voice`)
 - **Text sessions:** Can use HTTP or same WebSocket
 - Unified backend handler for both modalities
 
 ### State Management
+
 ```javascript
 // frontend/src/context/CoachContext.jsx
 const CoachContext = createContext();
@@ -823,12 +841,14 @@ const CoachProvider = ({ children }) => {
 ```
 
 ### Error Handling
+
 - Voice fails → Auto-switch to text mode
 - LLM timeout → "Let me think..." loading state
 - Tool call fails → Coach adapts: "Can't load that, try something else"
 - Network loss → Save session state, resume when reconnected
 
 ### Performance
+
 - Lazy-load canvas components
 - Chunk TTS output for faster playback start
 - Summarize old messages when approaching context limits
@@ -839,6 +859,7 @@ const CoachProvider = ({ children }) => {
 ## 9. Testing Strategy
 
 ### Backend Tests
+
 ```python
 # tests/test_coach_service.py
 
@@ -857,6 +878,7 @@ async def test_adaptive_difficulty():
 ```
 
 ### E2E Tests
+
 ```python
 # tests/e2e/test_coach_flow.py
 
@@ -876,18 +898,21 @@ async def test_tool_call_rendering(page):
 ### Edge Cases
 
 **Ambiguous Input:**
+
 ```
 User: "Show me something"
 Coach: "What would you like? Vocabulary, story, or drills?"
 ```
 
 **Off-Topic:**
+
 ```
 User: "What's the weather?"
 Coach: "I focus on English learning. Want to learn weather vocabulary?"
 ```
 
 **Repeated Struggles:**
+
 ```
 # After 3 wrong answers
 Coach: [calls remember("struggles_with", "present_perfect")]
@@ -895,6 +920,7 @@ Coach: "This tense is tricky. Let me explain differently..."
 ```
 
 **Long Silence:**
+
 ```python
 # After 30 seconds
 if time_since_last_input > 30:
@@ -902,6 +928,7 @@ if time_since_last_input > 30:
 ```
 
 **Context Overflow:**
+
 ```python
 # Summarize old messages when approaching token limit
 if total_tokens > 0.8 * max_tokens:
@@ -910,6 +937,7 @@ if total_tokens > 0.8 * max_tokens:
 ```
 
 **Tool Failures:**
+
 ```python
 try:
     result = await execute_tool(tool_call)
@@ -923,22 +951,26 @@ except Exception as e:
 ## 10. Success Metrics
 
 **User Engagement:**
+
 - Average session duration
 - Number of sessions per week
 - Completion rate of coach-guided exercises
 
 **Learning Effectiveness:**
+
 - Vocabulary retention (repeat testing)
 - Grammar accuracy improvement over time
 - User progress through difficulty levels
 
 **UX Quality:**
+
 - Voice vs text usage ratio
 - Tool call success rate
 - Session abandonment rate
 - User satisfaction ratings
 
 **Technical Performance:**
+
 - STT accuracy
 - TTS latency
 - Coach response time
@@ -951,6 +983,7 @@ except Exception as e:
 This design transforms the application from a collection of learning tools into a **unified conversational learning experience**. The coach becomes the interface, orchestrating all features through intelligent conversation.
 
 **Key Innovations:**
+
 1. **Conversational UI** replaces navigation
 2. **Context-aware teaching** adapts to user needs
 3. **Persistent memory** builds long-term tutoring relationship
@@ -958,6 +991,7 @@ This design transforms the application from a collection of learning tools into 
 5. **Tool-calling architecture** gives coach full teaching capabilities
 
 **Next Steps:**
+
 1. Validate design with stakeholders
 2. Create detailed implementation plan (bite-sized tasks)
 3. Set up git worktree for isolated development

@@ -21,7 +21,16 @@ async def test_content_source_summary_route_maps_invalid_collection_to_400(clien
     response = await client.get("/api/content/source-summary?collection=unknown")
 
     assert response.status_code == 400
-    assert "Unsupported collection" in response.json()["detail"]
+    error = response.json()
+    assert error == {
+        "error": "request.invalid",
+        "message": "The request could not be completed.",
+        "params": {},
+        "retryable": False,
+        "request_id": error["request_id"],
+    }
+    assert error["request_id"]
+    assert "Unsupported collection" not in response.text
 
 
 @pytest.mark.asyncio
@@ -341,7 +350,10 @@ async def test_open_reading_item_rejects_books_that_are_still_indexing(
     )
 
     assert response.status_code == 400
-    assert "still being indexed" in response.json()["detail"]
+    error = response.json()
+    assert error["error"] == "request.invalid"
+    assert error["message"] == "The request could not be completed."
+    assert "still being indexed" not in response.text
 
 
 @pytest.mark.asyncio
@@ -381,7 +393,10 @@ async def test_open_reading_item_rejects_failed_local_books(
     )
 
     assert response.status_code == 400
-    assert "couldn't be indexed" in response.json()["detail"]
+    error = response.json()
+    assert error["error"] == "request.invalid"
+    assert error["message"] == "The request could not be completed."
+    assert "couldn't be indexed" not in response.text
 
 
 @pytest.mark.asyncio
@@ -473,7 +488,10 @@ async def test_open_sentence_study_rejects_too_large_local_books(
     )
 
     assert response.status_code == 400
-    assert "too large" in response.json()["detail"]
+    error = response.json()
+    assert error["error"] == "request.invalid"
+    assert error["message"] == "The request could not be completed."
+    assert "too large" not in response.text
 
 
 @pytest.mark.asyncio
@@ -508,7 +526,10 @@ async def test_open_reading_item_rejects_unverifiable_local_cache(
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Shelf item not found"
+    error = response.json()
+    assert error["error"] == "resource.not_found"
+    assert error["message"] == "The requested resource was not found."
+    assert "Shelf item not found" not in response.text
 
 
 @pytest.mark.asyncio

@@ -38,10 +38,13 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     data = response.json()
     assert data["schema_version"] == 1
     assert data["revision"] == 0
+    assert data["preferences"]["theme"] == "system"
+    assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
     assert data["preferences"]["collocationDisplayLevel"] == "core"
     assert data["preferences"]["contextualLookupMaxTurns"] == 10
     assert data["preferences"]["learningLanguage"] == "en"
+    assert data["preferences"]["unclearMarkRevealContextOnFinalReplay"] is True
     assert "backendBaseUrl" not in data["preferences"]
     assert "podcastSubtitleOffsetSeconds" not in data["preferences"]
 
@@ -55,10 +58,14 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
         json={
             "base_revision": 0,
             "changes": {
+                "theme": "system",
+                "uiLocalePreference": "ar-SA",
+                "explanationLocale": "th-TH",
                 "podcastSpeed": 1.25,
                 "collocationDisplayLevel": "full",
                 "contextualLookupMaxTurns": 7,
                 "learningLanguage": " EN ",
+                "unclearMarkRevealContextOnFinalReplay": False,
             },
         },
         headers=headers,
@@ -67,10 +74,14 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert response.status_code == 200
     data = response.json()
     assert data["revision"] == 1
+    assert data["preferences"]["theme"] == "system"
+    assert data["preferences"]["uiLocalePreference"] == "ar-SA"
+    assert data["preferences"]["explanationLocale"] == "th-TH"
     assert data["preferences"]["podcastSpeed"] == 1.25
     assert data["preferences"]["collocationDisplayLevel"] == "full"
     assert data["preferences"]["contextualLookupMaxTurns"] == 7
     assert data["preferences"]["learningLanguage"] == "en"
+    assert data["preferences"]["unclearMarkRevealContextOnFinalReplay"] is False
     assert data["field_updated_at"]["podcastSpeed"]
 
 
@@ -115,6 +126,9 @@ async def test_preferences_reject_unknown_and_local_only_keys(
 @pytest.mark.parametrize(
     "changes",
     [
+        {"theme": "auto"},
+        {"uiLocalePreference": "en-GB"},
+        {"explanationLocale": "en-GB"},
         {"collocationDisplayLevel": "expert"},
         {"contextualLookupMaxTurns": 0},
         {"contextualLookupMaxTurns": 11},

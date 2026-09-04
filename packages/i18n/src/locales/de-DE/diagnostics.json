@@ -1,0 +1,183 @@
+{
+  "index": {
+    "backHome": "Zurück zur Startseite",
+    "eyebrow": "Entwicklungswerkzeuge",
+    "title": "Debug-Arbeitsbereich",
+    "tools": {
+      "analytics": {
+        "title": "Analyse-Tracker",
+        "description": "Warteschlange des Frontend-Trackers, letzte Nutzdaten und Übertragungsversuche prüfen."
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "Mikrofonaudio an den Echtzeit-WebSocket-Endpunkt von vLLM zur Transkription streamen."
+      },
+      "voiceLab": {
+        "title": "Sprachlabor",
+        "description": "Anbindungen von Sprachanbietern für TTS, STT, Live-Audio und Agentenschleifen testen."
+      },
+      "practice": {
+        "title": "Übung",
+        "description": "Ablauf für Übungen mit einem Satz sowie Verlauf, Einstellungen und Feedback-APIs testen."
+      }
+    }
+  },
+  "common": {
+    "back": "Zurück",
+    "clear": "Leeren",
+    "apply": "Anwenden",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "yes": "Ja",
+    "no": "Nein",
+    "success": "Erfolgreich",
+    "failed": "Fehlgeschlagen"
+  },
+  "analytics": {
+    "back": "Zurück zu Diagnose",
+    "eyebrow": "Frontend-Analyse",
+    "inspectorTitle": "Tracker-Inspektor",
+    "mobileTitle": "Analyse-Debugging",
+    "actions": {
+      "sample": "Beispiel",
+      "sampleEvent": "Beispielereignis",
+      "flush": "Übertragen",
+      "flushNow": "Jetzt übertragen",
+      "clear": "Leeren",
+      "clearDebugState": "Debug-Status leeren"
+    },
+    "state": {
+      "title": "Tracker-Status",
+      "initialized": "Initialisiert",
+      "queueLength": "Länge der Warteschlange",
+      "flushing": "Übertragung läuft"
+    },
+    "history": {
+      "tracked": "Verlauf erfasster Ereignisse",
+      "recentQueue": "Letzte Ereignisse in der Warteschlange",
+      "flush": "Übertragungsverlauf",
+      "server": "Serverereignisse",
+      "filterModule": "Modul filtern (z. B. reading)",
+      "module": "Modul",
+      "filterEventName": "Ereignisnamen filtern",
+      "eventName": "Ereignisname",
+      "total": "Gesamt: {{count}}",
+      "page": "Seite {{page}}",
+      "loading": "Ereignisverlauf wird geladen…",
+      "emptyFiltered": "Keine Ereignisse entsprechen den aktuellen Filtern.",
+      "emptyQueue": "Keine lokal eingereihten Ereignisse.",
+      "emptyFlush": "Es wurden noch keine Übertragungsversuche erfasst.",
+      "emptyServer": "Keine Serverereignisse gefunden.",
+      "eventCount_one": "{{formattedCount}} Ereignis",
+      "eventCount_other": "{{formattedCount}} Ereignisse",
+      "started": "Gestartet: {{date}}",
+      "finished": "Beendet: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "Zurück zu Diagnose",
+    "eyebrow": "Echtzeit-ASR-Debugging",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "Inaktiv",
+      "connecting": "Verbindung wird hergestellt",
+      "recording": "Aufnahme läuft",
+      "stopping": "Wird beendet",
+      "error": "Eingriff erforderlich"
+    },
+    "fields": {
+      "websocketUrl": "WebSocket-URL",
+      "model": "Modell",
+      "token": "Bearer-Token / API-Schlüssel als Protokollwert (optional)",
+      "tokenPlaceholder": "Leer lassen, wenn vLLM keinen API-Schlüssel verwendet"
+    },
+    "actions": {
+      "start": "Mikrofontranskription starten",
+      "stop": "Beenden",
+      "clear": "Leeren"
+    },
+    "transcript": {
+      "partial": "Vorläufig",
+      "partialEmpty": "Sprechen Sie in das Mikrofon, um Live-Text zu sehen…",
+      "final": "Endgültige Transkription",
+      "finalEmpty": "Die endgültig bestätigte Transkription erscheint hier."
+    },
+    "events": {
+      "title": "Ereignisprotokoll",
+      "a11y": "Begrenzte Verbindungsereignisse",
+      "empty": "Noch keine Ereignisse.",
+      "directions": {
+        "client": "Client",
+        "server": "Server",
+        "system": "System"
+      }
+    },
+    "logs": {
+      "connecting": "Sichere Verbindung wird hergestellt.",
+      "received": "Ereignis {{event}} empfangen.",
+      "interrupted": "Die Live-Verbindung wurde unterbrochen.",
+      "closed": "Die Live-Verbindung wurde geschlossen.",
+      "sessionSettingsSent": "Sitzungseinstellungen gesendet.",
+      "audioPrepared": "Audiostream vorbereitet.",
+      "chunksSent": "{{count}} Audioblöcke gesendet.",
+      "recordingFormat": "Aufnahme mit {{sampleRate}} Hz → 16 kHz PCM16.",
+      "serviceError": "Der Dienst für Live-Transkription hat einen Fehler gemeldet.",
+      "audioFinished": "Audiostream beendet.",
+      "microphoneStopped": "Mikrofon beendet; Warten auf transcription.done.",
+      "timeout": "Zeitüberschreitung beim Warten auf transcription.done; WebSocket wird geschlossen."
+    }
+  },
+  "readingBenchmark": {
+    "title": "Lese-Benchmark",
+    "back": "Zurück",
+    "resetRun": "Durchlauf zurücksetzen",
+    "milliseconds": "{{value}} ms",
+    "metrics": {
+      "corpus": "Korpus",
+      "sentences": "Sätze",
+      "nodes": "Knoten",
+      "lookups": "Suchvorgänge",
+      "collocations": "Kollokationen",
+      "commits": "Commits",
+      "mount": "Einbindung",
+      "last": "zuletzt",
+      "max": "max.",
+      "average": "Durchschn.",
+      "base": "Basis",
+      "initial": "anfänglich",
+      "stress": "Belastung",
+      "visible": "sichtbar",
+      "items": "Elemente",
+      "capture": "Erfassung",
+      "scrollRun": "Scroll-Durchlauf",
+      "scrollMax": "Scroll-Maximum",
+      "layoutShifts": "Layout-Verschiebungen",
+      "hydrate": "Hydrierung",
+      "tapCommitCancel": "Tippen C/A"
+    },
+    "states": {
+      "locked": "gesperrt",
+      "capturing": "wird erfasst"
+    },
+    "actions": {
+      "longX4": "Lang ×4",
+      "baseline": "Ausgangswert",
+      "static": "Statisch",
+      "asyncBurst": "Asynchroner Burst",
+      "scrollDownLoading": "Beim Laden nach unten scrollen",
+      "scrollUpLoading": "Beim Laden nach oben scrollen",
+      "tapWhileLoading": "Beim Laden tippen",
+      "realResume": "Echte Fortsetzung",
+      "pinnedChunks": "Fixierte Blöcke",
+      "restoreProbe": "Wiederherstellungstest",
+      "replayProbe": "Wiederholungstest"
+    },
+    "hint": "Wischen Sie nach der anfänglichen Sperre, um einen Scroll-Durchlauf auszulösen; tippen Sie auf Wörter, um Tipptests auszulösen.",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} Blöcke",
+    "chunkMarker": "Block {{current}}/{{total}} · Sätze {{range}}",
+    "resume": {
+      "title": "Testumgebung für echte Fortsetzung",
+      "bootstrapping": "Testartikel wird eingerichtet…"
+    }
+  }
+}

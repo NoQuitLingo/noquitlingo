@@ -6,12 +6,12 @@ import {
   type ActivityResourceRef,
 } from "@lumoralingo/shared/current-activity";
 import {
-  ArrowLeft,
-  CheckCircle2,
-  Loader2,
-  RotateCcw,
-  Volume2,
-} from "lucide-react";
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
+import { CheckCircle2, Loader2, RotateCcw, Volume2 } from "lucide-react";
 
 import { apiGet, apiPost, apiPut } from "../../api/auth";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
@@ -33,6 +33,10 @@ import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
 import { useGlobalState } from "../../context/GlobalContext";
 import { ReviewWorkspaceHeader } from "../reviewWorkspace/ReviewWorkspaceHeader";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 interface PodcastReviewItem {
   id: number;
@@ -268,6 +272,7 @@ export default function PodcastEpisodeReviewView({
   const { itemId } = useParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const { formatMessage, formatter, t } = useI18n();
   const {
     state: { settings },
   } = useGlobalState();
@@ -279,6 +284,16 @@ export default function PodcastEpisodeReviewView({
   );
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(!previewItem || !previewSignals);
+  const [itemLoadFailure, setItemLoadFailure] =
+    useState<MessageDescriptor | null>(null);
+  const [itemLoadRetryKey, setItemLoadRetryKey] = useState(0);
+  const [sessionFailure, setSessionFailure] =
+    useState<MessageDescriptor | null>(null);
+  const [sessionRetryKey, setSessionRetryKey] = useState(0);
+  const [audioFailure, setAudioFailure] = useState<MessageDescriptor | null>(
+    null,
+  );
+  const [audioRetryKey, setAudioRetryKey] = useState(0);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [currentIndex, setCurrentIndex] = useState(previewCurrentIndex);
   const [completedSignalKeys, setCompletedSignalKeys] = useState<string[]>([]);
@@ -426,6 +441,7 @@ export default function PodcastEpisodeReviewView({
 
     let cancelled = false;
     setLoading(true);
+    setItemLoadFailure(null);
 
     void Promise.all([
       apiGet(
@@ -441,9 +457,18 @@ export default function PodcastEpisodeReviewView({
         setSignals(nextSignals || []);
       })
       .catch((error) => {
-        console.error("Failed to load podcast review item:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage("podcast:review.unavailableTitle"),
+            messageDescriptor: describeMessage(
+              "podcast:review.unavailableMessage",
+            ),
+          },
+          { operation: "podcast_review.item.load" },
+        );
         if (!cancelled) {
-          addToast("Failed to load podcast review item", "error");
+          setItemLoadFailure(feedback.messageDescriptor);
         }
       })
       .finally(() => {
@@ -455,7 +480,7 @@ export default function PodcastEpisodeReviewView({
     return () => {
       cancelled = true;
     };
-  }, [addToast, itemId, previewItem, previewSignals]);
+  }, [itemId, itemLoadRetryKey, previewItem, previewSignals]);
 
   useEffect(() => {
     if (episodeId == null || previewItem) {
@@ -463,20 +488,42 @@ export default function PodcastEpisodeReviewView({
     }
 
     let cancelled = false;
+    setAudioFailure(null);
+    setAudioUrl("");
+    setBundle(null);
     void getContentPlayerBundle("podcast", String(episodeId))
       .then((nextBundle) => {
-        if (!cancelled) {
-          setBundle(nextBundle as ContentBundle);
+        if (cancelled) return;
+        const contentBundle = nextBundle as ContentBundle;
+        setBundle(contentBundle);
+        if (!contentBundle.audio_url) {
+          setAudioFailure(
+            describeMessage("podcast:review.audio.missingMessage"),
+          );
         }
       })
       .catch((error) => {
-        console.error("Failed to load podcast player bundle:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:review.audio.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:review.audio.loadMessage",
+            ),
+          },
+          { operation: "podcast_review.bundle.load" },
+        );
+        if (!cancelled) {
+          setAudioFailure(feedback.messageDescriptor);
+        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [episodeId, previewItem]);
+  }, [audioRetryKey, episodeId, previewItem]);
 
   useEffect(() => {
     if (episodeId == null || !bundle?.audio_url) {
@@ -485,6 +532,7 @@ export default function PodcastEpisodeReviewView({
     }
 
     let cancelled = false;
+    setAudioFailure(null);
     void resolvePodcastAudioSource(episodeId, bundle.audio_url, {
       proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
     })
@@ -494,16 +542,33 @@ export default function PodcastEpisodeReviewView({
         }
       })
       .catch((error) => {
-        console.error("Failed to resolve podcast review audio source:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:review.audio.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "podcast:review.audio.prepareMessage",
+            ),
+          },
+          { operation: "podcast_review.audio_source.resolve" },
+        );
         if (!cancelled) {
           setAudioUrl("");
+          setAudioFailure(feedback.messageDescriptor);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [bundle?.audio_url, episodeId, settings.podcastProxyPlaybackEnabled]);
+  }, [
+    audioRetryKey,
+    bundle?.audio_url,
+    episodeId,
+    settings.podcastProxyPlaybackEnabled,
+  ]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -513,23 +578,32 @@ export default function PodcastEpisodeReviewView({
     }
 
     const markReady = () => {
+      setAudioFailure(null);
       setAudioReady(true);
     };
     const markNotReady = () => {
       setAudioReady(false);
+    };
+    const markUnavailable = () => {
+      reportWebActionFailure(
+        { code: "podcast_review_media_error" },
+        { operation: "podcast_review.audio.load" },
+      );
+      setAudioReady(false);
+      setAudioFailure(describeMessage("podcast:review.audio.playMessage"));
     };
 
     setAudioReady(audio.readyState >= HTMLMediaElement.HAVE_METADATA);
     audio.addEventListener("loadedmetadata", markReady);
     audio.addEventListener("canplay", markReady);
     audio.addEventListener("emptied", markNotReady);
-    audio.addEventListener("error", markNotReady);
+    audio.addEventListener("error", markUnavailable);
 
     return () => {
       audio.removeEventListener("loadedmetadata", markReady);
       audio.removeEventListener("canplay", markReady);
       audio.removeEventListener("emptied", markNotReady);
-      audio.removeEventListener("error", markNotReady);
+      audio.removeEventListener("error", markUnavailable);
     };
   }, [audioUrl]);
 
@@ -547,6 +621,7 @@ export default function PodcastEpisodeReviewView({
 
     let cancelled = false;
     setProgressReady(false);
+    setSessionFailure(null);
     void apiPost(`/api/content-review/items/${itemId}/sessions`, {})
       .then((response) => {
         if (cancelled) return;
@@ -582,9 +657,18 @@ export default function PodcastEpisodeReviewView({
         setProgressReady(true);
       })
       .catch((error) => {
-        console.error("Failed to start podcast review session:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage("podcast:review.notStartedTitle"),
+            messageDescriptor: describeMessage(
+              "podcast:review.notStartedMessage",
+            ),
+          },
+          { operation: "podcast_review.session.start" },
+        );
         if (!cancelled) {
-          addToast("Failed to start podcast review session", "error");
+          setSessionFailure(feedback.messageDescriptor);
         }
       });
 
@@ -592,13 +676,13 @@ export default function PodcastEpisodeReviewView({
       cancelled = true;
     };
   }, [
-    addToast,
     effectiveItem,
     effectiveSignals,
     itemId,
     loading,
     previewItem,
     sessionId,
+    sessionRetryKey,
   ]);
 
   useEffect(() => {
@@ -620,7 +704,10 @@ export default function PodcastEpisodeReviewView({
           progress_state: progressState,
         },
       ).catch((error) => {
-        console.warn("Failed to save podcast review progress:", error);
+        reportWebActionFailure(error, {
+          operation: "podcast_review.progress.save",
+          severity: "warning",
+        });
       });
     }, 350);
 
@@ -655,9 +742,24 @@ export default function PodcastEpisodeReviewView({
       audio.currentTime = loopWindow.startTime;
       try {
         await audio.play();
+        setAudioFailure(null);
         return true;
       } catch (error) {
-        console.warn("[PodcastEpisodeReviewView] Playback failed:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "podcast:review.audio.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              error instanceof Error && error.name === "NotAllowedError"
+                ? "podcast:review.audio.permissionMessage"
+                : "podcast:review.audio.playMessage",
+            ),
+          },
+          { operation: "podcast_review.audio.play" },
+        );
+        setAudioFailure(feedback.messageDescriptor);
         return false;
       }
     },
@@ -910,11 +1012,20 @@ export default function PodcastEpisodeReviewView({
         sequence: ++reviewContextSequenceRef.current,
         reviewedItemCount: effectiveSignals.length,
       });
-      addToast("Podcast review scheduled", "success");
+      addToast(t("podcast:review.scheduled"), "success");
       navigate("/review?tab=podcast");
     } catch (error) {
-      console.error("Failed to complete podcast review:", error);
-      addToast("Failed to complete podcast review", "error");
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          titleDescriptor: describeMessage("podcast:review.notCompletedTitle"),
+          messageDescriptor: describeMessage(
+            "podcast:review.notCompletedWebMessage",
+          ),
+        },
+        { operation: "podcast_review.session.complete" },
+      );
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       setSubmitting(false);
     }
@@ -953,11 +1064,18 @@ export default function PodcastEpisodeReviewView({
         reviewedItemCount: completedSignalKeys.length,
         reason: "abandoned",
       });
-      addToast("Podcast review reset to stage 0", "warning");
+      addToast(t("podcast:review.resetNotice"), "warning");
       navigate("/review?tab=podcast");
     } catch (error) {
-      console.error("Failed to abandon podcast review:", error);
-      addToast("Failed to abandon podcast review", "error");
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          titleDescriptor: describeMessage("podcast:review.notResetTitle"),
+          messageDescriptor: describeMessage("podcast:review.notResetMessage"),
+        },
+        { operation: "podcast_review.session.abandon" },
+      );
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       setSubmitting(false);
     }
@@ -971,6 +1089,14 @@ export default function PodcastEpisodeReviewView({
     previewItem,
     sessionId,
   ]);
+
+  const handleRetryAudio = useCallback(() => {
+    audioRef.current?.pause();
+    setAudioReady(false);
+    setAudioFailure(null);
+    setAudioUrl("");
+    setAudioRetryKey((value) => value + 1);
+  }, []);
 
   const handleBackToPodcastReview = useCallback(() => {
     const currentSessionId = sessionId == null ? null : String(sessionId);
@@ -1012,7 +1138,7 @@ export default function PodcastEpisodeReviewView({
     ownerId: "web:podcast-review",
     domain: "review",
     activity: "reviewing_podcast",
-    title: effectiveItem?.title || "Podcast review",
+    title: effectiveItem?.title || t("podcast:review.title"),
     resource: reviewResource || undefined,
     data: {
       loading,
@@ -1049,9 +1175,53 @@ export default function PodcastEpisodeReviewView({
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-surface-canvas text-text-primary">
-        <Loader2 className="h-8 w-8 animate-spin text-action-primary-bg" />
+      <div
+        role="status"
+        aria-label={t("podcast:review.loading")}
+        className="flex min-h-screen items-center justify-center gap-3 bg-surface-canvas text-text-primary"
+      >
+        <Loader2
+          aria-hidden="true"
+          className="h-8 w-8 animate-spin text-action-primary-bg"
+        />
+        <span className="text-sm text-text-secondary">
+          {t("podcast:review.loading")}
+        </span>
       </div>
+    );
+  }
+
+  if (itemLoadFailure) {
+    return (
+      <main className="min-h-screen bg-surface-canvas px-4 py-10 text-text-primary">
+        <section
+          role="alert"
+          className="mx-auto max-w-3xl rounded-3xl border border-border bg-surface-card p-6"
+        >
+          <h1 className="text-2xl font-semibold">
+            {t("podcast:review.unavailableTitle")}
+          </h1>
+          <p className="mt-2 text-sm text-text-secondary">
+            {formatMessage(itemLoadFailure)}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => setItemLoadRetryKey((value) => value + 1)}
+              className="rounded-xl bg-action-primary-bg px-4 py-2.5 text-sm font-semibold text-text-inverse"
+            >
+              {t("podcast:actions.tryAgain")}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/review?tab=podcast")}
+              className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-text-secondary"
+            >
+              {t("podcast:review.back")}
+            </button>
+          </div>
+        </section>
+      </main>
     );
   }
 
@@ -1064,14 +1234,18 @@ export default function PodcastEpisodeReviewView({
             onClick={() => navigate("/review?tab=podcast")}
             className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-text-muted"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Podcast Review
+            <BackArrowIcon className="h-4 w-4" />
+            {t("podcast:review.back")}
           </button>
           <h1 className="mt-4 text-2xl font-semibold">
-            Podcast review unavailable
+            {t("podcast:review.unavailableTitle")}
           </h1>
           <p className="mt-2 text-sm text-text-secondary">
-            This episode has no reviewable difficult sentences yet.
+            {t(
+              effectiveItem
+                ? "podcast:review.noReviewableSentences"
+                : "podcast:review.chooseAnother",
+            )}
           </p>
         </div>
       </div>
@@ -1099,8 +1273,8 @@ export default function PodcastEpisodeReviewView({
             onClick={handleBackToPodcastReview}
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back</span>
+            <BackArrowIcon className="h-3.5 w-3.5" />
+            <span>{t("podcast:review.backShort")}</span>
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-semibold">
@@ -1119,31 +1293,65 @@ export default function PodcastEpisodeReviewView({
         className="shrink-0 border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl"
       />
 
+      {sessionFailure ? (
+        <section
+          role="alert"
+          className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-status-error-fg/35 bg-status-error-fg/10 px-4 py-3 text-sm text-status-error-fg"
+        >
+          <p>{formatMessage(sessionFailure)}</p>
+          <button
+            type="button"
+            onClick={() => setSessionRetryKey((value) => value + 1)}
+            className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
+          >
+            {t("podcast:actions.tryAgain")}
+          </button>
+        </section>
+      ) : null}
+
+      {audioFailure ? (
+        <section
+          role="status"
+          className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-status-warning-fg/35 bg-status-warning-fg/10 px-4 py-3 text-sm text-status-warning-fg"
+        >
+          <p>{formatMessage(audioFailure)}</p>
+          {episodeId != null ? (
+            <button
+              type="button"
+              onClick={handleRetryAudio}
+              className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
+            >
+              {t("podcast:review.audio.tryAgain")}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
       <main className="mx-auto w-full max-w-4xl flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-6 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
         {reviewComplete ? (
           <section className="rounded-3xl border border-border bg-surface-card p-6 shadow-sm">
             <div className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.24em] text-text-muted">
               <CheckCircle2 className="h-3.5 w-3.5 text-action-primary-bg" />
-              Session Summary
+              {t("podcast:review.sessionSummary")}
             </div>
             <h2 className="mt-3 text-2xl font-semibold text-text-primary">
-              Review complete. Ready to schedule the next revisit.
+              {t("podcast:review.summaryHeadline")}
             </h2>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-border bg-surface-canvas/80 p-4">
                 <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                  Reviewed
+                  {t("podcast:review.reviewed")}
                 </div>
                 <div className="mt-2 text-3xl font-semibold">
-                  {effectiveSignals.length}
+                  {formatter.formatNumber(effectiveSignals.length)}
                 </div>
               </div>
               <div className="rounded-2xl border border-border bg-surface-canvas/80 p-4">
                 <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                  High Difficulty
+                  {t("podcast:review.highDifficulty")}
                 </div>
                 <div className="mt-2 text-3xl font-semibold">
-                  {highDifficultyCount}
+                  {formatter.formatNumber(highDifficultyCount)}
                 </div>
               </div>
             </div>
@@ -1161,14 +1369,14 @@ export default function PodcastEpisodeReviewView({
                 ) : (
                   <CheckCircle2 className="h-4 w-4" />
                 )}
-                Complete Review
+                {t("podcast:review.completeReview")}
               </button>
               <button
                 type="button"
                 onClick={handleBackToPodcastReview}
                 className="inline-flex items-center justify-center rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary"
               >
-                Return to Review
+                {t("podcast:review.returnToReview")}
               </button>
             </div>
           </section>
@@ -1177,10 +1385,13 @@ export default function PodcastEpisodeReviewView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                  Progress
+                  {t("podcast:review.progress")}
                 </div>
                 <div className="mt-2 text-3xl font-semibold text-text-primary">
-                  {currentIndex + 1} / {effectiveSignals.length}
+                  {t("podcast:review.progressPosition", {
+                    current: formatter.formatNumber(currentIndex + 1),
+                    total: formatter.formatNumber(effectiveSignals.length),
+                  })}
                 </div>
               </div>
               <button
@@ -1192,17 +1403,17 @@ export default function PodcastEpisodeReviewView({
                 className="inline-flex items-center gap-2 rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <RotateCcw className="h-4 w-4" />
-                Abandon
+                {t("podcast:review.abandon")}
               </button>
             </div>
 
             <div className="mt-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-[11px] uppercase tracking-[0.24em] text-text-muted">
-                  Current Sentence
+                  {t("podcast:review.currentSentence")}
                 </div>
                 <div className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
-                  Auto loop: sentence + 2s
+                  {t("podcast:review.autoLoop")}
                 </div>
               </div>
               <button
@@ -1250,11 +1461,7 @@ export default function PodcastEpisodeReviewView({
 
               {!isContextVisible && (
                 <p className="mt-3 text-center text-sm text-text-secondary">
-                  Click to open a hero-style subtitle focus. Use{" "}
-                  <span className="font-medium text-text-primary">
-                    Still unclear
-                  </span>{" "}
-                  to replay and mark it as difficult.
+                  {t("podcast:review.focusHint")}
                 </p>
               )}
             </div>
@@ -1266,30 +1473,32 @@ export default function PodcastEpisodeReviewView({
                 disabled={!contextReviewSessionId}
                 className="rounded-2xl bg-action-primary-bg px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-inverse disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
-                Got it, next
+                {t("podcast:review.gotItNext")}
               </button>
               <button
                 type="button"
                 onClick={() => handleReplay(1, "normal_speed")}
                 disabled={
+                  !audioReady ||
                   activeSignal?.start_time_seconds == null ||
                   activeSignal?.end_time_seconds == null
                 }
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
                 <Volume2 className="h-4 w-4" />
-                Replay
+                {t("podcast:review.replay")}
               </button>
               <button
                 type="button"
                 onClick={() => handleReplay(0.8, "slow_speed")}
                 disabled={
+                  !audioReady ||
                   activeSignal?.start_time_seconds == null ||
                   activeSignal?.end_time_seconds == null
                 }
                 className="rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
-                Slower replay
+                {t("podcast:review.slowerReplay")}
               </button>
               <button
                 type="button"
@@ -1297,7 +1506,7 @@ export default function PodcastEpisodeReviewView({
                 disabled={!contextReviewSessionId}
                 className="rounded-2xl border border-border bg-surface-canvas/80 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-secondary disabled:cursor-not-allowed disabled:opacity-60 sm:text-xs sm:tracking-[0.18em]"
               >
-                Still unclear
+                {t("podcast:review.stillUnclear")}
               </button>
             </div>
           </section>
@@ -1307,9 +1516,9 @@ export default function PodcastEpisodeReviewView({
       <ConfirmDialog
         isOpen={isAbandonConfirmOpen}
         onClose={() => setIsAbandonConfirmOpen(false)}
-        title="Abandon podcast review?"
-        message="This resets the podcast review to stage 0 so it can be restarted later."
-        confirmText="Abandon"
+        title={t("podcast:review.abandonPodcastTitle")}
+        message={t("podcast:review.abandonResetMessage")}
+        confirmText={t("podcast:review.abandon")}
         confirmVariant="danger"
         confirmDisabled={
           submitting || previewItem !== undefined || sessionId == null

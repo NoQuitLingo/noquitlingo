@@ -4,6 +4,11 @@
  * Refactored: Orchestrates view components and manages shared state.
  * Views are in ./views/, API calls in ./api.ts, constants in ./constants.js
  */
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   useState,
   useEffect,
@@ -34,6 +39,10 @@ import { parseJSONSSEStream } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
@@ -142,6 +151,7 @@ const createSentenceStudySessionId = () => {
 
 const SentenceStudy = () => {
   const navigate = useNavigate();
+  const { t, formatMessage } = useI18n();
 
   // View state
   const [view, setView] = useState(VIEW_STATES.BOOK_SHELF);
@@ -149,6 +159,8 @@ const SentenceStudy = () => {
   const [selectedBook, setSelectedBook] = useState<BookItem | null>(null);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<MessageDescriptor | null>(null);
+  const [initialReloadVersion, setInitialReloadVersion] = useState(0);
 
   // Article & sentence state
   const [currentArticle, setCurrentArticle] = useState<CurrentArticle | null>(
@@ -168,6 +180,8 @@ const SentenceStudy = () => {
   const [startTime, setStartTime] = useState<number | null>(null);
   // showDiagnose is removed in favor of 4-stage flow
   const [simplifiedText, setSimplifiedText] = useState<string | null>(null);
+  const [simplificationError, setSimplificationError] =
+    useState<MessageDescriptor | null>(null);
   const [simplifyingType, setSimplifyingType] = useState<string | null>(null);
   const [simplifyStage, setSimplifyStage] = useState(1);
   const [isSimplifying, setIsSimplifying] = useState(false);
@@ -317,7 +331,10 @@ const SentenceStudy = () => {
         currentIndexRef.current,
       );
     } catch (error) {
-      console.error("Failed to sync sentence study content progress:", error);
+      reportWebActionFailure(error, {
+        operation: "sentence_study.progress.sync",
+        severity: "warning",
+      });
     }
   }, []);
 
@@ -370,7 +387,10 @@ const SentenceStudy = () => {
         activityPendingMsRef.current - deltaSeconds * 1000,
       );
     } catch (error) {
-      console.error("Failed to sync sentence study activity:", error);
+      reportWebActionFailure(error, {
+        operation: "sentence_study.activity.sync",
+        severity: "warning",
+      });
     }
   }, [recordStudyActivity]);
 
@@ -582,6 +602,7 @@ const SentenceStudy = () => {
   // === Book Selection ===
   const selectBook = async (bookId: string) => {
     setLoading(true);
+    setLoadError(null);
     // Find full book object from id/filename
     const book = books.find((b) => b.id === bookId || b.filename === bookId);
     if (!book) {
@@ -600,7 +621,23 @@ const SentenceStudy = () => {
       setArticles(sorted);
       setView(VIEW_STATES.ARTICLE_LIST);
     } catch (e) {
-      console.error("Failed to load articles for book:", e);
+      const feedback = resolveWebActionFailure(
+        e,
+        {
+          title: t("learning:sentenceStudy.errors.articlesUnavailableTitle"),
+          message: t(
+            "learning:sentenceStudy.errors.articlesUnavailableMessage",
+          ),
+          titleDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articlesUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articlesUnavailableMessage",
+          ),
+        },
+        { operation: "sentence_study.articles.load" },
+      );
+      setLoadError(feedback.messageDescriptor);
     } finally {
       setLoading(false);
     }
@@ -614,6 +651,7 @@ const SentenceStudy = () => {
     initialLoadDoneRef.current = true;
 
     const load = async () => {
+      setLoadError(null);
       try {
         const {
           sourceId: urlSourceId,
@@ -734,13 +772,27 @@ const SentenceStudy = () => {
           }
         }
       } catch (e) {
-        console.error("Failed to load initial data:", e);
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: t("learning:sentenceStudy.errors.unavailableTitle"),
+            message: t("learning:sentenceStudy.errors.unavailableMessage"),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.unavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.unavailableMessage",
+            ),
+          },
+          { operation: "sentence_study.bootstrap.load" },
+        );
+        setLoadError(feedback.messageDescriptor);
       } finally {
         setLoading(false);
       }
     };
     void load();
-  }, [sortArticlesByActivity]);
+  }, [initialReloadVersion, sortArticlesByActivity, t]);
 
   // Update extra context for explain-word API when sentence changes
   useEffect(() => {
@@ -880,7 +932,10 @@ const SentenceStudy = () => {
           setCollocations(data.collocations || []);
         }
       } catch (e) {
-        console.error("Failed to detect collocations:", e);
+        reportWebActionFailure(e, {
+          operation: "sentence_study.collocations.detect",
+          severity: "warning",
+        });
         if (
           !isUnmountedRef.current &&
           collocationEpoch === collocationEpochRef.current
@@ -906,13 +961,30 @@ const SentenceStudy = () => {
     };
   }, [currentIndex, view, flatSentences]);
 
-  const playAudio = useCallback((text: string) => {
-    if (!text) return;
-    ttsSessionRef.current!.play(text).catch((error) => {
-      if (error instanceof Error && error.name === "AbortError") return;
-      console.error(error);
-    });
-  }, []);
+  const playAudio = useCallback(
+    (text: string) => {
+      if (!text) return;
+      ttsSessionRef.current!.play(text).catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            title: t("learning:sentenceStudy.errors.audioUnavailableTitle"),
+            message: t("learning:sentenceStudy.errors.audioUnavailableMessage"),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.audioUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.audioUnavailableMessage",
+            ),
+          },
+          { operation: "sentence_study.pronunciation.play" },
+        );
+        addToast(formatMessage(feedback.messageDescriptor), "error");
+      });
+    },
+    [addToast, formatMessage, t],
+  );
 
   useEffect(() => {
     const ttsSession = ttsSessionRef.current;
@@ -924,6 +996,8 @@ const SentenceStudy = () => {
   async function startStudying(sourceId: string) {
     const sessionEpoch = nextSessionEpoch();
     setLoading(true);
+    setLoadError(null);
+    setSimplificationError(null);
 
     try {
       const [article, progressData, contentProgress] = (await Promise.all([
@@ -947,7 +1021,7 @@ const SentenceStudy = () => {
         setWordClicks([]);
         setView(VIEW_STATES.ARTICLE_LIST);
         addToast(
-          "This content is not available for Sentence Study. Open it in Reading instead.",
+          t("learning:sentenceStudy.errors.notSupportedMessage"),
           "warning",
         );
         return;
@@ -968,7 +1042,9 @@ const SentenceStudy = () => {
         current_index: progressData.current_index ?? 0,
       });
       setWordClicks([]);
-      // setSimplifiedText(null);
+      setPhraseClicks([]);
+      setSimplifiedText(null);
+      setSimplificationError(null);
 
       const initialIndex = resolveSentenceStudyInitialIndex({
         totalSentences,
@@ -1008,10 +1084,23 @@ const SentenceStudy = () => {
       ) {
         return;
       }
-      console.error("Failed to load article:", e);
+      const feedback = resolveWebActionFailure(
+        e,
+        {
+          title: t("learning:sentenceStudy.errors.articleUnavailableTitle"),
+          message: t("learning:sentenceStudy.errors.articleUnavailableMessage"),
+          titleDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articleUnavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "learning:sentenceStudy.errors.articleUnavailableMessage",
+          ),
+        },
+        { operation: "sentence_study.article.open" },
+      );
       setCurrentArticle(null);
       setView(VIEW_STATES.ARTICLE_LIST);
-      addToast("Failed to load this Sentence Study article.", "error");
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       if (sessionEpoch === sessionEpochRef.current && !isUnmountedRef.current) {
         setLoading(false);
@@ -1067,14 +1156,23 @@ const SentenceStudy = () => {
             difficulty_type: "vocabulary",
           });
         } catch (error) {
-          console.error(
-            "[SentenceStudy] Failed to persist lookup review evidence:",
+          const feedback = resolveWebActionFailure(
             error,
+            {
+              title: t("learning:sentenceStudy.errors.reviewItemNotSavedTitle"),
+              message: t(
+                "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+              ),
+              titleDescriptor: describeMessage(
+                "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
+              ),
+              messageDescriptor: describeMessage(
+                "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+              ),
+            },
+            { operation: "sentence_study.lookup_evidence.save" },
           );
-          addToast(
-            "Could not save this review item. Please try again.",
-            "error",
-          );
+          addToast(formatMessage(feedback.messageDescriptor), "error");
           return;
         }
 
@@ -1127,6 +1225,8 @@ const SentenceStudy = () => {
       playAudio,
       settings.autoPronounce,
       addToast,
+      formatMessage,
+      t,
     ],
   );
 
@@ -1165,6 +1265,8 @@ const SentenceStudy = () => {
     startTime,
     flatSentences,
     publishSentenceStudyObservation,
+    settings.learningLanguage,
+    settings.explanationLocale,
   ]);
 
   const handleDifficultyChoice = useCallback(
@@ -1178,6 +1280,7 @@ const SentenceStudy = () => {
       setSimplifyingType(type);
       setSimplifyStage(stage);
       setSimplifiedText("");
+      setSimplificationError(null);
 
       const currentSentence = flatSentences[currentIndex]?.text || "";
       const prevSentence =
@@ -1192,7 +1295,10 @@ const SentenceStudy = () => {
           {
             sentence: currentSentence,
             simplify_type: type,
+            workflow: "sentence_study",
             stage,
+            learning_language: settings.learningLanguage,
+            explanation_locale: settings.explanationLocale,
             prev_sentence: prevSentence,
             next_sentence: nextSentence,
           },
@@ -1234,8 +1340,25 @@ const SentenceStudy = () => {
         if (e instanceof Error && e.name === "AbortError") {
           return;
         }
-        console.error("Simplify failed:", e);
-        setSimplifiedText("Failed to generate. Please try again.");
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: t(
+              "learning:sentenceStudy.errors.explanationUnavailableTitle",
+            ),
+            message: t(
+              "learning:sentenceStudy.errors.explanationUnavailableMessage",
+            ),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.explanationUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.explanationUnavailableMessage",
+            ),
+          },
+          { operation: "sentence_study.explanation.generate" },
+        );
+        setSimplificationError(feedback.messageDescriptor);
       } finally {
         if (
           simplifyEpoch === simplifyEpochRef.current &&
@@ -1245,7 +1368,14 @@ const SentenceStudy = () => {
         }
       }
     },
-    [currentIndex, flatSentences, nextSimplifyEpoch],
+    [
+      currentIndex,
+      flatSentences,
+      nextSimplifyEpoch,
+      settings.explanationLocale,
+      settings.learningLanguage,
+      t,
+    ],
   );
 
   const handleUnclear = useCallback(async () => {
@@ -1261,11 +1391,23 @@ const SentenceStudy = () => {
           difficulty_type: "meaning",
         });
       } catch (error) {
-        console.error(
-          "[SentenceStudy] Failed to persist unclear review evidence:",
+        const feedback = resolveWebActionFailure(
           error,
+          {
+            title: t("learning:sentenceStudy.errors.reviewItemNotSavedTitle"),
+            message: t(
+              "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+            ),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.reviewItemNotSavedMessage",
+            ),
+          },
+          { operation: "sentence_study.unclear_evidence.save" },
         );
-        addToast("Could not save this review item. Please try again.", "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
         return;
       }
     }
@@ -1286,6 +1428,8 @@ const SentenceStudy = () => {
     phraseClicks,
     publishSentenceStudyObservation,
     wordClicks,
+    formatMessage,
+    t,
   ]);
 
   const handleSimplifiedResponse = useCallback(
@@ -1330,6 +1474,7 @@ const SentenceStudy = () => {
           reason: "go_deeper",
         });
         setSimplifiedText(null);
+        setSimplificationError(null);
         handleDifficultyChoice(simplifyingType || "meaning", nextStage);
       } else {
         // Max stage reached
@@ -1374,6 +1519,7 @@ const SentenceStudy = () => {
       setPhraseClicks([]);
       setStartTime(Date.now());
       setSimplifiedText(null);
+      setSimplificationError(null);
       setSimplifyingType(null);
       setSimplifyStage(1);
       setIsStudyContextVisible(false);
@@ -1476,6 +1622,7 @@ const SentenceStudy = () => {
       setPhraseClicks([]);
       setStartTime(Date.now());
       setSimplifiedText(null);
+      setSimplificationError(null);
       setSimplifyingType(null);
       setSimplifyStage(1);
       setIsStudyContextVisible(false);
@@ -1525,13 +1672,36 @@ const SentenceStudy = () => {
           type: "vocabulary_mastery_changed",
           mastered: true,
         });
-        addToast(`Marked "${word}" as known`, "success");
+        addToast(
+          t("learning:sentenceStudy.success.markedKnown", { word }),
+          "success",
+        );
       } catch (e) {
-        console.error("Failed to mark word as known:", e);
-        addToast("Failed to sync status to server", "error");
+        setSessionKnownWords((prev) => {
+          const next = new Set(prev);
+          next.delete(lowerWord);
+          next.delete(word);
+          return next;
+        });
+        setSessionDifficultItems((prev) => new Set(prev).add(lowerWord));
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            title: t("learning:sentenceStudy.errors.statusNotSavedTitle"),
+            message: t("learning:sentenceStudy.errors.statusNotSavedMessage"),
+            titleDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.statusNotSavedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "learning:sentenceStudy.errors.statusNotSavedMessage",
+            ),
+          },
+          { operation: "sentence_study.word.mark_known" },
+        );
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
-    [addToast, closeInspector, recordLookupInteraction],
+    [addToast, closeInspector, formatMessage, recordLookupInteraction, t],
   );
 
   // === Render ===
@@ -1597,6 +1767,11 @@ const SentenceStudy = () => {
             collocations={collocations}
             wordClicks={wordClicks}
             simplifiedText={simplifiedText || undefined}
+            simplificationError={
+              simplificationError
+                ? formatMessage(simplificationError)
+                : undefined
+            }
             simplifyStage={simplifyStage}
             isSimplifying={isSimplifying}
             sentenceContainerRef={sentenceContainerRef}
@@ -1616,6 +1791,34 @@ const SentenceStudy = () => {
   return (
     <>
       {renderView()}
+
+      {loadError ? (
+        <div
+          role="alert"
+          className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
+        >
+          <span className="min-w-0 flex-1 text-text-secondary">
+            {formatMessage(loadError)}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              initialLoadDoneRef.current = false;
+              setInitialReloadVersion((version) => version + 1);
+            }}
+            className="shrink-0 font-semibold text-action-primary-bg hover:underline"
+          >
+            {t("learning:sentenceStudy.actions.tryAgain")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLoadError(null)}
+            className="shrink-0 text-text-muted hover:text-text-primary"
+          >
+            {t("learning:sentenceStudy.actions.dismiss")}
+          </button>
+        </div>
+      ) : null}
 
       {/* Word Inspector Modal */}
       {selectedWord && (

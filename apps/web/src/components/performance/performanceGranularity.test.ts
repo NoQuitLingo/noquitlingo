@@ -12,9 +12,11 @@ describe("performance granularity helpers", () => {
     expect(getPerformanceWindowDays("month")).toBe(365);
   });
 
-  it("exposes the selector labels in display order", () => {
-    expect(
-      PERFORMANCE_GRANULARITY_OPTIONS.map((option) => option.label),
-    ).toEqual(["Day", "Week", "Month"]);
+  it("keeps the selector contract locale-neutral and in display order", () => {
+    expect(PERFORMANCE_GRANULARITY_OPTIONS).toEqual([
+      { value: "day", windowDays: 30 },
+      { value: "week", windowDays: 84 },
+      { value: "month", windowDays: 365 },
+    ]);
   });
 });

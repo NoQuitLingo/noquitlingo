@@ -6,6 +6,11 @@ import React, {
   useMemo,
 } from "react";
 import type { RefObject } from "react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker, {
   getPendingReadingProgress,
@@ -82,7 +87,7 @@ import {
   buildReadingTocProgressBySourceId,
   flattenEpubToc,
   getArticleReaderErrorCode,
-  getArticleReaderErrorMessage,
+  getArticleReaderErrorDescriptor,
   getReadingReviewHighlightNavigationTarget,
   getReadingReviewHighlightSentenceIndexes,
   getReadingReviewResumeSentenceIndex,
@@ -109,6 +114,10 @@ import {
 } from "./readingReviewSignals";
 import { buildReadingActivityContribution } from "../../currentActivity/buildReadingActivityContribution";
 import { useActivitySource } from "../../utils/currentActivity";
+import {
+  reportWebActionFailure,
+  resolveWebActionFailure,
+} from "../../utils/actionFailureReporting";
 
 import { useToast } from "../ui";
 
@@ -123,9 +132,12 @@ const normalizeLookupText = (value: string) =>
 
 const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
+const CUSTOM_WORDBOOK_BANNER_MESSAGE = describeMessage(
+  "reading:reader.wordbookBanner",
+);
 const READING_UNITS_PAGE_SIZE = 80;
-const READING_TOC_UNITS_LIMIT = 500;
-const LOOKUP_LOG_PAGE_SIZE = 500;
+const READING_TOC_UNITS_PAGE_SIZE = 200;
+const LOOKUP_LOG_PAGE_SIZE = 200;
 const DEFERRED_LOOKUP_LOG_DELAY_MS = 1200;
 
 const hasDismissedCustomWordbookBanner = () => {
@@ -205,7 +217,7 @@ interface ArticleListPageState {
 
 interface ReadingLoadFailure {
   targetId: string;
-  message: string;
+  message: MessageDescriptor;
   code: string;
 }
 
@@ -253,6 +265,14 @@ interface ReadingArticleData {
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
+  reader_bootstrap?: {
+    lookup: { count: number; capped: boolean };
+    navigation: {
+      previous?: { source_id: string; title: string } | null;
+      next?: { source_id: string; title: string } | null;
+    };
+    revisions: { core: string; study: string };
+  };
 }
 
 const getReadingArticleSentenceCount = (article: ReadingArticleData | null) => {
@@ -294,6 +314,7 @@ interface LightboxImage {
  * - Source Awareness (where did I learn this?)
  */
 const ReadingMode = () => {
+  const { t, formatMessage, formatter } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const desktopRuntime = useOptionalDesktopRuntime();
@@ -340,6 +361,7 @@ const ReadingMode = () => {
   const [readerTocProgressBySourceId, setReaderTocProgressBySourceId] =
     useState<Record<string, ReadingTocProgress>>({});
   const [readerTocUnits, setReaderTocUnits] = useState<ArticleListItem[]>([]);
+  const [readerTocRequested, setReaderTocRequested] = useState(false);
   const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
@@ -456,6 +478,10 @@ const ReadingMode = () => {
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(false);
   const [lookupSidebarMobileOpen, setLookupSidebarMobileOpen] = useState(false);
+  const [lookupLogsLoadedSourceId, setLookupLogsLoadedSourceId] = useState("");
+  const [lookupLogsLoading, setLookupLogsLoading] = useState(false);
+  const [lookupLogsHasMore, setLookupLogsHasMore] = useState(false);
+  const [lookupLogsLoadFailed, setLookupLogsLoadFailed] = useState(false);
   const orderedLookupItems = useMemo(() => {
     return [...lookupItems].sort((a, b) => {
       const aTs = Date.parse(a.createdAt || "");
@@ -628,6 +654,8 @@ const ReadingMode = () => {
   const lookupLogHydrationHandleKindRef = useRef<"idle" | "timeout" | null>(
     null,
   );
+  const lookupLogsNextOffsetRef = useRef(0);
+  const lookupLogsRequestRef = useRef<Promise<void> | null>(null);
   const reviewSessionRequestEpochRef = useRef(0);
   const readingReviewContextSequenceRef = useRef(0);
   const readingReviewExitedSessionRef = useRef<string | null>(null);
@@ -761,7 +789,7 @@ const ReadingMode = () => {
     customWordbookBannerDismissed ||
     (settings.activeWordbookWords || []).length > 0
       ? null
-      : "No custom wordbook imported yet. Go to Settings to import your own list.";
+      : CUSTOM_WORDBOOK_BANNER_MESSAGE;
 
   const handleDismissCustomWordbookBanner = useCallback(() => {
     setCustomWordbookBannerDismissed(true);
@@ -861,11 +889,23 @@ const ReadingMode = () => {
           return;
         }
       } catch (e) {
-        console.error("Failed to fetch books:", e);
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.libraryUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.libraryUnavailableMessage",
+            ),
+          },
+          { operation: "reading.catalog.load" },
+        );
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
       setIsLoading(false);
     },
-    [runtimeSettings],
+    [addToast, formatMessage, runtimeSettings],
   );
 
   // --- Actions ---
@@ -932,11 +972,13 @@ const ReadingMode = () => {
           setArticleListToc(tocData);
         }
       } catch (e) {
-        console.error(e);
+        reportWebActionFailure(e, {
+          operation: append ? "reading.units.load_more" : "reading.units.load",
+        });
         if (!append) {
           setArticleListFailure({
             targetId: filename,
-            message: getArticleReaderErrorMessage(e),
+            message: getArticleReaderErrorDescriptor(e),
             code: getArticleReaderErrorCode(e),
           });
         }
@@ -964,7 +1006,7 @@ const ReadingMode = () => {
         Number(article.sentence_count) || 0,
       );
       if (total <= 0) {
-        addToast("Cannot mark this chapter as read yet", "warning");
+        addToast(t("reading:feedback.cannotMarkRead"), "warning");
         return;
       }
 
@@ -996,10 +1038,21 @@ const ReadingMode = () => {
               : item,
           ),
         );
-        addToast("Chapter marked as read", "success");
+        addToast(t("reading:feedback.markedRead"), "success");
       } catch (error) {
-        console.error("Failed to mark chapter as read:", error);
-        addToast("Failed to mark chapter as read", "error");
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.chapterNotUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.chapterNotUpdatedMessage",
+            ),
+          },
+          { operation: "reading.chapter.mark_read" },
+        );
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       } finally {
         setMarkingReadSourceIds((prev) => {
           const next = new Set(prev);
@@ -1008,15 +1061,15 @@ const ReadingMode = () => {
         });
       }
     },
-    [addToast, isContentReviewMode, runtimeSettings],
+    [addToast, formatMessage, isContentReviewMode, runtimeSettings, t],
   );
 
   // Fetch articles when book changes
   useEffect(() => {
-    if (selectedBookFilename) {
+    if (selectedBookFilename && !bootstrapTarget.sourceId) {
       fetchArticleList(selectedBookFilename);
     }
-  }, [fetchArticleList, selectedBookFilename]);
+  }, [bootstrapTarget.sourceId, fetchArticleList, selectedBookFilename]);
 
   const shutdownTracker = useCallback(async () => {
     const tracker = trackerRef.current;
@@ -1025,7 +1078,10 @@ const ReadingMode = () => {
     try {
       await tracker.end();
     } catch (error) {
-      console.error("[ReadingMode] Failed to end tracker:", error);
+      reportWebActionFailure(error, {
+        operation: "reading.tracker.end",
+        severity: "warning",
+      });
     }
   }, []);
 
@@ -1114,6 +1170,8 @@ const ReadingMode = () => {
         setReviewActivityItem(null);
       }
       const loadEpoch = ++articleLoadEpochRef.current;
+      lookupLogsRequestRef.current = null;
+      setLookupLogsLoading(false);
       cancelDeferredLookupLogHydration();
       setArticleLoadFailure(null);
       setIsLoading(true);
@@ -1207,10 +1265,10 @@ const ReadingMode = () => {
             try {
               await tracker.end();
             } catch (cleanupError) {
-              console.error(
-                "[ReadingMode] Failed to clean up tracker after start failure:",
-                cleanupError,
-              );
+              reportWebActionFailure(cleanupError, {
+                operation: "reading.tracker.cleanup_after_start_failure",
+                severity: "warning",
+              });
             }
             throw error;
           }
@@ -1230,6 +1288,10 @@ const ReadingMode = () => {
         setSelectedArticle(data);
         collocationFilterCacheRef.current.clear();
         setLookupItems([]);
+        setLookupLogsLoadedSourceId("");
+        setLookupLogsHasMore(false);
+        setLookupLogsLoadFailed(false);
+        lookupLogsNextOffsetRef.current = 0;
         setReviewSignals({});
         setReviewSessionId(null);
         setReviewActivityItem(null);
@@ -1300,59 +1362,67 @@ const ReadingMode = () => {
         };
 
         const lookupLogSourceId = data.id || sourceId;
-        void fetchLookupLogsPageForSource(lookupLogSourceId, 0)
-          .then((logs) => {
-            if (
-              isUnmountedRef.current ||
-              loadEpoch !== articleLoadEpochRef.current
-            ) {
-              return;
-            }
-            applyLookupLogs(logs, false);
-            if (logs.length < LOOKUP_LOG_PAGE_SIZE) {
-              return;
-            }
-
-            scheduleDeferredLookupLogHydration(() => {
-              void fetchRemainingLookupLogsForSource(
-                lookupLogSourceId,
-                logs.length,
-              )
-                .then((remainingLogs) => {
-                  if (
-                    isUnmountedRef.current ||
-                    loadEpoch !== articleLoadEpochRef.current ||
-                    remainingLogs.length === 0
-                  ) {
-                    return;
-                  }
-                  applyLookupLogs(remainingLogs, true);
-                })
-                .catch((error) => {
-                  console.error("Failed to load reading lookup logs:", error);
-                });
-            });
-          })
-          .catch((error) => {
-            console.error("Failed to load reading lookup logs:", error);
-            if (
-              !isUnmountedRef.current &&
-              loadEpoch === articleLoadEpochRef.current
-            ) {
-              if (!isContentReviewMode) {
-                setLookupItems([]);
+        if (isContentReviewMode) {
+          void fetchLookupLogsPageForSource(lookupLogSourceId, 0)
+            .then((logs) => {
+              if (
+                isUnmountedRef.current ||
+                loadEpoch !== articleLoadEpochRef.current
+              ) {
+                return;
               }
-            }
-          });
+              applyLookupLogs(logs, false);
+              if (logs.length < LOOKUP_LOG_PAGE_SIZE) {
+                return;
+              }
+
+              scheduleDeferredLookupLogHydration(() => {
+                void fetchRemainingLookupLogsForSource(
+                  lookupLogSourceId,
+                  logs.length,
+                )
+                  .then((remainingLogs) => {
+                    if (
+                      isUnmountedRef.current ||
+                      loadEpoch !== articleLoadEpochRef.current ||
+                      remainingLogs.length === 0
+                    ) {
+                      return;
+                    }
+                    applyLookupLogs(remainingLogs, true);
+                  })
+                  .catch((error) => {
+                    reportWebActionFailure(error, {
+                      operation: "reading.lookup_logs.load_remaining",
+                      severity: "warning",
+                    });
+                  });
+              });
+            })
+            .catch((error) => {
+              reportWebActionFailure(error, {
+                operation: "reading.lookup_logs.load_initial",
+                severity: "warning",
+              });
+              if (
+                !isUnmountedRef.current &&
+                loadEpoch === articleLoadEpochRef.current
+              ) {
+                if (!isContentReviewMode) {
+                  setLookupItems([]);
+                }
+              }
+            });
+        }
       } catch (e) {
-        console.error(e);
+        reportWebActionFailure(e, { operation: "reading.article.load" });
         if (
           !isUnmountedRef.current &&
           loadEpoch === articleLoadEpochRef.current
         ) {
           setArticleLoadFailure({
             targetId: sourceId,
-            message: getArticleReaderErrorMessage(e),
+            message: getArticleReaderErrorDescriptor(e),
             code: getArticleReaderErrorCode(e),
           });
         }
@@ -1380,7 +1450,85 @@ const ReadingMode = () => {
     ],
   );
 
+  const loadLookupLogsForOpenPanel = useCallback(
+    async (options: { append?: boolean; force?: boolean } = {}) => {
+      if (!selectedArticle || isContentReviewMode) return;
+      if (lookupLogsRequestRef.current) {
+        return lookupLogsRequestRef.current;
+      }
+
+      const sourceId = selectedArticle.id;
+      const append =
+        options.append === true && lookupLogsLoadedSourceId === sourceId;
+      if (!append && !options.force && lookupLogsLoadedSourceId === sourceId) {
+        return;
+      }
+
+      const loadEpoch = articleLoadEpochRef.current;
+      let requestPromise: Promise<void>;
+      requestPromise = (async () => {
+        setLookupLogsLoading(true);
+        setLookupLogsLoadFailed(false);
+        try {
+          const offset = append ? lookupLogsNextOffsetRef.current : 0;
+          const logs = await fetchLookupLogsPageForSource(sourceId, offset);
+          if (
+            isUnmountedRef.current ||
+            loadEpoch !== articleLoadEpochRef.current
+          ) {
+            return;
+          }
+          const mapped = filterOutMasteredLookupItems(
+            mapVocabularyLookupLogsToItems(
+              logs,
+              (sentence) => findUniqueSentenceIndex(selectedArticle, sentence),
+              sourceId,
+            ),
+          );
+          setLookupItems((prev) => mergeReadingLookupItems(prev, mapped));
+          lookupLogsNextOffsetRef.current = offset + logs.length;
+          setLookupLogsHasMore(logs.length === LOOKUP_LOG_PAGE_SIZE);
+          setLookupLogsLoadedSourceId(sourceId);
+        } catch (error) {
+          reportWebActionFailure(error, {
+            operation: "reading.lookup_logs.load_panel",
+            severity: "warning",
+          });
+          if (
+            !isUnmountedRef.current &&
+            loadEpoch === articleLoadEpochRef.current
+          ) {
+            setLookupLogsLoadFailed(true);
+            setLookupLogsLoadedSourceId(sourceId);
+          }
+        } finally {
+          if (loadEpoch === articleLoadEpochRef.current) {
+            setLookupLogsLoading(false);
+          }
+        }
+      })().finally(() => {
+        if (lookupLogsRequestRef.current === requestPromise) {
+          lookupLogsRequestRef.current = null;
+        }
+      });
+      lookupLogsRequestRef.current = requestPromise;
+      return requestPromise;
+    },
+    [
+      fetchLookupLogsPageForSource,
+      findUniqueSentenceIndex,
+      isContentReviewMode,
+      lookupLogsLoadedSourceId,
+      selectedArticle,
+    ],
+  );
+
   // --- Effects ---
+
+  useEffect(() => {
+    if (!lookupSidebarOpen && !lookupSidebarMobileOpen) return;
+    void loadLookupLogsForOpenPanel();
+  }, [loadLookupLogsForOpenPanel, lookupSidebarMobileOpen, lookupSidebarOpen]);
 
   useEffect(() => {
     if (initializedRef.current) {
@@ -1391,7 +1539,6 @@ const ReadingMode = () => {
     const { sourceId: urlSourceId, preferredBookId } = bootstrapTarget;
 
     if (urlSourceId) {
-      console.log("Cross-mode navigation to:", urlSourceId);
       void loadArticle(urlSourceId);
     } else {
       void fetchBooks(preferredBookId || undefined);
@@ -1567,7 +1714,18 @@ const ReadingMode = () => {
         );
       })
       .catch((error) => {
-        console.error("Failed to start reading content review session:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.reviewUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.reviewUnavailableMessage",
+            ),
+          },
+          { operation: "reading_review.session.start" },
+        );
         if (
           !cancelled &&
           requestEpoch === reviewSessionRequestEpochRef.current
@@ -1577,7 +1735,7 @@ const ReadingMode = () => {
           setReviewEvidenceSentenceIndexes([]);
           setReviewHighlightCursor(null);
           setReviewResumeSentenceIndex(null);
-          addToast("Failed to start reading review session", "error");
+          addToast(formatMessage(feedback.messageDescriptor), "error");
         }
       })
       .finally(() => {
@@ -1595,6 +1753,7 @@ const ReadingMode = () => {
   }, [
     addToast,
     activeReviewItemId,
+    formatMessage,
     isContentReviewMode,
     reviewSessionId,
     runtimeSettings,
@@ -1624,7 +1783,10 @@ const ReadingMode = () => {
         sentenceIndex,
         runtimeSettings,
       ).catch((error) => {
-        console.error("Failed to save reading review progress:", error);
+        reportWebActionFailure(error, {
+          operation: "reading_review.progress.save",
+          severity: "warning",
+        });
       });
     }, 800);
     return () => window.clearTimeout(timeoutId);
@@ -1674,15 +1836,43 @@ const ReadingMode = () => {
         }
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
-        console.error("[ReadingMode] Failed to play TTS audio:", e);
+        if (e instanceof Error && e.name === "NotAllowedError") {
+          if (trigger === "explicit") {
+            addToast(t("reading:feedback.browserBlockedAudio"), "warning");
+          }
+          return;
+        }
+        if (trigger === "auto") {
+          reportWebActionFailure(e, {
+            operation: "reading.audio.auto_play",
+            severity: "warning",
+          });
+          return;
+        }
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.audioUnavailableTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.audioUnavailableMessage",
+            ),
+          },
+          { operation: "reading.audio.play" },
+        );
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
     [
       activeReviewItemId,
+      addToast,
+      formatMessage,
       isContentReviewMode,
       recordReviewInteraction,
       reviewSessionId,
       selectedArticle,
+      t,
     ],
   );
 
@@ -1849,7 +2039,18 @@ const ReadingMode = () => {
           currentSentenceIndex ?? undefined,
         );
       } catch (error) {
-        console.error("Failed to delete lookup:", error);
+        const feedback = resolveWebActionFailure(
+          error,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.lookupNotRemovedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.lookupNotRemovedMessage",
+            ),
+          },
+          { operation: "reading.lookup.delete" },
+        );
         setLookupItems(previousItems);
         setSelectedArticle((prev) => {
           if (!prev) return prev;
@@ -1866,12 +2067,13 @@ const ReadingMode = () => {
             studyPhraseSet: nextPhraseSet,
           };
         });
-        addToast("Failed to delete lookup record", "error");
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
     [
       addToast,
       findUniqueSentenceIndex,
+      formatMessage,
       isContentReviewMode,
       lookupItems,
       selectedArticle,
@@ -1960,8 +2162,11 @@ const ReadingMode = () => {
             chapterTitle: selectedArticle?.title || null,
             sentenceIndex,
           }).catch((error) => {
-            console.error("Failed to write local lookup event:", error);
-            addToast("Lookup stayed visible, but local save failed", "warning");
+            reportWebActionFailure(error, {
+              operation: "reading.lookup.save_local",
+              severity: "warning",
+            });
+            addToast(t("reading:feedback.lookupNotSaved"), "warning");
           });
         } else {
           void apiPost("/api/vocabulary/log", {
@@ -1986,8 +2191,11 @@ const ReadingMode = () => {
               );
             })
             .catch((error) => {
-              console.error("Failed to log marker-mode lookup:", error);
-              addToast("Lookup saved locally, sync failed", "warning");
+              reportWebActionFailure(error, {
+                operation: "reading.lookup.sync",
+                severity: "warning",
+              });
+              addToast(t("reading:feedback.lookupNotSynced"), "warning");
             });
         }
 
@@ -2034,7 +2242,7 @@ const ReadingMode = () => {
         const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
         const sourceId = selectedArticle.id;
         if (reviewSessionId === null) {
-          addToast("Reading review is still starting", "warning");
+          addToast(t("reading:feedback.reviewStarting"), "warning");
           return;
         }
         const nextSignals = addReadingReviewSignal(
@@ -2092,11 +2300,22 @@ const ReadingMode = () => {
             );
           })
           .catch((error) => {
-            console.error("Failed to save Reading Review signal:", error);
+            const feedback = resolveWebActionFailure(
+              error,
+              {
+                titleDescriptor: describeMessage(
+                  "reading:feedback.reviewNoteNotSavedTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "reading:feedback.reviewNoteNotSavedMessage",
+                ),
+              },
+              { operation: "reading_review.signal.save" },
+            );
             setReviewSignals((prev) =>
               removeReadingReviewSignal(prev, signal.signal_key),
             );
-            addToast("Failed to save this review signal", "error");
+            addToast(formatMessage(feedback.messageDescriptor), "error");
           })
           .finally(() => {
             setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
@@ -2106,6 +2325,7 @@ const ReadingMode = () => {
     [
       collectArticleSentences,
       effectiveMarkerModeEnabled,
+      formatMessage,
       hookOpenLookup,
       isDesktopLocalOnly,
       isContentReviewMode,
@@ -2119,11 +2339,14 @@ const ReadingMode = () => {
       prefetchContextExplanation,
       reviewSessionId,
       runtimeSettings,
+      t,
     ],
   );
 
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
+      const previousArticle = selectedArticle;
+      const previousLookupItems = lookupItems;
       const lowerWord = normalizeLookupText(word);
       const isCurrentlyKnown = Boolean(
         selectedArticle?.knownWords?.has(lowerWord),
@@ -2182,23 +2405,41 @@ const ReadingMode = () => {
           mastered: !isCurrentlyKnown,
         });
         addToast(
-          isCurrentlyKnown
-            ? `Marked "${word}" as learning`
-            : `Marked "${word}" as known`,
+          t(
+            isCurrentlyKnown
+              ? "reading:feedback.markedLearning"
+              : "reading:feedback.markedKnown",
+            { word },
+          ),
           "success",
         );
       } catch (e) {
-        console.error("Failed to mark as known", e);
-        addToast("Failed to sync status to server", "error");
+        const feedback = resolveWebActionFailure(
+          e,
+          {
+            titleDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedTitle",
+            ),
+            messageDescriptor: describeMessage(
+              "reading:feedback.wordStatusNotUpdatedMessage",
+            ),
+          },
+          { operation: "reading.vocabulary_mastery.update" },
+        );
+        setSelectedArticle(previousArticle);
+        setLookupItems(previousLookupItems);
+        addToast(formatMessage(feedback.messageDescriptor), "error");
       }
     },
     [
       addToast,
       closeInspector,
+      formatMessage,
       isContentReviewMode,
       lookupItems,
       recordLookupInteraction,
       selectedArticle,
+      t,
     ],
   );
 
@@ -2290,10 +2531,7 @@ const ReadingMode = () => {
       return;
     }
     if (pendingReviewSignalWrites > 0) {
-      addToast(
-        "Wait for the current review signal to finish saving",
-        "warning",
-      );
+      addToast(t("reading:feedback.waitForSignal"), "warning");
       return;
     }
 
@@ -2311,7 +2549,7 @@ const ReadingMode = () => {
       });
       await stopReviewActivity("route_exit");
       setReviewActivityItem(null);
-      addToast("Reading review scheduled", "success");
+      addToast(t("reading:feedback.reviewScheduled"), "success");
       requestReviewWorkspaceRefresh();
       try {
         const queue = await getReadingReviewQueue(2, runtimeSettings);
@@ -2326,18 +2564,34 @@ const ReadingMode = () => {
           navigate("/review?tab=reading");
         }
       } catch (error) {
-        console.error("Failed to load next reading content review:", error);
+        reportWebActionFailure(error, {
+          operation: "reading_review.next.load",
+          severity: "warning",
+        });
+        addToast(t("reading:feedback.nextReviewUnavailable"), "warning");
         navigate("/review?tab=reading");
       }
     } catch (error) {
-      console.error("Failed to complete reading content review:", error);
-      addToast("Failed to complete reading review", "error");
+      const feedback = resolveWebActionFailure(
+        error,
+        {
+          titleDescriptor: describeMessage(
+            "reading:feedback.reviewNotCompletedTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "reading:feedback.reviewNotCompletedMessage",
+          ),
+        },
+        { operation: "reading_review.session.complete" },
+      );
+      addToast(formatMessage(feedback.messageDescriptor), "error");
     } finally {
       setIsReviewSubmitting(false);
     }
   }, [
     addToast,
     activeReviewItemId,
+    formatMessage,
     isContentReviewMode,
     loadArticle,
     navigate,
@@ -2345,6 +2599,7 @@ const ReadingMode = () => {
     reviewSessionId,
     runtimeSettings,
     stopReviewActivity,
+    t,
   ]);
 
   const handleImageClick = useCallback(
@@ -2387,7 +2642,10 @@ const ReadingMode = () => {
     const rawToc = Array.isArray(metadata.toc) ? metadata.toc : [];
     const tocUnits = readerTocUnits.length > 0 ? readerTocUnits : articles;
     if (rawToc.length > 0 || tocUnits.length > 0) {
-      metadata.toc = buildEnrichedEpubToc(rawToc, tocUnits);
+      metadata.toc = buildEnrichedEpubToc(rawToc, tocUnits, {
+        formatter,
+        t,
+      });
     }
     const studyWordSet = new Set([
       ...(selectedArticle.studyWordSet || []),
@@ -2415,6 +2673,7 @@ const ReadingMode = () => {
     };
   }, [
     articles,
+    formatter,
     highlightState.masteredPhraseSet,
     highlightState.masteredWordSet,
     highlightState.studyPhraseSet,
@@ -2423,6 +2682,7 @@ const ReadingMode = () => {
     isContentReviewMode,
     readerTocUnits,
     selectedArticle,
+    t,
   ]);
 
   const handleReaderInitialPositionReady = useCallback(
@@ -2453,20 +2713,82 @@ const ReadingMode = () => {
     return typeof value === "string" ? value.trim() : "";
   }, [selectedArticle?.metadata, selectedBookFilename]);
 
+  const tocProgressSourceItemIdRef = useRef(tocProgressSourceItemId);
+  tocProgressSourceItemIdRef.current = tocProgressSourceItemId;
+  const readerTocProgressRequestsRef = useRef(new Map<string, Promise<void>>());
+
+  useEffect(() => {
+    setReaderTocRequested(false);
+    setReaderTocUnits([]);
+    setReaderTocProgressBySourceId({});
+  }, [tocProgressSourceItemId]);
+
   const refreshReaderTocProgress = useCallback(async () => {
     if (!tocProgressSourceItemId) return;
-    const data = (await getReadingUnitsWithStatus(
+    const existing = readerTocProgressRequestsRef.current.get(
       tocProgressSourceItemId,
-      { limit: READING_TOC_UNITS_LIMIT, offset: 0 },
-      runtimeSettings,
-    )) as ArticleListResponse;
-    const units = Array.isArray(data.units) ? data.units : [];
-    setReaderTocUnits(units);
-    setReaderTocProgressBySourceId(buildReadingTocProgressBySourceId(units));
+    );
+    if (existing) return existing;
+
+    const sourceItemId = tocProgressSourceItemId;
+    let request: Promise<void>;
+    request = (async () => {
+      const allUnits: ArticleListItem[] = [];
+      let offset = 0;
+
+      while (true) {
+        const data = (await getReadingUnitsWithStatus(
+          sourceItemId,
+          { limit: READING_TOC_UNITS_PAGE_SIZE, offset },
+          runtimeSettings,
+        )) as ArticleListResponse;
+        const page = Array.isArray(data.units) ? data.units : [];
+        allUnits.push(...page);
+
+        const responseOffset = Number.isFinite(Number(data.offset))
+          ? Number(data.offset)
+          : offset;
+        const nextOffset = responseOffset + page.length;
+        const totalUnits = Number.isFinite(Number(data.total_units))
+          ? Number(data.total_units)
+          : nextOffset;
+        const hasMore = Boolean(data.has_more ?? nextOffset < totalUnits);
+        if (!hasMore || page.length === 0 || nextOffset <= offset) break;
+        offset = nextOffset;
+      }
+
+      if (tocProgressSourceItemIdRef.current !== sourceItemId) return;
+      const sortedUnits = sortReadingArticleListItems(allUnits);
+      setReaderTocUnits(sortedUnits);
+      setReaderTocProgressBySourceId(
+        buildReadingTocProgressBySourceId(sortedUnits),
+      );
+    })()
+      .catch((error) => {
+        reportWebActionFailure(error, {
+          operation: "reading.toc_progress.load",
+          severity: "warning",
+        });
+      })
+      .finally(() => {
+        if (
+          readerTocProgressRequestsRef.current.get(sourceItemId) === request
+        ) {
+          readerTocProgressRequestsRef.current.delete(sourceItemId);
+        }
+      });
+    readerTocProgressRequestsRef.current.set(sourceItemId, request);
+    return request;
   }, [runtimeSettings, tocProgressSourceItemId]);
+
+  const handleReaderTocOpen = useCallback(() => {
+    setReaderTocRequested(true);
+    void refreshReaderTocProgress();
+  }, [refreshReaderTocProgress]);
 
   useEffect(() => {
     return subscribeContentProgressChanged((event) => {
+      if (!readerTocRequested) return;
       if (event.sourceType !== "epub") return;
       const sourceId = event.sourceId?.trim();
       if (!sourceId || !selectedArticle?.id) return;
@@ -2481,7 +2803,7 @@ const ReadingMode = () => {
       if (!sourceBelongsToReader) return;
       void refreshReaderTocProgress();
     });
-  }, [refreshReaderTocProgress, selectedArticle]);
+  }, [readerTocRequested, refreshReaderTocProgress, selectedArticle]);
 
   const tocProgressBySourceId = useMemo<Record<string, ReadingTocProgress>>(
     () => ({
@@ -2633,6 +2955,7 @@ const ReadingMode = () => {
           reviewWorkspaceHeader={null}
           suppressReadingControls={isContentReviewMode}
           tocProgressBySourceId={tocProgressBySourceId}
+          onTocOpen={handleReaderTocOpen}
           onInitialPositionReady={handleReaderInitialPositionReady}
           resumeSentenceIndexOverride={
             isContentReviewMode ? reviewResumeSentenceIndex : undefined
@@ -2649,6 +2972,17 @@ const ReadingMode = () => {
           isMobileOpen={lookupSidebarMobileOpen}
           lookupItems={lookupItems}
           orderedLookupItems={orderedLookupItems}
+          lookupCountHint={selectedArticle.reader_bootstrap?.lookup.count}
+          lookupCountCapped={selectedArticle.reader_bootstrap?.lookup.capped}
+          isLoading={lookupLogsLoading}
+          hasMore={lookupLogsHasMore}
+          loadFailed={lookupLogsLoadFailed}
+          onLoadMore={() => {
+            void loadLookupLogsForOpenPanel({ append: true });
+          }}
+          onRetry={() => {
+            void loadLookupLogsForOpenPanel({ force: true });
+          }}
           onCloseDesktop={() => setLookupSidebarOpen(false)}
           onCloseMobile={() => setLookupSidebarMobileOpen(false)}
           onJumpToSentence={jumpToSentence}

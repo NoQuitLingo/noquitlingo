@@ -1,19 +1,46 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type {
+  CaptionCompletedEvent,
+  RealtimeCaptionClientCallbacks,
+  RealtimeCaptionConnectionState,
+} from "../../api/realtime-captions";
 import { PodcastRealtimeCaptionController } from "./PodcastRealtimeCaptionController";
 
-function createFakeWebSocket() {
-  const socket = {
-    readyState: 0,
-    sent: [] as string[],
-    onopen: null as null | (() => void),
-    onmessage: null as null | ((event: { data: string }) => void),
-    onerror: null as null | (() => void),
-    onclose: null as null | (() => void),
-    send: vi.fn((payload: string) => socket.sent.push(payload)),
-    close: vi.fn(),
+function createFakeCaptionClient() {
+  let callbacks: RealtimeCaptionClientCallbacks | null = null;
+  let state: RealtimeCaptionConnectionState = "disconnected";
+  const completed: CaptionCompletedEvent = {
+    type: "session.completed",
+    text: "complete transcript",
+    reason: "client_stop",
   };
-  return socket;
+  const client = {
+    get connectionState() {
+      return state;
+    },
+    connect: vi.fn(async (mode: "continuous") => {
+      state = "ready";
+      return { mode };
+    }),
+    disconnect: vi.fn(() => {
+      state = "disconnected";
+    }),
+    finishInput: vi.fn(async () => {
+      state = "closing";
+      callbacks?.onCompleted?.(completed);
+      return completed;
+    }),
+    sendAudio: vi.fn(),
+  };
+  return {
+    callbacks: () => callbacks,
+    client,
+    createCaptionClient: (nextCallbacks: RealtimeCaptionClientCallbacks) => {
+      callbacks = nextCallbacks;
+      return client;
+    },
+  };
 }
 
 function createFakeAudioContext() {
@@ -70,18 +97,27 @@ function createFakeAudioContext() {
   });
 
   vi.stubGlobal("window", { AudioContext: AudioContextCtor });
-
   return {
-    AudioContextCtor,
     contexts,
     destination,
     mediaElementSource,
-    mediaStreamSource,
-    processor,
-    silentGain,
     createMediaElementSource,
     createMediaStreamSource,
   };
+}
+
+function createAudioGraph() {
+  const graph = {
+    chunkHandler: null as
+      ((chunk: Float32Array, sampleRate: number) => void) | null,
+    cleanup: vi.fn(),
+    setAudioChunkHandler: vi.fn(
+      (handler: ((chunk: Float32Array, sampleRate: number) => void) | null) => {
+        graph.chunkHandler = handler;
+      },
+    ),
+  };
+  return graph;
 }
 
 describe("PodcastRealtimeCaptionController", () => {
@@ -89,165 +125,132 @@ describe("PodcastRealtimeCaptionController", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens a session and sends session update plus prime commit", async () => {
-    const socket = createFakeWebSocket();
+  it("opens the provider-neutral continuous caption session", async () => {
+    const transport = createFakeCaptionClient();
     const statuses: string[] = [];
-
     const controller = new PodcastRealtimeCaptionController({
       audio: {} as HTMLAudioElement,
-      createWebSocket: () => socket as unknown as WebSocket,
+      createCaptionClient: transport.createCaptionClient,
       createAudioGraph: vi.fn(async () => ({
         sampleRate: 48000,
         cleanup: vi.fn(),
         setAudioChunkHandler: vi.fn(),
       })),
       onStatus: (status) => statuses.push(status),
-      onDelta: vi.fn(),
+      onPartial: vi.fn(),
       onDone: vi.fn(),
       onError: vi.fn(),
     });
 
-    const startPromise = controller.start();
-    socket.readyState = 1;
-    socket.onopen?.();
-    await startPromise;
+    await controller.start();
 
-    expect(statuses).toContain("connecting");
-    expect(statuses).toContain("listening");
-    expect(socket.sent[0]).toContain("session.update");
-    expect(socket.sent[1]).toContain("input_audio_buffer.commit");
+    expect(transport.client.connect).toHaveBeenCalledWith("continuous");
+    expect(statuses).toEqual(["connecting", "listening"]);
   });
 
-  it("reports delta and done events", async () => {
-    const socket = createFakeWebSocket();
-    const onDelta = vi.fn();
+  it("replaces partial revisions and reports the completed transcript", async () => {
+    const transport = createFakeCaptionClient();
+    const onPartial = vi.fn();
     const onDone = vi.fn();
-
     const controller = new PodcastRealtimeCaptionController({
       audio: {} as HTMLAudioElement,
-      createWebSocket: () => socket as unknown as WebSocket,
+      createCaptionClient: transport.createCaptionClient,
       createAudioGraph: vi.fn(async () => ({
         sampleRate: 48000,
         cleanup: vi.fn(),
         setAudioChunkHandler: vi.fn(),
       })),
       onStatus: vi.fn(),
-      onDelta,
+      onPartial,
       onDone,
       onError: vi.fn(),
     });
+    await controller.start();
 
-    const startPromise = controller.start();
-    socket.readyState = 1;
-    socket.onopen?.();
-    await startPromise;
-
-    socket.onmessage?.({
-      data: JSON.stringify({ type: "transcription.delta", delta: "hello" }),
+    transport.callbacks()?.onPartial?.({
+      type: "transcript.partial",
+      segment_id: 1,
+      revision: 1,
+      text: "I can",
     });
-    socket.onmessage?.({
-      data: JSON.stringify({ type: "transcription.done", text: "hello world" }),
+    transport.callbacks()?.onPartial?.({
+      type: "transcript.partial",
+      segment_id: 1,
+      revision: 2,
+      text: "I can't",
+    });
+    transport.callbacks()?.onCompleted?.({
+      type: "session.completed",
+      text: "I can't.",
+      reason: "provider_end",
     });
 
-    expect(onDelta).toHaveBeenCalledWith("hello");
-    expect(onDone).toHaveBeenCalledWith("hello world");
+    expect(onPartial).toHaveBeenNthCalledWith(1, "I can");
+    expect(onPartial).toHaveBeenNthCalledWith(2, "I can't");
+    expect(onDone).toHaveBeenCalledWith("I can't.");
   });
 
-  it("sends final commit on stop and cleans up audio graph", async () => {
-    const socket = createFakeWebSocket();
-    const cleanup = vi.fn();
-
+  it("finishes input on stop and cleans up the audio graph", async () => {
+    const transport = createFakeCaptionClient();
+    const graph = createAudioGraph();
     const controller = new PodcastRealtimeCaptionController({
       audio: {} as HTMLAudioElement,
-      createWebSocket: () => socket as unknown as WebSocket,
-      createAudioGraph: vi.fn(async () => ({
-        sampleRate: 48000,
-        cleanup,
-        setAudioChunkHandler: vi.fn(),
-      })),
+      createCaptionClient: transport.createCaptionClient,
+      createAudioGraph: vi.fn(async () => ({ sampleRate: 48000, ...graph })),
       onStatus: vi.fn(),
-      onDelta: vi.fn(),
+      onPartial: vi.fn(),
       onDone: vi.fn(),
       onError: vi.fn(),
     });
-
-    const startPromise = controller.start();
-    socket.readyState = 1;
-    socket.onopen?.();
-    await startPromise;
+    await controller.start();
 
     await controller.stop();
 
-    expect(socket.send).toHaveBeenCalledWith(
-      JSON.stringify({ type: "input_audio_buffer.commit", final: true }),
-    );
-    expect(cleanup).toHaveBeenCalled();
+    expect(transport.client.finishInput).toHaveBeenCalledTimes(1);
+    expect(graph.cleanup).toHaveBeenCalledTimes(1);
+    expect(transport.client.disconnect).toHaveBeenCalled();
   });
 
-  it("streams audio chunks only while listening", async () => {
-    const socket = createFakeWebSocket();
-    const audioGraph = {
-      chunkHandler: null as
-        | ((chunk: Float32Array, sampleRate: number) => void)
-        | null,
-    };
-
+  it("streams binary PCM chunks only while listening", async () => {
+    const transport = createFakeCaptionClient();
+    const graph = createAudioGraph();
     const controller = new PodcastRealtimeCaptionController({
       audio: {} as HTMLAudioElement,
-      createWebSocket: () => socket as unknown as WebSocket,
-      createAudioGraph: vi.fn(async () => ({
-        sampleRate: 16000,
-        cleanup: vi.fn(),
-        setAudioChunkHandler: vi.fn((handler) => {
-          audioGraph.chunkHandler = handler;
-        }),
-      })),
+      createCaptionClient: transport.createCaptionClient,
+      createAudioGraph: vi.fn(async () => ({ sampleRate: 16000, ...graph })),
       onStatus: vi.fn(),
-      onDelta: vi.fn(),
+      onPartial: vi.fn(),
       onDone: vi.fn(),
       onError: vi.fn(),
     });
+    await controller.start();
 
-    const startPromise = controller.start();
-    socket.readyState = 1;
-    socket.onopen?.();
-    await startPromise;
-
-    audioGraph.chunkHandler?.(new Float32Array([0, 1]), 16000);
+    graph.chunkHandler?.(new Float32Array([0, 1]), 16000);
     controller.pause();
-    audioGraph.chunkHandler?.(new Float32Array([1, 0]), 16000);
+    graph.chunkHandler?.(new Float32Array([1, 0]), 16000);
     controller.resume();
-    audioGraph.chunkHandler?.(new Float32Array([1, 0]), 16000);
+    graph.chunkHandler?.(new Float32Array([1, 0]), 16000);
 
-    const appendEvents = socket.sent.filter((payload) =>
-      payload.includes("input_audio_buffer.append"),
+    expect(transport.client.sendAudio).toHaveBeenCalledTimes(2);
+    expect(transport.client.sendAudio.mock.calls[0][0]).toBeInstanceOf(
+      ArrayBuffer,
     );
-    expect(appendEvents).toHaveLength(2);
   });
 
   it("uses captured media streams without rerouting element playback", async () => {
-    const socket = createFakeWebSocket();
+    const transport = createFakeCaptionClient();
     const graph = createFakeAudioContext();
-    const captureStream = vi.fn(() => ({
-      getAudioTracks: () => [{}],
-    }));
-    const audio = {
-      captureStream,
-    } as unknown as HTMLAudioElement;
-
+    const captureStream = vi.fn(() => ({ getAudioTracks: () => [{}] }));
     const controller = new PodcastRealtimeCaptionController({
-      audio,
-      createWebSocket: () => socket as unknown as WebSocket,
+      audio: { captureStream } as unknown as HTMLAudioElement,
+      createCaptionClient: transport.createCaptionClient,
       onStatus: vi.fn(),
-      onDelta: vi.fn(),
+      onPartial: vi.fn(),
       onDone: vi.fn(),
       onError: vi.fn(),
     });
 
-    const startPromise = controller.start();
-    socket.readyState = 1;
-    socket.onopen?.();
-    await startPromise;
+    await controller.start();
     await controller.stop();
 
     expect(captureStream).toHaveBeenCalled();
@@ -266,29 +269,22 @@ describe("PodcastRealtimeCaptionController", () => {
     const audio = {} as HTMLAudioElement;
 
     for (let run = 0; run < 2; run += 1) {
-      const socket = createFakeWebSocket();
+      const transport = createFakeCaptionClient();
       const controller = new PodcastRealtimeCaptionController({
         audio,
-        createWebSocket: () => socket as unknown as WebSocket,
+        createCaptionClient: transport.createCaptionClient,
         onStatus: vi.fn(),
-        onDelta: vi.fn(),
+        onPartial: vi.fn(),
         onDone: vi.fn(),
         onError: vi.fn(),
       });
-
-      const startPromise = controller.start();
-      socket.readyState = 1;
-      socket.onopen?.();
-      await startPromise;
+      await controller.start();
       await controller.stop();
     }
 
     expect(graph.createMediaElementSource).toHaveBeenCalledTimes(1);
     expect(graph.mediaElementSource.connect).toHaveBeenCalledWith(
       graph.destination,
-    );
-    expect(graph.mediaElementSource.disconnect).toHaveBeenCalledWith(
-      graph.processor,
     );
     expect(graph.mediaElementSource.disconnect).not.toHaveBeenCalledWith(
       graph.destination,

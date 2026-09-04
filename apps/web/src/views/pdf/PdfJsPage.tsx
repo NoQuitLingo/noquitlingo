@@ -7,6 +7,7 @@ import {
   type MouseEvent,
   type TouchEvent,
 } from "react";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 import type { PdfTextPage } from "../../api/pdf";
 import {
@@ -379,7 +380,7 @@ const renderStructuredTextLayer = (
       const text = String(token.text || "");
       if (!bbox || !text.trim()) return;
       const element = document.createElement("span");
-      element.textContent = `${text} `;
+      element.textContent = text + " ";
       element.style.position = "absolute";
       element.style.left = `${(bbox.x / sourceWidth) * viewport.width}px`;
       element.style.top = `${(bbox.y / sourceHeight) * viewport.height}px`;
@@ -587,6 +588,7 @@ export function PdfJsPage({
   onRenderError,
   onRenderSuccess,
 }: PdfJsPageProps) {
+  const { formatter, t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pageRef = useRef<HTMLDivElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
@@ -1074,7 +1076,9 @@ export function PdfJsPage({
     >
       <canvas
         ref={canvasRef}
-        aria-label={`PDF page ${pageNumber} canvas`}
+        aria-label={t("content:pdf.pageCanvas", {
+          page: formatter.formatNumber(pageNumber),
+        })}
         className="block h-full w-full"
       />
       <div

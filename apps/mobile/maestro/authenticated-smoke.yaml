@@ -44,10 +44,10 @@ appId: com.lumoralingo.practice
     text: "Log out"
 - scrollUntilVisible:
     element:
-      text: "Backend Connection"
+      text: "Server Connection"
     direction: DOWN
 - assertVisible:
-    text: "Backend Connection"
+    text: "Server Connection"
 
 - tapOn:
     text: "Review"

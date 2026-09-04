@@ -8,8 +8,8 @@ jest.mock("react-native-safe-area-context", () => ({
 
 import { NativeNoticeHost } from "./NativeNoticeHost";
 import { resetNativeNoticesForTests, showNativeNotice } from "./nativeNotice";
-import { floatingGlassSurfaceStyle } from "../../styles/surfaces";
-import { colorTokens, radiusTokens } from "../../styles/tokens";
+import { floatingGlassSurfaceStylesByTheme } from "../../styles/surfaces";
+import { colorTokensByTheme, radiusTokens } from "../../styles/tokens";
 
 describe("NativeNoticeHost", () => {
   const originalCurrentStateDescriptor = Object.getOwnPropertyDescriptor(
@@ -89,7 +89,7 @@ describe("NativeNoticeHost", () => {
     expect(
       StyleSheet.flatten(screen.getByTestId("native-notice").props.style),
     ).toMatchObject({
-      ...floatingGlassSurfaceStyle,
+      ...floatingGlassSurfaceStylesByTheme.light,
       borderRadius: radiusTokens.lg,
       borderWidth: 1,
     });
@@ -97,6 +97,8 @@ describe("NativeNoticeHost", () => {
       StyleSheet.flatten(
         screen.getByTestId("native-notice-indicator").props.style,
       ),
-    ).toMatchObject({ backgroundColor: colorTokens.action.secondaryBg });
+    ).toMatchObject({
+      backgroundColor: colorTokensByTheme.light.action.secondaryBg,
+    });
   });
 });

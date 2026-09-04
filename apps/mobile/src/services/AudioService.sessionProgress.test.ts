@@ -93,6 +93,12 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  getActionFailureDiagnostics: vi.fn((_failure, context) => ({
+    category: "unknown",
+    event: "client.action_failure",
+    operation: context.operation,
+    severity: context.severity ?? "error",
+  })),
   notifyContentProgressChanged: vi.fn(),
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
@@ -360,13 +366,14 @@ describe("AudioService session progress", () => {
     await (audioService as any).syncSession(1.2);
 
     expect(warn).toHaveBeenCalledWith(
-      "[AudioService] Sync failed:",
-      "Validation failed",
+      "[client.action_failure:warning]",
+      expect.objectContaining({
+        event: "client.action_failure",
+        operation: "podcast.position.sync",
+      }),
     );
-    expect(warn).not.toHaveBeenCalledWith(
-      "[AudioService] Sync failed:",
-      apiError,
-    );
+    expect(warn.mock.calls.flat()).not.toContain(apiError);
+    expect(warn.mock.calls.flat()).not.toContain("Validation failed");
     warn.mockRestore();
   });
 
@@ -1458,9 +1465,9 @@ describe("AudioService session progress", () => {
     }
   });
 
-  it("cleans up the native player if playback setup fails", async () => {
+  it("cleans up the native player and exposes recovery if playback setup fails", async () => {
     vi.useFakeTimers();
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const failedPlayer = createMockPlayer({
         seekTo: vi.fn().mockRejectedValue(new Error("seek failed")),
@@ -1487,8 +1494,16 @@ describe("AudioService session progress", () => {
       expect((audioService as any).player).toBeNull();
       expect((audioService as any).isLoaded).toBe(false);
       expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect(usePodcastStore.getState().playbackError).toEqual(
+        expect.objectContaining({
+          category: "unknown",
+          positionMillis: 12_000,
+          recoverable: true,
+        }),
+      );
+      expect(JSON.stringify(warning.mock.calls)).not.toContain("seek failed");
     } finally {
-      error.mockRestore();
+      warning.mockRestore();
       vi.useRealTimers();
     }
   });
@@ -1692,6 +1707,12 @@ describe("AudioService session progress", () => {
       expect(usePodcastStore.getState().isPlaying).toBe(false);
       expect((audioService as any).pendingInitialPlayback).toBe(false);
       expect((audioService as any).resumeProbe).toBeNull();
+      expect(usePodcastStore.getState().playbackError).toEqual(
+        expect.objectContaining({
+          category: "network_timeout",
+          recoverable: true,
+        }),
+      );
     } finally {
       vi.useRealTimers();
     }

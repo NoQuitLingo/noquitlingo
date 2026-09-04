@@ -64,6 +64,12 @@ const makeConversation = (
   },
 });
 
+const getRenderedParagraph = (text: string) =>
+  screen.getByText(
+    (_content, element) =>
+      element?.tagName.toLowerCase() === "p" && element.textContent === text,
+  );
+
 describe("WordInspector behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -81,7 +87,7 @@ describe("WordInspector behavior", () => {
       />,
     );
 
-    expect(screen.getByText("暂无可用词典")).toBeInTheDocument();
+    expect(screen.getByText("No dictionary is available")).toBeInTheDocument();
     expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
   });
 
@@ -650,14 +656,12 @@ describe("WordInspector behavior", () => {
           status: "error",
           error: {
             code: "upstream_error",
-            message: "Please retry.",
             retryable: true,
           },
         },
       ],
       error: {
         code: "upstream_error",
-        message: "Please retry.",
         retryable: true,
       },
     });
@@ -670,8 +674,8 @@ describe("WordInspector behavior", () => {
     );
 
     expect(screen.getByText("Can I replace it?")).toBeInTheDocument();
-    expect(screen.getByText("Only in")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /retry/i }));
+    expect(getRenderedParagraph("Only in")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /try again/i }));
     expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
   });
 
@@ -698,10 +702,10 @@ describe("WordInspector behavior", () => {
     await user.click(deepDive);
 
     expect(
-      screen.getByText("Original contextual explanation."),
+      getRenderedParagraph("Original contextual explanation."),
     ).toBeInTheDocument();
     expect(onExplainStyle).toHaveBeenNthCalledWith(1, "simple");
-    expect(onExplainStyle).toHaveBeenNthCalledWith(2, "chinese_deep");
+    expect(onExplainStyle).toHaveBeenNthCalledWith(2, "deep");
     expect(conversation.actions.submit).not.toHaveBeenCalled();
   });
 
@@ -713,7 +717,6 @@ describe("WordInspector behavior", () => {
       canSubmit: false,
       error: {
         code: "provider_unavailable",
-        message: "AI is unavailable in this runtime.",
         retryable: false,
       },
     });
@@ -727,7 +730,7 @@ describe("WordInspector behavior", () => {
     );
 
     expect(
-      screen.getByText("AI is unavailable in this runtime."),
+      screen.getByText("We couldn't start this conversation. Try again."),
     ).toBeVisible();
     expect(screen.getByLabelText("Send follow-up question")).toBeDisabled();
     await user.click(screen.getByRole("button", { name: /mark known/i }));
@@ -743,7 +746,7 @@ describe("WordInspector behavior", () => {
     );
 
     expect(
-      screen.getByText("A meaning grounded in the current sentence."),
+      getRenderedParagraph("A meaning grounded in the current sentence."),
     ).toBeInTheDocument();
     expect(screen.queryByText("Context AI")).not.toBeInTheDocument();
     expect(screen.queryByText("Phrase Insight")).not.toBeInTheDocument();

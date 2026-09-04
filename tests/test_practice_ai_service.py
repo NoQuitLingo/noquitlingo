@@ -31,11 +31,89 @@ async def test_recommendation_uses_llm_json(monkeypatch):
 
     result = await service.recommend_task(
         request=PracticeRecommendRequest(quick_action="one_minute"),
-        context={"settings": {"feedback_language": "mixed"}},
+        context={
+            "language_policy": {
+                "learning_language": "en",
+                "explanation_locale": "zh-CN",
+                "feedback_mode": "bilingual",
+            }
+        },
     )
 
     assert result.goal == "Practice one sentence about today"
     assert result.next_step_policy == "minimum_then_optional"
+
+
+@pytest.mark.asyncio
+async def test_practice_prompt_and_fallback_honor_language_policy(monkeypatch):
+    service = PracticeAIService()
+    captured_system_prompt = ""
+
+    async def fail_complete(*, messages, **_kwargs):
+        nonlocal captured_system_prompt
+        captured_system_prompt = messages[0]["content"]
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(service, "_complete_json", fail_complete)
+    context = {
+        "language_policy": {
+            "learning_language": "en",
+            "explanation_locale": "zh-CN",
+            "feedback_mode": "explanation",
+        }
+    }
+
+    result = await service.recommend_task(
+        request=PracticeRecommendRequest(),
+        context=context,
+    )
+
+    assert "Simplified Chinese (zh-CN)" in captured_system_prompt
+    assert "Keep practice answers" in captured_system_prompt
+    assert result.goal == "写一句关于今天的英语句子"
+    assert result.expected_user_action == "写一句英语句子。"
+
+
+@pytest.mark.parametrize(
+    ("locale", "expected_goal"),
+    [
+        ("ja-JP", "今日について英語で1文書く"),
+        ("ar-SA", "اكتب جملة واحدة بالإنجليزية عن يومك"),
+        ("th-TH", "เขียนประโยคภาษาอังกฤษหนึ่งประโยคเกี่ยวกับวันนี้"),
+    ],
+)
+def test_practice_fallback_supports_each_script(locale, expected_goal):
+    service = PracticeAIService()
+
+    result = service.fallback_recommendation(
+        {
+            "language_policy": {
+                "learning_language": "en",
+                "explanation_locale": locale,
+                "feedback_mode": "explanation",
+            }
+        }
+    )
+
+    assert result.goal == expected_goal
+
+
+def test_bilingual_fallback_keeps_target_and_support_languages():
+    service = PracticeAIService()
+
+    result = service.fallback_recommendation(
+        {
+            "language_policy": {
+                "learning_language": "en",
+                "explanation_locale": "es-419",
+                "feedback_mode": "bilingual",
+            }
+        }
+    )
+
+    assert result.goal == (
+        "Write one sentence about today\nEscribe una oración en inglés sobre tu día"
+    )
 
 
 @pytest.mark.asyncio

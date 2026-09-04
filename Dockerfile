@@ -34,7 +34,10 @@ COPY packages ./packages
 # Build the web application
 # NOTE: On low-memory VPS (2GB), Node can OOM during Vite's chunk rendering.
 # --concurrency=1 avoids parallel builds; NODE_OPTIONS caps V8 heap to ~1GB.
-RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm turbo build --filter=@lumoralingo/web --concurrency=2
+# Every workspace manifest was already checked by the frozen install above.
+# COPY packages refreshes file metadata, which can make pnpm's pre-run check
+# report a false dependency mismatch even though the manifest bytes are equal.
+RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm --config.verify-deps-before-run=false turbo build --filter=@lumoralingo/web --concurrency=2
 
 # Self-host Gateway target. It shares the exact Web artifact used by the App
 # target while keeping the final Nginx image independent from the Python runtime.
@@ -192,7 +195,7 @@ RUN set -eux; \
     apt_args="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
-    pkgs="curl ca-certificates"; \
+    pkgs="curl ca-certificates ffmpeg"; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libjxr-tools libopengl0 libxkbcommon0 optipng poppler-utils xdg-utils xz-utils"; \

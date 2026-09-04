@@ -4,6 +4,11 @@
 
 import { useState, useEffect } from "react";
 import { Play, Clock, Loader2 } from "lucide-react";
+import {
+  message as describeMessage,
+  type MessageDescriptor,
+} from "@lumoralingo/i18n";
+import { useI18n } from "@lumoralingo/i18n/react";
 import type { PodcastEpisode, PodcastFeed } from "../../context/PodcastContext";
 import {
   usePodcast,
@@ -12,6 +17,7 @@ import {
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import {
   podcastLibraryAdapter,
   type PodcastRecentlyPlayedItem,
@@ -57,9 +63,11 @@ export default function RecentlyPlayed({
 }: RecentlyPlayedProps = {}) {
   const { playEpisode, currentEpisode } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
+  const { formatMessage, t } = useI18n();
   const desktopRuntime = useOptionalDesktopRuntime();
   const [items, setItems] = useState<RecentlyPlayedItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<MessageDescriptor | null>(null);
 
   useEffect(() => {
     onContextChange?.({
@@ -87,6 +95,7 @@ export default function RecentlyPlayed({
   async function loadRecentlyPlayed() {
     try {
       setLoading(true);
+      setError(null);
       const data = (await podcastLibraryAdapter.getRecentlyPlayed(
         5,
         desktopRuntime?.settings,
@@ -101,8 +110,20 @@ export default function RecentlyPlayed({
       });
 
       setItems(filtered);
-    } catch (error) {
-      console.error("Failed to load recently played:", error);
+    } catch (loadError) {
+      const feedback = resolveWebActionFailure(
+        loadError,
+        {
+          titleDescriptor: describeMessage(
+            "podcast:continueListening.unavailableTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "podcast:continueListening.unavailableMessage",
+          ),
+        },
+        { operation: "podcast.recently_played.load" },
+      );
+      setError(feedback.messageDescriptor);
     } finally {
       setLoading(false);
     }
@@ -135,7 +156,7 @@ export default function RecentlyPlayed({
     };
     void playEpisode(episode, feed, positionSec, null, {
       mode: "single",
-      sourceName: "Continue Listening",
+      sourceName: t("podcast:continueListening.title"),
       entryPoint: "continue_listening",
       orderMode: "ordered",
     });
@@ -143,9 +164,34 @@ export default function RecentlyPlayed({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="w-5 h-5 animate-spin text-text-muted" />
+      <div
+        role="status"
+        aria-label={t("podcast:continueListening.loading")}
+        className="flex items-center justify-center py-8"
+      >
+        <Loader2
+          aria-hidden="true"
+          className="h-5 w-5 animate-spin text-text-muted"
+        />
       </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <section
+        role="status"
+        className="rounded-xl border border-status-warning-fg/30 bg-status-warning-fg/10 p-4 text-sm text-status-warning-fg"
+      >
+        <p>{formatMessage(error)}</p>
+        <button
+          type="button"
+          onClick={() => void loadRecentlyPlayed()}
+          className="mt-2 rounded-lg border border-status-warning-fg/40 px-3 py-2 font-semibold hover:bg-status-warning-fg/10"
+        >
+          {t("common:actions.retry")}
+        </button>
+      </section>
     );
   }
 
@@ -158,7 +204,7 @@ export default function RecentlyPlayed({
       <div className="flex items-center gap-2">
         <Clock className="w-4 h-4 text-action-primary-bg" />
         <h2 className="text-sm font-medium text-text-muted uppercase tracking-wider">
-          Continue Listening
+          {t("podcast:continueListening.title")}
         </h2>
       </div>
 
@@ -214,7 +260,7 @@ export default function RecentlyPlayed({
                 </div>
               </div>
 
-              <div className="p-2 sm:p-3 text-left">
+              <div className="p-2 text-start sm:p-3">
                 <p className="text-xs sm:text-sm font-medium text-text-primary truncate">
                   {item.episode.title}
                 </p>
@@ -223,8 +269,10 @@ export default function RecentlyPlayed({
                 </p>
                 <p className="text-[10px] sm:text-xs text-action-primary-bg/70 font-mono mt-0.5 sm:mt-1">
                   {remainingTime > 0
-                    ? `${formatTime(remainingTime)} left`
-                    : "✓ Completed"}
+                    ? t("podcast:status.remaining", {
+                        time: formatTime(remainingTime),
+                      })
+                    : t("podcast:status.completedWithMark")}
                 </p>
               </div>
             </button>

@@ -1,0 +1,243 @@
+{
+  "fallback": {
+    "title": "インタラクティブコンテンツ",
+    "loading": "インタラクティブコンテンツを読み込み中…"
+  },
+  "websocket": { "available": "AUI WebSocket を利用できます。" },
+  "errors": {
+    "invalidStreamType": "要求されたインタラクティブストリームは利用できません。",
+    "streamFailed": "インタラクティブストリームが予期せず停止しました。"
+  },
+  "vocabulary": {
+    "beginner": "単語はこちらです: {{words}}",
+    "review": "次の単語を復習しましょう: {{words}}",
+    "advanced": "上級復習: {{words}}"
+  },
+  "story": { "fallback": "ストーリー: {{title}}\n\n{{content}}" },
+  "grammar": {
+    "rule": "{{tense}} の規則: 主語 + have/has + V3",
+    "timeline": "{{tense}} をタイムラインで確認しましょう。"
+  },
+  "correction": {
+    "fallback": "訂正: {{original}} → {{corrected}}",
+    "hint": "ヒント: {{original}} を確認してください"
+  },
+  "demo": {
+    "title": "AUI ストリーミングデモ",
+    "subtitle": "通信方式を選べるイベントストリーミングのテスト環境",
+    "transport": "WebSocket（双方向）を使用",
+    "selectWordBook": "単語帳を選択",
+    "selectDemo": "デモを選択",
+    "reset": "ストリームをリセット",
+    "activeStream": "稼働中のストリーム",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "ストリーム出力",
+    "websocket": "WebSocket",
+    "awaitingSignal": "シグナル待機中",
+    "selectToStart": "デモを選択してストリーミングを開始",
+    "back": "戻る",
+    "items": {
+      "bookPractice": {
+        "label": "単語帳練習",
+        "description": "選択した単語帳の単語を練習"
+      },
+      "story": {
+        "label": "ストーリーストリーム",
+        "description": "テキストを段階的にストリーミング"
+      },
+      "vocabulary": { "label": "語彙", "description": "語彙カード" },
+      "stateSync": { "label": "状態同期", "description": "JSON Patch 更新" },
+      "vocabPatch": {
+        "label": "語彙パッチ",
+        "description": "カードをめくるアニメーション"
+      },
+      "stateSnapshot": {
+        "label": "状態スナップショット",
+        "description": "スナップショット + 差分パターン"
+      },
+      "activity": {
+        "label": "アクティビティ進捗",
+        "description": "複数段階タスクの進捗"
+      },
+      "toolCall": {
+        "label": "ツール呼び出し",
+        "description": "ツール実行のライフサイクル"
+      },
+      "agentSuccess": {
+        "label": "エージェント実行 ✅",
+        "description": "エージェント実行に成功"
+      },
+      "agentError": {
+        "label": "エージェント実行 ❌",
+        "description": "エージェント実行に失敗"
+      },
+      "multiMessages": {
+        "label": "複数メッセージ",
+        "description": "同時テキストストリーム"
+      },
+      "interactive": {
+        "label": "人による確認",
+        "description": "一時停止して入力を待つ"
+      },
+      "interrupt": {
+        "label": "学習プラン",
+        "description": "コーチが確認を求める"
+      },
+      "contexts": {
+        "label": "文脈リソース",
+        "description": "辞書の例文と音声"
+      },
+      "ldoce": {
+        "label": "LDOCE 辞書",
+        "description": "構造化された LDOCE 解析"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "このライブ更新を続けられませんでした。もう一度お試しください。",
+    "paused": "ライブ更新は一時停止中です",
+    "retry": "もう一度試す",
+    "connecting": "ストリームに接続中…",
+    "streaming": "● ストリーミング中…",
+    "complete": "✓ 完了",
+    "waitingContent": "コンテンツを待機中…",
+    "waiting": "待機中…",
+    "activityStatuses": {
+      "completed": "完了",
+      "running": "実行中",
+      "failed": "失敗",
+      "pending": "保留中"
+    },
+    "toolCalls": "ツール呼び出し",
+    "helperAction": "ヘルパー操作",
+    "completed": "完了",
+    "stopped": "停止",
+    "resultReceived": "結果を受信しました",
+    "durationMilliseconds": "{{duration}} ms",
+    "agentRun": "エージェント実行:",
+    "agentRunning": "🔄 実行中",
+    "agentFinished": "✅ 完了",
+    "agentFailed": "完了できませんでした",
+    "agentFailedMessage": "このタスクを完了できませんでした。もう一度お試しください。",
+    "interrupt": {
+      "responseSubmitted": "回答を送信しました",
+      "confirmationRequired": "確認が必要です",
+      "id": "ID: {{id}}…",
+      "reason": "理由:",
+      "action": "操作:",
+      "plan": "プラン:",
+      "duration": "期間:",
+      "dailyTime": "1日の時間:",
+      "focusAreas": "重点分野:",
+      "expectedImprovement": "期待される向上:",
+      "selected": "選択済み:",
+      "days_other": "{{formattedCount}} 日",
+      "minutes_other": "{{formattedCount}} 分",
+      "sessions_other": "{{formattedCount}} セッション",
+      "confirm": "確認",
+      "cancel": "キャンセル"
+    },
+    "component": {
+      "displayFailed": "このコンテンツを表示できませんでした。",
+      "loading": "コンテンツを読み込み中…",
+      "rendering": "{{component}} をレンダリング中…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "ソース",
+      "status": {
+        "unseen": "未確認",
+        "learning": "学習中",
+        "mastered": "習得済み"
+      },
+      "changeStatus": "クリックして変更（現在: {{status}}）",
+      "hideTranslation": "クリックして隠す",
+      "showTranslation": "翻訳を表示",
+      "stopAudio": "停止",
+      "listen": "聴く",
+      "dictionary": "辞書",
+      "gotIt": "わかりました",
+      "audioUnavailableTitle": "音声を利用できません",
+      "audioFailed": "この音声を再生できませんでした。もう一度お試しください。",
+      "audioBlocked": "ブラウザーが音声をブロックしました。音声の権限を確認して再試行してください。",
+      "selectWord": "単語を選択して文脈を表示",
+      "noneForWord": "「{{word}}」の文脈はありません",
+      "forWord": "「{{word}}」の文脈",
+      "total_other": "合計 {{formattedCount}} 件",
+      "masteredCount_other": "習得済み {{formattedCount}} 件",
+      "learningCount_other": "学習中 {{formattedCount}} 件",
+      "unseenCount_other": "未確認 {{formattedCount}} 件"
+    },
+    "diff": {
+      "correction": "訂正",
+      "youSaid": "あなたの発言",
+      "better": "より良い表現"
+    },
+    "flashcard": {
+      "definitionA11y": "{{word}} の定義。Enter キーで表に戻ります。",
+      "wordA11y": "単語: {{word}}。Enter キーで定義を表示します。",
+      "position": "単語 {{current}} / {{total}}",
+      "tapReveal": "タップして表示",
+      "translationPlaceholder": "翻訳を利用できません",
+      "nextWord": "次の単語"
+    },
+    "sense": {
+      "hideMeaning": "クリックして隠す",
+      "showMeaning": "意味を表示",
+      "synonyms": "類義語"
+    },
+    "vocab": {
+      "review": "語彙の復習",
+      "recallChallenge": "思い出しチャレンジ",
+      "learningLanguageOnly": "英語のみ",
+      "define": "定義: {{word}}",
+      "translation": "翻訳",
+      "tapVerify": "タップして確認",
+      "hint": "カードにカーソルを合わせて意味を確認"
+    },
+    "task": {
+      "statuses": {
+        "running": "実行中",
+        "completed": "完了",
+        "pending": "保留中",
+        "idle": "待機中"
+      },
+      "systemProgress": "システム進捗",
+      "cpuLoad": "CPU 負荷",
+      "memory": "メモリ",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "サブタスク",
+      "terminalOutput": "ターミナル出力"
+    },
+    "timeline": {
+      "now": "現在",
+      "past": "過去",
+      "future": "未来",
+      "pastAction": "過去の動作",
+      "pastActionTooltip": "過去に起きた動作",
+      "effectContinues": "効果が継続",
+      "effectTooltip": "現在にも関連が続く",
+      "presentPerfectDescription": "過去の動作と現在の関連を結び付けます",
+      "earlierPast": "より前の過去",
+      "earlierPastTooltip": "最初の動作が完了",
+      "laterPast": "後の過去",
+      "laterPastTooltip": "2番目の動作（基準点）",
+      "pastPerfectDescription": "別の過去の動作より前に完了した動作",
+      "futurePoint": "未来の時点",
+      "futurePointTooltip": "未来の基準時",
+      "completion": "完了",
+      "completionTooltip": "基準時より前に動作が完了",
+      "futurePerfectDescription": "未来の時点より前に完了する動作",
+      "fallbackDescription": "タイムラインによる視覚化",
+      "notApplicable": "該当なし",
+      "hoverHint": "タイムラインの点にカーソルを合わせると詳しい解説を表示",
+      "simplifiedTitle": "レベル2表示（簡易）",
+      "simplifiedDescription": "主要な出来事だけを表示します。完全なタイムラインとインタラクティブなツールチップはレベル3で利用できます。"
+    },
+    "interactive": {
+      "initializing": "初期化中…",
+      "waitingAgent": "エージェントを待機中…"
+    }
+  }
+}
