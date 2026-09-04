@@ -1,0 +1,187 @@
+{
+  "index": {
+    "backHome": "العودة إلى الرئيسية",
+    "eyebrow": "أدوات التطوير",
+    "title": "مساحة عمل تصحيح الأخطاء",
+    "tools": {
+      "analytics": {
+        "title": "متعقّب التحليلات",
+        "description": "افحص قائمة انتظار المتعقّب في الواجهة، والبيانات الحديثة، ومحاولات الإرسال."
+      },
+      "voxtral": {
+        "title": "Voxtral في الوقت الفعلي",
+        "description": "أرسل صوت الميكروفون بشكل متدفق إلى نقطة نهاية النسخ الفوري عبر WebSocket في vLLM."
+      },
+      "voiceLab": {
+        "title": "مختبر الصوت",
+        "description": "اختبر تكاملات مزوّدي الصوت لتحويل النص إلى كلام، وتحويل الكلام إلى نص، والصوت المباشر، وحلقات الوكيل."
+      },
+      "practice": {
+        "title": "التدريب",
+        "description": "اختبر مسار التدريب على جملة واحدة، والسجل، والإعدادات، وواجهات برمجة تطبيقات الملاحظات."
+      }
+    }
+  },
+  "common": {
+    "back": "رجوع",
+    "clear": "مسح",
+    "apply": "تطبيق",
+    "previous": "السابق",
+    "next": "التالي",
+    "yes": "نعم",
+    "no": "لا",
+    "success": "نجاح",
+    "failed": "فشل"
+  },
+  "analytics": {
+    "back": "العودة إلى أدوات التشخيص",
+    "eyebrow": "تحليلات الواجهة الأمامية",
+    "inspectorTitle": "فاحص المتعقّب",
+    "mobileTitle": "تصحيح أخطاء التحليلات",
+    "actions": {
+      "sample": "عيّنة",
+      "sampleEvent": "حدث تجريبي",
+      "flush": "إرسال",
+      "flushNow": "إرسال الآن",
+      "clear": "مسح",
+      "clearDebugState": "مسح حالة تصحيح الأخطاء"
+    },
+    "state": {
+      "title": "حالة المتعقّب",
+      "initialized": "تمت التهيئة",
+      "queueLength": "طول قائمة الانتظار",
+      "flushing": "جارٍ الإرسال"
+    },
+    "history": {
+      "tracked": "سجل الأحداث المتعقَّبة",
+      "recentQueue": "أحداث قائمة الانتظار الحديثة",
+      "flush": "سجل الإرسال",
+      "server": "أحداث الخادم",
+      "filterModule": "تصفية الوحدة (مثل reading)",
+      "module": "الوحدة",
+      "filterEventName": "تصفية اسم الحدث",
+      "eventName": "اسم الحدث",
+      "total": "الإجمالي: {{count}}",
+      "page": "الصفحة {{page}}",
+      "loading": "جارٍ تحميل سجل الأحداث…",
+      "emptyFiltered": "لا توجد أحداث تطابق عوامل التصفية الحالية.",
+      "emptyQueue": "لا توجد أحداث في قائمة الانتظار المحلية.",
+      "emptyFlush": "لم تُسجّل أي محاولة إرسال بعد.",
+      "emptyServer": "لم يُعثر على أحداث في الخادم.",
+      "eventCount_zero": "{{formattedCount}} حدث",
+      "eventCount_one": "{{formattedCount}} حدث",
+      "eventCount_two": "{{formattedCount}} حدثان",
+      "eventCount_few": "{{formattedCount}} أحداث",
+      "eventCount_many": "{{formattedCount}} حدثًا",
+      "eventCount_other": "{{formattedCount}} حدث",
+      "started": "بدأ: {{date}}",
+      "finished": "انتهى: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "العودة إلى أدوات التشخيص",
+    "eyebrow": "تصحيح أخطاء التعرّف الفوري على الكلام",
+    "title": "Voxtral في الوقت الفعلي",
+    "status": {
+      "idle": "خامل",
+      "connecting": "جارٍ الاتصال",
+      "recording": "جارٍ التسجيل",
+      "stopping": "جارٍ الإيقاف",
+      "error": "يتطلب الانتباه"
+    },
+    "fields": {
+      "websocketUrl": "عنوان WebSocket",
+      "model": "النموذج",
+      "token": "رمز Bearer / قيمة بروتوكول مفتاح API (اختياري)",
+      "tokenPlaceholder": "اتركه فارغًا إذا لم يكن لدى vLLM مفتاح API"
+    },
+    "actions": {
+      "start": "بدء النسخ من الميكروفون",
+      "stop": "إيقاف",
+      "clear": "مسح"
+    },
+    "transcript": {
+      "partial": "جزئي",
+      "partialEmpty": "تحدث في الميكروفون لرؤية النص المباشر…",
+      "final": "النص النهائي",
+      "finalEmpty": "سيظهر النص النهائي المعتمد هنا."
+    },
+    "events": {
+      "title": "سجل الأحداث",
+      "a11y": "أحداث اتصال محدودة",
+      "empty": "لا توجد أحداث بعد.",
+      "directions": {
+        "client": "العميل",
+        "server": "الخادم",
+        "system": "النظام"
+      }
+    },
+    "logs": {
+      "connecting": "جارٍ إنشاء اتصال آمن.",
+      "received": "تم استلام الحدث {{event}}.",
+      "interrupted": "انقطع الاتصال المباشر.",
+      "closed": "أُغلق الاتصال المباشر.",
+      "sessionSettingsSent": "أُرسلت إعدادات الجلسة.",
+      "audioPrepared": "تم تجهيز تدفق الصوت.",
+      "chunksSent": "تم إرسال {{count}} من مقاطع الصوت.",
+      "recordingFormat": "التسجيل بمعدل {{sampleRate}} هرتز ← ‏PCM16 بتردد 16 كيلوهرتز.",
+      "serviceError": "أبلغت خدمة النسخ المباشر عن خطأ.",
+      "audioFinished": "انتهى تدفق الصوت.",
+      "microphoneStopped": "توقف الميكروفون؛ جارٍ انتظار transcription.done.",
+      "timeout": "انتهت مهلة انتظار transcription.done؛ جارٍ إغلاق WebSocket."
+    }
+  },
+  "readingBenchmark": {
+    "title": "معيار أداء القراءة",
+    "back": "رجوع",
+    "resetRun": "إعادة ضبط التشغيل",
+    "milliseconds": "{{value}} مللي ثانية",
+    "metrics": {
+      "corpus": "المجموعة النصية",
+      "sentences": "الجمل",
+      "nodes": "العُقد",
+      "lookups": "عمليات البحث",
+      "collocations": "المتلازمات اللفظية",
+      "commits": "عمليات الاعتماد",
+      "mount": "التحميل",
+      "last": "الأخير",
+      "max": "الأقصى",
+      "average": "المتوسط",
+      "base": "الأساس",
+      "initial": "الأولي",
+      "stress": "الضغط",
+      "visible": "الظاهر",
+      "items": "العناصر",
+      "capture": "الالتقاط",
+      "scrollRun": "تشغيل التمرير",
+      "scrollMax": "أقصى تمرير",
+      "layoutShifts": "تحولات التخطيط",
+      "hydrate": "التهيئة",
+      "tapCommitCancel": "نقر اعتماد/إلغاء"
+    },
+    "states": {
+      "locked": "مقفل",
+      "capturing": "جارٍ الالتقاط"
+    },
+    "actions": {
+      "longX4": "طويل ×4",
+      "baseline": "خط الأساس",
+      "static": "ثابت",
+      "asyncBurst": "دفعة غير متزامنة",
+      "scrollDownLoading": "التمرير للأسفل أثناء التحميل",
+      "scrollUpLoading": "التمرير للأعلى أثناء التحميل",
+      "tapWhileLoading": "النقر أثناء التحميل",
+      "realResume": "استئناف فعلي",
+      "pinnedChunks": "مقاطع مثبّتة",
+      "restoreProbe": "اختبار الاستعادة",
+      "replayProbe": "اختبار الإعادة"
+    },
+    "hint": "مرّر بعد القفل الأولي لإصدار تشغيل تمرير، وانقر الكلمات لإصدار اختبارات النقر.",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} من المقاطع",
+    "chunkMarker": "المقطع {{current}}/{{total}} · الجمل {{range}}",
+    "resume": {
+      "title": "بيئة اختبار الاستئناف الفعلي",
+      "bootstrapping": "جارٍ تهيئة المقالة التجريبية…"
+    }
+  }
+}

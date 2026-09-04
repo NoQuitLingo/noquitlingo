@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "Chưa hoàn tất thao tác",
+    "message": "Không thể hoàn tất thao tác này. Hãy thử lại."
+  },
+  "authentication": {
+    "title": "Cần đăng nhập",
+    "message": "Phiên của bạn đã hết hạn. Hãy đăng nhập lại rồi thử lại thao tác này."
+  },
+  "authorization": {
+    "title": "Không được phép thực hiện",
+    "message": "Tài khoản này không có quyền hoàn tất thao tác."
+  },
+  "connection": {
+    "title": "Sự cố kết nối",
+    "message": "Hãy kiểm tra kết nối rồi thử lại."
+  },
+  "fileTooLarge": {
+    "title": "Tệp quá lớn",
+    "message": "Tệp đã chọn vượt quá giới hạn tải lên của máy chủ."
+  },
+  "rateLimited": {
+    "title": "Vui lòng chờ",
+    "message": "Dịch vụ đang bận. Hãy chờ một lát rồi thử lại."
+  },
+  "service": {
+    "title": "Dịch vụ không khả dụng",
+    "message": "Dịch vụ không thể hoàn tất thao tác này. Hãy thử lại sau."
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "Không thể chép lời trên thiết bị di động",
+    "mobileUnavailableMessage": "Máy chủ này chưa sẵn sàng nhận âm thanh podcast từ thiết bị di động. Hãy yêu cầu quản trị viên bật tính năng chép lời trên di động rồi thử lại.",
+    "unavailableTitle": "Không thể chép lời",
+    "unavailableMessage": "Tính năng chép lời không khả dụng trên máy chủ này. Hãy yêu cầu quản trị viên bật tính năng rồi thử lại.",
+    "signInTitle": "Cần đăng nhập",
+    "signInMessage": "Phiên của bạn đã hết hạn. Hãy đăng nhập lại rồi thử chép lời lần nữa.",
+    "notAllowedTitle": "Không được phép chép lời",
+    "notAllowedMessage": "Tài khoản này không có quyền chép lời âm thanh này. Hãy kiểm tra tài khoản đang hoạt động rồi thử lại.",
+    "busyTitle": "Dịch vụ chép lời đang bận",
+    "busyMessage": "Hãy chờ một tác vụ chép lời khác hoàn tất rồi thử lại.",
+    "episodeTooLargeTitle": "Tập quá lớn",
+    "audioTooLargeTitle": "Âm thanh quá lớn",
+    "episodeTooLargeMessage": "Tập này vượt quá giới hạn tải lên để chép lời của máy chủ.",
+    "audiobookTooLargeMessage": "Bản âm thanh sách nói này vượt quá giới hạn chép lời của máy chủ.",
+    "recordingTooLargeMessage": "Bản ghi này vượt quá giới hạn chép lời của máy chủ.",
+    "connectionTitle": "Sự cố kết nối",
+    "connectionMessage": "Hãy kiểm tra kết nối Internet rồi thử lại.",
+    "downloadUnavailableTitle": "Âm thanh đã tải xuống không khả dụng",
+    "downloadUnavailableMessage": "Hãy xóa và tải lại tập này, sau đó thử chép lời lần nữa.",
+    "formatUnsupportedTitle": "Định dạng âm thanh không được hỗ trợ",
+    "episodeFormatUnsupportedMessage": "Định dạng âm thanh của tập này không được hỗ trợ để chép lời.",
+    "audiobookFormatUnsupportedMessage": "Định dạng âm thanh của sách nói này không được hỗ trợ để chép lời.",
+    "recordingFormatUnsupportedMessage": "Định dạng bản ghi này không được hỗ trợ. Hãy ghi lại rồi thử lần nữa.",
+    "notStartedTitle": "Chưa bắt đầu chép lời",
+    "episodeNotStartedMessage": "Không thể bắt đầu chép lời tập này. Hãy thử lại.",
+    "audiobookNotStartedMessage": "Không thể bắt đầu chép lời sách nói này. Hãy thử lại.",
+    "recordingNotStartedMessage": "Không thể chép lời bản ghi này. Hãy thử lại."
+  }
+}

@@ -14,16 +14,23 @@ describe("UI locale negotiation", () => {
     ["zh", "zh-CN"],
     ["zh_Hans", "zh-CN"],
     ["zh-SG", "zh-CN"],
+    ["zh-Hant", "zh-TW"],
+    ["zh-HK", "zh-TW"],
+    ["ja", "ja-JP"],
+    ["ko-KP", "ko-KR"],
+    ["es-MX", "es-419"],
+    ["pt-PT", "pt-BR"],
+    ["fr-CA", "fr-FR"],
+    ["de-AT", "de-DE"],
+    ["ru", "ru-RU"],
+    ["ar-EG", "ar-SA"],
+    ["hi", "hi-IN"],
+    ["id", "id-ID"],
+    ["vi", "vi-VN"],
+    ["th", "th-TH"],
   ] as const)("maps %s to %s", (input, expected) => {
     expect(matchSupportedUiLocale(input)).toBe(expected);
   });
-
-  it.each(["zh-Hant", "zh-TW", "zh-HK", "zh-MO"])(
-    "does not silently map Traditional Chinese tag %s to Simplified Chinese",
-    (input) => {
-      expect(matchSupportedUiLocale(input)).toBeNull();
-    },
-  );
 
   it("uses an explicit preference before platform languages", () => {
     expect(
@@ -40,21 +47,32 @@ describe("UI locale negotiation", () => {
         preference: "system",
         preferredLanguages: ["fr-FR", "zh-Hans-CN", "en-GB"],
       }).locale,
-    ).toBe("zh-CN");
+    ).toBe("fr-FR");
   });
 
   it("falls back safely for invalid preferences and language tags", () => {
-    expect(normalizeUiLocalePreference("fr-FR")).toBe("system");
+    expect(normalizeUiLocalePreference("en-GB")).toBe("system");
     expect(
       resolveUiLocale({
-        preference: "fr-FR",
+        preference: "en-GB",
         preferredLanguages: ["not_a_locale"],
       }).locale,
     ).toBe("en-US");
   });
 
   it("resolves the initial explanation locale independently", () => {
-    expect(resolveInitialExplanationLocale(["zh-TW", "en-GB"])).toBe("en-US");
-    expect(resolveInitialExplanationLocale(["zh-CN"])).toBe("zh-CN");
+    expect(resolveInitialExplanationLocale(["zh-TW", "en-GB"])).toBe("zh-TW");
+    expect(resolveInitialExplanationLocale(["ar-EG"])).toBe("ar-SA");
+  });
+
+  it("marks only Arabic as RTL among the supported locales", () => {
+    expect(
+      resolveUiLocale({ preference: "ar-SA", preferredLanguages: [] })
+        .direction,
+    ).toBe("rtl");
+    expect(
+      resolveUiLocale({ preference: "zh-TW", preferredLanguages: [] })
+        .direction,
+    ).toBe("ltr");
   });
 });

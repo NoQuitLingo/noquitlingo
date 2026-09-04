@@ -44,8 +44,18 @@ assert.equal(
   "Tasks: 2 running, 1 failed",
 );
 
-const unsupportedTraditionalChinese = await synchronizeDesktopI18n({
+const traditionalChinese = await synchronizeDesktopI18n({
   preference: "system",
   preferredLanguages: ["zh-TW"],
 });
-assert.equal(unsupportedTraditionalChinese.locale, "en-US");
+assert.equal(traditionalChinese.locale, "zh-TW");
+assert.equal(traditionalChinese.direction, "ltr");
+
+const arabic = await synchronizeDesktopI18n({
+  preference: "system",
+  preferredLanguages: ["ar-EG"],
+});
+assert.equal(arabic.locale, "ar-SA");
+assert.equal(arabic.direction, "rtl");
+assert.equal(getDesktopLocaleResolution().direction, "rtl");
+assert.equal(translateDesktopMessage("common:actions.retry"), "إعادة المحاولة");

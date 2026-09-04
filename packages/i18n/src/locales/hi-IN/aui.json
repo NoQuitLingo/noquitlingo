@@ -1,0 +1,260 @@
+{
+  "fallback": {
+    "title": "इंटरैक्टिव सामग्री",
+    "loading": "इंटरैक्टिव सामग्री लोड हो रही है…"
+  },
+  "websocket": {
+    "available": "AUI WebSocket उपलब्ध है।"
+  },
+  "errors": {
+    "invalidStreamType": "माँगी गई इंटरैक्टिव स्ट्रीम उपलब्ध नहीं है।",
+    "streamFailed": "इंटरैक्टिव स्ट्रीम अनपेक्षित रूप से रुक गई।"
+  },
+  "vocabulary": {
+    "beginner": "ये शब्द हैं: {{words}}",
+    "review": "इन शब्दों की समीक्षा करें: {{words}}",
+    "advanced": "उन्नत समीक्षा: {{words}}"
+  },
+  "story": {
+    "fallback": "कहानी: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "{{tense}} का नियम: Subject + have/has + V3",
+    "timeline": "आइए टाइमलाइन पर {{tense}} को देखें।"
+  },
+  "correction": {
+    "fallback": "सुधार: {{original}} → {{corrected}}",
+    "hint": "संकेत: {{original}} जाँचें"
+  },
+  "demo": {
+    "title": "AUI स्ट्रीमिंग डेमो",
+    "subtitle": "ट्रांसपोर्ट चयन के साथ इवेंट स्ट्रीमिंग परीक्षण",
+    "transport": "WebSocket (दो-तरफ़ा) इस्तेमाल हो रहा है",
+    "selectWordBook": "शब्द-पुस्तक चुनें",
+    "selectDemo": "डेमो चुनें",
+    "reset": "स्ट्रीम रीसेट करें",
+    "activeStream": "सक्रिय स्ट्रीम",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "स्ट्रीम आउटपुट",
+    "websocket": "WebSocket",
+    "awaitingSignal": "सिग्नल की प्रतीक्षा है",
+    "selectToStart": "स्ट्रीमिंग शुरू करने के लिए डेमो चुनें",
+    "back": "वापस",
+    "items": {
+      "bookPractice": {
+        "label": "पुस्तक अभ्यास",
+        "description": "चुनी हुई पुस्तक के शब्दों का अभ्यास"
+      },
+      "story": {
+        "label": "कहानी स्ट्रीम",
+        "description": "धीरे-धीरे टेक्स्ट स्ट्रीमिंग"
+      },
+      "vocabulary": {
+        "label": "शब्दावली",
+        "description": "शब्दावली कार्ड"
+      },
+      "stateSync": {
+        "label": "स्थिति सिंक",
+        "description": "JSON Patch अपडेट"
+      },
+      "vocabPatch": {
+        "label": "शब्दावली पैच",
+        "description": "कार्ड पलटने का एनिमेशन"
+      },
+      "stateSnapshot": {
+        "label": "स्थिति स्नैपशॉट",
+        "description": "स्नैपशॉट + डेल्टा पैटर्न"
+      },
+      "activity": {
+        "label": "गतिविधि प्रगति",
+        "description": "कई चरणों वाली टास्क की प्रगति"
+      },
+      "toolCall": {
+        "label": "टूल कॉल",
+        "description": "टूल चलने का जीवनचक्र"
+      },
+      "agentSuccess": {
+        "label": "एजेंट रन ✅",
+        "description": "एजेंट सफलतापूर्वक चला"
+      },
+      "agentError": {
+        "label": "एजेंट रन ❌",
+        "description": "एजेंट रन विफल रहा"
+      },
+      "multiMessages": {
+        "label": "एकाधिक संदेश",
+        "description": "एक साथ चलने वाली टेक्स्ट स्ट्रीम"
+      },
+      "interactive": {
+        "label": "मानवीय हस्तक्षेप",
+        "description": "रुककर इनपुट की प्रतीक्षा"
+      },
+      "interrupt": {
+        "label": "अध्ययन योजना",
+        "description": "कोच पुष्टि माँगता है"
+      },
+      "contexts": {
+        "label": "संदर्भ संसाधन",
+        "description": "शब्दकोश के उदाहरण और आवाज़"
+      },
+      "ldoce": {
+        "label": "LDOCE शब्दकोश",
+        "description": "संरचित LDOCE पार्सिंग"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "यह लाइव अपडेट जारी नहीं रखा जा सका। फिर कोशिश करें।",
+    "paused": "लाइव अपडेट रुका हुआ है",
+    "retry": "फिर से कोशिश करें",
+    "connecting": "स्ट्रीम से कनेक्ट हो रहा है…",
+    "streaming": "● स्ट्रीम हो रहा है…",
+    "complete": "✓ पूरा हुआ",
+    "waitingContent": "सामग्री की प्रतीक्षा है…",
+    "waiting": "प्रतीक्षा हो रही है…",
+    "activityStatuses": {
+      "completed": "पूरा हुआ",
+      "running": "चल रहा है",
+      "failed": "विफल",
+      "pending": "लंबित"
+    },
+    "toolCalls": "टूल कॉल",
+    "helperAction": "सहायक कार्रवाई",
+    "completed": "पूरा हुआ",
+    "stopped": "रुका हुआ",
+    "resultReceived": "नतीजा मिला",
+    "durationMilliseconds": "{{duration}} मि॰से॰",
+    "agentRun": "एजेंट रन:",
+    "agentRunning": "🔄 चल रहा है",
+    "agentFinished": "✅ पूरा हुआ",
+    "agentFailed": "पूरा नहीं हो सका",
+    "agentFailedMessage": "यह टास्क पूरा नहीं हो सका। फिर कोशिश करें।",
+    "interrupt": {
+      "responseSubmitted": "उत्तर भेजा गया",
+      "confirmationRequired": "पुष्टि आवश्यक है",
+      "id": "ID: {{id}}…",
+      "reason": "कारण:",
+      "action": "कार्रवाई:",
+      "plan": "योजना:",
+      "duration": "अवधि:",
+      "dailyTime": "रोज़ का समय:",
+      "focusAreas": "ध्यान देने के क्षेत्र:",
+      "expectedImprovement": "अपेक्षित सुधार:",
+      "selected": "चुना गया:",
+      "days_one": "{{formattedCount}} दिन",
+      "days_other": "{{formattedCount}} दिन",
+      "minutes_one": "{{formattedCount}} मिनट",
+      "minutes_other": "{{formattedCount}} मिनट",
+      "sessions_one": "{{formattedCount}} सत्र",
+      "sessions_other": "{{formattedCount}} सत्र",
+      "confirm": "पुष्टि करें",
+      "cancel": "रद्द करें"
+    },
+    "component": {
+      "displayFailed": "यह सामग्री दिखाई नहीं जा सकी।",
+      "loading": "सामग्री लोड हो रही है…",
+      "rendering": "{{component}} रेंडर हो रहा है…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "स्रोत",
+      "status": {
+        "unseen": "नहीं देखा",
+        "learning": "सीख रहे हैं",
+        "mastered": "दक्ष"
+      },
+      "changeStatus": "बदलने के लिए क्लिक करें (अभी: {{status}})",
+      "hideTranslation": "छिपाने के लिए क्लिक करें",
+      "showTranslation": "अनुवाद दिखाएँ",
+      "stopAudio": "रोकें",
+      "listen": "सुनें",
+      "dictionary": "शब्दकोश",
+      "gotIt": "समझ गया",
+      "audioUnavailableTitle": "ऑडियो उपलब्ध नहीं है",
+      "audioFailed": "यह ऑडियो नहीं चल सका। फिर कोशिश करें।",
+      "audioBlocked": "आपके ब्राउज़र ने ऑडियो रोक दिया। ऑडियो अनुमति जाँचें और फिर कोशिश करें।",
+      "selectWord": "संदर्भ देखने के लिए शब्द चुनें",
+      "noneForWord": "“{{word}}” के लिए कोई संदर्भ उपलब्ध नहीं है",
+      "forWord": "“{{word}}” के संदर्भ",
+      "total_one": "कुल {{formattedCount}}",
+      "total_other": "कुल {{formattedCount}}",
+      "masteredCount_one": "{{formattedCount}} दक्ष",
+      "masteredCount_other": "{{formattedCount}} दक्ष",
+      "learningCount_one": "{{formattedCount}} सीख रहे हैं",
+      "learningCount_other": "{{formattedCount}} सीख रहे हैं",
+      "unseenCount_one": "{{formattedCount}} नहीं देखा",
+      "unseenCount_other": "{{formattedCount}} नहीं देखे"
+    },
+    "diff": {
+      "correction": "सुधार",
+      "youSaid": "आपने कहा",
+      "better": "बेहतर"
+    },
+    "flashcard": {
+      "definitionA11y": "{{word}} की परिभाषा। वापस पलटने के लिए Enter दबाएँ।",
+      "wordA11y": "शब्द: {{word}}। परिभाषा दिखाने के लिए Enter दबाएँ।",
+      "position": "शब्द {{current}} / {{total}}",
+      "tapReveal": "दिखाने के लिए टैप करें",
+      "translationPlaceholder": "अनुवाद उपलब्ध नहीं है",
+      "nextWord": "अगला शब्द"
+    },
+    "sense": {
+      "hideMeaning": "छिपाने के लिए क्लिक करें",
+      "showMeaning": "अर्थ दिखाएँ",
+      "synonyms": "समानार्थी"
+    },
+    "vocab": {
+      "review": "शब्दावली समीक्षा",
+      "recallChallenge": "याद करने की चुनौती",
+      "learningLanguageOnly": "केवल अंग्रेज़ी",
+      "define": "परिभाषित करें: {{word}}",
+      "translation": "अनुवाद",
+      "tapVerify": "जाँचने के लिए टैप करें",
+      "hint": "अर्थ जाँचने के लिए कार्ड पर पॉइंटर रखें"
+    },
+    "task": {
+      "statuses": {
+        "running": "चल रहा है",
+        "completed": "पूरा हुआ",
+        "pending": "लंबित",
+        "idle": "निष्क्रिय"
+      },
+      "systemProgress": "सिस्टम प्रगति",
+      "cpuLoad": "CPU लोड",
+      "memory": "मेमोरी",
+      "memoryMegabytes": "{{amount}} MB",
+      "subTasks": "उप-टास्क",
+      "terminalOutput": "टर्मिनल आउटपुट"
+    },
+    "timeline": {
+      "now": "अब",
+      "past": "भूतकाल",
+      "future": "भविष्य",
+      "pastAction": "पिछली क्रिया",
+      "pastActionTooltip": "क्रिया भूतकाल में हुई",
+      "effectContinues": "प्रभाव जारी है",
+      "effectTooltip": "प्रासंगिकता अभी तक जारी है",
+      "presentPerfectDescription": "पिछली क्रिया को वर्तमान प्रासंगिकता से जोड़ता है",
+      "earlierPast": "पहले का भूतकाल",
+      "earlierPastTooltip": "पहली क्रिया पूरी हुई",
+      "laterPast": "बाद का भूतकाल",
+      "laterPastTooltip": "दूसरी क्रिया (संदर्भ बिंदु)",
+      "pastPerfectDescription": "दूसरी पिछली क्रिया से पहले पूरी हुई क्रिया",
+      "futurePoint": "भविष्य का बिंदु",
+      "futurePointTooltip": "भविष्य का संदर्भ समय",
+      "completion": "पूर्णता",
+      "completionTooltip": "क्रिया संदर्भ समय से पहले पूरी होती है",
+      "futurePerfectDescription": "क्रिया भविष्य के समय से पहले पूरी हो जाएगी",
+      "fallbackDescription": "टाइमलाइन दृश्य",
+      "notApplicable": "लागू नहीं",
+      "hoverHint": "विस्तृत व्याख्या देखने के लिए टाइमलाइन बिंदुओं पर पॉइंटर रखें",
+      "simplifiedTitle": "स्तर 2 दृश्य (सरल)",
+      "simplifiedDescription": "केवल मुख्य घटनाएँ। पूरी टाइमलाइन और इंटरैक्टिव संकेतों के लिए स्तर 3 पर जाएँ।"
+    },
+    "interactive": {
+      "initializing": "शुरू किया जा रहा है…",
+      "waitingAgent": "एजेंट की प्रतीक्षा है…"
+    }
+  }
+}

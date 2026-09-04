@@ -1,0 +1,285 @@
+{
+  "tabs": {
+    "home": "मुख्य पेज",
+    "sources": "स्रोत",
+    "review": "समीक्षा",
+    "stats": "आँकड़े",
+    "settings": "सेटिंग",
+    "dictionary": "शब्दकोश",
+    "podcast": "पॉडकास्ट",
+    "audiobook": "ऑडियोबुक"
+  },
+  "actions": {
+    "goHome": "मुख्य पेज पर जाएँ",
+    "back": "वापस",
+    "openAccountMenu": "खाता मेन्यू खोलें",
+    "openAccountMenuFor": "{{name}} का खाता मेन्यू खोलें"
+  },
+  "account": {
+    "learnerFallback": "शिक्षार्थी"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "पढ़ने के स्रोत",
+        "subtitle": "EPUB और PDF पुस्तकें",
+        "description": "EPUB या PDF चुनें, फिर उसका पढ़ने का वर्कफ़्लो खोलें।"
+      },
+      "podcast": {
+        "title": "पॉडकास्ट स्रोत",
+        "subtitle": "सदस्यता लिए चैनल",
+        "description": "चैनल फ़ीड खोलें और गहन ट्रांसक्रिप्ट सत्र शुरू करें।"
+      },
+      "audiobook": {
+        "title": "ऑडियोबुक स्रोत",
+        "subtitle": "सुनाई गई पुस्तकें",
+        "description": "सामान्य सुनने और टाइमलाइन अध्ययन के लिए एक ही स्रोत इस्तेमाल करें।"
+      },
+      "visualReading": {
+        "title": "दृश्य पठन",
+        "subtitle": "कॉमिक और चित्र-कहानियाँ",
+        "description": "सहेजी गई पेज प्रगति वाली चित्र-आधारित कहानियाँ और कॉमिक।"
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "पढ़ने और वाक्य अध्ययन के लिए EPUB या निश्चित लेआउट में पढ़ने के लिए PDF जोड़ें।",
+        "setup": "स्रोत खोलें",
+        "browse": "पढ़ने के सभी स्रोत देखें",
+        "hero": "पढ़ने का स्रोत चुनें"
+      },
+      "podcast": {
+        "description": "सामान्य या गहन सुनने के लिए पॉडकास्ट चैनल खोजें।",
+        "setup": "पॉडकास्ट खोजें",
+        "browse": "पॉडकास्ट हब खोलें",
+        "hero": "पॉडकास्ट हब खोलें"
+      },
+      "audiobook": {
+        "description": "सामान्य रूप से सुनने या सबटाइटल के साथ पढ़ने के लिए ऑडियोबुक जोड़ें।",
+        "setup": "स्रोत खोलें",
+        "browse": "सभी ऑडियोबुक देखें",
+        "hero": "ऑडियोबुक चुनें"
+      },
+      "visualReading": {
+        "description": "दृश्य पठन के लिए कॉमिक या चित्र-पेज वाले EPUB जोड़ें।",
+        "setup": "दृश्य पठन खोलें",
+        "browse": "दृश्य पठन खोलें",
+        "hero": "दृश्य पठन खोलें"
+      }
+    },
+    "home": {
+      "continueTitle": "जहाँ छोड़ा था वहीं से जारी रखें।",
+      "allEmptyTitle": "सीखना शुरू करने के लिए स्रोत जोड़ें",
+      "allEmptyDescription": "पढ़ने का स्रोत, पॉडकास्ट, ऑडियोबुक या कॉमिक चुनें। शुरू करने के बाद आपके सत्र यहाँ दिखाई देंगे।",
+      "firstSessionTitle": "अपना पहला 5 मिनट का सत्र शुरू करें",
+      "firstSessionDescription": "स्रोत चुनें और LumoraLingo यहाँ आपकी प्रगति याद रखेगा।",
+      "oneTapDescription": "एक टैप से सीखने का वर्कस्पेस खुलता है।",
+      "quickActions": "त्वरित कार्रवाइयाँ"
+    },
+    "actions": {
+      "findPodcasts": "पॉडकास्ट खोजें",
+      "openSources": "स्रोत खोलें",
+      "openVisualReading": "दृश्य पठन खोलें",
+      "browse": "देखें",
+      "startSetup": "सेटअप शुरू करें",
+      "startReading": "पढ़ना शुरू करें",
+      "startPodcast": "पॉडकास्ट शुरू करें",
+      "startAudiobook": "ऑडियोबुक शुरू करें",
+      "retrySources": "स्रोत फिर लोड करें",
+      "loadMoreSources": "और स्रोत लोड करें",
+      "retryLoadingSources": "स्रोत लोड करने की फिर कोशिश करें"
+    },
+    "a11y": {
+      "openCollection": "{{title}} खोलें",
+      "openSource": "{{title}} खोलें",
+      "scrollCollectionLeft": "{{title}} को बाएँ स्क्रॉल करें",
+      "scrollCollectionRight": "{{title}} को दाएँ स्क्रॉल करें",
+      "enterCollection": "{{title}} में जाएँ",
+      "showFailureReason": "{{title}} के विफल होने का कारण दिखाएँ"
+    },
+    "sourceCount_one": "{{formattedCount}} स्रोत",
+    "sourceCount_other": "{{formattedCount}} स्रोत",
+    "sourceAvailable_one": "{{formattedCount}} स्रोत उपलब्ध है।",
+    "sourceAvailable_other": "{{formattedCount}} स्रोत उपलब्ध हैं।",
+    "modeCount_one": "{{formattedCount}} मोड",
+    "modeCount_other": "{{formattedCount}} मोड",
+    "episodeCount_one": "{{formattedCount}} एपिसोड",
+    "episodeCount_other": "{{formattedCount}} एपिसोड",
+    "activityProgress": "{{studied}}/{{total}} सक्रिय",
+    "openingPodcast": {
+      "title": "पॉडकास्ट स्रोत खुल रहे हैं",
+      "message": "पॉडकास्ट वर्कस्पेस तैयार हो रहा है..."
+    },
+    "errors": {
+      "homeTitle": "मुख्य पेज उपलब्ध नहीं है",
+      "homeMessage": "आपका मुख्य पेज लोड नहीं हो सका। फिर कोशिश करें।",
+      "dashboardTitle": "डैशबोर्ड उपलब्ध नहीं है",
+      "dashboardMessage": "डैशबोर्ड लोड नहीं हो सका। फिर कोशिश करें।",
+      "sourcesTitle": "स्रोत उपलब्ध नहीं हैं",
+      "sourcesMessage": "आपके स्रोत लोड नहीं हो सके। फिर कोशिश करें।",
+      "sourceNotFoundTitle": "स्रोत नहीं मिला",
+      "sourceNotFoundMessage": "यह स्रोत हटाया गया हो सकता है या मौजूदा संग्रह में उपलब्ध नहीं है।",
+      "sourceUnavailable": "स्रोत उपलब्ध नहीं है",
+      "unreadableArchive": "आर्काइव पढ़ा नहीं जा सकता",
+      "unreadableArchiveMessage": "LumoraLingo को यह कॉमिक मिली, लेकिन इसमें पढ़ने योग्य चित्र-पेज नहीं हैं।",
+      "sourceUnavailableMessage": "यह स्रोत अभी नहीं खोला जा सकता।",
+      "archiveUnreadable": "LumoraLingo को यह आर्काइव मिला, लेकिन इसे पढ़ा नहीं जा सकता।",
+      "readingSourceTitle": "पढ़ने का स्रोत उपलब्ध नहीं है",
+      "readingDetailsMessage": "इस पुस्तक की जानकारी लोड नहीं हो सकी। फिर कोशिश करें।",
+      "readingSourcesMessage": "पढ़ने के आपके स्रोत लोड नहीं हो सके। फिर कोशिश करें।",
+      "readingLoadMoreMessage": "पढ़ने के और स्रोत लोड नहीं हो सके। फिर कोशिश करें।",
+      "readingSourceMessage": "पढ़ने का यह स्रोत लोड नहीं हो सका। फिर कोशिश करें।",
+      "audiobooksTitle": "ऑडियोबुक उपलब्ध नहीं हैं",
+      "audiobooksMessage": "आपके ऑडियोबुक स्रोत लोड नहीं हो सके। फिर कोशिश करें।"
+    },
+    "source": {
+      "collection": "संग्रह",
+      "backToCollections": "संग्रह पर वापस जाएँ",
+      "backToSources": "स्रोत पर वापस जाएँ",
+      "studyModes": "अध्ययन मोड",
+      "chooseBookMode": "इस पुस्तक के लिए अध्ययन का तरीका चुनें।",
+      "chooseSourceMode": "इस स्रोत के लिए अध्ययन का तरीका चुनें।",
+      "continueSession": "सत्र जारी रखें",
+      "loadingChapterStatus": "अध्याय की स्थिति लोड हो रही है...",
+      "loadingMore": "और स्रोत लोड हो रहे हैं...",
+      "loading": "स्रोत लोड हो रहे हैं",
+      "loadingReading": "पढ़ने के स्रोत लोड हो रहे हैं",
+      "loadingAudiobook": "ऑडियोबुक स्रोत लोड हो रहे हैं",
+      "loadingVisualReading": "दृश्य पठन स्रोत लोड हो रहे हैं",
+      "loadingCollections": "स्रोत संग्रह लोड हो रहे हैं",
+      "loadingHome": "मुख्य डैशबोर्ड लोड हो रहा है",
+      "noneTitle": "कोई स्रोत नहीं मिला",
+      "noneMessage": "इस संग्रह से सीखना शुरू करने के लिए स्रोत जोड़ें या उसकी सदस्यता लें।",
+      "ready": "तैयार",
+      "subscribed": "सदस्यता ली गई",
+      "untitled": "बिना शीर्षक",
+      "continueLearning": "सीखना जारी रखें",
+      "readingSource": "पढ़ने का स्रोत",
+      "podcastChannel": "पॉडकास्ट चैनल",
+      "audiobookSource": "ऑडियोबुक स्रोत",
+      "visualReading": "दृश्य पठन",
+      "generic": "स्रोत",
+      "learningSource": "सीखने का स्रोत",
+      "pdfDocument": "PDF दस्तावेज़",
+      "epubSource": "EPUB स्रोत",
+      "failed": "विफल",
+      "sourceFailed": "स्रोत विफल रहा",
+      "learningMigration": "सीखने के डेटा का स्थानांतरण",
+      "unsupported": "समर्थित नहीं",
+      "drmBlocked": "DRM ने रोका",
+      "drmMessage": "यह फ़ाइल DRM से सुरक्षित है। जारी रखने के लिए DRM-मुक्त कॉपी जोड़ें।",
+      "conversionFailed": "रूपांतरण विफल रहा",
+      "migrationMessage": "सहेजे गए पढ़ने और समीक्षा के स्थान बदले जा रहे हैं। इंडेक्सिंग पूरी होने के बाद फिर कोशिश करें।",
+      "formatNotReady": "{{format}} पढ़ने के लिए अभी तैयार नहीं है।",
+      "formatIndexFailed": "{{format}} को इंडेक्स नहीं किया जा सका।",
+      "indexing": "इंडेक्स हो रहा है",
+      "queued": "कतार में",
+      "tooLarge": "बहुत बड़ा",
+      "notReady": "तैयार नहीं",
+      "untitledComic": "बिना शीर्षक की कॉमिक",
+      "comicFormat": "{{format}} कॉमिक",
+      "comicSummary": "सहेजी गई पेज प्रगति वाली चित्र-आधारित कहानी।",
+      "comicUnavailableMessage": "LumoraLingo को यह फ़ाइल मिली, लेकिन इसे पढ़ने योग्य दृश्य कहानी के रूप में नहीं खोला जा सकता।",
+      "needsAttention": "ध्यान चाहिए",
+      "pageCount_one": "{{formattedCount}} पेज",
+      "pageCount_other": "{{formattedCount}} पेज",
+      "trackCount_one": "{{formattedCount}} ट्रैक",
+      "trackCount_other": "{{formattedCount}} ट्रैक",
+      "podcastHubTitle": "पॉडकास्ट हब",
+      "podcastHubSubtitle": "लाइब्रेरी / खोज / डाउनलोड",
+      "podcastHubSummary": "सभी सुविधाओं वाला पूरा पॉडकास्ट वर्कस्पेस खोलें।",
+      "podcastHubAction": "पॉडकास्ट वर्कस्पेस खोलें"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "गहन पठन",
+        "description": "अध्याय सूची खोलें, फिर पढ़ने के मोड में जाएँ।"
+      },
+      "sentenceMastery": {
+        "title": "वाक्य दक्षता",
+        "description": "अध्याय सूची खोलें और एक-एक वाक्य पढ़ें।"
+      },
+      "resumeChapter": {
+        "title": "पिछला अध्याय जारी रखें",
+        "description": "सीधे अपने नवीनतम अधूरे अध्याय पर जाएँ।"
+      },
+      "pdfReading": {
+        "title": "PDF पठन",
+        "description": "सहेजी गई पेज प्रगति के साथ निश्चित-लेआउट PDF रीडर खोलें।"
+      },
+      "pdfReader": {
+        "title": "PDF रीडर",
+        "description": "नेटिव पेज रीडर खोलें और PDF पेज प्रगति सिंक रखें।"
+      },
+      "channelFeed": {
+        "title": "चैनल फ़ीड",
+        "description": "स्रोत चैनल खोलें और एपिसोड चुनें।"
+      },
+      "interactiveTranscript": {
+        "title": "इंटरैक्टिव ट्रांसक्रिप्ट",
+        "description": "ट्रांसक्रिप्ट वर्कफ़्लो के साथ गहन श्रवण इस्तेमाल करें।"
+      },
+      "visualReader": {
+        "title": "दृश्य रीडर",
+        "description": "चित्र-पेज रीडर खोलें और पेज प्रगति सिंक रखें।"
+      },
+      "casualListening": {
+        "title": "सामान्य श्रवण",
+        "description": "अध्याय के अनुसार ऑडियोबुक प्लेबैक खोलें।"
+      },
+      "timelineStudy": {
+        "title": "टाइमलाइन सबटाइटल अध्ययन",
+        "description": "टाइमलाइन वाला गहन सबटाइटल प्लेयर खोलें।"
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "पढ़ना",
+        "podcast": "पॉडकास्ट",
+        "visualReading": "दृश्य पठन",
+        "pdf": "PDF",
+        "audiobook": "ऑडियोबुक"
+      },
+      "badges": {
+        "sentence": "वाक्य",
+        "intensive": "गहन",
+        "timeline": "टाइमलाइन",
+        "casual": "सामान्य",
+        "comic": "कॉमिक",
+        "playlist": "प्लेलिस्ट",
+        "channel": "चैनल",
+        "single": "एकल"
+      },
+      "actions": {
+        "playlist": "प्लेलिस्ट जारी रखें",
+        "channel": "चैनल जारी रखें",
+        "podcast": "पॉडकास्ट जारी रखें"
+      },
+      "chapter": "अध्याय {{number}}",
+      "next": "अगला: {{title}}",
+      "handoff": "{{completed}} पूरा हुआ। {{next}} तैयार है।",
+      "chapterFallback": "अध्याय",
+      "nextChapterFallback": "अगला अध्याय",
+      "stackA11y_one": "{{title}}, {{formattedCount}} अधूरा अध्याय",
+      "stackA11y_other": "{{title}}, {{formattedCount}} अधूरे अध्याय",
+      "nextBadge": "अगला"
+    },
+    "visualReading": {
+      "emptyTitle": "दृश्य पठन शुरू करने के लिए कॉमिक या चित्र-पेज वाले EPUB जोड़ें।",
+      "emptyMessage": "LumoraLingo आपकी स्थानीय लाइब्रेरी स्कैन करता है और वेब व मोबाइल पर पेज प्रगति सहेजता है।",
+      "formats": "समर्थित फ़ॉर्मैट: .cbz, .zip, .cbr, .rar, चित्र-पेज .epub",
+      "unavailableTitle": "दृश्य पठन उपलब्ध नहीं है",
+      "unavailableMessage": "आपके दृश्य पठन स्रोत लोड नहीं हो सके। फिर कोशिश करें।",
+      "ocrStartTitle": "OCR शुरू नहीं हो सका",
+      "ocrStartMessage": "इस कॉमिक के लिए OCR शुरू नहीं हो सका। फिर कोशिश करें।",
+      "ocrStartA11y": "{{title}} के लिए OCR शुरू करें",
+      "retryOcr": "OCR फिर चलाएँ",
+      "ocrAllPages": "सभी पेज का OCR करें",
+      "closeActions": "कॉमिक कार्रवाइयाँ बंद करें",
+      "comicActions": "कॉमिक कार्रवाइयाँ",
+      "ocrFailed": "OCR विफल रहा",
+      "ocrReady": "OCR तैयार है",
+      "ocrProgress": "OCR {{percent}}%"
+    }
+  }
+}

@@ -1,0 +1,274 @@
+{
+  "narration": {
+    "updated": "Aktivitas saat ini diperbarui",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "Teks langsung tidak aktif",
+      "connecting": "Teks langsung sedang menghubungkan",
+      "listening": "Teks langsung sedang mendengarkan",
+      "synced": "Teks langsung tersinkron",
+      "paused": "Teks langsung dijeda",
+      "stopping": "Teks langsung sedang dihentikan",
+      "error": "Teks langsung tidak tersedia"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "entri saat ini",
+      "term": "“{{term}}”"
+    },
+    "podcast": {
+      "current": "podcast ini",
+      "titled": "Podcast “{{title}}”"
+    },
+    "podcastChannel": {
+      "current": "saluran podcast ini",
+      "titled": "saluran podcast “{{title}}”"
+    },
+    "playlist": {
+      "current": "daftar putar",
+      "titled": "daftar putar “{{title}}”"
+    },
+    "episode": {
+      "current": "episode saat ini",
+      "titled": "“{{title}}”"
+    },
+    "visual": {
+      "content": "konten saat ini",
+      "comic": "komik saat ini",
+      "pdf": "PDF saat ini",
+      "titled": "“{{title}}”"
+    },
+    "library": {
+      "content": "konten pembelajaran",
+      "titled": "“{{title}}”"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "definisi kamus",
+      "usages": "konteks lain",
+      "history": "riwayat pencarian",
+      "conversation": "riwayat pertanyaan lanjutan",
+      "content": "konten pencarian"
+    },
+    "styles": {
+      "default": "penjelasan bawaan",
+      "simple": "penjelasan sederhana",
+      "deep": "penjelasan mendalam",
+      "explanation": "penjelasan"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "Mencari podcast",
+      "browsingView": "Menjelajahi Podcast {{view}}",
+      "browsingSource": "Menjelajahi {{source}}",
+      "browsing": "Menjelajahi podcast"
+    },
+    "lookup": {
+      "active": "Mencari {{target}}",
+      "activeWithDetails": "Mencari {{target}} ({{details}})"
+    },
+    "reading": {
+      "active": "Membaca",
+      "withTitle": "Membaca “{{title}}”"
+    },
+    "review": {
+      "choosing": "Memilih mode ulasan",
+      "active": "Mengulas"
+    },
+    "sentenceStudy": "Belajar kalimat demi kalimat",
+    "audiobook": {
+      "browsing": "Menjelajahi buku audio",
+      "listening": "Mendengarkan buku audio",
+      "withTitle": "Mendengarkan “{{title}}”"
+    },
+    "comic": {
+      "browsing": "Menjelajahi komik",
+      "reading": "Membaca komik",
+      "withTitle": "Membaca “{{title}}”"
+    },
+    "pdf": {
+      "reading": "Membaca PDF",
+      "withTitle": "Membaca “{{title}}”"
+    },
+    "media": {
+      "listening": "Mendengarkan",
+      "listeningWithTitle": "Mendengarkan “{{title}}”",
+      "watching": "Menonton",
+      "watchingWithTitle": "Menonton “{{title}}”",
+      "learning": "Belajar dengan media",
+      "learningWithTitle": "Belajar dengan “{{title}}”"
+    },
+    "library": {
+      "browsing": "Menjelajahi pustaka konten",
+      "withTitle": "Menjelajahi “{{title}}”"
+    },
+    "settings": "Menyesuaikan pengaturan belajar",
+    "insights": "Melihat wawasan belajar",
+    "account": "Mengelola akun",
+    "navigation": "Menjelajahi LumoraLingo",
+    "voice": "Berlatih berbicara",
+    "generic": "Ada aktivitas belajar yang sedang berlangsung",
+    "genericWithTitle": "Aktif di “{{title}}”"
+  },
+  "companion": {
+    "generic": "Juga: {{activity}}",
+    "podcast": {
+      "playing": "Juga memutar {{episode}}",
+      "playingWithDetails": "Juga memutar {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "Kecepatan pemutaran diubah menjadi {{rate}}×",
+      "liveCaptionsActivated": "Teks langsung dinyalakan",
+      "playbackStarted": "Pemutaran podcast dimulai",
+      "playbackPaused": "Podcast dijeda",
+      "playbackCompleted": "Pemutaran podcast selesai",
+      "liveCaptionsPaused": "Teks langsung dijeda",
+      "liveCaptionsDeactivated": "Teks langsung dimatikan",
+      "favoriteAdded": "Menambahkan {{target}} ke favorit",
+      "favoriteRemoved": "Menghapus {{target}} dari favorit",
+      "episodeAddedToPlaylist": "Menambahkan {{target}} ke {{playlist}}",
+      "episodeRemovedFromPlaylist": "Menghapus {{target}} dari {{playlist}}",
+      "playlistCreated": "Membuat {{playlist}}",
+      "playlistRenamed": "Mengganti nama daftar putar",
+      "playlistRenamedTo": "Mengganti nama daftar putar menjadi “{{name}}”",
+      "playlistRenamedFromTo": "Mengganti nama daftar putar “{{previousName}}” menjadi “{{name}}”",
+      "playlistDeleted": "Menghapus {{playlist}}",
+      "playlistReordered": "Mengubah urutan episode di {{playlist}}",
+      "playlistReorderedPositions": "Memindahkan episode di {{playlist}} dari posisi {{from}} ke {{to}}",
+      "feedSubscribed": "Berlangganan {{channel}}",
+      "feedUnsubscribed": "Berhenti berlangganan {{channel}}",
+      "subscriptionsImported_other": "Mengimpor {{count}} langganan podcast",
+      "subscriptionsImportedUnknown": "Mengimpor langganan podcast",
+      "downloadStarted": "Mulai mengunduh {{target}}",
+      "downloadCompleted": "Selesai mengunduh {{target}}",
+      "downloadCancelled": "Membatalkan unduhan {{target}}",
+      "downloadFailed": "Tidak dapat mengunduh {{target}}",
+      "downloadRemoved": "Menghapus berkas offline untuk {{target}}",
+      "downloadsCleared_other": "Menghapus {{count}} unduhan podcast",
+      "downloadsClearedUnknown": "Menghapus unduhan podcast",
+      "transcriptionStarted": "Mulai mentranskripsikan {{target}}",
+      "retranscriptionStarted": "Mulai mentranskripsikan ulang {{target}}",
+      "transcriptionCompleted": "Selesai mentranskripsikan {{target}}",
+      "transcriptionFailed": "Tidak dapat mentranskripsikan {{target}}"
+    },
+    "pdf": {
+      "highlightCreated": "Membuat sorotan di {{target}}",
+      "highlightCreatedOnPage": "Membuat sorotan di halaman {{page}} pada {{target}}",
+      "highlightRemoved": "Menghapus sorotan dari {{target}}",
+      "highlightRemovedOnPage": "Menghapus sorotan dari halaman {{page}} pada {{target}}"
+    },
+    "visual": {
+      "ocrStarted": "Mulai mengenali teks di {{target}}",
+      "ocrCompleted": "Selesai mengenali teks di {{target}}",
+      "ocrCompletedWithProgress": "Selesai mengenali teks di {{target}} ({{processed}}/{{total}} item)",
+      "ocrFailed": "Tidak dapat mengenali teks di {{target}}"
+    },
+    "library": {
+      "indexRefreshStarted": "Mulai menyegarkan indeks pustaka konten",
+      "indexRefreshStartedFor": "Mulai menyegarkan {{title}}",
+      "indexRefreshCompleted": "Selesai menyegarkan indeks pustaka konten",
+      "indexRefreshCompletedFor": "Selesai menyegarkan {{title}}",
+      "indexRefreshCompletedWithCount": "Selesai menyegarkan indeks pustaka konten ({{count}} item)",
+      "indexRefreshCompletedForWithCount": "Selesai menyegarkan {{title}} ({{count}} item)",
+      "indexRefreshFailed": "Tidak dapat menyegarkan indeks pustaka konten",
+      "indexRefreshFailedFor": "Tidak dapat menyegarkan {{title}}",
+      "itemOpened": "Membuka konten pembelajaran",
+      "itemOpenedWithTitle": "Membuka “{{title}}”"
+    },
+    "media": {
+      "segmentReplayed": "Memutar ulang sebuah segmen",
+      "segmentReplayedNumbered": "Memutar ulang segmen {{segment}}",
+      "segmentRepeated": "Memutar ulang segmen yang sama {{count}} kali dalam {{window}} detik",
+      "rangeRepeated": "Memutar ulang bagian di sekitar detik ke-{{start}} sebanyak {{count}} kali dalam {{window}} detik",
+      "playbackRewound": "Memundurkan dari detik ke-{{from}} ke {{to}}",
+      "sentenceBookmarked": "Menandai sebuah kalimat",
+      "unclearMarked": "Menandai konten sebagai belum jelas"
+    },
+    "lookup": {
+      "pronunciationRequested": "Memutar pelafalan hasil pencarian",
+      "pronunciationRequestedFor": "Memutar pelafalan {{target}}",
+      "opened": "Membuka pencarian kontekstual",
+      "openedFor": "Mencari {{target}}",
+      "sectionViewed": "Melihat konten pencarian",
+      "sectionViewedNamed": "Melihat {{section}}",
+      "sectionViewedFor": "Melihat konten pencarian untuk {{target}}",
+      "sectionViewedNamedFor": "Melihat {{section}} untuk {{target}}",
+      "styleSelected": "Mengubah gaya penjelasan pencarian",
+      "styleSelectedNamed": "Mengubah penjelasan pencarian menjadi {{style}}",
+      "styleSelectedFor": "Mengubah gaya penjelasan untuk {{target}}",
+      "styleSelectedNamedFor": "Mengubah penjelasan untuk {{target}} menjadi {{style}}",
+      "relatedTermSelected": "Melihat istilah terkait",
+      "relatedTermSelectedNamed": "Melihat istilah terkait {{selected}}",
+      "relatedTermSelectedFrom": "Beralih dari {{target}} ke istilah terkait {{selected}}",
+      "visualizationRequested": "Meminta visualisasi pencarian",
+      "visualizationRequestedFor": "Meminta visualisasi untuk {{target}}",
+      "visualizationCompleted": "Membuat visualisasi pencarian",
+      "visualizationCompletedFor": "Membuat visualisasi untuk {{target}}",
+      "followUpSubmitted": "Mengirim pertanyaan lanjutan pencarian kontekstual",
+      "followUpSubmittedFor": "Mengirim pertanyaan lanjutan tentang {{target}}",
+      "followUpCompleted": "Menyelesaikan pertanyaan lanjutan pencarian kontekstual",
+      "followUpCompletedFor": "Menyelesaikan pertanyaan lanjutan tentang {{target}}"
+    },
+    "review": {
+      "helpRequested": "Meminta bantuan ulasan",
+      "stillUnclear": "Masih belum jelas setelah menggunakan bantuan",
+      "continuedAfterHelp": "Melanjutkan ulasan setelah menggunakan bantuan",
+      "helpSkipped": "Melewati bantuan ulasan",
+      "contextRevealed": "Melihat lebih banyak konteks",
+      "audioPlayed": "Memutar audio ulasan",
+      "responseRecorded": "Mencatat jawaban ulasan",
+      "itemAdvanced": "Berpindah ke item pembelajaran berikutnya",
+      "sessionStarted": "Mulai mengulas",
+      "sessionCompleted": "Menyelesaikan ulasan",
+      "sessionExited": "Keluar dari ulasan"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "Mencatat jawaban studi kalimat",
+      "itemAdvanced": "Berpindah ke item pembelajaran berikutnya",
+      "itemRevisited": "Kembali ke item pembelajaran sebelumnya",
+      "sessionStarted": "Memulai studi kalimat",
+      "sessionCompleted": "Menyelesaikan studi kalimat",
+      "sessionExited": "Keluar dari studi kalimat",
+      "assistanceRequested": "Meminta penjelasan lebih lanjut"
+    },
+    "reading": {
+      "assistanceRequested": "Meminta penjelasan lebih lanjut"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "Menambahkan item ke ulasan kosakata",
+      "masteryChanged": "Memperbarui penguasaan kosakata"
+    },
+    "voice": {
+      "practiceResponseRecorded": "Menyelesaikan jawaban latihan berbicara"
+    },
+    "fallback": {
+      "pattern": "Mendeteksi pola aktivitas terbaru",
+      "action": "Menyelesaikan aktivitas terbaru"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "Halaman ini belum melaporkan aktivitas domain",
+    "producerStale": "Penghasil aktivitas {{producer}} sudah kedaluwarsa",
+    "producerDisconnected": "Penghasil aktivitas {{producer}} terputus",
+    "sequenceGap_other": "Aliran aktivitas kehilangan {{count}} bingkai"
+  },
+  "inspector": {
+    "current": "Sedang berlangsung",
+    "background": "Latar belakang",
+    "noOngoing": "Tidak ada aktivitas belajar yang sedang berlangsung",
+    "noRecent": "Tidak ada aktivitas belajar terbaru",
+    "justNow": "Baru saja"
+  }
+}

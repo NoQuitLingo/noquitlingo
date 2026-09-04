@@ -1,0 +1,51 @@
+{
+  "appName": "LumoraLingo",
+  "appMetadata": {
+    "title": "LumoraLingo",
+    "description": "Aprende inglés con lectura, comprensión auditiva, expresión oral y práctica de vocabulario"
+  },
+  "actions": {
+    "back": "Atrás",
+    "cancel": "Cancelar",
+    "clear": "Borrar",
+    "close": "Cerrar",
+    "confirm": "Confirmar",
+    "continue": "Continuar",
+    "delete": "Eliminar",
+    "notNow": "Ahora no",
+    "ok": "Aceptar",
+    "openSettings": "Abrir configuración",
+    "refresh": "Actualizar",
+    "retry": "Intentar de nuevo",
+    "save": "Guardar",
+    "search": "Buscar"
+  },
+  "status": {
+    "loading": "Cargando…",
+    "loadingApp": "Cargando LumoraLingo…"
+  },
+  "a11y": {
+    "dialog": "Cuadro de diálogo",
+    "closeDialog": "Cerrar cuadro de diálogo",
+    "notifications": "Notificaciones",
+    "dismissNotification": "Descartar notificación"
+  },
+  "recovery": {
+    "title": "LumoraLingo necesita volver a cargarse",
+    "message": "Ocurrió un problema inesperado. Vuelve a cargar la aplicación para continuar desde el progreso guardado más reciente.",
+    "action": "Volver a cargar LumoraLingo"
+  },
+  "desktopSetup": {
+    "unavailableTitle": "La configuración de escritorio no está lista",
+    "unavailableMessage": "LumoraLingo no pudo abrir tu perfil exclusivo de este dispositivo. Abre Configuración para revisar la configuración de escritorio o exportar los diagnósticos."
+  },
+  "placeholders": {
+    "learn": "Vista de aprendizaje (próximamente)",
+    "drill": "Vista de práctica (próximamente)",
+    "apply": "Vista de aplicación (próximamente)",
+    "stats": "Vista de estadísticas (próximamente)"
+  },
+  "itemsSelected_one": "{{count}} elemento seleccionado",
+  "itemsSelected_many": "{{count}} elementos seleccionados",
+  "itemsSelected_other": "{{count}} elementos seleccionados"
+}

@@ -45,10 +45,5 @@
     "apply": "应用练习（即将推出）",
     "stats": "统计功能（即将推出）"
   },
-  "locale": {
-    "system": "跟随系统",
-    "enUS": "英语",
-    "zhCN": "简体中文"
-  },
   "itemsSelected_other": "已选择 {{count}} 项"
 }

@@ -1,0 +1,215 @@
+{
+  "menu": {
+    "file": "Datei",
+    "view": "Ansicht",
+    "help": "Hilfe",
+    "retryLoad": "Laden erneut versuchen",
+    "togglePlayback": "Wiedergabe/Pause umschalten",
+    "previousSentence": "Vorheriger Satz",
+    "nextSentence": "Nächster Satz",
+    "openLogFolder": "Protokollordner öffnen",
+    "openLogFile": "Desktop-Protokolldatei öffnen",
+    "checkForUpdates": "Nach Updates suchen"
+  },
+  "tray": {
+    "summary": "Aufgaben: {{running}} aktiv, {{failed}} fehlgeschlagen",
+    "tooltip": "LumoraLingo ({{running}} aktiv, {{failed}} fehlgeschlagen)",
+    "showApp": "App anzeigen",
+    "openTaskCenter": "Aufgabenzentrale öffnen",
+    "retryLoad": "Laden erneut versuchen",
+    "quit": "Beenden",
+    "inspector": {
+      "show": "Kontextinspektor anzeigen",
+      "disabled": "Kontextinspektor deaktiviert",
+      "close": "Kontextinspektor schließen",
+      "open": "Kontextinspektor öffnen"
+    }
+  },
+  "updater": {
+    "unavailableTitle": "Updates nicht verfügbar",
+    "unavailableMessage": "Diese Installation kann nicht automatisch nach Updates suchen.",
+    "unavailableDetail": "Installieren Sie die neueste Version von derselben Quelle, von der Sie LumoraLingo installiert haben.",
+    "checkFailedTitle": "Updates konnten nicht geprüft werden",
+    "checkFailedMessage": "LumoraLingo konnte nicht nach Updates suchen.",
+    "checkFailedDetail": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "updateFoundTitle": "Update gefunden",
+    "updateFoundMessage": "LumoraLingo {{version}} wird im Hintergrund heruntergeladen.",
+    "updateFoundDetail": "Sie können die App während des Downloads weiterverwenden.",
+    "upToDateTitle": "LumoraLingo ist auf dem neuesten Stand",
+    "upToDateMessage": "Sie verwenden die neueste verfügbare Version.",
+    "readyTitle": "Update bereit",
+    "readyMessage": "LumoraLingo {{version}} kann installiert werden.",
+    "readyDetail": "Starten Sie jetzt neu, um es anzuwenden, oder wählen Sie Später, um weiterzuarbeiten. Das Update wird außerdem installiert, wenn Sie die App beenden.",
+    "actions": {
+      "close": "Schließen",
+      "tryAgain": "Erneut versuchen",
+      "ok": "OK",
+      "restartNow": "Jetzt neu starten",
+      "later": "Später"
+    }
+  },
+  "startup": {
+    "title": "LumoraLingo konnte nicht gestartet werden",
+    "serviceMissing": "Ein erforderlicher lokaler Dienst fehlt. Installieren Sie LumoraLingo neu und versuchen Sie es erneut. Ihre Lerndaten bleiben auf diesem Gerät erhalten.",
+    "serviceTimeout": "Der Start eines lokalen Dienstes hat zu lange gedauert. Versuchen Sie es erneut. Falls das Problem weiterhin auftritt, starten Sie LumoraLingo neu.",
+    "connectionFailed": "LumoraLingo konnte keine Verbindung herstellen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut. Ihre lokalen Lerndaten bleiben auf diesem Gerät erhalten.",
+    "restart": {
+      "title": "LumoraLingo muss neu gestartet werden",
+      "message": "Bei LumoraLingo ist ein Problem aufgetreten.",
+      "detail": "Starten Sie die App erneut, um fortzufahren. Änderungen, die auf dem aktuellen Bildschirm nicht gespeichert wurden, müssen möglicherweise erneut eingegeben werden.",
+      "relaunch": "Neu starten",
+      "closeApp": "App schließen"
+    }
+  },
+  "recovery": {
+    "documentTitle": "LumoraLingo-Startwiederherstellung",
+    "eyebrow": "Startwiederherstellung",
+    "defaultTitle": "LumoraLingo konnte nicht gestartet werden",
+    "defaultMessage": "LumoraLingo konnte den Start nicht abschließen. Versuchen Sie es erneut, um fortzufahren.",
+    "dataSafeStrong": "Ihre lokalen Lerndaten bleiben auf diesem Gerät erhalten.",
+    "guidance": "Versuchen Sie es zuerst erneut. Falls das Problem weiterhin auftritt, können Sie lokale Protokolle öffnen oder ein Diagnosepaket für den Support exportieren.",
+    "actionsLabel": "Aktionen zur Startwiederherstellung",
+    "retry": "Erneut versuchen",
+    "retrying": "Neuer Versuch…",
+    "export": "Diagnose exportieren",
+    "exporting": "Export läuft…",
+    "openLogs": "Lokale Protokolle öffnen",
+    "close": "Fenster schließen",
+    "privacy": "Beim Export wird eine Datei auf Ihrem Gerät erstellt. LumoraLingo lädt sie nicht automatisch hoch.",
+    "status": {
+      "retrying": "LumoraLingo wird erneut gestartet. Dies kann einen Moment dauern.",
+      "retryFailed": "LumoraLingo konnte den Start nicht wiederholen. Schließen Sie die App, öffnen Sie sie erneut und versuchen Sie es noch einmal.",
+      "diagnosticsUnavailable": "Diagnosen sind in dieser Installation nicht verfügbar. Öffnen Sie stattdessen die lokalen Protokolle.",
+      "diagnosticsSaved": "Die Diagnosen wurden im ausgewählten Ordner gespeichert. Es wurde nichts hochgeladen.",
+      "diagnosticsCancelled": "Es wurde kein Diagnosepaket gespeichert. Versuchen Sie es erneut oder öffnen Sie die lokalen Protokolle.",
+      "diagnosticsFailed": "Die Diagnosen konnten nicht exportiert werden. Versuchen Sie es erneut oder öffnen Sie die lokalen Protokolle.",
+      "logsUnavailable": "Lokale Protokolle sind in dieser Installation nicht verfügbar.",
+      "logsOpened": "Der lokale Protokollordner wurde geöffnet. Es wurden keine Dateien hochgeladen.",
+      "logsFailed": "Der Protokollordner konnte nicht geöffnet werden. Exportieren Sie stattdessen die Diagnosen."
+    }
+  },
+  "firstRun": {
+    "eyebrow": "Desktop-Einrichtung",
+    "title": "Wählen Sie aus, wo LumoraLingo Ihre Lerndaten speichert",
+    "description": "Sie können den gehosteten Dienst verwenden, Ihren eigenen Server verbinden oder mit einem Profil auf diesem Computer beginnen. KI, Bilderkennung, Transkription und Sprachfunktionen werden verfügbar, nachdem Sie die jeweiligen Dienste in den Einstellungen eingerichtet haben.",
+    "recommended": "Empfohlen",
+    "cloud": {
+      "title": "LumoraLingo Cloud verwenden",
+      "description": "Unterstützte Lerndaten werden nach der Anmeldung synchronisiert. Importierte Bücher und heruntergeladene Medien bleiben lokal, sofern Sie keinen separaten Upload bestätigen.",
+      "hint": "Anmelden, um geräteübergreifend zu synchronisieren"
+    },
+    "local": {
+      "title": "Alles auf diesem Computer speichern",
+      "description": "Beginnen Sie mit einem Profil, das auf diesem Computer gespeichert wird. Unterstützte Funktionen speichern ihre Daten hier, und die Cloud-Synchronisierung bleibt deaktiviert, bis Sie sie auswählen.",
+      "hint": "Kein Cloud-Konto erforderlich"
+    },
+    "server": {
+      "title": "Mit meinem Server verbinden",
+      "description": "Verwenden Sie Ihren selbst gehosteten LumoraLingo-Server und halten Sie unterstützte Inhalte gleichzeitig offline verfügbar.",
+      "address": "Serveradresse",
+      "connect": "Mit meinem Server verbinden"
+    },
+    "errors": {
+      "cloudBuild": "LumoraLingo Cloud ist in diesem Desktop-Build nicht verfügbar.",
+      "cloudTitle": "Cloud-Einrichtung nicht verfügbar",
+      "cloudMessage": "Die Cloud-Einrichtung konnte nicht gestartet werden. Versuchen Sie es erneut.",
+      "localTitle": "Einrichtung nur für dieses Gerät nicht verfügbar",
+      "localMessage": "Die Einrichtung nur für dieses Gerät konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
+      "invalidServer": "Geben Sie eine vollständige Serveradresse ein, die mit http:// oder https:// beginnt.",
+      "serverTitle": "Server nicht verbunden",
+      "serverMessage": "Dieser Server konnte nicht verbunden werden. Prüfen Sie die Adresse und versuchen Sie es erneut."
+    }
+  },
+  "offline": {
+    "defaultTitle": "Verbinden Sie einen Server, um diese Funktion zu verwenden",
+    "defaultDescription": "Diese Funktion ist mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar. Verbinden Sie LumoraLingo Cloud oder einen selbst gehosteten Server, um fortzufahren.",
+    "setupTitle": "Diensteinrichtung erforderlich",
+    "setupDescription": "Richten Sie den erforderlichen KI-, Sprach-, Bilderkennungs- oder Transkriptionsdienst in den Desktop-Einstellungen ein, um diese Funktion zu verwenden.",
+    "pendingTitle": "Im Modus nur für dieses Gerät nicht verfügbar",
+    "pendingDescription": "Diese Funktion ist mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar, obwohl der zugehörige Dienst eingerichtet ist.",
+    "serviceStatus": "Dienststatus",
+    "providers": {
+      "ai": "KI",
+      "voice": "Sprache",
+      "ocr": "Bilderkennung",
+      "transcription": "Transkription",
+      "realtimeCaption": "Live-Untertitel"
+    },
+    "providerStatus": {
+      "notConfigured": "Nicht eingerichtet",
+      "local": "Auf diesem Gerät verfügbar",
+      "remote": "Verbundener Dienst",
+      "configured": "Eingerichtet",
+      "setup": "Richten Sie diesen Dienst in den Desktop-Einstellungen ein, um unterstützte Funktionen zu verwenden.",
+      "offDevice": "Verwendet eine Internetverbindung und sendet möglicherweise nur die von Ihnen ausgewählten Inhalte an den eingerichteten Dienst.",
+      "onDevice": "Eingerichtet, um unterstützte Inhalte auf diesem Gerät zu verarbeiten."
+    },
+    "routes": {
+      "podcastLibrary": "Gespeicherte Abonnements sowie der Import und Export von Abonnementlisten funktionieren auf diesem Gerät. Für die Suche nach neuen Podcasts und die Aktualisierung von Abonnements ist eine Internetverbindung erforderlich.",
+      "podcastFeed": "Gespeicherte Podcast- und Folgendetails funktionieren auf diesem Gerät. Zum Aktualisieren eines Abonnements ist eine Internetverbindung erforderlich.",
+      "podcastDiscovery": "Für die Suche und Vorschau neuer Podcasts ist eine Internetverbindung erforderlich. Importierte Abonnements, Playlists, Favoriten und Downloads bleiben offline verfügbar.",
+      "reviews": "Satz- und Lesewiederholungen werden auf diesem Gerät gespeichert. Die Podcast-Wiederholung ist mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar.",
+      "voiceSetup": "Für Sprechübungen müssen KI-, Sprach- oder Live-Untertitel-Dienste in den Desktop-Einstellungen eingerichtet sein.",
+      "voicePending": "Sprechübungen sind mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar, selbst wenn Sprachdienste eingerichtet wurden.",
+      "sourceLibrary": "Importierte Leseinhalte und Podcast-Abonnements sind auf diesem Gerät verfügbar. Für Online-Kataloge und die Suche ist eine Serververbindung erforderlich.",
+      "pdf": "PDF- und visuelles Lesen sind mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar. Verbinden Sie LumoraLingo Cloud oder einen selbst gehosteten Server, um fortzufahren.",
+      "audiobook": "Hörbücher sind mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar. Verbinden Sie LumoraLingo Cloud oder einen selbst gehosteten Server, um fortzufahren.",
+      "comic": "Comics sind mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar. Verbinden Sie LumoraLingo Cloud oder einen selbst gehosteten Server, um fortzufahren.",
+      "podcastTranscript": "Gespeicherte Folgen, Hörfortschritt und vorhandene Transkriptionen bleiben auf diesem Gerät. Zum Erstellen einer neuen Transkription ist ein Transkriptionsdienst erforderlich.",
+      "podcastTranscriptConfigured": "Podcast-Wiedergabe, Fortschritt und Transkriptionserstellung sind mit Ihrem eingerichteten Transkriptionsdienst verfügbar.",
+      "contentSource": "Diese Inhaltsquelle ist mit einer Speicherung nur auf diesem Gerät noch nicht verfügbar. Verbinden Sie LumoraLingo Cloud oder einen selbst gehosteten Server, um fortzufahren.",
+      "analytics": "Statistiken werden aus Lernaktivitäten, Wiederholungen, Podcasts und dem auf diesem Gerät gespeicherten Inhaltsfortschritt berechnet.",
+      "debug": "Dieses Debug-Werkzeug ist mit einer Speicherung nur auf diesem Gerät nicht verfügbar.",
+      "sentenceStudy": "Inhalte, Fortschritt und Wiederholungen der Satzübung werden auf diesem Gerät gespeichert. KI-Erklärungen und Hilfe zu Kollokationen erfordern einen in den Einstellungen eingerichteten KI-Dienst."
+    },
+    "actions": {
+      "home": "Startseite",
+      "settings": "Einstellungen"
+    }
+  },
+  "window": {
+    "minimize": "Minimieren",
+    "minimizeA11y": "Fenster minimieren",
+    "maximize": "Maximieren",
+    "maximizeA11y": "Fenster maximieren",
+    "close": "Schließen",
+    "closeA11y": "Fenster schließen"
+  },
+  "diagnostics": {
+    "exportTitle": "Diagnosepaket exportieren",
+    "zipFiles": "ZIP-Dateien"
+  },
+  "inspector": {
+    "documentTitle": "Lumora-Inspektor für aktuelle Aktivitäten",
+    "panelLabel": "Lernaktivität und Diagnose",
+    "eyebrow": "LUMORA · NUR LOKAL",
+    "title": "Lernaktivität",
+    "close": "Inspektor für aktuelle Aktivitäten schließen",
+    "ongoing": "In Bearbeitung",
+    "recent": "Gerade passiert",
+    "advanced": "Erweiterte Diagnose",
+    "summaryLabel": "Aktivitätsübersicht",
+    "sources": "Quellen",
+    "background": "Hintergrund",
+    "recentCount": "Kürzlich",
+    "facts": "Fakten",
+    "producers": "AKTIVITÄTSQUELLEN",
+    "registeredSources": "REGISTRIERTE QUELLEN",
+    "recentItems": "LETZTE AKTIVITÄTSELEMENTE",
+    "confirmedFacts": "INTERN BESTÄTIGTE FAKTEN",
+    "runtimeDiagnostics": "LAUFZEITDIAGNOSE",
+    "offline": "offline",
+    "active": "{{active}}/{{total}} aktiv",
+    "stale": "{{count}} veraltet",
+    "noProducers": "Keine Aktivitätsquellen",
+    "noSources": "Keine Quellen",
+    "noRecentItems": "Keine kürzlichen Aktivitätselemente",
+    "noFacts": "Keine Fakten",
+    "noIssues": "Keine Probleme",
+    "waiting": "Der Inspektor für aktuelle Aktivitäten wartet auf eine Verbindung",
+    "toggle": "Inspektor für Lernaktivitäten ein- oder ausblenden",
+    "lumenLabel": "Abstraktes Lumen-Aurora-Licht",
+    "resource": "Ressource",
+    "payload": "Nutzdaten"
+  }
+}

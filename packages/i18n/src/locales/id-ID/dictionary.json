@@ -1,0 +1,182 @@
+{
+  "embeddedContentTitle": "Konten kamus",
+  "actions": {
+    "lookUp": "Cari {{term}}",
+    "lookupDialog": "Pencarian {{term}}",
+    "translate": "Terjemahkan",
+    "hideTranslation": "Klik untuk menyembunyikan",
+    "playAudio": "Putar {{label}}",
+    "playPronunciation": "Putar pelafalan",
+    "playPronunciationFor": "Putar pelafalan {{term}}",
+    "closeDictionary": "Tutup kamus",
+    "showMoreCount": "Tampilkan {{formattedCount}} lagi",
+    "showDetails": "Tampilkan detail kamus lainnya",
+    "showDetailsFor": "Tampilkan detail kamus lainnya untuk {{term}}",
+    "generateVisualization": "Buat Visualisasi",
+    "markKnown": "Tandai Sudah Tahu",
+    "unmarkKnown": "Batalkan Tanda Sudah Tahu",
+    "addToReview": "Tambahkan ke Ulasan"
+  },
+  "audio": {
+    "uk": "Audio Britania",
+    "us": "Audio Amerika",
+    "generic": "Audio",
+    "pronunciation": "audio pelafalan",
+    "example": "audio contoh",
+    "numbered": "Audio {{formattedNumber}}",
+    "forForm": "audio {{form}}",
+    "playbackError": "Audio pelafalan tidak dapat diputar."
+  },
+  "sections": {
+    "crossReferences": "Referensi Silang",
+    "forms": "Bentuk",
+    "note": "Catatan",
+    "senseCollocations": "Kolokasi Makna",
+    "phrasalVerbs": "Verba Frasa",
+    "collocations": "Kolokasi",
+    "wordOrigin": "Asal Kata",
+    "verbTable": "Tabel Verba",
+    "baseForm": "Bentuk Dasar",
+    "simpleForms": "Bentuk Sederhana",
+    "continuousForms": "Bentuk Berkelanjutan",
+    "thesaurus": "Tesaurus",
+    "wordSets": "Kelompok Kata",
+    "extraExamples": "Contoh Tambahan",
+    "phrases": "Frasa",
+    "idioms": "Idiom",
+    "relatedTerms": "Istilah Terkait"
+  },
+  "entry": {
+    "frequency": "Frekuensi {{level}}/5",
+    "origin": "dari {{origin}}",
+    "collocationFallback": "Kolokasi {{formattedNumber}}"
+  },
+  "lists": {
+    "count": "({{formattedCount}})",
+    "remaining": "({{formattedCount}} tersisa)",
+    "showNextCollocations_other": "Tampilkan {{formattedCount}} kolokasi berikutnya, {{formattedRemainingCount}} tersisa",
+    "showNextExtraExamples_other": "Tampilkan {{formattedCount}} contoh tambahan berikutnya, {{formattedRemainingCount}} tersisa",
+    "showNextSenses_other": "Tampilkan {{formattedCount}} makna berikutnya, {{formattedRemainingCount}} tersisa"
+  },
+  "senseExamples": {
+    "showFewer": "Tampilkan lebih sedikit contoh",
+    "showMore_other": "Tampilkan {{formattedCount}} contoh lagi",
+    "a11yShowFewer": "Tampilkan lebih sedikit contoh untuk makna {{formattedSenseNumber}}",
+    "a11yShowMore_other": "Tampilkan {{formattedCount}} contoh lagi untuk makna {{formattedSenseNumber}}"
+  },
+  "collocation": {
+    "showExamples": "Tampilkan contoh untuk {{pattern}}",
+    "hideExamples": "Sembunyikan contoh untuk {{pattern}}",
+    "examplesHint_other": "{{formattedCount}} contoh"
+  },
+  "media": {
+    "illustrationAlt": "Ilustrasi kamus",
+    "visualizationTitle": "Visualisasi AI",
+    "visualizationAlt": "Visualisasi AI untuk {{term}}"
+  },
+  "sources": {
+    "unknown": "Sumber Tidak Diketahui",
+    "numbered": "Sumber {{formattedNumber}}"
+  },
+  "tabs": {
+    "usages": "Penggunaan ({{formattedCount}})",
+    "history": "Riwayat ({{formattedCount}})"
+  },
+  "context": {
+    "otherUsages": "Penggunaan Lain",
+    "lookupHistory": "Riwayat Pencarian",
+    "usageCapacity_other": "{{formattedCount}} / {{formattedMaximum}} konteks",
+    "encounters_other": "{{formattedCount}} kemunculan",
+    "sources_other": "Sumber ({{formattedCount}})",
+    "contextCount_other": "({{formattedCount}} konteks)",
+    "sourceOccurrences": "×{{formattedCount}}",
+    "dateUnknown": "Tanggal tidak diketahui",
+    "new": "Baru",
+    "loadingUsages": "Memuat penggunaan lain…",
+    "loadingHistory": "Memuat riwayat pencarian…",
+    "emptyUsages": "Belum ada penggunaan lain. Terus baca artikel untuk menambah cakupan konteks.",
+    "emptyHistory": "Belum ada riwayat. Pilih kata atau kolokasi saat membaca, lalu buka kembali tab ini."
+  },
+  "conversation": {
+    "limitTitle": "Batas pertanyaan lanjutan tercapai",
+    "limitMessage": "Pencarian ini telah mencapai batas {{maxTurns}} pertanyaan.",
+    "label": "Percakapan lanjutan",
+    "thinking": "Sedang berpikir…",
+    "generating": "Membuat jawaban lanjutan",
+    "answerFailed": "Jawaban lanjutan gagal. Coba lagi.",
+    "startFailed": "Kami tidak dapat memulai percakapan ini. Coba lagi.",
+    "answerFailedAnnouncement": "Jawaban lanjutan gagal.",
+    "answerCompleteAnnouncement": "Jawaban lanjutan selesai.",
+    "retry": "Coba lagi",
+    "retryLabel": "Coba lagi jawaban lanjutan",
+    "askLabel": "Ajukan pertanyaan lanjutan",
+    "askPlaceholder": "Tanyakan tentang kata atau frasa ini…",
+    "stopVoice": "Hentikan input suara",
+    "cancelVoice": "Batalkan input suara",
+    "finishingVoice": "Menyelesaikan input suara",
+    "startVoice": "Mulai input suara",
+    "send": "Kirim pertanyaan lanjutan",
+    "connectingVoice": "Menghubungkan input suara…",
+    "listeningVoice": "Mendengarkan… Ketuk berhenti setelah selesai.",
+    "finishingTranscription": "Menyelesaikan transkripsi…",
+    "voiceError": "Input suara gagal. Coba lagi.",
+    "answering": "Menjawab…",
+    "characterCount": "{{formattedCount}}/{{formattedMaximum}}"
+  },
+  "status": {
+    "loadingFor": "Memuat data kamus untuk {{word}}…",
+    "lookingUp": "Mencari…",
+    "lookingUpDefinition": "Mencari definisi…",
+    "analyzing": "Menganalisis…",
+    "retrieving": "Mengambil data…",
+    "preparing": "Menyiapkan pencarian…",
+    "searching": "Mencari…",
+    "generatingImage": "Membuat gambar…",
+    "connectionError": "Kesalahan koneksi"
+  },
+  "unavailable": {
+    "title": "Tidak ada kamus yang tersedia",
+    "description": "Konfigurasikan kamus untuk mencari definisi, contoh, dan pelafalan."
+  },
+  "notFound": {
+    "title": "Kata tidak ditemukan",
+    "description": "“{{term}}” tidak ada di kamus kami.",
+    "loadError": "Kami tidak dapat memuat definisi ini. Tutup lalu coba lagi."
+  },
+  "result": {
+    "title": "Kamus",
+    "searchPlaceholder": "Ketik sebuah kata…",
+    "clearSearch": "Bersihkan pencarian kamus",
+    "empty": "Masukkan kata untuk melihat definisi dari kamus aktif.",
+    "contextAnalysis": "Analisis Konteks AI",
+    "lookupFallback": "pencarian ini"
+  },
+  "readingLookups": {
+    "title": "Pencarian Saat Membaca",
+    "shortTitle": "Pencarian",
+    "description": "Pencarian yang dikumpulkan untuk bacaan ini.",
+    "desktopScope": "Hanya kata dan frasa yang Anda cari dalam bab ini yang muncul di sini. Kolokasi otomatis dan sorotan dari materi lain bukan riwayat pencarian. Pilih kartu untuk kembali ke kalimat.",
+    "mobileScope": "Hanya kata dan frasa yang Anda cari dalam bab ini yang muncul di sini. Kolokasi otomatis dan sorotan dari materi lain bukan riwayat pencarian. Pilih item untuk melompat kembali.",
+    "expand": "Perluas daftar pencarian",
+    "collapse": "Ciutkan pencarian",
+    "open": "Buka pencarian",
+    "close": "Tutup pencarian",
+    "count": "Pencarian ({{countLabel}})",
+    "cappedCount": "{{formattedCount}}+",
+    "countSummary": "Pencarian: {{countLabel}}",
+    "loadFailed": "Riwayat pencarian tidak dapat dimuat saat ini.",
+    "empty": "Belum ada pencarian. Pilih kata atau frasa untuk menambahkannya di sini.",
+    "loading": "Memuat…",
+    "retry": "Coba lagi",
+    "loadMore": "Muat lebih banyak",
+    "delete": "Hapus pencarian",
+    "noSentence": "(Tidak ada konteks kalimat)",
+    "positionAndCount": "#{{formattedSentenceNumber}} · ×{{formattedCount}}",
+    "returnTo": "Kembali ke {{term}} dalam bacaan",
+    "remove": "Hapus {{term}} dari riwayat pencarian",
+    "jumpToSentence": "Kembali ke kalimat ini.",
+    "loadingA11y": "Memuat pencarian",
+    "loadFailedMobile": "Kami tidak dapat memuat pencarian Anda. Coba lagi.",
+    "emptyArticle": "Belum ada pencarian untuk artikel ini."
+  }
+}

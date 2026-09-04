@@ -1,0 +1,289 @@
+{
+  "narration": {
+    "updated": "تم تحديث النشاط الحالي",
+    "combined": "{{primary}}، {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "الترجمة النصية المباشرة خاملة",
+      "connecting": "جارٍ توصيل الترجمة النصية المباشرة",
+      "listening": "الترجمة النصية المباشرة تستمع",
+      "synced": "تمت مزامنة الترجمة النصية المباشرة",
+      "paused": "الترجمة النصية المباشرة متوقفة مؤقتًا",
+      "stopping": "جارٍ إيقاف الترجمة النصية المباشرة",
+      "error": "الترجمة النصية المباشرة غير متاحة"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "المدخل الحالي",
+      "term": "«{{term}}»"
+    },
+    "podcast": {
+      "current": "هذا البودكاست",
+      "titled": "بودكاست «{{title}}»"
+    },
+    "podcastChannel": {
+      "current": "قناة البودكاست هذه",
+      "titled": "قناة البودكاست «{{title}}»"
+    },
+    "playlist": {
+      "current": "قائمة التشغيل",
+      "titled": "قائمة التشغيل «{{title}}»"
+    },
+    "episode": {
+      "current": "الحلقة الحالية",
+      "titled": "«{{title}}»"
+    },
+    "visual": {
+      "content": "المحتوى الحالي",
+      "comic": "القصة المصوّرة الحالية",
+      "pdf": "ملف PDF الحالي",
+      "titled": "«{{title}}»"
+    },
+    "library": {
+      "content": "محتوى التعلّم",
+      "titled": "«{{title}}»"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "تعريف القاموس",
+      "usages": "سياقات أخرى",
+      "history": "سجل البحث",
+      "conversation": "سجل المتابعة",
+      "content": "محتوى البحث"
+    },
+    "styles": {
+      "default": "الشرح الافتراضي",
+      "simple": "الشرح المبسّط",
+      "deep": "الشرح المتعمّق",
+      "explanation": "الشرح"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "البحث عن بودكاست",
+      "browsingView": "تصفّح {{view}} في البودكاست",
+      "browsingSource": "تصفّح {{source}}",
+      "browsing": "تصفّح البودكاست"
+    },
+    "lookup": {
+      "active": "البحث عن {{target}}",
+      "activeWithDetails": "البحث عن {{target}} ({{details}})"
+    },
+    "reading": {
+      "active": "القراءة",
+      "withTitle": "قراءة «{{title}}»"
+    },
+    "review": {
+      "choosing": "اختيار وضع المراجعة",
+      "active": "المراجعة"
+    },
+    "sentenceStudy": "دراسة الجمل واحدة تلو الأخرى",
+    "audiobook": {
+      "browsing": "تصفّح الكتب الصوتية",
+      "listening": "الاستماع إلى كتاب صوتي",
+      "withTitle": "الاستماع إلى «{{title}}»"
+    },
+    "comic": {
+      "browsing": "تصفّح القصص المصوّرة",
+      "reading": "قراءة قصة مصوّرة",
+      "withTitle": "قراءة «{{title}}»"
+    },
+    "pdf": {
+      "reading": "قراءة ملف PDF",
+      "withTitle": "قراءة «{{title}}»"
+    },
+    "media": {
+      "listening": "الاستماع",
+      "listeningWithTitle": "الاستماع إلى «{{title}}»",
+      "watching": "المشاهدة",
+      "watchingWithTitle": "مشاهدة «{{title}}»",
+      "learning": "التعلّم بالوسائط",
+      "learningWithTitle": "التعلّم باستخدام «{{title}}»"
+    },
+    "library": {
+      "browsing": "تصفّح مكتبة المحتوى",
+      "withTitle": "تصفّح «{{title}}»"
+    },
+    "settings": "ضبط إعدادات التعلّم",
+    "insights": "عرض إحصاءات التعلّم",
+    "account": "إدارة الحساب",
+    "navigation": "تصفّح LumoraLingo",
+    "voice": "التدريب على التحدث",
+    "generic": "يوجد نشاط تعلّم جارٍ",
+    "genericWithTitle": "نشاط جارٍ في «{{title}}»"
+  },
+  "companion": {
+    "generic": "أيضًا: {{activity}}",
+    "podcast": {
+      "playing": "يتم أيضًا تشغيل {{episode}}",
+      "playingWithDetails": "يتم أيضًا تشغيل {{episode}} — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "تغيّرت سرعة التشغيل إلى {{rate}}×",
+      "liveCaptionsActivated": "تم تشغيل الترجمة النصية المباشرة",
+      "playbackStarted": "بدأ تشغيل البودكاست",
+      "playbackPaused": "توقف البودكاست مؤقتًا",
+      "playbackCompleted": "اكتمل تشغيل البودكاست",
+      "liveCaptionsPaused": "توقفت الترجمة النصية المباشرة مؤقتًا",
+      "liveCaptionsDeactivated": "تم إيقاف الترجمة النصية المباشرة",
+      "favoriteAdded": "تمت إضافة {{target}} إلى المفضلة",
+      "favoriteRemoved": "تمت إزالة {{target}} من المفضلة",
+      "episodeAddedToPlaylist": "تمت إضافة {{target}} إلى {{playlist}}",
+      "episodeRemovedFromPlaylist": "تمت إزالة {{target}} من {{playlist}}",
+      "playlistCreated": "تم إنشاء {{playlist}}",
+      "playlistRenamed": "تمت إعادة تسمية قائمة التشغيل",
+      "playlistRenamedTo": "تمت إعادة تسمية قائمة التشغيل إلى «{{name}}»",
+      "playlistRenamedFromTo": "تمت إعادة تسمية قائمة التشغيل «{{previousName}}» إلى «{{name}}»",
+      "playlistDeleted": "تم حذف {{playlist}}",
+      "playlistReordered": "تم تغيير ترتيب الحلقات في {{playlist}}",
+      "playlistReorderedPositions": "تم نقل حلقة في {{playlist}} من الموضع {{from}} إلى {{to}}",
+      "feedSubscribed": "تم الاشتراك في {{channel}}",
+      "feedUnsubscribed": "تم إلغاء الاشتراك في {{channel}}",
+      "subscriptionsImported_zero": "تم استيراد {{count}} اشتراك بودكاست",
+      "subscriptionsImported_one": "تم استيراد {{count}} اشتراك بودكاست",
+      "subscriptionsImported_two": "تم استيراد {{count}} اشتراكين في البودكاست",
+      "subscriptionsImported_few": "تم استيراد {{count}} اشتراكات بودكاست",
+      "subscriptionsImported_many": "تم استيراد {{count}} اشتراكًا في البودكاست",
+      "subscriptionsImported_other": "تم استيراد {{count}} اشتراك بودكاست",
+      "subscriptionsImportedUnknown": "تم استيراد اشتراكات البودكاست",
+      "downloadStarted": "بدأ تنزيل {{target}}",
+      "downloadCompleted": "اكتمل تنزيل {{target}}",
+      "downloadCancelled": "تم إلغاء تنزيل {{target}}",
+      "downloadFailed": "تعذّر تنزيل {{target}}",
+      "downloadRemoved": "تم حذف الملف المتاح دون اتصال لـ {{target}}",
+      "downloadsCleared_zero": "تم مسح {{count}} من تنزيلات البودكاست",
+      "downloadsCleared_one": "تم مسح {{count}} من تنزيلات البودكاست",
+      "downloadsCleared_two": "تم مسح تنزيلين من البودكاست ({{count}})",
+      "downloadsCleared_few": "تم مسح {{count}} تنزيلات بودكاست",
+      "downloadsCleared_many": "تم مسح {{count}} تنزيلًا من البودكاست",
+      "downloadsCleared_other": "تم مسح {{count}} من تنزيلات البودكاست",
+      "downloadsClearedUnknown": "تم مسح تنزيلات البودكاست",
+      "transcriptionStarted": "بدأ نسخ {{target}}",
+      "retranscriptionStarted": "بدأت إعادة نسخ {{target}}",
+      "transcriptionCompleted": "اكتمل نسخ {{target}}",
+      "transcriptionFailed": "تعذّر نسخ {{target}}"
+    },
+    "pdf": {
+      "highlightCreated": "تم إنشاء تمييز في {{target}}",
+      "highlightCreatedOnPage": "تم إنشاء تمييز في الصفحة {{page}} من {{target}}",
+      "highlightRemoved": "تمت إزالة تمييز من {{target}}",
+      "highlightRemovedOnPage": "تمت إزالة تمييز من الصفحة {{page}} في {{target}}"
+    },
+    "visual": {
+      "ocrStarted": "بدأ التعرّف على النص في {{target}}",
+      "ocrCompleted": "اكتمل التعرّف على النص في {{target}}",
+      "ocrCompletedWithProgress": "اكتمل التعرّف على النص في {{target}} ({{processed}}/{{total}} من العناصر)",
+      "ocrFailed": "تعذّر التعرّف على النص في {{target}}"
+    },
+    "library": {
+      "indexRefreshStarted": "بدأ تحديث فهرس مكتبة المحتوى",
+      "indexRefreshStartedFor": "بدأ تحديث {{title}}",
+      "indexRefreshCompleted": "اكتمل تحديث فهرس مكتبة المحتوى",
+      "indexRefreshCompletedFor": "اكتمل تحديث {{title}}",
+      "indexRefreshCompletedWithCount": "اكتمل تحديث فهرس مكتبة المحتوى ({{count}} من العناصر)",
+      "indexRefreshCompletedForWithCount": "اكتمل تحديث {{title}} ({{count}} من العناصر)",
+      "indexRefreshFailed": "تعذّر تحديث فهرس مكتبة المحتوى",
+      "indexRefreshFailedFor": "تعذّر تحديث {{title}}",
+      "itemOpened": "تم فتح محتوى تعليمي",
+      "itemOpenedWithTitle": "تم فتح «{{title}}»"
+    },
+    "media": {
+      "segmentReplayed": "تمت إعادة تشغيل مقطع",
+      "segmentReplayedNumbered": "تمت إعادة تشغيل المقطع {{segment}}",
+      "segmentRepeated": "تمت إعادة تشغيل المقطع نفسه {{count}} مرة خلال {{window}} ثانية",
+      "rangeRepeated": "تمت إعادة تشغيل الجزء القريب من الثانية {{start}} عدد {{count}} مرات خلال {{window}} ثانية",
+      "playbackRewound": "تمت إعادة التشغيل من الثانية {{from}} إلى الثانية {{to}}",
+      "sentenceBookmarked": "تم حفظ جملة في العلامات",
+      "unclearMarked": "تم وضع علامة «غير واضح» على المحتوى"
+    },
+    "lookup": {
+      "pronunciationRequested": "تم تشغيل نطق نتيجة البحث",
+      "pronunciationRequestedFor": "تم تشغيل نطق {{target}}",
+      "opened": "تم فتح البحث السياقي",
+      "openedFor": "تم البحث عن {{target}}",
+      "sectionViewed": "تم عرض محتوى البحث",
+      "sectionViewedNamed": "تم عرض {{section}}",
+      "sectionViewedFor": "تم عرض محتوى البحث عن {{target}}",
+      "sectionViewedNamedFor": "تم عرض {{section}} لـ {{target}}",
+      "styleSelected": "تم تغيير أسلوب شرح البحث",
+      "styleSelectedNamed": "تم تغيير شرح البحث إلى {{style}}",
+      "styleSelectedFor": "تم تغيير أسلوب شرح {{target}}",
+      "styleSelectedNamedFor": "تم تغيير شرح {{target}} إلى {{style}}",
+      "relatedTermSelected": "تم عرض مصطلح ذي صلة",
+      "relatedTermSelectedNamed": "تم عرض المصطلح ذي الصلة {{selected}}",
+      "relatedTermSelectedFrom": "تم الانتقال من {{target}} إلى المصطلح ذي الصلة {{selected}}",
+      "visualizationRequested": "تم طلب تمثيل مرئي لنتيجة البحث",
+      "visualizationRequestedFor": "تم طلب تمثيل مرئي لـ {{target}}",
+      "visualizationCompleted": "تم إنشاء تمثيل مرئي لنتيجة البحث",
+      "visualizationCompletedFor": "تم إنشاء تمثيل مرئي لـ {{target}}",
+      "followUpSubmitted": "تم إرسال سؤال متابعة للبحث السياقي",
+      "followUpSubmittedFor": "تم إرسال سؤال متابعة عن {{target}}",
+      "followUpCompleted": "اكتملت متابعة البحث السياقي",
+      "followUpCompletedFor": "اكتملت المتابعة عن {{target}}"
+    },
+    "review": {
+      "helpRequested": "تم طلب مساعدة في المراجعة",
+      "stillUnclear": "ما زال غير واضح بعد استخدام المساعدة",
+      "continuedAfterHelp": "تمت مواصلة المراجعة بعد استخدام المساعدة",
+      "helpSkipped": "تم تخطي مساعدة المراجعة",
+      "contextRevealed": "تم عرض سياق إضافي",
+      "audioPlayed": "تم تشغيل صوت المراجعة",
+      "responseRecorded": "تم تسجيل إجابة للمراجعة",
+      "itemAdvanced": "تم الانتقال إلى عنصر التعلّم التالي",
+      "sessionStarted": "بدأت المراجعة",
+      "sessionCompleted": "اكتملت المراجعة",
+      "sessionExited": "تمت مغادرة المراجعة"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "تم تسجيل إجابة لدراسة الجمل",
+      "itemAdvanced": "تم الانتقال إلى عنصر التعلّم التالي",
+      "itemRevisited": "تمت العودة إلى عنصر التعلّم السابق",
+      "sessionStarted": "بدأت دراسة الجمل",
+      "sessionCompleted": "اكتملت دراسة الجمل",
+      "sessionExited": "تمت مغادرة دراسة الجمل",
+      "assistanceRequested": "تم طلب شرح إضافي"
+    },
+    "reading": {
+      "assistanceRequested": "تم طلب شرح إضافي"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "تمت إضافة عنصر إلى مراجعة المفردات",
+      "masteryChanged": "تم تحديث إتقان المفردات"
+    },
+    "voice": {
+      "practiceResponseRecorded": "اكتملت إجابة في تدريب التحدث"
+    },
+    "fallback": {
+      "pattern": "تم اكتشاف نمط نشاط حديث",
+      "action": "اكتمل نشاط حديث"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "لم تُبلغ هذه الصفحة عن نشاط في المجال بعد",
+    "producerStale": "مُنتِج النشاط {{producer}} قديم",
+    "producerDisconnected": "انقطع اتصال مُنتِج النشاط {{producer}}",
+    "sequenceGap_zero": "يفتقد تدفق النشاط {{count}} إطار",
+    "sequenceGap_one": "يفتقد تدفق النشاط {{count}} إطار",
+    "sequenceGap_two": "يفتقد تدفق النشاط {{count}} إطارين",
+    "sequenceGap_few": "يفتقد تدفق النشاط {{count}} إطارات",
+    "sequenceGap_many": "يفتقد تدفق النشاط {{count}} إطارًا",
+    "sequenceGap_other": "يفتقد تدفق النشاط {{count}} إطار"
+  },
+  "inspector": {
+    "current": "الحالي",
+    "background": "الخلفية",
+    "noOngoing": "لا يوجد نشاط تعلّم قيد التنفيذ حاليًا",
+    "noRecent": "لا يوجد نشاط تعلّم حديث",
+    "justNow": "الآن"
+  }
+}

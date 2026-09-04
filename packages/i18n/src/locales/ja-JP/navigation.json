@@ -1,0 +1,276 @@
+{
+  "tabs": {
+    "home": "ホーム",
+    "sources": "ソース",
+    "review": "復習",
+    "stats": "統計",
+    "settings": "設定",
+    "dictionary": "辞書",
+    "podcast": "Podcast",
+    "audiobook": "オーディオブック"
+  },
+  "actions": {
+    "goHome": "ホームへ移動",
+    "back": "戻る",
+    "openAccountMenu": "アカウントメニューを開く",
+    "openAccountMenuFor": "{{name}} のアカウントメニューを開く"
+  },
+  "account": { "learnerFallback": "学習者" },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "リーディングソース",
+        "subtitle": "EPUB と PDF の書籍",
+        "description": "EPUB または PDF を選択し、リーディング学習を開きます。"
+      },
+      "podcast": {
+        "title": "Podcast ソース",
+        "subtitle": "購読中のチャンネル",
+        "description": "チャンネルのフィードを開き、トランスクリプトを使った集中セッションを始めます。"
+      },
+      "audiobook": {
+        "title": "オーディオブックソース",
+        "subtitle": "朗読された書籍",
+        "description": "ひとつのソースで気軽なリスニングとタイムライン学習を利用できます。"
+      },
+      "visualReading": {
+        "title": "ビジュアルリーディング",
+        "subtitle": "コミックと画像ストーリー",
+        "description": "ページの進捗を保存できる画像ベースのストーリーとコミックです。"
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "リーディングと文の学習には EPUB、固定レイアウトで読むには PDF を追加してください。",
+        "setup": "ソースを開く",
+        "browse": "すべてのリーディングソースを表示",
+        "hero": "リーディングソースを選択"
+      },
+      "podcast": {
+        "description": "通常または集中リスニング用の Podcast チャンネルを探します。",
+        "setup": "Podcast を探す",
+        "browse": "Podcast ハブを開く",
+        "hero": "Podcast ハブを開く"
+      },
+      "audiobook": {
+        "description": "気軽に聴いたり字幕で学習したりするオーディオブックを追加してください。",
+        "setup": "ソースを開く",
+        "browse": "すべてのオーディオブックを表示",
+        "hero": "オーディオブックを選択"
+      },
+      "visualReading": {
+        "description": "ビジュアルリーディング用のコミックまたは画像ページ EPUB を追加してください。",
+        "setup": "ビジュアルリーディングを開く",
+        "browse": "ビジュアルリーディングを開く",
+        "hero": "ビジュアルリーディングを開く"
+      }
+    },
+    "home": {
+      "continueTitle": "前回の続きから始めましょう。",
+      "allEmptyTitle": "ソースを追加して学習を始める",
+      "allEmptyDescription": "リーディングソース、Podcast、オーディオブック、コミックを選択してください。開始したセッションはここに表示されます。",
+      "firstSessionTitle": "最初の5分間セッションを始める",
+      "firstSessionDescription": "ソースを選ぶと、LumoraLingo が進捗をここに記録します。",
+      "oneTapDescription": "1回タップすると学習ワークスペースが開きます。",
+      "quickActions": "クイックアクション"
+    },
+    "actions": {
+      "findPodcasts": "Podcast を探す",
+      "openSources": "ソースを開く",
+      "openVisualReading": "ビジュアルリーディングを開く",
+      "browse": "表示",
+      "startSetup": "設定を始める",
+      "startReading": "リーディングを始める",
+      "startPodcast": "Podcast を始める",
+      "startAudiobook": "オーディオブックを始める",
+      "retrySources": "ソースを再読み込み",
+      "loadMoreSources": "さらにソースを読み込む",
+      "retryLoadingSources": "ソースの読み込みを再試行"
+    },
+    "a11y": {
+      "openCollection": "{{title}} を開く",
+      "openSource": "{{title}} を開く",
+      "scrollCollectionLeft": "{{title}} を左へスクロール",
+      "scrollCollectionRight": "{{title}} を右へスクロール",
+      "enterCollection": "{{title}} に入る",
+      "showFailureReason": "{{title}} の失敗理由を表示"
+    },
+    "sourceCount_other": "{{formattedCount}} 件のソース",
+    "sourceAvailable_other": "{{formattedCount}} 件のソースを利用できます。",
+    "modeCount_other": "{{formattedCount}} 個のモード",
+    "episodeCount_other": "{{formattedCount}} 件のエピソード",
+    "activityProgress": "{{studied}}/{{total}} 件が進行中",
+    "openingPodcast": {
+      "title": "Podcast ソースを開いています",
+      "message": "Podcast ワークスペースを準備しています…"
+    },
+    "errors": {
+      "homeTitle": "ホームを利用できません",
+      "homeMessage": "ホーム画面を読み込めませんでした。もう一度お試しください。",
+      "dashboardTitle": "ダッシュボードを利用できません",
+      "dashboardMessage": "ダッシュボードを読み込めませんでした。再試行してください。",
+      "sourcesTitle": "ソースを利用できません",
+      "sourcesMessage": "ソースを読み込めませんでした。もう一度お試しください。",
+      "sourceNotFoundTitle": "ソースが見つかりません",
+      "sourceNotFoundMessage": "このソースは削除されたか、現在のコレクションでは利用できない可能性があります。",
+      "sourceUnavailable": "ソースを利用できません",
+      "unreadableArchive": "読み取れないアーカイブ",
+      "unreadableArchiveMessage": "LumoraLingo はこのコミックを検出しましたが、読み取れる画像ページがありません。",
+      "sourceUnavailableMessage": "現在このソースを開けません。",
+      "archiveUnreadable": "LumoraLingo はこのアーカイブを検出しましたが、読み取れません。",
+      "readingSourceTitle": "リーディングソースを利用できません",
+      "readingDetailsMessage": "この本の詳細を読み込めませんでした。もう一度お試しください。",
+      "readingSourcesMessage": "リーディングソースを読み込めませんでした。もう一度お試しください。",
+      "readingLoadMoreMessage": "リーディングソースをさらに読み込めませんでした。もう一度お試しください。",
+      "readingSourceMessage": "このリーディングソースを読み込めませんでした。もう一度お試しください。",
+      "audiobooksTitle": "オーディオブックを利用できません",
+      "audiobooksMessage": "オーディオブックソースを読み込めませんでした。もう一度お試しください。"
+    },
+    "source": {
+      "collection": "コレクション",
+      "backToCollections": "コレクションに戻る",
+      "backToSources": "ソースに戻る",
+      "studyModes": "学習モード",
+      "chooseBookMode": "この本の学習方法を選択してください。",
+      "chooseSourceMode": "このソースの学習方法を選択してください。",
+      "continueSession": "セッションを続ける",
+      "loadingChapterStatus": "章の状態を読み込み中…",
+      "loadingMore": "さらにソースを読み込み中…",
+      "loading": "ソースを読み込み中",
+      "loadingReading": "リーディングソースを読み込み中",
+      "loadingAudiobook": "オーディオブックソースを読み込み中",
+      "loadingVisualReading": "ビジュアルリーディングソースを読み込み中",
+      "loadingCollections": "ソースコレクションを読み込み中",
+      "loadingHome": "ホームダッシュボードを読み込み中",
+      "noneTitle": "ソースが見つかりません",
+      "noneMessage": "このコレクションで学習を始めるには、ソースを追加または購読してください。",
+      "ready": "準備完了",
+      "subscribed": "購読中",
+      "untitled": "タイトルなし",
+      "continueLearning": "学習を続ける",
+      "readingSource": "リーディングソース",
+      "podcastChannel": "Podcast チャンネル",
+      "audiobookSource": "オーディオブックソース",
+      "visualReading": "ビジュアルリーディング",
+      "generic": "ソース",
+      "learningSource": "学習ソース",
+      "pdfDocument": "PDF 文書",
+      "epubSource": "EPUB ソース",
+      "failed": "失敗",
+      "sourceFailed": "ソースでエラー",
+      "learningMigration": "学習データの移行",
+      "unsupported": "未対応",
+      "drmBlocked": "DRM によりブロック",
+      "drmMessage": "このファイルは DRM で保護されています。続けるには DRM のないコピーを追加してください。",
+      "conversionFailed": "変換に失敗",
+      "migrationMessage": "保存済みのリーディングと復習の位置を移行しています。インデックス作成が完了してから再試行してください。",
+      "formatNotReady": "{{format}} のリーディングはまだ準備できていません。",
+      "formatIndexFailed": "{{format}} をインデックス化できませんでした。",
+      "indexing": "インデックス作成中",
+      "queued": "待機中",
+      "tooLarge": "大きすぎます",
+      "notReady": "準備未完了",
+      "untitledComic": "タイトルなしのコミック",
+      "comicFormat": "{{format}} コミック",
+      "comicSummary": "ページの進捗を保存できる画像ベースのストーリーです。",
+      "comicUnavailableMessage": "LumoraLingo はこのファイルを検出しましたが、読み取れるビジュアルストーリーとして開けません。",
+      "needsAttention": "確認が必要",
+      "pageCount_other": "{{formattedCount}} ページ",
+      "trackCount_other": "{{formattedCount}} トラック",
+      "podcastHubTitle": "Podcast ハブ",
+      "podcastHubSubtitle": "ライブラリ / 検索 / ダウンロード",
+      "podcastHubSummary": "すべての機能を備えた Podcast ワークスペースを開きます。",
+      "podcastHubAction": "Podcast ワークスペースを開く"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "没入型リーディング",
+        "description": "章一覧を開いてからリーディングモードに入ります。"
+      },
+      "sentenceMastery": {
+        "title": "文の習得",
+        "description": "章一覧を開き、一文ずつ学習します。"
+      },
+      "resumeChapter": {
+        "title": "最後の章を再開",
+        "description": "最後に読みかけた章へ直接移動します。"
+      },
+      "pdfReading": {
+        "title": "PDF リーディング",
+        "description": "ページの進捗を保存できる固定レイアウト PDF リーダーを開きます。"
+      },
+      "pdfReader": {
+        "title": "PDF リーダー",
+        "description": "ネイティブページリーダーを開き、PDF のページ進捗を同期します。"
+      },
+      "channelFeed": {
+        "title": "チャンネルフィード",
+        "description": "ソースチャンネルを開いてエピソードを選びます。"
+      },
+      "interactiveTranscript": {
+        "title": "インタラクティブトランスクリプト",
+        "description": "トランスクリプトを使って集中リスニングを行います。"
+      },
+      "visualReader": {
+        "title": "ビジュアルリーダー",
+        "description": "画像ページリーダーを開き、ページ進捗を同期します。"
+      },
+      "casualListening": {
+        "title": "気軽に聴く",
+        "description": "章ごとにオーディオブックを再生します。"
+      },
+      "timelineStudy": {
+        "title": "タイムライン字幕学習",
+        "description": "タイムライン形式の集中字幕プレーヤーを開きます。"
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "リーディング",
+        "podcast": "Podcast",
+        "visualReading": "ビジュアルリーディング",
+        "pdf": "PDF",
+        "audiobook": "オーディオブック"
+      },
+      "badges": {
+        "sentence": "文",
+        "intensive": "集中",
+        "timeline": "タイムライン",
+        "casual": "カジュアル",
+        "comic": "コミック",
+        "playlist": "プレイリスト",
+        "channel": "チャンネル",
+        "single": "単独"
+      },
+      "actions": {
+        "playlist": "プレイリストを続ける",
+        "channel": "チャンネルを続ける",
+        "podcast": "Podcast を続ける"
+      },
+      "chapter": "第{{number}}章",
+      "next": "次: {{title}}",
+      "handoff": "{{completed}} が完了しました。{{next}} を開始できます。",
+      "chapterFallback": "章",
+      "nextChapterFallback": "次の章",
+      "stackA11y_other": "{{title}}、未完了の章 {{formattedCount}} 件",
+      "nextBadge": "次"
+    },
+    "visualReading": {
+      "emptyTitle": "コミックまたは画像ページ EPUB を追加してビジュアルリーディングを始めましょう。",
+      "emptyMessage": "LumoraLingo はローカルライブラリをスキャンし、Web とモバイル間でページ進捗を保存します。",
+      "formats": "対応形式: .cbz、.zip、.cbr、.rar、画像ページ .epub",
+      "unavailableTitle": "ビジュアルリーディングを利用できません",
+      "unavailableMessage": "ビジュアルリーディングソースを読み込めませんでした。もう一度お試しください。",
+      "ocrStartTitle": "OCR を開始できませんでした",
+      "ocrStartMessage": "このコミックの OCR を開始できませんでした。もう一度お試しください。",
+      "ocrStartA11y": "{{title}} の OCR を開始",
+      "retryOcr": "OCR を再試行",
+      "ocrAllPages": "すべてのページを OCR",
+      "closeActions": "コミック操作を閉じる",
+      "comicActions": "コミック操作",
+      "ocrFailed": "OCR 失敗",
+      "ocrReady": "OCR 完了",
+      "ocrProgress": "OCR {{percent}}%"
+    }
+  }
+}

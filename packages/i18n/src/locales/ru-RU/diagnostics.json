@@ -1,0 +1,185 @@
+{
+  "index": {
+    "backHome": "На главную",
+    "eyebrow": "Инструменты разработчика",
+    "title": "Рабочая область отладки",
+    "tools": {
+      "analytics": {
+        "title": "Трекер аналитики",
+        "description": "Просмотр очереди трекера интерфейса, последних данных и попыток отправки."
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "Потоковая передача звука с микрофона в конечную точку транскрипции WebSocket реального времени vLLM."
+      },
+      "voiceLab": {
+        "title": "Лаборатория речи",
+        "description": "Проверка интеграций речевых сервисов для TTS, STT, живого звука и циклов агента."
+      },
+      "practice": {
+        "title": "Практика",
+        "description": "Проверка практики с одним предложением, истории, настроек и API обратной связи."
+      }
+    }
+  },
+  "common": {
+    "back": "Назад",
+    "clear": "Очистить",
+    "apply": "Применить",
+    "previous": "Предыдущее",
+    "next": "Следующее",
+    "yes": "Да",
+    "no": "Нет",
+    "success": "Успешно",
+    "failed": "Ошибка"
+  },
+  "analytics": {
+    "back": "Назад к диагностике",
+    "eyebrow": "Аналитика интерфейса",
+    "inspectorTitle": "Инспектор трекера",
+    "mobileTitle": "Отладка аналитики",
+    "actions": {
+      "sample": "Пример",
+      "sampleEvent": "Пример события",
+      "flush": "Отправить",
+      "flushNow": "Отправить сейчас",
+      "clear": "Очистить",
+      "clearDebugState": "Очистить состояние отладки"
+    },
+    "state": {
+      "title": "Состояние трекера",
+      "initialized": "Инициализирован",
+      "queueLength": "Длина очереди",
+      "flushing": "Отправка"
+    },
+    "history": {
+      "tracked": "История отслеженных событий",
+      "recentQueue": "Последние события в очереди",
+      "flush": "История отправки",
+      "server": "События сервера",
+      "filterModule": "Фильтр модуля (например, reading)",
+      "module": "Модуль",
+      "filterEventName": "Фильтр имени события",
+      "eventName": "Имя события",
+      "total": "Всего: {{count}}",
+      "page": "Страница {{page}}",
+      "loading": "Загрузка истории событий…",
+      "emptyFiltered": "Нет событий, соответствующих текущим фильтрам.",
+      "emptyQueue": "Нет событий в локальной очереди.",
+      "emptyFlush": "Попытки отправки ещё не зарегистрированы.",
+      "emptyServer": "События сервера не найдены.",
+      "eventCount_one": "{{formattedCount}} событие",
+      "eventCount_few": "{{formattedCount}} события",
+      "eventCount_many": "{{formattedCount}} событий",
+      "eventCount_other": "{{formattedCount}} события",
+      "started": "Начало: {{date}}",
+      "finished": "Завершение: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "Назад к диагностике",
+    "eyebrow": "Отладка ASR в реальном времени",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "Ожидание",
+      "connecting": "Подключение",
+      "recording": "Запись",
+      "stopping": "Остановка",
+      "error": "Требуется внимание"
+    },
+    "fields": {
+      "websocketUrl": "URL WebSocket",
+      "model": "Модель",
+      "token": "Bearer-токен / значение ключа API для протокола (необязательно)",
+      "tokenPlaceholder": "Оставьте пустым, если в vLLM нет ключа API"
+    },
+    "actions": {
+      "start": "Начать транскрипцию с микрофона",
+      "stop": "Остановить",
+      "clear": "Очистить"
+    },
+    "transcript": {
+      "partial": "Промежуточный результат",
+      "partialEmpty": "Говорите в микрофон, чтобы увидеть текст в реальном времени…",
+      "final": "Итоговая транскрипция",
+      "finalEmpty": "Здесь появится окончательно подтверждённая транскрипция."
+    },
+    "events": {
+      "title": "Журнал событий",
+      "a11y": "Ограниченный список событий подключения",
+      "empty": "Событий пока нет.",
+      "directions": {
+        "client": "клиент",
+        "server": "сервер",
+        "system": "система"
+      }
+    },
+    "logs": {
+      "connecting": "Установка безопасного соединения.",
+      "received": "Получено событие {{event}}.",
+      "interrupted": "Соединение в реальном времени прервано.",
+      "closed": "Соединение в реальном времени закрыто.",
+      "sessionSettingsSent": "Настройки сеанса отправлены.",
+      "audioPrepared": "Аудиопоток подготовлен.",
+      "chunksSent": "Отправлено аудиофрагментов: {{count}}.",
+      "recordingFormat": "Запись с частотой {{sampleRate}} Гц → 16 кГц PCM16.",
+      "serviceError": "Сервис транскрипции в реальном времени сообщил об ошибке.",
+      "audioFinished": "Аудиопоток завершён.",
+      "microphoneStopped": "Микрофон остановлен; ожидание transcription.done.",
+      "timeout": "Превышено время ожидания transcription.done; WebSocket закрывается."
+    }
+  },
+  "readingBenchmark": {
+    "title": "Тест производительности чтения",
+    "back": "Назад",
+    "resetRun": "Сбросить прогон",
+    "milliseconds": "{{value}} мс",
+    "metrics": {
+      "corpus": "корпус",
+      "sentences": "предложения",
+      "nodes": "узлы",
+      "lookups": "поиски",
+      "collocations": "коллокации",
+      "commits": "фиксации",
+      "mount": "монтирование",
+      "last": "последнее",
+      "max": "макс.",
+      "average": "сред.",
+      "base": "база",
+      "initial": "начальное",
+      "stress": "нагрузка",
+      "visible": "видимые",
+      "items": "элементы",
+      "capture": "захват",
+      "scrollRun": "прогон прокрутки",
+      "scrollMax": "макс. прокрутки",
+      "layoutShifts": "сдвиги макета",
+      "hydrate": "гидратация",
+      "tapCommitCancel": "касание ф/о"
+    },
+    "states": {
+      "locked": "заблокировано",
+      "capturing": "захват"
+    },
+    "actions": {
+      "longX4": "Длинный ×4",
+      "baseline": "Базовый",
+      "static": "Статический",
+      "asyncBurst": "Асинхронный всплеск",
+      "scrollDownLoading": "Прокрутка вниз при загрузке",
+      "scrollUpLoading": "Прокрутка вверх при загрузке",
+      "tapWhileLoading": "Касание при загрузке",
+      "realResume": "Настоящее возобновление",
+      "pinnedChunks": "Закреплённые фрагменты",
+      "restoreProbe": "Проверка восстановления",
+      "replayProbe": "Проверка повтора"
+    },
+    "hint": "Проведите пальцем после начальной блокировки, чтобы создать прогон прокрутки; нажимайте слова, чтобы создавать проверки касания.",
+    "chunkSummary": "{{label}} · фрагменты {{current}}/{{total}}",
+    "chunkMarker": "фрагмент {{current}}/{{total}} · предложения {{range}}",
+    "resume": {
+      "title": "Среда настоящего возобновления",
+      "bootstrapping": "Подготовка тестовой статьи…"
+    }
+  }
+}

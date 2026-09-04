@@ -1,0 +1,59 @@
+{
+  "generic": {
+    "title": "Tindakan belum selesai",
+    "message": "Tindakan ini tidak dapat diselesaikan. Coba lagi."
+  },
+  "authentication": {
+    "title": "Harus masuk",
+    "message": "Sesi Anda telah berakhir. Masuk lagi, lalu ulangi tindakan ini."
+  },
+  "authorization": {
+    "title": "Tindakan tidak diizinkan",
+    "message": "Akun ini tidak memiliki izin untuk menyelesaikan tindakan tersebut."
+  },
+  "connection": {
+    "title": "Masalah koneksi",
+    "message": "Periksa koneksi Anda dan coba lagi."
+  },
+  "fileTooLarge": {
+    "title": "File terlalu besar",
+    "message": "File yang dipilih melebihi batas unggahan server."
+  },
+  "rateLimited": {
+    "title": "Harap tunggu",
+    "message": "Layanan sedang sibuk. Tunggu sebentar, lalu coba lagi."
+  },
+  "service": {
+    "title": "Layanan tidak tersedia",
+    "message": "Layanan tidak dapat menyelesaikan tindakan ini. Coba lagi nanti."
+  },
+  "transcription": {
+    "mobileUnavailableTitle": "Transkripsi seluler tidak tersedia",
+    "mobileUnavailableMessage": "Server ini belum siap menerima audio podcast dari perangkat seluler. Minta administrator mengaktifkan transkripsi seluler, lalu coba lagi.",
+    "unavailableTitle": "Transkripsi tidak tersedia",
+    "unavailableMessage": "Transkripsi tidak tersedia di server ini. Minta administrator mengaktifkannya, lalu coba lagi.",
+    "signInTitle": "Harus masuk",
+    "signInMessage": "Sesi Anda telah berakhir. Masuk lagi, lalu ulangi transkripsi.",
+    "notAllowedTitle": "Transkripsi tidak diizinkan",
+    "notAllowedMessage": "Akun ini tidak memiliki akses untuk mentranskripsikan audio ini. Periksa akun aktif dan coba lagi.",
+    "busyTitle": "Layanan transkripsi sedang sibuk",
+    "busyMessage": "Tunggu transkripsi lain selesai, lalu coba lagi.",
+    "episodeTooLargeTitle": "Episode terlalu besar",
+    "audioTooLargeTitle": "Audio terlalu besar",
+    "episodeTooLargeMessage": "Episode ini melebihi batas unggahan transkripsi server.",
+    "audiobookTooLargeMessage": "Trek buku audio ini melebihi batas transkripsi server.",
+    "recordingTooLargeMessage": "Rekaman ini melebihi batas transkripsi server.",
+    "connectionTitle": "Masalah koneksi",
+    "connectionMessage": "Periksa koneksi internet Anda dan coba lagi.",
+    "downloadUnavailableTitle": "Audio unduhan tidak tersedia",
+    "downloadUnavailableMessage": "Hapus dan unduh kembali episode ini, lalu ulangi transkripsi.",
+    "formatUnsupportedTitle": "Format audio tidak didukung",
+    "episodeFormatUnsupportedMessage": "Format audio episode ini tidak didukung untuk transkripsi.",
+    "audiobookFormatUnsupportedMessage": "Format audio buku audio ini tidak didukung untuk transkripsi.",
+    "recordingFormatUnsupportedMessage": "Format rekaman ini tidak didukung. Rekam lagi dan coba sekali lagi.",
+    "notStartedTitle": "Transkripsi belum dimulai",
+    "episodeNotStartedMessage": "Transkripsi episode ini tidak dapat dimulai. Coba lagi.",
+    "audiobookNotStartedMessage": "Transkripsi buku audio ini tidak dapat dimulai. Coba lagi.",
+    "recordingNotStartedMessage": "Rekaman ini tidak dapat ditranskripsikan. Coba lagi."
+  }
+}

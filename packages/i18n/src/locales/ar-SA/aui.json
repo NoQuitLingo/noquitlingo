@@ -1,0 +1,288 @@
+{
+  "fallback": {
+    "title": "محتوى تفاعلي",
+    "loading": "جارٍ تحميل المحتوى التفاعلي…"
+  },
+  "websocket": {
+    "available": "يتوفر اتصال AUI عبر WebSocket."
+  },
+  "errors": {
+    "invalidStreamType": "التدفق التفاعلي المطلوب غير متاح.",
+    "streamFailed": "توقف التدفق التفاعلي بشكل غير متوقع."
+  },
+  "vocabulary": {
+    "beginner": "إليك الكلمات: {{words}}",
+    "review": "راجع هذه الكلمات: {{words}}",
+    "advanced": "مراجعة متقدمة: {{words}}"
+  },
+  "story": {
+    "fallback": "القصة: {{title}}\n\n{{content}}"
+  },
+  "grammar": {
+    "rule": "قاعدة {{tense}}: Subject + have/has + V3",
+    "timeline": "لنتصور {{tense}} على الخط الزمني."
+  },
+  "correction": {
+    "fallback": "التصحيح: {{original}} ← {{corrected}}",
+    "hint": "تلميح: راجع {{original}}"
+  },
+  "demo": {
+    "title": "عرض تدفق AUI",
+    "subtitle": "بيئة اختبار لتدفق الأحداث مع اختيار وسيلة النقل",
+    "transport": "يُستخدم WebSocket (ثنائي الاتجاه)",
+    "selectWordBook": "اختيار كتاب الكلمات",
+    "selectDemo": "اختيار عرض",
+    "reset": "إعادة ضبط التدفق",
+    "activeStream": "التدفق النشط",
+    "websocketShort": "🔌 WS",
+    "streamOutput": "مخرجات التدفق",
+    "websocket": "WebSocket",
+    "awaitingSignal": "في انتظار إشارة",
+    "selectToStart": "اختر عرضًا لبدء التدفق",
+    "back": "رجوع",
+    "items": {
+      "bookPractice": {
+        "label": "التدريب من كتاب",
+        "description": "تدريب كلمات من الكتاب المحدد"
+      },
+      "story": {
+        "label": "تدفق قصة",
+        "description": "تدفق نص تدريجي"
+      },
+      "vocabulary": {
+        "label": "المفردات",
+        "description": "بطاقات المفردات"
+      },
+      "stateSync": {
+        "label": "مزامنة الحالة",
+        "description": "تحديثات JSON Patch"
+      },
+      "vocabPatch": {
+        "label": "تحديث المفردات",
+        "description": "حركة قلب البطاقة"
+      },
+      "stateSnapshot": {
+        "label": "لقطة الحالة",
+        "description": "نمط اللقطة مع الفروق"
+      },
+      "activity": {
+        "label": "تقدم النشاط",
+        "description": "تقدم مهمة متعددة الخطوات"
+      },
+      "toolCall": {
+        "label": "استدعاء أداة",
+        "description": "دورة تنفيذ الأداة"
+      },
+      "agentSuccess": {
+        "label": "تشغيل الوكيل ✅",
+        "description": "تشغيل ناجح للوكيل"
+      },
+      "agentError": {
+        "label": "تشغيل الوكيل ❌",
+        "description": "تشغيل فاشل للوكيل"
+      },
+      "multiMessages": {
+        "label": "رسائل متعددة",
+        "description": "تدفقات نصية متزامنة"
+      },
+      "interactive": {
+        "label": "تدخل بشري",
+        "description": "التوقف وانتظار الإدخال"
+      },
+      "interrupt": {
+        "label": "خطة الدراسة",
+        "description": "يطلب المدرّب التأكيد"
+      },
+      "contexts": {
+        "label": "موارد السياق",
+        "description": "أمثلة القاموس والكلام"
+      },
+      "ldoce": {
+        "label": "قاموس LDOCE",
+        "description": "تحليل منظّم لـ LDOCE"
+      }
+    }
+  },
+  "stream": {
+    "connectionError": "تعذّرت متابعة هذا التحديث المباشر. حاول مرة أخرى.",
+    "paused": "تم إيقاف التحديث المباشر مؤقتًا",
+    "retry": "المحاولة مرة أخرى",
+    "connecting": "جارٍ الاتصال بالتدفق…",
+    "streaming": "● جارٍ التدفق…",
+    "complete": "✓ اكتمل",
+    "waitingContent": "في انتظار المحتوى…",
+    "waiting": "جارٍ الانتظار…",
+    "activityStatuses": {
+      "completed": "مكتمل",
+      "running": "قيد التشغيل",
+      "failed": "فشل",
+      "pending": "قيد الانتظار"
+    },
+    "toolCalls": "استدعاءات الأدوات",
+    "helperAction": "إجراء مساعد",
+    "completed": "مكتمل",
+    "stopped": "متوقف",
+    "resultReceived": "تم استلام النتيجة",
+    "durationMilliseconds": "{{duration}} مللي ثانية",
+    "agentRun": "تشغيل الوكيل:",
+    "agentRunning": "🔄 قيد التشغيل",
+    "agentFinished": "✅ انتهى",
+    "agentFailed": "تعذّر الإكمال",
+    "agentFailedMessage": "تعذّر إكمال هذه المهمة. حاول مرة أخرى.",
+    "interrupt": {
+      "responseSubmitted": "تم إرسال الإجابة",
+      "confirmationRequired": "يلزم التأكيد",
+      "id": "المعرّف: {{id}}…",
+      "reason": "السبب:",
+      "action": "الإجراء:",
+      "plan": "الخطة:",
+      "duration": "المدة:",
+      "dailyTime": "الوقت اليومي:",
+      "focusAreas": "مجالات التركيز:",
+      "expectedImprovement": "التحسن المتوقع:",
+      "selected": "المحدد:",
+      "days_zero": "{{formattedCount}} يوم",
+      "days_one": "{{formattedCount}} يوم",
+      "days_two": "{{formattedCount}} يومان",
+      "days_few": "{{formattedCount}} أيام",
+      "days_many": "{{formattedCount}} يومًا",
+      "days_other": "{{formattedCount}} يوم",
+      "minutes_zero": "{{formattedCount}} دقيقة",
+      "minutes_one": "{{formattedCount}} دقيقة",
+      "minutes_two": "{{formattedCount}} دقيقتان",
+      "minutes_few": "{{formattedCount}} دقائق",
+      "minutes_many": "{{formattedCount}} دقيقة",
+      "minutes_other": "{{formattedCount}} دقيقة",
+      "sessions_zero": "{{formattedCount}} جلسة",
+      "sessions_one": "{{formattedCount}} جلسة",
+      "sessions_two": "{{formattedCount}} جلستان",
+      "sessions_few": "{{formattedCount}} جلسات",
+      "sessions_many": "{{formattedCount}} جلسة",
+      "sessions_other": "{{formattedCount}} جلسة",
+      "confirm": "تأكيد",
+      "cancel": "إلغاء"
+    },
+    "component": {
+      "displayFailed": "تعذّر عرض هذا المحتوى.",
+      "loading": "جارٍ تحميل المحتوى…",
+      "rendering": "جارٍ عرض {{component}}…"
+    }
+  },
+  "components": {
+    "context": {
+      "sourceFallback": "المصدر",
+      "status": {
+        "unseen": "لم تُدرس",
+        "learning": "قيد التعلّم",
+        "mastered": "متقنة"
+      },
+      "changeStatus": "انقر لتغيير الحالة (الحالية: {{status}})",
+      "hideTranslation": "انقر للإخفاء",
+      "showTranslation": "إظهار الترجمة",
+      "stopAudio": "إيقاف",
+      "listen": "استماع",
+      "dictionary": "القاموس",
+      "gotIt": "فهمت",
+      "audioUnavailableTitle": "الصوت غير متاح",
+      "audioFailed": "تعذّر تشغيل هذا الصوت. حاول مرة أخرى.",
+      "audioBlocked": "حظر المتصفح الصوت. تحقق من أذونات الصوت وحاول مرة أخرى.",
+      "selectWord": "حدّد كلمة لعرض سياقاتها",
+      "noneForWord": "لا تتوفر سياقات لـ «{{word}}»",
+      "forWord": "سياقات «{{word}}»",
+      "total_zero": "الإجمالي {{formattedCount}}",
+      "total_one": "الإجمالي {{formattedCount}}",
+      "total_two": "الإجمالي {{formattedCount}}",
+      "total_few": "الإجمالي {{formattedCount}}",
+      "total_many": "الإجمالي {{formattedCount}}",
+      "total_other": "الإجمالي {{formattedCount}}",
+      "masteredCount_zero": "{{formattedCount}} متقنة",
+      "masteredCount_one": "{{formattedCount}} متقنة",
+      "masteredCount_two": "{{formattedCount}} متقنتان",
+      "masteredCount_few": "{{formattedCount}} متقنة",
+      "masteredCount_many": "{{formattedCount}} متقنة",
+      "masteredCount_other": "{{formattedCount}} متقنة",
+      "learningCount_zero": "{{formattedCount}} قيد التعلّم",
+      "learningCount_one": "{{formattedCount}} قيد التعلّم",
+      "learningCount_two": "{{formattedCount}} قيد التعلّم",
+      "learningCount_few": "{{formattedCount}} قيد التعلّم",
+      "learningCount_many": "{{formattedCount}} قيد التعلّم",
+      "learningCount_other": "{{formattedCount}} قيد التعلّم",
+      "unseenCount_zero": "{{formattedCount}} لم تُدرس",
+      "unseenCount_one": "{{formattedCount}} لم تُدرس",
+      "unseenCount_two": "{{formattedCount}} لم تُدرسا",
+      "unseenCount_few": "{{formattedCount}} لم تُدرس",
+      "unseenCount_many": "{{formattedCount}} لم تُدرس",
+      "unseenCount_other": "{{formattedCount}} لم تُدرس"
+    },
+    "diff": {
+      "correction": "التصحيح",
+      "youSaid": "قلت",
+      "better": "الأفضل"
+    },
+    "flashcard": {
+      "definitionA11y": "تعريف {{word}}. اضغط Enter لقلب البطاقة إلى الخلف.",
+      "wordA11y": "الكلمة: {{word}}. اضغط Enter لإظهار التعريف.",
+      "position": "الكلمة {{current}} / {{total}}",
+      "tapReveal": "انقر للإظهار",
+      "translationPlaceholder": "الترجمة غير متاحة",
+      "nextWord": "الكلمة التالية"
+    },
+    "sense": {
+      "hideMeaning": "انقر للإخفاء",
+      "showMeaning": "إظهار المعنى",
+      "synonyms": "المرادفات"
+    },
+    "vocab": {
+      "review": "مراجعة المفردات",
+      "recallChallenge": "تحدي التذكّر",
+      "learningLanguageOnly": "الإنجليزية فقط",
+      "define": "عرّف: {{word}}",
+      "translation": "الترجمة",
+      "tapVerify": "انقر للتحقق",
+      "hint": "مرّر المؤشر فوق البطاقات للتحقق من المعنى"
+    },
+    "task": {
+      "statuses": {
+        "running": "قيد التشغيل",
+        "completed": "مكتمل",
+        "pending": "قيد الانتظار",
+        "idle": "خامل"
+      },
+      "systemProgress": "تقدم النظام",
+      "cpuLoad": "حِمل المعالج",
+      "memory": "الذاكرة",
+      "memoryMegabytes": "{{amount}} ميغابايت",
+      "subTasks": "المهام الفرعية",
+      "terminalOutput": "مخرجات الطرفية"
+    },
+    "timeline": {
+      "now": "الآن",
+      "past": "الماضي",
+      "future": "المستقبل",
+      "pastAction": "فعل ماضٍ",
+      "pastActionTooltip": "حدث الفعل في الماضي",
+      "effectContinues": "الأثر مستمر",
+      "effectTooltip": "يمتد أثره إلى الحاضر",
+      "presentPerfectDescription": "يربط الفعل الماضي بأثره في الحاضر",
+      "earlierPast": "الماضي الأسبق",
+      "earlierPastTooltip": "اكتمل الفعل الأول",
+      "laterPast": "الماضي اللاحق",
+      "laterPastTooltip": "الفعل الثاني (النقطة المرجعية)",
+      "pastPerfectDescription": "اكتمل الفعل قبل فعل آخر في الماضي",
+      "futurePoint": "نقطة مستقبلية",
+      "futurePointTooltip": "وقت مرجعي في المستقبل",
+      "completion": "الاكتمال",
+      "completionTooltip": "يكتمل الفعل قبل الوقت المرجعي",
+      "futurePerfectDescription": "سيكتمل الفعل قبل وقت في المستقبل",
+      "fallbackDescription": "تمثيل مرئي للخط الزمني",
+      "notApplicable": "لا ينطبق",
+      "hoverHint": "مرّر المؤشر فوق نقاط الخط الزمني لعرض شروحات مفصلة",
+      "simplifiedTitle": "عرض المستوى 2 (مبسّط)",
+      "simplifiedDescription": "الأحداث الرئيسية فقط. انتقل إلى المستوى 3 لعرض الخط الزمني الكامل والتلميحات التفاعلية."
+    },
+    "interactive": {
+      "initializing": "جارٍ التهيئة…",
+      "waitingAgent": "في انتظار الوكيل…"
+    }
+  }
+}

@@ -1,0 +1,277 @@
+{
+  "narration": {
+    "updated": "मौजूदा गतिविधि अपडेट हुई",
+    "combined": "{{primary}}, {{companion}}"
+  },
+  "details": {
+    "two": "{{first}} · {{second}}",
+    "three": "{{first}} · {{second}} · {{third}}",
+    "position": "{{position}}",
+    "positionAndDuration": "{{position}} / {{duration}}",
+    "playbackRate": "{{rate}}×",
+    "liveCaptions": {
+      "idle": "लाइव कैप्शन निष्क्रिय",
+      "connecting": "लाइव कैप्शन कनेक्ट हो रहे हैं",
+      "listening": "लाइव कैप्शन सुन रहे हैं",
+      "synced": "लाइव कैप्शन सिंक हो गए",
+      "paused": "लाइव कैप्शन रुके हुए हैं",
+      "stopping": "लाइव कैप्शन बंद हो रहे हैं",
+      "error": "लाइव कैप्शन उपलब्ध नहीं हैं"
+    }
+  },
+  "entities": {
+    "lookup": {
+      "current": "मौजूदा प्रविष्टि",
+      "term": "“{{term}}”"
+    },
+    "podcast": {
+      "current": "यह पॉडकास्ट",
+      "titled": "पॉडकास्ट “{{title}}”"
+    },
+    "podcastChannel": {
+      "current": "यह पॉडकास्ट चैनल",
+      "titled": "पॉडकास्ट चैनल “{{title}}”"
+    },
+    "playlist": {
+      "current": "प्लेलिस्ट",
+      "titled": "प्लेलिस्ट “{{title}}”"
+    },
+    "episode": {
+      "current": "मौजूदा एपिसोड",
+      "titled": "“{{title}}”"
+    },
+    "visual": {
+      "content": "मौजूदा सामग्री",
+      "comic": "मौजूदा कॉमिक",
+      "pdf": "मौजूदा PDF",
+      "titled": "“{{title}}”"
+    },
+    "library": {
+      "content": "सीखने की सामग्री",
+      "titled": "“{{title}}”"
+    }
+  },
+  "lookup": {
+    "sections": {
+      "dictionary": "शब्दकोश की परिभाषा",
+      "usages": "दूसरे संदर्भ",
+      "history": "खोज इतिहास",
+      "conversation": "फ़ॉलो-अप इतिहास",
+      "content": "खोज सामग्री"
+    },
+    "styles": {
+      "default": "डिफ़ॉल्ट व्याख्या",
+      "simple": "सरल व्याख्या",
+      "deep": "गहरी व्याख्या",
+      "explanation": "व्याख्या"
+    }
+  },
+  "ongoing": {
+    "podcast": {
+      "searching": "पॉडकास्ट खोजे जा रहे हैं",
+      "browsingView": "पॉडकास्ट {{view}} देखा जा रहा है",
+      "browsingSource": "{{source}} देखा जा रहा है",
+      "browsing": "पॉडकास्ट देखे जा रहे हैं"
+    },
+    "lookup": {
+      "active": "{{target}} खोजा जा रहा है",
+      "activeWithDetails": "{{target}} खोजा जा रहा है ({{details}})"
+    },
+    "reading": {
+      "active": "पढ़ा जा रहा है",
+      "withTitle": "“{{title}}” पढ़ा जा रहा है"
+    },
+    "review": {
+      "choosing": "समीक्षा मोड चुना जा रहा है",
+      "active": "समीक्षा की जा रही है"
+    },
+    "sentenceStudy": "एक-एक वाक्य का अध्ययन किया जा रहा है",
+    "audiobook": {
+      "browsing": "ऑडियोबुक देखी जा रही हैं",
+      "listening": "ऑडियोबुक सुनी जा रही है",
+      "withTitle": "“{{title}}” सुनी जा रही है"
+    },
+    "comic": {
+      "browsing": "कॉमिक देखी जा रही हैं",
+      "reading": "कॉमिक पढ़ी जा रही है",
+      "withTitle": "“{{title}}” पढ़ी जा रही है"
+    },
+    "pdf": {
+      "reading": "PDF पढ़ा जा रहा है",
+      "withTitle": "“{{title}}” पढ़ा जा रहा है"
+    },
+    "media": {
+      "listening": "सुना जा रहा है",
+      "listeningWithTitle": "“{{title}}” सुना जा रहा है",
+      "watching": "देखा जा रहा है",
+      "watchingWithTitle": "“{{title}}” देखा जा रहा है",
+      "learning": "मीडिया से सीखा जा रहा है",
+      "learningWithTitle": "“{{title}}” से सीखा जा रहा है"
+    },
+    "library": {
+      "browsing": "सामग्री लाइब्रेरी देखी जा रही है",
+      "withTitle": "“{{title}}” देखा जा रहा है"
+    },
+    "settings": "सीखने की सेटिंग बदली जा रही हैं",
+    "insights": "सीखने की जानकारी देखी जा रही है",
+    "account": "खाता प्रबंधित किया जा रहा है",
+    "navigation": "LumoraLingo देखा जा रहा है",
+    "voice": "बोलने का अभ्यास किया जा रहा है",
+    "generic": "सीखने की एक गतिविधि चालू है",
+    "genericWithTitle": "“{{title}}” में गतिविधि चालू है"
+  },
+  "companion": {
+    "generic": "साथ में: {{activity}}",
+    "podcast": {
+      "playing": "साथ में {{episode}} भी चल रहा है",
+      "playingWithDetails": "साथ में {{episode}} भी चल रहा है — {{details}}"
+    }
+  },
+  "recent": {
+    "podcast": {
+      "playbackRateChanged": "प्लेबैक स्पीड {{rate}}× की गई",
+      "liveCaptionsActivated": "लाइव कैप्शन चालू किए गए",
+      "playbackStarted": "पॉडकास्ट प्लेबैक शुरू हुआ",
+      "playbackPaused": "पॉडकास्ट रोका गया",
+      "playbackCompleted": "पॉडकास्ट प्लेबैक पूरा हुआ",
+      "liveCaptionsPaused": "लाइव कैप्शन रोके गए",
+      "liveCaptionsDeactivated": "लाइव कैप्शन बंद किए गए",
+      "favoriteAdded": "{{target}} को पसंदीदा में जोड़ा गया",
+      "favoriteRemoved": "{{target}} को पसंदीदा से हटाया गया",
+      "episodeAddedToPlaylist": "{{target}} को {{playlist}} में जोड़ा गया",
+      "episodeRemovedFromPlaylist": "{{target}} को {{playlist}} से हटाया गया",
+      "playlistCreated": "{{playlist}} बनाई गई",
+      "playlistRenamed": "प्लेलिस्ट का नाम बदला गया",
+      "playlistRenamedTo": "प्लेलिस्ट का नाम “{{name}}” किया गया",
+      "playlistRenamedFromTo": "प्लेलिस्ट “{{previousName}}” का नाम “{{name}}” किया गया",
+      "playlistDeleted": "{{playlist}} हटाई गई",
+      "playlistReordered": "{{playlist}} में एपिसोड का क्रम बदला गया",
+      "playlistReorderedPositions": "{{playlist}} में एक एपिसोड को स्थान {{from}} से {{to}} पर ले जाया गया",
+      "feedSubscribed": "{{channel}} की सदस्यता ली गई",
+      "feedUnsubscribed": "{{channel}} की सदस्यता रद्द की गई",
+      "subscriptionsImported_one": "{{count}} पॉडकास्ट सदस्यता इंपोर्ट की गई",
+      "subscriptionsImported_other": "{{count}} पॉडकास्ट सदस्यताएँ इंपोर्ट की गईं",
+      "subscriptionsImportedUnknown": "पॉडकास्ट सदस्यताएँ इंपोर्ट की गईं",
+      "downloadStarted": "{{target}} डाउनलोड होना शुरू हुआ",
+      "downloadCompleted": "{{target}} का डाउनलोड पूरा हुआ",
+      "downloadCancelled": "{{target}} का डाउनलोड रद्द किया गया",
+      "downloadFailed": "{{target}} डाउनलोड नहीं हो सका",
+      "downloadRemoved": "{{target}} की ऑफ़लाइन फ़ाइल हटाई गई",
+      "downloadsCleared_one": "{{count}} पॉडकास्ट डाउनलोड साफ़ किया गया",
+      "downloadsCleared_other": "{{count}} पॉडकास्ट डाउनलोड साफ़ किए गए",
+      "downloadsClearedUnknown": "पॉडकास्ट डाउनलोड साफ़ किए गए",
+      "transcriptionStarted": "{{target}} का ट्रांसक्रिप्शन शुरू हुआ",
+      "retranscriptionStarted": "{{target}} का दोबारा ट्रांसक्रिप्शन शुरू हुआ",
+      "transcriptionCompleted": "{{target}} का ट्रांसक्रिप्शन पूरा हुआ",
+      "transcriptionFailed": "{{target}} ट्रांसक्राइब नहीं हो सका"
+    },
+    "pdf": {
+      "highlightCreated": "{{target}} में हाइलाइट बनाया गया",
+      "highlightCreatedOnPage": "{{target}} के पेज {{page}} पर हाइलाइट बनाया गया",
+      "highlightRemoved": "{{target}} से हाइलाइट हटाया गया",
+      "highlightRemovedOnPage": "{{target}} के पेज {{page}} से हाइलाइट हटाया गया"
+    },
+    "visual": {
+      "ocrStarted": "{{target}} में टेक्स्ट पहचानना शुरू हुआ",
+      "ocrCompleted": "{{target}} में टेक्स्ट पहचानना पूरा हुआ",
+      "ocrCompletedWithProgress": "{{target}} में टेक्स्ट पहचानना पूरा हुआ ({{processed}}/{{total}} आइटम)",
+      "ocrFailed": "{{target}} में टेक्स्ट नहीं पहचाना जा सका"
+    },
+    "library": {
+      "indexRefreshStarted": "सामग्री लाइब्रेरी इंडेक्स रीफ़्रेश होना शुरू हुआ",
+      "indexRefreshStartedFor": "{{title}} रीफ़्रेश होना शुरू हुआ",
+      "indexRefreshCompleted": "सामग्री लाइब्रेरी इंडेक्स रीफ़्रेश हो गया",
+      "indexRefreshCompletedFor": "{{title}} रीफ़्रेश हो गया",
+      "indexRefreshCompletedWithCount": "सामग्री लाइब्रेरी इंडेक्स रीफ़्रेश हो गया ({{count}} आइटम)",
+      "indexRefreshCompletedForWithCount": "{{title}} रीफ़्रेश हो गया ({{count}} आइटम)",
+      "indexRefreshFailed": "सामग्री लाइब्रेरी इंडेक्स रीफ़्रेश नहीं हो सका",
+      "indexRefreshFailedFor": "{{title}} रीफ़्रेश नहीं हो सका",
+      "itemOpened": "सीखने की सामग्री खोली गई",
+      "itemOpenedWithTitle": "“{{title}}” खोला गया"
+    },
+    "media": {
+      "segmentReplayed": "एक अंश फिर चलाया गया",
+      "segmentReplayedNumbered": "अंश {{segment}} फिर चलाया गया",
+      "segmentRepeated": "उसी अंश को {{window}} सेकंड में {{count}} बार फिर चलाया गया",
+      "rangeRepeated": "{{start}} सेकंड के पास वाले हिस्से को {{window}} सेकंड में {{count}} बार फिर चलाया गया",
+      "playbackRewound": "प्लेबैक {{from}} सेकंड से {{to}} सेकंड पर पीछे किया गया",
+      "sentenceBookmarked": "एक वाक्य बुकमार्क किया गया",
+      "unclearMarked": "सामग्री को अस्पष्ट चिह्नित किया गया"
+    },
+    "lookup": {
+      "pronunciationRequested": "खोज का उच्चारण चलाया गया",
+      "pronunciationRequestedFor": "{{target}} का उच्चारण चलाया गया",
+      "opened": "संदर्भगत खोज खोली गई",
+      "openedFor": "{{target}} खोजा गया",
+      "sectionViewed": "खोज सामग्री देखी गई",
+      "sectionViewedNamed": "{{section}} देखा गया",
+      "sectionViewedFor": "{{target}} की खोज सामग्री देखी गई",
+      "sectionViewedNamedFor": "{{target}} के लिए {{section}} देखा गया",
+      "styleSelected": "खोज की व्याख्या शैली बदली गई",
+      "styleSelectedNamed": "खोज की व्याख्या {{style}} की गई",
+      "styleSelectedFor": "{{target}} की व्याख्या शैली बदली गई",
+      "styleSelectedNamedFor": "{{target}} की व्याख्या {{style}} की गई",
+      "relatedTermSelected": "संबंधित शब्द देखा गया",
+      "relatedTermSelectedNamed": "संबंधित शब्द {{selected}} देखा गया",
+      "relatedTermSelectedFrom": "{{target}} से संबंधित शब्द {{selected}} पर जाया गया",
+      "visualizationRequested": "खोज के लिए दृश्य चित्र माँगा गया",
+      "visualizationRequestedFor": "{{target}} के लिए दृश्य चित्र माँगा गया",
+      "visualizationCompleted": "खोज का दृश्य चित्र बनाया गया",
+      "visualizationCompletedFor": "{{target}} का दृश्य चित्र बनाया गया",
+      "followUpSubmitted": "संदर्भगत खोज का फ़ॉलो-अप भेजा गया",
+      "followUpSubmittedFor": "{{target}} के बारे में फ़ॉलो-अप भेजा गया",
+      "followUpCompleted": "संदर्भगत खोज का फ़ॉलो-अप पूरा हुआ",
+      "followUpCompletedFor": "{{target}} के बारे में फ़ॉलो-अप पूरा हुआ"
+    },
+    "review": {
+      "helpRequested": "समीक्षा में मदद माँगी गई",
+      "stillUnclear": "मदद के बाद भी अस्पष्ट रहा",
+      "continuedAfterHelp": "मदद के बाद समीक्षा जारी रखी गई",
+      "helpSkipped": "समीक्षा की मदद छोड़ी गई",
+      "contextRevealed": "अधिक संदर्भ देखा गया",
+      "audioPlayed": "समीक्षा ऑडियो चलाया गया",
+      "responseRecorded": "समीक्षा का उत्तर रिकॉर्ड किया गया",
+      "itemAdvanced": "सीखने के अगले आइटम पर जाया गया",
+      "sessionStarted": "समीक्षा शुरू हुई",
+      "sessionCompleted": "समीक्षा पूरी हुई",
+      "sessionExited": "समीक्षा छोड़ी गई"
+    },
+    "sentenceStudy": {
+      "responseRecorded": "वाक्य अध्ययन का उत्तर रिकॉर्ड किया गया",
+      "itemAdvanced": "सीखने के अगले आइटम पर जाया गया",
+      "itemRevisited": "सीखने के पिछले आइटम पर वापस गए",
+      "sessionStarted": "वाक्य अध्ययन शुरू हुआ",
+      "sessionCompleted": "वाक्य अध्ययन पूरा हुआ",
+      "sessionExited": "वाक्य अध्ययन छोड़ा गया",
+      "assistanceRequested": "और व्याख्या माँगी गई"
+    },
+    "reading": {
+      "assistanceRequested": "और व्याख्या माँगी गई"
+    },
+    "vocabulary": {
+      "reviewEnrolled": "एक आइटम शब्दावली समीक्षा में जोड़ा गया",
+      "masteryChanged": "शब्दावली दक्षता अपडेट की गई"
+    },
+    "voice": {
+      "practiceResponseRecorded": "बोलने के अभ्यास का उत्तर पूरा हुआ"
+    },
+    "fallback": {
+      "pattern": "हाल की गतिविधि का पैटर्न मिला",
+      "action": "हाल की गतिविधि पूरी हुई"
+    }
+  },
+  "diagnostics": {
+    "coverageGap": "इस पेज ने अभी तक किसी क्षेत्र की गतिविधि रिपोर्ट नहीं की है",
+    "producerStale": "गतिविधि उत्पादक {{producer}} पुराना है",
+    "producerDisconnected": "गतिविधि उत्पादक {{producer}} डिस्कनेक्ट हो गया",
+    "sequenceGap_one": "गतिविधि स्ट्रीम में {{count}} फ़्रेम मौजूद नहीं है",
+    "sequenceGap_other": "गतिविधि स्ट्रीम में {{count}} फ़्रेम मौजूद नहीं हैं"
+  },
+  "inspector": {
+    "current": "मौजूदा",
+    "background": "बैकग्राउंड",
+    "noOngoing": "अभी सीखने की कोई गतिविधि जारी नहीं है",
+    "noRecent": "सीखने की कोई हाल की गतिविधि नहीं है",
+    "justNow": "अभी"
+  }
+}

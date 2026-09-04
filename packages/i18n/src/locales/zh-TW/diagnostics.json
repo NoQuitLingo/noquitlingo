@@ -1,0 +1,183 @@
+{
+  "index": {
+    "backHome": "返回首頁",
+    "eyebrow": "開發工具",
+    "title": "調試工作區",
+    "tools": {
+      "analytics": {
+        "title": "分析事件追蹤器",
+        "description": "檢查前端追蹤佇列、最近的事件載荷和上報嘗試。"
+      },
+      "voxtral": {
+        "title": "Voxtral 實時轉錄",
+        "description": "將麥克風音訊流式發送到 vLLM 的實時 WebSocket 轉錄端點。"
+      },
+      "voiceLab": {
+        "title": "語音實驗室",
+        "description": "測試 TTS、STT、實時音訊和智能體循環等語音服務集成。"
+      },
+      "practice": {
+        "title": "練習",
+        "description": "測試單句練習流程、歷史記錄、設定和意見回饋 API。"
+      }
+    }
+  },
+  "common": {
+    "back": "返回",
+    "clear": "清除",
+    "apply": "應用",
+    "previous": "上一頁",
+    "next": "下一頁",
+    "yes": "是",
+    "no": "否",
+    "success": "成功",
+    "failed": "失敗"
+  },
+  "analytics": {
+    "back": "返回診斷工具",
+    "eyebrow": "前端分析",
+    "inspectorTitle": "追蹤器檢查器",
+    "mobileTitle": "分析調試",
+    "actions": {
+      "sample": "示例",
+      "sampleEvent": "發送示例事件",
+      "flush": "上報",
+      "flushNow": "立即上報",
+      "clear": "清除",
+      "clearDebugState": "清除調試狀態"
+    },
+    "state": {
+      "title": "追蹤器狀態",
+      "initialized": "已初始化",
+      "queueLength": "佇列長度",
+      "flushing": "正在上報"
+    },
+    "history": {
+      "tracked": "已追蹤事件歷史",
+      "recentQueue": "最近的佇列事件",
+      "flush": "上報歷史",
+      "server": "伺服器事件",
+      "filterModule": "篩選模塊（例如 reading）",
+      "module": "模塊",
+      "filterEventName": "篩選事件名稱",
+      "eventName": "事件名稱",
+      "total": "共 {{count}} 條",
+      "page": "第 {{page}} 頁",
+      "loading": "正在載入事件歷史…",
+      "emptyFiltered": "沒有符合目前篩選條件的事件。",
+      "emptyQueue": "本機佇列中沒有事件。",
+      "emptyFlush": "還沒有上報記錄。",
+      "emptyServer": "沒有找到伺服器事件。",
+      "eventCount_one": "{{formattedCount}} 個事件",
+      "eventCount_other": "{{formattedCount}} 個事件",
+      "started": "開始：{{date}}",
+      "finished": "結束：{{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "返回診斷工具",
+    "eyebrow": "實時語音識別調試",
+    "title": "Voxtral 實時轉錄",
+    "status": {
+      "idle": "空閑",
+      "connecting": "正在連線",
+      "recording": "正在錄音",
+      "stopping": "正在停止",
+      "error": "需要處理"
+    },
+    "fields": {
+      "websocketUrl": "WebSocket 地址",
+      "model": "模型",
+      "token": "Bearer 令牌 / API 密鑰協議值（可選）",
+      "tokenPlaceholder": "如果 vLLM 沒有 API 密鑰，請留空"
+    },
+    "actions": {
+      "start": "開始麥克風轉錄",
+      "stop": "停止",
+      "clear": "清除"
+    },
+    "transcript": {
+      "partial": "實時結果",
+      "partialEmpty": "請對著麥克風說話，實時文字會顯示在這裡…",
+      "final": "最終轉錄",
+      "finalEmpty": "最終提交的轉錄會顯示在這裡。"
+    },
+    "events": {
+      "title": "事件日志",
+      "a11y": "有限長度的連線事件",
+      "empty": "暫無事件。",
+      "directions": {
+        "client": "客戶端",
+        "server": "伺服器端",
+        "system": "系統"
+      }
+    },
+    "logs": {
+      "connecting": "正在安全連線。",
+      "received": "收到 {{event}} 事件。",
+      "interrupted": "實時連線已中斷。",
+      "closed": "實時連線已關閉。",
+      "sessionSettingsSent": "工作階段設定已發送。",
+      "audioPrepared": "音訊流已準備好。",
+      "chunksSent": "已發送 {{count}} 個音訊塊。",
+      "recordingFormat": "正在以 {{sampleRate}} Hz 錄音，並轉換為 16 kHz PCM16。",
+      "serviceError": "實時轉錄服務報告了錯誤。",
+      "audioFinished": "音訊流已結束。",
+      "microphoneStopped": "麥克風已停止，正在等待 transcription.done。",
+      "timeout": "等待 transcription.done 超時，正在關閉 WebSocket。"
+    }
+  },
+  "readingBenchmark": {
+    "title": "閱讀性能基準",
+    "back": "返回",
+    "resetRun": "重置本輪",
+    "milliseconds": "{{value}} 毫秒",
+    "metrics": {
+      "corpus": "語料",
+      "sentences": "句子",
+      "nodes": "節點",
+      "lookups": "查詢",
+      "collocations": "搭配",
+      "commits": "提交",
+      "mount": "掛載",
+      "last": "最近",
+      "max": "最大",
+      "average": "平均",
+      "base": "基準",
+      "initial": "初始狀態",
+      "stress": "壓力模式",
+      "visible": "可見句",
+      "items": "項目",
+      "capture": "采集編號",
+      "scrollRun": "滾動輪次",
+      "scrollMax": "滾動峰值",
+      "layoutShifts": "布局偏移",
+      "hydrate": "完整渲染",
+      "tapCommitCancel": "按一下提交/取消"
+    },
+    "states": {
+      "locked": "已鎖定",
+      "capturing": "采集中"
+    },
+    "actions": {
+      "longX4": "長語料 ×4",
+      "baseline": "基線",
+      "static": "靜態",
+      "asyncBurst": "異步突發",
+      "scrollDownLoading": "向下滾動載入",
+      "scrollUpLoading": "向上滾動載入",
+      "tapWhileLoading": "載入時按一下",
+      "realResume": "真實恢復",
+      "pinnedChunks": "固定分塊",
+      "restoreProbe": "恢復探針",
+      "replayProbe": "重放探針"
+    },
+    "hint": "初始鎖定後滑動可產生滾動輪次；按一下單字可產生按一下探針。",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} 個分塊",
+    "chunkMarker": "分塊 {{current}}/{{total}} · 句子 {{range}}",
+    "resume": {
+      "title": "真實恢復測試器",
+      "bootstrapping": "正在初始化基準文章…"
+    }
+  }
+}

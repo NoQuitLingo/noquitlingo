@@ -1,0 +1,212 @@
+{
+  "menu": {
+    "file": "ファイル",
+    "view": "表示",
+    "help": "ヘルプ",
+    "retryLoad": "読み込みを再試行",
+    "togglePlayback": "再生/一時停止を切り替え",
+    "previousSentence": "前の文",
+    "nextSentence": "次の文",
+    "openLogFolder": "ログフォルダーを開く",
+    "openLogFile": "デスクトップログファイルを開く",
+    "checkForUpdates": "アップデートを確認"
+  },
+  "tray": {
+    "summary": "タスク: 実行中 {{running}}、失敗 {{failed}}",
+    "tooltip": "LumoraLingo（実行中 {{running}}、失敗 {{failed}}）",
+    "showApp": "アプリを表示",
+    "openTaskCenter": "タスクセンターを開く",
+    "retryLoad": "読み込みを再試行",
+    "quit": "終了",
+    "inspector": {
+      "show": "コンテキストインスペクターを表示",
+      "disabled": "コンテキストインスペクターは無効です",
+      "close": "コンテキストインスペクターを閉じる",
+      "open": "コンテキストインスペクターを開く"
+    }
+  },
+  "updater": {
+    "unavailableTitle": "アップデートを利用できません",
+    "unavailableMessage": "このインストールではアップデートを自動確認できません。",
+    "unavailableDetail": "LumoraLingo をインストールした場所から最新バージョンをインストールしてください。",
+    "checkFailedTitle": "アップデートを確認できませんでした",
+    "checkFailedMessage": "LumoraLingo はアップデートを確認できませんでした。",
+    "checkFailedDetail": "接続を確認して再試行してください。",
+    "updateFoundTitle": "アップデートが見つかりました",
+    "updateFoundMessage": "LumoraLingo {{version}} をバックグラウンドでダウンロードしています。",
+    "updateFoundDetail": "ダウンロードが完了するまでアプリを引き続き使用できます。",
+    "upToDateTitle": "LumoraLingo は最新です",
+    "upToDateMessage": "利用可能な最新バージョンを使用しています。",
+    "readyTitle": "アップデートの準備ができました",
+    "readyMessage": "LumoraLingo {{version}} をインストールできます。",
+    "readyDetail": "今すぐ再起動して適用するか、「後で」を選んで作業を続けてください。アプリを終了したときにもインストールされます。",
+    "actions": {
+      "close": "閉じる",
+      "tryAgain": "もう一度試す",
+      "ok": "OK",
+      "restartNow": "今すぐ再起動",
+      "later": "後で"
+    }
+  },
+  "startup": {
+    "title": "LumoraLingo を起動できませんでした",
+    "serviceMissing": "必要なローカルサービスがありません。LumoraLingo を再インストールして再試行してください。学習データはこの端末に残ります。",
+    "serviceTimeout": "ローカルサービスの起動に時間がかかりすぎました。再試行してください。繰り返し発生する場合は LumoraLingo を再起動してください。",
+    "connectionFailed": "LumoraLingo は接続できませんでした。接続を確認して再試行してください。ローカル学習データはこの端末に残ります。",
+    "restart": {
+      "title": "LumoraLingo の再起動が必要です",
+      "message": "LumoraLingo で問題が発生しました。",
+      "detail": "再起動して続けてください。現在の画面で保存されていない変更は再入力が必要な場合があります。",
+      "relaunch": "再起動",
+      "closeApp": "アプリを閉じる"
+    }
+  },
+  "recovery": {
+    "documentTitle": "LumoraLingo 起動の復旧",
+    "eyebrow": "起動の復旧",
+    "defaultTitle": "LumoraLingo を起動できませんでした",
+    "defaultMessage": "LumoraLingo の起動を完了できませんでした。再試行して続けてください。",
+    "dataSafeStrong": "ローカル学習データはこの端末に残ります。",
+    "guidance": "まず再試行してください。問題が続く場合は、ローカルログを開くか、サポート用の診断バンドルをエクスポートできます。",
+    "actionsLabel": "起動復旧の操作",
+    "retry": "もう一度試す",
+    "retrying": "再試行中…",
+    "export": "診断情報をエクスポート",
+    "exporting": "エクスポート中…",
+    "openLogs": "ローカルログを開く",
+    "close": "ウィンドウを閉じる",
+    "privacy": "エクスポートすると端末にファイルが作成されます。LumoraLingo が自動的にアップロードすることはありません。",
+    "status": {
+      "retrying": "LumoraLingo をもう一度起動しています。少し時間がかかる場合があります。",
+      "retryFailed": "LumoraLingo は再試行できませんでした。アプリを閉じて開き直し、もう一度お試しください。",
+      "diagnosticsUnavailable": "このインストールでは診断情報を利用できません。代わりにローカルログを開いてください。",
+      "diagnosticsSaved": "選択したフォルダーに診断情報を保存しました。何もアップロードされていません。",
+      "diagnosticsCancelled": "診断バンドルは保存されませんでした。再試行するか、ローカルログを開いてください。",
+      "diagnosticsFailed": "診断情報をエクスポートできませんでした。再試行するか、ローカルログを開いてください。",
+      "logsUnavailable": "このインストールではローカルログを利用できません。",
+      "logsOpened": "ローカルログフォルダーを開きました。ファイルはアップロードされていません。",
+      "logsFailed": "ログフォルダーを開けませんでした。代わりに診断情報をエクスポートしてください。"
+    }
+  },
+  "firstRun": {
+    "eyebrow": "デスクトップ設定",
+    "title": "LumoraLingo の学習データの保存先を選択",
+    "description": "ホスト型サービス、自分のサーバー、またはこのコンピューター上のプロフィールを利用できます。AI、画像リーディング、文字起こし、音声機能は、設定で各サービスを構成すると利用できます。",
+    "recommended": "おすすめ",
+    "cloud": {
+      "title": "LumoraLingo Cloud を使用",
+      "description": "ログイン後に対応する学習データを同期します。インポートした本とダウンロードしたメディアは、別途アップロードを確認しない限りローカルに残ります。",
+      "hint": "ログインして端末間で同期"
+    },
+    "local": {
+      "title": "このコンピューターにすべて保存",
+      "description": "このコンピューターに保存するプロフィールで始めます。対応する機能はここに保存され、選択するまで Cloud 同期はオフのままです。",
+      "hint": "クラウドアカウントは不要"
+    },
+    "server": {
+      "title": "自分のサーバーに接続",
+      "description": "セルフホスト型 LumoraLingo サーバーを使用しながら、対応コンテンツをオフラインでも利用できます。",
+      "address": "サーバーアドレス",
+      "connect": "自分のサーバーに接続"
+    },
+    "errors": {
+      "cloudBuild": "このデスクトップビルドでは LumoraLingo Cloud を利用できません。",
+      "cloudTitle": "Cloud 設定を利用できません",
+      "cloudMessage": "Cloud 設定を開始できませんでした。もう一度お試しください。",
+      "localTitle": "端末のみの設定を利用できません",
+      "localMessage": "端末のみの設定を完了できませんでした。もう一度お試しください。",
+      "invalidServer": "http:// または https:// で始まる完全なサーバーアドレスを入力してください。",
+      "serverTitle": "サーバーに接続できませんでした",
+      "serverMessage": "このサーバーに接続できませんでした。アドレスを確認して再試行してください。"
+    }
+  },
+  "offline": {
+    "defaultTitle": "この機能を使うにはサーバーに接続してください",
+    "defaultDescription": "この機能はまだ端末のみのストレージでは利用できません。LumoraLingo Cloud またはセルフホスト型サーバーに接続して続けてください。",
+    "setupTitle": "サービスの設定が必要です",
+    "setupDescription": "この機能を使うには、デスクトップ設定で必要な AI、音声、画像リーディング、文字起こしサービスを設定してください。",
+    "pendingTitle": "端末のみモードでは利用できません",
+    "pendingDescription": "サービスが構成されていても、この機能はまだ端末のみのストレージでは利用できません。",
+    "serviceStatus": "サービスの状態",
+    "providers": {
+      "ai": "AI",
+      "voice": "音声",
+      "ocr": "画像リーディング",
+      "transcription": "文字起こし",
+      "realtimeCaption": "ライブ字幕"
+    },
+    "providerStatus": {
+      "notConfigured": "未設定",
+      "local": "この端末で利用可能",
+      "remote": "接続済みサービス",
+      "configured": "設定済み",
+      "setup": "対応機能を使うには、デスクトップ設定でこのサービスを設定してください。",
+      "offDevice": "インターネット接続を使用し、選択したコンテンツだけを構成済みサービスへ送信する場合があります。",
+      "onDevice": "対応コンテンツをこの端末で処理するよう構成されています。"
+    },
+    "routes": {
+      "podcastLibrary": "保存済み購読と購読リストのインポート・エクスポートはこの端末で利用できます。新しい Podcast の検索と購読の更新にはインターネット接続が必要です。",
+      "podcastFeed": "保存済みの Podcast とエピソードの詳細はこの端末で利用できます。購読の更新にはインターネット接続が必要です。",
+      "podcastDiscovery": "新しい Podcast の検索とプレビューにはインターネット接続が必要です。インポートした購読、プレイリスト、お気に入り、ダウンロードはオフラインでも利用できます。",
+      "reviews": "文とリーディングの復習はこの端末に保存されます。Podcast の復習はまだ端末のみのストレージでは利用できません。",
+      "voiceSetup": "音声練習には、デスクトップ設定で AI、音声、またはライブ字幕サービスを設定する必要があります。",
+      "voicePending": "音声サービスを設定しても、音声練習はまだ端末のみのストレージでは利用できません。",
+      "sourceLibrary": "インポートしたリーディングコンテンツと Podcast 購読はこの端末で利用できます。オンラインカタログと検索にはサーバー接続が必要です。",
+      "pdf": "PDF とビジュアルリーディングはまだ端末のみのストレージでは利用できません。LumoraLingo Cloud またはセルフホスト型サーバーに接続してください。",
+      "audiobook": "オーディオブックはまだ端末のみのストレージでは利用できません。LumoraLingo Cloud またはセルフホスト型サーバーに接続してください。",
+      "comic": "コミックはまだ端末のみのストレージでは利用できません。LumoraLingo Cloud またはセルフホスト型サーバーに接続してください。",
+      "podcastTranscript": "保存済みエピソード、リスニング進捗、既存のトランスクリプトはこの端末に残ります。新しいトランスクリプトの作成には文字起こしサービスが必要です。",
+      "podcastTranscriptConfigured": "構成済みの文字起こしサービスで、Podcast の再生、進捗、トランスクリプト作成を利用できます。",
+      "contentSource": "このコンテンツソースはまだ端末のみのストレージでは利用できません。LumoraLingo Cloud またはセルフホスト型サーバーに接続してください。",
+      "analytics": "統計は、この端末に保存された学習アクティビティ、復習、Podcast、コンテンツ進捗から算出されます。",
+      "debug": "このデバッグツールは端末のみのストレージでは利用できません。",
+      "sentenceStudy": "文の学習コンテンツ、進捗、復習はこの端末に保存されます。AI 解説とコロケーション支援には、設定で構成した AI サービスが必要です。"
+    },
+    "actions": { "home": "ホーム", "settings": "設定" }
+  },
+  "window": {
+    "minimize": "最小化",
+    "minimizeA11y": "ウィンドウを最小化",
+    "maximize": "最大化",
+    "maximizeA11y": "ウィンドウを最大化",
+    "close": "閉じる",
+    "closeA11y": "ウィンドウを閉じる"
+  },
+  "diagnostics": {
+    "exportTitle": "診断バンドルをエクスポート",
+    "zipFiles": "ZIP ファイル"
+  },
+  "inspector": {
+    "documentTitle": "Lumora 現在のアクティビティインスペクター",
+    "panelLabel": "学習アクティビティと診断",
+    "eyebrow": "LUMORA · ローカルのみ",
+    "title": "学習アクティビティ",
+    "close": "現在のアクティビティインスペクターを閉じる",
+    "ongoing": "進行中",
+    "recent": "直前の出来事",
+    "advanced": "高度な診断",
+    "summaryLabel": "アクティビティ概要",
+    "sources": "ソース",
+    "background": "バックグラウンド",
+    "recentCount": "最近",
+    "facts": "事実",
+    "producers": "アクティビティ生成元",
+    "registeredSources": "登録済みソース",
+    "recentItems": "最近のアクティビティ項目",
+    "confirmedFacts": "内部で確認済みの事実",
+    "runtimeDiagnostics": "ランタイム診断",
+    "offline": "オフライン",
+    "active": "{{active}}/{{total}} 件がアクティブ",
+    "stale": "古い項目 {{count}} 件",
+    "noProducers": "生成元なし",
+    "noSources": "ソースなし",
+    "noRecentItems": "最近のアクティビティ項目なし",
+    "noFacts": "事実なし",
+    "noIssues": "問題なし",
+    "waiting": "現在のアクティビティインスペクターは接続を待っています",
+    "toggle": "学習アクティビティインスペクターを切り替え",
+    "lumenLabel": "Lumen Aurora の抽象的な光",
+    "resource": "リソース",
+    "payload": "ペイロード"
+  }
+}

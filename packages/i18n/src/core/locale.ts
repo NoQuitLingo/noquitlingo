@@ -1,4 +1,20 @@
-export const SUPPORTED_UI_LOCALES = ["en-US", "zh-CN"] as const;
+export const SUPPORTED_UI_LOCALES = [
+  "en-US",
+  "zh-CN",
+  "zh-TW",
+  "ja-JP",
+  "ko-KR",
+  "es-419",
+  "pt-BR",
+  "fr-FR",
+  "de-DE",
+  "ru-RU",
+  "ar-SA",
+  "hi-IN",
+  "id-ID",
+  "vi-VN",
+  "th-TH",
+] as const;
 export const UI_LOCALE_PREFERENCES = [
   "system",
   ...SUPPORTED_UI_LOCALES,
@@ -11,10 +27,26 @@ export type PseudoLocale = (typeof PSEUDO_LOCALES)[number];
 export type RuntimeLocale = SupportedUiLocale | PseudoLocale;
 export type TextDirection = "ltr" | "rtl";
 
+export type SupportedUiLanguage =
+  | "en"
+  | "zh"
+  | "ja"
+  | "ko"
+  | "es"
+  | "pt"
+  | "fr"
+  | "de"
+  | "ru"
+  | "ar"
+  | "hi"
+  | "id"
+  | "vi"
+  | "th";
+
 export interface UiLocaleDescriptor {
   locale: SupportedUiLocale;
   direction: TextDirection;
-  language: "en" | "zh";
+  language: SupportedUiLanguage;
 }
 
 export interface LocaleResolution {
@@ -31,7 +63,38 @@ export const UI_LOCALE_DESCRIPTORS: Readonly<
 > = {
   "en-US": { locale: "en-US", direction: "ltr", language: "en" },
   "zh-CN": { locale: "zh-CN", direction: "ltr", language: "zh" },
+  "zh-TW": { locale: "zh-TW", direction: "ltr", language: "zh" },
+  "ja-JP": { locale: "ja-JP", direction: "ltr", language: "ja" },
+  "ko-KR": { locale: "ko-KR", direction: "ltr", language: "ko" },
+  "es-419": { locale: "es-419", direction: "ltr", language: "es" },
+  "pt-BR": { locale: "pt-BR", direction: "ltr", language: "pt" },
+  "fr-FR": { locale: "fr-FR", direction: "ltr", language: "fr" },
+  "de-DE": { locale: "de-DE", direction: "ltr", language: "de" },
+  "ru-RU": { locale: "ru-RU", direction: "ltr", language: "ru" },
+  "ar-SA": { locale: "ar-SA", direction: "rtl", language: "ar" },
+  "hi-IN": { locale: "hi-IN", direction: "ltr", language: "hi" },
+  "id-ID": { locale: "id-ID", direction: "ltr", language: "id" },
+  "vi-VN": { locale: "vi-VN", direction: "ltr", language: "vi" },
+  "th-TH": { locale: "th-TH", direction: "ltr", language: "th" },
 };
+
+export const UI_LOCALE_NAME_MESSAGE_KEYS = {
+  "en-US": "settings:language.options.enUS",
+  "zh-CN": "settings:language.options.zhCN",
+  "zh-TW": "settings:language.options.zhTW",
+  "ja-JP": "settings:language.options.jaJP",
+  "ko-KR": "settings:language.options.koKR",
+  "es-419": "settings:language.options.es419",
+  "pt-BR": "settings:language.options.ptBR",
+  "fr-FR": "settings:language.options.frFR",
+  "de-DE": "settings:language.options.deDE",
+  "ru-RU": "settings:language.options.ruRU",
+  "ar-SA": "settings:language.options.arSA",
+  "hi-IN": "settings:language.options.hiIN",
+  "id-ID": "settings:language.options.idID",
+  "vi-VN": "settings:language.options.viVN",
+  "th-TH": "settings:language.options.thTH",
+} as const satisfies Record<SupportedUiLocale, string>;
 
 export function isSupportedUiLocale(
   value: unknown,
@@ -76,11 +139,7 @@ function canonicalizeLanguageTag(value: unknown): string | null {
   }
 }
 
-/**
- * Maps one external BCP 47 language tag to a locale with a complete product
- * catalog. Traditional Chinese is deliberately not mapped to Simplified
- * Chinese; it remains unsupported until a reviewed zh-TW catalog exists.
- */
+/** Maps one external BCP 47 language tag to a complete product catalog. */
 export function matchSupportedUiLocale(
   languageTag: unknown,
 ): SupportedUiLocale | null {
@@ -90,20 +149,34 @@ export function matchSupportedUiLocale(
 
   const normalized = canonical.toLowerCase();
   const [language] = normalized.split("-");
-  if (language === "en") return "en-US";
-  if (language !== "zh") return null;
-
-  const subtags = new Set(normalized.split("-").slice(1));
-  if (
-    subtags.has("hant") ||
-    subtags.has("tw") ||
-    subtags.has("hk") ||
-    subtags.has("mo")
-  ) {
-    return null;
+  if (language === "zh") {
+    const subtags = new Set(normalized.split("-").slice(1));
+    if (subtags.has("hant")) return "zh-TW";
+    if (subtags.has("hans")) return "zh-CN";
+    if (subtags.has("tw") || subtags.has("hk") || subtags.has("mo")) {
+      return "zh-TW";
+    }
+    return "zh-CN";
   }
 
-  return "zh-CN";
+  const localeByLanguage: Partial<
+    Record<SupportedUiLanguage, SupportedUiLocale>
+  > = {
+    en: "en-US",
+    ja: "ja-JP",
+    ko: "ko-KR",
+    es: "es-419",
+    pt: "pt-BR",
+    fr: "fr-FR",
+    de: "de-DE",
+    ru: "ru-RU",
+    ar: "ar-SA",
+    hi: "hi-IN",
+    id: "id-ID",
+    vi: "vi-VN",
+    th: "th-TH",
+  };
+  return localeByLanguage[language as SupportedUiLanguage] ?? null;
 }
 
 export function resolvePreferredUiLocale(

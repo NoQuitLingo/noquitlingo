@@ -1,0 +1,215 @@
+{
+  "menu": {
+    "file": "Arquivo",
+    "view": "Exibir",
+    "help": "Ajuda",
+    "retryLoad": "Tentar carregar novamente",
+    "togglePlayback": "Alternar reprodução/pausa",
+    "previousSentence": "Frase anterior",
+    "nextSentence": "Próxima frase",
+    "openLogFolder": "Abrir pasta de logs",
+    "openLogFile": "Abrir arquivo de log do desktop",
+    "checkForUpdates": "Verificar atualizações"
+  },
+  "tray": {
+    "summary": "Tarefas: {{running}} em execução, {{failed}} com falha",
+    "tooltip": "LumoraLingo ({{running}} em execução, {{failed}} com falha)",
+    "showApp": "Mostrar aplicativo",
+    "openTaskCenter": "Abrir central de tarefas",
+    "retryLoad": "Tentar carregar novamente",
+    "quit": "Sair",
+    "inspector": {
+      "show": "Mostrar Inspetor de contexto",
+      "disabled": "Inspetor de contexto desativado",
+      "close": "Fechar Inspetor de contexto",
+      "open": "Abrir Inspetor de contexto"
+    }
+  },
+  "updater": {
+    "unavailableTitle": "Atualizações indisponíveis",
+    "unavailableMessage": "Esta instalação não pode verificar atualizações automaticamente.",
+    "unavailableDetail": "Instale a versão mais recente no mesmo local em que você instalou o LumoraLingo.",
+    "checkFailedTitle": "Não foi possível verificar atualizações",
+    "checkFailedMessage": "O LumoraLingo não conseguiu verificar atualizações.",
+    "checkFailedDetail": "Verifique sua conexão e tente novamente.",
+    "updateFoundTitle": "Atualização encontrada",
+    "updateFoundMessage": "O LumoraLingo {{version}} está sendo baixado em segundo plano.",
+    "updateFoundDetail": "Você pode continuar usando o aplicativo enquanto o download termina.",
+    "upToDateTitle": "O LumoraLingo está atualizado",
+    "upToDateMessage": "Você está usando a versão mais recente disponível.",
+    "readyTitle": "Atualização pronta",
+    "readyMessage": "O LumoraLingo {{version}} está pronto para ser instalado.",
+    "readyDetail": "Reinicie agora para aplicar a atualização ou escolha Mais tarde para continuar trabalhando. Ela também será instalada quando você sair do aplicativo.",
+    "actions": {
+      "close": "Fechar",
+      "tryAgain": "Tentar novamente",
+      "ok": "OK",
+      "restartNow": "Reiniciar agora",
+      "later": "Mais tarde"
+    }
+  },
+  "startup": {
+    "title": "O LumoraLingo não pôde iniciar",
+    "serviceMissing": "Um serviço local necessário está ausente. Reinstale o LumoraLingo e tente novamente. Seus dados de aprendizagem permanecem neste dispositivo.",
+    "serviceTimeout": "Um serviço local demorou demais para iniciar. Tente novamente. Se isso continuar acontecendo, reinicie o LumoraLingo.",
+    "connectionFailed": "O LumoraLingo não conseguiu se conectar. Verifique sua conexão e tente novamente. Seus dados locais de aprendizagem permanecem neste dispositivo.",
+    "restart": {
+      "title": "O LumoraLingo precisa ser reiniciado",
+      "message": "O LumoraLingo encontrou um problema.",
+      "detail": "Abra o aplicativo novamente para continuar. Talvez seja necessário inserir outra vez as alterações que não foram salvas na tela atual.",
+      "relaunch": "Abrir novamente",
+      "closeApp": "Fechar aplicativo"
+    }
+  },
+  "recovery": {
+    "documentTitle": "Recuperação da inicialização do LumoraLingo",
+    "eyebrow": "Recuperação da inicialização",
+    "defaultTitle": "O LumoraLingo não pôde iniciar",
+    "defaultMessage": "O LumoraLingo não conseguiu concluir a inicialização. Tente novamente para continuar.",
+    "dataSafeStrong": "Seus dados locais de aprendizagem permanecem neste dispositivo.",
+    "guidance": "Primeiro, tente novamente. Se o problema continuar, abra os logs locais ou exporte um pacote de diagnóstico para o suporte.",
+    "actionsLabel": "Ações de recuperação da inicialização",
+    "retry": "Tentar novamente",
+    "retrying": "Tentando novamente…",
+    "export": "Exportar diagnóstico",
+    "exporting": "Exportando…",
+    "openLogs": "Abrir logs locais",
+    "close": "Fechar janela",
+    "privacy": "A exportação cria um arquivo no seu dispositivo. O LumoraLingo não o envia automaticamente.",
+    "status": {
+      "retrying": "Tentando iniciar o LumoraLingo novamente. Isso pode levar alguns instantes.",
+      "retryFailed": "O LumoraLingo não conseguiu tentar novamente. Feche o aplicativo, abra-o de novo e tente mais uma vez.",
+      "diagnosticsUnavailable": "O diagnóstico não está disponível nesta instalação. Abra os logs locais.",
+      "diagnosticsSaved": "O diagnóstico foi salvo na pasta escolhida. Nada foi enviado.",
+      "diagnosticsCancelled": "Nenhum pacote de diagnóstico foi salvo. Tente novamente ou abra os logs locais.",
+      "diagnosticsFailed": "Não foi possível exportar o diagnóstico. Tente novamente ou abra os logs locais.",
+      "logsUnavailable": "Os logs locais não estão disponíveis nesta instalação.",
+      "logsOpened": "A pasta de logs locais foi aberta. Nenhum arquivo foi enviado.",
+      "logsFailed": "Não foi possível abrir a pasta de logs. Exporte o diagnóstico."
+    }
+  },
+  "firstRun": {
+    "eyebrow": "Configuração do desktop",
+    "title": "Escolha onde o LumoraLingo guarda seus dados de aprendizagem",
+    "description": "Você pode usar o serviço hospedado, conectar seu próprio servidor ou começar com um perfil neste computador. Os recursos de IA, leitura de imagens, transcrição e voz ficam disponíveis depois que você configura os serviços em Configurações.",
+    "recommended": "Recomendado",
+    "cloud": {
+      "title": "Usar o LumoraLingo Cloud",
+      "description": "Sincronize os dados de aprendizagem compatíveis depois de entrar. Livros importados e mídias baixadas permanecem locais, a menos que um envio separado seja confirmado.",
+      "hint": "Entre para sincronizar entre dispositivos"
+    },
+    "local": {
+      "title": "Manter tudo neste computador",
+      "description": "Comece com um perfil armazenado neste computador. Os recursos compatíveis são salvos aqui, e a sincronização com a nuvem permanece desativada até você escolhê-la.",
+      "hint": "Não requer conta na nuvem"
+    },
+    "server": {
+      "title": "Conectar ao meu servidor",
+      "description": "Use seu servidor LumoraLingo auto-hospedado e mantenha o conteúdo compatível disponível offline.",
+      "address": "Endereço do servidor",
+      "connect": "Conectar ao meu servidor"
+    },
+    "errors": {
+      "cloudBuild": "O LumoraLingo Cloud não está disponível nesta compilação para desktop.",
+      "cloudTitle": "Configuração da nuvem indisponível",
+      "cloudMessage": "Não foi possível iniciar a configuração da nuvem. Tente novamente.",
+      "localTitle": "Configuração exclusiva do dispositivo indisponível",
+      "localMessage": "Não foi possível concluir a configuração exclusiva do dispositivo. Tente novamente.",
+      "invalidServer": "Digite um endereço completo do servidor que comece com http:// ou https://.",
+      "serverTitle": "Servidor não conectado",
+      "serverMessage": "Não foi possível conectar este servidor. Verifique o endereço e tente novamente."
+    }
+  },
+  "offline": {
+    "defaultTitle": "Conecte-se a um servidor para usar este recurso",
+    "defaultDescription": "Este recurso ainda não está disponível com armazenamento exclusivo do dispositivo. Conecte-se ao LumoraLingo Cloud ou a um servidor auto-hospedado para continuar.",
+    "setupTitle": "É preciso configurar o serviço",
+    "setupDescription": "Configure o serviço necessário de IA, fala, leitura de imagens ou transcrição nas Configurações do Desktop para usar este recurso.",
+    "pendingTitle": "Indisponível no modo exclusivo do dispositivo",
+    "pendingDescription": "Este recurso ainda não está disponível com armazenamento exclusivo do dispositivo, mesmo com seu serviço configurado.",
+    "serviceStatus": "Status do serviço",
+    "providers": {
+      "ai": "IA",
+      "voice": "Voz",
+      "ocr": "Leitura de imagens",
+      "transcription": "Transcrição",
+      "realtimeCaption": "Legendas ao vivo"
+    },
+    "providerStatus": {
+      "notConfigured": "Não configurado",
+      "local": "Disponível neste dispositivo",
+      "remote": "Serviço conectado",
+      "configured": "Configurado",
+      "setup": "Configure este serviço nas Configurações do Desktop para usar os recursos compatíveis.",
+      "offDevice": "Usa uma conexão com a internet e pode enviar somente o conteúdo que você escolher ao serviço configurado.",
+      "onDevice": "Configurado para processar o conteúdo compatível neste dispositivo."
+    },
+    "routes": {
+      "podcastLibrary": "As inscrições salvas e a importação e exportação de listas de inscrições funcionam neste dispositivo. Para pesquisar novos podcasts e atualizar inscrições, é preciso ter conexão com a internet.",
+      "podcastFeed": "Os detalhes salvos de podcasts e episódios funcionam neste dispositivo. Para atualizar uma inscrição, é preciso ter conexão com a internet.",
+      "podcastDiscovery": "Para pesquisar e visualizar novos podcasts, é preciso ter conexão com a internet. Inscrições importadas, playlists, favoritos e downloads continuam disponíveis offline.",
+      "reviews": "As revisões de Frases e Leitura são armazenadas neste dispositivo. A revisão de podcasts ainda não está disponível com armazenamento exclusivo do dispositivo.",
+      "voiceSetup": "A prática oral exige a configuração dos serviços de IA, fala ou legendas ao vivo nas Configurações do Desktop.",
+      "voicePending": "A prática oral ainda não está disponível com armazenamento exclusivo do dispositivo, mesmo depois de configurar os serviços de voz.",
+      "sourceLibrary": "O conteúdo de leitura importado e as inscrições de podcasts estão disponíveis neste dispositivo. Catálogos e descoberta online precisam de conexão com um servidor.",
+      "pdf": "PDFs e leitura visual ainda não estão disponíveis com armazenamento exclusivo do dispositivo. Conecte-se ao LumoraLingo Cloud ou a um servidor auto-hospedado para continuar.",
+      "audiobook": "Audiolivros ainda não estão disponíveis com armazenamento exclusivo do dispositivo. Conecte-se ao LumoraLingo Cloud ou a um servidor auto-hospedado para continuar.",
+      "comic": "Quadrinhos ainda não estão disponíveis com armazenamento exclusivo do dispositivo. Conecte-se ao LumoraLingo Cloud ou a um servidor auto-hospedado para continuar.",
+      "podcastTranscript": "Episódios salvos, progresso de escuta e transcrições existentes permanecem neste dispositivo. Para criar uma nova transcrição, é necessário um serviço de transcrição.",
+      "podcastTranscriptConfigured": "A reprodução de podcasts, o progresso e a criação de transcrições estão disponíveis com o serviço de transcrição configurado.",
+      "contentSource": "Esta fonte de conteúdo ainda não está disponível com armazenamento exclusivo do dispositivo. Conecte-se ao LumoraLingo Cloud ou a um servidor auto-hospedado para continuar.",
+      "analytics": "As estatísticas são calculadas com base nas atividades de aprendizagem, revisões, podcasts e progresso de conteúdo armazenados neste dispositivo.",
+      "debug": "Esta ferramenta de depuração não está disponível com armazenamento exclusivo do dispositivo.",
+      "sentenceStudy": "O conteúdo, o progresso e as revisões do Estudo de frases são armazenados neste dispositivo. Explicações por IA e ajuda com colocações exigem um serviço de IA configurado em Configurações."
+    },
+    "actions": {
+      "home": "Início",
+      "settings": "Configurações"
+    }
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "minimizeA11y": "Minimizar janela",
+    "maximize": "Maximizar",
+    "maximizeA11y": "Maximizar janela",
+    "close": "Fechar",
+    "closeA11y": "Fechar janela"
+  },
+  "diagnostics": {
+    "exportTitle": "Exportar pacote de diagnóstico",
+    "zipFiles": "Arquivos ZIP"
+  },
+  "inspector": {
+    "documentTitle": "Inspetor da atividade atual do Lumora",
+    "panelLabel": "Atividade de aprendizagem e diagnóstico",
+    "eyebrow": "LUMORA · SOMENTE LOCAL",
+    "title": "Atividade de aprendizagem",
+    "close": "Fechar Inspetor da atividade atual",
+    "ongoing": "Em andamento",
+    "recent": "Acabou de acontecer",
+    "advanced": "Diagnóstico avançado",
+    "summaryLabel": "Resumo da atividade",
+    "sources": "Fontes",
+    "background": "Segundo plano",
+    "recentCount": "Recentes",
+    "facts": "Fatos",
+    "producers": "PRODUTORES DE ATIVIDADE",
+    "registeredSources": "FONTES REGISTRADAS",
+    "recentItems": "ITENS DE ATIVIDADE RECENTES",
+    "confirmedFacts": "FATOS INTERNOS CONFIRMADOS",
+    "runtimeDiagnostics": "DIAGNÓSTICO DE EXECUÇÃO",
+    "offline": "offline",
+    "active": "{{active}}/{{total}} ativos",
+    "stale": "{{count}} desatualizados",
+    "noProducers": "Nenhum produtor",
+    "noSources": "Nenhuma fonte",
+    "noRecentItems": "Nenhum item de atividade recente",
+    "noFacts": "Nenhum fato",
+    "noIssues": "Nenhum problema",
+    "waiting": "O Inspetor da atividade atual está aguardando conexão",
+    "toggle": "Alternar inspetor da atividade de aprendizagem",
+    "lumenLabel": "Luz abstrata Lumen Aurora",
+    "resource": "recurso",
+    "payload": "carga"
+  }
+}

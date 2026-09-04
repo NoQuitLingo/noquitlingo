@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SUPPORTED_UI_LOCALES } from "@lumoralingo/i18n";
 import {
   SYNCED_PREFERENCE_DEFAULTS,
   buildSyncedPreferencesStorageKey,
@@ -89,11 +90,13 @@ describe("synced preference primitives", () => {
     expect(() => normalizeSyncedPreferencePatch({ theme: "auto" })).toThrow(
       "Invalid theme",
     );
-    expect(
-      normalizeSyncedPreferencePatch({ uiLocalePreference: "zh-CN" }),
-    ).toEqual({ uiLocalePreference: "zh-CN" });
+    for (const locale of SUPPORTED_UI_LOCALES) {
+      expect(
+        normalizeSyncedPreferencePatch({ uiLocalePreference: locale }),
+      ).toEqual({ uiLocalePreference: locale });
+    }
     expect(() =>
-      normalizeSyncedPreferencePatch({ uiLocalePreference: "zh-TW" }),
+      normalizeSyncedPreferencePatch({ uiLocalePreference: "en-GB" }),
     ).toThrow("Invalid uiLocalePreference");
   });
 

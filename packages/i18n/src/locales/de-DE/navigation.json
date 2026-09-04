@@ -1,0 +1,285 @@
+{
+  "tabs": {
+    "home": "Start",
+    "sources": "Quellen",
+    "review": "Wiederholen",
+    "stats": "Statistiken",
+    "settings": "Einstellungen",
+    "dictionary": "Wörterbuch",
+    "podcast": "Podcast",
+    "audiobook": "Hörbücher"
+  },
+  "actions": {
+    "goHome": "Zur Startseite",
+    "back": "Zurück",
+    "openAccountMenu": "Kontomenü öffnen",
+    "openAccountMenuFor": "Kontomenü für {{name}} öffnen"
+  },
+  "account": {
+    "learnerFallback": "Lernende Person"
+  },
+  "dashboard": {
+    "collections": {
+      "reading": {
+        "title": "Lesequellen",
+        "subtitle": "EPUB- und PDF-Bücher",
+        "description": "Wählen Sie eine EPUB- oder PDF-Datei aus und öffnen Sie dann den Leseablauf."
+      },
+      "podcast": {
+        "title": "Podcast-Quellen",
+        "subtitle": "Abonnierte Kanäle",
+        "description": "Öffnen Sie Kanal-Feeds und starten Sie intensive Sitzungen mit Transkript."
+      },
+      "audiobook": {
+        "title": "Hörbuchquellen",
+        "subtitle": "Vorgelesene Bücher",
+        "description": "Verwenden Sie eine Quelle zum entspannten Hören und zum Lernen mit Zeitleiste."
+      },
+      "visualReading": {
+        "title": "Visuelles Lesen",
+        "subtitle": "Comics und Bildergeschichten",
+        "description": "Bildergeschichten und Comics mit gespeichertem Seitenfortschritt."
+      }
+    },
+    "empty": {
+      "reading": {
+        "description": "Fügen Sie eine EPUB-Datei zum Lesen und für Satzübungen oder eine PDF-Datei für ein festes Seitenlayout hinzu.",
+        "setup": "Quellen öffnen",
+        "browse": "Alle Lesequellen durchsuchen",
+        "hero": "Lesequelle auswählen"
+      },
+      "podcast": {
+        "description": "Finden Sie einen Podcast-Kanal für normales oder intensives Hören.",
+        "setup": "Podcasts finden",
+        "browse": "Podcast-Zentrale öffnen",
+        "hero": "Podcast-Zentrale öffnen"
+      },
+      "audiobook": {
+        "description": "Fügen Sie ein Hörbuch hinzu, um es entspannt anzuhören oder mit Untertiteln zu lernen.",
+        "setup": "Quellen öffnen",
+        "browse": "Alle Hörbücher durchsuchen",
+        "hero": "Hörbuch auswählen"
+      },
+      "visualReading": {
+        "description": "Fügen Sie Comics oder EPUB-Dateien mit Bildseiten für visuelles Lesen hinzu.",
+        "setup": "Visuelles Lesen öffnen",
+        "browse": "Visuelles Lesen öffnen",
+        "hero": "Visuelles Lesen öffnen"
+      }
+    },
+    "home": {
+      "continueTitle": "Machen Sie dort weiter, wo Sie aufgehört haben.",
+      "allEmptyTitle": "Fügen Sie eine Quelle hinzu, um mit dem Lernen zu beginnen",
+      "allEmptyDescription": "Wählen Sie eine Lesequelle, einen Podcast, ein Hörbuch oder einen Comic aus. Ihre Sitzungen werden hier angezeigt, sobald Sie beginnen.",
+      "firstSessionTitle": "Starten Sie Ihre erste 5-Minuten-Sitzung",
+      "firstSessionDescription": "Wählen Sie eine Quelle aus und LumoraLingo merkt sich hier Ihren Fortschritt.",
+      "oneTapDescription": "Ein Tippen öffnet den Lernarbeitsbereich.",
+      "quickActions": "Schnellaktionen"
+    },
+    "actions": {
+      "findPodcasts": "Podcasts finden",
+      "openSources": "Quellen öffnen",
+      "openVisualReading": "Visuelles Lesen öffnen",
+      "browse": "Durchsuchen",
+      "startSetup": "Einrichtung starten",
+      "startReading": "Lesen starten",
+      "startPodcast": "Podcast starten",
+      "startAudiobook": "Hörbuch starten",
+      "retrySources": "Quellen erneut laden",
+      "loadMoreSources": "Weitere Quellen laden",
+      "retryLoadingSources": "Laden der Quellen erneut versuchen"
+    },
+    "a11y": {
+      "openCollection": "{{title}} öffnen",
+      "openSource": "{{title}} öffnen",
+      "scrollCollectionLeft": "{{title}} nach links scrollen",
+      "scrollCollectionRight": "{{title}} nach rechts scrollen",
+      "enterCollection": "{{title}} aufrufen",
+      "showFailureReason": "Fehlergrund für {{title}} anzeigen"
+    },
+    "sourceCount_one": "{{formattedCount}} Quelle",
+    "sourceCount_other": "{{formattedCount}} Quellen",
+    "sourceAvailable_one": "{{formattedCount}} Quelle verfügbar.",
+    "sourceAvailable_other": "{{formattedCount}} Quellen verfügbar.",
+    "modeCount_one": "{{formattedCount}} Modus",
+    "modeCount_other": "{{formattedCount}} Modi",
+    "episodeCount_one": "{{formattedCount}} Folge",
+    "episodeCount_other": "{{formattedCount}} Folgen",
+    "activityProgress": "{{studied}}/{{total}} aktiv",
+    "openingPodcast": {
+      "title": "Podcast-Quellen werden geöffnet",
+      "message": "Podcast-Arbeitsbereich wird vorbereitet…"
+    },
+    "errors": {
+      "homeTitle": "Startseite nicht verfügbar",
+      "homeMessage": "Ihre Startseite konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "dashboardTitle": "Dashboard nicht verfügbar",
+      "dashboardMessage": "Das Dashboard konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "sourcesTitle": "Quellen nicht verfügbar",
+      "sourcesMessage": "Ihre Quellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "sourceNotFoundTitle": "Quelle nicht gefunden",
+      "sourceNotFoundMessage": "Diese Quelle wurde möglicherweise entfernt oder ist in der aktuellen Sammlung nicht verfügbar.",
+      "sourceUnavailable": "Quelle nicht verfügbar",
+      "unreadableArchive": "Archiv nicht lesbar",
+      "unreadableArchiveMessage": "LumoraLingo hat diesen Comic gefunden, er enthält jedoch keine lesbaren Bildseiten.",
+      "sourceUnavailableMessage": "Diese Quelle kann derzeit nicht geöffnet werden.",
+      "archiveUnreadable": "LumoraLingo hat dieses Archiv gefunden, kann es jedoch nicht lesen.",
+      "readingSourceTitle": "Lesequelle nicht verfügbar",
+      "readingDetailsMessage": "Die Details dieses Buchs konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "readingSourcesMessage": "Ihre Lesequellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "readingLoadMoreMessage": "Weitere Lesequellen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "readingSourceMessage": "Diese Lesequelle konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "audiobooksTitle": "Hörbücher nicht verfügbar",
+      "audiobooksMessage": "Ihre Hörbuchquellen konnten nicht geladen werden. Versuchen Sie es erneut."
+    },
+    "source": {
+      "collection": "Sammlung",
+      "backToCollections": "Zurück zu Sammlungen",
+      "backToSources": "Zurück zu Quellen",
+      "studyModes": "Lernmodi",
+      "chooseBookMode": "Wählen Sie einen Lernweg für dieses Buch.",
+      "chooseSourceMode": "Wählen Sie einen Lernweg für diese Quelle.",
+      "continueSession": "Sitzung fortsetzen",
+      "loadingChapterStatus": "Kapitelstatus wird geladen…",
+      "loadingMore": "Weitere Quellen werden geladen…",
+      "loading": "Quellen werden geladen",
+      "loadingReading": "Lesequellen werden geladen",
+      "loadingAudiobook": "Hörbuchquellen werden geladen",
+      "loadingVisualReading": "Quellen für visuelles Lesen werden geladen",
+      "loadingCollections": "Quellensammlungen werden geladen",
+      "loadingHome": "Start-Dashboard wird geladen",
+      "noneTitle": "Keine Quellen gefunden",
+      "noneMessage": "Fügen Sie eine Quelle hinzu oder abonnieren Sie eine, um aus dieser Sammlung zu lernen.",
+      "ready": "Bereit",
+      "subscribed": "Abonniert",
+      "untitled": "Ohne Titel",
+      "continueLearning": "Weiterlernen",
+      "readingSource": "Lesequelle",
+      "podcastChannel": "Podcast-Kanal",
+      "audiobookSource": "Hörbuchquelle",
+      "visualReading": "Visuelles Lesen",
+      "generic": "Quelle",
+      "learningSource": "Lernquelle",
+      "pdfDocument": "PDF-Dokument",
+      "epubSource": "EPUB-Quelle",
+      "failed": "FEHLGESCHLAGEN",
+      "sourceFailed": "Quelle fehlgeschlagen",
+      "learningMigration": "Lernmigration",
+      "unsupported": "Nicht unterstützt",
+      "drmBlocked": "Durch DRM gesperrt",
+      "drmMessage": "Diese Datei ist durch DRM geschützt. Fügen Sie eine DRM-freie Kopie hinzu, um fortzufahren.",
+      "conversionFailed": "Konvertierung fehlgeschlagen",
+      "migrationMessage": "Gespeicherte Lese- und Wiederholungspositionen werden migriert. Versuchen Sie es nach Abschluss der Indizierung erneut.",
+      "formatNotReady": "Das Lesen von {{format}} ist noch nicht bereit.",
+      "formatIndexFailed": "{{format}} konnte nicht indiziert werden.",
+      "indexing": "Indizierung läuft",
+      "queued": "Vorgemerkt",
+      "tooLarge": "Zu groß",
+      "notReady": "Nicht bereit",
+      "untitledComic": "Comic ohne Titel",
+      "comicFormat": "{{format}}-Comic",
+      "comicSummary": "Bildergeschichte mit gespeichertem Seitenfortschritt.",
+      "comicUnavailableMessage": "LumoraLingo hat diese Datei gefunden, sie kann jedoch nicht als lesbare Bildergeschichte geöffnet werden.",
+      "needsAttention": "Eingriff erforderlich",
+      "pageCount_one": "{{formattedCount}} Seite",
+      "pageCount_other": "{{formattedCount}} Seiten",
+      "trackCount_one": "{{formattedCount}} Titel",
+      "trackCount_other": "{{formattedCount}} Titel",
+      "podcastHubTitle": "Podcast-Zentrale",
+      "podcastHubSubtitle": "Bibliothek / Entdecken / Downloads",
+      "podcastHubSummary": "Öffnen Sie den vollständigen Podcast-Arbeitsbereich mit allen Funktionen.",
+      "podcastHubAction": "Podcast-Arbeitsbereich öffnen"
+    },
+    "modes": {
+      "immersiveReading": {
+        "title": "Vertieftes Lesen",
+        "description": "Öffnen Sie die Kapitelliste und wechseln Sie dann in den Lesemodus."
+      },
+      "sentenceMastery": {
+        "title": "Satztraining",
+        "description": "Öffnen Sie die Kapitelliste und lernen Sie Satz für Satz."
+      },
+      "resumeChapter": {
+        "title": "Letztes Kapitel fortsetzen",
+        "description": "Springen Sie direkt zu Ihrem letzten nicht abgeschlossenen Kapitel."
+      },
+      "pdfReading": {
+        "title": "PDF lesen",
+        "description": "Öffnen Sie den PDF-Reader mit festem Layout und gespeichertem Seitenfortschritt."
+      },
+      "pdfReader": {
+        "title": "PDF-Reader",
+        "description": "Öffnen Sie den nativen Seitenreader und halten Sie den PDF-Seitenfortschritt synchron."
+      },
+      "channelFeed": {
+        "title": "Kanal-Feed",
+        "description": "Öffnen Sie den Quellkanal und wählen Sie Folgen aus."
+      },
+      "interactiveTranscript": {
+        "title": "Interaktives Transkript",
+        "description": "Nutzen Sie intensives Hören mit dem Transkriptablauf."
+      },
+      "visualReader": {
+        "title": "Visueller Reader",
+        "description": "Öffnen Sie den Bildseiten-Reader und halten Sie den Seitenfortschritt synchron."
+      },
+      "casualListening": {
+        "title": "Entspanntes Hören",
+        "description": "Öffnen Sie die Hörbuchwiedergabe kapitelweise."
+      },
+      "timelineStudy": {
+        "title": "Untertiteltraining mit Zeitleiste",
+        "description": "Öffnen Sie den intensiven Untertitel-Player mit Zeitleiste."
+      }
+    },
+    "continue": {
+      "types": {
+        "reading": "Lesen",
+        "podcast": "Podcast",
+        "visualReading": "Visuelles Lesen",
+        "pdf": "PDF",
+        "audiobook": "Hörbuch"
+      },
+      "badges": {
+        "sentence": "Satz",
+        "intensive": "Intensiv",
+        "timeline": "Zeitleiste",
+        "casual": "Entspannt",
+        "comic": "Comic",
+        "playlist": "PLAYLIST",
+        "channel": "KANAL",
+        "single": "EINZELN"
+      },
+      "actions": {
+        "playlist": "Playlist fortsetzen",
+        "channel": "Kanal fortsetzen",
+        "podcast": "Podcast fortsetzen"
+      },
+      "chapter": "Kap. {{number}}",
+      "next": "Als Nächstes: {{title}}",
+      "handoff": "{{completed}} abgeschlossen. {{next}} ist bereit.",
+      "chapterFallback": "Kapitel",
+      "nextChapterFallback": "Nächstes Kapitel",
+      "stackA11y_one": "{{title}}, {{formattedCount}} nicht abgeschlossenes Kapitel",
+      "stackA11y_other": "{{title}}, {{formattedCount}} nicht abgeschlossene Kapitel",
+      "nextBadge": "Weiter"
+    },
+    "visualReading": {
+      "emptyTitle": "Fügen Sie Comics oder EPUB-Dateien mit Bildseiten hinzu, um mit dem visuellen Lesen zu beginnen.",
+      "emptyMessage": "LumoraLingo durchsucht Ihre lokalen Bibliotheken und speichert den Seitenfortschritt für Web und Mobilgeräte.",
+      "formats": "Unterstützte Formate: .cbz, .zip, .cbr, .rar, .epub mit Bildseiten",
+      "unavailableTitle": "Visuelles Lesen nicht verfügbar",
+      "unavailableMessage": "Ihre Quellen für visuelles Lesen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "ocrStartTitle": "OCR konnte nicht gestartet werden",
+      "ocrStartMessage": "OCR konnte für diesen Comic nicht gestartet werden. Versuchen Sie es erneut.",
+      "ocrStartA11y": "OCR für {{title}} starten",
+      "retryOcr": "OCR erneut versuchen",
+      "ocrAllPages": "OCR für alle Seiten",
+      "closeActions": "Comic-Aktionen schließen",
+      "comicActions": "Comic-Aktionen",
+      "ocrFailed": "OCR fehlgeschlagen",
+      "ocrReady": "OCR bereit",
+      "ocrProgress": "OCR {{percent}} %"
+    }
+  }
+}

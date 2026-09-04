@@ -1,0 +1,215 @@
+{
+  "menu": {
+    "file": "Tệp",
+    "view": "Xem",
+    "help": "Trợ giúp",
+    "retryLoad": "Thử tải lại",
+    "togglePlayback": "Phát/tạm dừng",
+    "previousSentence": "Câu trước",
+    "nextSentence": "Câu tiếp theo",
+    "openLogFolder": "Mở thư mục nhật ký",
+    "openLogFile": "Mở tệp nhật ký máy tính",
+    "checkForUpdates": "Kiểm tra bản cập nhật"
+  },
+  "tray": {
+    "summary": "Tác vụ: {{running}} đang chạy, {{failed}} thất bại",
+    "tooltip": "LumoraLingo ({{running}} đang chạy, {{failed}} thất bại)",
+    "showApp": "Hiện ứng dụng",
+    "openTaskCenter": "Mở trung tâm tác vụ",
+    "retryLoad": "Thử tải lại",
+    "quit": "Thoát",
+    "inspector": {
+      "show": "Hiện Trình kiểm tra Ngữ cảnh",
+      "disabled": "Trình kiểm tra Ngữ cảnh đã tắt",
+      "close": "Đóng Trình kiểm tra Ngữ cảnh",
+      "open": "Mở Trình kiểm tra Ngữ cảnh"
+    }
+  },
+  "updater": {
+    "unavailableTitle": "Không thể cập nhật",
+    "unavailableMessage": "Bản cài đặt này không thể tự động kiểm tra bản cập nhật.",
+    "unavailableDetail": "Hãy cài phiên bản mới nhất từ cùng nơi bạn đã cài LumoraLingo.",
+    "checkFailedTitle": "Không thể kiểm tra bản cập nhật",
+    "checkFailedMessage": "LumoraLingo không thể kiểm tra bản cập nhật.",
+    "checkFailedDetail": "Hãy kiểm tra kết nối rồi thử lại.",
+    "updateFoundTitle": "Đã tìm thấy bản cập nhật",
+    "updateFoundMessage": "LumoraLingo {{version}} đang được tải xuống trong nền.",
+    "updateFoundDetail": "Bạn có thể tiếp tục dùng ứng dụng trong khi quá trình tải hoàn tất.",
+    "upToDateTitle": "LumoraLingo đã được cập nhật",
+    "upToDateMessage": "Bạn đang dùng phiên bản mới nhất hiện có.",
+    "readyTitle": "Bản cập nhật đã sẵn sàng",
+    "readyMessage": "LumoraLingo {{version}} đã sẵn sàng để cài đặt.",
+    "readyDetail": "Khởi động lại ngay để áp dụng, hoặc chọn Để sau để tiếp tục làm việc. Bản cập nhật cũng sẽ được cài khi bạn thoát ứng dụng.",
+    "actions": {
+      "close": "Đóng",
+      "tryAgain": "Thử lại",
+      "ok": "OK",
+      "restartNow": "Khởi động lại ngay",
+      "later": "Để sau"
+    }
+  },
+  "startup": {
+    "title": "LumoraLingo không thể khởi động",
+    "serviceMissing": "Thiếu một dịch vụ cục bộ bắt buộc. Hãy cài lại LumoraLingo rồi thử lại. Dữ liệu học tập của bạn vẫn còn trên thiết bị này.",
+    "serviceTimeout": "Một dịch vụ cục bộ mất quá nhiều thời gian để khởi động. Hãy thử lại. Nếu vẫn tiếp diễn, hãy khởi động lại LumoraLingo.",
+    "connectionFailed": "LumoraLingo không thể kết nối. Hãy kiểm tra kết nối rồi thử lại. Dữ liệu học tập cục bộ của bạn vẫn còn trên thiết bị này.",
+    "restart": {
+      "title": "LumoraLingo cần khởi động lại",
+      "message": "LumoraLingo đã gặp sự cố.",
+      "detail": "Mở lại ứng dụng để tiếp tục. Bạn có thể cần nhập lại các thay đổi chưa được lưu trên màn hình hiện tại.",
+      "relaunch": "Mở lại",
+      "closeApp": "Đóng ứng dụng"
+    }
+  },
+  "recovery": {
+    "documentTitle": "Khôi phục khởi động LumoraLingo",
+    "eyebrow": "Khôi phục khởi động",
+    "defaultTitle": "LumoraLingo không thể khởi động",
+    "defaultMessage": "LumoraLingo không thể hoàn tất quá trình khởi động. Hãy thử lại để tiếp tục.",
+    "dataSafeStrong": "Dữ liệu học tập cục bộ của bạn vẫn còn trên thiết bị này.",
+    "guidance": "Trước tiên hãy thử lại. Nếu sự cố tiếp diễn, bạn có thể mở nhật ký cục bộ hoặc xuất gói chẩn đoán để được hỗ trợ.",
+    "actionsLabel": "Các thao tác khôi phục khởi động",
+    "retry": "Thử lại",
+    "retrying": "Đang thử lại…",
+    "export": "Xuất dữ liệu chẩn đoán",
+    "exporting": "Đang xuất…",
+    "openLogs": "Mở nhật ký cục bộ",
+    "close": "Đóng cửa sổ",
+    "privacy": "Thao tác xuất sẽ tạo một tệp trên thiết bị của bạn. LumoraLingo không tự động tải tệp này lên.",
+    "status": {
+      "retrying": "Đang thử khởi động lại LumoraLingo. Quá trình này có thể mất một lúc.",
+      "retryFailed": "LumoraLingo không thể thử lại. Hãy đóng ứng dụng, mở lại rồi thử thêm một lần.",
+      "diagnosticsUnavailable": "Dữ liệu chẩn đoán không khả dụng trong bản cài đặt này. Hãy mở nhật ký cục bộ thay thế.",
+      "diagnosticsSaved": "Dữ liệu chẩn đoán đã được lưu vào thư mục bạn chọn. Không có gì được tải lên.",
+      "diagnosticsCancelled": "Không có gói chẩn đoán nào được lưu. Hãy thử lại hoặc mở nhật ký cục bộ.",
+      "diagnosticsFailed": "Không thể xuất dữ liệu chẩn đoán. Hãy thử lại hoặc mở nhật ký cục bộ.",
+      "logsUnavailable": "Nhật ký cục bộ không khả dụng trong bản cài đặt này.",
+      "logsOpened": "Đã mở thư mục nhật ký cục bộ. Không có tệp nào được tải lên.",
+      "logsFailed": "Không thể mở thư mục nhật ký. Hãy xuất dữ liệu chẩn đoán thay thế."
+    }
+  },
+  "firstRun": {
+    "eyebrow": "Thiết lập máy tính",
+    "title": "Chọn nơi LumoraLingo lưu dữ liệu học tập của bạn",
+    "description": "Bạn có thể dùng dịch vụ được lưu trữ, kết nối máy chủ riêng hoặc bắt đầu với hồ sơ trên máy tính này. Các tính năng AI, đọc hình ảnh, phiên âm và giọng nói sẽ khả dụng sau khi bạn thiết lập dịch vụ tương ứng trong Cài đặt.",
+    "recommended": "Đề xuất",
+    "cloud": {
+      "title": "Dùng LumoraLingo Cloud",
+      "description": "Đồng bộ dữ liệu học tập được hỗ trợ sau khi đăng nhập. Sách đã nhập và nội dung đa phương tiện đã tải vẫn ở cục bộ trừ khi bạn xác nhận tải lên riêng.",
+      "hint": "Đăng nhập để đồng bộ giữa các thiết bị"
+    },
+    "local": {
+      "title": "Giữ mọi thứ trên máy tính này",
+      "description": "Bắt đầu với hồ sơ được lưu trên máy tính này. Các tính năng được hỗ trợ sẽ lưu tại đây và đồng bộ Cloud vẫn tắt cho đến khi bạn chọn bật.",
+      "hint": "Không cần tài khoản đám mây"
+    },
+    "server": {
+      "title": "Kết nối với máy chủ của tôi",
+      "description": "Dùng máy chủ LumoraLingo tự lưu trữ trong khi vẫn giữ nội dung được hỗ trợ khả dụng ngoại tuyến.",
+      "address": "Địa chỉ máy chủ",
+      "connect": "Kết nối với máy chủ của tôi"
+    },
+    "errors": {
+      "cloudBuild": "LumoraLingo Cloud không khả dụng trong bản dựng máy tính này.",
+      "cloudTitle": "Không thể thiết lập Cloud",
+      "cloudMessage": "Chúng tôi không thể bắt đầu thiết lập Cloud. Hãy thử lại.",
+      "localTitle": "Không thể thiết lập chế độ chỉ trên thiết bị",
+      "localMessage": "Chúng tôi không thể hoàn tất thiết lập chỉ trên thiết bị. Hãy thử lại.",
+      "invalidServer": "Nhập địa chỉ máy chủ đầy đủ bắt đầu bằng http:// hoặc https://.",
+      "serverTitle": "Máy chủ chưa kết nối",
+      "serverMessage": "Chúng tôi không thể kết nối máy chủ này. Hãy kiểm tra địa chỉ rồi thử lại."
+    }
+  },
+  "offline": {
+    "defaultTitle": "Kết nối máy chủ để dùng tính năng này",
+    "defaultDescription": "Tính năng này chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+    "setupTitle": "Cần thiết lập dịch vụ",
+    "setupDescription": "Thiết lập dịch vụ AI, giọng nói, đọc hình ảnh hoặc phiên âm bắt buộc trong Cài đặt Máy tính để dùng tính năng này.",
+    "pendingTitle": "Chưa khả dụng ở chế độ chỉ trên thiết bị",
+    "pendingDescription": "Tính năng này chưa khả dụng với bộ nhớ chỉ trên thiết bị, dù dịch vụ đã được cấu hình.",
+    "serviceStatus": "Trạng thái dịch vụ",
+    "providers": {
+      "ai": "AI",
+      "voice": "Giọng nói",
+      "ocr": "Đọc hình ảnh",
+      "transcription": "Phiên âm",
+      "realtimeCaption": "Phụ đề trực tiếp"
+    },
+    "providerStatus": {
+      "notConfigured": "Chưa thiết lập",
+      "local": "Khả dụng trên thiết bị này",
+      "remote": "Dịch vụ đã kết nối",
+      "configured": "Đã cấu hình",
+      "setup": "Thiết lập dịch vụ này trong Cài đặt Máy tính để dùng các tính năng được hỗ trợ.",
+      "offDevice": "Dùng kết nối internet và có thể chỉ gửi nội dung bạn chọn đến dịch vụ đã cấu hình.",
+      "onDevice": "Được cấu hình để xử lý nội dung được hỗ trợ trên thiết bị này."
+    },
+    "routes": {
+      "podcastLibrary": "Các đăng ký đã lưu cùng thao tác nhập và xuất danh sách đăng ký hoạt động trên thiết bị này. Việc tìm podcast mới và làm mới đăng ký cần kết nối internet.",
+      "podcastFeed": "Thông tin podcast và tập đã lưu hoạt động trên thiết bị này. Việc làm mới đăng ký cần kết nối internet.",
+      "podcastDiscovery": "Việc tìm và xem trước podcast mới cần kết nối internet. Các đăng ký đã nhập, danh sách phát, mục yêu thích và bản tải xuống vẫn khả dụng ngoại tuyến.",
+      "reviews": "Ôn tập Câu và Đọc được lưu trên thiết bị này. Ôn tập podcast chưa khả dụng với bộ nhớ chỉ trên thiết bị.",
+      "voiceSetup": "Luyện nói cần dịch vụ AI, giọng nói hoặc phụ đề trực tiếp được thiết lập trong Cài đặt Máy tính.",
+      "voicePending": "Luyện nói chưa khả dụng với bộ nhớ chỉ trên thiết bị, ngay cả sau khi thiết lập dịch vụ giọng nói.",
+      "sourceLibrary": "Nội dung đọc đã nhập và đăng ký podcast khả dụng trên thiết bị này. Danh mục và khám phá trực tuyến cần kết nối máy chủ.",
+      "pdf": "PDF và đọc hình ảnh chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "audiobook": "Sách nói chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "comic": "Truyện tranh chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "podcastTranscript": "Các tập đã lưu, tiến độ nghe và bản chép lời hiện có vẫn ở trên thiết bị này. Việc tạo bản chép lời mới cần dịch vụ phiên âm.",
+      "podcastTranscriptConfigured": "Nghe podcast, tiến độ và tạo bản chép lời khả dụng với dịch vụ phiên âm bạn đã cấu hình.",
+      "contentSource": "Nguồn nội dung này chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "analytics": "Số liệu được tính từ hoạt động học tập, ôn tập, podcast và tiến độ nội dung được lưu trên thiết bị này.",
+      "debug": "Công cụ gỡ lỗi này không khả dụng với bộ nhớ chỉ trên thiết bị.",
+      "sentenceStudy": "Nội dung, tiến độ và ôn tập Học Câu được lưu trên thiết bị này. Giải thích AI và trợ giúp cụm từ kết hợp cần dịch vụ AI được cấu hình trong Cài đặt."
+    },
+    "actions": {
+      "home": "Trang chủ",
+      "settings": "Cài đặt"
+    }
+  },
+  "window": {
+    "minimize": "Thu nhỏ",
+    "minimizeA11y": "Thu nhỏ cửa sổ",
+    "maximize": "Phóng to",
+    "maximizeA11y": "Phóng to cửa sổ",
+    "close": "Đóng",
+    "closeA11y": "Đóng cửa sổ"
+  },
+  "diagnostics": {
+    "exportTitle": "Xuất gói chẩn đoán",
+    "zipFiles": "Tệp ZIP"
+  },
+  "inspector": {
+    "documentTitle": "Trình kiểm tra Hoạt động Hiện tại Lumora",
+    "panelLabel": "Hoạt động học tập và chẩn đoán",
+    "eyebrow": "LUMORA · CHỈ CỤC BỘ",
+    "title": "Hoạt động học tập",
+    "close": "Đóng Trình kiểm tra Hoạt động Hiện tại",
+    "ongoing": "Đang diễn ra",
+    "recent": "Vừa xảy ra",
+    "advanced": "Chẩn đoán nâng cao",
+    "summaryLabel": "Tóm tắt hoạt động",
+    "sources": "Nguồn",
+    "background": "Nền",
+    "recentCount": "Gần đây",
+    "facts": "Dữ kiện",
+    "producers": "NGUỒN TẠO HOẠT ĐỘNG",
+    "registeredSources": "NGUỒN ĐÃ ĐĂNG KÝ",
+    "recentItems": "MỤC HOẠT ĐỘNG GẦN ĐÂY",
+    "confirmedFacts": "DỮ KIỆN NỘI BỘ ĐÃ XÁC NHẬN",
+    "runtimeDiagnostics": "CHẨN ĐOÁN THỜI GIAN CHẠY",
+    "offline": "ngoại tuyến",
+    "active": "{{active}}/{{total}} đang hoạt động",
+    "stale": "{{count}} quá hạn",
+    "noProducers": "Không có nguồn tạo",
+    "noSources": "Không có nguồn",
+    "noRecentItems": "Không có mục hoạt động gần đây",
+    "noFacts": "Không có dữ kiện",
+    "noIssues": "Không có sự cố",
+    "waiting": "Trình kiểm tra Hoạt động Hiện tại đang chờ kết nối",
+    "toggle": "Bật hoặc tắt trình kiểm tra hoạt động học tập",
+    "lumenLabel": "Ánh sáng trừu tượng Lumen Aurora",
+    "resource": "tài nguyên",
+    "payload": "tải trọng"
+  }
+}

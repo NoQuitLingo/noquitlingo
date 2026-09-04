@@ -1,0 +1,179 @@
+{
+  "index": {
+    "backHome": "ホームに戻る",
+    "eyebrow": "開発ツール",
+    "title": "デバッグワークスペース",
+    "tools": {
+      "analytics": {
+        "title": "分析トラッカー",
+        "description": "フロントエンドのトラッカーキュー、最近のペイロード、送信試行を確認します。"
+      },
+      "voxtral": {
+        "title": "Voxtral Realtime",
+        "description": "マイク音声を vLLM のリアルタイム WebSocket 文字起こしエンドポイントへストリーミングします。"
+      },
+      "voiceLab": {
+        "title": "Voice Lab",
+        "description": "TTS、STT、ライブ音声、エージェントループの音声プロバイダー連携をテストします。"
+      },
+      "practice": {
+        "title": "練習",
+        "description": "一文練習のフロー、履歴、設定、フィードバック API をテストします。"
+      }
+    }
+  },
+  "common": {
+    "back": "戻る",
+    "clear": "クリア",
+    "apply": "適用",
+    "previous": "前へ",
+    "next": "次へ",
+    "yes": "はい",
+    "no": "いいえ",
+    "success": "成功",
+    "failed": "失敗"
+  },
+  "analytics": {
+    "back": "診断に戻る",
+    "eyebrow": "フロントエンド分析",
+    "inspectorTitle": "トラッカーインスペクター",
+    "mobileTitle": "分析デバッグ",
+    "actions": {
+      "sample": "サンプル",
+      "sampleEvent": "サンプルイベント",
+      "flush": "送信",
+      "flushNow": "今すぐ送信",
+      "clear": "クリア",
+      "clearDebugState": "デバッグ状態をクリア"
+    },
+    "state": {
+      "title": "トラッカー状態",
+      "initialized": "初期化済み",
+      "queueLength": "キューの長さ",
+      "flushing": "送信中"
+    },
+    "history": {
+      "tracked": "追跡イベント履歴",
+      "recentQueue": "最近のキューイベント",
+      "flush": "送信履歴",
+      "server": "サーバーイベント",
+      "filterModule": "モジュールで絞り込み（例: reading）",
+      "module": "モジュール",
+      "filterEventName": "イベント名で絞り込み",
+      "eventName": "イベント名",
+      "total": "合計: {{count}}",
+      "page": "ページ {{page}}",
+      "loading": "イベント履歴を読み込み中…",
+      "emptyFiltered": "現在のフィルターに一致するイベントはありません。",
+      "emptyQueue": "ローカルキューにイベントはありません。",
+      "emptyFlush": "送信試行はまだ記録されていません。",
+      "emptyServer": "サーバーイベントが見つかりません。",
+      "eventCount_other": "{{formattedCount}} 件のイベント",
+      "started": "開始: {{date}}",
+      "finished": "終了: {{date}}"
+    }
+  },
+  "voxtral": {
+    "back": "診断に戻る",
+    "eyebrow": "リアルタイム ASR デバッグ",
+    "title": "Voxtral Realtime",
+    "status": {
+      "idle": "待機中",
+      "connecting": "接続中",
+      "recording": "録音中",
+      "stopping": "停止中",
+      "error": "確認が必要"
+    },
+    "fields": {
+      "websocketUrl": "WebSocket URL",
+      "model": "モデル",
+      "token": "Bearer トークン / API キーのプロトコル値（任意）",
+      "tokenPlaceholder": "vLLM に API キーがない場合は空欄"
+    },
+    "actions": {
+      "start": "マイク文字起こしを開始",
+      "stop": "停止",
+      "clear": "クリア"
+    },
+    "transcript": {
+      "partial": "途中結果",
+      "partialEmpty": "マイクに話すとリアルタイムのテキストが表示されます…",
+      "final": "確定した文字起こし",
+      "finalEmpty": "確定した文字起こしがここに表示されます。"
+    },
+    "events": {
+      "title": "イベントログ",
+      "a11y": "件数制限付き接続イベント",
+      "empty": "イベントはまだありません。",
+      "directions": {
+        "client": "クライアント",
+        "server": "サーバー",
+        "system": "システム"
+      }
+    },
+    "logs": {
+      "connecting": "安全に接続しています。",
+      "received": "{{event}} イベントを受信しました。",
+      "interrupted": "ライブ接続が中断されました。",
+      "closed": "ライブ接続が閉じられました。",
+      "sessionSettingsSent": "セッション設定を送信しました。",
+      "audioPrepared": "音声ストリームを準備しました。",
+      "chunksSent": "音声チャンクを {{count}} 個送信しました。",
+      "recordingFormat": "{{sampleRate}} Hz で録音 → 16 kHz PCM16。",
+      "serviceError": "ライブ文字起こしサービスからエラーが報告されました。",
+      "audioFinished": "音声ストリームが終了しました。",
+      "microphoneStopped": "マイクを停止しました。transcription.done を待っています。",
+      "timeout": "transcription.done の待機がタイムアウトしました。WebSocket を閉じます。"
+    }
+  },
+  "readingBenchmark": {
+    "title": "リーディングベンチマーク",
+    "back": "戻る",
+    "resetRun": "実行をリセット",
+    "milliseconds": "{{value}} ms",
+    "metrics": {
+      "corpus": "コーパス",
+      "sentences": "文",
+      "nodes": "ノード",
+      "lookups": "検索",
+      "collocations": "コロケーション",
+      "commits": "コミット",
+      "mount": "マウント",
+      "last": "最終",
+      "max": "最大",
+      "average": "平均",
+      "base": "ベース",
+      "initial": "初期",
+      "stress": "負荷",
+      "visible": "表示中",
+      "items": "項目",
+      "capture": "キャプチャ",
+      "scrollRun": "スクロール実行",
+      "scrollMax": "スクロール最大",
+      "layoutShifts": "レイアウトシフト",
+      "hydrate": "ハイドレート",
+      "tapCommitCancel": "タップ c/c"
+    },
+    "states": { "locked": "ロック中", "capturing": "キャプチャ中" },
+    "actions": {
+      "longX4": "長文 ×4",
+      "baseline": "ベースライン",
+      "static": "静的",
+      "asyncBurst": "非同期バースト",
+      "scrollDownLoading": "下へスクロールして読み込み",
+      "scrollUpLoading": "上へスクロールして読み込み",
+      "tapWhileLoading": "読み込み中にタップ",
+      "realResume": "実際の再開",
+      "pinnedChunks": "固定チャンク",
+      "restoreProbe": "復元プローブ",
+      "replayProbe": "再生プローブ"
+    },
+    "hint": "最初のロック後にスワイプするとスクロール実行を記録し、単語をタップするとタッププローブを記録します。",
+    "chunkSummary": "{{label}} · {{current}}/{{total}} チャンク",
+    "chunkMarker": "チャンク {{current}}/{{total}} · 文 {{range}}",
+    "resume": {
+      "title": "実際の再開ハーネス",
+      "bootstrapping": "テスト記事を初期化中…"
+    }
+  }
+}

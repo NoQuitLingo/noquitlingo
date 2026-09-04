@@ -41,8 +41,8 @@ try {
     },
   });
   assert.equal(invalid.desktopRuntimeMode, "unset");
-  assert.equal(invalid.uiLocalePreference, "system");
-  assert.equal(invalid.resolvedUiLocale, "en-US");
+  assert.equal(invalid.uiLocalePreference, "zh-TW");
+  assert.equal(invalid.resolvedUiLocale, "zh-TW");
   assert.equal(invalid.backendBaseUrl, "https://api.example.com/");
   assert.equal(invalid.cloudSyncEnabled, false);
   assert.equal(invalid.localMergeRequired, false);
