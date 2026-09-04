@@ -419,7 +419,7 @@ export default function PodcastChannelDiscovery({
           {!compact ? (
             <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 rounded-2xl pointer-events-none" />
           ) : null}
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-action-primary-bg transition-colors" />
+          <Search className="absolute start-4 top-1/2 -translate-y-1/2 w-5 h-5 text-text-muted group-focus-within:text-action-primary-bg transition-colors" />
           <input
             type="text"
             value={query}
@@ -428,8 +428,8 @@ export default function PodcastChannelDiscovery({
             placeholder={t("podcast:discovery.searchPlaceholder")}
             className={
               compact
-                ? "w-full pl-12 pr-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
-                : "w-full pl-12 pr-4 py-3.5 bg-surface-card hover:bg-surface-raised backdrop-blur-md border border-border rounded-2xl focus:border-action-primary-bg/50 focus:outline-none focus:ring-1 focus:ring-action-primary-bg/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
+                ? "w-full ps-12 pe-4 py-3 bg-surface-raised border border-border rounded-xl text-text-primary placeholder:text-text-muted"
+                : "w-full ps-12 pe-4 py-3.5 bg-surface-card hover:bg-surface-raised backdrop-blur-md border border-border rounded-2xl focus:border-action-primary-bg/50 focus:outline-none focus:ring-1 focus:ring-action-primary-bg/50 text-text-primary placeholder:text-text-muted transition-all font-serif text-lg shadow-inner shadow-border/40"
             }
           />
         </div>
@@ -581,7 +581,7 @@ export default function PodcastChannelDiscovery({
                             subscribed[podcast.rss_url] ||
                             podcast.is_subscribed
                           }
-                          className={`absolute right-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
+                          className={`absolute end-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
                         >
                           {subscribing[podcast.rss_url] ? (
                             <Loader2 className="h-4 w-4 animate-spin" />

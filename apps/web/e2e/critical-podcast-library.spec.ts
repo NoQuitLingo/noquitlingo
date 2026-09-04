@@ -681,7 +681,7 @@ test("podcast footer toggles repeatedly with Space after playback loading", asyn
   await page.locator('button[title="Play"]').first().click();
 
   const footer = page
-    .locator("div.fixed.bottom-0.left-0.right-0")
+    .locator("div.fixed.inset-x-0.bottom-0")
     .filter({ hasText: "Critical Podcast Episode" });
   const footerToggle = footer.locator("button").nth(1);
 

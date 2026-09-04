@@ -1,6 +1,9 @@
 import type { ChangeEvent, ComponentType } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
+  SUPPORTED_UI_LOCALES,
+  UI_LOCALE_NAME_MESSAGE_KEYS,
+  isSupportedUiLocale,
   isUiLocalePreference,
   message as describeMessage,
   type MessageDescriptor,
@@ -26,8 +29,6 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  ChevronLeft,
-  ChevronRight,
   BookOpen,
   Gauge,
   Cloud,
@@ -51,6 +52,7 @@ import type {
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import {
+  SUPPORTED_EXPLANATION_LOCALES,
   getServerHostLabel,
   isExplanationLocale,
   isThemePreference,
@@ -90,6 +92,10 @@ import {
 import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
 import { ConfirmDialog } from "../components/ui";
+import {
+  BackChevronIcon,
+  ForwardChevronIcon,
+} from "../components/ui/DirectionalIcons";
 import { AccountMenu } from "../components/layout/AccountMenu";
 import {
   readAccountRegistry,
@@ -163,7 +169,7 @@ const MobileCategoryRow = ({
   <button
     type="button"
     onClick={onClick}
-    className="flex w-full items-center justify-between gap-3 py-4 text-left"
+    className="flex w-full items-center justify-between gap-3 py-4 text-start"
   >
     <span className="flex min-w-0 flex-1 items-center gap-3">
       <Icon className="h-5 w-5 shrink-0 text-text-muted" />
@@ -176,7 +182,7 @@ const MobileCategoryRow = ({
         </span>
       </span>
     </span>
-    <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
+    <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted" />
   </button>
 );
 
@@ -224,7 +230,7 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
     <button
       type="button"
       onClick={onClick}
-      className="mb-6 flex w-full items-center gap-3 text-left"
+      className="mb-6 flex w-full items-center gap-3 text-start"
     >
       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-text-primary text-lg font-bold text-text-inverse">
         {avatarUrl ? (
@@ -233,7 +239,7 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
           profileInitial
         )}
       </span>
-      <span className="min-w-0 flex-1 pr-3">
+      <span className="min-w-0 flex-1 pe-3">
         <span className="mb-1 block text-xs font-semibold uppercase text-text-muted">
           {t("settings:account.title")}
         </span>
@@ -244,14 +250,19 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
           {serverLabel}
         </span>
       </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
+      <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted" />
     </button>
   );
 };
 
 const THEME_OPTIONS: ThemePreference[] = [...THEME_PREFERENCES];
-const UI_LOCALE_OPTIONS: UiLocalePreference[] = ["system", "en-US", "zh-CN"];
-const EXPLANATION_LOCALE_OPTIONS: ExplanationLocale[] = ["en-US", "zh-CN"];
+const UI_LOCALE_OPTIONS: UiLocalePreference[] = [
+  "system",
+  ...SUPPORTED_UI_LOCALES,
+];
+const EXPLANATION_LOCALE_OPTIONS: ExplanationLocale[] = [
+  ...SUPPORTED_EXPLANATION_LOCALES,
+];
 
 const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
   "basic",
@@ -575,7 +586,7 @@ const SortableDictionarySourceRow = ({
           })}
           onClick={() => onToggle(source.source_id, !enabled)}
           disabled={!queryable}
-          className={`flex min-w-0 flex-1 items-start justify-between gap-3 text-left ${
+          className={`flex min-w-0 flex-1 items-start justify-between gap-3 text-start ${
             rowInteractionDisabled ? "cursor-not-allowed" : "cursor-pointer"
           }`}
         >
@@ -651,7 +662,7 @@ const SortableDictionarySourceRow = ({
                 : t("settings:web.dictionary.source.turnOn")
               : t("settings:web.dictionary.source.notReady")
         }
-        className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
+        className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
           queryable && !lockedOn ? "cursor-pointer" : "cursor-not-allowed"
         }`}
       >
@@ -766,8 +777,9 @@ const SettingsPage = () => {
   ];
   const getLanguageOptionLabel = (value: number | string) => {
     if (value === "system") return t("settings:language.options.system");
-    if (value === "zh-CN") return t("settings:language.options.zhCN");
-    return t("settings:language.options.enUS");
+    return isSupportedUiLocale(value)
+      ? t(UI_LOCALE_NAME_MESSAGE_KEYS[value])
+      : String(value);
   };
   const getThemeLabel = (value: number | string) => {
     if (value === "system") return t("settings:theme.system");
@@ -2039,7 +2051,7 @@ const SettingsPage = () => {
       onClick={() => setMobileSettingsGroup(null)}
       className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-text-primary md:hidden"
     >
-      <ChevronLeft className="h-5 w-5" />
+      <BackChevronIcon className="h-5 w-5" />
       {t("common:actions.back")}
     </button>
   );

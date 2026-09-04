@@ -8,6 +8,7 @@ import {
   resolveReviewSourceType,
   useCollocationLoader,
   useReviewQueue,
+  type ExplanationLocale,
   type LookupOrigin,
   type ReviewQueueObservation,
 } from "@lumoralingo/shared";
@@ -48,7 +49,7 @@ const ReviewQueue = () => {
         autoPronounce?: boolean;
         collocationDisplayLevel?: "basic" | "core" | "full";
         learningLanguage: string;
-        explanationLocale: "en-US" | "zh-CN";
+        explanationLocale: ExplanationLocale;
       };
     };
   };

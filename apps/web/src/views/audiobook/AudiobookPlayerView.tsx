@@ -12,12 +12,13 @@ import {
   type ReactNode,
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronLeft, Loader2, List, PanelRight, X } from "lucide-react";
+import { Loader2, List, PanelRight, X } from "lucide-react";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import {
   rendererRegistry,
   initializeRenderers,
@@ -795,14 +796,14 @@ export function AudiobookPlayerShell({
           onClick={onBack}
           className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary"
         >
-          <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+          <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
             {t("content:audiobook.library")}
           </span>
         </button>
 
         {title && (
-          <h1 className="ml-4 text-sm font-semibold truncate flex-1">
+          <h1 className="ms-4 text-sm font-semibold truncate flex-1">
             {title}
           </h1>
         )}
@@ -811,7 +812,7 @@ export function AudiobookPlayerShell({
         {trackCount > 1 && (
           <button
             onClick={onToggleTrackList}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ml-4 ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors ms-4 ${
               showTrackList
                 ? "bg-action-primary-bg/10 border-action-primary-bg/20 text-action-primary-bg"
                 : "bg-surface-raised border-border-default hover:bg-surface-card text-text-secondary"
@@ -872,7 +873,7 @@ export function AudiobookPlayerShell({
 
         {/* Track List Sidebar */}
         {trackCount > 1 && showTrackList && (
-          <div className="absolute inset-y-0 right-0 z-10 flex w-72 shrink-0 flex-col border-l border-border-default bg-surface-card shadow-2xl lg:static lg:inset-auto lg:w-80 lg:shadow-none">
+          <div className="absolute inset-y-0 end-0 z-10 flex w-72 shrink-0 flex-col border-s border-border-default bg-surface-card shadow-2xl lg:static lg:inset-auto lg:w-80 lg:shadow-none">
             <div className="flex shrink-0 items-center justify-between border-b border-border-subtle p-3 lg:p-4">
               <h2 className="text-xs lg:text-sm font-semibold flex items-center gap-2">
                 <List className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-action-primary-bg" />
@@ -891,7 +892,7 @@ export function AudiobookPlayerShell({
                 <button
                   key={track.index}
                   onClick={() => onTrackChange(track.index)}
-                  className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-left rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
+                  className={`w-full px-2.5 py-2 lg:px-3 lg:py-3 text-start rounded-lg mb-1 transition-all flex items-start gap-2 lg:gap-3 group ${
                     track.index === currentTrack
                       ? "bg-action-primary-bg/10 text-action-primary-bg ring-1 ring-action-primary-bg/20"
                       : "text-text-secondary hover:bg-surface-raised hover:text-text-primary"
@@ -933,7 +934,7 @@ export function AudiobookPlayerShell({
 
         {/* Word Inspector Sidebar */}
         {inspector && (
-          <div className="absolute inset-y-0 right-0 z-20 w-96 shrink-0 overflow-y-auto border-l border-border-default bg-surface-card shadow-2xl">
+          <div className="absolute inset-y-0 end-0 z-20 w-96 shrink-0 overflow-y-auto border-s border-border-default bg-surface-card shadow-2xl">
             {inspector}
           </div>
         )}

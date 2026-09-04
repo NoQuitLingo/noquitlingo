@@ -133,7 +133,7 @@ export default function DesktopFirstRun() {
             onClick={handleCloud}
             aria-busy={submitting === "cloud" || undefined}
             disabled={!cloudChoiceAvailable || submitting !== null}
-            className="flex min-h-64 flex-col items-start gap-4 rounded-lg border border-action-primary-bg bg-surface-card p-5 text-left shadow-sm transition hover:border-action-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-64 flex-col items-start gap-4 rounded-lg border border-action-primary-bg bg-surface-card p-5 text-start shadow-sm transition hover:border-action-primary-bg-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-md bg-action-primary-bg text-action-primary-fg">
               <Cloud aria-hidden="true" size={22} />
@@ -159,7 +159,7 @@ export default function DesktopFirstRun() {
             onClick={handleLocalOnly}
             aria-busy={submitting === "local-only" || undefined}
             disabled={submitting !== null}
-            className="flex min-h-64 flex-col items-start gap-4 rounded-lg border border-border-subtle bg-surface-card p-5 text-left shadow-sm transition hover:border-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-64 flex-col items-start gap-4 rounded-lg border border-border-subtle bg-surface-card p-5 text-start shadow-sm transition hover:border-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-md bg-surface-raised text-text-primary">
               <HardDrive aria-hidden="true" size={22} />

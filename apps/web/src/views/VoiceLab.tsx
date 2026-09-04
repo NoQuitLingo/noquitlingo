@@ -11,6 +11,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { apiGet } from "../api/auth";
 import { navigateBackOr } from "../utils/navigation";
 import { resolveWebActionFailure } from "../utils/actionFailureReporting";
+import { BackChevronIcon } from "../components/ui/DirectionalIcons";
 
 import TTSPanel from "../components/VoiceLab/TTSPanel";
 import InteractiveTTSPanel from "../components/VoiceLab/InteractiveTTSPanel";
@@ -34,7 +35,6 @@ import {
   Bot,
   TestTube2,
   RefreshCw,
-  ChevronLeft,
   Info,
 } from "lucide-react";
 
@@ -156,7 +156,7 @@ const VoiceLab = () => {
   }, [configReloadVersion]);
 
   return (
-    <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas p-6 pb-24 font-sans text-text-primary md:p-8 md:pl-72">
+    <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas p-6 pb-24 font-sans text-text-primary md:p-8 md:ps-72">
       {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
       <div className="fixed inset-0 opacity-30 pointer-events-none">
@@ -197,7 +197,7 @@ const VoiceLab = () => {
                 onClick={() => navigateBackOr(navigate)}
                 className="text-text-muted hover:text-text-primary transition-colors p-2 rounded-full hover:bg-surface-card"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <BackChevronIcon className="w-5 h-5" />
               </button>
               <div className="rounded-lg border border-action-primary-bg/25 bg-action-primary-bg p-2">
                 <Beaker className="text-text-inverse w-6 h-6" />
@@ -206,7 +206,7 @@ const VoiceLab = () => {
                 {t("voice:lab.title")}
               </h1>
             </div>
-            <p className="max-w-2xl pl-14 text-sm font-mono text-text-muted">
+            <p className="max-w-2xl ps-14 text-sm font-mono text-text-muted">
               {t("voice:lab.descriptionWeb")}
             </p>
           </div>

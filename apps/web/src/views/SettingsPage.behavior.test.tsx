@@ -10,7 +10,11 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDictionarySourceSelectionEnabled } from "@lumoralingo/shared";
+import type { UiLocalePreference } from "@lumoralingo/i18n";
+import {
+  setDictionarySourceSelectionEnabled,
+  type ExplanationLocale,
+} from "@lumoralingo/shared";
 
 import SettingsPage from "./SettingsPage";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
@@ -19,8 +23,8 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
     theme: "system" as "system" | "light" | "dark",
-    uiLocalePreference: "system" as "system" | "en-US" | "zh-CN",
-    explanationLocale: "en-US" as "en-US" | "zh-CN",
+    uiLocalePreference: "system" as UiLocalePreference,
+    explanationLocale: "en-US" as ExplanationLocale,
     autoPronounce: true,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
@@ -440,18 +444,14 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     const appAndUi = sectionNamed("App & UI");
-    await user.click(
-      await appAndUi.findByRole("button", { name: "Simplified Chinese" }),
-    );
+    await user.click(await appAndUi.findByRole("button", { name: "简体中文" }));
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "uiLocalePreference",
       "zh-CN",
     );
 
     const learning = sectionNamed("Learning");
-    await user.click(
-      learning.getByRole("button", { name: "Simplified Chinese" }),
-    );
+    await user.click(learning.getByRole("button", { name: "简体中文" }));
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "explanationLocale",
       "zh-CN",

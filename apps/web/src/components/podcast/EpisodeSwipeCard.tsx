@@ -54,7 +54,7 @@ export default function EpisodeSwipeCard({
   expandedId,
   onExpandedChange,
 }: EpisodeSwipeCardProps) {
-  const { t } = useI18n();
+  const { direction, t } = useI18n();
   const [internalExpanded, setInternalExpanded] = useState<
     number | string | null
   >(null);
@@ -85,10 +85,11 @@ export default function EpisodeSwipeCard({
   const handleCardGestureEnd = (clientX: number) => {
     if (gestureStartXRef.current === null) return;
     const deltaX = clientX - gestureStartXRef.current;
+    const logicalDeltaX = direction === "rtl" ? -deltaX : deltaX;
     gestureStartXRef.current = null;
 
-    // 左滑展开
-    if (deltaX < -swipeThreshold) {
+    // Swipe toward inline-start to reveal actions at inline-end.
+    if (logicalDeltaX < -swipeThreshold) {
       setExpanded(episodeId);
       // 首次滑动时设置 localStorage 提示
       if (showSwipeHint) {
@@ -97,8 +98,8 @@ export default function EpisodeSwipeCard({
       return;
     }
 
-    // 右滑收起（仅当已经展开时）
-    if (deltaX > 28 && isExpanded) {
+    // Swipe toward inline-end to close an expanded rail.
+    if (logicalDeltaX > 28 && isExpanded) {
       setExpanded(null);
     }
 
@@ -142,8 +143,10 @@ export default function EpisodeSwipeCard({
     >
       {/* Mobile swipe action rail - 滑出按钮区域 */}
       <div
-        className={`sm:hidden absolute inset-y-0 right-0 z-0 flex items-center gap-1.5 pr-2 transition-transform duration-200 ${
-          isExpanded ? "translate-x-0" : "translate-x-full"
+        className={`absolute inset-y-0 end-0 z-0 flex items-center gap-1.5 pe-2 transition-transform duration-200 sm:hidden ${
+          isExpanded
+            ? "translate-x-0"
+            : "ltr:translate-x-full rtl:-translate-x-full"
         }`}
         style={{ width: swipeRailWidth + 36 }}
         onPointerDown={(e) => e.stopPropagation()}
@@ -197,7 +200,7 @@ export default function EpisodeSwipeCard({
       <div
         className={`relative z-10 transition-transform duration-200 ${
           isExpanded
-            ? "-translate-x-[var(--episode-swipe-rail-width)] sm:translate-x-0"
+            ? "ltr:-translate-x-[var(--episode-swipe-rail-width)] rtl:translate-x-[var(--episode-swipe-rail-width)] sm:translate-x-0"
             : "translate-x-0"
         }`}
         style={swipeContentStyle}

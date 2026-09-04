@@ -307,13 +307,13 @@ const ElevenLabsLive = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" />
+                  <MicOff size={16} className="me-2" />
                   {t("voice:lab.common.stopTranscription")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" />
+                  <Mic size={16} className="me-2" />
                   {t("voice:lab.common.startTranscription")}
                 </>
               )}
@@ -360,7 +360,7 @@ const ElevenLabsLive = () => {
                 </span>
               )}
               {interimTranscript && (
-                <span className="text-status-info-fg opacity-80 italic ml-1">
+                <span className="text-status-info-fg opacity-80 italic ms-1">
                   {interimTranscript}
                 </span>
               )}
@@ -377,7 +377,7 @@ const ElevenLabsLive = () => {
             >
               {eventLog.map((event, idx) => (
                 <div key={idx} className="border-b border-border/30 pb-1 mb-1">
-                  <span className="text-text-muted mr-2">
+                  <span className="text-text-muted me-2">
                     {formatter.formatInstant(event.timestamp, {
                       timeStyle: "medium",
                     })}
@@ -385,7 +385,7 @@ const ElevenLabsLive = () => {
                   <span className={`font-bold ${getEventColor(event.type)}`}>
                     [{t(EVENT_TYPE_LABELS[event.type])}]
                   </span>
-                  <span className="ml-2 text-text-primary">
+                  <span className="ms-2 text-text-primary">
                     {formatMessage(event.message)}
                   </span>
                 </div>

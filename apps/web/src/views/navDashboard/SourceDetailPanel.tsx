@@ -1,8 +1,9 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useEffect, useState, type ComponentType } from "react";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { BackIconButton } from "../../components/ui";
+import { ForwardArrowIcon } from "../../components/ui/DirectionalIcons";
 import { CoverCard, elevatedCardClass } from "./coverCard";
 import type { LearningMode, SourceCard } from "./types";
 
@@ -45,7 +46,7 @@ function SourceResumeFloatingDock({
         onFocus={() => setFocused(true)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={`pointer-events-auto ml-auto flex h-12 items-center overflow-hidden rounded-full border border-border-strong bg-surface-inverse p-1.5 text-left text-text-inverse shadow-float transition-[width] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${
+        className={`pointer-events-auto ms-auto flex h-12 items-center overflow-hidden rounded-full border border-border-strong bg-surface-inverse p-1.5 text-start text-text-inverse shadow-float transition-[width] duration-300 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/60 ${
           expanded ? "w-[260px] max-w-full" : "w-12"
         }`}
       >
@@ -56,8 +57,8 @@ function SourceResumeFloatingDock({
           aria-hidden={!expanded}
           className={`min-w-0 overflow-hidden transition-[max-width,margin,opacity,transform] duration-300 ease-out ${
             expanded
-              ? "ml-3 max-w-[250px] translate-x-0 opacity-100"
-              : "ml-0 max-w-0 translate-x-2 opacity-0"
+              ? "ms-3 max-w-[250px] translate-x-0 opacity-100"
+              : "ms-0 max-w-0 opacity-0 ltr:translate-x-2 rtl:-translate-x-2"
           }`}
         >
           <span className="block whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.13em] text-text-inverse/65">
@@ -179,7 +180,7 @@ export function SourceDetailPanel({
 
             <div className="min-w-0" data-testid="source-detail-copy">
               <header>
-                <div className="min-w-0 text-left">
+                <div className="min-w-0 text-start">
                   <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
                     {collectionTitle} · {activeSource.sourceType} ·{" "}
                     {activeSource.stat}
@@ -189,7 +190,7 @@ export function SourceDetailPanel({
                   </h1>
                 </div>
                 <div
-                  className="mt-2 text-left"
+                  className="mt-2 text-start"
                   data-testid="source-detail-secondary"
                 >
                   <p className="text-sm font-semibold leading-6 text-text-secondary sm:text-base">
@@ -241,9 +242,9 @@ export function SourceDetailPanel({
                     type="button"
                     aria-label={mode.title}
                     onClick={() => onNavigateMode(mode.path)}
-                    className={`group flex min-h-[148px] flex-col items-start px-5 py-6 text-left transition-colors hover:bg-surface-card/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 sm:px-6 ${
+                    className={`group flex min-h-[148px] flex-col items-start px-5 py-6 text-start transition-colors hover:bg-surface-card/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/50 sm:px-6 ${
                       index > 0
-                        ? "border-t border-border-default sm:border-l sm:border-t-0"
+                        ? "border-t border-border-default sm:border-s sm:border-t-0"
                         : ""
                     }`}
                   >
@@ -254,7 +255,7 @@ export function SourceDetailPanel({
                         </span>
                         <ModeIcon className="h-5 w-5 text-action-primary-bg" />
                       </span>
-                      <ArrowRight className="h-4 w-4 text-text-muted transition-transform group-hover:translate-x-1 group-hover:text-action-primary-bg" />
+                      <ForwardArrowIcon className="h-4 w-4 text-text-muted transition-transform ltr:group-hover:translate-x-1 rtl:group-hover:-translate-x-1 group-hover:text-action-primary-bg" />
                     </span>
                     <span className="mt-5 block text-base font-bold text-text-primary transition-colors group-hover:text-action-primary-bg">
                       {mode.title}

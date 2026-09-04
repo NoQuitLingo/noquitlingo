@@ -84,7 +84,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       <div
         role="region"
         aria-label={t("common:a11y.notifications")}
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex flex-col gap-2"
+        className="pointer-events-none fixed bottom-4 end-4 z-50 flex flex-col gap-2"
       >
         {toasts.map((toast) => (
           <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
@@ -170,7 +170,11 @@ const ToastItem = ({
         pointer-events-auto flex min-w-[300px] max-w-sm items-start gap-3
         border p-4 shadow-hard ${style.border} ${style.bg}
         transition-all duration-300 ease-out
-        ${isVisible ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"}
+        ${
+          isVisible
+            ? "translate-x-0 opacity-100"
+            : "opacity-0 ltr:translate-x-full rtl:-translate-x-full"
+        }
       `}
     >
       <Icon className={`h-5 w-5 flex-none ${style.text}`} aria-hidden="true" />

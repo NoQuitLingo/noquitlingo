@@ -233,7 +233,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
     const subscribe = await screen.findByRole("button", {
       name: "Subscribe to Library Style Podcast",
     });
-    expect(subscribe).toHaveClass("absolute", "right-2", "top-2");
+    expect(subscribe).toHaveClass("absolute", "end-2", "top-2");
 
     fireEvent.click(subscribe);
 

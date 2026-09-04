@@ -1,21 +1,16 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import {
-  ArrowRight,
-  Check,
-  ChevronLeft,
-  Eye,
-  EyeOff,
-  Loader2,
-  Settings2,
-  X,
-} from "lucide-react";
+import { Check, Eye, EyeOff, Loader2, Settings2, X } from "lucide-react";
 import {
   getServerHostLabel,
   validateBackendOriginInput,
 } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import {
+  BackChevronIcon,
+  ForwardArrowIcon,
+} from "../../components/ui/DirectionalIcons";
 
 export type LoginSurfaceMode = "normal" | "add-account";
 
@@ -111,7 +106,7 @@ function ServerOption({
       aria-label={label}
       aria-checked={selected}
       onClick={onSelect}
-      className="flex min-h-[66px] w-full items-center gap-3.5 border-b border-border-subtle px-4 py-3 text-left last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg"
+      className="flex min-h-[66px] w-full items-center gap-3.5 border-b border-border-subtle px-4 py-3 text-start last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold leading-5 text-text-primary">
@@ -290,7 +285,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                         aria-busy={isSwitching}
                         disabled={isDisabled}
                         onClick={() => actions.useSavedAccount(account.id)}
-                        className="flex min-h-[74px] w-full items-center gap-3 border-b border-border-subtle px-4 py-3 text-left last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-55"
+                        className="flex min-h-[74px] w-full items-center gap-3 border-b border-border-subtle px-4 py-3 text-start last:border-b-0 hover:bg-surface-subtle focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg disabled:cursor-not-allowed disabled:opacity-55"
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-bold leading-[18px] text-text-primary">
@@ -313,7 +308,7 @@ function AdvancedSignInDialog({ actions, state }: LoginSurfaceProps) {
                             className="h-[18px] w-[18px] shrink-0 animate-spin text-text-secondary"
                           />
                         ) : (
-                          <ArrowRight
+                          <ForwardArrowIcon
                             aria-hidden="true"
                             className="h-[18px] w-[18px] shrink-0 text-text-muted"
                           />
@@ -476,9 +471,9 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
               type="button"
               aria-label={t("auth:login.actions.backToAccounts")}
               onClick={actions.openAccountManager}
-              className="-ml-2.5 flex h-12 w-12 items-center justify-center rounded-full text-text-secondary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+              className="-ms-2.5 flex h-12 w-12 items-center justify-center rounded-full text-text-secondary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
             >
-              <ChevronLeft className="h-[23px] w-[23px]" />
+              <BackChevronIcon className="h-[23px] w-[23px]" />
             </button>
           </div>
         ) : null}
@@ -550,7 +545,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 {t("auth:login.password.label")}
               </label>
               <div
-                className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised pl-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
+                className={`flex min-h-[52px] items-center rounded-[13px] border bg-surface-raised ps-[15px] transition-colors focus-within:border-action-primary-bg focus-within:ring-1 focus-within:ring-action-primary-bg/25 ${
                   passwordMissing ? "border-status-error-fg" : "border-border"
                 }`}
               >
@@ -607,7 +602,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
                 <button
                   type="button"
                   onClick={actions.openAdvanced}
-                  className="mt-1 min-h-8 text-left text-xs font-bold text-text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+                  className="mt-1 min-h-8 text-start text-xs font-bold text-text-primary underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
                 >
                   {t("auth:login.actions.reviewOptions")}
                 </button>
@@ -668,7 +663,7 @@ export function LoginSurface({ actions, state }: LoginSurfaceProps) {
             <Settings2 aria-hidden="true" className="h-4 w-4 shrink-0" />
             <span>{t("auth:login.actions.openOptions")}</span>
             {configuredServerHost ? (
-              <span className="ml-0.5 flex min-w-0 items-center gap-1.5 font-normal">
+              <span className="ms-0.5 flex min-w-0 items-center gap-1.5 font-normal">
                 <span
                   aria-hidden="true"
                   className="h-[5px] w-[5px] shrink-0 rounded-full bg-status-info-fg"

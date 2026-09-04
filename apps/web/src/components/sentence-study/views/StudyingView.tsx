@@ -3,15 +3,10 @@
  * Shows current sentence with Clear/Unclear buttons and simplification flow
  */
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import { useMemo } from "react";
 import type { RefObject } from "react";
-import {
-  ChevronLeft,
-  CheckCircle,
-  HelpCircle,
-  RotateCcw,
-  BookOpen,
-} from "lucide-react";
+import { CheckCircle, HelpCircle, RotateCcw, BookOpen } from "lucide-react";
 import MemoizedSentence from "../../reading/MemoizedSentence";
 import ExplanationCard from "./ExplanationCard";
 import { usePodcast } from "../../../context/PodcastContext";
@@ -122,7 +117,7 @@ const StudyingView = ({
           onClick={onBack}
           className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-card"
         >
-          <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+          <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
             {t("learning:sentenceStudy.studying.exit")}
           </span>
@@ -229,7 +224,7 @@ const StudyingView = ({
             {/* Current Sentence Content */}
             <div
               ref={sentenceContainerRef}
-              className="p-6 md:p-12 font-serif text-xl md:text-3xl leading-relaxed text-left select-text relative"
+              className="p-6 md:p-12 font-serif text-xl md:text-3xl leading-relaxed text-start select-text relative"
               onClick={(e) => {
                 const target = e.target as HTMLElement;
                 const word = target.dataset?.word;
@@ -275,7 +270,7 @@ const StudyingView = ({
             {wordClicks.length > 0 && (
               <div className="px-8 pb-6 border-t border-border pt-4">
                 <div className="flex flex-wrap gap-2 items-center justify-center">
-                  <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest mr-2">
+                  <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest me-2">
                     {t("learning:sentenceStudy.studying.inspected")}
                   </span>
                   {wordClicks.map((word, idx) => (

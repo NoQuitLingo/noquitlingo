@@ -214,7 +214,7 @@ const ArticleCard = ({
       <div className="flex">
         <button
           onClick={() => onRead(source_id)}
-          className="flex-1 flex items-center justify-center gap-2 py-3 text-sm border-r border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors"
+          className="flex-1 flex items-center justify-center gap-2 py-3 text-sm border-e border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors"
         >
           <BookOpen className="w-4 h-4" />
           <span>{t("reading:library.actions.read")}</span>

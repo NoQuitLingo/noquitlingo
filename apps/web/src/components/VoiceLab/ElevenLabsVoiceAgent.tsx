@@ -337,7 +337,7 @@ const ElevenLabsVoiceAgent = () => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-[600px] overflow-hidden">
       {/* Configuration Column */}
-      <div className="lg:col-span-1 space-y-6 overflow-y-auto pr-2">
+      <div className="lg:col-span-1 space-y-6 overflow-y-auto pe-2">
         <Card title={t("voice:lab.agent.conversationSettings")}>
           <div className="space-y-4">
             <div>
@@ -410,13 +410,13 @@ const ElevenLabsVoiceAgent = () => {
               {isActive ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" />
+                  <MicOff size={16} className="me-2" />
                   {t("voice:lab.agent.endSession")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" />
+                  <Mic size={16} className="me-2" />
                   {t("voice:lab.agent.startConversation")}
                 </>
               )}

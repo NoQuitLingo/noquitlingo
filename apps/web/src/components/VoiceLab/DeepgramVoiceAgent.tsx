@@ -458,21 +458,21 @@ const DeepgramVoiceAgent = () => {
       case "listening":
         return (
           <Tag color="green">
-            <Radio size={12} className="mr-1 animate-pulse" />
+            <Radio size={12} className="me-1 animate-pulse" />
             {t("voice:lab.agent.states.listening")}
           </Tag>
         );
       case "thinking":
         return (
           <Tag color="amber">
-            <Loader2 size={12} className="mr-1 animate-spin" />
+            <Loader2 size={12} className="me-1 animate-spin" />
             {t("voice:lab.agent.states.thinking")}
           </Tag>
         );
       case "speaking":
         return (
           <Tag color="cyan">
-            <Volume2 size={12} className="mr-1 animate-pulse" />
+            <Volume2 size={12} className="me-1 animate-pulse" />
             {t("voice:lab.agent.states.speaking")}
           </Tag>
         );
@@ -604,7 +604,7 @@ const DeepgramVoiceAgent = () => {
                   disabled={isActive}
                 >
                   <span
-                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-surface-raised transition-transform ${config.functions_enabled ? "translate-x-5" : "translate-x-0"}`}
+                    className={`absolute start-0.5 top-0.5 h-4 w-4 rounded-full bg-surface-raised transition-transform ${config.functions_enabled ? "ltr:translate-x-5 rtl:-translate-x-5" : "translate-x-0"}`}
                   />
                 </button>
               </div>
@@ -618,13 +618,13 @@ const DeepgramVoiceAgent = () => {
                 {isActive ? (
                   <>
                     {" "}
-                    <MicOff size={16} className="mr-2" />
+                    <MicOff size={16} className="me-2" />
                     {t("voice:lab.agent.endSession")}
                   </>
                 ) : (
                   <>
                     {" "}
-                    <Mic size={16} className="mr-2" />
+                    <Mic size={16} className="me-2" />
                     {t("voice:lab.agent.startConversation")}
                   </>
                 )}

@@ -735,7 +735,7 @@ describe("MobilePdfReaderView", () => {
     await screen.findByRole("button", { name: "mock page" });
     const highlightsTab = screen.getByRole("button", { name: "Highlights" });
     expect(highlightsTab).toHaveAttribute("data-pdf-highlights-tab", "true");
-    expect(highlightsTab).toHaveClass("right-0");
+    expect(highlightsTab).toHaveClass("end-0");
     expect(highlightsTab).toHaveClass("top-1/2");
     expect(highlightsTab).not.toHaveTextContent("Highlights");
     expect(highlightsTab.querySelector(".lucide-highlighter")).not.toBeNull();

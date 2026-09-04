@@ -199,13 +199,13 @@ const DeepgramLive = () => {
               {isListening ? (
                 <>
                   {" "}
-                  <MicOff size={16} className="mr-2" />
+                  <MicOff size={16} className="me-2" />
                   {t("voice:lab.common.stopTranscription")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Mic size={16} className="mr-2" />
+                  <Mic size={16} className="me-2" />
                   {t("voice:lab.common.startTranscription")}
                 </>
               )}
@@ -236,7 +236,7 @@ const DeepgramLive = () => {
           </div>
         )}
         {transcript && (
-          <div className="absolute top-4 right-4">
+          <div className="absolute end-4 top-4">
             <Button variant="ghost" size="sm" onClick={() => setTranscript("")}>
               {t("voice:lab.common.clear")}
             </Button>

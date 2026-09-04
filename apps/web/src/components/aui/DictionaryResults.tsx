@@ -14,7 +14,8 @@
 
 import { useState, type ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { ChevronDown, ChevronRight, Languages, Volume2 } from "lucide-react";
+import { ForwardChevronIcon } from "../ui/DirectionalIcons";
+import { ChevronDown, Languages, Volume2 } from "lucide-react";
 import type {
   DictionaryDisplayAsset,
   DictionaryDisplayAudio,
@@ -279,7 +280,7 @@ const LookupTermButton = ({
   return (
     <button
       type="button"
-      className={`${className || ""} cursor-pointer rounded-sm text-left underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-action-primary-bg/40`}
+      className={`${className || ""} cursor-pointer rounded-sm text-start underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-action-primary-bg/40`}
       aria-label={t("dictionary:actions.lookUp", { term: lookupTerm })}
       onClick={() => onLookupTerm(lookupTerm, origin)}
     >
@@ -803,12 +804,12 @@ const PhraseList = ({
                 </LookupTermButton>
               )}
               {definition && (
-                <span className="ml-2 text-text-primary">{definition}</span>
+                <span className="ms-2 text-text-primary">{definition}</span>
               )}
               <RevealableTranslation text={translation} />
               <FieldChips values={phrase.labels || []} />
               {(phrase.examples?.length || 0) > 0 && (
-                <div className="mt-2 space-y-1 border-l border-border pl-3">
+                <div className="mt-2 space-y-1 border-s border-border ps-3">
                   {(phrase.examples || []).slice(0, 3).map((example, exIdx) => (
                     <ExampleLine key={exIdx} example={example} />
                   ))}
@@ -1116,7 +1117,7 @@ const Collocations = ({
               : [];
             const hasExamples = examples.length > 0;
             const isExpanded = hasExamples && expandedIdx === collocationIndex;
-            const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-left ${
+            const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-start ${
               display.translation ? "pb-0 pt-1.5" : "py-2.5"
             }`;
             const summaryContent = (
@@ -1129,7 +1130,10 @@ const Collocations = ({
                     {isExpanded ? (
                       <ChevronDown className="h-4 w-4" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      <ForwardChevronIcon
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      />
                     )}
                   </span>
                 ) : null}
@@ -1180,7 +1184,7 @@ const Collocations = ({
 
                 {isExpanded ? (
                   <div
-                    className="mb-2 ml-1 border-l border-action-primary-bg/25 pl-3 pr-1"
+                    className="mb-2 ms-1 border-s border-action-primary-bg/25 ps-3 pe-1"
                     data-testid={`dictionary-collocation-examples-${collocationIndex}`}
                   >
                     {examples.map((example, exampleIndex) => (
@@ -1364,12 +1368,12 @@ const DictionaryResults = ({
                     </span>
                     <div className="flex-1">
                       {(sense.part_of_speech || sense.grammar) && (
-                        <span className="text-xs text-text-secondary mr-2">
+                        <span className="text-xs text-text-secondary me-2">
                           {sense.part_of_speech || sense.grammar}
                         </span>
                       )}
                       {sense.domain && (
-                        <span className="text-xs text-text-muted mr-2">
+                        <span className="text-xs text-text-muted me-2">
                           {sense.domain}
                         </span>
                       )}
@@ -1425,20 +1429,20 @@ const DictionaryResults = ({
 
                   {/* Examples */}
                   {(sense.examples?.length || 0) > 0 && (
-                    <div className="ml-8 space-y-2">
+                    <div className="ms-8 space-y-2">
                       {(sense.examples || []).map(
                         (ex: DictionaryExample, exIdx: number) => (
                           <ExampleLine
                             key={exIdx}
                             example={ex}
-                            className="border-l-2 border-border pl-3"
+                            className="border-s-2 border-border ps-3"
                           />
                         ),
                       )}
                     </div>
                   )}
                   {sense.note && (
-                    <div className="ml-8 p-3 rounded bg-surface-raised text-sm">
+                    <div className="ms-8 p-3 rounded bg-surface-raised text-sm">
                       <span className="text-xs uppercase tracking-wider text-text-muted">
                         {t("dictionary:sections.note")}
                       </span>
@@ -1450,7 +1454,7 @@ const DictionaryResults = ({
                             <ExampleLine
                               key={exIdx}
                               example={ex}
-                              className="border-l-2 border-border pl-3"
+                              className="border-s-2 border-border ps-3"
                             />
                           ))}
                         </div>
@@ -1458,7 +1462,7 @@ const DictionaryResults = ({
                     </div>
                   )}
                   {(sense.collocations?.length || 0) > 0 && (
-                    <div className="ml-8 rounded bg-surface-raised/70 p-3">
+                    <div className="ms-8 rounded bg-surface-raised/70 p-3">
                       <span className="text-xs uppercase tracking-wider text-text-muted">
                         {t("dictionary:sections.senseCollocations")}
                       </span>
@@ -1523,13 +1527,13 @@ const DictionaryResults = ({
                               </LookupTermButton>
                             )}
                             {definition && (
-                              <span className="ml-2 text-text-primary">
+                              <span className="ms-2 text-text-primary">
                                 {definition}
                               </span>
                             )}
                             <RevealableTranslation text={definitionCn} />
                             {examples.length > 0 && (
-                              <div className="mt-2 space-y-1 border-l border-border pl-3">
+                              <div className="mt-2 space-y-1 border-s border-border ps-3">
                                 {examples.slice(0, 3).map((example, exIdx) => (
                                   <ExampleLine key={exIdx} example={example} />
                                 ))}
@@ -1639,7 +1643,7 @@ const DictionaryResults = ({
                   {isSectionExpanded(idx, "verb_table") && (
                     <div className="mt-2 p-3 bg-surface-raised rounded">
                       <div className="mb-3 pb-2 border-b border-border/50">
-                        <span className="text-xs text-text-muted mr-2">
+                        <span className="text-xs text-text-muted me-2">
                           {t("dictionary:sections.baseForm")}:
                         </span>
                         <span className="text-sm font-bold text-action-primary-bg font-serif">
@@ -1739,13 +1743,13 @@ const DictionaryResults = ({
                                 ) => (
                                   <div
                                     key={teIdx}
-                                    className="border-l-2 border-border pl-3"
+                                    className="border-s-2 border-border ps-3"
                                   >
                                     <button
                                       onClick={() =>
                                         toggleSection(idx, `thes_${teIdx}`)
                                       }
-                                      className="flex items-start gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
+                                      className="flex items-start gap-2 w-full text-start hover:bg-surface-raisedHover p-1 -ms-1 rounded transition-colors"
                                     >
                                       <span className="text-text-muted text-xs mt-0.5">
                                         {isSectionExpanded(idx, `thes_${teIdx}`)
@@ -1763,7 +1767,7 @@ const DictionaryResults = ({
                                     </button>
                                     {isSectionExpanded(idx, `thes_${teIdx}`) &&
                                       (te.examples?.length || 0) > 0 && (
-                                        <div className="ml-6 mt-1 space-y-1">
+                                        <div className="ms-6 mt-1 space-y-1">
                                           {(te.examples || []).map(
                                             (ex: string, exIdx: number) => (
                                               <p

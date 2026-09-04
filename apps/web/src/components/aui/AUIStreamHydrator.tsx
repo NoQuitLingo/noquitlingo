@@ -679,12 +679,12 @@ const MessageList = ({ messages }: MessageListProps) => {
               </span>
             )}
             {msg.isStreaming && (
-              <span className="text-status-error-fg text-sm sm:text-xs animate-pulse sm:ml-auto">
+              <span className="text-status-error-fg text-sm sm:text-xs animate-pulse sm:ms-auto">
                 {t("aui:stream.streaming")}
               </span>
             )}
             {!msg.isStreaming && (
-              <span className="text-action-info-bg text-sm sm:text-xs sm:ml-auto">
+              <span className="text-action-info-bg text-sm sm:text-xs sm:ms-auto">
                 {t("aui:stream.complete")}
               </span>
             )}
@@ -786,7 +786,7 @@ const ToolCallTimeline = ({ toolCalls }: ToolCallTimelineProps) => {
           return (
             <div
               key={id}
-              className="border-l-2 border-action-info-bg/50 pl-3 sm:pl-2"
+              className="border-s-2 border-action-info-bg/50 ps-3 sm:ps-2"
             >
               <div className="text-text-primary text-base sm:text-sm">
                 {t("aui:stream.helperAction")}
@@ -944,7 +944,7 @@ const InterruptBanner = ({
             )}
           </span>
         </div>
-        <span className="text-xs text-text-muted sm:ml-auto">
+        <span className="text-xs text-text-muted sm:ms-auto">
           {t("aui:stream.interrupt.id", { id: interrupt.id?.slice(0, 12) })}
         </span>
       </div>
@@ -1017,7 +1017,7 @@ const InterruptBanner = ({
                   <span className="text-text-secondary">
                     {t("aui:stream.interrupt.focusAreas")}
                   </span>
-                  <ul className="mt-1 ml-4 space-y-1">
+                  <ul className="mt-1 ms-4 space-y-1">
                     {interrupt.payload.focus_areas.map((area, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <span

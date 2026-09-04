@@ -27,7 +27,7 @@ export function AppTitlebarBrand({
 }
 
 export function DesktopWindowControls({
-  className = "inline-flex items-center gap-1 border-l border-border-default/70 pl-2",
+  className = "inline-flex items-center gap-1 border-s border-border-default/70 ps-2",
 }: {
   className?: string;
 }) {

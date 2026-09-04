@@ -2,11 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ListChecks,
   Loader2,
   Trash2,
@@ -18,6 +15,11 @@ import type {
 } from "./useStudyBasket";
 import type { QuickJumpBadge } from "./useQuickJump";
 import { useModalFocus } from "../../hooks/useModalFocus";
+import {
+  BackArrowIcon,
+  ForwardArrowIcon,
+  ForwardChevronIcon,
+} from "../../components/ui/DirectionalIcons";
 
 function formatStudyBasketTime(seconds: number | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
@@ -396,7 +398,7 @@ export function getStudyBasketSectionStyle() {
 }
 
 const STUDY_BASKET_SECTION_HEADING_CLASS =
-  "flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary lg:sticky lg:top-0 lg:z-10 lg:min-h-8 lg:rounded-none lg:border-b lg:border-border lg:bg-surface-card lg:px-3";
+  "flex w-full items-center justify-between gap-2 rounded text-start text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary lg:sticky lg:top-0 lg:z-10 lg:min-h-8 lg:rounded-none lg:border-b lg:border-border lg:bg-surface-card lg:px-3";
 const STUDY_BASKET_SECTION_BODY_CLASS = "space-y-2 lg:px-3 lg:pb-3";
 
 function getStudyBasketSectionHeadingClass(isExpanded: boolean): string {
@@ -740,7 +742,10 @@ const StudyBasketContent = memo(function StudyBasketContent({
           {lookupsExpanded ? (
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <ForwardChevronIcon
+              className="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
           )}
         </button>
         {lookupsExpanded && (
@@ -783,7 +788,10 @@ const StudyBasketContent = memo(function StudyBasketContent({
           {savedSentencesExpanded ? (
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <ForwardChevronIcon
+              className="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
           )}
         </button>
         {savedSentencesExpanded && (
@@ -828,7 +836,10 @@ const StudyBasketContent = memo(function StudyBasketContent({
           {unclearMarksExpanded ? (
             <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <ForwardChevronIcon
+              className="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
           )}
         </button>
         {unclearMarksExpanded && (
@@ -1051,20 +1062,20 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       {!showStudySidebarDesktop && (
         <button
           onClick={() => setShowStudySidebarDesktop(true)}
-          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raised transition-colors"
+          className="hidden lg:flex fixed end-0 top-1/2 -translate-y-1/2 z-50 flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card px-2 py-2 text-[10px] text-text-secondary shadow-lg hover:text-text-primary hover:bg-surface-raised transition-colors"
           title={t("player:basket.expand")}
         >
           <ListChecks className="w-4 h-4" />
-          <ArrowLeft className="w-4 h-4" />
+          <BackArrowIcon className="w-4 h-4" />
         </button>
       )}
 
       <aside
         data-study-basket-panel="desktop"
-        className={`hidden lg:flex fixed right-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-72 max-w-[90vw] rounded-l-2xl border border-r-0 border-border bg-surface-card flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
+        className={`hidden lg:flex fixed end-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-72 max-w-[90vw] rounded-s-2xl border border-e-0 border-border bg-surface-card flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
           showStudySidebarDesktop
             ? "translate-x-0 opacity-100"
-            : "translate-x-full opacity-0 pointer-events-none"
+            : "opacity-0 pointer-events-none ltr:translate-x-full rtl:-translate-x-full"
         }`}
         aria-hidden={!showStudySidebarDesktop}
         inert={!showStudySidebarDesktop}
@@ -1081,7 +1092,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
                 className="inline-flex items-center justify-center rounded border border-border h-7 w-7 text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
                 title={t("player:basket.collapse")}
               >
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ForwardArrowIcon className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
@@ -1136,7 +1147,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 
       <button
         onClick={openStudySidebarMobile}
-        className={`lg:hidden fixed right-0 top-1/2 -translate-y-1/2 z-50 inline-flex flex-col items-center gap-1 rounded-l-2xl border border-r-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
+        className={`lg:hidden fixed end-0 top-1/2 -translate-y-1/2 z-50 inline-flex flex-col items-center gap-1 rounded-s-2xl border border-e-0 border-border bg-surface-card/95 px-2 py-2 text-[10px] text-text-secondary shadow-lg backdrop-blur-sm transition-all ${
           showStudySidebarMobile
             ? "opacity-0 pointer-events-none"
             : "opacity-100"
@@ -1144,7 +1155,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         title={t("player:basket.open")}
       >
         <ListChecks className="w-4 h-4" />
-        <ArrowLeft className="w-4 h-4" />
+        <BackArrowIcon className="w-4 h-4" />
       </button>
 
       <aside
@@ -1169,7 +1180,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
                 aria-label={t("player:basket.close")}
                 className="text-text-muted hover:text-text-primary"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <BackArrowIcon className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -1271,7 +1282,7 @@ export function QuickJumpOverlay({
           </div>
         );
       })}
-      <div className="absolute right-3 bottom-3 rounded-md border border-border bg-surface-card px-3 py-1 text-[11px] text-text-secondary font-mono shadow-soft">
+      <div className="absolute bottom-3 end-3 rounded-md border border-border bg-surface-card px-3 py-1 text-[11px] text-text-secondary font-mono shadow-soft">
         {t("player:quickJump.title")}{" "}
         {quickJumpInput
           ? t("player:quickJump.input", { input: quickJumpInput })

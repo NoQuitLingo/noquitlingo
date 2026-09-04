@@ -274,7 +274,7 @@ export default function PracticeHistoryTimeline({
                   <button
                     type="button"
                     onClick={() => onRestoreSession(session.id)}
-                    className="block w-full cursor-pointer rounded-[1.25rem] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-action-primary-bg/40"
+                    className="block w-full cursor-pointer rounded-[1.25rem] text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-action-primary-bg/40"
                   >
                     <p className="text-[11px] uppercase tracking-[0.22em] text-text-muted">
                       {formatSessionTime(

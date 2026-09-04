@@ -119,7 +119,7 @@ export default function PracticeSettingsPanel({
                 reflection_prompt_enabled: !settings.reflection_prompt_enabled,
               })
             }
-            className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-left transition-colors hover:border-action-primary-bg/40"
+            className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-start transition-colors hover:border-action-primary-bg/40"
           >
             <span className="text-sm font-semibold text-text-primary">
               {t("learning:practice.settings.reflectionPrompt")}
@@ -140,7 +140,7 @@ export default function PracticeSettingsPanel({
                 skeleton_hints_enabled: !settings.skeleton_hints_enabled,
               })
             }
-            className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-left transition-colors hover:border-action-primary-bg/40"
+            className="rounded-2xl border border-border bg-surface-canvas/70 p-4 text-start transition-colors hover:border-action-primary-bg/40"
           >
             <span className="text-sm font-semibold text-text-primary">
               {t("learning:practice.settings.skeletonHints")}

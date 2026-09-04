@@ -148,13 +148,13 @@ const markdownComponents: Record<
     </h3>
   ),
   ul: ({ children }) => (
-    <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>
+    <ul className="mb-2 list-disc space-y-1 ps-4">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>
+    <ol className="mb-2 list-decimal space-y-1 ps-4">{children}</ol>
   ),
   li: ({ children }) => (
-    <li className="pl-1 marker:text-action-primary-bg">{children}</li>
+    <li className="ps-1 marker:text-action-primary-bg">{children}</li>
   ),
   strong: ({ children }) => (
     <strong className="text-action-primary-bg font-bold">{children}</strong>
@@ -543,8 +543,8 @@ const WordInspector = ({
 
   return (
     <div
-      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8 ${
-        reserveReviewSidebarSpace ? "lg:pl-[calc(18rem+2rem)]" : ""
+      className={`fixed inset-0 ${WORD_INSPECTOR_Z_CLASS} pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8 ${
+        reserveReviewSidebarSpace ? "lg:ps-[calc(18rem+2rem)]" : ""
       }`}
     >
       {/* Backdrop for mobile only - blurred */}
@@ -564,7 +564,7 @@ const WordInspector = ({
           term: selectedWord,
         })}
         tabIndex={-1}
-        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10"
+        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10 rtl:md:slide-in-from-left-10"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
         onKeyDown={onUserActivity}
@@ -803,7 +803,7 @@ const WordInspector = ({
                   ) : null}
                   {(effectiveTab === "USAGES" ||
                     effectiveTab === "HISTORY") && (
-                    <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 px-2">
+                    <div className="space-y-4 animate-in slide-in-from-right-4 px-2 duration-300 rtl:slide-in-from-left-4">
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
                           <span>
@@ -959,7 +959,7 @@ const WordInspector = ({
                                       }) || t("dictionary:context.dateUnknown")}
                                     </span>
                                     {isRecent && (
-                                      <span className="ml-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
+                                      <span className="ms-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
                                         {t("dictionary:context.new")}
                                       </span>
                                     )}
@@ -973,7 +973,7 @@ const WordInspector = ({
                                   >
                                     {primaryTitle}
                                     {usageGroup ? (
-                                      <span className="ml-2 text-[10px] text-text-muted">
+                                      <span className="ms-2 text-[10px] text-text-muted">
                                         {t("dictionary:context.contextCount", {
                                           count: usageGroup.items.length,
                                           formattedCount:
@@ -1000,7 +1000,7 @@ const WordInspector = ({
                                     (usageItem, usageIdx) => (
                                       <div
                                         key={`${idx}-${usageIdx}`}
-                                        className="border-l border-border-default pl-2 font-serif text-sm leading-relaxed text-text-secondary transition-colors group-hover:border-border-hover"
+                                        className="border-s border-border-default ps-2 font-serif text-sm leading-relaxed text-text-secondary transition-colors group-hover:border-border-hover"
                                       >
                                         <DangerousHtml
                                           html={usageItem.context_sentence.replace(

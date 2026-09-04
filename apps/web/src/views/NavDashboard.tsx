@@ -21,8 +21,6 @@ import {
 } from "@lumoralingo/shared";
 import {
   BookOpen,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Headphones,
   Images,
@@ -35,10 +33,20 @@ import {
 import { getContinueItems, getSourceSummary } from "../api/navDashboard";
 import AppTopNav from "../components/layout/AppTopNav";
 import { APP_TOP_NAV_TABS } from "../components/layout/appTopNavConfig";
+import {
+  BackChevronIcon,
+  ForwardChevronIcon,
+} from "../components/ui/DirectionalIcons";
 import NavNoHistoryTaskHero, {
   type NavNoHistoryTaskHeroAction,
 } from "../components/nav/NavNoHistoryTaskHero";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
+import {
+  getLogicalForwardDragDistance,
+  getLogicalHorizontalScrollOffset,
+  getMaximumHorizontalScroll,
+  getPhysicalHorizontalScrollOffset,
+} from "../utils/logicalHorizontalScroll";
 import {
   applyDashboardRequestError,
   finishDashboardRequestLoading,
@@ -144,7 +152,7 @@ function PodcastHubHints({ testId }: { testId: string }) {
 }
 
 export default function NavDashboard() {
-  const { t, formatMessage, formatter, locale } = useI18n();
+  const { t, formatMessage, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
   const collectionMeta = useMemo<
     Record<
@@ -288,8 +296,8 @@ export default function NavDashboard() {
       Record<
         CollectionId,
         {
-          canScrollLeft: boolean;
-          canScrollRight: boolean;
+          canScrollBackward: boolean;
+          canScrollForward: boolean;
         }
       >
     >
@@ -644,34 +652,33 @@ export default function NavDashboard() {
     setCollectionPullState(state);
   }, []);
 
-  const isScrolledToRightEdge = (element: HTMLElement) => {
-    const maxScrollLeft = element.scrollWidth - element.clientWidth;
-    return maxScrollLeft <= 0 || maxScrollLeft - element.scrollLeft <= 2;
+  const isScrolledToLogicalEnd = (element: HTMLElement) => {
+    const maximum = getMaximumHorizontalScroll(element);
+    const offset = getLogicalHorizontalScrollOffset(element, direction);
+    return maximum <= 0 || maximum - offset <= 2;
   };
 
   const updateCollectionRailScrollState = useCallback(
     (collectionId: CollectionId, element: HTMLElement | null) => {
       if (!element) return;
-      const maxScrollLeft = Math.max(
-        0,
-        element.scrollWidth - element.clientWidth,
-      );
+      const maximum = getMaximumHorizontalScroll(element);
+      const offset = getLogicalHorizontalScrollOffset(element, direction);
       const nextState = {
-        canScrollLeft: element.scrollLeft > 2,
-        canScrollRight: maxScrollLeft - element.scrollLeft > 2,
+        canScrollBackward: offset > 2,
+        canScrollForward: maximum - offset > 2,
       };
       setCollectionRailScrollState((prev) => {
         const current = prev[collectionId];
         if (
-          current?.canScrollLeft === nextState.canScrollLeft &&
-          current?.canScrollRight === nextState.canScrollRight
+          current?.canScrollBackward === nextState.canScrollBackward &&
+          current?.canScrollForward === nextState.canScrollForward
         ) {
           return prev;
         }
         return { ...prev, [collectionId]: nextState };
       });
     },
-    [],
+    [direction],
   );
 
   const registerCollectionRail = useCallback(
@@ -687,23 +694,20 @@ export default function NavDashboard() {
 
   const pageCollectionRail = (
     collectionId: CollectionId,
-    direction: -1 | 1,
+    logicalDirection: -1 | 1,
   ) => {
     const element = collectionRailRefs.current[collectionId];
     if (!element) return;
-    const maxScrollLeft = Math.max(
-      0,
-      element.scrollWidth - element.clientWidth,
-    );
+    const currentOffset = getLogicalHorizontalScrollOffset(element, direction);
     const pageDistance = Math.max(
       1,
       Math.floor(element.clientWidth * COLLECTION_DESKTOP_PAGE_RATIO),
     );
-    const targetLeft =
-      direction > 0
-        ? Math.min(element.scrollLeft + pageDistance, maxScrollLeft)
-        : Math.max(element.scrollLeft - pageDistance, 0);
-    element.scrollTo({ left: targetLeft, behavior: "smooth" });
+    const targetOffset = currentOffset + logicalDirection * pageDistance;
+    element.scrollTo({
+      left: getPhysicalHorizontalScrollOffset(targetOffset, element, direction),
+      behavior: "smooth",
+    });
   };
 
   const openCollection = (collectionId: CollectionId) => {
@@ -740,15 +744,19 @@ export default function NavDashboard() {
     const touch = event.touches[0];
     if (!state || state.collectionId !== collectionId || !touch) return;
 
-    const dx = state.startX - touch.clientX;
+    const forwardDistance = getLogicalForwardDragDistance(
+      state.startX,
+      touch.clientX,
+      direction,
+    );
     const dy = Math.abs(state.startY - touch.clientY);
-    if (dy > Math.abs(dx)) return;
-    if (dx <= 0 || !isScrolledToRightEdge(event.currentTarget)) {
+    if (dy > Math.abs(forwardDistance)) return;
+    if (forwardDistance <= 0 || !isScrolledToLogicalEnd(event.currentTarget)) {
       setCollectionPull({ ...state, offset: 0, ready: false });
       return;
     }
 
-    const offset = Math.min(COLLECTION_PULL_MAX_OFFSET, dx * 0.55);
+    const offset = Math.min(COLLECTION_PULL_MAX_OFFSET, forwardDistance * 0.55);
     setCollectionPull({
       ...state,
       offset,
@@ -1032,7 +1040,7 @@ export default function NavDashboard() {
                           <button
                             type="button"
                             onClick={() => navigate(item.path)}
-                            className="flex w-full flex-1 flex-col text-left"
+                            className="flex w-full flex-1 flex-col text-start"
                           >
                             <StackedContinueCard
                               item={item}
@@ -1111,12 +1119,12 @@ export default function NavDashboard() {
                       const railScrollState = collectionRailScrollState[
                         collection.id
                       ] || {
-                        canScrollLeft: false,
-                        canScrollRight: false,
+                        canScrollBackward: false,
+                        canScrollForward: false,
                       };
                       const isAtRailEnd =
-                        railScrollState.canScrollLeft &&
-                        !railScrollState.canScrollRight;
+                        railScrollState.canScrollBackward &&
+                        !railScrollState.canScrollForward;
 
                       return (
                         <section
@@ -1146,7 +1154,7 @@ export default function NavDashboard() {
                                 "navigation:dashboard.a11y.openCollection",
                                 { title: collection.title },
                               )}
-                              className="flex w-full min-w-0 items-center justify-between gap-3 text-left"
+                              className="flex w-full min-w-0 items-center justify-between gap-3 text-start"
                             >
                               <span className="min-w-0">
                                 <span className="block truncate text-base font-bold text-text-primary sm:text-lg">
@@ -1166,44 +1174,48 @@ export default function NavDashboard() {
                                   ) : null}
                                 </span>
                               </span>
-                              <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition group-hover/collection:translate-x-0.5" />
+                              <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted transition ltr:group-hover/collection:translate-x-0.5 rtl:group-hover/collection:-translate-x-0.5" />
                             </button>
                           </div>
 
                           <div className="relative -mx-5 overflow-hidden px-5 sm:mx-0 sm:px-0">
-                            {railScrollState.canScrollLeft ? (
+                            {railScrollState.canScrollBackward ? (
                               <button
                                 type="button"
                                 onClick={() =>
                                   pageCollectionRail(collection.id, -1)
                                 }
                                 aria-label={t(
-                                  "navigation:dashboard.a11y.scrollCollectionLeft",
+                                  direction === "rtl"
+                                    ? "navigation:dashboard.a11y.scrollCollectionRight"
+                                    : "navigation:dashboard.a11y.scrollCollectionLeft",
                                   { title: collection.title },
                                 )}
-                                className="absolute left-2 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-card backdrop-blur-xl transition hover:bg-surface-raised sm:flex"
+                                className="absolute start-2 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-surface-card/95 text-text-primary shadow-card backdrop-blur-xl transition hover:bg-surface-raised sm:flex"
                               >
-                                <ChevronLeft className="h-4 w-4" />
+                                <BackChevronIcon className="h-4 w-4" />
                               </button>
                             ) : null}
-                            {railScrollState.canScrollRight ? (
+                            {railScrollState.canScrollForward ? (
                               <button
                                 type="button"
                                 onClick={() =>
                                   pageCollectionRail(collection.id, 1)
                                 }
                                 aria-label={t(
-                                  "navigation:dashboard.a11y.scrollCollectionRight",
+                                  direction === "rtl"
+                                    ? "navigation:dashboard.a11y.scrollCollectionLeft"
+                                    : "navigation:dashboard.a11y.scrollCollectionRight",
                                   { title: collection.title },
                                 )}
-                                className="absolute right-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end pr-2 text-text-primary transition-opacity hover:opacity-90 sm:flex sm:h-[192px] sm:w-20"
+                                className="absolute end-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end pe-2 text-text-primary transition-opacity hover:opacity-90 sm:flex sm:h-[192px] sm:w-20"
                               >
                                 <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border-default bg-surface-card/95 shadow-card backdrop-blur-xl transition hover:bg-surface-raised">
-                                  <ChevronRight className="h-4 w-4" />
+                                  <ForwardChevronIcon className="h-4 w-4" />
                                 </span>
                               </button>
                             ) : null}
-                            {railScrollState.canScrollLeft ? (
+                            {railScrollState.canScrollBackward ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1217,14 +1229,14 @@ export default function NavDashboard() {
                                 )}
                                 aria-hidden={isAtRailEnd ? undefined : true}
                                 tabIndex={isAtRailEnd ? 0 : -1}
-                                className={`absolute right-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end bg-[linear-gradient(90deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] pr-2 text-text-inverse backdrop-blur-[1px] transition-[opacity,transform] duration-200 ease-out will-change-transform sm:flex sm:h-[192px] sm:w-20 ${
+                                className={`absolute end-0 top-0 z-10 hidden h-[156px] w-16 items-center justify-end bg-[linear-gradient(90deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] pe-2 text-text-inverse backdrop-blur-[1px] transition-[opacity,transform] duration-200 ease-out will-change-transform rtl:bg-[linear-gradient(270deg,transparent_0%,rgb(var(--color-action-primary-bg-rgb)/0.06)_54%,rgb(var(--color-action-primary-bg-rgb)/0.2)_100%)] sm:flex sm:h-[192px] sm:w-20 ${
                                   isAtRailEnd
                                     ? "pointer-events-auto translate-x-0 opacity-100"
-                                    : "pointer-events-none translate-x-4 opacity-0"
+                                    : "pointer-events-none opacity-0 ltr:translate-x-4 rtl:-translate-x-4"
                                 }`}
                               >
                                 <span className="flex h-10 w-10 items-center justify-center rounded-full border border-action-primary-bg/35 bg-action-primary-bg shadow-card">
-                                  <ChevronRight className="h-4 w-4" />
+                                  <ForwardChevronIcon className="h-4 w-4" />
                                 </span>
                               </button>
                             ) : null}
@@ -1264,7 +1276,7 @@ export default function NavDashboard() {
                                     type="button"
                                     onClick={() => openSource(source)}
                                     disabled={source.isProblem}
-                                    className="group/source w-[104px] shrink-0 text-left disabled:cursor-not-allowed disabled:opacity-70 sm:w-[128px]"
+                                    className="group/source w-[104px] shrink-0 text-start disabled:cursor-not-allowed disabled:opacity-70 sm:w-[128px]"
                                     aria-label={source.title}
                                   >
                                     <CoverCard
@@ -1284,7 +1296,7 @@ export default function NavDashboard() {
                                       ? openCollection(collection.id)
                                       : openSetupDestination(collection.id)
                                   }
-                                  className="flex h-[156px] w-[176px] shrink-0 flex-col justify-between rounded-xl border border-dashed border-border-default bg-surface-card/80 p-3 text-left transition hover:border-action-primary-bg/40 hover:bg-surface-card sm:h-[192px] sm:w-[216px] sm:p-4"
+                                  className="flex h-[156px] w-[176px] shrink-0 flex-col justify-between rounded-xl border border-dashed border-border-default bg-surface-card/80 p-3 text-start transition hover:border-action-primary-bg/40 hover:bg-surface-card sm:h-[192px] sm:w-[216px] sm:p-4"
                                   aria-label={
                                     collection.count > 0
                                       ? emptyMeta.browseActionLabel
@@ -1319,7 +1331,7 @@ export default function NavDashboard() {
                               aria-hidden="true"
                               data-testid={`collection-pull-affordance-${collection.id}`}
                               data-pull-state={pullReady ? "ready" : "resting"}
-                              className="pointer-events-none absolute right-5 top-[60px] z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-text-muted transition-opacity duration-150 sm:hidden"
+                              className="pointer-events-none absolute end-5 top-[60px] z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-text-muted transition-opacity duration-150 sm:hidden"
                               style={{
                                 opacity: isPullingCollection
                                   ? 0.35 + pullProgress * 0.65
@@ -1343,7 +1355,7 @@ export default function NavDashboard() {
                                       : "bg-surface-card/90 text-text-muted"
                                   }`}
                                 >
-                                  <ChevronRight className="h-5 w-5" />
+                                  <ForwardChevronIcon className="h-5 w-5" />
                                 </span>
                               </span>
                             </div>

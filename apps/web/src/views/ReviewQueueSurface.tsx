@@ -12,7 +12,6 @@ import type { MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { normalizeStudyHighlights } from "@lumoralingo/shared";
 import {
-  ArrowLeft,
   BookOpen,
   Brain,
   CheckCircle,
@@ -27,6 +26,7 @@ import {
 import ExplanationCard from "../components/sentence-study/views/ExplanationCard";
 import { SentenceBlock } from "../components/content/shared";
 import type { Collocation } from "../components/content/types";
+import { BackArrowIcon } from "../components/ui/DirectionalIcons";
 
 export interface ReviewQueueItem {
   id: number;
@@ -347,7 +347,7 @@ export function ReviewQueueSurface({
   const renderStats = () => (
     <div className="inline-flex items-center gap-2 px-2 py-1 bg-surface-card/90 rounded-full border border-border backdrop-blur-md max-w-full">
       <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
-        <span className="text-text-muted mr-1">
+        <span className="text-text-muted me-1">
           {t("learning:sentenceReview.cardLabel")}
         </span>
         <strong className="text-text-primary">
@@ -360,7 +360,7 @@ export function ReviewQueueSurface({
       </span>
       <span className="w-px h-3 bg-border" />
       <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
-        <span className="text-text-muted mr-1">
+        <span className="text-text-muted me-1">
           {t("learning:sentenceReview.pendingLabel")}
         </span>
         <strong className="text-text-primary">
@@ -427,19 +427,19 @@ export function ReviewQueueSurface({
             {contextData && (
               <div className="bg-surface-canvas p-6 text-sm font-serif leading-relaxed text-text-secondary md:text-base">
                 {contextData.previous_sentence && (
-                  <p className="mb-4 opacity-50 pl-4 border-l-2 border-transparent">
+                  <p className="mb-4 opacity-50 ps-4 border-s-2 border-transparent">
                     {contextData.previous_sentence}
                   </p>
                 )}
-                <div className="pl-4 border-l-2 border-status-info-fg text-text-primary my-4 py-1 relative">
-                  <div className="absolute inset-0 bg-status-info-fg/5 -z-10 blur-sm rounded-r-lg" />
+                <div className="ps-4 border-s-2 border-status-info-fg text-text-primary my-4 py-1 relative">
+                  <div className="absolute inset-0 bg-status-info-fg/5 -z-10 blur-sm rounded-e-lg" />
                   <HighlightedSentence
                     text={contextData.target_sentence}
                     highlights={currentItem.highlighted_items || []}
                   />
                 </div>
                 {contextData.next_sentence && (
-                  <p className="mt-4 opacity-50 pl-4 border-l-2 border-transparent">
+                  <p className="mt-4 opacity-50 ps-4 border-s-2 border-transparent">
                     {contextData.next_sentence}
                   </p>
                 )}
@@ -462,7 +462,7 @@ export function ReviewQueueSurface({
               className="w-full max-w-3xl relative z-10"
             >
               <div
-                className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-left transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
+                className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-start transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
                 style={{ hyphens: "auto", overflowWrap: "break-word" }}
                 onClick={(e: MouseEvent<HTMLElement>) => {
                   const target = e.target as HTMLElement;
@@ -500,7 +500,7 @@ export function ReviewQueueSurface({
 
         {showHelpPanel ? (
           <div className="mt-2 md:mt-6 animate-in slide-in-from-bottom-5 duration-500 pb-1 md:pb-3 flex shrink-0 min-h-0 flex-col">
-            <div className="max-h-[34vh] md:max-h-[36vh] overflow-y-auto custom-scrollbar pr-1">
+            <div className="max-h-[34vh] md:max-h-[36vh] overflow-y-auto custom-scrollbar pe-1">
               <ExplanationCard
                 simplifiedText={helpContent}
                 simplifyStage={helpStage}
@@ -516,7 +516,7 @@ export function ReviewQueueSurface({
                 disabled={isSubmitting}
                 className="flex items-center gap-2 px-4 py-2 text-text-muted hover:text-text-secondary transition-colors text-xs font-mono uppercase tracking-widest group"
               >
-                <SkipForward className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
+                <SkipForward className="w-3 h-3 transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" />
                 <span>{t("learning:sentenceReview.continue")}</span>
               </button>
             </div>
@@ -580,7 +580,7 @@ export function ReviewQueueSurface({
                 className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-bold uppercase tracking-wide text-text-inverse transition hover:bg-action-primary-bg/90 disabled:opacity-50"
               >
                 <span>{t("learning:sentenceReview.next")}</span>
-                <SkipForward className="h-4 w-4" />
+                <SkipForward className="h-4 w-4 rtl:-scale-x-100" />
               </button>
             ) : null}
           </div>
@@ -621,7 +621,7 @@ export function ReviewQueueSurface({
                 onClick={onBack}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <BackArrowIcon className="h-3.5 w-3.5" />
                 <span>{t("learning:sentenceReview.back")}</span>
               </button>
               <div className="hidden sm:flex flex-col">

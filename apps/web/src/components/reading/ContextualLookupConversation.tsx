@@ -24,10 +24,10 @@ const messageMarkdownComponents = {
     <p className="mb-2 last:mb-0">{children}</p>
   ),
   ul: ({ children }: { children?: ReactNode }) => (
-    <ul className="mb-2 list-disc space-y-1 pl-4">{children}</ul>
+    <ul className="mb-2 list-disc space-y-1 ps-4">{children}</ul>
   ),
   ol: ({ children }: { children?: ReactNode }) => (
-    <ol className="mb-2 list-decimal space-y-1 pl-4">{children}</ol>
+    <ol className="mb-2 list-decimal space-y-1 ps-4">{children}</ol>
   ),
   li: ({ children }: { children?: ReactNode }) => <li>{children}</li>,
   strong: ({ children }: { children?: ReactNode }) => (

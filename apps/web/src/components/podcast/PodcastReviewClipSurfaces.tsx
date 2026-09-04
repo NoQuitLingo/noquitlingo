@@ -11,7 +11,6 @@ import {
   Check,
   CloudUpload,
   ChevronDown,
-  ChevronRight,
   Eye,
   EyeOff,
   AlertTriangle,
@@ -25,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "../ui";
+import { ForwardChevronIcon } from "../ui/DirectionalIcons";
 import type { PodcastClipUploadProgress } from "../../utils/podcastClipUploadQueue";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import {
@@ -76,7 +76,7 @@ export function PodcastClipButton({
       </button>
 
       {showCoachmark ? (
-        <div className="absolute right-0 top-[calc(100%+0.5rem)] z-20 w-max max-w-52 rounded-xl border border-border bg-surface-inverse px-3 py-2 text-xs leading-5 text-text-inverse shadow-xl">
+        <div className="absolute end-0 top-[calc(100%+0.5rem)] z-20 w-max max-w-52 rounded-xl border border-border bg-surface-inverse px-3 py-2 text-xs leading-5 text-text-inverse shadow-xl">
           {t("podcast:clip.coachmark")}
         </div>
       ) : null}
@@ -557,7 +557,7 @@ export function PodcastReviewInventorySummary({
           type="button"
           onClick={onStartDue}
           disabled={dueCount === 0}
-          className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface-card px-3 py-3 text-left shadow-sm transition-colors hover:border-border-hover hover:bg-surface-raised disabled:cursor-default disabled:opacity-55"
+          className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface-card px-3 py-3 text-start shadow-sm transition-colors hover:border-border-hover hover:bg-surface-raised disabled:cursor-default disabled:opacity-55"
         >
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-status-warning-fg/10 text-status-warning-fg">
             <RotateCcw className="h-4 w-4" />
@@ -570,14 +570,14 @@ export function PodcastReviewInventorySummary({
               {t("podcast:clip.due")}
             </span>
           </span>
-          <ChevronRight className="h-4 w-4 text-text-muted transition-transform group-hover:translate-x-0.5" />
+          <ForwardChevronIcon className="h-4 w-4 text-text-muted transition-transform ltr:group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
         </button>
 
         <button
           type="button"
           onClick={onStartNew}
           disabled={readyCount === 0}
-          className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface-card px-3 py-3 text-left shadow-sm transition-colors hover:border-action-primary-bg/35 hover:bg-action-primary-bg/5 disabled:cursor-default disabled:opacity-55"
+          className="group flex min-h-20 items-center gap-3 rounded-2xl border border-border bg-surface-card px-3 py-3 text-start shadow-sm transition-colors hover:border-action-primary-bg/35 hover:bg-action-primary-bg/5 disabled:cursor-default disabled:opacity-55"
         >
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-action-primary-bg/10 text-action-primary-bg">
             <Play className="h-4 w-4 fill-current" />
@@ -590,7 +590,7 @@ export function PodcastReviewInventorySummary({
               {t("podcast:clip.new")}
             </span>
           </span>
-          <ChevronRight className="h-4 w-4 text-text-muted transition-transform group-hover:translate-x-0.5" />
+          <ForwardChevronIcon className="h-4 w-4 text-text-muted transition-transform ltr:group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
         </button>
       </div>
 
@@ -600,7 +600,7 @@ export function PodcastReviewInventorySummary({
             <button
               type="button"
               onClick={onToggleSyncDetails}
-              className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-[11px] text-text-secondary"
+              className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-start text-[11px] text-text-secondary"
               aria-expanded={syncDetailsVisible}
             >
               <CloudUpload className="h-3.5 w-3.5 text-text-muted" />
@@ -623,7 +623,7 @@ export function PodcastReviewInventorySummary({
                 title={t("podcast:clip.retryUploads")}
                 onClick={onRetrySync}
                 disabled={retryingSync}
-                className="mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
+                className="me-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
               >
                 {retryingSync ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

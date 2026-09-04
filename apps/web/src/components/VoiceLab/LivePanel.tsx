@@ -268,13 +268,13 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
               {isConnected ? (
                 <>
                   {" "}
-                  <XCircle size={16} className="mr-2" />
+                  <XCircle size={16} className="me-2" />
                   {t("voice:lab.common.disconnect")}
                 </>
               ) : (
                 <>
                   {" "}
-                  <Radio size={16} className="mr-2" />
+                  <Radio size={16} className="me-2" />
                   {t("voice:lab.common.connectLiveVoice")}
                 </>
               )}
@@ -287,7 +287,7 @@ const LivePanel = ({ config, fixedProvider = null }: LivePanelProps) => {
             disabled={!isConnected}
             onClick={sendTestMessage}
           >
-            <Activity size={16} className="mr-2" />
+            <Activity size={16} className="me-2" />
             {t("voice:lab.common.testConnection")}
           </Button>
         </div>

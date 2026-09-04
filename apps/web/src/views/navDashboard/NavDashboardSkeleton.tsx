@@ -60,7 +60,7 @@ function SourceCardSkeleton({ index }: { index: number }) {
   const toneClass = coverToneClasses[index % coverToneClasses.length];
 
   return (
-    <div className="text-left">
+    <div className="text-start">
       <div
         className={`relative aspect-[2/3] overflow-hidden rounded-2xl border border-border bg-gradient-to-br ${toneClass} shadow-card backdrop-blur-xl sm:rounded-[1.7rem]`}
       >

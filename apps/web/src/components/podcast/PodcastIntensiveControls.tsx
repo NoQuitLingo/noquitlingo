@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  ArrowLeft,
   Bookmark,
   Check,
   Eye,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react";
 
 import PodcastArtworkImage from "./PodcastArtworkImage";
+import { BackArrowIcon } from "../ui/DirectionalIcons";
 
 export type PodcastTranscriptVisibility = "show" | "mask";
 export type PodcastKeymapMode = "standard" | "vim";
@@ -123,7 +123,9 @@ function PreferenceSwitch({
       <span
         aria-hidden="true"
         className={`h-4 w-4 rounded-full bg-text-inverse shadow-soft transition-transform ${
-          checked ? "translate-x-[1.35rem]" : "translate-x-1"
+          checked
+            ? "ltr:translate-x-[1.35rem] rtl:-translate-x-[1.35rem]"
+            : "ltr:translate-x-1 rtl:-translate-x-1"
         }`}
       />
     </button>
@@ -158,7 +160,7 @@ function ReplayCountControl({
             disabled={disabled}
             aria-pressed={selected}
             onClick={() => onChange(count)}
-            className={`h-8 min-w-9 border-r border-border px-2 font-mono text-[11px] last:border-r-0 ${focusRingClass} ${
+            className={`h-8 min-w-9 border-e border-border px-2 font-mono text-[11px] last:border-e-0 ${focusRingClass} ${
               selected
                 ? "bg-action-primary-bg text-text-inverse"
                 : "bg-surface-card text-text-secondary hover:text-text-primary"
@@ -205,7 +207,7 @@ function PodcastSessionToolsPanel({
       role="menu"
       aria-label={t("podcast:intensive.sessionTools")}
       data-session-tools-panel="true"
-      className="absolute right-0 top-full z-40 mt-2 max-h-[calc(100dvh-5.5rem)] w-[22rem] overflow-y-auto rounded-xl border border-border bg-surface-card shadow-soft"
+      className="absolute end-0 top-full z-40 mt-2 max-h-[calc(100dvh-5.5rem)] w-[22rem] overflow-y-auto rounded-xl border border-border bg-surface-card shadow-soft"
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div>
@@ -292,7 +294,7 @@ function PodcastSessionToolsPanel({
               type="button"
               aria-label={t("podcast:intensive.decreaseSubtitleOffset")}
               onClick={() => onAdjustSubtitleOffset(-0.25)}
-              className={`inline-flex h-8 w-8 items-center justify-center border-r border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
+              className={`inline-flex h-8 w-8 items-center justify-center border-e border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -308,7 +310,7 @@ function PodcastSessionToolsPanel({
               type="button"
               aria-label={t("podcast:intensive.increaseSubtitleOffset")}
               onClick={() => onAdjustSubtitleOffset(0.25)}
-              className={`inline-flex h-8 w-8 items-center justify-center border-l border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
+              className={`inline-flex h-8 w-8 items-center justify-center border-s border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -386,7 +388,7 @@ export function PodcastIntensiveHeader({
           aria-label={t("podcast:intensive.backToEpisode")}
           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
         >
-          <ArrowLeft className="h-4 w-4" />
+          <BackArrowIcon className="h-4 w-4" />
         </button>
 
         <PodcastCoverArtwork seed={feedTitle} artworkUrl={artworkUrl} />

@@ -270,7 +270,7 @@ export default function PodcastPlaylistRailRow({
                 setIsConfirmingDelete(false);
                 onOpenPlaylist(playlist);
               }}
-              className="min-w-0 max-w-full py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
+              className="min-w-0 max-w-full py-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40"
             >
               <span className="block min-w-0 truncate text-base font-semibold text-text-secondary transition-colors group-hover/row:text-text-primary">
                 {playlist.name}
@@ -295,7 +295,7 @@ export default function PodcastPlaylistRailRow({
         )}
       </div>
 
-      <div className="flex min-w-16 flex-col items-end border-l border-border-subtle pl-4 sm:min-w-20">
+      <div className="flex min-w-16 flex-col items-end border-s border-border-subtle ps-4 sm:min-w-20">
         <span className="font-mono text-lg font-semibold leading-none tabular-nums text-text-secondary">
           {episodeCount}
         </span>

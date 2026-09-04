@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   DndContext,
@@ -19,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowLeft, GripVertical, X } from "lucide-react";
+import { GripVertical, X } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import {
@@ -569,7 +570,7 @@ export default function PodcastPlaylistDetailView() {
           onClick={() => navigate("/podcast/playlists")}
           className="inline-flex items-center gap-2 text-text-muted hover:text-text-primary"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <BackArrowIcon className="w-4 h-4" />
           {t("common:actions.back")}
         </button>
       </div>

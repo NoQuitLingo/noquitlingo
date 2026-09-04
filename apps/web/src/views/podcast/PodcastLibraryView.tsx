@@ -696,7 +696,7 @@ export default function PodcastLibraryView() {
                       {!localOnlyMode && openFeedMenuId === feed.id ? (
                         <div
                           role="menu"
-                          className="absolute right-2 top-2 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
+                          className="absolute end-2 top-2 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
                           onClick={(event) => {
                             event.preventDefault();
                             event.stopPropagation();
@@ -743,7 +743,7 @@ export default function PodcastLibraryView() {
                             event.stopPropagation();
                             setOpenFeedMenuId(feed.id);
                           }}
-                          className={`absolute right-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
+                          className={`absolute end-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>

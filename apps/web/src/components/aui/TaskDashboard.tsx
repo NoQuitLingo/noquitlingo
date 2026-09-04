@@ -176,7 +176,7 @@ const TaskDashboard = ({
           <div className="flex-1 overflow-y-auto font-mono text-[10px] space-y-1 scrollbar-thin scrollbar-thumb-border">
             {logs.map((log, i) => (
               <div key={i} className="text-status-info-fg/80">
-                <span className="text-text-muted mr-2">$</span>
+                <span className="text-text-muted me-2">$</span>
                 {log}
               </div>
             ))}

@@ -6,19 +6,14 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  AlertCircle,
-  BookOpenText,
-  ChevronRight,
-  Loader2,
-  X,
-} from "lucide-react";
+import { AlertCircle, BookOpenText, Loader2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
 import { authFetch } from "../../api/auth";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { useGlobalState } from "../../context/GlobalContext";
+import { ForwardChevronIcon } from "../ui/DirectionalIcons";
 
 // Get difficulty type label and color
 
@@ -61,13 +56,13 @@ const markdownComponents: Record<
 > = {
   p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
   ul: ({ children }) => (
-    <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>
+    <ul className="mb-2 list-disc space-y-1 ps-4">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>
+    <ol className="mb-2 list-decimal space-y-1 ps-4">{children}</ol>
   ),
   li: ({ children }) => (
-    <li className="pl-1 marker:text-action-primary-bg">{children}</li>
+    <li className="ps-1 marker:text-action-primary-bg">{children}</li>
   ),
   strong: ({ children }) => (
     <strong className="text-action-primary-bg font-bold">{children}</strong>
@@ -300,7 +295,7 @@ const SentenceInspector = ({
     1 | 2 | 3;
 
   return (
-    <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pr-8">
+    <div className="fixed inset-0 z-[60] pointer-events-none flex flex-col justify-end md:justify-center md:items-end md:pe-8">
       {/* Backdrop */}
       <div
         aria-hidden="true"
@@ -393,7 +388,7 @@ const SentenceInspector = ({
               {stageLabels[normalizedCurrentStage]}
             </span>
             {isLoading && (
-              <Loader2 className="w-3 h-3 animate-spin text-action-primary-bg ml-auto" />
+              <Loader2 className="w-3 h-3 animate-spin text-action-primary-bg ms-auto" />
             )}
           </div>
 
@@ -422,7 +417,7 @@ const SentenceInspector = ({
               >
                 <Loader2
                   aria-hidden="true"
-                  className="w-5 h-5 animate-spin mr-2"
+                  className="w-5 h-5 animate-spin me-2"
                 />
                 <span className="text-xs uppercase tracking-wider font-mono">
                   {t("learning:sentenceAssistance.generating")}
@@ -445,7 +440,7 @@ const SentenceInspector = ({
               className="w-full py-3 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg transition-colors"
             >
               <span>{t("learning:sentenceAssistance.inspector.goDeeper")}</span>
-              <ChevronRight className="w-4 h-4" />
+              <ForwardChevronIcon className="w-4 h-4" />
             </button>
           )}
           {currentStage === 3 && (

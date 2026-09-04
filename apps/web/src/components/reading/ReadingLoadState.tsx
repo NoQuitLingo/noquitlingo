@@ -21,7 +21,7 @@ export function ReadingLoadState({
         role="alert"
         className="w-full max-w-lg rounded-2xl border border-border bg-surface-card p-6 text-center shadow-xl"
       >
-        <header className="text-left">
+        <header className="text-start">
           <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 sm:gap-4">
             <BackIconButton
               label={t("reading:actions.backToLibrary")}

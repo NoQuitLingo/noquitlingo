@@ -1,4 +1,4 @@
-import { ChevronLeft, Mic, MicOff, PlugZap, Trash2 } from "lucide-react";
+import { Mic, MicOff, PlugZap, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -7,6 +7,7 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 
 import {
   createAppendAudioEvent,
@@ -348,7 +349,7 @@ export default function VoxtralRealtimeDebugView() {
               onClick={() => navigate("/debug")}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary transition hover:bg-surface-raised hover:text-text-primary"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <BackChevronIcon className="h-5 w-5" />
             </button>
             <div>
               <p className="text-xs font-mono uppercase tracking-[0.3em] text-text-muted">

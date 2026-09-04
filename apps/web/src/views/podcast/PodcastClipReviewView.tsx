@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   getActionFailureFeedback,
@@ -10,6 +10,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
@@ -128,7 +129,7 @@ export default function PodcastClipReviewView() {
             onClick={() => navigate("/review?tab=podcast")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <BackArrowIcon className="h-4 w-4" />
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="text-sm font-semibold text-text-primary">

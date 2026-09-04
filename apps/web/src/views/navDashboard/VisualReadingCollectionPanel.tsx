@@ -314,7 +314,7 @@ export function VisualReadingCollectionPanel({
             {isOpen ? (
               <div
                 role="menu"
-                className="absolute right-0 top-0 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
+                className="absolute end-0 top-0 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();

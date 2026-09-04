@@ -1090,7 +1090,7 @@ export default function MobilePdfReaderView() {
           role="region"
           aria-label={t("content:pdf.pdfHighlights")}
           data-pdf-highlights-panel="true"
-          className="fixed bottom-0 right-0 top-[3.25rem] z-40 flex w-[min(21rem,86vw)] flex-col border-l border-border-default bg-surface-card/95 shadow-xl backdrop-blur-xl"
+          className="fixed bottom-0 end-0 top-[3.25rem] z-40 flex w-[min(21rem,86vw)] flex-col border-s border-border-default bg-surface-card/95 shadow-xl backdrop-blur-xl"
         >
           <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-default px-4 py-3">
             <div className="min-w-0">
@@ -1129,7 +1129,7 @@ export default function MobilePdfReaderView() {
                       {pageHighlights.map((highlight) => (
                         <div
                           key={highlight.id}
-                          className="group relative rounded border border-border-default bg-surface-canvas/70 pr-11 transition-colors hover:bg-surface-raised"
+                          className="group relative rounded border border-border-default bg-surface-canvas/70 pe-11 transition-colors hover:bg-surface-raised"
                         >
                           <button
                             type="button"
@@ -1143,7 +1143,7 @@ export default function MobilePdfReaderView() {
                               setPendingDeleteHighlightId(null);
                               scrollToPage(highlight.pageIndex);
                             }}
-                            className="flex w-full items-start gap-2 px-2 py-2 text-left text-xs font-semibold text-text-secondary"
+                            className="flex w-full items-start gap-2 px-2 py-2 text-start text-xs font-semibold text-text-secondary"
                           >
                             <span
                               className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
@@ -1191,7 +1191,7 @@ export default function MobilePdfReaderView() {
                                 }
                                 setPendingDeleteHighlightId(highlight.id);
                               }}
-                              className="absolute right-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
+                              className="absolute end-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
                             >
                               <span
                                 className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
@@ -1229,7 +1229,7 @@ export default function MobilePdfReaderView() {
           data-pdf-highlights-tab="true"
           onClick={() => setHighlightsOpen(true)}
           title={t("content:pdf.highlights")}
-          className="fixed right-0 top-1/2 z-40 inline-flex h-12 w-10 -translate-y-1/2 items-center justify-center rounded-l-md border border-r-0 border-border-default bg-surface-card/95 text-text-secondary shadow-card backdrop-blur-xl hover:bg-surface-canvas hover:text-text-primary"
+          className="fixed end-0 top-1/2 z-40 inline-flex h-12 w-10 -translate-y-1/2 items-center justify-center rounded-s-md border border-e-0 border-border-default bg-surface-card/95 text-text-secondary shadow-card backdrop-blur-xl hover:bg-surface-canvas hover:text-text-primary"
         >
           <Highlighter className="h-4 w-4" />
         </button>
@@ -1248,7 +1248,7 @@ export default function MobilePdfReaderView() {
         ) : null}
         {loading || hasStaleBundle ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="me-2 h-4 w-4 animate-spin" />
             {t("content:pdf.loading")}
           </div>
         ) : error ? (
@@ -1257,7 +1257,7 @@ export default function MobilePdfReaderView() {
           </div>
         ) : activeBundle && !pdfDocument ? (
           <div className="flex h-full items-center justify-center text-sm font-semibold text-text-muted">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="me-2 h-4 w-4 animate-spin" />
             {t("content:pdf.loading")}
           </div>
         ) : pdfDocument && pageCount > 0 ? (

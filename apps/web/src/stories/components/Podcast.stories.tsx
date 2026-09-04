@@ -1,12 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import {
-  ChevronDown,
-  ChevronRight,
-  Download,
-  Heart,
-  ListPlus,
-} from "lucide-react";
+import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
+import { ChevronDown, Download, Heart, ListPlus } from "lucide-react";
 import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 
@@ -139,11 +134,11 @@ function PodcastFavoriteGroupedRowsFixture() {
                   return next;
                 })
               }
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-left text-sm text-text-primary transition hover:bg-surface-raised"
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-card/95 px-4 py-3 text-start text-sm text-text-primary transition hover:bg-surface-raised"
             >
               <span className="min-w-0 flex items-center gap-2">
                 {collapsed ? (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" />
+                  <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-secondary" />
                 ) : (
                   <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary" />
                 )}

@@ -1,5 +1,5 @@
 import { useI18n } from "@lumoralingo/i18n/react";
-import { ArrowRight } from "lucide-react";
+import { ForwardArrowIcon } from "../ui/DirectionalIcons";
 
 export type NavNoHistoryTaskHeroAction = {
   id: string;
@@ -59,7 +59,7 @@ export default function NavNoHistoryTaskHero({
                   }
                 >
                   {action.label}
-                  {isPrimary ? <ArrowRight className="h-4 w-4" /> : null}
+                  {isPrimary ? <ForwardArrowIcon className="h-4 w-4" /> : null}
                 </button>
               );
             })}

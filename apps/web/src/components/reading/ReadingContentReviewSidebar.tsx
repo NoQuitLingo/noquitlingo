@@ -49,7 +49,7 @@ export function ReadingContentReviewSidebar({
           type="button"
           aria-expanded={false}
           onClick={() => onMobileOpenChange(true)}
-          className={`fixed inset-x-3 bottom-[calc(var(--app-mobile-bottom-nav-height,0px)+0.75rem+env(safe-area-inset-bottom,0px))] ${READING_REVIEW_SIDEBAR_Z_CLASS} flex items-center justify-between gap-3 rounded-t-2xl border border-border border-b-0 bg-surface-card/95 px-4 py-3 text-left shadow-lg backdrop-blur-xl lg:hidden`}
+          className={`fixed inset-x-3 bottom-[calc(var(--app-mobile-bottom-nav-height,0px)+0.75rem+env(safe-area-inset-bottom,0px))] ${READING_REVIEW_SIDEBAR_Z_CLASS} flex items-center justify-between gap-3 rounded-t-2xl border border-border border-b-0 bg-surface-card/95 px-4 py-3 text-start shadow-lg backdrop-blur-xl lg:hidden`}
         >
           <span className="min-w-0">
             <span className="block text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
@@ -74,7 +74,7 @@ export function ReadingContentReviewSidebar({
           isMobileOpen
             ? "translate-y-0"
             : "pointer-events-none translate-y-[calc(100%+1rem)]"
-        } lg:inset-x-auto lg:left-4 lg:right-auto lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-72 lg:translate-y-0 lg:rounded-2xl lg:border lg:pointer-events-auto lg:shadow-xl`}
+        } lg:inset-x-auto lg:start-4 lg:end-auto lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-72 lg:translate-y-0 lg:rounded-2xl lg:border lg:pointer-events-auto lg:shadow-xl`}
       >
         <div className="border-b border-border p-4">
           <div className="flex items-start justify-between gap-3">
@@ -86,7 +86,7 @@ export function ReadingContentReviewSidebar({
                 {title}
               </h2>
             </div>
-            <div className="rounded-xl border border-border bg-surface-canvas/70 px-3 py-2 text-right">
+            <div className="rounded-xl border border-border bg-surface-canvas/70 px-3 py-2 text-end">
               <div className="text-[10px] uppercase tracking-[0.2em] text-text-muted">
                 {t("reading:review.targets")}
               </div>
@@ -140,7 +140,7 @@ export function ReadingContentReviewSidebar({
                     onJumpToSentence(target.sentenceIndex);
                     onMobileOpenChange(false);
                   }}
-                  className="w-full rounded-xl border border-border bg-surface-canvas/65 p-3 text-left transition-colors hover:border-action-primary-bg/35 hover:bg-surface-raised"
+                  className="w-full rounded-xl border border-border bg-surface-canvas/65 p-3 text-start transition-colors hover:border-action-primary-bg/35 hover:bg-surface-raised"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">

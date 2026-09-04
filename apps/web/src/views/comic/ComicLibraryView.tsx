@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, Images, Loader2, RefreshCw } from "lucide-react";
+import { Images, Loader2, RefreshCw } from "lucide-react";
 import {
   message as describeMessage,
   type LocaleFormatter,
@@ -8,6 +8,7 @@ import {
   type MessageKey,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import {
   deriveVisualReadingCardState,
   getVisualReadingProblemReason,
@@ -228,7 +229,7 @@ export default function ComicLibraryView() {
               }
               className={backButtonClass}
             >
-              <ChevronLeft className="h-4 w-4" />
+              <BackChevronIcon className="h-4 w-4" />
               <span>{t("common:actions.back")}</span>
             </button>
             <button
@@ -361,10 +362,10 @@ export default function ComicLibraryView() {
                                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_18%_14%,rgb(var(--color-surface-card-rgb)/0.52),transparent_45%),radial-gradient(circle_at_82%_82%,rgb(var(--color-surface-card-rgb)/0.32),transparent_42%)]" />
                               )}
                               <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/30 via-transparent to-surface-raised/35" />
-                              <div className="absolute left-2 top-2 rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+                              <div className="absolute start-2 top-2 rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
                                 {t(STATE_MESSAGE_KEYS[state])}
                               </div>
-                              <div className="absolute right-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
+                              <div className="absolute end-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
                                 {item.format ||
                                   t("content:comic.defaultFormat")}
                               </div>
@@ -432,12 +433,12 @@ export default function ComicLibraryView() {
                             key={id}
                             type="button"
                             onClick={() => openComic(item, index)}
-                            className="group text-left"
+                            className="group text-start"
                           >
                             {content}
                           </button>
                         ) : (
-                          <div key={id} className="group text-left opacity-90">
+                          <div key={id} className="group text-start opacity-90">
                             {content}
                           </div>
                         );
