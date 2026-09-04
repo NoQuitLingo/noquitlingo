@@ -87,6 +87,13 @@ Testing details live in `docs/playbooks/frontend-mobile-testing.md` and `docs/pl
 
 Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm turbo gen:types` so `@lumoralingo/api/src/schema.d.ts` updates before frontend/mobile code relies on new shapes.
 
+### Internationalization
+
+- Production UI and explanation locales are `en-US`, `zh-CN`, `zh-TW`, `ja-JP`, `ko-KR`, `es-419`, `pt-BR`, `fr-FR`, `de-DE`, `ru-RU`, `ar-SA`, `hi-IN`, `id-ID`, `vi-VN`, and `th-TH`; Arabic is RTL.
+- Keep UI locale independent from learning language, explanation locale, content language, and speech locale. Reading learning stages remain English; only the explicit support-language stage uses `explanationLocale`.
+- Catalogs are authored and bundled source files. Do not add runtime machine translation or call an external translation API.
+- Use logical layout properties and shared directional icons; explicitly isolate English learning content as LTR. See `docs/playbooks/internationalization.md`.
+
 ### Auth And Accounts
 
 - `AuthService` token methods are async. Always `await getAccessToken()` and similar calls before writing authorization headers.
@@ -239,6 +246,7 @@ Load these on demand before touching the matching area:
 | Environment configuration                | `docs/playbooks/environment-configuration.md`                |
 | EPUB parse quality                       | `docs/playbooks/epub-parse-quality.md`                       |
 | Frontend/mobile testing                  | `docs/playbooks/frontend-mobile-testing.md`                  |
+| Internationalization                     | `docs/playbooks/internationalization.md`                     |
 | Local deployment                         | `docs/playbooks/local-deployment.md`                         |
 | Local environment troubleshooting        | `docs/playbooks/local-environment-troubleshooting.md`        |
 | Log bridge                               | `docs/playbooks/log-bridge.md`                               |
@@ -264,7 +272,7 @@ Load these on demand before touching the matching area:
 | Storybook                                | `docs/playbooks/storybook.md`                                |
 | Unified unfamiliar highlights            | `docs/playbooks/unified-unfamiliar-highlights.md`            |
 | User administration                      | `docs/playbooks/user-administration.md`                      |
-| User-facing feedback                      | `docs/playbooks/user-facing-feedback.md`                     |
+| User-facing feedback                     | `docs/playbooks/user-facing-feedback.md`                     |
 | Visual automation verification           | `docs/playbooks/visual-automation-verification.md`           |
 | Voice integrations                       | `docs/playbooks/voice-integrations.md`                       |
 | Web nav/home/theme v2                    | `docs/playbooks/web-nav-home-theme-v2.md`                    |

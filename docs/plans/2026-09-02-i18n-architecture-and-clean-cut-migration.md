@@ -2,13 +2,15 @@
 
 **Date:** 2026-09-02
 
-**Status:** Approved for implementation
+**Status:** Implemented; release verification is tracked by the current change set
+
+**Implementation update:** 2026-09-04
 
 **Scope:** Backend, Web, Mobile, Desktop, and shared packages in the main repository, plus the sibling repository `../lumoralingo-chrome-extension`
 
-**Recommended launch locales:** `en-US` and `zh-CN`
+**Production locale matrix:** `en-US`, `zh-CN`, `zh-TW`, `ja-JP`, `ko-KR`, `es-419`, `pt-BR`, `fr-FR`, `de-DE`, `ru-RU`, `ar-SA`, `hi-IN`, `id-ID`, `vi-VN`, and `th-TH`
 
-**Migration strategy:** Clean cut. Implementation and review may be split into phases, but the work should merge into the mainline only after complete bilingual coverage and all protocol and platform gates pass. Do not retain a half-migrated copy path or a long-lived compatibility layer.
+**Migration strategy:** Clean cut. Implementation and review may be split into phases, but the work should merge into the mainline only after complete locale-matrix coverage and all protocol and platform gates pass. Do not retain a half-migrated copy path or a long-lived compatibility layer. The maintained operational contract is now in [`docs/playbooks/internationalization.md`](../playbooks/internationalization.md).
 
 ## 1. Decision Summary
 
@@ -17,12 +19,12 @@ LumoraLingo is in the right stage to establish i18n as infrastructure in one pas
 1. Create a deep module, `@lumoralingo/i18n`, that owns locale negotiation, typed messages, formatting, and React integration.
 2. Use `i18next` and `react-i18next` as the primary runtime. Mobile uses `expo-localization` only for platform locale detection. Dates, numbers, lists, and relative times use the standard `Intl` APIs through one project facade.
 3. Keep `uiLocalePreference` completely independent from `learningLanguage`, explanation language, content language, TTS/ASR locale, and time zone.
-4. Ship complete `en-US` and `zh-CN` support first. English is the source locale and disaster fallback, but the production Chinese catalog must never depend on normal-path English missing-key fallback.
+4. Ship complete support for all 15 production locales. English remains the source locale and disaster fallback, but no production catalog may depend on normal-path English missing-key fallback.
 5. Bundle translation resources with each application. Do not fetch them remotely or machine-translate them at runtime, so Mobile, Desktop, PWA, and the browser extension remain usable offline.
 6. The Backend should normally return language-neutral stable error codes and structured parameters for client-side translation. Do not translate every Python exception or expose backend `detail` values directly to users.
 7. Shared hooks, Current Activity narration, AUI, Desktop native menus and recovery pages, Mobile notifications, and PWA/Expo/Chrome manifests are all in scope. Migrating only React pages is insufficient.
-8. The browser extension is an independent delivery unit. Its runtime may also use i18next, but its manifest messages must additionally be generated as Chrome `_locales` resources.
-9. Both initial locales are LTR. Establish `dir` and logical-direction contracts now, but do not claim Arabic or Hebrew support before a dedicated RTL layout review.
+8. The browser extension is an independent delivery unit. It owns a small bundled locale runtime, while manifest messages are generated as Chrome `_locales` resources.
+9. `ar-SA` is a supported RTL locale. Web, Mobile, Desktop, and Extension must set direction correctly, use logical layout semantics, mirror directional controls, and isolate English learning content as LTR.
 10. “Clean cut” means one complete release boundary, not one unreviewable giant commit.
 
 ## 2. Audit Scope and Method
@@ -40,9 +42,11 @@ The audit covered:
 
 The copy counts below come from heuristic AST and text scans. They represent an upper bound for migration scope, not a final translation-key count. Technical literals, protocol values, and content data must be removed through manual classification.
 
-## 3. Current State
+## 3. Pre-Migration Audit Baseline
 
-### 3.1 No Existing i18n Foundation
+The findings in this section describe the repository before the clean-cut migration. They are retained as historical evidence, not as the current operational contract.
+
+### 3.1 No Existing i18n Foundation at Baseline
 
 The current packages do not contain a unified implementation of:
 
@@ -89,7 +93,7 @@ The current `../lumoralingo-chrome-extension` repository has:
 - substantial runtime-composed copy in the lookup popup, caption history, Options, History, and diagnostics panel;
 - `targetLanguage: "zh-Hans"`, which controls translation or AI output rather than extension UI locale.
 
-If the product scope includes the existing browser extension, bilingual support in the main repository while the extension remains English-only cannot be considered complete i18n support.
+If the product scope includes the existing browser extension, locale support in the main repository while the extension remains English-only cannot be considered complete i18n support.
 
 ### 3.4 Existing `language` Fields Mix Different Semantics
 
@@ -150,7 +154,7 @@ Special handling is required for:
 - scheduled Mobile local notifications that freeze their translated title and body at scheduling time;
 - system notifications sent from Web to Desktop that also contain hard-coded copy.
 
-### 3.8 Styling Is Not Yet RTL-Ready
+### 3.8 Styling Was Not RTL-Ready at Baseline
 
 A rough scan found:
 
@@ -160,7 +164,7 @@ A rough scan found:
 - explicit Inter, Merriweather, and JetBrains Mono loading on Mobile, leaving Chinese to font fallback;
 - no clear separation between English learning-content typography and UI typography.
 
-The initial `en-US` and `zh-CN` support is LTR-only, so this does not block the first bilingual release. However, setting `dir` alone does not make the current interface genuinely RTL-capable.
+This baseline made Arabic a release blocker: setting `dir` alone would not have made the interface genuinely RTL-capable. The implementation therefore includes logical layout conversion, direction-aware icons and gestures, Mobile restart behavior, and explicit LTR isolation for English learning content.
 
 ### 3.9 Tests Are Heavily Coupled to English Copy
 
@@ -181,7 +185,22 @@ Keeping `en-US` rendering stable during migration preserves much of the existing
 ### 4.1 Canonical Terms
 
 ```ts
-type SupportedUiLocale = "en-US" | "zh-CN";
+type SupportedUiLocale =
+  | "en-US"
+  | "zh-CN"
+  | "zh-TW"
+  | "ja-JP"
+  | "ko-KR"
+  | "es-419"
+  | "pt-BR"
+  | "fr-FR"
+  | "de-DE"
+  | "ru-RU"
+  | "ar-SA"
+  | "hi-IN"
+  | "id-ID"
+  | "vi-VN"
+  | "th-TH";
 type UiLocalePreference = "system" | SupportedUiLocale;
 type TextDirection = "ltr" | "rtl";
 ```
@@ -244,7 +263,7 @@ flowchart TB
   CORE[Locale Coordinator\nresolve / switch / lang / dir]
   MSG[Typed Message Runtime\ni18next core]
   FMT[Intl Formatting Facade]
-  CAT[Bundled Catalogs\nen-US + zh-CN]
+  CAT[Bundled Catalogs\n15 production locales]
   UI[Web / RN / Desktop / Extension presentation]
   API[Language-neutral API errors\nexplicit locale only where needed]
 
@@ -315,54 +334,51 @@ packages/i18n/
   src/
     core/
       locale.ts
-      negotiation.ts
-      runtime.ts
       messageDescriptor.ts
+      preferenceStorage.ts
+      runtime.ts
     formatting/
-      dates.ts
-      numbers.ts
-      lists.ts
-      duration.ts
-      fileSize.ts
-      collator.ts
+      index.ts
     react/
       I18nProvider.tsx
       useI18n.ts
     locales/
       en-US/
-        common.json
+        activity.json
+        aui.json
         auth.json
-        navigation.json
-        settings.json
-        errors.json
-        reading.json
-        dictionary.json
-        review.json
-        podcast.json
-        audiobook.json
-        visual-reading.json
-        practice.json
-        voice.json
-        current-activity.json
+        common.json
+        content.json
         desktop.json
-        debug.json
-      zh-CN/
-        ...matching namespaces
+        diagnostics.json
+        dictionary.json
+        errors.json
+        learning.json
+        navigation.json
+        player.json
+        podcast.json
+        reading.json
+        settings.json
+        sources.json
+        voice.json
+      <14 other production locales>/
+        ...matching 17 namespaces
     generated/
-      message-keys.d.ts
-      catalog-manifest.json
+      message-keys.ts
+    catalogs.ts               # generated registry
     index.ts
   scripts/
     check-catalogs.mjs
-    generate-types.mjs
-    pseudolocale.mjs
+    check-product-copy.mjs
+    generate-catalog-registry.mjs
+    generate-message-keys.mjs
+    source-equality-allowlist.json
 ```
 
-Recommended subpath exports:
+Implemented subpath exports:
 
 - `@lumoralingo/i18n`: pure core, locale, descriptor, and formatter APIs;
 - `@lumoralingo/i18n/react`: React provider and hooks;
-- `@lumoralingo/i18n/catalogs/desktop`: the minimum catalog required by Desktop main;
 - `@lumoralingo/i18n/testing`: isolated test runtime and pseudo-locales.
 
 The root core must not depend on Expo, Electron, DOM, API, or Store. Platform detection belongs in app-level adapters.
@@ -408,7 +424,7 @@ Business components may use the project's typed `t` hook. Cross-platform shared 
 - Create an isolated instance for each test to avoid cross-test contamination.
 - Bundle all resources and await initialization during startup.
 - In React, set `escapeValue: false` and rely on React escaping. Non-React DOM must use `textContent`; translator-provided HTML is forbidden.
-- Use `fallbackLng = "en-US"` only for disaster recovery. CI must prove the `zh-CN` normal path has no missing keys.
+- Use `fallbackLng = "en-US"` only for disaster recovery. CI must prove every production locale has complete namespace, semantic-key, placeholder, and locale-specific plural coverage.
 - Enable strict key checks. Dynamic keys must use explicit typed maps; do not write `t("status." + status)`.
 - Cache formatter instances by locale and options rather than constructing new `Intl.*Format` objects during each render.
 
@@ -418,10 +434,12 @@ Business components may use the project's typed `t` hook. Cross-platform shared 
 
 Canonicalize every external language tag as BCP 47 before applying product support mappings:
 
-- `en-*` -> `en-US`, because current English copy uses American English;
-- `zh-CN`, `zh-SG`, and `zh-Hans*` -> `zh-CN`;
-- never silently map `zh-Hant`, `zh-TW`, or `zh-HK` to Simplified Chinese; fall back to `en-US` while unsupported, or add `zh-TW` explicitly to launch scope;
-- underscores are allowed only in the Chrome `_locales/zh_CN` adapter directory. Product protocols and preferences use BCP 47 hyphens.
+- preserve an exact supported product tag;
+- map `en-*` to `en-US`;
+- map `zh-CN`, `zh-SG`, and `zh-Hans*` to `zh-CN`;
+- map `zh-TW`, `zh-HK`, `zh-MO`, and `zh-Hant*` to the independent `zh-TW` catalog;
+- map other supported language variants by language to the product locale: Japanese, Korean, Latin American Spanish, Brazilian Portuguese, French, German, Russian, Arabic, Hindi, Indonesian, Vietnamese, or Thai;
+- normalize external underscores before matching. Product protocols and preferences always store BCP 47 hyphenated tags; Chrome `_locales` directory names use Chrome's underscore convention where required.
 
 ### 8.2 Startup Precedence
 
@@ -435,7 +453,7 @@ Use this common precedence:
 Behavior rules:
 
 - `system` is a synchronized preference, but each device resolves its own system language;
-- explicit `en-US` or `zh-CN` selections synchronize with the account;
+- any explicit supported locale selection synchronizes with the account;
 - every explicit user change updates both the local bootstrap mirror and active-account preferences;
 - resolve locale again after login, adding an account, switching accounts, or removing the active account;
 - when a new account has no remote preference, it may adopt the explicit pre-login local choice so a Chinese login page does not switch abruptly to English after authentication;
@@ -482,10 +500,10 @@ Requirements:
 ### 9.2 The English Catalog Is the Source Template
 
 - `en-US` defines the complete key and placeholder shape.
-- Other locales must match semantic base keys and provide plural categories required by their own CLDR rules.
+- Every other production locale must match semantic base keys and provide plural categories required by its own CLDR rules.
 - JSON catalogs support a future TMS; generate TypeScript key types and never hand-edit generated files.
 - Assign an owner and terminology context to each namespace.
-- Maintain a Chinese glossary for product terms such as Sentence Study, Collocation, Live CC, Review, Wordbook, and Source, including which names remain English.
+- Maintain locale-specific terminology guidance for product terms such as Sentence Study, Collocation, Live CC, Review, Wordbook, and Source, including which names remain English.
 
 ### 9.3 Content That Must Not Be Translated
 
@@ -519,7 +537,7 @@ Requirements:
 - place the I18n Provider above the Error Boundary, Toast system, Router, and every lazy route;
 - let `GlobalContext` store only the preference rather than implementing its own translation runtime;
 - move direct `toLocale*` calls and minute/file-size concatenation into the formatter facade;
-- make install copy such as the PWA description and shortcuts locale-aware, for example by generating `manifest.en-US.webmanifest` and `manifest.zh-CN.webmanifest` and changing `<link rel="manifest">` on locale switch;
+- generate one localized PWA manifest per production locale and change `<link rel="manifest">` on locale switch;
 - keep routes, URLs, and test IDs stable and untranslated;
 - include locale in React Query keys for locale-sensitive API responses, while preferring locale-neutral business APIs.
 
@@ -528,7 +546,7 @@ Requirements:
 Requirements:
 
 - add the `expo-localization` version aligned with Expo SDK 57;
-- declare `supportedLocales` through the config plugin so iOS and Android per-app language settings expose supported choices;
+- declare all 15 production locales through Expo configuration so iOS and Android per-app language settings expose supported choices;
 - add native `locales` files to app configuration for display metadata and system-permission copy;
 - enable mixed localizations on iOS according to Expo guidance;
 - add i18n initialization to the splash gate and hide the splash only after `fontsLoaded && authInitialized && i18nInitialized`;
@@ -557,8 +575,8 @@ The extension must not import a sibling main-repository package through relative
 
 Recommended implementation:
 
-- use a small extension-local i18next runtime and catalogs that follow the same `SupportedUiLocale`, key, and validation rules;
-- add `default_locale` to the manifest and use `_locales/en/messages.json`, `_locales/zh_CN/messages.json`, and `__MSG_*__` for the name, description, action title, and context-menu copy;
+- use the small extension-local bundled runtime and catalogs that follow the same locale matrix, key, and validation rules;
+- add `default_locale` to the manifest and generate Chrome `_locales/*/messages.json` resources for all production locales, using `__MSG_*__` for the name, description, action title, and context-menu copy;
 - generate manifest-only Chrome messages from the runtime catalogs so one extension does not maintain two translation sources;
 - localize Options and History HTML through `data-i18n` or safe startup-time assignment, hiding the main UI until initialization completes to avoid English flash;
 - set `lang`, `dir`, and UI font explicitly on the content-script host or shadow root because overlays run inside arbitrary sites and must not inherit page language; content phrases may use `dir="auto"`;
@@ -615,7 +633,7 @@ During the clean-cut phase, audit every product route:
 5. add contract tests proving envelopes do not leak paths, URLs, stacks, or provider messages;
 6. run `pnpm turbo gen:types` to update generated types.
 
-Backend logs, local CLI errors, and development diagnostics do not need Chinese translations.
+Backend logs, local CLI errors, and development diagnostics do not need product-locale translations.
 
 ### 11.3 `Accept-Language` and Caching
 
@@ -674,7 +692,7 @@ Current Activity domain, activity, Fact, Pattern, and resource structures remain
 1. **Recommended:** produce `MessageDescriptor + values`, then translate in Desktop Inspector;
 2. if `text` must remain temporarily, inject a translator into `createActivityNarrationProjector` and recreate the projector when locale changes.
 
-The first approach better preserves the existing rule that structure is the primary contract and narration is a temporary projection. It also avoids generating Chinese in Desktop main before the renderer can switch locale. E2E tests should verify semantic descriptors and final text in both locales instead of treating a Chinese sentence as protocol identity.
+The first approach better preserves the existing rule that structure is the primary contract and narration is a temporary projection. It also avoids generating locale-specific prose in Desktop main before the renderer can switch locale. E2E tests should verify semantic descriptors and representative final localized text instead of treating a sentence in one language as protocol identity.
 
 ### 12.3 State and Analytics
 
@@ -693,7 +711,7 @@ Presentation code maps these stable values to typed keys through explicit maps.
 
 Establish two semantic font roles:
 
-- `font.ui`: a locale-appropriate system UI stack with reliable CJK glyphs;
+- `font.ui`: a locale-appropriate system UI stack with reliable glyph coverage for every supported script;
 - `font.learningContent`: Merriweather or the existing reading font optimized for English content.
 
 Switching the UI to Chinese must not alter English learning-content typography, and Chinese buttons must not use an English font with missing glyphs or unsuitable metrics.
@@ -704,21 +722,21 @@ Remove during migration:
 
 - fixed-width buttons and forced single-line truncation;
 - `uppercase` applied to whole translated messages;
-- English-style letter spacing applied to Chinese;
+- English-style letter spacing applied indiscriminately to CJK, Arabic, Devanagari, or Thai copy;
 - layouts decided by string length;
 - `left` and `right` used to represent logical start and end.
 
 ### 13.3 RTL Boundary
 
-For an LTR-only initial release:
+Arabic is part of the production locale matrix, so RTL behavior is a release contract:
 
-- locale metadata still includes direction;
-- Web and Extension set `lang` and `dir` on their HTML or root element;
-- new code uses logical properties and start/end semantics;
-- add a development `ar-XB` pseudo-bidi check for core shells;
-- track the approximately 590 existing physical-direction candidates as backlog.
-
-If launch scope includes Arabic or Hebrew, direction cleanup, icon mirroring, React Native `I18nManager` and restart behavior, PDF/player gestures, and Desktop overlays all enter the Definition of Done and require separate scheduling.
+- Web and Extension set `lang` and `dir` on their HTML or isolated overlay root;
+- semantic layout uses logical start/end properties, while genuinely physical media, page, canvas, chart, and native-window controls remain physical;
+- back, forward, disclosure, and other semantic directional icons mirror through shared wrappers;
+- swipe rails, review pagers, drawers, and inline horizontal scrolling interpret movement in logical direction;
+- Mobile uses `I18nManager.allowRTL` and `forceRTL`, then reloads only when native layout direction must change;
+- English learning passages, tokens, pronunciation text, and code-like diagnostics explicitly remain LTR inside an Arabic UI;
+- the `ar-XB` pseudo-bidi locale remains useful for development, but real `ar-SA` catalogs and platform tests are the production proof.
 
 ## 14. Tooling and Gates
 
@@ -763,23 +781,23 @@ Cover:
 
 - Default test providers pin `en-US` and UTC or another fixed time zone.
 - Preserve existing English accessibility assertions so migration does not alter behavior.
-- Add at least one `zh-CN` case for each shared UI primitive and critical state.
-- Test plurals, interpolation, long titles, and Chinese wrapping without spaces.
+- Add representative LTR, CJK, complex-script, and RTL cases for shared UI primitives and critical states.
+- Test locale-specific plurals, interpolation, long titles, CJK wrapping without spaces, and Arabic direction.
 - Define and test whether open toasts, dialogs, and menus update on locale change or close and reopen under an explicit policy.
 
 ### 15.3 End-to-End Matrix
 
-| Scenario                         | Web          | Mobile           | Desktop             | Extension                      |
-| -------------------------------- | ------------ | ---------------- | ------------------- | ------------------------------ |
-| First launch with system locale  | Required     | Required         | Required            | Required                       |
-| Manual `en-US`/`zh-CN` switching | Required     | Required         | Required            | Required                       |
-| Persistence across restart       | Required     | Required         | Required            | Required                       |
-| Account switching                | Required     | Required         | Required            | Required when signed in        |
-| Offline cold start               | PWA required | Required         | Local-only required | Required                       |
-| Error fallback hides raw detail  | Required     | Required         | Required            | Required                       |
-| Dates, numbers, and plurals      | Required     | Required         | Required            | Required                       |
-| OS/native menus or notifications | N/A          | Required         | Required            | Manifest/context menu required |
-| Pseudo-locale visual pass        | Storybook    | Storybook/device | Renderer            | Options/overlay                |
+| Scenario                           | Web          | Mobile           | Desktop             | Extension                      |
+| ---------------------------------- | ------------ | ---------------- | ------------------- | ------------------------------ |
+| First launch with system locale    | Required     | Required         | Required            | Required                       |
+| Manual production-locale switching | Required     | Required         | Required            | Required                       |
+| Persistence across restart         | Required     | Required         | Required            | Required                       |
+| Account switching                  | Required     | Required         | Required            | Required when signed in        |
+| Offline cold start                 | PWA required | Required         | Local-only required | Required                       |
+| Error fallback hides raw detail    | Required     | Required         | Required            | Required                       |
+| Dates, numbers, and plurals        | Required     | Required         | Required            | Required                       |
+| OS/native menus or notifications   | N/A          | Required         | Required            | Manifest/context menu required |
+| Pseudo-locale visual pass          | Storybook    | Storybook/device | Renderer            | Options/overlay                |
 
 Critical user journeys include login, navigation, settings, Reading and lookup, Sentence Study, Review, Podcast, Audiobook, Visual Reading, Voice, error recovery, and notifications.
 
@@ -789,8 +807,8 @@ Critical user journeys include login, navigation, settings, Reading and lookup, 
 
 Deliverables:
 
-- confirm `en-US + zh-CN` as initial locales;
-- confirm Traditional Chinese and full RTL are outside the initial promise;
+- confirm the complete 15-locale production matrix;
+- confirm `zh-TW` as independent Traditional Chinese support and `ar-SA` as genuine RTL support;
 - confirm Extension is part of the same release gate;
 - generate a reproducible copy inventory and manually classify UI copy, content, technical literals, and brands;
 - establish a Chinese glossary, tone guide, and owners;
@@ -863,7 +881,7 @@ Do not replace all English with keys and wait weeks to add Chinese. That creates
 
 Deliverables:
 
-- end-to-end critical journeys in both locales;
+- end-to-end critical journeys across the source locale plus representative CJK and RTL locales;
 - offline, account-switch, system-locale, notification, Desktop-menu, and Extension-manifest verification;
 - `pnpm turbo gen:types` and the API type gate;
 - the full main-repository gate matching all touched areas;
@@ -876,7 +894,7 @@ Exit criteria: merge and release as one complete boundary only after the full De
 
 ## 17. Definition of Done
 
-- [ ] `en-US` and `zh-CN` catalogs have 100% semantic-key and placeholder parity, with valid plural categories.
+- [ ] All 15 production catalogs have 100% semantic-key and placeholder parity, with valid locale-specific plural categories.
 - [ ] Web, Mobile, Desktop, and Extension select the correct locale on first launch.
 - [ ] Manual choice, system mode, restart, and account switching behave consistently.
 - [ ] All product, accessibility, notification, menu, recovery-page, and manifest copy is covered.
@@ -888,12 +906,12 @@ Exit criteria: merge and release as one complete boundary only after the full De
 - [ ] Translated strings are never persisted in business state or analytics.
 - [ ] `lint:i18n` prevents new bare copy, missing keys, and placeholder drift.
 - [ ] Core pseudo-locale visual checks pass.
-- [ ] Critical bilingual E2E journeys pass.
+- [ ] Critical multilingual E2E journeys pass for the source locale plus representative CJK and RTL locales.
 - [ ] Mobile native metadata, permissions, and notifications pass device testing.
 - [ ] Desktop menu, tray, updater, recovery, and Inspector pass.
 - [ ] Extension `_locales`, Options, content overlay, and release gate pass.
-- [ ] Chinese terminology and tone receive human review.
-- [ ] No claim is made for unverified RTL or Traditional Chinese support.
+- [ ] Locale terminology and tone receive human review before a public release.
+- [ ] Traditional Chinese and Arabic RTL behavior pass their platform-specific release gates.
 
 ## 18. Rough Effort Estimate
 
@@ -907,27 +925,27 @@ Only a range is possible before completing the precise inventory and glossary:
 | Full Mobile extraction, native configuration, and device testing            | 7-10 engineering days                                          |
 | Desktop main/renderer/native surfaces                                       | 3-5 engineering days                                           |
 | Browser Extension                                                           | 5-8 engineering days                                           |
-| Chinese translation, terminology review, pseudo/visual/E2E closure          | 8-12 engineering days                                          |
+| Production-locale authoring, terminology review, pseudo/visual/E2E closure  | 8-12 engineering days                                          |
 | **Total**                                                                   | **Approximately 39-60 engineering days, plus language review** |
 
-One engineer working serially would need roughly 8-12 weeks. Two engineers splitting Web, Mobile, Desktop, and Extension while one owner protects core and protocol boundaries could finish in approximately 4-7 weeks plus focused QA. Excluding Extension reduces the main effort by roughly 1-2 weeks. Adding `zh-TW` or genuine RTL support at launch adds catalog, typography, and platform-specific work.
+This estimate was recorded before implementation and is retained only as planning history. The final scope includes `zh-TW`, genuine Arabic RTL behavior, and 12 additional non-source catalogs; actual verification status is represented by the gates in the maintained playbook rather than this estimate.
 
 ## 19. Principal Risks and Controls
 
-| Risk                                             | Control                                                                        |
-| ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| UI locale is reused for AI/TTS/learning content  | Independent fields and contract tests                                          |
-| Chinese silently falls back to English           | CI-enforced complete semantic-key parity for production locales                |
-| `Error.message` leaks backend/provider details   | Stable error codes, allowlisted params, and UI mappers                         |
-| Memoized/cache content remains in the old locale | Do not persist translated strings; locale-aware keys and switch coordinator    |
-| Mobile first screen flashes English              | Include i18n in the splash initialization gate                                 |
-| Scheduled notifications retain the old language  | Cancel and reschedule after locale changes                                     |
-| Desktop native menus remain English              | Main-process translator and menu/tray rebuild                                  |
-| Extension overlay inherits page direction/font   | Explicit `lang`, `dir`, and font on the shadow root                            |
-| E2E broadly fails after copy migration           | Pin default tests to `en-US`, preserve English copy, add `zh-CN` incrementally |
-| AST false positives cause broad exclusions       | Precise node classification and a reason for each allowlist entry              |
-| CJK font, uppercase, or truncation defects       | Separate UI/learning fonts and run `en-XA`/`zh-CN` visual passes               |
-| Locale-varying responses leak across cache keys  | Prefer locale-neutral APIs; otherwise use `Vary` and locale-aware keys         |
+| Risk                                             | Control                                                                                  |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| UI locale is reused for AI/TTS/learning content  | Independent fields and contract tests                                                    |
+| Chinese silently falls back to English           | CI-enforced complete semantic-key parity for production locales                          |
+| `Error.message` leaks backend/provider details   | Stable error codes, allowlisted params, and UI mappers                                   |
+| Memoized/cache content remains in the old locale | Do not persist translated strings; locale-aware keys and switch coordinator              |
+| Mobile first screen flashes English              | Include i18n in the splash initialization gate                                           |
+| Scheduled notifications retain the old language  | Cancel and reschedule after locale changes                                               |
+| Desktop native menus remain English              | Main-process translator and menu/tray rebuild                                            |
+| Extension overlay inherits page direction/font   | Explicit `lang`, `dir`, and font on the shadow root                                      |
+| E2E broadly fails after copy migration           | Pin default tests to `en-US`, preserve English copy, and add representative locale cases |
+| AST false positives cause broad exclusions       | Precise node classification and a reason for each allowlist entry                        |
+| CJK font, uppercase, or truncation defects       | Separate UI/learning fonts and run `en-XA`/`zh-CN` visual passes                         |
+| Locale-varying responses leak across cache keys  | Prefer locale-neutral APIs; otherwise use `Vary` and locale-aware keys                   |
 
 ## 20. Shortcuts to Avoid
 
@@ -939,18 +957,19 @@ One engineer working serially would need roughly 8-12 weeks. Two engineers split
 - Call a global React hook from shared hooks.
 - Fetch catalogs from a CDN at runtime.
 - Invoke an LLM in the client to translate copy on demand.
-- Allow Chinese missing keys to fall back silently to English indefinitely.
-- Claim RTL readiness because both English and Chinese are LTR.
+- Allow any production locale's missing keys to fall back silently to English indefinitely.
+- Claim RTL readiness from metadata alone without logical-layout, gesture, and native-direction verification.
 - Finish the main repository while ignoring Desktop main or the Chrome Extension.
 
 ## 21. Confirmed Product Decisions
 
-1. **Initial locales:** `en-US + zh-CN`.
-2. **Traditional Chinese:** never map `zh-Hant` silently to Simplified Chinese; add it later as independent `zh-TW` support.
-3. **RTL:** establish architecture and guards in this release, but make no external support claim.
+1. **Production locales:** `en-US`, `zh-CN`, `zh-TW`, `ja-JP`, `ko-KR`, `es-419`, `pt-BR`, `fr-FR`, `de-DE`, `ru-RU`, `ar-SA`, `hi-IN`, `id-ID`, `vi-VN`, and `th-TH`.
+2. **Traditional Chinese:** map `zh-Hant`, `zh-TW`, `zh-HK`, and `zh-MO` to the independent `zh-TW` catalog, never to Simplified Chinese.
+3. **RTL:** `ar-SA` is supported end to end; direction metadata, logical layout, directional controls, gestures, and Mobile native restart behavior are part of the release contract.
 4. **Teaching support language:** keep it independent from UI locale. Resolve and persist it from system language for a new user, then allow independent changes.
-5. **Progressive explanations:** retain four stages for Sentence Study/Review and three for Reading. Replace Chinese-specific stage behavior with explicit `explanationLocale` use.
+5. **Progressive explanations:** retain four stages for Sentence Study/Review and three for Reading. Language-neutral support stages use the explicit `explanationLocale`; earlier learning stages remain in the learning language.
 6. **Extension:** include it in the same i18n completion standard while implementing and releasing it from its independent repository.
+7. **Translation delivery:** all catalogs are reviewed source files bundled with the applications; no external translation API or runtime machine translation participates in product behavior.
 
 ## 22. Primary References
 
