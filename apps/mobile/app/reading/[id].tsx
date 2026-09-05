@@ -3186,6 +3186,23 @@ function ReadingScreen() {
     [claimReaderProgressOwnership],
   );
 
+  const handleLookupSheetClose = useCallback(() => {
+    setLookupVisible(false);
+  }, []);
+
+  const handleLookupSheetJump = useCallback(
+    (sentenceIndex: number, sourceId: string) => {
+      const item = lookupItems.find(
+        (entry) =>
+          entry.sentenceIndex === sentenceIndex && entry.sourceId === sourceId,
+      );
+      if (item) {
+        handleLookupPress(item);
+      }
+    },
+    [handleLookupPress, lookupItems],
+  );
+
   const handleReviewJumpToSentence = useCallback(
     (sentenceIndex: number) => {
       recordArticleReviewInteraction();
@@ -3773,20 +3790,9 @@ function ReadingScreen() {
         onRetry={() => {
           void loadLookupItems(articleSourceId);
         }}
-        onClose={() => setLookupVisible(false)}
-        onJumpToSentence={(sentenceIndex, sourceId) => {
-          const item = lookupItems.find(
-            (entry) =>
-              entry.sentenceIndex === sentenceIndex &&
-              entry.sourceId === sourceId,
-          );
-          if (item) {
-            handleLookupPress(item);
-          }
-        }}
-        onDeleteItem={(item) => {
-          void handleDeleteLookupItem(item);
-        }}
+        onClose={handleLookupSheetClose}
+        onJumpToSentence={handleLookupSheetJump}
+        onDeleteItem={handleDeleteLookupItem}
       />
 
       {isContentReviewMode ? (

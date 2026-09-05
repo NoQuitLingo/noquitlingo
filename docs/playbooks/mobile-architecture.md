@@ -58,6 +58,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Drag-to-dismiss should provide direct manipulation feedback by translating the sheet while the finger moves. Do not rely on `Modal animationType="slide"` for sheet motion because it animates the entire modal layer, including the backdrop.
 - Backdrop lifecycle should be independent from sheet motion: when a drag close is committed, hide/disable the backdrop immediately, let the sheet finish its own downward animation, then unmount the modal. Use `Modal animationType="none"` when custom sheet/backdrop timing is required.
 - Tests for mobile Reading chrome should assert behavior contracts that are easy to regress visually: lookup trigger position, modal animation type, drag responder coverage, and immediate backdrop hiding during drag close.
+- Lookup history must remain virtualized with bounded initial/batch mounts and memoized rows. Mount fresh sheet content per open instead of resetting backdrop state in an opening effect that refreshes the loaded history. Keep jump/delete callbacks stable, retain explicit pagination, and verify cached/reopened histories as well as first loading opens.
 
 ## Settings Contract Parity
 

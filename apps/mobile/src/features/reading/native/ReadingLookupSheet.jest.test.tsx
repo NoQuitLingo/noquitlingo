@@ -1,6 +1,6 @@
 import React, { act, type ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { ScrollView } from "react-native";
+import { FlatList } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ReadingLookupSheet } from "./ReadingLookupSheet";
@@ -105,12 +105,102 @@ describe("ReadingLookupSheet under Jest", () => {
       />,
     );
 
-    const scrollView = view.UNSAFE_getByType(ScrollView);
+    const list = view.UNSAFE_getByType(FlatList);
 
-    expect(scrollView.props.style).toMatchObject({ flexShrink: 1 });
-    expect(scrollView.props.contentContainerStyle).toMatchObject({
+    expect(list.props.style).toMatchObject({ flexShrink: 1 });
+    expect(list.props.contentContainerStyle).toMatchObject({
       paddingBottom: expect.any(Number),
     });
+  });
+
+  it("keeps a large history virtualized instead of mounting every row", () => {
+    const view = renderWithSafeArea(
+      <ReadingLookupSheet
+        visible
+        loadFailed={false}
+        items={Array.from({ length: 200 }, (_, index) => ({
+          key: `large:${index}`,
+          text: `term ${index}`,
+          sentence: `Sentence ${index}.`,
+          sentenceIndex: index,
+          sourceId: "epub:book:1",
+          createdAt: "2026-04-22T10:00:00.000Z",
+          count: 1,
+        }))}
+        onClose={jest.fn()}
+        onJumpToSentence={jest.fn()}
+        onDeleteItem={jest.fn()}
+      />,
+    );
+
+    const list = view.UNSAFE_getByType(FlatList);
+    expect(list.props.data).toHaveLength(200);
+    expect(list.props.initialNumToRender).toBeLessThanOrEqual(10);
+    expect(list.props.maxToRenderPerBatch).toBeLessThanOrEqual(4);
+    expect(screen.getByTestId("lookup-row-large:0")).toBeTruthy();
+    expect(screen.queryByTestId("lookup-row-large:199")).toBeNull();
+  });
+
+  it("does not reread unchanged rows when only loading chrome changes", () => {
+    const readText = jest.fn(() => "clarity");
+    const props = {
+      visible: true,
+      loadFailed: false,
+      hasMore: true,
+      items: [
+        {
+          key: "id:1",
+          get text() {
+            return readText();
+          },
+          sentence: "Focus on clarity.",
+          sentenceIndex: 4,
+          sourceId: "epub:book:1",
+          createdAt: "2026-04-22T10:00:00.000Z",
+          count: 1,
+        },
+      ],
+      onClose: jest.fn(),
+      onJumpToSentence: jest.fn(),
+      onDeleteItem: jest.fn(),
+    };
+    const view = renderWithSafeArea(<ReadingLookupSheet {...props} />);
+    expect(readText).toHaveBeenCalled();
+    readText.mockClear();
+
+    view.rerender(<ReadingLookupSheet {...props} isLoading />);
+    expect(readText).not.toHaveBeenCalled();
+    expect(
+      screen.getByTestId("lookup-load-more").props.accessibilityState.disabled,
+    ).toBe(true);
+
+    const onJumpToSentence = jest.fn();
+    view.rerender(
+      <ReadingLookupSheet {...props} onJumpToSentence={onJumpToSentence} />,
+    );
+    fireEvent.press(screen.getByTestId("lookup-jump-id:1"));
+    expect(onJumpToSentence).toHaveBeenCalledWith(4, "epub:book:1");
+    expect(props.onJumpToSentence).not.toHaveBeenCalled();
+  });
+
+  it("restores the backdrop on reopening after an immediate close", () => {
+    const props = {
+      items: [],
+      loadFailed: false,
+      onClose: jest.fn(),
+      onJumpToSentence: jest.fn(),
+      onDeleteItem: jest.fn(),
+    };
+    const view = renderWithSafeArea(<ReadingLookupSheet {...props} visible />);
+    fireEvent.press(screen.getByTestId("lookup-backdrop"));
+    expect(screen.getByTestId("lookup-backdrop").props.pointerEvents).toBe(
+      "none",
+    );
+    view.rerender(<ReadingLookupSheet {...props} visible={false} />);
+    view.rerender(<ReadingLookupSheet {...props} visible />);
+    expect(screen.getByTestId("lookup-backdrop").props.pointerEvents).toBe(
+      "auto",
+    );
   });
 
   it("loads another history page only when requested", () => {
