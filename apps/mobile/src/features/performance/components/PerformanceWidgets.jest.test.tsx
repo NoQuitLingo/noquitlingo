@@ -1,6 +1,8 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 
 import { colorTokensByTheme, rgbaToken } from "../../../styles/tokens";
 import {
@@ -354,6 +356,93 @@ describe("PerformanceWidgets", () => {
           screen.getByTestId("learning-activity-legend-items").props.style,
         ),
       ).toMatchObject({ flexDirection: "row", flexWrap: "nowrap" });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("selects a day without reformatting the whole calendar", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-08-27T12:00:00"));
+    // JS exposes an accessor even though TypeScript models Intl.format as a method.
+    const formatGetter = jest.spyOn(
+      Intl.DateTimeFormat.prototype as { readonly format: unknown },
+      "format",
+      "get",
+    );
+    try {
+      const data: DailyStudyEntry[] = [];
+      const view = render(<LearningActivityHeatmap dailyData={data} />);
+      expect(screen.getAllByRole("button")).toHaveLength(365);
+      expect(formatGetter.mock.calls.length).toBeGreaterThanOrEqual(365);
+      formatGetter.mockClear();
+      fireEvent.press(
+        screen.getByRole("button", { name: "Aug 25, 2026, 0 minutes studied" }),
+      );
+      expect(formatGetter).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Aug 25, 2026")).toBeTruthy();
+      formatGetter.mockClear();
+      view.rerender(<LearningActivityHeatmap dailyData={data} />);
+      expect(formatGetter).not.toHaveBeenCalled();
+      fireEvent.press(
+        screen.getByRole("button", { name: "Aug 26, 2026, 0 minutes studied" }),
+      );
+      expect(formatGetter).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByRole("button", { selected: true })).toHaveLength(1);
+    } finally {
+      formatGetter.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("refreshes selected-day details and accessible copy on data/locale changes", async () => {
+    const en = await createI18nRuntime({ locale: "en-US" });
+    const zh = await createI18nRuntime({ locale: "zh-CN" });
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-08-27T12:00:00"));
+    try {
+      let data: DailyStudyEntry[] = [
+        {
+          date: "2026-08-25",
+          total: 95 * 60,
+          reading: 95 * 60,
+          sentence_study: 0,
+          voice: 0,
+        },
+      ];
+      const view = render(
+        <I18nProvider runtime={en}>
+          <LearningActivityHeatmap dailyData={data} />
+        </I18nProvider>,
+      );
+      fireEvent.press(
+        screen.getByRole("button", {
+          name: "Aug 25, 2026, 95 minutes studied",
+        }),
+      );
+      data = [{ ...data[0], total: 60 * 60, reading: 60 * 60 }];
+      view.rerender(
+        <I18nProvider runtime={en}>
+          <LearningActivityHeatmap dailyData={data} />
+        </I18nProvider>,
+      );
+      expect(
+        screen.getByRole("button", {
+          name: "Aug 25, 2026, 60 minutes studied",
+          selected: true,
+        }),
+      ).toBeTruthy();
+      expect(screen.getByText("1h")).toBeTruthy();
+      view.rerender(
+        <I18nProvider runtime={zh}>
+          <LearningActivityHeatmap dailyData={data} />
+        </I18nProvider>,
+      );
+      expect(
+        screen.queryByLabelText("Aug 25, 2026, 60 minutes studied"),
+      ).toBeNull();
+      expect(screen.getAllByRole("button")).toHaveLength(365);
+      expect(screen.getAllByRole("button", { selected: true })).toHaveLength(1);
     } finally {
       jest.useRealTimers();
     }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import {
   Dimensions,
   Pressable,
@@ -85,6 +85,7 @@ interface ActivityCell {
   date: string;
   count: number;
   level: LearningActivityLevel;
+  accessibilityLabel: string;
 }
 
 const DAILY_TREND_SIDE_PADDING_PX = 8;
@@ -670,11 +671,102 @@ export const DailyTrendChart = ({
   );
 };
 
-export const LearningActivityHeatmap = ({
+const HeatmapMonthLabels = memo(function HeatmapMonthLabels({
+  labels,
+}: {
+  labels: string[];
+}) {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View className="flex-row mb-1" style={{ paddingLeft: 26 }}>
+      {labels.map((label, index) => (
+        <View key={`month-${index}`} style={{ width: 11, marginRight: 3 }}>
+          <Text
+            className="text-[9px] text-text-muted"
+            numberOfLines={1}
+            style={themedStyles.heatmapMonthLabel}
+          >
+            {label}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+});
+
+const HeatmapWeekdayLabels = memo(function HeatmapWeekdayLabels({
+  labels,
+}: {
+  labels: string[];
+}) {
+  return (
+    <View style={{ width: 22, marginRight: 4 }}>
+      {labels.map((label, index) => (
+        <View
+          key={`weekday-${index}`}
+          style={{ height: 11, marginBottom: index < 6 ? 3 : 0 }}
+        >
+          <Text className="text-[9px] text-text-muted">{label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+});
+
+const HeatmapWeek = memo(function HeatmapWeek({
+  column,
+  selectedRow,
+  colors,
+  onSelect,
+}: {
+  column: Array<ActivityCell | null>;
+  selectedRow: number;
+  colors: string[];
+  onSelect: (date: string) => void;
+}) {
+  const themedStyles = useThemedStyles(styles);
+  return (
+    <View style={{ marginRight: 3 }}>
+      {Array.from({ length: 7 }, (_, rowIndex) => {
+        const cell = column[rowIndex] ?? null;
+        const geometry = {
+          width: 11,
+          height: 11,
+          marginBottom: rowIndex < 6 ? 3 : 0,
+        };
+        return cell ? (
+          <Pressable
+            key={cell.date}
+            accessibilityRole="button"
+            accessibilityLabel={cell.accessibilityLabel}
+            accessibilityState={{ selected: rowIndex === selectedRow }}
+            hitSlop={2}
+            onPress={() => onSelect(cell.date)}
+            style={[
+              themedStyles.heatmapCell,
+              geometry,
+              { backgroundColor: colors[cell.level] },
+              rowIndex === selectedRow
+                ? themedStyles.heatmapCellSelected
+                : null,
+            ]}
+          />
+        ) : (
+          <View
+            key={`empty-${rowIndex}`}
+            style={[themedStyles.heatmapCell, geometry]}
+          />
+        );
+      })}
+    </View>
+  );
+});
+
+export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
   dailyData,
 }: {
   dailyData: DailyStudyEntry[];
-}) => {
+}) {
   const { formatter, t } = useI18n();
   const { contributionColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
@@ -720,57 +812,51 @@ export const LearningActivityHeatmap = ({
       date,
       count,
       level: getLearningActivityLevel(totalSeconds, nextScale),
+      accessibilityLabel: t("learning:performance.heatmap.studiedMinutes", {
+        date: formatter.formatCalendarDate(date),
+        count,
+        formattedCount: formatter.formatNumber(count),
+      }),
     }));
-  }, [dailyData]);
+  }, [dailyData, formatter, t]);
   const selectedActivity = selectedActivityDate
     ? activities.find((activity) => activity.date === selectedActivityDate)
     : undefined;
 
-  if (activities.length === 0) {
-    return (
-      <Text className="text-text-muted font-mono text-sm italic">
-        {t("learning:performance.chart.noData")}
-      </Text>
-    );
-  }
-
-  const weekStart = 0;
-  const firstDate = parseDateKey(activities[0].date);
-  const leftPadding = (firstDate.getDay() - weekStart + 7) % 7;
-  const padded: Array<ActivityCell | null> = Array.from(
-    { length: leftPadding },
-    () => null,
-  ).concat(activities);
-  const weekColumns = Math.ceil(padded.length / 7);
-  const columns: Array<Array<ActivityCell | null>> = [];
-  for (let col = 0; col < weekColumns; col += 1) {
-    columns.push(padded.slice(col * 7, col * 7 + 7));
-  }
-
-  let previousMonth = -1;
-  const monthLabels = columns.map((column) => {
-    const firstCell = column.find((item) => item !== null) as
-      ActivityCell | undefined;
-    if (!firstCell) return "";
-    const month = parseDateKey(firstCell.date).getMonth();
-    if (month !== previousMonth) {
+  const { columns, monthLabels, weekdayLabels } = useMemo(() => {
+    const leftPadding = activities.length
+      ? parseDateKey(activities[0].date).getDay()
+      : 0;
+    const padded: Array<ActivityCell | null> = Array.from(
+      { length: leftPadding },
+      () => null,
+    ).concat(activities);
+    const columns: Array<Array<ActivityCell | null>> = [];
+    for (let index = 0; index < padded.length; index += 7)
+      columns.push(padded.slice(index, index + 7));
+    let previousMonth = -1;
+    const monthLabels = columns.map((column) => {
+      const firstCell = column.find((item) => item !== null);
+      if (!firstCell) return "";
+      const month = parseDateKey(firstCell.date).getMonth();
+      if (month === previousMonth) return "";
       previousMonth = month;
       return formatter.formatCalendarDate(firstCell.date, { month: "short" });
-    }
-    return "";
-  });
-
-  const blockSize = 11;
-  const blockGap = 3;
-  const weekdayLabels = [
-    "",
-    formatter.formatCalendarDate("2023-01-02", { weekday: "short" }),
-    "",
-    formatter.formatCalendarDate("2023-01-04", { weekday: "short" }),
-    "",
-    formatter.formatCalendarDate("2023-01-06", { weekday: "short" }),
-    "",
-  ];
+    });
+    return {
+      columns,
+      monthLabels,
+      weekdayLabels: [
+        "",
+        formatter.formatCalendarDate("2023-01-02", { weekday: "short" }),
+        "",
+        formatter.formatCalendarDate("2023-01-04", { weekday: "short" }),
+        "",
+        formatter.formatCalendarDate("2023-01-06", { weekday: "short" }),
+        "",
+      ],
+    };
+  }, [activities, formatter]);
 
   return (
     <View>
@@ -786,92 +872,20 @@ export const LearningActivityHeatmap = ({
           testID="learning-activity-heatmap-content"
           style={{ paddingRight: HEATMAP_END_PADDING_PX }}
         >
-          <View className="flex-row mb-1" style={{ paddingLeft: 26 }}>
-            {monthLabels.map((label, index) => (
-              <View
-                key={`month-${index}`}
-                style={{ width: blockSize, marginRight: blockGap }}
-              >
-                <Text
-                  className="text-[9px] text-text-muted"
-                  numberOfLines={1}
-                  style={themedStyles.heatmapMonthLabel}
-                >
-                  {label}
-                </Text>
-              </View>
-            ))}
-          </View>
-
+          <HeatmapMonthLabels labels={monthLabels} />
           <View className="flex-row">
-            <View style={{ width: 22, marginRight: 4 }}>
-              {weekdayLabels.map((label, index) => (
-                <View
-                  key={`weekday-${index}`}
-                  style={{
-                    height: blockSize,
-                    marginBottom: index < 6 ? blockGap : 0,
-                  }}
-                >
-                  <Text className="text-[9px] text-text-muted">{label}</Text>
-                </View>
-              ))}
-            </View>
-
+            <HeatmapWeekdayLabels labels={weekdayLabels} />
             <View className="flex-row">
               {columns.map((column, columnIndex) => (
-                <View
+                <HeatmapWeek
                   key={`col-${columnIndex}`}
-                  style={{ marginRight: blockGap }}
-                >
-                  {Array.from({ length: 7 }).map((_, rowIndex) => {
-                    const cell = column[rowIndex] ?? null;
-                    const bgColor = cell
-                      ? contributionColors[cell.level]
-                      : "transparent";
-                    const isSelected = cell?.date === selectedActivityDate;
-
-                    return cell ? (
-                      <Pressable
-                        key={`${columnIndex}-${rowIndex}-${cell.date}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={t(
-                          "learning:performance.heatmap.studiedMinutes",
-                          {
-                            date: formatter.formatCalendarDate(cell.date),
-                            count: cell.count,
-                            formattedCount: formatter.formatNumber(cell.count),
-                          },
-                        )}
-                        accessibilityState={{ selected: isSelected }}
-                        hitSlop={2}
-                        onPress={() => setSelectedActivityDate(cell.date)}
-                        style={[
-                          themedStyles.heatmapCell,
-                          {
-                            width: blockSize,
-                            height: blockSize,
-                            marginBottom: rowIndex < 6 ? blockGap : 0,
-                            backgroundColor: bgColor,
-                          },
-                          isSelected ? themedStyles.heatmapCellSelected : null,
-                        ]}
-                      />
-                    ) : (
-                      <View
-                        key={`${columnIndex}-${rowIndex}-empty`}
-                        style={[
-                          themedStyles.heatmapCell,
-                          {
-                            width: blockSize,
-                            height: blockSize,
-                            marginBottom: rowIndex < 6 ? blockGap : 0,
-                          },
-                        ]}
-                      />
-                    );
-                  })}
-                </View>
+                  column={column}
+                  selectedRow={column.findIndex(
+                    (cell) => cell?.date === selectedActivityDate,
+                  )}
+                  colors={contributionColors}
+                  onSelect={setSelectedActivityDate}
+                />
               ))}
             </View>
           </View>
@@ -920,7 +934,7 @@ export const LearningActivityHeatmap = ({
       </View>
     </View>
   );
-};
+});
 
 export const PodcastRanking = ({
   channels,

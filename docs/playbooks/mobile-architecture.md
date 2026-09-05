@@ -101,6 +101,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Keep performance totals, Sentence profile, range-specific study details and annual heatmap details in independent query entries. Range changes must not re-request the unchanged profile/year or launch a second details request through a focus callback.
 - Include range/granularity/timezone in detail keys and pass the query cancellation signal to the API. Late responses from an inactive range must never replace the displayed range. Account switches clear the root query client.
 - Explicit refresh and returning focus still refresh all four resources; reuse pending requests rather than cancel/restart them. Keep loaded data during refresh, reserve trend space for a genuinely new range, and retain safe retry feedback.
+- Annual heatmap selection must not reformat and refresh all 365 day targets. Prepare calendar/accessible labels by data and locale, keep unchanged week columns memoized, and retain a selected-day summary plus individually accessible day buttons. Theme/locale/data changes must still invalidate the affected presentation.
 
 ## Mobile Style Guardrails
 
