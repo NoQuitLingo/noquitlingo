@@ -96,6 +96,12 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Builders return independent bounded copies. Preserve blank filtering, sparse/duplicate explicit indices, positional fallback, timing normalization and window sizes; caching must not leak mutable entries between published snapshots.
 - Podcast playback context is an observable immutable snapshot: publication copies/freezes the outer context and queue array; reads return the same reference until publication/reset. Episode entries remain owner-managed immutable values, not deep copies. Memoize activity source/queue projection separately from position ticks and queue-index lookup by episode ID. Context-only changes must notify the bridge even when playback is paused.
 
+## Stats Query Ownership
+
+- Keep performance totals, Sentence profile, range-specific study details and annual heatmap details in independent query entries. Range changes must not re-request the unchanged profile/year or launch a second details request through a focus callback.
+- Include range/granularity/timezone in detail keys and pass the query cancellation signal to the API. Late responses from an inactive range must never replace the displayed range. Account switches clear the root query client.
+- Explicit refresh and returning focus still refresh all four resources; reuse pending requests rather than cancel/restart them. Keep loaded data during refresh, reserve trend space for a genuinely new range, and retain safe retry feedback.
+
 ## Mobile Style Guardrails
 
 - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.

@@ -14,6 +14,7 @@ import {
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { apiGet } from "@lumoralingo/api";
+import { useQuery } from "@tanstack/react-query";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -63,9 +64,33 @@ interface StudyTimeDetailData {
   podcast_channels: PodcastChannelEntry[];
 }
 
-interface GranularStudyTimeDetail {
-  granularity: PerformanceGranularity;
-  data: StudyTimeDetailData;
+const EMPTY_STUDY_DETAIL: StudyTimeDetailData = {
+  daily: [],
+  podcast_channels: [],
+};
+
+function useStudyTimeDetail(
+  days: number,
+  granularity: PerformanceGranularity,
+  timezone: string,
+) {
+  return useQuery({
+    queryKey: ["performance", "study-time", days, granularity, timezone],
+    queryFn: async ({ signal }): Promise<StudyTimeDetailData> => {
+      const detail = (await apiGet(
+        `/api/performance/study-time?days=${days}&granularity=${granularity}&tz=${encodeURIComponent(timezone)}`,
+        { signal },
+      )) as Partial<StudyTimeDetailData>;
+      return {
+        daily: Array.isArray(detail.daily) ? detail.daily : [],
+        podcast_channels: Array.isArray(detail.podcast_channels)
+          ? detail.podcast_channels
+          : [],
+      };
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
 }
 
 const styles = createThemedStyles(({ colors, shadows }) => ({
@@ -152,11 +177,6 @@ export default function StatsScreen() {
     days,
     granularity,
   );
-  const [granularStudyTimeDetail, setGranularStudyTimeDetail] =
-    useState<GranularStudyTimeDetail | null>(null);
-  const [yearlyStudyDetail, setYearlyStudyDetail] =
-    useState<StudyTimeDetailData | null>(null);
-  const [studyDetailsFailed, setStudyDetailsFailed] = useState(false);
   const [exportingTrends, setExportingTrends] = useState(false);
   const [trendContentHeight, handleTrendContentLayout] =
     useLargestMeasuredHeight();
@@ -167,64 +187,33 @@ export default function StatsScreen() {
     [],
   );
 
+  const detailQuery = useStudyTimeDetail(days, granularity, userTimezone);
+  const yearQuery = useStudyTimeDetail(365, "day", userTimezone);
+  const refetchDetail = detailQuery.refetch;
+  const refetchYear = yearQuery.refetch;
   const fetchStudyDetails = useCallback(
-    async (windowDays: number, selectedGranularity: PerformanceGranularity) => {
-      setStudyDetailsFailed(false);
-      try {
-        const [detail, yearly] = await Promise.all([
-          apiGet(
-            `/api/performance/study-time?days=${windowDays}&granularity=${selectedGranularity}&tz=${encodeURIComponent(userTimezone)}`,
-          ),
-          apiGet(
-            `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
-          ),
-        ]);
-
-        const normalizedDetail = detail as Partial<StudyTimeDetailData>;
-        const normalizedYearly = yearly as Partial<StudyTimeDetailData>;
-
-        setGranularStudyTimeDetail({
-          granularity: selectedGranularity,
-          data: {
-            daily: Array.isArray(normalizedDetail.daily)
-              ? normalizedDetail.daily
-              : [],
-            podcast_channels: Array.isArray(normalizedDetail.podcast_channels)
-              ? normalizedDetail.podcast_channels
-              : [],
-          },
-        });
-        setYearlyStudyDetail({
-          daily: Array.isArray(normalizedYearly.daily)
-            ? normalizedYearly.daily
-            : [],
-          podcast_channels: Array.isArray(normalizedYearly.podcast_channels)
-            ? normalizedYearly.podcast_channels
-            : [],
-        });
-      } catch (error) {
-        reportMobileActionFailure(error, {
-          operation: "performance.study_time_details.load",
-          severity: "warning",
-        });
-        setStudyDetailsFailed(true);
-        setGranularStudyTimeDetail({
-          granularity: selectedGranularity,
-          data: { daily: [], podcast_channels: [] },
-        });
-        setYearlyStudyDetail({ daily: [], podcast_channels: [] });
-      }
-    },
-    [userTimezone],
+    () =>
+      Promise.all([
+        refetchDetail({ cancelRefetch: false }),
+        refetchYear({ cancelRefetch: false }),
+      ]),
+    [refetchDetail, refetchYear],
   );
+  const studyDetailsFailed = detailQuery.isError || yearQuery.isError;
+
+  useEffect(() => {
+    const error = detailQuery.error || yearQuery.error;
+    if (error) {
+      reportMobileActionFailure(error, {
+        operation: "performance.study_time_details.load",
+        severity: "warning",
+      });
+    }
+  }, [detailQuery.error, yearQuery.error]);
 
   useEffect(() => {
     trackScreenView("stats", { window_days: days, granularity });
   }, [days, granularity]);
-
-  useEffect(() => {
-    void fetchStudyDetails(days, granularity);
-  }, [days, fetchStudyDetails, granularity]);
 
   useFocusEffect(
     useCallback(() => {
@@ -233,8 +222,8 @@ export default function StatsScreen() {
         return;
       }
 
-      void Promise.all([refetch(), fetchStudyDetails(days, granularity)]);
-    }, [days, fetchStudyDetails, granularity, refetch]),
+      void Promise.all([refetch(), fetchStudyDetails()]);
+    }, [fetchStudyDetails, refetch]),
   );
 
   if (isLoading || !stats) {
@@ -250,14 +239,11 @@ export default function StatsScreen() {
   }
 
   const { study_time, reading_stats } = stats;
-  const studyTimeDetail =
-    granularStudyTimeDetail?.granularity === granularity
-      ? granularStudyTimeDetail.data
-      : null;
-  const isStudyTimeDetailLoading = studyTimeDetail === null;
-  const dayData = studyTimeDetail?.daily || [];
-  const yearlyDayData = yearlyStudyDetail?.daily || [];
-  const podcastChannels = studyTimeDetail?.podcast_channels || [];
+  const studyTimeDetail = detailQuery.data ?? EMPTY_STUDY_DETAIL;
+  const isStudyTimeDetailLoading = detailQuery.isPending;
+  const dayData = studyTimeDetail.daily;
+  const yearlyDayData = yearQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
+  const podcastChannels = studyTimeDetail.podcast_channels;
 
   const handleExportLearningTrends = async () => {
     setExportingTrends(true);
@@ -352,10 +338,7 @@ export default function StatsScreen() {
               style={nativeWindFallbacks.borderDefault}
               accessibilityLabel={t("learning:performance.actions.refresh")}
               onPress={() => {
-                void Promise.all([
-                  refetch(),
-                  fetchStudyDetails(days, granularity),
-                ]);
+                void Promise.all([refetch(), fetchStudyDetails()]);
               }}
             >
               <RefreshCw size={15} color={colors.text.muted} />
@@ -412,7 +395,7 @@ export default function StatsScreen() {
             <TouchableOpacity
               accessibilityRole="button"
               className="mt-3 self-start rounded-lg bg-action-primary-bg px-4 py-2"
-              onPress={() => void fetchStudyDetails(days, granularity)}
+              onPress={() => void fetchStudyDetails()}
             >
               <Text className="text-sm font-semibold text-text-inverse">
                 {t("learning:performance.actions.retry")}
@@ -577,7 +560,7 @@ export default function StatsScreen() {
               testID="stats-learning-trends-content"
               onLayout={handleTrendContentLayout}
             >
-              <DailyTrendChart dailyData={dayData} />
+              <DailyTrendChart key={granularity} dailyData={dayData} />
             </View>
           )}
         </SectionCard>

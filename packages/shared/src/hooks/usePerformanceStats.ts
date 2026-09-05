@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
 import type { PerformanceGranularity } from "../utils/performanceGranularity";
@@ -46,25 +47,34 @@ export function usePerformanceStats(
 ) {
   const query = useQuery({
     queryKey: ["performance", days, granularity],
-    queryFn: async () => {
-      const [stats, profile] = await Promise.all([
-        apiGet(`/api/performance?days=${days}&granularity=${granularity}`),
-        apiGet("/api/sentence-study/profile").catch(() => null),
-      ]);
-
-      return {
-        stats: stats as PerformanceData,
-        profile: profile as ProfileData,
-      };
-    },
+    queryFn: async ({ signal }): Promise<PerformanceData> =>
+      (await apiGet(
+        `/api/performance?days=${days}&granularity=${granularity}`,
+        { signal },
+      )) as PerformanceData,
   });
+  const profileQuery = useQuery({
+    queryKey: ["performance", "profile"],
+    queryFn: ({ signal }): Promise<ProfileData | null> =>
+      apiGet("/api/sentence-study/profile", { signal }).catch(() => null),
+  });
+  const refetchStats = query.refetch;
+  const refetchProfile = profileQuery.refetch;
+  const refetch = useCallback(
+    () =>
+      Promise.all([
+        refetchStats({ cancelRefetch: false }),
+        refetchProfile({ cancelRefetch: false }),
+      ]),
+    [refetchProfile, refetchStats],
+  );
 
   return {
-    stats: query.data?.stats,
-    profile: query.data?.profile,
-    isLoading: query.isLoading,
+    stats: query.data,
+    profile: profileQuery.data,
+    isLoading: query.isLoading || profileQuery.isLoading,
     error: query.error ? (query.error as Error).message : null,
-    refetch: query.refetch,
+    refetch,
   };
 }
 
