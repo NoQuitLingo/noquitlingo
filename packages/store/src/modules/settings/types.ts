@@ -15,6 +15,7 @@ export interface SettingsState {
   reminderTime: string;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
+  readingWordWiseEnabled: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   focusListeningQuickMarkEnabled: boolean;
   focusListeningTranscriptRevealOnDemand: boolean;
@@ -44,6 +45,7 @@ export interface SettingsState {
   setReminderTime: (time: string) => void;
   setAutoPronounce: (enabled: boolean) => void;
   setMarkerModePrefetchExplanation: (enabled: boolean) => void;
+  setReadingWordWiseEnabled: (enabled: boolean) => void;
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
   setFocusListeningQuickMarkEnabled: (enabled: boolean) => void;
   setFocusListeningTranscriptRevealOnDemand: (enabled: boolean) => void;

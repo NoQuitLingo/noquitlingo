@@ -358,8 +358,10 @@ vi.mock("../../context/GlobalContext", () => ({
         autoPronounce: false,
         collocationDisplayLevel: "core",
         markerModePrefetchExplanation: false,
+        readingWordWiseEnabled: false,
       },
     },
+    actions: { updateSetting: vi.fn() },
   }),
 }));
 

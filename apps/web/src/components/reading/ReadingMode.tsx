@@ -42,6 +42,8 @@ import {
 } from "@lumoralingo/shared/current-activity";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
+import { getActiveAccountProfile } from "../../auth/accountProfiles";
+import type { WordWiseClient, WordWiseResponse } from "@lumoralingo/api";
 import {
   apiPost,
   apiPut,
@@ -95,6 +97,8 @@ import {
   getReadingReviewTargetStudySets,
   subscribeContentProgressChanged,
   useCollocationLoader,
+  useReadingWordWise,
+  ReadingWordWiseContext,
 } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { selectLatestReadingLookupHistory } from "@lumoralingo/shared/current-activity";
@@ -126,6 +130,13 @@ const api = {
   post: apiPost,
   put: apiPut,
 };
+
+const requestWebWordWise: WordWiseClient = (items, signal) =>
+  apiPost(
+    "/api/reading/wordwise",
+    { items },
+    { signal },
+  ) as Promise<WordWiseResponse>;
 
 const normalizeLookupText = (value: string) =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
@@ -397,7 +408,29 @@ const ReadingMode = () => {
 
   const {
     state: { settings },
+    actions: { updateSetting },
   } = useGlobalState();
+  const activeAccount = getActiveAccountProfile();
+  const [wordWiseForeground, setWordWiseForeground] = useState(
+    () => !document.hidden,
+  );
+  useEffect(() => {
+    const update = () => setWordWiseForeground(!document.hidden);
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+  const {
+    data: { controller: wordWise },
+  } = useReadingWordWise({
+    scopeKey: JSON.stringify([
+      activeAccount?.backendBaseUrl,
+      activeAccount?.id,
+      selectedArticle?.id,
+    ]),
+    autoEnabled: settings.readingWordWiseEnabled === true,
+    active: wordWiseForeground && !isContentReviewMode && !!selectedArticle,
+    client: requestWebWordWise,
+  });
   const highlightState = useHighlightState();
 
   const customWordbookSet = highlightState.wordbookWordSet;
@@ -2086,6 +2119,7 @@ const ReadingMode = () => {
       sentence: string,
       keyWord?: string,
       lookupOrigin?: LookupOrigin,
+      quickHighlight = false,
     ) => {
       const normalizedLookupText = word.toLowerCase().trim();
       const sourceId = (selectedArticle?.id || "").trim();
@@ -2115,12 +2149,16 @@ const ReadingMode = () => {
         });
       }
 
-      if (effectiveMarkerModeEnabled) {
+      if (
+        effectiveMarkerModeEnabled ||
+        (quickHighlight && !isContentReviewMode)
+      ) {
         const normalizedText = normalizedLookupText;
         if (!normalizedText || !sourceId) {
           return;
         }
         const sourceType = selectedArticle?.source_type || "epub";
+        wordWise.reveal(normalizedText, sentence);
 
         const fallbackKey = `${sourceId}:${sentenceIndex}:${normalizedText}`;
         const optimisticKey = `temp:${fallbackKey}:${Date.now()}`;
@@ -2335,6 +2373,7 @@ const ReadingMode = () => {
       selectedArticle,
       settings.autoPronounce,
       settings.markerModePrefetchExplanation,
+      wordWise,
       addToast,
       prefetchContextExplanation,
       reviewSessionId,
@@ -2913,57 +2952,71 @@ const ReadingMode = () => {
         }
         aria-hidden={isWaitingForInitialPosition || undefined}
       >
-        <ReaderView
-          article={readerArticle || selectedArticle}
-          visibleCount={visibleCount}
-          setVisibleCount={setVisibleCount}
-          showWordlistHighlights={showWordlistHighlights}
-          setShowWordlistHighlights={setShowWordlistHighlights}
-          wordbookSize={highlightState.wordbookWordSet.size}
-          selectedWord={selectedWord}
-          onWordClick={handleWordClick}
-          onVisibleSentenceRangeChange={setActivityVisibleRange}
-          markerModeEnabled={effectiveMarkerModeEnabled}
-          setMarkerModeEnabled={
-            isContentReviewMode ? () => {} : setMarkerModeEnabled
-          }
-          onSentenceClick={(sentence, info) => {
-            setSelectedSentence(sentence);
-            setSelectedSentenceInfo(
-              (info || null) as UnclearSentenceInfo | null,
-            );
-          }}
-          onBackToLibrary={handleBackToLibrary}
-          onNavigateToSource={handleReaderNavigateToSource}
-          onImageClick={handleImageClick}
-          trackerRef={
-            isContentReviewMode
-              ? undefined
-              : (trackerRef as unknown as RefObject<
-                  import("../content/types").ReadingTrackerRef | null
-                >)
-          }
-          customWordbookBanner={customWordbookBanner}
-          onDismissCustomWordbookBanner={handleDismissCustomWordbookBanner}
-          getCollocations={getFilteredCollocations}
-          loadCollocations={loadCollocations}
-          prefetchCollocations={prefetchCollocations}
-          readerHandleRef={readerHandleRef}
-          initialTocFragment={initialTocFragment}
-          initialTocDepth={initialTocDepth}
-          onTocFragmentHandled={handleTocFragmentHandled}
-          reviewWorkspaceHeader={null}
-          suppressReadingControls={isContentReviewMode}
-          tocProgressBySourceId={tocProgressBySourceId}
-          onTocOpen={handleReaderTocOpen}
-          onInitialPositionReady={handleReaderInitialPositionReady}
-          resumeSentenceIndexOverride={
-            isContentReviewMode ? reviewResumeSentenceIndex : undefined
-          }
-          emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
-          emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
-          interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
-        />
+        <ReadingWordWiseContext.Provider
+          value={isContentReviewMode ? null : wordWise}
+        >
+          <ReaderView
+            article={readerArticle || selectedArticle}
+            visibleCount={visibleCount}
+            setVisibleCount={setVisibleCount}
+            showWordlistHighlights={showWordlistHighlights}
+            setShowWordlistHighlights={setShowWordlistHighlights}
+            wordbookSize={highlightState.wordbookWordSet.size}
+            selectedWord={selectedWord}
+            onWordClick={handleWordClick}
+            onVisibleSentenceRangeChange={setActivityVisibleRange}
+            markerModeEnabled={effectiveMarkerModeEnabled}
+            wordWiseEnabled={settings.readingWordWiseEnabled === true}
+            onToggleWordWise={() =>
+              updateSetting(
+                "readingWordWiseEnabled",
+                !settings.readingWordWiseEnabled,
+              )
+            }
+            onQuickHighlight={(word, sentence, keyWord) =>
+              handleWordClick(word, sentence, keyWord, undefined, true)
+            }
+            setMarkerModeEnabled={
+              isContentReviewMode ? () => {} : setMarkerModeEnabled
+            }
+            onSentenceClick={(sentence, info) => {
+              setSelectedSentence(sentence);
+              setSelectedSentenceInfo(
+                (info || null) as UnclearSentenceInfo | null,
+              );
+            }}
+            onBackToLibrary={handleBackToLibrary}
+            onNavigateToSource={handleReaderNavigateToSource}
+            onImageClick={handleImageClick}
+            trackerRef={
+              isContentReviewMode
+                ? undefined
+                : (trackerRef as unknown as RefObject<
+                    import("../content/types").ReadingTrackerRef | null
+                  >)
+            }
+            customWordbookBanner={customWordbookBanner}
+            onDismissCustomWordbookBanner={handleDismissCustomWordbookBanner}
+            getCollocations={getFilteredCollocations}
+            loadCollocations={loadCollocations}
+            prefetchCollocations={prefetchCollocations}
+            readerHandleRef={readerHandleRef}
+            initialTocFragment={initialTocFragment}
+            initialTocDepth={initialTocDepth}
+            onTocFragmentHandled={handleTocFragmentHandled}
+            reviewWorkspaceHeader={null}
+            suppressReadingControls={isContentReviewMode}
+            tocProgressBySourceId={tocProgressBySourceId}
+            onTocOpen={handleReaderTocOpen}
+            onInitialPositionReady={handleReaderInitialPositionReady}
+            resumeSentenceIndexOverride={
+              isContentReviewMode ? reviewResumeSentenceIndex : undefined
+            }
+            emphasizedStudyWordSet={reviewTargetStudySets.wordSet}
+            emphasizedStudyPhraseSet={reviewTargetStudySets.phraseSet}
+            interactiveLookupScope={isContentReviewMode ? "highlighted" : "all"}
+          />
+        </ReadingWordWiseContext.Provider>
       </div>
 
       {!isContentReviewMode ? (

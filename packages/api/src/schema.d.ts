@@ -881,6 +881,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reading/wordwise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Api Reading Wordwise
+         * @description Generate hints without recording lookups, mastery or review activity.
+         */
+        post: operations["api_reading_wordwise_api_reading_wordwise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reading/stats": {
         parameters: {
             query?: never;
@@ -10548,6 +10568,37 @@ export interface components {
             /** Contexts */
             contexts?: components["schemas"]["ContextResource"][];
         };
+        /** WordWiseHint */
+        WordWiseHint: {
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "unavailable" | "error";
+            /** Gloss */
+            gloss?: string | null;
+        };
+        /** WordWiseRequest */
+        WordWiseRequest: {
+            /** Items */
+            items: components["schemas"]["WordWiseTarget"][];
+        };
+        /** WordWiseResponse */
+        WordWiseResponse: {
+            /** Items */
+            items: components["schemas"]["WordWiseHint"][];
+        };
+        /** WordWiseTarget */
+        WordWiseTarget: {
+            /** Id */
+            id: string;
+            /** Term */
+            term: string;
+            /** Context */
+            context: string;
+        };
         /** WordbookActiveEntriesResponse */
         WordbookActiveEntriesResponse: {
             /** Words */
@@ -12458,6 +12509,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    api_reading_wordwise_api_reading_wordwise_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordWiseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordWiseResponse"];
                 };
             };
             /** @description Validation Error */

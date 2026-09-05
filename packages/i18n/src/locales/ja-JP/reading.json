@@ -1,4 +1,12 @@
 {
+  "wordWise": {
+    "annotationLabel": "{{term}}：{{meaning}}",
+    "toggle": "WordWise ヒントを表示",
+    "description": "読書中に、ハイライトされた単語やフレーズの短い英語の意味を表示します。",
+    "shortcut": "Ctrl/⌘ を2回押すと WordWise を切り替えます。Ctrl/⌘ を押しながらクリックするとハイライトしてヒントを表示します。",
+    "unavailable": "この文脈の短い意味はありません",
+    "failed": "ヒントを表示できません。ハイライトは変更されていません。"
+  },
   "title": "リーディング",
   "modeTitle": "リーディングモード",
   "articleReview": "記事の復習",

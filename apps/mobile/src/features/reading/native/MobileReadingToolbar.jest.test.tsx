@@ -12,6 +12,7 @@ jest.mock("lucide-react-native", () => ({
   ChevronLeft: () => null,
   GraduationCap: () => null,
   Highlighter: () => null,
+  Languages: () => null,
   List: () => null,
   Zap: () => null,
 }));
@@ -19,6 +20,7 @@ jest.mock("lucide-react-native", () => ({
 describe("MobileReadingToolbar", () => {
   it("keeps the wordbook highlight toggle without match-count status", () => {
     const onToggleHighlights = jest.fn();
+    const onToggleWordWise = jest.fn();
 
     render(
       <MobileReadingToolbar
@@ -38,6 +40,8 @@ describe("MobileReadingToolbar", () => {
         onOpenToc={jest.fn()}
         onToggleHighlights={onToggleHighlights}
         onToggleMarkerMode={jest.fn()}
+        wordWiseEnabled
+        onToggleWordWise={onToggleWordWise}
       />,
     );
 
@@ -54,5 +58,9 @@ describe("MobileReadingToolbar", () => {
 
     fireEvent.press(toggle);
     expect(onToggleHighlights).toHaveBeenCalledTimes(1);
+    const wordWise = within(actions).getByLabelText("Show WordWise hints");
+    expect(wordWise.props.accessibilityState).toEqual({ selected: true });
+    fireEvent.press(wordWise);
+    expect(onToggleWordWise).toHaveBeenCalledTimes(1);
   });
 });

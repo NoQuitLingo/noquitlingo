@@ -263,6 +263,7 @@ Load these on demand before touching the matching area:
 | PDF runtime                              | `docs/playbooks/pdf-runtime.md`                              |
 | Post-change verification                 | `docs/playbooks/post-change-verification.md`                 |
 | Standalone egress proxy                  | `docs/playbooks/setup-proxy-client.md`                       |
+| Reading WordWise                         | `docs/playbooks/reading-wordwise.md`                         |
 | Review debugging                         | `docs/playbooks/review-debugging.md`                         |
 | Runtime cache diagnostics                | `docs/playbooks/runtime-cache-diagnostics.md`                |
 | SDK debugging                            | `docs/playbooks/sdk-debugging.md`                            |

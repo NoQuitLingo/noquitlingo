@@ -1,4 +1,12 @@
 {
+  "wordWise": {
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "WordWise 힌트 표시",
+    "description": "읽는 동안 강조된 단어와 구절의 짧은 영어 뜻을 표시합니다.",
+    "shortcut": "Ctrl/⌘를 두 번 눌러 WordWise를 전환하세요. Ctrl/⌘를 누른 채 클릭하면 강조 표시와 힌트가 나타납니다.",
+    "unavailable": "이 문맥에 맞는 짧은 뜻이 없습니다",
+    "failed": "힌트를 표시할 수 없습니다. 강조 표시는 변경되지 않았습니다."
+  },
   "title": "읽기",
   "modeTitle": "읽기 모드",
   "articleReview": "글 복습",

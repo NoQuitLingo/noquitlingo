@@ -292,6 +292,14 @@ Implication:
 - Sentence Study unknown words/collocations should still appear in Reading highlights via the global baseline even if lookup logs are not source-scoped.
 - Wordlist toggle must not hide this global study-highlight layer.
 
+## Reading WordWise Annotations
+
+Reading WordWise meanings belong directly below their highlighted word or phrase,
+not in sentence footers. Keep original token wrapping and lookup hosts; use
+measured annotation lanes, visible-only demand and per-sentence subscriptions.
+See [Reading WordWise](reading-wordwise.md) for gestures, ownership, provider
+bounds, layout edge cases and real-device verification.
+
 ## Native Inline-Span Preparation
 
 `normalizeArticleNodes.ts` prepares sentence-relative inline styles once per block

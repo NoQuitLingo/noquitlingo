@@ -52,6 +52,9 @@ export * from "./platform";
 
 // Hooks
 export * from "./hooks/useWordExplainer";
+export * from "./hooks/useReadingWordWise";
+export * from "./utils/readingWordWise";
+export * from "./utils/wordWiseLayout";
 export * from "./hooks/useReadingTracker";
 export * from "./hooks/useReviewQueue";
 export * from "./hooks/useArticleList";

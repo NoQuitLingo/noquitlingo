@@ -1,4 +1,12 @@
 {
+  "wordWise": {
+    "annotationLabel": "{{term}}：{{meaning}}",
+    "toggle": "顯示 WordWise 提示",
+    "description": "閱讀時，為標示的單字和片語顯示簡短的英文釋義。",
+    "shortcut": "連按兩次 Ctrl/⌘ 切換 WordWise。按住 Ctrl/⌘ 點擊可標示並顯示提示。",
+    "unavailable": "此語境暫無簡短釋義",
+    "failed": "提示暫時無法使用。你的標示未受影響。"
+  },
   "title": "閱讀",
   "modeTitle": "閱讀模式",
   "articleReview": "文章複習",

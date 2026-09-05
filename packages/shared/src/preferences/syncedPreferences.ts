@@ -23,6 +23,7 @@ export type SyncedPreferenceKey =
   | "voiceId"
   | "autoPronounce"
   | "markerModePrefetchExplanation"
+  | "readingWordWiseEnabled"
   | "collocationDisplayLevel"
   | "focusListeningQuickMarkEnabled"
   | "focusListeningTranscriptRevealOnDemand"
@@ -49,6 +50,7 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     voiceId: "en-US-AndrewMultilingualNeural",
     autoPronounce: true,
     markerModePrefetchExplanation: true,
+    readingWordWiseEnabled: false,
     collocationDisplayLevel: "core",
     focusListeningQuickMarkEnabled: true,
     focusListeningTranscriptRevealOnDemand: true,

@@ -26,6 +26,7 @@ const settingsMocks = vi.hoisted(() => ({
     uiLocalePreference: "system" as UiLocalePreference,
     explanationLocale: "en-US" as ExplanationLocale,
     autoPronounce: true,
+    readingWordWiseEnabled: false,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     podcastSpeed: 1,
@@ -270,6 +271,7 @@ describe("SettingsPage Storybook opener", () => {
       uiLocalePreference: "system",
       explanationLocale: "en-US",
       autoPronounce: true,
+      readingWordWiseEnabled: false,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
       podcastSpeed: 1,
@@ -1507,6 +1509,17 @@ describe("SettingsPage Storybook opener", () => {
     ).toHaveAttribute("aria-checked", "true");
   });
 
+  it("saves the accessible WordWise Learning toggle through the shared preference", async () => {
+    renderSettingsPage();
+    const toggle = screen.getByRole("button", { name: "Show WordWise hints" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await userEvent.setup().click(toggle);
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "readingWordWiseEnabled",
+      true,
+    );
+  });
+
   it("delays dictionary checkbox saves as an explicit source list", async () => {
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [
@@ -1540,9 +1553,11 @@ describe("SettingsPage Storybook opener", () => {
     const localCheckbox = await screen.findByRole("checkbox", {
       name: /local collins dictionary source/i,
     });
-    vi.useFakeTimers();
+    // Bootstrap used React's real clock. Only replace the debounce timers, not
+    // performance/animation scheduling, and await completion of the interaction.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-    act(() => {
+    await act(async () => {
       fireEvent.click(localCheckbox);
     });
     const updatedLocalCheckbox = screen.getByRole("checkbox", {
@@ -1617,15 +1632,15 @@ describe("SettingsPage Storybook opener", () => {
     const localCheckbox = await screen.findByRole("checkbox", {
       name: /local collins dictionary source/i,
     });
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-    act(() => {
+    await act(async () => {
       fireEvent.click(localCheckbox);
     });
     const updatedLdoceCheckbox = screen.getByRole("checkbox", {
       name: /local ldoce dictionary source/i,
     });
-    act(() => {
+    await act(async () => {
       fireEvent.click(updatedLdoceCheckbox);
     });
     const updatedLocalCheckbox = screen.getByRole("checkbox", {

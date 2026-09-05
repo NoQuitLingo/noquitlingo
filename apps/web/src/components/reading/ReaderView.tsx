@@ -14,6 +14,7 @@ import {
   Loader2,
   GraduationCap,
   Highlighter,
+  Languages,
   ArrowUp,
   List,
   X,
@@ -33,6 +34,7 @@ import ReadingTocPanel, {
   type ReadingTocProgress,
 } from "./ReadingTocPanel";
 import { resolveReadingClickAction } from "./clickDelegation";
+import { useWordWiseShortcut } from "./useWordWiseShortcut";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import { getWebReaderChromeState } from "./readerMode";
 import {
@@ -111,6 +113,9 @@ interface ReaderViewProps {
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   markerModeEnabled: boolean;
   setMarkerModeEnabled: (enabled: boolean) => void;
+  wordWiseEnabled?: boolean;
+  onToggleWordWise?: () => void;
+  onQuickHighlight?: (word: string, sentence: string, keyWord?: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
   onBackToLibrary: () => void;
   onNavigateToSource?: (
@@ -155,6 +160,9 @@ const ReaderView = ({
   onWordClick,
   markerModeEnabled,
   setMarkerModeEnabled,
+  wordWiseEnabled = false,
+  onToggleWordWise,
+  onQuickHighlight,
   onSentenceClick, // NEW: Handle unclear sentence clicks
   onBackToLibrary,
   onNavigateToSource,
@@ -210,6 +218,10 @@ const ReaderView = ({
     [article.metadata, article.sentence_count, blocksForDisplay],
   );
   const isPageReader = readerChromeState.readerMode === "page";
+  useWordWiseShortcut(
+    !isPageReader && !suppressReadingControls && !selectedWord,
+    () => onToggleWordWise?.(),
+  );
   const reserveReviewChromeSpace = Boolean(reviewWorkspaceHeader);
   const hasSentenceResumeOverride = resumeSentenceIndexOverride !== undefined;
   const resumeSentenceIndex = useMemo(
@@ -922,6 +934,35 @@ const ReaderView = ({
     useVirtualRenderer,
   ]);
 
+  // Capture at the Reading boundary so virtualized and fallback renderers use
+  // one quick-mark gesture, without firing their normal dictionary handlers.
+  const handleQuickHighlight = useCallback(
+    (event: MouseEvent<HTMLElement>) => {
+      if (
+        suppressReadingControls ||
+        isPageReader ||
+        !onQuickHighlight ||
+        event.button !== 0 ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return;
+      const target = event.target as HTMLElement;
+      if (target.closest("button, a, input, textarea, [data-wordwise-hints]"))
+        return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.toString().trim())
+        return;
+      const action = resolveReadingClickAction(target, event.currentTarget);
+      if (action?.type !== "word") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onQuickHighlight(action.word, action.sentence, action.keyWord);
+    },
+    [isPageReader, onQuickHighlight, suppressReadingControls],
+  );
+
   // Event delegation: handle clicks on article container
   const handleArticleClick = useCallback(
     (e: MouseEvent<HTMLElement>) => {
@@ -1156,6 +1197,15 @@ const ReaderView = ({
                   >
                     <Highlighter className="h-3.5 w-3.5" />
                   </button>
+                  <button
+                    onClick={onToggleWordWise}
+                    aria-label={t("reading:wordWise.toggle")}
+                    aria-pressed={wordWiseEnabled}
+                    title={t("reading:wordWise.shortcut")}
+                    className={`rounded-lg p-1.5 transition-colors ${wordWiseEnabled ? "bg-category-reading-bg/20 text-category-reading-fg" : "text-text-muted hover:bg-surface-raised hover:text-text-primary"}`}
+                  >
+                    <Languages className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               )}
 
@@ -1227,6 +1277,7 @@ const ReaderView = ({
         {/* Article Text */}
         <main
           ref={mainRef}
+          onClickCapture={handleQuickHighlight}
           className={
             useVirtualRenderer
               ? "flex-1 min-h-0 overflow-hidden"

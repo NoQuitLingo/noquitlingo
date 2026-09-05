@@ -1,4 +1,12 @@
 {
+  "wordWise": {
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "WordWise-Hinweise anzeigen",
+    "description": "Zeigt beim Lesen kurze englische Bedeutungen für markierte Wörter und Wendungen an.",
+    "shortcut": "Drücke zweimal Strg/⌘, um WordWise umzuschalten. Mit Strg/⌘+Klick markierst du Text und zeigst einen Hinweis an.",
+    "unavailable": "Keine kurze Bedeutung für diesen Kontext",
+    "failed": "Hinweis nicht verfügbar. Deine Markierungen bleiben unverändert."
+  },
   "title": "Lesen",
   "modeTitle": "Lesemodus",
   "articleReview": "Artikelwiederholung",

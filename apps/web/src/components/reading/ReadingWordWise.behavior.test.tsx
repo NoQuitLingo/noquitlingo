@@ -1,0 +1,312 @@
+import React, { useState } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  createReadingWordWise,
+  ReadingWordWiseContext,
+} from "@lumoralingo/shared";
+import type { WordWiseClient } from "@lumoralingo/api";
+import { SentenceBlock } from "../content/shared/SentenceBlock";
+import ReaderView from "./ReaderView";
+
+vi.mock("react-virtuoso", async () => {
+  const React = await vi.importActual<typeof import("react")>("react");
+  return {
+    Virtuoso: React.forwardRef(function Fixture(
+      props: {
+        totalCount: number;
+        itemContent: (index: number) => React.ReactNode;
+      },
+      _ref,
+    ) {
+      return (
+        <div>
+          {Array.from({ length: props.totalCount }, (_, index) => (
+            <React.Fragment key={index}>
+              {props.itemContent(index)}
+            </React.Fragment>
+          ))}
+        </div>
+      );
+    }),
+  };
+});
+
+let intersections: Array<(entries: Array<{ isIntersecting: boolean }>) => void>;
+beforeEach(() => {
+  vi.useFakeTimers();
+  intersections = [];
+  const rectangle = (element: HTMLElement) => {
+    const index = [
+      ...(element.parentElement?.querySelectorAll("[data-word]") || []),
+    ].indexOf(element);
+    return {
+      x: Math.max(0, index) * 55,
+      y: 0,
+      left: Math.max(0, index) * 55,
+      top: 0,
+      width: element.hasAttribute("data-word") ? 50 : 400,
+      height: 22,
+      bottom: 22,
+      right: Math.max(0, index) * 55 + 50,
+      toJSON() {},
+    };
+  };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      return rectangle(this);
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(
+    function (this: HTMLElement) {
+      return [rectangle(this)] as unknown as DOMRectList;
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(
+        callback: (entries: Array<{ isIntersecting: boolean }>) => void,
+      ) {
+        intersections.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it("shows contextual tips only for visible rendered highlights and keeps token DOM intact", async () => {
+  const client = vi.fn<WordWiseClient>().mockImplementation(async (items) => ({
+    items: items.map(({ id }) => ({
+      id,
+      status: "ready",
+      gloss: "short meaning",
+    })),
+  }));
+  const controller = createReadingWordWise(client);
+  controller.configure({ autoEnabled: true, active: true });
+  const { container } = render(
+    <ReadingWordWiseContext.Provider value={controller}>
+      <SentenceBlock
+        text="A fragile box takes off."
+        highlightSet={new Set(["fragile", "box"])}
+        knownWords={new Set(["box"])}
+        collocations={[
+          {
+            text: "takes off",
+            start_word_idx: 3,
+            end_word_idx: 4,
+            key_word: "take",
+            difficulty: 2,
+          },
+        ]}
+      />
+    </ReadingWordWiseContext.Provider>,
+  );
+  const tokens = [...container.querySelectorAll("[data-word]")];
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(client).not.toHaveBeenCalled();
+  act(() =>
+    intersections.forEach((callback) => callback([{ isIntersecting: true }])),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(client.mock.calls[0][0].map((item) => item.term)).toEqual([
+    "fragile",
+    "takes off",
+  ]);
+  expect(screen.getAllByText("short meaning")).toHaveLength(2);
+  expect([...container.querySelectorAll("[data-word]")]).toEqual(tokens);
+  fireEvent.focus(screen.getAllByRole("button")[0]);
+  expect(screen.getAllByRole("button")[0]).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  act(() => controller.configure({ autoEnabled: false, active: true }));
+  expect(screen.queryByText("short meaning")).not.toBeInTheDocument();
+  expect(container.querySelector('[data-word="fragile"]')).toBe(
+    tokens.find((node) => node.getAttribute("data-word") === "fragile"),
+  );
+  act(() => controller.configure({ autoEnabled: true, active: true }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(screen.getAllByRole("button")[0]).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  act(() => controller.configure({ autoEnabled: false, active: false }));
+});
+
+it("keeps provider failures safe and supports direct retry", async () => {
+  const client = vi
+    .fn<WordWiseClient>()
+    .mockRejectedValueOnce(new Error("private provider URL"))
+    .mockImplementation(async (items) => ({
+      items: items.map(({ id }) => ({
+        id,
+        status: "ready",
+        gloss: "easily broken",
+      })),
+    }));
+  const controller = createReadingWordWise(client);
+  controller.configure({ autoEnabled: true, active: true });
+  render(
+    <ReadingWordWiseContext.Provider value={controller}>
+      <SentenceBlock
+        text="A fragile box."
+        studyWordSet={new Set(["fragile"])}
+      />
+    </ReadingWordWiseContext.Provider>,
+  );
+  act(() =>
+    intersections.forEach((callback) => callback([{ isIntersecting: true }])),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(
+    screen.getByRole("button", {
+      name: /Hint unavailable. Your highlights are unchanged./,
+    }),
+  ).toHaveTextContent("Try again");
+  expect(screen.queryByText(/private provider/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(screen.getByText("easily broken")).toBeInTheDocument();
+  act(() => controller.configure({ autoEnabled: false, active: false }));
+});
+
+const renderReader = (review = false) => {
+  const lookup = vi.fn();
+  const quickHighlight = vi.fn();
+  const save = vi.fn();
+  function Harness() {
+    const [enabled, setEnabled] = useState(false);
+    return (
+      <MemoryRouter>
+        <ReaderView
+          article={{
+            id: "epub:test:0",
+            title: "Example",
+            source_type: "epub",
+            blocks: [{ type: "paragraph", sentences: ["A fragile box."] }],
+            sentence_count: 1,
+          }}
+          visibleCount={1}
+          setVisibleCount={() => {}}
+          showWordlistHighlights={true}
+          setShowWordlistHighlights={() => {}}
+          wordbookSize={1}
+          selectedWord={null}
+          onWordClick={lookup}
+          markerModeEnabled={false}
+          setMarkerModeEnabled={() => {}}
+          wordWiseEnabled={enabled}
+          onToggleWordWise={() => {
+            save(!enabled);
+            setEnabled(!enabled);
+          }}
+          onQuickHighlight={quickHighlight}
+          suppressReadingControls={review}
+          onBackToLibrary={() => {}}
+          onImageClick={() => {}}
+        />
+      </MemoryRouter>
+    );
+  }
+  const result = render(<Harness />);
+  return { ...result, lookup, quickHighlight, save };
+};
+
+function tapModifier(key = "Control") {
+  fireEvent.keyDown(window, { key });
+  fireEvent.keyUp(window, { key });
+}
+
+it.each(["Control", "Meta"])(
+  "shares the toolbar preference with double-tap %s and does not toggle for shortcuts",
+  (key) => {
+    const { save } = renderReader();
+    const button = screen.getByRole("button", { name: "Show WordWise hints" });
+    tapModifier(key);
+    tapModifier(key);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(save).toHaveBeenLastCalledWith(true);
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    const calls = save.mock.calls.length;
+    fireEvent.keyDown(window, { key });
+    fireEvent.keyDown(window, { key: "c" });
+    fireEvent.keyUp(window, { key: "c" });
+    fireEvent.keyUp(window, { key });
+    tapModifier(key);
+    expect(save).toHaveBeenCalledTimes(calls);
+  },
+);
+
+it("ignores modifier taps while editing, in dialogs, held down, or combined with pointer gestures", () => {
+  const { container, save } = renderReader();
+  const input = document.createElement("input");
+  container.append(input);
+  for (let n = 0; n < 2; n++) {
+    fireEvent.keyDown(input, { key: "Control" });
+    fireEvent.keyUp(input, { key: "Control" });
+  }
+  const dialog = document.createElement("dialog");
+  dialog.open = true;
+  container.append(dialog);
+  tapModifier();
+  tapModifier();
+  dialog.remove();
+  fireEvent.keyDown(window, { key: "Control" });
+  vi.advanceTimersByTime(300);
+  fireEvent.keyUp(window, { key: "Control" });
+  tapModifier();
+  fireEvent.pointerDown(container.querySelector('[data-word="fragile"]')!);
+  tapModifier();
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("captures Ctrl/Command-click as a single quick highlight, while normal clicks still look up", () => {
+  const { container, lookup, quickHighlight } = renderReader();
+  const term = container.querySelector('[data-word="fragile"]')!;
+  fireEvent.click(term, { ctrlKey: true });
+  expect(quickHighlight).toHaveBeenCalledWith(
+    "fragile",
+    "A fragile box.",
+    undefined,
+  );
+  expect(lookup).not.toHaveBeenCalled();
+  fireEvent.click(term, { metaKey: true });
+  expect(quickHighlight).toHaveBeenCalledTimes(2);
+  fireEvent.click(term);
+  expect(lookup).toHaveBeenCalledTimes(1);
+});
+
+it("does not enable WordWise or quick marking inside Article Review", () => {
+  const { container, save, quickHighlight } = renderReader(true);
+  expect(
+    screen.queryByRole("button", { name: "Show WordWise hints" }),
+  ).not.toBeInTheDocument();
+  tapModifier();
+  tapModifier();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(container.querySelector('[data-word="fragile"]')!, {
+    ctrlKey: true,
+  });
+  expect(quickHighlight).not.toHaveBeenCalled();
+});

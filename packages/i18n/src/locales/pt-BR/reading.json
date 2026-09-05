@@ -1,4 +1,12 @@
 {
+  "wordWise": {
+    "annotationLabel": "{{term}}: {{meaning}}",
+    "toggle": "Mostrar dicas do WordWise",
+    "description": "Mostra significados curtos em inglês para palavras e expressões destacadas durante a leitura.",
+    "shortcut": "Pressione Ctrl/⌘ duas vezes para alternar o WordWise. Use Ctrl/⌘+clique para destacar e mostrar uma dica.",
+    "unavailable": "Não há um significado curto para este contexto",
+    "failed": "A dica não está disponível. Seus destaques não foram alterados."
+  },
   "title": "Leitura",
   "modeTitle": "Modo de leitura",
   "articleReview": "Revisão do artigo",

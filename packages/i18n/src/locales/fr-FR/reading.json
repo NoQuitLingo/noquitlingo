@@ -1,4 +1,12 @@
 {
+  "wordWise": {
+    "annotationLabel": "{{term}} : {{meaning}}",
+    "toggle": "Afficher les indices WordWise",
+    "description": "Affiche de courtes significations en anglais pour les mots et expressions surlignés pendant la lecture.",
+    "shortcut": "Appuyez deux fois sur Ctrl/⌘ pour activer ou désactiver WordWise. Utilisez Ctrl/⌘+clic pour surligner et afficher un indice.",
+    "unavailable": "Aucune signification courte pour ce contexte",
+    "failed": "Indice indisponible. Vos surlignages sont inchangés."
+  },
   "title": "Lecture",
   "modeTitle": "Mode Lecture",
   "articleReview": "Révision de l’article",

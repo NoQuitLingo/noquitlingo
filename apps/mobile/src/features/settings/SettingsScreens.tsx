@@ -534,6 +534,7 @@ function SettingsScreen({
     reminderTime,
     autoPronounce,
     markerModePrefetchExplanation,
+    readingWordWiseEnabled,
     collocationDisplayLevel,
     unclearMarkAutoReplayCount,
     unclearMarkRevealContextOnFinalReplay,
@@ -552,6 +553,7 @@ function SettingsScreen({
     setReminderTime,
     setAutoPronounce,
     setMarkerModePrefetchExplanation,
+    setReadingWordWiseEnabled,
     setCollocationDisplayLevel,
     setUnclearMarkAutoReplayCount,
     setUnclearMarkRevealContextOnFinalReplay,
@@ -1623,6 +1625,13 @@ function SettingsScreen({
           pickerValue={explanationLocale ?? "en-US"}
           pickerOptions={explanationLocaleOptions}
           onPickerChange={setExplanationLocale}
+        />
+        <Item
+          icon={Languages}
+          label={t("reading:wordWise.toggle")}
+          isSwitch
+          switchValue={readingWordWiseEnabled}
+          onSwitch={setReadingWordWiseEnabled}
         />
         <Item
           icon={Gauge}

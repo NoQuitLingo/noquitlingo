@@ -85,11 +85,13 @@ export const SettingsRow = ({
 interface ToggleProps {
   value: boolean;
   onChange: (next: boolean) => void;
+  ariaLabel?: string;
 }
 
-export const Toggle = ({ value, onChange }: ToggleProps) => (
+export const Toggle = ({ value, onChange, ariaLabel }: ToggleProps) => (
   <button
     type="button"
+    aria-label={ariaLabel}
     onClick={() => onChange(!value)}
     aria-pressed={value}
     className={`relative inline-flex h-8 w-14 items-center rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-action-primary-bg/50 focus:ring-offset-2 focus:ring-offset-surface-canvas ${

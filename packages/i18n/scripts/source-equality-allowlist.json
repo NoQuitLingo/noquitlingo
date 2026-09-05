@@ -1,5 +1,6 @@
 {
   "ar-SA": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -87,6 +88,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "de-DE": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -238,6 +240,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "es-419": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -591,6 +594,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "hi-IN": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -694,6 +698,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "id-ID": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -931,6 +936,7 @@
     "voice:legacyPractice.source.epub": "EPUB"
   },
   "ko-KR": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1030,6 +1036,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "pt-BR": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1186,6 +1193,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "ru-RU": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1278,6 +1286,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "th-TH": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1383,6 +1392,7 @@
     "voice:practice.scenarioContext": "{{scenario}} · {{tense}}"
   },
   "vi-VN": {
+    "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",

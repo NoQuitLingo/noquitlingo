@@ -59,6 +59,7 @@ export const useSettingsStore = create<SettingsState>()(
       reminderTime: "20:00",
       autoPronounce: true,
       markerModePrefetchExplanation: true,
+      readingWordWiseEnabled: false,
       collocationDisplayLevel: "core",
       focusListeningQuickMarkEnabled: true,
       focusListeningTranscriptRevealOnDemand: true,
@@ -94,6 +95,8 @@ export const useSettingsStore = create<SettingsState>()(
       setAutoPronounce: (autoPronounce) => set({ autoPronounce }),
       setMarkerModePrefetchExplanation: (markerModePrefetchExplanation) =>
         set({ markerModePrefetchExplanation }),
+      setReadingWordWiseEnabled: (readingWordWiseEnabled) =>
+        set({ readingWordWiseEnabled }),
       setCollocationDisplayLevel: (collocationDisplayLevel) =>
         set({ collocationDisplayLevel }),
       setFocusListeningQuickMarkEnabled: (focusListeningQuickMarkEnabled) =>

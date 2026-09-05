@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import {
   isReadingLookupEligible,
+  ReadingWordWiseContext,
   normalizeReadingLookupText,
   resolveReadingLookupText,
   type Collocation,
@@ -18,6 +19,10 @@ import { rgbaToken } from "../../../styles/tokens";
 import { createThemedValues } from "../../../theme/mobileTheme";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
+import {
+  createNativeWordWiseGeometry,
+  NativeWordWiseTips,
+} from "./NativeWordWiseTips";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
 import {
   applyInlineSemanticsToNativeTokens,
@@ -573,6 +578,12 @@ export const NativeSentence = React.memo(function NativeSentence({
   onSentencePress,
 }: NativeSentenceProps) {
   const { themeId } = useMobileTheme();
+  const wordWise = React.useContext(ReadingWordWiseContext);
+  const wordWiseGeometry = React.useMemo(createNativeWordWiseGeometry, [
+    text,
+    sentenceIndex,
+  ]);
+  const [wordWiseGap, setWordWiseGap] = React.useState(0);
   const themeValues = nativeSentenceThemeValuesByTheme[themeId];
   const [localStudyWordSet, setLocalStudyWordSet] = React.useState<Set<string>>(
     () => new Set(),
@@ -1161,6 +1172,14 @@ export const NativeSentence = React.memo(function NativeSentence({
       <Text
         {...disableCssInteropProps}
         key={span.key}
+        ref={
+          wordWise
+            ? (node) => {
+                if (node) wordWiseGeometry.tokens.set(span.key, node);
+                else wordWiseGeometry.tokens.delete(span.key);
+              }
+            : undefined
+        }
         testID={
           canPress && span.lookupText
             ? `token-${sentenceIndex}-${span.lookupText}`
@@ -1168,6 +1187,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         }
         style={[
           themeValues.tokenTextStyle,
+          wordWiseGap > 0 && { marginBottom: wordWiseGap },
           ...(tokenBoxStyle || []),
           getNativeInlineSemanticStyle(span.inlineSemantics, themeId),
         ]}
@@ -1253,8 +1273,32 @@ export const NativeSentence = React.memo(function NativeSentence({
         {...disableCssInteropProps}
         testID={`native-token-row-${sentenceIndex}`}
         style={sentenceTokenRowStyle}
+        ref={
+          wordWise
+            ? (node) => {
+                wordWiseGeometry.row = node;
+              }
+            : undefined
+        }
+        onLayout={
+          wordWise
+            ? (event) => {
+                wordWiseGeometry.width = event.nativeEvent.layout.width;
+                wordWiseGeometry.changed();
+              }
+            : undefined
+        }
       >
         {renderedUnits}
+        {wordWise ? (
+          <NativeWordWiseTips
+            sentence={text}
+            sentenceIndex={sentenceIndex}
+            spans={spans}
+            geometry={wordWiseGeometry}
+            onGapChange={setWordWiseGap}
+          />
+        ) : null}
       </View>
     );
 

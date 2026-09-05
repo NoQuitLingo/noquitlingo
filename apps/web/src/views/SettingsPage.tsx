@@ -276,6 +276,7 @@ interface WebSettings {
   explanationLocale: ExplanationLocale;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
+  readingWordWiseEnabled: boolean;
   collocationDisplayLevel: CollocationDisplayLevel;
   activeWordbookWords?: string[];
   podcastSpeed: number;
@@ -2172,6 +2173,19 @@ const SettingsPage = () => {
                             updateSetting("explanationLocale", value);
                           }
                         }}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title={t("reading:wordWise.toggle")}
+                      description={t("reading:wordWise.description")}
+                      layout="inline"
+                    >
+                      <Toggle
+                        ariaLabel={t("reading:wordWise.toggle")}
+                        value={settings.readingWordWiseEnabled}
+                        onChange={(value) =>
+                          updateSetting("readingWordWiseEnabled", value)
+                        }
                       />
                     </SettingsRow>
                     <SettingsRow

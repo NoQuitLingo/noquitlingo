@@ -50,6 +50,7 @@ export interface GlobalSettings {
   uiLocalePreference: UiLocalePreference;
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
+  readingWordWiseEnabled: boolean;
   activeWordbookWords: string[];
   activeWordbookPhrases: string[];
   podcastSpeed: number;
@@ -92,6 +93,7 @@ export const DEFAULT_SETTINGS = {
   uiLocalePreference: DEFAULT_UI_LOCALE_PREFERENCE,
   autoPronounce: true,
   markerModePrefetchExplanation: true,
+  readingWordWiseEnabled: false,
   activeWordbookWords: [] as string[],
   activeWordbookPhrases: [] as string[],
   podcastSpeed: 1.0,

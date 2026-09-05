@@ -6,6 +6,7 @@ import {
   installAuthenticatedSession,
   installStrictApiMock,
   readJsonBody,
+  type ApiRouteHandler,
 } from "./helpers/apiMock";
 
 const readingSourceId = "epub:critical-book:0";
@@ -262,7 +263,7 @@ async function fulfillReadingRuntimeRoute(route: Route, url: URL) {
   }
 }
 
-async function mockSourceToReadingApis(page: Page) {
+async function mockSourceToReadingApis(page: Page, override?: ApiRouteHandler) {
   const lookupTerms: string[] = [];
   const openedModes: Array<Record<string, unknown>> = [];
   const activityRequests: Array<Record<string, unknown>> = [];
@@ -272,6 +273,7 @@ async function mockSourceToReadingApis(page: Page) {
     page,
     "critical source reading",
     async (route, url) => {
+      if (await override?.(route, url)) return true;
       if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
       if (await fulfillDictionaryRoute(route, url)) {
         if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
@@ -586,6 +588,216 @@ test("source library opens a local book into reading and performs lookup", async
   )?.anchor as { kind?: string; index?: number } | undefined;
   expect(activityAnchor?.index).toBeGreaterThanOrEqual(0);
   expect(activityAnchor?.index).toBeLessThan(2);
+});
+
+test("Reading WordWise persists its shortcut preference and marks words and collocations without opening lookup", async ({
+  page,
+}) => {
+  const hints: Array<Array<{ id: string; term: string; context: string }>> = [];
+  const marks: string[] = [];
+  let failHints = true;
+  let preferences: Record<string, unknown> = {
+    readingWordWiseEnabled: false,
+    autoPronounce: false,
+    markerModePrefetchExplanation: false,
+  };
+  let revision = 1;
+  const { lookupTerms } = await mockSourceToReadingApis(
+    page,
+    async (route, url) => {
+      if (url.pathname === "/api/settings/preferences") {
+        if (route.request().method() === "PATCH") {
+          const body = await readJsonBody<{ changes: Record<string, unknown> }>(
+            route,
+          );
+          preferences = { ...preferences, ...body.changes };
+          revision++;
+        }
+        await fulfillJson(route, {
+          revision,
+          preferences,
+          field_updated_at: {},
+          updated_at: null,
+        });
+        return true;
+      }
+      if (url.pathname === "/api/learning/highlight-state") {
+        await fulfillJson(route, {
+          schema_version: 2,
+          revision: "v2:wordwise",
+          generated_at: "2026-06-28T00:00:00.000Z",
+          wordbook: { words: ["precise"], phrases: [] },
+          unfamiliar: { words: [], phrases: [] },
+          mastered: { words: [], phrases: [] },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/sentence-study/detect-collocations-batch") {
+        const body = await readJsonBody<{ sentences: string[] }>(route);
+        await fulfillJson(route, {
+          results: Object.fromEntries(
+            (body.sentences || []).map((sentence) => [
+              sentence,
+              sentence === readingSentence
+                ? [
+                    {
+                      text: "every clue",
+                      start_word_idx: 4,
+                      end_word_idx: 5,
+                      key_word: "clue",
+                      difficulty: 2,
+                    },
+                  ]
+                : [],
+            ]),
+          ),
+        });
+        return true;
+      }
+      if (url.pathname === "/api/reading/wordwise") {
+        const body = await readJsonBody<{
+          items: Array<{ id: string; term: string; context: string }>;
+        }>(route);
+        const items = body.items || [];
+        expect(items.length).toBeGreaterThan(0);
+        expect(items.length).toBeLessThanOrEqual(8);
+        expect(items.every((item) => item.context.length <= 280)).toBe(true);
+        hints.push(items);
+        await fulfillJson(
+          route,
+          failHints
+            ? { detail: "private provider address" }
+            : {
+                items: items.map(({ id }) => ({
+                  id,
+                  status: "ready",
+                  gloss: "short contextual meaning",
+                })),
+              },
+          failHints ? 503 : 200,
+        );
+        return true;
+      }
+      if (url.pathname === "/api/vocabulary/log") {
+        const body = await readJsonBody<{ word: string }>(route);
+        marks.push(body.word || "");
+        await fulfillJson(route, { id: 1000 + marks.length });
+        return true;
+      }
+      return false;
+    },
+  );
+  await page.goto(`/reading?source_id=${encodeURIComponent(readingSourceId)}`);
+  const toggle = page.getByRole("button", { name: "Show WordWise hints" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator('[data-word="precise"]').first()).toBeVisible();
+  await expect(page.locator('[data-collocation="true"]').first()).toBeVisible();
+  await toggle.click();
+  await expect(
+    page
+      .getByRole("button", {
+        name: /Hint unavailable. Your highlights are unchanged./,
+      })
+      .first(),
+  ).toBeVisible();
+  await expect(page.getByText("private provider address")).toHaveCount(0);
+  expect(marks).toEqual([]);
+  expect(lookupTerms).toEqual([]);
+  failHints = false;
+  await page
+    .getByRole("button", { name: /Try again/ })
+    .first()
+    .click();
+  await expect(
+    page
+      .locator("[data-wordwise-hints]")
+      .getByText("short contextual meaning")
+      .first(),
+  ).toBeVisible();
+  await expect.poll(() => preferences.readingWordWiseEnabled).toBe(true);
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page
+      .locator("[data-wordwise-hints]")
+      .getByText("short contextual meaning")
+      .first(),
+  ).toBeVisible();
+  await page.keyboard.press("Control");
+  await page.keyboard.press("Control");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    page.locator("[data-wordwise-hints]").getByText("short contextual meaning"),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Marker mode off" }).click();
+  await page.locator('[data-word="learner"]').first().click();
+  await expect.poll(() => marks).toEqual(["learner"]);
+  await expect(page.locator('[data-wordwise-tip="learner"]')).toBeVisible();
+  await page.getByRole("button", { name: "Marker mode on" }).click();
+  await page
+    .locator('[data-word="checked"]')
+    .first()
+    .click({ modifiers: ["Control"] });
+  await page
+    .locator('[data-collocation="true"]')
+    .first()
+    .click({ modifiers: ["Control"] });
+  await expect.poll(() => marks).toEqual(["learner", "checked", "every clue"]);
+  await expect(page.locator('[data-wordwise-tip="every clue"]')).toBeVisible();
+  await expect
+    .poll(() => hints.flatMap((batch) => batch.map((item) => item.term)))
+    .toContain("checked");
+  expect(lookupTerms).toEqual([]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Real browser geometry: narrow viewport, large type and a wrapping phrase.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .locator('[data-word="precise"]')
+    .first()
+    .evaluate((node) => {
+      const paragraph = node.closest("p")!;
+      paragraph.style.fontSize = "32px";
+      paragraph.style.maxWidth = "110px";
+    });
+  await toggle.click();
+  await expect
+    .poll(() =>
+      page.locator('[data-wordwise-tip="every clue"]').evaluate((label) => {
+        const paragraph = label.closest("p")!;
+        const target = paragraph.querySelector('[data-word="every clue"]')!;
+        const fragments = [...target.getClientRects()];
+        const lastBottom = Math.max(...fragments.map((rect) => rect.bottom));
+        const tip = label.getBoundingClientRect();
+        const bounds = paragraph.getBoundingClientRect();
+        return (
+          fragments.length > 1 &&
+          Math.abs(tip.top - lastBottom - 2) < 2 &&
+          tip.left >= bounds.left - 1 &&
+          tip.right <= bounds.right + 1
+        );
+      }),
+    )
+    .toBe(true);
+  const label = page.locator('[data-wordwise-tip="every clue"]');
+  await label.scrollIntoViewIfNeeded();
+  const beforeHover = await label.boundingBox();
+  await label.hover();
+  await expect
+    .poll(() => label.evaluate((node) => node.getBoundingClientRect().top))
+    .toBeCloseTo(beforeHover!.y, 0);
+  // A wrapped hover tooltip must not move away and oscillate under the cursor.
+  await expect(label).toHaveAttribute("aria-expanded", "false");
+  await label.focus();
+  await expect(label).toHaveAttribute("aria-expanded", "true");
+  await expect
+    .poll(() => label.evaluate((node) => node.scrollWidth <= node.clientWidth))
+    .toBe(true);
+  await label.press("Escape");
+  await expect(label).toHaveAttribute("aria-expanded", "false");
+  await page.locator('[data-word="precise"]').first().click();
+  await expect.poll(() => lookupTerms).toContain("precise");
 });
 
 test("source library blocks failed indexed books and refreshes the reading shelf", async ({

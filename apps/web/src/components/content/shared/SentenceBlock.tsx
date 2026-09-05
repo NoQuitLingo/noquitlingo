@@ -1,4 +1,6 @@
-import React, { memo, useCallback, useMemo } from "react";
+import React, { memo, useCallback, useContext, useMemo } from "react";
+import { ReadingWordWiseContext } from "@lumoralingo/shared";
+import { ReadingWordWiseTips } from "../../reading/ReadingWordWiseTips";
 import {
   isReadingLookupEligible,
   matchWordbookPhrases,
@@ -157,6 +159,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   inlineSpans,
 }: SentenceBlockProps) {
   const sentenceText = text || "";
+  const wordWise = useContext(ReadingWordWiseContext);
 
   const normalizedKnownSet = useMemo(() => {
     const set = new Set<string>();
@@ -438,6 +441,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   // 渲染 tokens
   const rendered = useMemo(() => {
     const result: React.ReactNode[] = [];
+    const wordWiseTerms = new Set<string>();
     const richTokenRange = (
       startToken: number,
       endTokenExclusive: number,
@@ -561,6 +565,8 @@ export const SentenceBlock = memo(function SentenceBlock({
           interactiveLookupScope === "all" || phraseCanLookup
             ? phraseLookupText
             : undefined;
+        if (phraseCanLookup && phraseLookupText)
+          wordWiseTerms.add(phraseLookupText);
         const phraseClassName = studyPhraseInfo.isWordbook
           ? `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-1 py-0.5 rounded text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5`.trim()
           : `${phraseCanLookup ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm ${isEmphasizedStudyPhrase(studyPhraseInfo.normalized) ? "study-highlight-emphasized" : ""} px-1 py-0.5 rounded text-text-primary`.trim();
@@ -658,6 +664,8 @@ export const SentenceBlock = memo(function SentenceBlock({
             ? phraseLookupText
             : undefined;
         const isStudiedPhrase = showHighlights && collocInfo.isStudiedPhrase;
+        if (phraseCanLookup && phraseLookupText)
+          wordWiseTerms.add(phraseLookupText);
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
@@ -743,6 +751,13 @@ export const SentenceBlock = memo(function SentenceBlock({
             ? lookupText
             : undefined;
 
+        if (
+          canLookup &&
+          lookupText &&
+          (isVocabHighlighted || isStudyWordHighlighted)
+        )
+          wordWiseTerms.add(lookupText);
+
         // Priority: Study word (amber underline) > Vocab highlight (green) > Normal
         let className = `${canLookup ? "reading-word cursor-pointer" : ""} px-0.5 `;
         if (isStudyWordHighlighted) {
@@ -785,7 +800,7 @@ export const SentenceBlock = memo(function SentenceBlock({
       i++;
     }
 
-    return result;
+    return { nodes: result, terms: [...wordWiseTerms] };
   }, [
     tokens,
     wordToCollocation,
@@ -825,7 +840,10 @@ export const SentenceBlock = memo(function SentenceBlock({
       data-sentence-text={unclearInfo ? sentenceText : undefined}
       data-unclear-choice={unclearInfo?.unclear_choice}
     >
-      {rendered}
+      {rendered.nodes}
+      {wordWise ? (
+        <ReadingWordWiseTips sentence={sentenceText} terms={rendered.terms} />
+      ) : null}
     </p>
   );
 }, arePropsEqual);
