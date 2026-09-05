@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import {
   Dimensions,
   Pressable,
@@ -7,6 +7,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  VirtualizedList,
 } from "react-native";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { type LocaleFormatter, type MessageKey } from "@lumoralingo/i18n";
@@ -85,7 +86,6 @@ interface ActivityCell {
   date: string;
   count: number;
   level: LearningActivityLevel;
-  accessibilityLabel: string;
 }
 
 const DAILY_TREND_SIDE_PADDING_PX = 8;
@@ -671,29 +671,6 @@ export const DailyTrendChart = ({
   );
 };
 
-const HeatmapMonthLabels = memo(function HeatmapMonthLabels({
-  labels,
-}: {
-  labels: string[];
-}) {
-  const themedStyles = useThemedStyles(styles);
-  return (
-    <View className="flex-row mb-1" style={{ paddingLeft: 26 }}>
-      {labels.map((label, index) => (
-        <View key={`month-${index}`} style={{ width: 11, marginRight: 3 }}>
-          <Text
-            className="text-[9px] text-text-muted"
-            numberOfLines={1}
-            style={themedStyles.heatmapMonthLabel}
-          >
-            {label}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-});
-
 const HeatmapWeekdayLabels = memo(function HeatmapWeekdayLabels({
   labels,
 }: {
@@ -717,16 +694,39 @@ const HeatmapWeek = memo(function HeatmapWeek({
   column,
   selectedRow,
   colors,
+  monthLabel,
   onSelect,
 }: {
   column: Array<ActivityCell | null>;
   selectedRow: number;
   colors: string[];
+  monthLabel: string;
   onSelect: (date: string) => void;
 }) {
   const themedStyles = useThemedStyles(styles);
+  const { formatter, t } = useI18n();
+  const labels = useMemo(
+    () =>
+      column.map((cell) =>
+        cell
+          ? t("learning:performance.heatmap.studiedMinutes", {
+              date: formatter.formatCalendarDate(cell.date),
+              count: cell.count,
+              formattedCount: formatter.formatNumber(cell.count),
+            })
+          : undefined,
+      ),
+    [column, formatter, t],
+  );
   return (
-    <View style={{ marginRight: 3 }}>
+    <View style={{ width: 11, marginRight: 3 }}>
+      <Text
+        className="text-[9px] text-text-muted mb-1"
+        numberOfLines={1}
+        style={themedStyles.heatmapMonthLabel}
+      >
+        {monthLabel || " "}
+      </Text>
       {Array.from({ length: 7 }, (_, rowIndex) => {
         const cell = column[rowIndex] ?? null;
         const geometry = {
@@ -738,7 +738,7 @@ const HeatmapWeek = memo(function HeatmapWeek({
           <Pressable
             key={cell.date}
             accessibilityRole="button"
-            accessibilityLabel={cell.accessibilityLabel}
+            accessibilityLabel={labels[rowIndex]}
             accessibilityState={{ selected: rowIndex === selectedRow }}
             hitSlop={2}
             onPress={() => onSelect(cell.date)}
@@ -762,6 +762,20 @@ const HeatmapWeek = memo(function HeatmapWeek({
   );
 });
 
+interface HeatmapWeekItem {
+  column: Array<ActivityCell | null>;
+  monthLabel: string;
+  selectedRow: number;
+}
+
+const heatmapWeekAt = (weeks: HeatmapWeekItem[], index: number) => weeks[index];
+const heatmapWeekCount = (weeks: HeatmapWeekItem[]) => weeks.length;
+const heatmapWeekKey = (_: HeatmapWeekItem, index: number) => String(index);
+const heatmapWeekLayout = (
+  _: ArrayLike<HeatmapWeekItem> | null | undefined,
+  index: number,
+) => ({ length: 14, offset: 26 + index * 14, index });
+
 export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
   dailyData,
 }: {
@@ -770,7 +784,8 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
   const { formatter, t } = useI18n();
   const { contributionColors } = usePerformanceThemeValues();
   const themedStyles = useThemedStyles(styles);
-  const heatmapRef = useRef<ScrollView | null>(null);
+  const heatmapRef = useRef<VirtualizedList<HeatmapWeekItem> | null>(null);
+  const alignedToEndRef = useRef(false);
   const [selectedActivityDate, setSelectedActivityDate] = useState<
     string | null
   >(null);
@@ -812,13 +827,8 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
       date,
       count,
       level: getLearningActivityLevel(totalSeconds, nextScale),
-      accessibilityLabel: t("learning:performance.heatmap.studiedMinutes", {
-        date: formatter.formatCalendarDate(date),
-        count,
-        formattedCount: formatter.formatNumber(count),
-      }),
     }));
-  }, [dailyData, formatter, t]);
+  }, [dailyData]);
   const selectedActivity = selectedActivityDate
     ? activities.find((activity) => activity.date === selectedActivityDate)
     : undefined;
@@ -858,39 +868,84 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
     };
   }, [activities, formatter]);
 
+  const baseWeeks = useMemo(
+    () =>
+      columns.map((column, index) => ({
+        column,
+        monthLabel: monthLabels[index],
+        selectedRow: -1,
+      })),
+    [columns, monthLabels],
+  );
+  const weeks = useMemo(
+    () =>
+      baseWeeks.map((week) => {
+        const selectedRow = week.column.findIndex(
+          (cell) => cell?.date === selectedActivityDate,
+        );
+        // Preserve unchanged items as well as their memoized week contents.
+        return selectedRow < 0 ? week : { ...week, selectedRow };
+      }),
+    [baseWeeks, selectedActivityDate],
+  );
+  const renderWeek = useCallback(
+    ({ item }: { item: HeatmapWeekItem }) => (
+      <HeatmapWeek
+        {...item}
+        colors={contributionColors}
+        onSelect={setSelectedActivityDate}
+      />
+    ),
+    [contributionColors],
+  );
+  const weekdayHeader = useMemo(
+    () => (
+      <View style={{ width: 26 }}>
+        <Text className="text-[9px] mb-1" numberOfLines={1}>
+          {" "}
+        </Text>
+        <HeatmapWeekdayLabels labels={weekdayLabels} />
+      </View>
+    ),
+    [weekdayLabels],
+  );
+
   return (
     <View>
-      <ScrollView
+      {/* RN's FlatList recreates its internal renderItem wrapper on updates.
+          The single-column base list preserves our stable renderer directly. */}
+      <VirtualizedList
+        testID="learning-activity-heatmap-content"
         ref={heatmapRef}
         horizontal
+        data={weeks}
+        getItem={heatmapWeekAt}
+        getItemCount={heatmapWeekCount}
+        renderItem={renderWeek}
+        keyExtractor={heatmapWeekKey}
+        getItemLayout={heatmapWeekLayout}
+        ListHeaderComponent={weekdayHeader}
+        initialScrollIndex={Math.max(0, columns.length - 4)}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={2}
+        removeClippedSubviews={false}
+        contentContainerStyle={{ paddingRight: HEATMAP_END_PADDING_PX }}
+        style={{ flexGrow: 0 }}
         showsHorizontalScrollIndicator={false}
-        onContentSizeChange={() => {
-          heatmapRef.current?.scrollToEnd({ animated: false });
+        onContentSizeChange={(width, height) => {
+          if (!alignedToEndRef.current && width > 0 && height > 0) {
+            alignedToEndRef.current = true;
+            // VirtualizedList.scrollToEnd omits content-container padding in its
+            // estimated offset. Let native scrolling clamp the measured extent
+            // so the latest date retains the right-end inset.
+            heatmapRef.current?.scrollToOffset({
+              offset: width,
+              animated: false,
+            });
+          }
         }}
-      >
-        <View
-          testID="learning-activity-heatmap-content"
-          style={{ paddingRight: HEATMAP_END_PADDING_PX }}
-        >
-          <HeatmapMonthLabels labels={monthLabels} />
-          <View className="flex-row">
-            <HeatmapWeekdayLabels labels={weekdayLabels} />
-            <View className="flex-row">
-              {columns.map((column, columnIndex) => (
-                <HeatmapWeek
-                  key={`col-${columnIndex}`}
-                  column={column}
-                  selectedRow={column.findIndex(
-                    (cell) => cell?.date === selectedActivityDate,
-                  )}
-                  colors={contributionColors}
-                  onSelect={setSelectedActivityDate}
-                />
-              ))}
-            </View>
-          </View>
-        </View>
-      </ScrollView>
+      />
 
       {selectedActivity ? (
         <View

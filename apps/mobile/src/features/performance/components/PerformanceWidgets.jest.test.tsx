@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { VirtualizedList, StyleSheet } from "react-native";
 import { createI18nRuntime } from "@lumoralingo/i18n";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 
@@ -270,15 +270,17 @@ describe("PerformanceWidgets", () => {
     );
   });
 
-  it("keeps heatmap month labels readable on one line", () => {
-    render(<LearningActivityHeatmap dailyData={[]} />);
-
-    for (const label of ["May", "Jun"]) {
-      const monthLabel = screen.getByText(label);
+  it("keeps mounted heatmap month labels readable on one line", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-08-27T12:00:00"));
+    try {
+      render(<LearningActivityHeatmap dailyData={[]} />);
+      const monthLabel = screen.getByText("Aug");
       const monthLabelStyle = StyleSheet.flatten(monthLabel.props.style);
-
       expect(monthLabel.props.numberOfLines).toBe(1);
       expect(monthLabelStyle.minWidth).toBeGreaterThanOrEqual(28);
+    } finally {
+      jest.useRealTimers();
     }
   });
 
@@ -297,13 +299,23 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
-    const heatmapContent = view.UNSAFE_getByProps({
-      testID: "learning-activity-heatmap-content",
+    const list = view.UNSAFE_getByType(VirtualizedList);
+    expect(list.props.contentContainerStyle).toMatchObject({
+      paddingRight: 20,
     });
-
-    expect(heatmapContent.props.style).toEqual(
-      expect.objectContaining({ paddingRight: 20 }),
-    );
+    expect(
+      list.props.data
+        .flatMap((week: { column: unknown[] }) => week.column)
+        .filter(Boolean),
+    ).toHaveLength(365);
+    expect(list.props.initialNumToRender).toBeLessThanOrEqual(4);
+    expect(list.props.maxToRenderPerBatch).toBeLessThanOrEqual(4);
+    expect(screen.getAllByRole("button").length).toBeLessThanOrEqual(28);
+    expect(list.props.getItemLayout(list.props.data, 2)).toEqual({
+      index: 2,
+      offset: 54,
+      length: 14,
+    });
   });
 
   it("selects an accessible activity day and shows its exact minutes", () => {
@@ -373,14 +385,24 @@ describe("PerformanceWidgets", () => {
     try {
       const data: DailyStudyEntry[] = [];
       const view = render(<LearningActivityHeatmap dailyData={data} />);
-      expect(screen.getAllByRole("button")).toHaveLength(365);
-      expect(formatGetter.mock.calls.length).toBeGreaterThanOrEqual(365);
+      expect(screen.getAllByRole("button").length).toBeLessThanOrEqual(28);
+      expect(formatGetter.mock.calls.length).toBeGreaterThan(20);
+      expect(formatGetter.mock.calls.length).toBeLessThan(100);
+      const list = view.UNSAFE_getByType(VirtualizedList);
+      const initialWeeks = list.props.data as unknown[];
+      const renderWeek = list.props.renderItem;
       formatGetter.mockClear();
       fireEvent.press(
         screen.getByRole("button", { name: "Aug 25, 2026, 0 minutes studied" }),
       );
       expect(formatGetter).toHaveBeenCalledTimes(1);
       expect(screen.getByText("Aug 25, 2026")).toBeTruthy();
+      expect(list.props.renderItem).toBe(renderWeek);
+      expect(
+        (list.props.data as unknown[]).filter(
+          (week, index) => week !== initialWeeks[index],
+        ),
+      ).toHaveLength(1);
       formatGetter.mockClear();
       view.rerender(<LearningActivityHeatmap dailyData={data} />);
       expect(formatGetter).not.toHaveBeenCalled();
@@ -441,7 +463,7 @@ describe("PerformanceWidgets", () => {
       expect(
         screen.queryByLabelText("Aug 25, 2026, 60 minutes studied"),
       ).toBeNull();
-      expect(screen.getAllByRole("button")).toHaveLength(365);
+      expect(screen.getAllByRole("button").length).toBeLessThanOrEqual(28);
       expect(screen.getAllByRole("button", { selected: true })).toHaveLength(1);
     } finally {
       jest.useRealTimers();
