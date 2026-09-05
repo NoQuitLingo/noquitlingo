@@ -1,7 +1,11 @@
 import React from "react";
 import { act, cleanup, render } from "@testing-library/react-native/pure";
 import { usePodcastStore } from "@lumoralingo/store";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import {
+  createCurrentActivityTestProbe,
+  podcastTaskActivity,
+} from "@lumoralingo/shared/current-activity";
+import { podcastApi } from "@lumoralingo/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MobilePodcastActivityBridge } from "./MobilePodcastActivityBridge";
@@ -52,7 +56,56 @@ describe("MobilePodcastActivityBridge", () => {
     cleanup();
     activityProbe.clear();
     clearMobilePodcastActivityMetadataForTest();
+    vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it("does not overlap slow transcription reconciliation, including a task-set restart", async () => {
+    let resolve!: (value: null) => void;
+    const jobRequest = vi
+      .spyOn(podcastApi, "getCurrentTranscriptionJob")
+      .mockImplementation(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+    const episodeRequest = vi
+      .spyOn(podcastApi, "getEpisodesBatch")
+      .mockResolvedValue([]);
+    const task = {
+      taskId: "poll-first",
+      platform: "mobile" as const,
+      sourceId: "test:poll",
+      resource: { type: "podcast_episode" as const, id: "41" },
+      executor: "server" as const,
+      stage: "queued" as const,
+    };
+    podcastTaskActivity.transcriptionStarted(task);
+    render(<MobilePodcastActivityBridge />);
+    expect(jobRequest).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(jobRequest).toHaveBeenCalledTimes(1);
+    act(() =>
+      podcastTaskActivity.transcriptionStarted({
+        ...task,
+        taskId: "poll-second",
+        resource: { ...task.resource, id: "42" },
+      }),
+    );
+    expect(jobRequest).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolve(null);
+    });
+    expect(episodeRequest).not.toHaveBeenCalled(); // Disposed generation cannot publish.
+    jobRequest.mockResolvedValue(null);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(jobRequest).toHaveBeenCalledTimes(3); // Both current tasks, once each.
+    expect(episodeRequest).toHaveBeenCalledTimes(2);
   });
 
   it("projects authoritative playback state and confirmed transitions", () => {

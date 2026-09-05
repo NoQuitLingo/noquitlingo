@@ -48,6 +48,7 @@ import {
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { getMobileActionFailureFeedback } from "../../../utils/mobileActionFailure";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
+import { createPollingGate } from "../../../utils/pollingGate";
 import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibraryIndexActivity";
 import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
@@ -675,6 +676,7 @@ export function SourcesScreen({
   const [indexStatusProbeComplete, setIndexStatusProbeComplete] =
     useState(false);
   const indexRefreshPollUntilRef = useRef<number | null>(null);
+  const runIndexPoll = useMemo(createPollingGate, []);
   const hasPendingReadingIndexesRef = useRef(false);
   const [message, setMessage] = useState<MessageDescriptor | null>(null);
   const [
@@ -1156,15 +1158,15 @@ export function SourcesScreen({
       }
     };
 
-    void pollReadingIndex();
+    void runIndexPoll(pollReadingIndex);
     const timer = setInterval(() => {
-      void pollReadingIndex();
+      void runIndexPoll(pollReadingIndex);
     }, READING_INDEX_POLL_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [loadData, shouldPollReadingIndex]);
+  }, [loadData, runIndexPoll, shouldPollReadingIndex]);
 
   const handleSelectSource = useCallback(
     (sourceId: string) => {

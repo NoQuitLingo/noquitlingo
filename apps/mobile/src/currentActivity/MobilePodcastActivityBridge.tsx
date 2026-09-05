@@ -16,6 +16,7 @@ import {
 
 import { usePodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import { useMobilePodcastActivityMetadata } from "./mobilePodcastActivityMetadata";
+import { createPollingGate } from "../utils/pollingGate";
 
 const SOURCE_ID = "mobile:podcast-playback";
 const TASK_SOURCE_ID = "mobile:podcast-background-tasks";
@@ -175,6 +176,7 @@ export function MobilePodcastActivityBridge() {
       : null,
   );
 
+  const runTranscriptionPoll = useMemo(createPollingGate, []);
   const mobileTranscriptionTaskIds = useMemo(
     () =>
       backgroundTasks
@@ -258,15 +260,15 @@ export function MobilePodcastActivityBridge() {
       );
     };
 
-    void reconcile();
+    void runTranscriptionPoll(reconcile);
     const interval = setInterval(() => {
-      void reconcile();
+      void runTranscriptionPoll(reconcile);
     }, 5000);
     return () => {
       disposed = true;
       clearInterval(interval);
     };
-  }, [mobileTranscriptionTaskIds]);
+  }, [mobileTranscriptionTaskIds, runTranscriptionPoll]);
 
   useEffect(() => {
     const resource = toResource(currentEpisode);

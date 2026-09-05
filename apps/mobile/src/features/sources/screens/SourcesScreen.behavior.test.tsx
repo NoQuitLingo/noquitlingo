@@ -1138,6 +1138,48 @@ describe("SourcesScreen local library", () => {
     });
   });
 
+  it("waits for both a slow index status and its shelf refresh before polling again", async () => {
+    vi.useFakeTimers();
+    let resolveStatus!: (value: { status: string }) => void;
+    sourcesScreenMocks.getContentIndexStatus.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolveStatus = done;
+        }),
+    );
+    await renderSourcesScreen();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+    let resolveShelf!: (value: { sources: [] }) => void;
+    sourcesScreenMocks.getLocalSourceLibrary.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolveShelf = done;
+        }),
+    );
+    await act(async () => {
+      resolveStatus({ status: "running" });
+    });
+    const shelfCalls =
+      sourcesScreenMocks.getLocalSourceLibrary.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9_000);
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(
+      shelfCalls,
+    );
+    await act(async () => {
+      resolveShelf({ sources: [] });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(2);
+  });
+
   it("does not immediately restart reading index polling while the indexer is running", async () => {
     vi.useFakeTimers();
     sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
