@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 
 const getLookupSpans = (
@@ -6,6 +6,127 @@ const getLookupSpans = (
 ) => spans.filter((span) => span.lookupText);
 
 describe("buildNativeSentenceTokenSpans", () => {
+  it("preprocesses a vocabulary snapshot once across different sentence rows", () => {
+    const knownWords = new Set([" WEATHER! ", "it’s"]);
+    const studyPhraseSet = new Set(["steady rhythm", "take care of"]);
+    const scans = [
+      vi.spyOn(knownWords, "forEach"),
+      vi.spyOn(knownWords, Symbol.iterator),
+      vi.spyOn(studyPhraseSet, "forEach"),
+      vi.spyOn(studyPhraseSet, Symbol.iterator),
+    ];
+    const options = { knownWords, studyPhraseSet };
+    buildNativeSentenceTokenSpans({
+      ...options,
+      text: "Keep a steady rhythm.",
+    });
+    const initialScans = scans.map((scan) => scan.mock.calls.length);
+    expect(initialScans.reduce((sum, count) => sum + count, 0)).toBeGreaterThan(
+      0,
+    );
+    for (const text of [
+      "Take care of it.",
+      "Notice the weather.",
+      "It’s fine.",
+    ]) {
+      buildNativeSentenceTokenSpans({ ...options, text });
+    }
+    expect(scans.map((scan) => scan.mock.calls.length)).toEqual(initialScans);
+    scans.forEach((scan) => scan.mockRestore());
+  });
+
+  it("replaces cached decorations with new snapshots without changing token geometry", () => {
+    const text = "It’s a steady rhythm in the weather.";
+    const studyWordSet = new Set(["it's", "weather"]);
+    const studyPhraseSet = new Set(["steady rhythm"]);
+    const before = buildNativeSentenceTokenSpans({
+      text,
+      studyWordSet,
+      studyPhraseSet,
+    });
+    const knownWords = new Set([" IT’S ", " WEATHER! ", " steady   rhythm! "]);
+    const known = buildNativeSentenceTokenSpans({
+      text,
+      studyWordSet,
+      studyPhraseSet,
+      knownWords,
+    });
+    expect(getLookupSpans(known).every((span) => span.variant === "word")).toBe(
+      true,
+    );
+    const changed = buildNativeSentenceTokenSpans({
+      text,
+      studyWordSet,
+      knownWords: new Set(),
+      studyPhraseSet: new Set(["in the weather"]),
+    });
+    expect(changed).toContainEqual(
+      expect.objectContaining({
+        text: "in",
+        variant: "study-phrase",
+        lookupText: "in the weather",
+      }),
+    );
+    expect(changed).toContainEqual(
+      expect.objectContaining({ text: "steady", variant: "word" }),
+    );
+    const geometry = (spans: typeof before) =>
+      spans.map(({ key, text: token, charStart, charEnd }) => ({
+        key,
+        token,
+        charStart,
+        charEnd,
+      }));
+    expect(geometry(known)).toEqual(geometry(before));
+    expect(geometry(changed)).toEqual(geometry(before));
+  });
+
+  it("preserves longest-first and insertion-order overlap precedence in the phrase index", () => {
+    const spans = buildNativeSentenceTokenSpans({
+      text: "One two three four five.",
+      // Equal-length overlap must follow set order, not sentence word order.
+      studyPhraseSet: new Set(["two three", "one two", "four five"]),
+      wordbookPhraseSet: new Set(["two three"]),
+    });
+    expect(spans).toContainEqual(
+      expect.objectContaining({ text: "One", variant: "word" }),
+    );
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "two",
+        variant: "study-phrase",
+        lookupText: "two three",
+      }),
+    );
+    const longer = buildNativeSentenceTokenSpans({
+      text: "One two three four five.",
+      studyPhraseSet: new Set(["two three", "one two three"]),
+    });
+    expect(longer).toContainEqual(
+      expect.objectContaining({
+        text: "One",
+        variant: "study-phrase",
+        lookupText: "one two three",
+      }),
+    );
+  });
+
+  it("indexes Unicode, apostrophe and numeric study phrases without dropping repeated matches", () => {
+    const spans = buildNativeSentenceTokenSpans({
+      text: "Café 21 and it’s fine; café 21 again.",
+      studyPhraseSet: new Set(["café 21", "it's fine"]),
+    });
+    expect(
+      spans.filter((span) => span.isWord && span.lookupText === "café 21"),
+    ).toHaveLength(4);
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "it’s",
+        variant: "study-phrase",
+        lookupText: "it's fine",
+      }),
+    );
+  });
   it("reuses compiled token patterns across study phrases", () => {
     const NativeRegExp = globalThis.RegExp;
     let runtimeCompilationCount = 0;
@@ -186,9 +307,9 @@ describe("buildNativeSentenceTokenSpans", () => {
         }),
       ]),
     );
-    expect(
-      spans.filter((span) => span.lookupText === "big deal"),
-    ).toHaveLength(3);
+    expect(spans.filter((span) => span.lookupText === "big deal")).toHaveLength(
+      3,
+    );
   });
 
   it("splits long studied phrases when preserving word boundaries to avoid full-line highlights", () => {

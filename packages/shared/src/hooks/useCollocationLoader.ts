@@ -331,6 +331,9 @@ export function useCollocationLoader(
   // backend cache only, so it must not make foreground loads skip the sentence.
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestPrefetchSentencesRef = useRef<string[]>([]);
+  const prefetchCollocationsRef = useRef<(sentences: string[]) => void>(
+    () => {},
+  );
   const prefetchRequestRef = useRef<PrefetchRequest | null>(null);
 
   // Force re-render when cache updates - this version is used to invalidate getCollocations
@@ -733,7 +736,13 @@ export function useCollocationLoader(
    */
   const prefetchCollocations = useCallback(
     (sentences: string[]): void => {
-      if (!enabled || !sentences?.length) return;
+      if (
+        !enabled ||
+        !mountedRef.current ||
+        currentScopeRef.current !== scope ||
+        !sentences?.length
+      )
+        return;
 
       latestPrefetchSentencesRef.current = sentences;
 
@@ -743,7 +752,24 @@ export function useCollocationLoader(
 
       prefetchTimerRef.current = setTimeout(() => {
         prefetchTimerRef.current = null;
-        if (foregroundRequestRef.current) return;
+        const sentences = latestPrefetchSentencesRef.current;
+        const foreground = foregroundRequestRef.current;
+        if (foreground) {
+          // Keep latest-window demand while foreground work owns the provider.
+          // Re-enter the debounce after it settles, giving serialized foreground
+          // windows priority without polling or requiring another scroll event.
+          void foreground.promise.then(() => {
+            if (
+              mountedRef.current &&
+              currentScopeRef.current === scope &&
+              latestPrefetchSentencesRef.current === sentences
+            ) {
+              prefetchCollocationsRef.current(sentences);
+            }
+          });
+          return;
+        }
+        latestPrefetchSentencesRef.current = [];
 
         const seen = new Set<string>();
         const batchSize = Math.min(
@@ -752,7 +778,7 @@ export function useCollocationLoader(
         );
         const toFetch: string[] = [];
 
-        for (const sentence of latestPrefetchSentencesRef.current) {
+        for (const sentence of sentences) {
           if (toFetch.length >= batchSize) break;
           if (!sentence?.trim()) continue;
 
@@ -848,11 +874,13 @@ export function useCollocationLoader(
     },
     [cancelActivePrefetch, enabled, prefetchAhead, scope],
   );
+  prefetchCollocationsRef.current = prefetchCollocations;
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      latestPrefetchSentencesRef.current = [];
       foregroundGenerationRef.current += 1;
       const foreground = foregroundRequestRef.current;
       foreground?.controller.abort();
@@ -868,6 +896,7 @@ export function useCollocationLoader(
 
   useEffect(() => {
     if (enabled) return;
+    latestPrefetchSentencesRef.current = [];
     foregroundGenerationRef.current += 1;
     const foreground = foregroundRequestRef.current;
     foreground?.controller.abort();

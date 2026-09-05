@@ -1,17 +1,20 @@
 import React from "react";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render } from "@testing-library/react-native/pure";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearCurrentActivityForTest,
   getCurrentActivityContext,
+  subscribeCurrentActivity,
   type ActivityContributionV1,
+  type ActivitySourceInput,
 } from "@lumoralingo/shared/current-activity";
 
-let focusedEffect: (() => void | (() => void)) | null = null;
-
+let focused = false;
 vi.mock("expo-router", () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
-    focusedEffect = effect;
+    React.useEffect(() => {
+      if (focused) return effect();
+    }, [effect, focused]);
   },
 }));
 
@@ -31,42 +34,109 @@ const contribution: ActivityContributionV1 = {
     sentences: [{ index: 0, text: "Review sentence." }],
   },
 };
+const input: ActivitySourceInput = {
+  contribution,
+  role: "primary",
+  attention: "focused",
+  signature: "review:0",
+};
 
-function Harness() {
-  useFocusedActivitySource("mobile:test", {
-    contribution,
-    role: "primary",
-    attention: "focused",
-  });
+function Harness({
+  ownerId = "mobile:test",
+  value = input,
+}: {
+  ownerId?: string;
+  value?: ActivitySourceInput;
+}) {
+  useFocusedActivitySource(ownerId, value);
   return null;
 }
+
+const primary = () => getCurrentActivityContext().ongoing.primary;
 
 describe("useFocusedActivitySource", () => {
   beforeEach(() => {
     clearCurrentActivityForTest();
-    focusedEffect = null;
+    focused = false;
   });
+  afterEach(cleanup);
 
   it("registers only while focused and removes immediately on blur", () => {
-    let renderer: ReactTestRenderer;
-    act(() => {
-      renderer = create(<Harness />);
-    });
-    expect(getCurrentActivityContext().ongoing.primary).toBeUndefined();
+    const screen = render(<Harness />);
+    expect(primary()).toBeUndefined();
+    focused = true;
+    screen.rerender(<Harness />);
+    expect(primary()?.source.sourceId).toBe("mobile:test");
+    focused = false;
+    screen.rerender(<Harness />);
+    expect(primary()).toBeUndefined();
+  });
 
-    let blur: void | (() => void);
-    act(() => {
-      blur = focusedEffect?.();
+  it("lets the store dedupe fresh input objects with the same signature", () => {
+    focused = true;
+    const screen = render(<Harness />);
+    const listener = vi.fn();
+    const unsubscribe = subscribeCurrentActivity(listener);
+    try {
+      screen.rerender(<Harness value={{ ...input }} />);
+      expect(listener).not.toHaveBeenCalled();
+      expect(primary()?.source.sourceId).toBe("mobile:test");
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("publishes an update without a transient empty source", () => {
+    focused = true;
+    const screen = render(<Harness />);
+    const observed: (string | undefined)[] = [];
+    const unsubscribe = subscribeCurrentActivity(() => {
+      observed.push(primary()?.source.sourceId);
     });
-    expect(getCurrentActivityContext().ongoing.primary?.source.sourceId).toBe(
-      "mobile:test",
+    try {
+      screen.rerender(
+        <Harness
+          value={{
+            ...input,
+            signature: "review:1",
+            contribution: { ...contribution, title: "Next review" },
+          }}
+        />,
+      );
+      expect(observed).toEqual(["mobile:test"]);
+      screen.rerender(<Harness value={null} />);
+      expect(primary()).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("keeps blurred updates private and uses the latest input on refocus", () => {
+    const screen = render(<Harness />);
+    screen.rerender(<Harness value={null} />);
+    focused = true;
+    screen.rerender(<Harness value={null} />);
+    expect(primary()).toBeUndefined();
+    screen.rerender(<Harness />);
+    expect(primary()?.source.sourceId).toBe("mobile:test");
+    screen.unmount();
+    expect(primary()).toBeUndefined();
+  });
+
+  it("cleans up the previous owner when ownership changes", () => {
+    focused = true;
+    const screen = render(<Harness />);
+    screen.rerender(
+      <Harness
+        ownerId="mobile:next"
+        value={{
+          ...input,
+          contribution: { ...contribution, id: "mobile:next" },
+        }}
+      />,
     );
-
-    act(() => {
-      if (typeof blur === "function") blur();
-    });
-    expect(getCurrentActivityContext().ongoing.primary).toBeUndefined();
-
-    act(() => renderer.unmount());
+    expect(primary()?.source.sourceId).toBe("mobile:next");
+    screen.unmount();
+    expect(primary()).toBeUndefined();
   });
 });

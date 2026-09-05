@@ -104,6 +104,14 @@ useEffect(() => {
 />;
 ```
 
+### Prefetch Scheduling
+
+Foreground detection owns provider capacity. If the prefetch debounce expires
+while foreground work is active, retain only the latest requested window and
+re-debounce after that request settles; do not require another scroll event to
+resume it. Serialized foreground windows still take priority. Scope changes,
+disable/re-enable, and unmount must discard deferred prefetch demand.
+
 ### Key Files
 
 - `packages/shared/src/hooks/useCollocationLoader.ts` - Frontend hook
@@ -283,6 +291,16 @@ Implication:
 
 - Sentence Study unknown words/collocations should still appear in Reading highlights via the global baseline even if lookup logs are not source-scoped.
 - Wordlist toggle must not hide this global study-highlight layer.
+
+## Native Reading Vocabulary Snapshots
+
+`renderSentenceTokens.tsx` shares known-word normalization and a first-word
+study-phrase index across sentence rows using weakly held set-identity caches.
+Treat vocabulary sets as immutable snapshots: replace the set when membership
+changes, including local lookup overlays and account switches. Do not mutate a
+previously published set in place. Phrase selection must preserve longest-first
+and insertion-order overlap precedence, Unicode/apostrophe handling, ordinary
+word lookup, and stable token keys/character ranges when decorations change.
 
 ## Highlight Styling Reference
 

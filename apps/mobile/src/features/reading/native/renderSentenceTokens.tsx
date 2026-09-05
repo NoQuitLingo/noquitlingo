@@ -7,6 +7,7 @@ import type { NativeSentenceTokenSpan } from "./types";
 
 interface RenderSentenceTokensOptions {
   text: string;
+  // Vocabulary sets are immutable snapshots: replace the set when membership changes.
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
@@ -83,9 +84,15 @@ const isContiguousSubsequence = (small: string[], large: string[]): boolean => {
   return false;
 };
 
-const normalizeKnownWords = (knownWords?: Set<string>): Set<string> => {
+const EMPTY_WORDS = new Set<string>();
+// Share preprocessing across virtualized rows without retaining old account snapshots.
+const knownWordsCache = new WeakMap<Set<string>, Set<string>>();
+const normalizeKnownWords = (knownWords: Set<string>): Set<string> => {
+  const cached = knownWordsCache.get(knownWords);
+  if (cached) return cached;
+
   const set = new Set<string>();
-  (knownWords || new Set<string>()).forEach((entry) => {
+  knownWords.forEach((entry) => {
     const raw = String(entry || "")
       .replace(/[’]/g, "'")
       .toLowerCase()
@@ -104,16 +111,63 @@ const normalizeKnownWords = (knownWords?: Set<string>): Set<string> => {
       set.add(word);
     }
   });
+  knownWordsCache.set(knownWords, set);
   return set;
+};
+
+interface StudyPhraseMeta {
+  normalized: string;
+  tokens: string[];
+  isWordbookPhrase: boolean;
+  order: number;
+}
+const studyPhraseCache = new WeakMap<
+  Set<string>,
+  Map<string, StudyPhraseMeta[]>
+>();
+
+const getStudyPhraseIndex = (phrases: Set<string>) => {
+  const cached = studyPhraseCache.get(phrases);
+  if (cached) return cached;
+  const index = new Map<string, StudyPhraseMeta[]>();
+  let order = 0;
+  phrases.forEach((phrase) => {
+    const tokens = tokenizePhrase(phrase);
+    if (tokens.length < 2) return;
+    const item: StudyPhraseMeta = {
+      normalized: normalizePhrase(phrase),
+      tokens,
+      isWordbookPhrase: false,
+      order: order++,
+    };
+    const bucket = index.get(tokens[0]);
+    if (bucket) bucket.push(item);
+    else index.set(tokens[0], [item]);
+  });
+  studyPhraseCache.set(phrases, index);
+  return index;
+};
+
+const getStudyPhraseCandidates = (
+  index: Map<string, StudyPhraseMeta[]>,
+  words: string[],
+): StudyPhraseMeta[] => {
+  const candidates: StudyPhraseMeta[] = [];
+  new Set(words).forEach((word) => {
+    const bucket = index.get(word);
+    if (bucket) candidates.push(...bucket);
+  });
+  // Preserve insertion-order tie breaking, independent of word order in the sentence.
+  return candidates.sort((a, b) => a.order - b.order);
 };
 
 export const buildNativeSentenceTokenSpans = ({
   text,
-  highlightSet = new Set<string>(),
-  studyWordSet = new Set<string>(),
-  studyPhraseSet = new Set<string>(),
-  wordbookPhraseSet = new Set<string>(),
-  knownWords = new Set<string>(),
+  highlightSet = EMPTY_WORDS,
+  studyWordSet = EMPTY_WORDS,
+  studyPhraseSet = EMPTY_WORDS,
+  wordbookPhraseSet = EMPTY_WORDS,
+  knownWords = EMPTY_WORDS,
   showHighlights = true,
   collocations = [],
   preserveWordBoundaries = true,
@@ -128,32 +182,16 @@ export const buildNativeSentenceTokenSpans = ({
     sentenceText,
     wordbookPhraseSet,
   );
-  const studiedPhraseMeta = [
-    ...Array.from(studyPhraseSet).map((phrase) => ({
-      phrase,
-      isWordbookPhrase: false,
-    })),
-    ...Array.from(matchedWordbookPhrases).map((phrase) => ({
-      phrase,
-      isWordbookPhrase: true,
-    })),
-  ]
-    .map(({ phrase, isWordbookPhrase }) => ({
-      normalized: normalizePhrase(phrase),
-      tokens: tokenizePhrase(phrase),
-      isWordbookPhrase,
-    }))
-    .filter((item) => item.tokens.length > 1);
+  const studyPhraseIndex = getStudyPhraseIndex(studyPhraseSet);
 
   const isStudiedCollocation = (collocationText: string): boolean => {
-    if (!showHighlights || !studiedPhraseMeta.length) return false;
+    if (!showHighlights || !studyPhraseIndex.size) return false;
 
     const normalized = normalizePhrase(collocationText);
     const tokens = tokenizePhrase(collocationText);
     if (!normalized || tokens.length < 2) return false;
 
-    for (const studied of studiedPhraseMeta) {
-      if (studied.isWordbookPhrase) continue;
+    for (const studied of getStudyPhraseCandidates(studyPhraseIndex, tokens)) {
       if (studied.normalized === normalized) return true;
       if (areTokenArraysEqual(studied.tokens, tokens)) return true;
       if (isContiguousSubsequence(studied.tokens, tokens)) return true;
@@ -180,6 +218,15 @@ export const buildNativeSentenceTokenSpans = ({
       wordCount += 1;
     }
   });
+
+  const studiedPhraseMeta = [
+    ...getStudyPhraseCandidates(studyPhraseIndex, wordTokens),
+    ...Array.from(matchedWordbookPhrases).map((phrase) => ({
+      normalized: normalizePhrase(phrase),
+      tokens: tokenizePhrase(phrase),
+      isWordbookPhrase: true,
+    })),
+  ].filter((item) => item.tokens.length > 1);
 
   const standaloneStudyCollocations: RenderCollocation[] = [];
   const usedStudyPhraseWordIndices = new Set<number>();
