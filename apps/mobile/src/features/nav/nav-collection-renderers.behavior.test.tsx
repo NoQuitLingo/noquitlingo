@@ -12,6 +12,7 @@ import {
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { colorTokensByTheme, rgbaToken } from "../../styles/tokens";
 import NavScreen from "./screens/NavScreen";
+import type { ComicOcrJobEvent } from "../visual-reading/comicApi";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,6 +25,7 @@ const navScreenMocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   getComicOcrItemJob: vi.fn(),
   startComicOcrItemJob: vi.fn(),
+  ocrListeners: new Set<(event: ComicOcrJobEvent) => void>(),
   readingCollectionDataEnabled: false,
   readingHasNextPage: false,
   readingIsFetchingNextPage: false,
@@ -173,6 +175,12 @@ vi.mock("@lumoralingo/api", () => ({
 vi.mock("../visual-reading/comicApi", () => ({
   getComicOcrItemJob: navScreenMocks.getComicOcrItemJob,
   startComicOcrItemJob: navScreenMocks.startComicOcrItemJob,
+  subscribeComicOcrItemJobs: (listener: (event: ComicOcrJobEvent) => void) => {
+    navScreenMocks.ocrListeners.add(listener);
+    return () => {
+      navScreenMocks.ocrListeners.delete(listener);
+    };
+  },
 }));
 
 vi.mock("@lumoralingo/store", () => ({
@@ -327,6 +335,7 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.fetchNextReadingPage.mockResolvedValue(undefined);
     navScreenMocks.visualReadingDataEnabled = false;
     navScreenMocks.sourceSummaryOverride = undefined;
+    navScreenMocks.ocrListeners.clear();
     navScreenMocks.getComicOcrItemJob.mockReset();
     navScreenMocks.getComicOcrItemJob.mockResolvedValue({ job: null });
     navScreenMocks.startComicOcrItemJob.mockReset();
@@ -913,6 +922,7 @@ describe("mobile nav collection renderers", () => {
     await waitFor(() => {
       expect(navScreenMocks.startComicOcrItemJob).toHaveBeenCalledWith(
         "comic:book-one:0",
+        undefined,
       );
     });
   });
@@ -944,6 +954,17 @@ describe("mobile nav collection renderers", () => {
     });
 
     expect(await screen.findByText("OCR 40%")).toBeTruthy();
+    const response =
+      await navScreenMocks.getComicOcrItemJob.mock.results[0].value;
+    act(() => {
+      for (const listener of navScreenMocks.ocrListeners)
+        listener({
+          kind: "job",
+          sourceId: "comic:book-one:0",
+          job: { ...response.job, progress_percent: 80 },
+        });
+    });
+    expect(await screen.findByText("OCR 80%")).toBeTruthy();
   });
 
   it("shows comic OCR failure when a completed job has no successful page results", async () => {

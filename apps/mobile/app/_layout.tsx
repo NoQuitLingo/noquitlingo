@@ -54,6 +54,7 @@ import { MobilePodcastActivityBridge } from "../src/currentActivity/MobilePodcas
 import { MobileRouteActivityBridge } from "../src/currentActivity/MobileRouteActivityBridge";
 import { resetMobilePodcastActivityMetadata } from "../src/currentActivity/mobilePodcastActivityMetadata";
 import { resetPodcastPlaybackContextSnapshot } from "../src/features/podcast/podcastPlaybackContextSnapshot";
+import { resetMobileOcrRuntime } from "../src/features/visual-reading/comicApi";
 import {
   resetCurrentActivityRuntime,
   useSemanticBackgroundActivitySources,
@@ -191,6 +192,7 @@ function RootContent() {
       resetPodcastPlaybackContextSnapshot();
       resetMobilePodcastActivityMetadata();
       resetCurrentActivityRuntime();
+      resetMobileOcrRuntime();
       queryClient.clear();
       void audioService.unload().catch((error) => {
         reportMobileActionFailure(error, {

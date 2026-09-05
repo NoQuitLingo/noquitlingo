@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -25,14 +25,11 @@ import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure"
 import { getComicSourceId } from "./comicReaderState";
 import {
   fetchComicCatalogWithProgress,
-  getComicOcrItemJob,
   refreshVisualReadingIndex,
-  startComicOcrItemJob,
   type ComicCatalogItemWithProgress,
-  type ContentOcrJobResponse,
 } from "./comicApi";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
-import { isActiveOcrJob } from "./comicOcrJobState";
+import { useComicOcrItemJobs } from "../nav/useComicOcrItemJobs";
 import { ComicLibraryCard } from "./ComicLibraryParts";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
@@ -52,12 +49,6 @@ export default function ComicLibraryScreen() {
   const router = useRouter();
   const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
     useComicImageAuthToken();
-  const [ocrJobs, setOcrJobs] = useState<
-    Record<string, ContentOcrJobResponse | null>
-  >({});
-  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<Set<string>>(
-    new Set(),
-  );
   const comicsQuery = useQuery({
     queryKey: ["mobile-visual-reading", "comic-catalog"],
     queryFn: fetchComicCatalogWithProgress,
@@ -80,39 +71,10 @@ export default function ComicLibraryScreen() {
     [items],
   );
 
-  const refreshOcrJobs = useCallback(async () => {
-    if (sourceIds.length === 0) return;
-    const entries = await Promise.all(
-      sourceIds.map(async (sourceId) => {
-        try {
-          const response = await getComicOcrItemJob(sourceId);
-          return [sourceId, response.job ?? null] as const;
-        } catch {
-          return [sourceId, null] as const;
-        }
-      }),
-    );
-    setOcrJobs((previous) => {
-      const next = { ...previous };
-      entries.forEach(([sourceId, job]) => {
-        next[sourceId] = job;
-      });
-      return next;
-    });
-  }, [sourceIds]);
-
-  useEffect(() => {
-    void refreshOcrJobs();
-  }, [refreshOcrJobs]);
-
-  useEffect(() => {
-    const hasActiveJob = Object.values(ocrJobs).some(isActiveOcrJob);
-    if (!hasActiveJob) return;
-    const timerId = setInterval(() => {
-      void refreshOcrJobs();
-    }, 2_000);
-    return () => clearInterval(timerId);
-  }, [ocrJobs, refreshOcrJobs]);
+  const {
+    data: { jobsBySourceId: ocrJobs, startingSourceIds: startingOcrSourceIds },
+    actions: { startJob },
+  } = useComicOcrItemJobs({ sourceIds });
 
   useFocusEffect(
     useCallback(() => {
@@ -150,10 +112,8 @@ export default function ComicLibraryScreen() {
       const itemId = getComicItemId(item);
       const sourceId = getComicItemSourceId(item);
       if (!itemId || !sourceId) return;
-      setStartingOcrSourceIds((previous) => new Set(previous).add(sourceId));
-      try {
-        const job = await startComicOcrItemJob(sourceId, item.title);
-        setOcrJobs((previous) => ({ ...previous, [sourceId]: job }));
+      const job = await startJob(sourceId, item.title);
+      if (job) {
         trackEvent({
           event_name: "visual_reading_start_comic_ocr_job",
           module: "visual_reading",
@@ -162,15 +122,9 @@ export default function ComicLibraryScreen() {
           content_id: itemId,
           attributes: { status: job.status, total_targets: job.total_targets },
         });
-      } finally {
-        setStartingOcrSourceIds((previous) => {
-          const next = new Set(previous);
-          next.delete(sourceId);
-          return next;
-        });
       }
     },
-    [],
+    [startJob],
   );
 
   const continueCount = items.filter(
@@ -315,7 +269,7 @@ export default function ComicLibraryScreen() {
                   imageAuthToken={imageAuthToken}
                   ocrJob={sourceId ? ocrJobs[sourceId] : null}
                   isStartingOcrJob={
-                    sourceId ? startingOcrSourceIds.has(sourceId) : false
+                    sourceId ? Boolean(startingOcrSourceIds[sourceId]) : false
                   }
                   onOpen={openComic}
                   onStartOcrJob={startOcrJob}

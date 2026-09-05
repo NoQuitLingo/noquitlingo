@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 
 const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -23,13 +24,172 @@ import {
   getPdfOcrStatus,
   getPdfProgress,
   refreshVisualReadingIndex,
+  resetMobileOcrRuntime,
+  subscribeComicOcrItemJobs,
+  type ContentOcrJobResponse,
   scanComicOcrPage,
   startComicOcrItemJob,
 } from "./comicApi";
 
+const activityProbe = createCurrentActivityTestProbe();
+const subscriptions: Array<() => void> = [];
+const job = (
+  status: ContentOcrJobResponse["status"],
+): ContentOcrJobResponse => ({
+  job_id: 17,
+  source_id: "comic:book-one:0",
+  source_type: "comic",
+  scope: "item",
+  trigger: "manual_item_batch",
+  status,
+  total_targets: 4,
+  processed_targets: 1,
+  ready_targets: 1,
+  no_text_targets: 0,
+  failed_targets: 0,
+  progress_percent: 25,
+  created_at: "2026-09-05T00:00:00Z",
+  updated_at: "2026-09-05T00:00:00Z",
+});
+
 describe("mobile comic api", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
+    resetMobileOcrRuntime();
+    activityProbe.clear();
     vi.clearAllMocks();
+  });
+  afterEach(() => {
+    for (const unsubscribe of subscriptions.splice(0)) unsubscribe();
+    resetMobileOcrRuntime();
+    activityProbe.clear();
+    vi.useRealTimers();
+  });
+
+  it("keeps one item poll owner through slow reads and publishes terminal results", async () => {
+    const listener = vi.fn();
+    subscriptions.push(subscribeComicOcrItemJobs(listener));
+    apiMocks.contentOcrApi.getItemJob.mockResolvedValueOnce({
+      job: job("processing"),
+    });
+    await getComicOcrItemJob("comic:book-one:0");
+    let resolve!: (value: { job: ContentOcrJobResponse }) => void;
+    apiMocks.contentOcrApi.getItemJob.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    const shared = getComicOcrItemJob("comic:book-one:0");
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(apiMocks.contentOcrApi.getItemJob).toHaveBeenCalledTimes(2);
+    resolve({ job: job("processing") });
+    await shared;
+    apiMocks.contentOcrApi.getItemJob.mockResolvedValue({
+      job: job("completed"),
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(apiMocks.contentOcrApi.getItemJob).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenLastCalledWith({
+      kind: "job",
+      sourceId: "comic:book-one:0",
+      job: expect.objectContaining({ status: "completed" }),
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(apiMocks.contentOcrApi.getItemJob).toHaveBeenCalledTimes(3);
+  });
+
+  it("shares an in-flight page poll with the reader and stops on completion", async () => {
+    apiMocks.contentOcrApi.scan.mockResolvedValue({ status: "queued" });
+    await scanComicOcrPage("comic:book-one:0", 3);
+    let resolve!: (value: { status: string }) => void;
+    apiMocks.contentOcrApi.getStatus.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    const reader = getComicOcrStatus("comic:book-one:0", 3);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(1);
+    resolve({ status: "ready" });
+    await reader;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a transient background page failure without multiplying timers", async () => {
+    apiMocks.contentOcrApi.scan.mockResolvedValue({ status: "queued" });
+    apiMocks.contentOcrApi.getStatus
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ status: "ready" });
+    await scanComicOcrPage("comic:book-one:0", 3);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("coalesces default page reads without sharing explicit cancellation or revisions", async () => {
+    const resolves: Array<(value: { status: string }) => void> = [];
+    apiMocks.contentOcrApi.getStatus.mockImplementation(
+      () => new Promise((resolve) => resolves.push(resolve)),
+    );
+    const first = getComicOcrStatus("comic:book-one:0", 1);
+    const same = getComicOcrStatus("comic:book-one:0", 1);
+    const controller = new AbortController();
+    const isolated = getComicOcrStatus("comic:book-one:0", 1, undefined, {
+      signal: controller.signal,
+    });
+    const revision = getPdfOcrStatus("pdf:book-one:0", 1, "sha256:revision");
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(3);
+    controller.abort();
+    const cancelled = expect(isolated).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    for (const resolve of resolves) resolve({ status: "missing" });
+    await Promise.all([first, same, revision, cancelled]);
+    apiMocks.contentOcrApi.getStatus.mockResolvedValue({ status: "missing" });
+    await getComicOcrStatus("comic:book-one:0", 1);
+    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledTimes(4);
+  });
+
+  it("drops previous-account results and does not let old cleanup delete a new request", async () => {
+    const listener = vi.fn();
+    subscriptions.push(subscribeComicOcrItemJobs(listener));
+    const resolves: Array<(value: { job: ContentOcrJobResponse }) => void> = [];
+    apiMocks.contentOcrApi.getItemJob.mockImplementation(
+      () => new Promise((resolve) => resolves.push(resolve)),
+    );
+    const old = getComicOcrItemJob("comic:book-one:0");
+    resetMobileOcrRuntime();
+    const next = getComicOcrItemJob("comic:book-one:0");
+    const aborted = expect(old).rejects.toMatchObject({ name: "AbortError" });
+    resolves[0]({ job: job("processing") });
+    await aborted;
+    const shared = getComicOcrItemJob("comic:book-one:0");
+    expect(apiMocks.contentOcrApi.getItemJob).toHaveBeenCalledTimes(2);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith({ kind: "reset" });
+    resolves[1]({ job: job("completed") });
+    await Promise.all([next, shared]);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("notifies subscribers when a job is no longer present", async () => {
+    const listener = vi.fn();
+    subscriptions.push(subscribeComicOcrItemJobs(listener));
+    apiMocks.contentOcrApi.getItemJob.mockResolvedValue({ job: null });
+    await getComicOcrItemJob("comic:book-one:0");
+    expect(listener).toHaveBeenCalledWith({
+      kind: "job",
+      sourceId: "comic:book-one:0",
+      job: null,
+    });
   });
 
   it("refreshes the visual-reading index through the public endpoint", async () => {

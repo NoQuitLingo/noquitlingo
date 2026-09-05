@@ -1,18 +1,39 @@
 import React from "react";
-import { act, render, waitFor } from "@testing-library/react-native/pure";
+import {
+  act,
+  cleanup,
+  render,
+  waitFor,
+} from "@testing-library/react-native/pure";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ContentOcrJobResponse } from "../visual-reading/comicApi";
+import type {
+  ContentOcrJobResponse,
+  ComicOcrJobEvent,
+} from "../visual-reading/comicApi";
 import { useComicOcrItemJobs } from "./useComicOcrItemJobs";
 
-const ocrApiMocks = vi.hoisted(() => ({
-  getComicOcrItemJob: vi.fn(),
-  startComicOcrItemJob: vi.fn(),
-}));
+const ocrApiMocks = vi.hoisted(() => {
+  const listeners = new Set<(event: ComicOcrJobEvent) => void>();
+  return {
+    listeners,
+    subscribeComicOcrItemJobs: vi.fn(
+      (listener: (event: ComicOcrJobEvent) => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    ),
+    getComicOcrItemJob: vi.fn(),
+    startComicOcrItemJob: vi.fn(),
+  };
+});
 
 vi.mock("../visual-reading/comicApi", () => ({
   getComicOcrItemJob: ocrApiMocks.getComicOcrItemJob,
   startComicOcrItemJob: ocrApiMocks.startComicOcrItemJob,
+  subscribeComicOcrItemJobs: ocrApiMocks.subscribeComicOcrItemJobs,
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,6 +87,7 @@ describe("useComicOcrItemJobs", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
   });
 
@@ -100,13 +122,11 @@ describe("useComicOcrItemJobs", () => {
     );
   });
 
-  it("polls active jobs and stops after the refreshed job completes", async () => {
+  it("subscribes to the shared job owner without adding a second poll interval", async () => {
     vi.useFakeTimers();
     const queuedJob = createJob("processing");
     const completedJob = createJob("completed");
-    ocrApiMocks.getComicOcrItemJob
-      .mockResolvedValueOnce({ job: queuedJob })
-      .mockResolvedValueOnce({ job: completedJob });
+    ocrApiMocks.getComicOcrItemJob.mockResolvedValue({ job: queuedJob });
 
     const hook = renderHookHarness(["comic:book-one:0"]);
 
@@ -119,9 +139,17 @@ describe("useComicOcrItemJobs", () => {
     );
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
-    expect(ocrApiMocks.getComicOcrItemJob).toHaveBeenCalledTimes(2);
+    expect(ocrApiMocks.getComicOcrItemJob).toHaveBeenCalledTimes(1);
+    act(() => {
+      for (const listener of ocrApiMocks.listeners)
+        listener({
+          kind: "job",
+          sourceId: completedJob.source_id,
+          job: completedJob,
+        });
+    });
     expect(hook.current.data.jobsBySourceId["comic:book-one:0"]).toEqual(
       completedJob,
     );
@@ -129,7 +157,61 @@ describe("useComicOcrItemJobs", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4_000);
     });
-    expect(ocrApiMocks.getComicOcrItemJob).toHaveBeenCalledTimes(2);
+    expect(ocrApiMocks.getComicOcrItemJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("bounds initial fan-out and stops queued work after unmount", async () => {
+    const pending: Array<{
+      resolve: (value: { job: null }) => void;
+      reject: (error: Error) => void;
+      signal: AbortSignal;
+    }> = [];
+    ocrApiMocks.getComicOcrItemJob.mockImplementation(
+      (_source, options) =>
+        new Promise((resolve, reject) =>
+          pending.push({ resolve, reject, signal: options.signal }),
+        ),
+    );
+    const hook = renderHookHarness(
+      Array.from({ length: 200 }, (_, index) => `comic:book-${index}:0`),
+    );
+    expect(ocrApiMocks.getComicOcrItemJob).toHaveBeenCalledTimes(4);
+    await act(async () => {
+      pending[0].resolve({ job: null });
+      pending[1].reject(new Error("offline"));
+    });
+    expect(ocrApiMocks.getComicOcrItemJob).toHaveBeenCalledTimes(6);
+    expect(hook.current.data.jobsBySourceId).toEqual({});
+    hook.unmount();
+    expect(pending.every((request) => request.signal.aborted)).toBe(true);
+    await act(async () => {
+      for (const request of pending) request.resolve({ job: null });
+    });
+    expect(ocrApiMocks.getComicOcrItemJob).toHaveBeenCalledTimes(6);
+    expect(ocrApiMocks.listeners.size).toBe(0);
+  });
+
+  it("reloads after runtime reset and ignores a cancelled previous-generation response", async () => {
+    const pending: Array<(value: { job: ContentOcrJobResponse }) => void> = [];
+    ocrApiMocks.getComicOcrItemJob.mockImplementation(
+      () => new Promise((resolve) => pending.push(resolve)),
+    );
+    const hook = renderHookHarness(["comic:book-one:0"]);
+    expect(pending).toHaveLength(1);
+    act(() => {
+      for (const listener of ocrApiMocks.listeners) listener({ kind: "reset" });
+    });
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      pending[0]({ job: createJob("processing") });
+    });
+    expect(hook.current.data.jobsBySourceId).toEqual({});
+    await act(async () => {
+      pending[1]({ job: createJob("completed") });
+    });
+    expect(hook.current.data.jobsBySourceId["comic:book-one:0"]?.status).toBe(
+      "completed",
+    );
   });
 
   it("owns start loading state and coalesces duplicate start commands", async () => {
