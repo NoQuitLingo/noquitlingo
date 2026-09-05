@@ -302,6 +302,12 @@ previously published set in place. Phrase selection must preserve longest-first
 and insertion-order overlap precedence, Unicode/apostrophe handling, ordinary
 word lookup, and stable token keys/character ranges when decorations change.
 
+`lookupNormalization.ts` separately shares known-word preparation for paragraph
+late-collocation lookup. That comparison lowercases and collapses whitespace but
+preserves punctuation and apostrophe forms; do not substitute the token builder's
+broader alias normalization. New paragraph instances must reuse the prepared
+snapshot rather than each scanning the full known-word set.
+
 ## Highlight Styling Reference
 
 | Type             | Data Source                            | Style                     |

@@ -233,6 +233,66 @@ describe("NativeParagraphBlock", () => {
     );
   });
 
+  it("shares vocabulary preparation between newly mounted paragraph instances", () => {
+    const knownWords = new Set([" FOCUS ON "]);
+    const scan = jest.spyOn(knownWords, "forEach");
+    render(
+      <>
+        {Array.from({ length: 4 }, (_, index) => (
+          <NativeParagraphBlock
+            key={index}
+            node={{
+              ...paragraphNode,
+              nodeId: `paragraph:${index}`,
+              sentenceStartIndex: index,
+              sentenceEndIndex: index,
+              sentences: ["Focus on clarity."],
+            }}
+            knownWords={knownWords}
+            getCollocations={() => []}
+          />
+        ))}
+      </>,
+    );
+    // One late-lookup preparation plus one separate token-decoration alias
+    // preparation, not one scan for every paragraph/sentence instance.
+    expect(scan).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([false, true])(
+    "uses the current known-word snapshot for a late collocation (replaced=%s)",
+    (replaceSnapshot) => {
+      let loaded = false;
+      const onWordPress = jest.fn();
+      const props = {
+        node: {
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: ["Focus on clarity."],
+        },
+        knownWords: new Set([" FOCUS\n ON "]),
+        onWordPress,
+        getCollocations: () =>
+          loaded
+            ? [{ text: "focus on", start_word_idx: 0, end_word_idx: 1 }]
+            : [],
+      };
+      const view = render(<NativeParagraphBlock {...props} />);
+      if (replaceSnapshot)
+        view.rerender(
+          <NativeParagraphBlock {...props} knownWords={new Set()} />,
+        );
+      loaded = true;
+      fireEvent.press(screen.getByTestId("token-4-focus"));
+      expect(onWordPress).toHaveBeenCalledWith(
+        replaceSnapshot ? "focus on" : "focus",
+        "Focus on clarity.",
+        4,
+        undefined,
+      );
+    },
+  );
+
   it("keeps highlighted token decoration attached to the text span", () => {
     render(
       <NativeParagraphBlock

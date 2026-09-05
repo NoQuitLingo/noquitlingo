@@ -13,6 +13,10 @@ import type {
 } from "./types";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { createThemedStyles } from "../../../theme/mobileTheme";
+import {
+  getNormalizedKnownLookupWords,
+  normalizeNativeLookupText as normalizeLookupText,
+} from "./lookupNormalization";
 
 const emptyCollocations: Collocation[] = [];
 
@@ -100,9 +104,6 @@ interface NativeParagraphBlockProps {
     unclearInfo?: unknown,
   ) => void;
 }
-
-const normalizeLookupText = (value: string): string =>
-  value.toLowerCase().trim().replace(/\s+/g, " ");
 
 export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   node,
@@ -207,14 +208,10 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     node.sentences.length,
     onBenchmarkEvent,
   ]);
-  const normalizedKnownWords = React.useMemo(() => {
-    const normalized = new Set<string>();
-    knownWords?.forEach((entry) => {
-      const text = normalizeLookupText(String(entry || ""));
-      if (text) normalized.add(text);
-    });
-    return normalized;
-  }, [knownWords]);
+  const normalizedKnownWords = React.useMemo(
+    () => getNormalizedKnownLookupWords(knownWords),
+    [knownWords],
+  );
   const resolveLookupText = React.useCallback(
     ({
       fallbackLookupText,
