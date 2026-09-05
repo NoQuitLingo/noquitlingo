@@ -2,19 +2,29 @@
 
 本文记录移动端 Reading benchmark、Expo dev client、ADB/logcat 和 React Profiler 调试中踩过的坑。目标是让下一次采集数据时，指标稳定、入口稳定、问题口径清楚。通用的场景身份、缓存、ready 信号、采样和报告口径遵循 [Application Performance Benchmarking](application-performance-benchmarking.md)。
 
+> **入口已归档**：当前 `apps/mobile/app/` 没有 `/reading-benchmark` 路由。
+> 路由包装保留在 `apps/mobile/archive/reading-benchmark-entry/reading-benchmark.route.tsx`，
+> fixture/harness 保留在 `apps/mobile/src/features/reading/benchmark/`。
+> 下文 deep link 和固定数据是历史 fixture 的使用说明，不是现成产品入口或通用性能预算。
+> 如需临时入口，保留现有 auth guard，先用开发账户完成 preflight；不要新增匿名白名单。
+> 结束后归档并移除临时入口，再运行完整 gate。新实验的采集与清理以
+> [Mobile React Profiler](mobile-react-profiler.md) 为准。
+
 ## 核心结论
 
-- `192.168.0.101:8081` 是 Expo dev client / Metro server 入口，不是普通 API backend 入口。
+- Metro 通常是 `8081`，API backend 通常是 `8000`；下文 `192.168.0.101` 只是历史示例，必须替换为本次设备可达的 Metro 地址。
 - ADB 冷启动 dev client 时，要先打开 `exp+lumoralingo-mobile://expo-development-client/?url=...:8081`，再打开 app 内 deep link。
-- 离线 benchmark 页面不要依赖登录态、active account 或 backend origin，否则会进入登录/选 server 页面，污染测量。
+- 离线 fixture 的计时工作应与账号和后端网络隔离；登录/选 server 属于计时前的 preflight，不是绕过 auth guard 的理由。真实产品冷启动则必须按其场景保留并记录这些成本。
 - React Profiler 的 `commitCount` 会随真实渲染更新增加；向下滚动虚拟列表时新增 commit 是正常现象。
 - initial render benchmark 必须和 scroll benchmark 分开；initial profile 应在稳定窗口后冻结，滚动不能继续改 initial 指标。
-- benchmark 的第一目标是结构化观测，不是单一性能分数。SubAgent 做渲染/列表/点击尝试时，应同时检查 initial、scroll-run、layout、hydration、tap、restore 事件。
+- benchmark 的第一目标是结构化观测，不是单一性能分数。进行渲染/列表/点击实验时，应同时检查 initial、scroll-run、layout、hydration、tap、restore 事件。
 - 不再保留 `Full Rich` 口径：当前 Reading 主路径已经删除全量 rich/window 点击 gate，强行标注 full rich 会误导优化方向。
 
-## 正确启动方式
+## 历史入口启动顺序
 
-先连接 dev client 到当前 Metro server，再打开 benchmark route：
+仅在临时入口已准备、开发账户 preflight 已完成时使用下面的历史命令示例。
+先连接 dev client 到当前 Metro server，再打开 benchmark route；只有确认前台确实是 fixture
+而不是登录页或未匹配路由，才能接受其 initial profile。ready 后再触发 scroll/jump 计时：
 
 ```powershell
 adb logcat -c; if ($?) { adb shell am force-stop com.lumoralingo.practice }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F192.168.0.101%3A8081" com.lumoralingo.practice }; if ($?) { Start-Sleep -Seconds 10 }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "lumoralingo://reading-benchmark" com.lumoralingo.practice }; if ($?) { Start-Sleep -Seconds 8 }; if ($?) { adb logcat -d | findstr "\[ReadingBenchmark\]" }
@@ -44,17 +54,17 @@ Root cause: Expo dev server 用 `8081`，API backend 通常是 `8000`。Mobile r
 
 Fix: 调试 dev client 启动时看 `8081`；调试 API 请求时看 `getApiBaseUrl()`、active account backend origin、settings override。
 
-Rule: 离线 benchmark 不应依赖 API backend；否则账号、token、backend override 都可能污染数据。
+Rule: 离线 fixture 的计时窗口不应包含 API backend 请求；账号、token、backend override 要在 preflight 确认。不要通过修改生产 auth/bootstrap 行为来获得更小的数字。
 
-## Pitfall: Auth Guard 把 Benchmark 重定向到登录页
+## Pitfall: 把 Auth Redirect 当成 Benchmark 已就绪
 
 Symptom: deep link 打开后没有 `[ReadingBenchmark]` log，UI 进入 `Welcome Back` 或账号/server 选择相关页面。
 
-Root cause: `/reading-benchmark` 被当作需要登录的普通页面。
+Root cause: 临时入口未完成登录 preflight，或根本没有恢复该路由；deep link 成功不代表被测组件已经挂载。
 
-Fix: 离线 benchmark route 应列为 unauthenticated public route。
+Fix: 保留 auth guard，使用已授权的开发账户并确认前台 route 和 fixture-ready 信号。不要把旧实验的 public-route 例外加回产品代码；当前匿名访问受保护页面应继续跳转登录。
 
-Regression test: `getMobileAuthGuardRedirect({ hasUser: false, segments: ["reading-benchmark"] })` 应返回 `null`。
+Regression contract: auth 路由测试仍保护匿名重定向；归档/移除临时入口后，路由扫描不应再发现它。
 
 ## Pitfall: `uiautomator dump` 读不到 RN Text
 
@@ -229,8 +239,8 @@ ReactNativeJS: '[ReadingBenchmark] restore-result', '{...}'
 - 快速上下滚动时检查 `[ReadingBenchmark] event` 中的 `cell-layout`、`paragraph-mode` 和 `active-sentence`，确认 layout shift、hydrate、visible sentence 信号完整。
 - 滚动后手动点击单词/短语，应看到 `tap` event 的 `press-in`、`press-out-commit`、`commit`；误触或拖动应体现为 `press-out-cancel` 和 `cancelReason`。
 - 点击 `Restore Probe` 后，应看到 `restore-probe`、`jump` event 和 `restore-result`。
-- `/reading-benchmark` 在未登录状态下不会跳登录页。
-- `/reading-benchmark` 冷启动应绕开 auth 初始化网络请求；不要把 `/api/auth/me` 延迟混进 benchmark。
+- 临时入口保留 auth guard；登录与账号/backend 确认在离线 fixture 计时前完成。
+- 离线 fixture 的 initial mount 与 ready 后交互分别计时；不要将这些结果当作包含 auth/bootstrap 的真实产品冷启动耗时。
 - fixture 数据覆盖全篇正文、lookup logs 和 collocation。
 - 跑 `pnpm --filter @lumoralingo/mobile typecheck`。
 - 跑 `pnpm --filter @lumoralingo/mobile run lint:styles`。
@@ -238,7 +248,7 @@ ReactNativeJS: '[ReadingBenchmark] restore-result', '{...}'
 
 ## Reading Problem Observation Matrix
 
-SubAgent 做不同实现尝试时，不要只奖励“看起来滚得快”。至少检查这些观测面：
+比较不同实现时，不要只奖励“看起来滚得快”。至少检查这些观测面：
 
 - 卡顿/加载慢：看 `scroll-run.profileStats.maxActualMs`、`averageActualMs`、`commitCount`、滚动方向和 `deltaY`。
 - 白屏/加载边界：看 `paragraph-mode.lightweight` 是否出现，以及 `hydratedRows` 是否在停滚后回补。

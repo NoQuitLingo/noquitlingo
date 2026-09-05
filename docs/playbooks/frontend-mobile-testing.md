@@ -237,6 +237,41 @@ expect(login).toHaveBeenCalled();
 
 Avoid asserting style object identity or private props unless the test is explicitly guarding a native adapter contract. For behavior tests, assert the user-visible result of the interaction.
 
+## Performance Regression Contracts
+
+Use deterministic **work bounds plus behavior**, not millisecond assertions, to
+protect a measured optimization. Device timing remains separate acceptance
+according to [Mobile React Profiler](mobile-react-profiler.md).
+
+| Changed mechanism                    | Structural regression assertion                                                                                                                     | Correctness counter-check                                                                                                                                                                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Immutable snapshot preparation       | Count source reads/normalization calls across repeated consumers and warm updates                                                                   | Replacing the input recomputes; older/output snapshots cannot corrupt each other; preserve domain-specific normalization                                                                   |
+| Virtualized list or sheet            | Retain the complete data array but bound initial mounted rows; unchanged rows skip unrelated updates                                                | Newly mounted rows remain reachable/actionable; reopening, pagination, accessibility and latest callbacks still work                                                                       |
+| Local selection                      | Only affected items/weeks change identity or labels; unchanged parent renders do not rebuild all targets                                            | Selection details and accessible state update; data, locale and theme invalidation remain correct                                                                                          |
+| Independent queries/loading sections | Range changes do not refetch unchanged resources or remount independent content; pending requests coalesce                                          | Late old-range responses cannot overwrite current data; focus/explicit refresh, retry and cached-range selection remain correct; pending values are hidden visually and from accessibility |
+| Slow polling cycle                   | Use deferred promises and fake timers to hold status plus dependent refresh across several ticks and an effect restart; peak owner cycles stays one | Failure releases the gate, later ticks resume, and disposed results do not publish                                                                                                         |
+| Shared status owner/discovery        | Multiple consumers do not create extra recurring loops; initial workers stay bounded and queued work stops on abort                                 | Live progress reaches every subscriber, terminal jobs stop, transient errors retry, and no-job results avoid redundant empty state copies                                                  |
+| Runtime-scoped in-flight reads       | Old completion/finally cannot publish into a new runtime or delete its pending request                                                              | Default reads share work; explicit request signals/headers and document revisions remain isolated                                                                                          |
+| Publication versus cleanup           | Unrelated progress/metadata updates do not clear owned state or cancel confirmation timers                                                          | Unmount and actual resource/state changes still perform the intended cleanup                                                                                                               |
+
+Do not prove virtualization with a mock that renders the entire `data.map`, or
+only by asserting `initialNumToRender`. Formal Jest/RN list tests can assert both
+retained data and mounted accessible targets; real-device scrolling must establish
+later-row reachability and geometry. Keep low-level identity/prop assertions
+narrowly scoped to the adapter contract, alongside user-visible outcomes.
+
+Reference tests:
+
+- [Reading lookup sheet](../../apps/mobile/src/features/reading/native/ReadingLookupSheet.jest.test.tsx): bounded rows, reuse and actions.
+- [Performance widgets](../../apps/mobile/src/features/performance/components/PerformanceWidgets.jest.test.tsx): mounted day targets, renderer/item identity and selection/locale behavior.
+- [Activity builders](../../packages/shared/src/currentActivity/__tests__/builders.test.ts): preparation reuse, invalidation and independent output.
+- [OCR API](../../apps/mobile/src/features/visual-reading/comicApi.test.ts) and [OCR consumers](../../apps/mobile/src/features/nav/useComicOcrItemJobs.test.tsx): single ownership, cancellation and runtime reset.
+
+When adding a shared subscription boundary, update every affected consumer mock
+and test live event delivery; a no-op export that merely makes mounting pass does
+not protect the new contract. Remove diagnostic routes before the final full gate;
+record matching cached tasks honestly rather than describing every task as fresh.
+
 ## Runtime Smoke Tests
 
 Playwright smoke tests live in `apps/web/e2e/` and run through `apps/web/playwright.config.ts`. They should verify high-value app boot paths, not duplicate component behavior tests.

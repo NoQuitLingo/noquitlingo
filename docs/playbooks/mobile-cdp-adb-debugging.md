@@ -90,6 +90,14 @@ Use these ownership rules when turning the workflow into scripts or agent automa
 
 Do not hide fallback evidence behind Argent wrappers. If Argent cannot discover a device, continue with ADB/CDP and record that Argent device discovery failed. If only Argent device discovery fails but Metro has a React Native CDP target, Argent debugger tools may still be useful after the app runtime is ready.
 
+### Foreground And Automation Pitfalls
+
+- Use `lumoralingo://nav` for explicit Home and assert the resulting `/nav` pathname. `/` can resolve to the Review Hub or a retained landing state; a successful `open-url` response is not a foreground-ready assertion. Pair the router path with scenario-owned controls before profiling, not during the measured interaction.
+- React Navigation retains inactive routes. A component tree containing a button does not prove that button is on the active screen. Conversely, aggressive on-screen filtering can prune tall RN parent containers and hide valid descendants. Use route, host and control evidence together.
+- Native modal/sheet tree coordinates may be relative to the modal host rather than the full screen. Verify physical gestures through the selected row or dismissed sheet. Rediscover dynamic Home/Continue cards before each replay instead of reusing stale coordinates.
+- In Windows Git Bash, slash-prefixed Node arguments such as `/sources` may be converted to Windows paths. Scope `MSYS_NO_PATHCONV=1` to route-assertion commands, or use PowerShell; an assertion failure from argument conversion is a preflight failure, not a routing regression.
+- A debugger evaluator may not await an RN promise wrapper as a native JavaScript promise. For asynchronous diagnostics, store only a sanitized result in a temporary probe, collect it after completion and delete it. Do not confuse a returned promise object with a completed health/API check, or add debugger polling inside a timed interaction.
+
 ### Dedicated WebView Automation Pitfalls
 
 A dedicated WebView is part of a native navigation boundary, not a general browser tab:

@@ -12,6 +12,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Mobile stack is React Native + Expo + NativeWind.
 - Core concerns include audio background tasks, native Reading rendering, voice PTT, Zustand persistence, and SSE streaming.
 - Voice setup and HTTPS/device troubleshooting live in [Mobile Voice Debugging](mobile-voice-debugging.md).
+- For performance changes, use [Mobile React Profiler](mobile-react-profiler.md) for evidence and [Performance Regression Contracts](frontend-mobile-testing.md#performance-regression-contracts) for deterministic work bounds. Keep scenario-specific numbers in reports, not architecture budgets.
 
 ## Shared List and Content Contract
 
@@ -95,6 +96,8 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Memoize Mobile media-to-activity segment projection by the transcript array, independently of playback ticks and selected rows. A fresh full-transcript `map` inside the activity update defeats snapshot reuse.
 - Builders return independent bounded copies. Preserve blank filtering, sparse/duplicate explicit indices, positional fallback, timing normalization and window sizes; caching must not leak mutable entries between published snapshots.
 - Podcast playback context is an observable immutable snapshot: publication copies/freezes the outer context and queue array; reads return the same reference until publication/reset. Episode entries remain owner-managed immutable values, not deep copies. Memoize activity source/queue projection separately from position ticks and queue-index lookup by episode ID. Context-only changes must notify the bridge even when playback is paused.
+- Cache by the immutable inputs that actually determine preparation; do not add progress/selection dependencies or recreate those inputs on each tick. Weak keys allow unused snapshots to be collected; they do not eliminate cold preparation cost. Keep domain-specific normalization separate; see [Native Reading Vocabulary Snapshots](content-renderer.md#native-reading-vocabulary-snapshots).
+- Publication and owner cleanup have different lifetimes. An effect cleanup runs on dependency changes, not only on unmount: progress updates must not clear caption metadata or cancel a pending pause confirmation. Keep owner teardown separate from publication, while retaining explicit cancellation for episode changes, playback restart and completion.
 
 ## Stats Query Ownership
 
@@ -102,10 +105,21 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Include range/granularity/timezone in detail keys and pass the query cancellation signal to the API. Late responses from an inactive range must never replace the displayed range. Account switches clear the root query client.
 - Explicit refresh and returning focus still refresh all four resources; reuse pending requests rather than cancel/restart them. Keep loaded data during refresh, reserve trend space for a genuinely new range, and retain safe retry feedback.
 - Annual heatmap selection must not reformat and refresh all 365 day targets. Prepare calendar/accessible labels by data and locale, keep unchanged week columns memoized, and retain a selected-day summary plus individually accessible day buttons. Theme/locale/data changes must still invalidate the affected presentation.
-- `comicApi` owns recurring item OCR status polling. Nav and Comic Library share `useComicOcrItemJobs`, subscribe to owner updates, and bound initial status discovery to four workers per consumer; never poll every catalog item because one job is active. Keep timer ownership through awaits, coalesce default page/item reads only (explicit options retain cancellation isolation), and reset OCR timers/in-flight identities/subscriber state at the root account/backend boundary. Late previous-runtime results must not publish.
-- Interval-based status reconciliation must retain one `createPollingGate` per owner across effect restarts. Hold it through status reads and dependent refreshes; skip overlapping ticks without queueing catch-up work. Keep stale-result/focus cleanup and transient-error handling in the domain owner. A gate does not replace bounded per-item concurrency or a single shared status-polling authority.
 - After the first Stats load, scope range loading to the changing KPI/trend sections; never replace the annual grid with the full-screen skeleton. Hide pending KPI values visually and from accessibility, retain annual selection/scroll, and expose safe retry on totals failure rather than false zeroes.
 - Bound annual heatmap mounting by horizontal week columns rather than mounting every day offscreen. Preserve the fixed 14-pixel week stride, weekday gutter, right-end inset, and default latest-date alignment. All dates must remain reachable by scrolling, with labels prepared only for mounted weeks. Verify older-date scrolling and initial end positioning on a device, not just list prop tests.
+- The heatmap's direct `VirtualizedList` is a measured local exception: the current RN `FlatList` item-render wrapper invalidated unchanged mounted cells on selection. Preserve stable render/item references and re-profile this boundary after RN upgrades; do not treat it as a reason to replace every `FlatList`. Optimize mounting and selection separately.
+
+## Background Status Ownership
+
+Treat three bounds separately: **one cycle per owner**, **one recurring authority
+per job**, and **bounded request fan-out**. Satisfying one does not imply the others.
+
+- Interval-based status reconciliation must retain one `createPollingGate` per owner across effect restarts. Hold it through status reads and dependent refreshes; skip overlapping ticks without queueing catch-up work. Keep stale-result/focus cleanup and transient-error handling in the domain owner. The helper lives in `apps/mobile/src/utils/pollingGate.ts`.
+- `comicApi` owns recurring item OCR status polling. Nav and Comic Library share `useComicOcrItemJobs` and subscribe to owner updates; never poll every catalog item because one job is active. Retain timer ownership through awaits so an overlapping UI read cannot create a second loop.
+- Initial OCR discovery uses four workers **per consumer**, not a global job limit. Stop queued discovery on unmount/abort, but let accepted jobs retain their background owner. Keep cards usable while statuses arrive progressively; bounded discovery may take longer to finish the whole catalog. A missing/unchanged job should not clone an empty state map for each source.
+- Coalesce only default page/item reads. Explicit request options keep independent cancellation/header semantics, and page keys include the document revision. Clearing an in-flight entry in `finally` must check request identity so an older completion cannot delete a replacement request.
+- Root account/backend reset clears OCR timers, in-flight identities and subscriber state. Check the runtime generation before publication or timer rescheduling so late results cannot contaminate the new account. Resetting this local owner is not cancellation of an already dispatched provider command.
+- When investigating remaining background cost, inventory every owner and per-task fan-out, including root activity bridges and screen hooks. Do not describe a per-owner gate or per-consumer worker count as an app-wide concurrency guarantee.
 
 ## Mobile Style Guardrails
 
