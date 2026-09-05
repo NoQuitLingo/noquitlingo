@@ -118,6 +118,11 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     flexBasis: "48%",
     flexGrow: 1,
   },
+  kpiLoadingOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 }));
 
 type LearningTrendsCsvHeaders = readonly [
@@ -173,10 +178,14 @@ export default function StatsScreen() {
   const router = useRouter();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
-  const { stats, profile, isLoading, refetch } = usePerformanceStats(
+  const { stats, profile, isLoading, error, refetch } = usePerformanceStats(
     days,
     granularity,
   );
+  const hasLoadedStatsRef = useRef(false);
+  useEffect(() => {
+    if (stats && !isLoading) hasLoadedStatsRef.current = true;
+  }, [stats, isLoading]);
   const [exportingTrends, setExportingTrends] = useState(false);
   const [trendContentHeight, handleTrendContentLayout] =
     useLargestMeasuredHeight();
@@ -226,7 +235,9 @@ export default function StatsScreen() {
     }, [fetchStudyDetails, refetch]),
   );
 
-  if (isLoading || !stats) {
+  // Only the first load owns the whole-screen skeleton. A new range must not
+  // unmount the independent annual grid or discard its selected date/scroll.
+  if (isLoading && !hasLoadedStatsRef.current) {
     return (
       <SafeAreaView
         edges={["top", "left", "right"]}
@@ -238,7 +249,8 @@ export default function StatsScreen() {
     );
   }
 
-  const { study_time, reading_stats } = stats;
+  const study_time = stats?.study_time;
+  const reading_stats = stats?.reading_stats;
   const studyTimeDetail = detailQuery.data ?? EMPTY_STUDY_DETAIL;
   const isStudyTimeDetailLoading = detailQuery.isPending;
   const dayData = studyTimeDetail.daily;
@@ -379,7 +391,7 @@ export default function StatsScreen() {
           ) : null}
         </View>
 
-        {studyDetailsFailed ? (
+        {studyDetailsFailed || error ? (
           <View
             accessibilityLiveRegion="polite"
             accessibilityRole="alert"
@@ -387,15 +399,26 @@ export default function StatsScreen() {
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="font-semibold text-text-primary">
-              {t("learning:performance.errors.detailsTitle")}
+              {t(
+                error
+                  ? "learning:performance.errors.unavailableTitle"
+                  : "learning:performance.errors.detailsTitle",
+              )}
             </Text>
             <Text className="mt-1 text-sm leading-5 text-text-muted">
-              {t("learning:performance.errors.detailsMessage")}
+              {t(
+                error
+                  ? "learning:performance.errors.unavailableMessage"
+                  : "learning:performance.errors.detailsMessage",
+              )}
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
               className="mt-3 self-start rounded-lg bg-action-primary-bg px-4 py-2"
-              onPress={() => void fetchStudyDetails()}
+              onPress={() => {
+                if (error) void refetch();
+                void fetchStudyDetails();
+              }}
             >
               <Text className="text-sm font-semibold text-text-inverse">
                 {t("learning:performance.actions.retry")}
@@ -404,122 +427,145 @@ export default function StatsScreen() {
           </View>
         ) : null}
 
-        <View
-          testID="stats-kpi-strip"
-          className="flex-row flex-wrap gap-2 mb-6"
-        >
+        <View className="mb-6">
           <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+            testID="stats-kpi-strip"
+            className="flex-row flex-wrap gap-2"
+            style={isLoading ? { opacity: 0 } : undefined}
+            accessibilityElementsHidden={isLoading}
+            importantForAccessibility={
+              isLoading ? "no-hide-descendants" : "auto"
+            }
           >
-            <Clock
-              size={16}
-              color={colors.text.primary}
-              className="opacity-70"
-            />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
-              >
-                {formatter.formatDuration(
-                  (study_time?.total_minutes || 0) * 60,
-                  { maxUnits: 2, unitDisplay: "narrow" },
-                )}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.totalTime")}
-              </Text>
+            <View
+              testID="stats-kpi-card"
+              className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+              style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+            >
+              <Clock
+                size={16}
+                color={colors.text.primary}
+                className="opacity-70"
+              />
+              <View className="min-w-0 flex-1">
+                <Text
+                  numberOfLines={1}
+                  className="text-sm font-mono font-bold leading-tight text-text-primary"
+                >
+                  {study_time
+                    ? formatter.formatDuration(study_time.total_minutes * 60, {
+                        maxUnits: 2,
+                        unitDisplay: "narrow",
+                      })
+                    : "—"}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+                >
+                  {t("learning:performance.kpis.totalTime")}
+                </Text>
+              </View>
             </View>
-          </View>
 
-          <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <BookOpen
-              size={16}
-              color={colors.text.primary}
-              className="opacity-80"
-            />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
-              >
-                {formatter.formatNumber(reading_stats?.total_words || 0, {
-                  notation: "compact",
-                  maximumFractionDigits: 1,
-                })}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.wordsRead")}
-              </Text>
+            <View
+              testID="stats-kpi-card"
+              className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+              style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+            >
+              <BookOpen
+                size={16}
+                color={colors.text.primary}
+                className="opacity-80"
+              />
+              <View className="min-w-0 flex-1">
+                <Text
+                  numberOfLines={1}
+                  className="text-sm font-mono font-bold leading-tight text-text-primary"
+                >
+                  {reading_stats
+                    ? formatter.formatNumber(reading_stats.total_words, {
+                        notation: "compact",
+                        maximumFractionDigits: 1,
+                      })
+                    : "—"}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+                >
+                  {t("learning:performance.kpis.wordsRead")}
+                </Text>
+              </View>
             </View>
-          </View>
 
-          <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <FileText
-              size={16}
-              color={colors.text.primary}
-              className="opacity-80"
-            />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
-              >
-                {formatter.formatNumber(reading_stats?.articles_count || 0)}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.articles")}
-              </Text>
+            <View
+              testID="stats-kpi-card"
+              className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+              style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+            >
+              <FileText
+                size={16}
+                color={colors.text.primary}
+                className="opacity-80"
+              />
+              <View className="min-w-0 flex-1">
+                <Text
+                  numberOfLines={1}
+                  className="text-sm font-mono font-bold leading-tight text-text-primary"
+                >
+                  {reading_stats
+                    ? formatter.formatNumber(reading_stats.articles_count)
+                    : "—"}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+                >
+                  {t("learning:performance.kpis.articles")}
+                </Text>
+              </View>
             </View>
-          </View>
 
-          <View
-            testID="stats-kpi-card"
-            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
-            style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
-          >
-            <Target
-              size={16}
-              color={colors.text.primary}
-              className="opacity-80"
-            />
-            <View className="min-w-0 flex-1">
-              <Text
-                numberOfLines={1}
-                className="text-sm font-mono font-bold leading-tight text-text-primary"
-              >
-                {formatter.formatNumber(profile?.clear_rate || 0, {
-                  style: "percent",
-                  maximumFractionDigits: 0,
-                })}
-              </Text>
-              <Text
-                numberOfLines={1}
-                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-              >
-                {t("learning:performance.kpis.clearRate")}
-              </Text>
+            <View
+              testID="stats-kpi-card"
+              className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+              style={[themedStyles.surfaceStrong, themedStyles.kpiCard]}
+            >
+              <Target
+                size={16}
+                color={colors.text.primary}
+                className="opacity-80"
+              />
+              <View className="min-w-0 flex-1">
+                <Text
+                  numberOfLines={1}
+                  className="text-sm font-mono font-bold leading-tight text-text-primary"
+                >
+                  {formatter.formatNumber(profile?.clear_rate || 0, {
+                    style: "percent",
+                    maximumFractionDigits: 0,
+                  })}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+                >
+                  {t("learning:performance.kpis.clearRate")}
+                </Text>
+              </View>
             </View>
           </View>
+          {isLoading ? (
+            <View
+              testID="stats-kpi-loading"
+              style={themedStyles.kpiLoadingOverlay}
+              accessibilityRole="progressbar"
+              accessibilityLabel={t("learning:performance.loading.statistics")}
+            >
+              <ActivityIndicator size="small" color={colors.text.primary} />
+            </View>
+          ) : null}
         </View>
 
         <SectionCard

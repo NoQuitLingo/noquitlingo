@@ -206,6 +206,64 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("90D")).toBeNull();
   });
 
+  it("preserves annual selection while masking totals for a new range", () => {
+    mockUsePerformanceStats.mockImplementation((_days, granularity) =>
+      granularity === "week"
+        ? { ...loadedStats, stats: undefined, isLoading: true }
+        : loadedStats,
+    );
+    const view = render(<StatsScreen />);
+    const day = screen
+      .getAllByRole("button")
+      .find((button) =>
+        button.props.accessibilityLabel?.includes("minutes studied"),
+      )!;
+    const label = day.props.accessibilityLabel;
+    fireEvent.press(day);
+    expect(screen.getByLabelText(label).props.accessibilityState.selected).toBe(
+      true,
+    );
+
+    fireEvent.press(screen.getByText("Week"));
+    expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
+    expect(screen.getByTestId("stats-kpi-loading")).toBeTruthy();
+    expect(screen.queryByTestId("stats-kpi-strip")).toBeNull();
+    expect(screen.queryByText("42m")).toBeNull();
+    expect(screen.getByLabelText(label).props.accessibilityState.selected).toBe(
+      true,
+    );
+    expect(screen.getByText("Month")).toBeTruthy();
+
+    mockUsePerformanceStats.mockReturnValue({
+      ...loadedStats,
+      stats: { ...loadedStats.stats, study_time: { total_minutes: 60 } },
+    });
+    view.rerender(<StatsScreen />);
+    expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+    expect(screen.getByText("1h")).toBeTruthy();
+    expect(screen.getByLabelText(label).props.accessibilityState.selected).toBe(
+      true,
+    );
+  });
+
+  it("keeps the shell usable after a totals failure without showing false zeroes or raw errors", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    const view = render(<StatsScreen />);
+    mockUsePerformanceStats.mockReturnValue({
+      ...loadedStats,
+      stats: undefined,
+      error: "private backend error",
+    });
+    view.rerender(<StatsScreen />);
+    expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
+    expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+    expect(screen.queryByText("private backend error")).toBeNull();
+    expect(screen.getByText("Learning insights unavailable")).toBeTruthy();
+    expect(screen.getAllByText("—")).toHaveLength(3);
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
   it("selects the latest trend bar after switching from Week back to cached Day data", async () => {
     const buildDailyData = (count: number, labelPrefix: string) =>
       Array.from({ length: count }, (_, index) => ({
