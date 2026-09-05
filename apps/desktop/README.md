@@ -150,9 +150,22 @@ When tray mode is enabled:
 Desktop icon assets live in `apps/desktop/assets/icons`.
 
 - `app-icon.svg`: window/app icon source
-- `tray-icon.svg`: tray icon source
+- `tray-icon.svg`: monochrome tray icon source
+- `tray-icon-win.svg`: Windows tray icon source
+- `tray-icon-win.ico`: generated Windows multi-size tray icon (16–64px in 4px steps, plus 256px), with a flat tile and no tinted outline
+- `tray-icon-win.png`: generated 64px Windows fallback, kept in sync with the ICO
+- `tray-iconTemplate.png` / `tray-iconTemplate@2x.png`: generated macOS 18px / 36px template images
 
-Packaged builds copy these files into runtime `resources/icons`.
+After editing a tray SVG, regenerate and verify the committed assets:
+
+```bash
+pnpm --filter @lumoralingo/desktop icons:generate
+pnpm --filter @lumoralingo/desktop test:tray-icons
+```
+
+Generation uses the pinned Electron renderer without additional image-tool dependencies. Windows passes its file-backed ICO through unchanged so Electron can select the native size. macOS preserves both PNG scale representations for Retina menu bars. Do not resize or PNG-round-trip these primary images; the older PNG assets remain fallbacks (and the existing Linux path).
+
+Packaged builds copy these files into runtime `resources/icons`, preserving the `Template` and `@2x` filenames.
 
 When managed backend mode is enabled, startup logs are written to:
 

@@ -105,12 +105,24 @@ export function createTrayManager({
   };
 
   const resolveTrayIcon = () => {
+    const nativeTrayIcon = resolveFirstAvailableIcon(
+      process.platform === "win32"
+        ? ["tray-icon-win.ico"]
+        : process.platform === "darwin"
+          ? ["tray-iconTemplate.png"]
+          : [],
+    );
+    if (nativeTrayIcon) {
+      // Keep the Windows ICO path for native size selection and the macOS
+      // @2x representation. Resizing/PNG round-tripping discards both.
+      return nativeTrayIcon;
+    }
+
     const scaleFactor = getWindowsTrayScaleFactor();
     const icon = resolveFirstAvailableIcon(
       process.platform === "win32"
         ? [
             "tray-icon-win.png",
-            "tray-icon-win.ico",
             "tray-icon-win.svg",
             "tray-icon.png",
             "tray-icon.ico",

@@ -142,6 +142,10 @@ cross-platform desktop runtime contracts.
 
 - NSIS creates desktop/start-menu shortcuts and can auto-run app after install.
 - Window/tray icons come from `apps/desktop/assets/icons` and are packaged to runtime `resources/icons`.
+- Tray artwork stays in `tray-icon.svg` and `tray-icon-win.svg`. After editing either source, run `pnpm --filter @lumoralingo/desktop icons:generate` with the pinned Electron runtime and commit the generated assets. `pnpm --filter @lumoralingo/desktop test:tray-icons` checks the assets and actual tray image handoff.
+- Windows prefers the file-backed `tray-icon-win.ico`, with directly rendered frames at 16–64px (4px steps) plus 256px. Generation also refreshes the 64px `tray-icon-win.png` fallback. Electron selects the system small-icon size from the ICO; do not resize or PNG-round-trip that `NativeImage`, which discards its ICO path.
+- Keep the Windows tray tile flat: no tinted outline or inset border, which reads as a blurry rim at notification-area sizes. Regression tests must check that straight perimeter pixels equal the tile fill, not only that generated assets match the SVG. Normal antialiasing at rounded corners and logo curves should remain.
+- macOS prefers `tray-iconTemplate.png` (18px) with `tray-iconTemplate@2x.png` (36px). Preserve both representations and the template flag; normalizing to a single 18px PNG makes Retina menu bars blurry. The existing PNG normalization is an emergency fallback only for these platforms; Linux retains its existing path.
 - Linux packaging and release qualification are defined in
   `docs/playbooks/desktop-linux-sandbox-release.md`.
 
@@ -153,7 +157,7 @@ cross-platform desktop runtime contracts.
   surface a misleading `0x80000003` application-error dialog. Never work around
   this with `--no-sandbox` or `sandbox: false`; follow
   `docs/playbooks/local-environment-troubleshooting.md`.
-- Tray SVG may render transparent in some environments; prefer rasterized tray image (`nativeImage.toPNG()` round-trip) with multi-step fallback.
+- Tray SVG may render transparent in some environments; prefer the generated ICO/template PNG assets above. Retain the raster PNG round-trip only in the emergency fallback, never on the multi-resolution primary images.
 - Frameless rounded corners are reliable with native shaping (`BrowserWindow.setShape`), not CSS-only clip/radius.
 - Avoid `overflow: hidden` / `clip-path` on `html`/`body`/`#root` for shell effects; this can break embedded app route scroll.
 - Custom titlebar needs explicit drag region + no-drag buttons, and controls should route via preload window-control IPC.
