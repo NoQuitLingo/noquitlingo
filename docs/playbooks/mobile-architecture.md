@@ -94,6 +94,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Shared Reading, Sentence Study/Review, and media activity builders prepare normalized text and first-match index lookup once per immutable input array. Replace the array when text, indices or segment timings change; do not mutate an entry in place.
 - Memoize Mobile media-to-activity segment projection by the transcript array, independently of playback ticks and selected rows. A fresh full-transcript `map` inside the activity update defeats snapshot reuse.
 - Builders return independent bounded copies. Preserve blank filtering, sparse/duplicate explicit indices, positional fallback, timing normalization and window sizes; caching must not leak mutable entries between published snapshots.
+- Podcast playback context is an observable immutable snapshot: publication copies/freezes the outer context and queue array; reads return the same reference until publication/reset. Episode entries remain owner-managed immutable values, not deep copies. Memoize activity source/queue projection separately from position ticks and queue-index lookup by episode ID. Context-only changes must notify the bridge even when playback is paused.
 
 ## Mobile Style Guardrails
 

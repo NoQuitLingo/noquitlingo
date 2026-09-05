@@ -1,25 +1,43 @@
+import { useSyncExternalStore } from "react";
 import type { PodcastPlaybackContext } from "@lumoralingo/api";
 
-let snapshot: PodcastPlaybackContext = { mode: "single" };
-
-function cloneContext(context: PodcastPlaybackContext): PodcastPlaybackContext {
-  if (context.mode === "single") return { ...context };
-  return {
+function createSnapshot(context: PodcastPlaybackContext) {
+  if (context.mode === "single") return Object.freeze({ ...context });
+  return Object.freeze({
     ...context,
-    queue: context.queue ? [...context.queue] : undefined,
-  };
+    queue: context.queue ? Object.freeze([...context.queue]) : undefined,
+  });
 }
+
+let snapshot = createSnapshot({ mode: "single" });
+const listeners = new Set<() => void>();
 
 export function publishPodcastPlaybackContextSnapshot(
   context: PodcastPlaybackContext,
 ): void {
-  snapshot = cloneContext(context);
+  snapshot = createSnapshot(context);
+  for (const listener of listeners) listener();
 }
 
-export function getPodcastPlaybackContextSnapshot(): PodcastPlaybackContext {
-  return cloneContext(snapshot);
+// Stable immutable reads are required by useSyncExternalStore. Copying the queue
+// here also made every playback tick repeat the bridge's whole-queue projection.
+export function getPodcastPlaybackContextSnapshot() {
+  return snapshot;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function usePodcastPlaybackContextSnapshot() {
+  return useSyncExternalStore(
+    subscribe,
+    getPodcastPlaybackContextSnapshot,
+    getPodcastPlaybackContextSnapshot,
+  );
 }
 
 export function resetPodcastPlaybackContextSnapshot(): void {
-  snapshot = { mode: "single" };
+  publishPodcastPlaybackContextSnapshot({ mode: "single" });
 }

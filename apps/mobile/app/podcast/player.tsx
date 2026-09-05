@@ -123,8 +123,8 @@ import {
 } from "../../src/utils/podcastPlaylists";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
 import {
-  clearMobilePodcastLiveCaptionMetadata,
-  setMobilePodcastActivityMetadata,
+  usePublishMobilePodcastActivityMetadata,
+  type MobilePodcastActivityMetadata,
 } from "../../src/currentActivity/mobilePodcastActivityMetadata";
 import {
   useMobileTheme,
@@ -785,8 +785,8 @@ export default function PodcastPlayerScreen() {
       : null,
   );
 
-  useEffect(() => {
-    setMobilePodcastActivityMetadata({
+  const activityMetadata = useMemo<MobilePodcastActivityMetadata>(
+    () => ({
       currentFeed: displayEpisode?.feed_title
         ? {
             id:
@@ -806,20 +806,19 @@ export default function PodcastPlayerScreen() {
         partialText: liveCaptions.partialText,
         recentSegments: liveCaptions.recentSegments,
       },
-    });
-  }, [
-    activityCaptionStatus,
-    activityPlaybackSource,
-    displayEpisode?.feed_title,
-    liveCaptions.partialText,
-    liveCaptions.recentSegments,
-    liveCaptions.status,
-    routePlaybackContext,
-  ]);
+    }),
+    [
+      activityCaptionStatus,
+      activityPlaybackSource,
+      displayEpisode?.feed_title,
+      liveCaptions.partialText,
+      liveCaptions.recentSegments,
+      liveCaptions.status,
+      routePlaybackContext,
+    ],
+  );
 
-  useEffect(() => () => {
-    clearMobilePodcastLiveCaptionMetadata();
-  });
+  usePublishMobilePodcastActivityMetadata(activityMetadata);
 
   const cancelPendingLiveCaptionReanchor = useCallback(() => {
     liveCaptionReanchorGenerationRef.current += 1;

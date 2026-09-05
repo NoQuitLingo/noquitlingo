@@ -5,7 +5,10 @@ import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-acti
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MobilePodcastActivityBridge } from "./MobilePodcastActivityBridge";
-import { resetPodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
+import {
+  publishPodcastPlaybackContextSnapshot,
+  resetPodcastPlaybackContextSnapshot,
+} from "../features/podcast/podcastPlaybackContextSnapshot";
 import {
   clearMobilePodcastActivityMetadataForTest,
   setMobilePodcastActivityMetadata,
@@ -91,6 +94,101 @@ describe("MobilePodcastActivityBridge", () => {
     expect(recentItem("podcast.playback_paused.v1")).toBeUndefined();
     act(() => vi.advanceTimersByTime(100));
     expect(recentItem("podcast.playback_paused.v1")).toBeDefined();
+  });
+
+  it("reuses queue preparation across ticks and observes paused context changes", () => {
+    const readFeed = vi.fn(() => "Queued feed");
+    const queuedEpisode = {
+      ...episode,
+      id: 42,
+      get feed_title() {
+        return readFeed();
+      },
+    };
+    publishPodcastPlaybackContextSnapshot({
+      mode: "playlist",
+      playlistId: "first",
+      queue: [episode, queuedEpisode],
+    });
+    render(<MobilePodcastActivityBridge />);
+    expect(readFeed).toHaveBeenCalledTimes(1);
+    readFeed.mockClear();
+    for (let tick = 1; tick <= 7; tick++) {
+      act(() =>
+        usePodcastStore.getState().setProgress(30_000 + tick * 250, 120_000),
+      );
+    }
+    expect(readFeed).not.toHaveBeenCalled();
+    expect(activityProbe.getContext().ongoing.companions).toContainEqual(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          playback: expect.objectContaining({ positionSec: 31 }),
+          queue: expect.objectContaining({ itemCount: 2, currentIndex: 0 }),
+        }),
+      }),
+    );
+
+    act(() =>
+      publishPodcastPlaybackContextSnapshot({
+        mode: "playlist",
+        playlistId: "replacement",
+        queue: [queuedEpisode, episode],
+      }),
+    );
+    expect(readFeed).toHaveBeenCalledTimes(1);
+    expect(activityProbe.getContext().ongoing.companions).toContainEqual(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          playbackSource: expect.objectContaining({ id: "replacement" }),
+          queue: expect.objectContaining({ itemCount: 2, currentIndex: 1 }),
+        }),
+      }),
+    );
+    readFeed.mockClear();
+    act(() => usePodcastStore.getState().setEpisode(queuedEpisode));
+    expect(activityProbe.getContext().ongoing.companions).toContainEqual(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          queue: expect.objectContaining({ currentIndex: 0 }),
+        }),
+      }),
+    );
+
+    act(() => resetPodcastPlaybackContextSnapshot());
+    expect(activityProbe.getContext().ongoing.companions).toContainEqual(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          playbackSource: expect.objectContaining({ mode: "single" }),
+          queue: expect.objectContaining({ itemCount: 1 }),
+        }),
+      }),
+    );
+  });
+
+  it("does not cancel pause confirmation on unrelated renders", () => {
+    usePodcastStore.setState({ isPlaying: true });
+    render(<MobilePodcastActivityBridge />);
+    act(() => usePodcastStore.getState().setIsPlaying(false));
+    act(() => vi.advanceTimersByTime(50));
+    act(() => usePodcastStore.getState().setProgress(30_100, 120_000));
+    act(() =>
+      setMobilePodcastActivityMetadata({
+        currentFeed: { title: "Updated feed" },
+      }),
+    );
+    act(() => vi.advanceTimersByTime(50));
+    expect(recentItem("podcast.playback_paused.v1")).toMatchObject({
+      payload: expect.objectContaining({ positionSec: 30.1 }),
+    });
+  });
+
+  it("cancels pause confirmation on unmount", () => {
+    usePodcastStore.setState({ isPlaying: true });
+    const view = render(<MobilePodcastActivityBridge />);
+    act(() => usePodcastStore.getState().setIsPlaying(false));
+    view.unmount();
+    act(() => vi.advanceTimersByTime(100));
+    expect(recentItem("podcast.playback_paused.v1")).toBeUndefined();
   });
 
   it("records completion without manufacturing a pause", () => {
