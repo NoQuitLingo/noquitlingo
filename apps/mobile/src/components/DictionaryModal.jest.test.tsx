@@ -147,7 +147,7 @@ describe("DictionaryModal dictionary rendering", () => {
               entries: [
                 {
                   headword: "uncached",
-                  senses: Array.from({ length: 4 }, (_, index) => ({
+                  senses: Array.from({ length: 8 }, (_, index) => ({
                     definition: `Definition ${index + 1}`,
                   })),
                 },
@@ -161,6 +161,8 @@ describe("DictionaryModal dictionary rendering", () => {
     );
 
     expect(screen.getByText("Definition 1")).toBeTruthy();
+    expect(screen.getByText("Definition 5")).toBeTruthy();
+    expect(screen.queryByText("Definition 6")).toBeNull();
     expect(
       screen.getByLabelText("Show next 3 senses, 3 remaining"),
     ).toBeTruthy();

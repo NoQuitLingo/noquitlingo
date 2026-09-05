@@ -220,7 +220,7 @@ describe("DictionaryResults rendering", () => {
     ).toBeNull();
   });
 
-  it("reveals senses and their examples incrementally", () => {
+  it("shows five senses initially and reveals the remainder", () => {
     const senses = Array.from({ length: 7 }, (_, senseIndex) => ({
       definition: `Definition ${senseIndex + 1}`,
       examples: Array.from({ length: 5 }, (_, exampleIndex) => ({
@@ -237,24 +237,21 @@ describe("DictionaryResults rendering", () => {
     );
 
     expect(screen.getByText("Definition 1")).toBeTruthy();
-    expect(screen.queryByText("Definition 2")).toBeNull();
+    expect(screen.getByText("Definition 5")).toBeTruthy();
+    expect(screen.queryByText("Definition 6")).toBeNull();
     expect(screen.getByText("Sense 1 example 2.")).toBeTruthy();
     expect(screen.queryByText("Sense 1 example 3.")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Show next 3 senses, 6 remaining"));
+    fireEvent.press(screen.getByLabelText("Show next 2 senses, 2 remaining"));
 
-    expect(screen.getByText("Definition 4")).toBeTruthy();
-    expect(screen.queryByText("Definition 5")).toBeNull();
+    expect(screen.getByText("Definition 7")).toBeTruthy();
+    expect(screen.queryByTestId("dictionary-sense-show-more-0")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Show 3 more examples for sense 1"));
     expect(screen.getByText("Sense 1 example 5.")).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText("Show fewer examples for sense 1"));
     expect(screen.queryByText("Sense 1 example 3.")).toBeNull();
-
-    fireEvent.press(screen.getByLabelText("Show next 3 senses, 3 remaining"));
-    expect(screen.getByText("Definition 7")).toBeTruthy();
-    expect(screen.queryByTestId("dictionary-sense-show-more-0")).toBeNull();
   });
 
   it("defers supplemental sections for unusually large entries", () => {
