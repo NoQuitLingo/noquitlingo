@@ -292,6 +292,17 @@ Implication:
 - Sentence Study unknown words/collocations should still appear in Reading highlights via the global baseline even if lookup logs are not source-scoped.
 - Wordlist toggle must not hide this global study-highlight layer.
 
+## Native Inline-Span Preparation
+
+`normalizeArticleNodes.ts` prepares sentence-relative inline styles once per block
+through `buildNativeBlockSentenceInlineSpans`. Plain paragraphs skip offset
+resolution entirely. For ordered, non-overlapping sentence ranges, distribute
+each style only to its intersecting sentences; preserve source style order and
+hard-break boundary rules. Unusual overlapping/out-of-order explicit ranges use
+the existing slice semantics, not the ordered-range optimization. Do not put
+whole-block offset resolution or a whole-style-list scan back in each chunk's
+sentence mapper.
+
 ## Native Reading Vocabulary Snapshots
 
 `renderSentenceTokens.tsx` shares known-word normalization and a first-word

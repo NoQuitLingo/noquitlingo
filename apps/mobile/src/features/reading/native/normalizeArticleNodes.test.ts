@@ -175,6 +175,65 @@ describe("normalizeArticleNodes", () => {
     });
   });
 
+  it("prepares fallback sentence offsets once across all virtualized chunks", () => {
+    const sentences = Array.from(
+      { length: 10 },
+      (_, index) => `Sentence ${index}.`,
+    );
+    const text = sentences.join(" ");
+    let textReads = 0;
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            sentences,
+            get text() {
+              textReads++;
+              return text;
+            },
+            inline_spans: [
+              {
+                kind: "emphasis",
+                start: text.lastIndexOf("Sentence 9"),
+                end: text.lastIndexOf("Sentence 9") + 8,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const paragraphs = normalized.nodes.filter(
+      (node) => node.kind === "paragraph",
+    );
+    expect(paragraphs).toHaveLength(5);
+    expect(paragraphs[4].sentenceInlineSpans).toEqual([
+      [],
+      [{ kind: "emphasis", start: 0, end: 8 }],
+    ]);
+    expect(textReads).toBe(1);
+  });
+
+  it("does not read paragraph text for offset discovery when no inline styles exist", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            sentences: Array(100).fill("A sentence."),
+            get text() {
+              throw new Error("Unexpected plain paragraph offset scan");
+            },
+          },
+        ],
+      }),
+    );
+    expect(normalized.totalSentenceCount).toBe(100);
+    expect(
+      normalized.nodes.filter((node) => node.kind === "paragraph"),
+    ).toHaveLength(50);
+  });
+
   it("preserves rich semantics without creating learning anchors", () => {
     const normalized = normalizeArticleNodes(
       makeArticle({

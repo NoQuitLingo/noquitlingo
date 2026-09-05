@@ -4,7 +4,7 @@ import type {
   NormalizedArticleNodes,
 } from "./types";
 import { formatReadingMetaLine } from "../readingHeader";
-import { getNativeSentenceInlineSpans } from "./inlineSemantics";
+import { buildNativeBlockSentenceInlineSpans } from "./inlineSemantics";
 
 const normalizeSentences = (sentences?: string[]): string[] =>
   (sentences || []).map((sentence) => sentence.trim()).filter(Boolean);
@@ -83,6 +83,7 @@ export const normalizeArticleNodes = (
         return;
       }
 
+      const sentenceInlineSpans = buildNativeBlockSentenceInlineSpans(block);
       const chunkCount = Math.ceil(
         sentences.length / PARAGRAPH_SENTENCES_PER_NODE,
       );
@@ -113,8 +114,9 @@ export const normalizeArticleNodes = (
           sentenceEndIndex,
           paragraphChunkIndex: chunkIndex,
           paragraphChunkCount: chunkCount,
-          sentenceInlineSpans: chunkSentences.map((_sentence, offset) =>
-            getNativeSentenceInlineSpans(block, chunkStart + offset),
+          sentenceInlineSpans: chunkSentences.map(
+            (_sentence, offset) =>
+              sentenceInlineSpans[chunkStart + offset] || [],
           ),
           semanticRole: block.semantic_role,
           whiteSpace: block.white_space,
