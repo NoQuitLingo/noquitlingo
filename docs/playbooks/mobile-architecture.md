@@ -88,6 +88,12 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Current non-Android native `Live CC` uses the existing `expo-audio` player, `AudioService.startLiveCaptionSampleStream`, and `mobileLiveCaptionController.ts` to stream playback samples to the backend realtime-caption WebSocket proxy; keep it gated to a playable audio URI plus native sampling support. Android must not use `expo-audio` sampling because it is Visualizer-backed waveform data rather than decoded PCM; Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap and mirrors playback pause/resume/seek/rate changes from the normal Podcast player.
 - Live CC is not an Intensive Listening mode and should not be shown inside the transcript-backed player.
 
+## Activity Snapshot Preparation
+
+- Shared Reading, Sentence Study/Review, and media activity builders prepare normalized text and first-match index lookup once per immutable input array. Replace the array when text, indices or segment timings change; do not mutate an entry in place.
+- Memoize Mobile media-to-activity segment projection by the transcript array, independently of playback ticks and selected rows. A fresh full-transcript `map` inside the activity update defeats snapshot reuse.
+- Builders return independent bounded copies. Preserve blank filtering, sparse/duplicate explicit indices, positional fallback, timing normalization and window sizes; caching must not leak mutable entries between published snapshots.
+
 ## Mobile Style Guardrails
 
 - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.

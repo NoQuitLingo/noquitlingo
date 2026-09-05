@@ -918,6 +918,16 @@ export default function UnifiedPlayerRoute() {
         : null,
     [contentId, normalizedSourceType, title],
   );
+  const activitySegments = useMemo(
+    () =>
+      adjustedSegments.map((segment) => ({
+        index: segment.segmentIndex,
+        text: segment.text,
+        startSeconds: segment.startTime,
+        endSeconds: segment.endTime,
+      })),
+    [adjustedSegments],
+  );
   const playerActivityContribution = useMemo(
     () =>
       normalizedSourceType && contentId
@@ -945,12 +955,7 @@ export default function UnifiedPlayerRoute() {
               activeSegment?.segmentIndex ??
               visualActiveSegment?.segmentIndex ??
               0,
-            segments: adjustedSegments.map((segment) => ({
-              index: segment.segmentIndex,
-              text: segment.text,
-              startSeconds: segment.startTime,
-              endSeconds: segment.endTime,
-            })),
+            segments: activitySegments,
             selectedLookup: selectedWord
               ? {
                   term: selectedWord,
@@ -966,7 +971,7 @@ export default function UnifiedPlayerRoute() {
         : null,
     [
       activeSegment?.segmentIndex,
-      adjustedSegments,
+      activitySegments,
       contentId,
       currentSentenceContext,
       isAudioPlaying,

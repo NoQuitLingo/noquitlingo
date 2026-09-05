@@ -277,6 +277,16 @@ export default function AudiobookPlayerScreen() {
     [audiobookResourceId, bookId, data?.title],
   );
   const roundedActivityPositionSeconds = Math.floor(Math.max(0, currentTime));
+  const activitySegments = useMemo(
+    () =>
+      segments.map((segment, index) => ({
+        index,
+        text: segment.text,
+        startSeconds: segment.startTime,
+        endSeconds: segment.endTime,
+      })),
+    [segments],
+  );
   const audiobookActivityContribution = useMemo(
     () =>
       audiobookResourceId
@@ -299,12 +309,7 @@ export default function AudiobookPlayerScreen() {
             },
             activeSegmentIndex:
               activitySegmentIndex ?? Math.max(0, activeSegmentIndex),
-            segments: segments.map((segment, index) => ({
-              index,
-              text: segment.text,
-              startSeconds: segment.startTime,
-              endSeconds: segment.endTime,
-            })),
+            segments: activitySegments,
             selectedLookup: selectedWord
               ? {
                   term: selectedWord,
@@ -325,7 +330,7 @@ export default function AudiobookPlayerScreen() {
       isPlaying,
       activitySegmentIndex,
       roundedActivityPositionSeconds,
-      segments,
+      activitySegments,
       selectedWord,
       t,
     ],

@@ -40,16 +40,48 @@ function nonNegativeNumber(value: unknown): number | undefined {
     : undefined;
 }
 
+interface PreparedEntries<T> {
+  entries: T[];
+  firstPositionByIndex: Map<number, number>;
+}
+
+type SentenceSnapshot = ReadonlyArray<string | NormalizedSentenceInput>;
+const sentenceSnapshots = new WeakMap<
+  SentenceSnapshot,
+  PreparedEntries<SentenceSnippetActivityState>
+>();
+const mediaSnapshots = new WeakMap<
+  ReadonlyArray<NormalizedMediaSegmentInput>,
+  PreparedEntries<TranscriptSegmentActivityState>
+>();
+
+function appendEntry<T extends { index: number }>(
+  prepared: PreparedEntries<T>,
+  entry: T,
+): void {
+  // Explicit indices can be sparse or duplicated. Preserve find/findIndex's
+  // first-match rule rather than treating a sentence index as an array offset.
+  if (!prepared.firstPositionByIndex.has(entry.index)) {
+    prepared.firstPositionByIndex.set(entry.index, prepared.entries.length);
+  }
+  prepared.entries.push(entry);
+}
+
 function normalizeSentences(
-  sentences: ReadonlyArray<string | NormalizedSentenceInput>,
-): SentenceSnippetActivityState[] {
-  const result: SentenceSnippetActivityState[] = [];
+  sentences: SentenceSnapshot,
+): PreparedEntries<SentenceSnippetActivityState> {
+  const cached = sentenceSnapshots.get(sentences);
+  if (cached) return cached;
+  const prepared: PreparedEntries<SentenceSnippetActivityState> = {
+    entries: [],
+    firstPositionByIndex: new Map(),
+  };
   sentences.forEach((entry, offset) => {
     const text = normalizeActivityText(
       typeof entry === "string" ? entry : entry.text,
     );
     if (!text) return;
-    result.push({
+    appendEntry(prepared, {
       index:
         typeof entry === "string"
           ? offset
@@ -57,33 +89,68 @@ function normalizeSentences(
       text,
     });
   });
-  return result;
+  sentenceSnapshots.set(sentences, prepared);
+  return prepared;
 }
 
-function positionByIndex<T extends { index: number }>(
-  entries: ReadonlyArray<T>,
+function normalizeMediaSegments(
+  segments: ReadonlyArray<NormalizedMediaSegmentInput>,
+): PreparedEntries<TranscriptSegmentActivityState> {
+  const cached = mediaSnapshots.get(segments);
+  if (cached) return cached;
+  const prepared: PreparedEntries<TranscriptSegmentActivityState> = {
+    entries: [],
+    firstPositionByIndex: new Map(),
+  };
+  segments.forEach((entry, offset) => {
+    const text = normalizeActivityText(entry.text);
+    if (!text) return;
+    const startSec = nonNegativeNumber(entry.startSeconds);
+    const endCandidate = nonNegativeNumber(entry.endSeconds);
+    appendEntry(prepared, {
+      index: nonNegativeInteger(entry.index) ?? offset,
+      startSec,
+      endSec:
+        startSec !== undefined && endCandidate !== undefined
+          ? Math.max(startSec, endCandidate)
+          : endCandidate,
+      text,
+    });
+  });
+  mediaSnapshots.set(segments, prepared);
+  return prepared;
+}
+
+function positionByIndex<T>(
+  prepared: PreparedEntries<T>,
   index: number | undefined,
 ): number | undefined {
   if (index === undefined) return undefined;
-  const exact = entries.findIndex((entry) => entry.index === index);
-  if (exact >= 0) return exact;
-  return Math.min(entries.length - 1, Math.max(0, index));
+  return (
+    prepared.firstPositionByIndex.get(index) ??
+    Math.min(prepared.entries.length - 1, Math.max(0, index))
+  );
 }
 
-function centeredWindow<T>(
+function copyEntry<T extends object>(entry: T | undefined): T | undefined {
+  return entry ? { ...entry } : undefined;
+}
+
+function centeredWindow<T extends object>(
   entries: ReadonlyArray<T>,
   anchor: number,
   size: number,
 ): T[] {
-  if (entries.length <= size) return [...entries];
   const start = Math.max(
     0,
     Math.min(entries.length - size, anchor - Math.floor(size / 2)),
   );
-  return entries.slice(start, start + size);
+  // Public state remains independently mutable; never expose cached entries.
+  return entries.slice(start, start + size).map((entry) => ({ ...entry }));
 }
 
 export interface BuildReadingActivityStateInput {
+  /** Immutable article snapshot; replace the array when text/indices change. */
   sentences: ReadonlyArray<string | NormalizedSentenceInput>;
   selectedLookup?: LookupSelectionActivityState;
   visibleRange?: { start: number; end: number } | null;
@@ -116,7 +183,8 @@ export function selectLatestReadingLookupHistory(
 export function buildReadingActivityState(
   input: BuildReadingActivityStateInput,
 ): ReadingActivityState {
-  const sentences = normalizeSentences(input.sentences);
+  const prepared = normalizeSentences(input.sentences);
+  const sentences = prepared.entries;
   const selectedIndex = nonNegativeInteger(input.selectedLookup?.sentenceIndex);
   const visibleStart = nonNegativeInteger(input.visibleRange?.start);
   const visibleEnd = nonNegativeInteger(input.visibleRange?.end);
@@ -127,18 +195,20 @@ export function buildReadingActivityState(
           end: Math.max(visibleStart, visibleEnd),
         }
       : undefined;
-  const selectedPosition = positionByIndex(sentences, selectedIndex);
+  const selectedPosition = positionByIndex(prepared, selectedIndex);
   const visibleMidpoint = visibleRange
     ? Math.floor((visibleRange.start + visibleRange.end) / 2)
     : undefined;
-  const visiblePosition = positionByIndex(sentences, visibleMidpoint);
+  const visiblePosition = positionByIndex(prepared, visibleMidpoint);
   const anchor = selectedPosition ?? visiblePosition ?? 0;
-  const currentSentence =
-    selectedIndex !== undefined
-      ? sentences.find((entry) => entry.index === selectedIndex)
-      : visibleStart !== undefined
-        ? sentences.find((entry) => entry.index === visibleStart)
-        : undefined;
+  const currentIndex = selectedIndex ?? visibleStart;
+  const currentPosition =
+    currentIndex === undefined
+      ? undefined
+      : prepared.firstPositionByIndex.get(currentIndex);
+  const currentSentence = copyEntry(
+    currentPosition === undefined ? undefined : sentences[currentPosition],
+  );
   return {
     type: "reading",
     mode: input.mode || "article",
@@ -159,6 +229,7 @@ export interface BuildMediaActivityStateInput {
   sourceType?: "podcast" | "audiobook" | "video" | string;
   playback: PlaybackActivityState;
   activeSegmentIndex?: number;
+  /** Immutable transcript snapshot; replace the array when entries change. */
   segments: ReadonlyArray<NormalizedMediaSegmentInput>;
   transcriptVisibleRange?: { start: number; end: number } | null;
   subtitleOffsetSeconds?: number;
@@ -170,24 +241,10 @@ export interface BuildMediaActivityStateInput {
 export function buildMediaActivityState(
   input: BuildMediaActivityStateInput,
 ): MediaActivityState {
-  const segments: TranscriptSegmentActivityState[] = [];
-  input.segments.forEach((entry, offset) => {
-    const text = normalizeActivityText(entry.text);
-    if (!text) return;
-    const startSec = nonNegativeNumber(entry.startSeconds);
-    const endCandidate = nonNegativeNumber(entry.endSeconds);
-    segments.push({
-      index: nonNegativeInteger(entry.index) ?? offset,
-      startSec,
-      endSec:
-        startSec !== undefined && endCandidate !== undefined
-          ? Math.max(startSec, endCandidate)
-          : endCandidate,
-      text,
-    });
-  });
+  const prepared = normalizeMediaSegments(input.segments);
+  const segments = prepared.entries;
   const requestedIndex = nonNegativeInteger(input.activeSegmentIndex) ?? 0;
-  const activePosition = positionByIndex(segments, requestedIndex) ?? 0;
+  const activePosition = positionByIndex(prepared, requestedIndex) ?? 0;
   return {
     type: "media",
     sourceType: input.sourceType,
@@ -197,7 +254,7 @@ export function buildMediaActivityState(
       durationSec: nonNegativeNumber(input.playback.durationSec),
       playbackRate: nonNegativeNumber(input.playback.playbackRate),
     },
-    activeSegment: segments[activePosition],
+    activeSegment: copyEntry(segments[activePosition]),
     surroundingSegments: centeredWindow(
       segments,
       activePosition,
@@ -222,6 +279,7 @@ export function buildMediaActivityState(
 
 export interface BuildFocusedSentenceActivityStateInput {
   kind: "sentence_study" | "review";
+  /** Immutable sentence snapshot, shared with Reading preparation. */
   sentences: ReadonlyArray<string | NormalizedSentenceInput>;
   currentSentenceIndex?: number;
   selectedLookup?: LookupSelectionActivityState;
@@ -234,9 +292,10 @@ export interface BuildFocusedSentenceActivityStateInput {
 export function buildFocusedSentenceActivityState(
   input: BuildFocusedSentenceActivityStateInput,
 ): FocusedSentenceActivityState {
-  const sentences = normalizeSentences(input.sentences);
+  const prepared = normalizeSentences(input.sentences);
+  const sentences = prepared.entries;
   const requestedIndex = nonNegativeInteger(input.currentSentenceIndex);
-  const currentPosition = positionByIndex(sentences, requestedIndex) ?? 0;
+  const currentPosition = positionByIndex(prepared, requestedIndex) ?? 0;
   return {
     type: input.kind,
     sentences: centeredWindow(
@@ -244,7 +303,7 @@ export function buildFocusedSentenceActivityState(
       currentPosition,
       input.kind === "review" ? 1 : 3,
     ),
-    currentSentence: sentences[currentPosition],
+    currentSentence: copyEntry(sentences[currentPosition]),
     selectedLookup: input.selectedLookup,
     contextVisible: input.contextVisible,
     session: input.session,
