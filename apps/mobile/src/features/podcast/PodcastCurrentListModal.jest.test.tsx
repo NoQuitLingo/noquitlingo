@@ -4,7 +4,9 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
+import { FlatList } from "react-native";
 import { podcastApi } from "@lumoralingo/api";
 
 import {
@@ -91,6 +93,92 @@ describe("PodcastCurrentListModal under Jest", () => {
     });
     expect(screen.getByText("Current episode")).toBeTruthy();
     expect(screen.getByText("Next episode")).toBeTruthy();
+  });
+
+  it("keeps large source lists available without mounting every episode", async () => {
+    const items = Array.from({ length: 200 }, (_, index) =>
+      makeItem(index + 1, `Episode ${index + 1}`),
+    );
+    mockGetCurrentList.mockResolvedValue({ ...currentList, items } as any);
+    const view = render(
+      <PodcastCurrentListModal
+        visible
+        currentEpisodeId={2}
+        onClose={jest.fn()}
+        onSelectItem={jest.fn()}
+      />,
+    );
+    await screen.findByText("Episode 1");
+    expect(screen.queryByText("Episode 200")).toBeNull();
+    const list = view.UNSAFE_getByType(FlatList);
+    expect(list.props.data).toHaveLength(200);
+    expect(list.props.initialNumToRender).toBeLessThanOrEqual(10);
+    expect(list.props.maxToRenderPerBatch).toBeLessThanOrEqual(4);
+  });
+
+  it("updates the current selection without rereading unchanged rows", async () => {
+    const readTitle = jest.fn(() => "Unchanged episode");
+    const item = makeItem(3, "Unchanged episode");
+    Object.defineProperty(item.episode, "title", { get: readTitle });
+    mockGetCurrentList.mockResolvedValue({
+      ...currentList,
+      items: [...currentList.items.slice(0, 2), item],
+    } as any);
+    const props = {
+      visible: true,
+      onClose: jest.fn(),
+      onSelectItem: jest.fn(),
+    };
+    const view = render(
+      <PodcastCurrentListModal {...props} currentEpisodeId={2} />,
+    );
+    await screen.findByText("Unchanged episode");
+    readTitle.mockClear();
+    view.rerender(<PodcastCurrentListModal {...props} currentEpisodeId={1} />);
+    expect(readTitle).not.toHaveBeenCalled();
+    expect(
+      within(screen.getByRole("button", { selected: true })).getByText(
+        "Previous episode",
+      ),
+    ).toBeTruthy();
+
+    const onSelectItem = jest.fn();
+    view.rerender(
+      <PodcastCurrentListModal
+        {...props}
+        currentEpisodeId={1}
+        onSelectItem={onSelectItem}
+      />,
+    );
+    fireEvent.press(screen.getByText("Unchanged episode"));
+    await waitFor(() =>
+      expect(onSelectItem).toHaveBeenCalledWith(
+        item,
+        expect.objectContaining({ items: expect.any(Array) }),
+      ),
+    );
+    expect(props.onSelectItem).not.toHaveBeenCalled();
+  });
+
+  it("retains loading and safe retry feedback", async () => {
+    mockGetCurrentList.mockRejectedValueOnce(
+      new Error("private provider detail"),
+    );
+    render(
+      <PodcastCurrentListModal
+        visible
+        onClose={jest.fn()}
+        onSelectItem={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+    await screen.findByText(
+      "We couldn't load the current podcast list. Try again.",
+    );
+    expect(screen.queryByText("private provider detail")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    await screen.findByText("Current episode");
+    expect(mockGetCurrentList).toHaveBeenCalledTimes(2);
   });
 
   it("closes from the native sheet close action", async () => {

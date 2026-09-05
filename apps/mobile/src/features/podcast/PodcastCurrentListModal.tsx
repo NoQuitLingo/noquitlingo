@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  ScrollView,
+  FlatList,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -126,6 +127,57 @@ function CurrentPlayingBarsIcon() {
     </View>
   );
 }
+
+const currentListStyles = StyleSheet.create({
+  content: { paddingBottom: 4 },
+  separator: { height: 8 },
+});
+
+function CurrentListSeparator() {
+  return <View style={currentListStyles.separator} />;
+}
+
+const CurrentListRow = memo(function CurrentListRow({
+  item,
+  isCurrent,
+  onSelect,
+}: {
+  item: PodcastCurrentListItem;
+  isCurrent: boolean;
+  onSelect: (item: PodcastCurrentListItem) => void;
+}) {
+  const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
+  const { colors } = useMobileTheme();
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: isCurrent }}
+      onPress={() => onSelect(item)}
+      className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
+      style={STYLE_BORDER_DEFAULT}
+    >
+      {isCurrent ? (
+        <CurrentPlayingBarsIcon />
+      ) : (
+        <ListMusic size={17} color={colors.text.muted} />
+      )}
+      <View className="ml-3 flex-1">
+        <Text
+          className="text-text-primary text-sm font-semibold"
+          numberOfLines={1}
+        >
+          {item.episode.title}
+        </Text>
+        <Text className="text-text-muted mt-0.5 text-xs" numberOfLines={1}>
+          {item.feed.title}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+});
+
+const currentListKey = (item: PodcastCurrentListItem) =>
+  String(item.episode.id);
 
 export function buildPodcastPlaybackContextFromCurrentList(
   list: PodcastCurrentListResponse,
@@ -273,28 +325,42 @@ export function PodcastCurrentListModal({
       ? t("podcast:currentList.singleEpisode")
       : t("podcast:currentList.title");
 
-  const handleSelect = (item: PodcastCurrentListItem) => {
-    if (!currentList) return;
+  const handleSelect = useCallback(
+    (item: PodcastCurrentListItem) => {
+      if (!currentList) return;
 
-    // Commit the sheet dismissal before audio startup. Starting a different
-    // Media3 item publishes several store updates and removes the old native
-    // session; doing that in the press event can delay the Modal commit even
-    // when onClose() is called first.
-    onClose();
-    const selectItem = () => {
-      void onSelectItem(item, currentList);
-    };
-    const deferSelection = () => {
-      setTimeout(selectItem, 0);
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(deferSelection);
-      });
-    } else {
-      setTimeout(selectItem, 32);
-    }
-  };
+      // Commit the sheet dismissal before audio startup. Starting a different
+      // Media3 item publishes several store updates and removes the old native
+      // session; doing that in the press event can delay the Modal commit even
+      // when onClose() is called first.
+      onClose();
+      const selectItem = () => {
+        void onSelectItem(item, currentList);
+      };
+      const deferSelection = () => {
+        setTimeout(selectItem, 0);
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(deferSelection);
+        });
+      } else {
+        setTimeout(selectItem, 32);
+      }
+    },
+    [currentList, onClose, onSelectItem],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: PodcastCurrentListItem }) => (
+      <CurrentListRow
+        item={item}
+        isCurrent={item.episode.id === currentEpisodeId}
+        onSelect={handleSelect}
+      />
+    ),
+    [currentEpisodeId, handleSelect],
+  );
 
   return (
     <NativeBottomSheet
@@ -363,45 +429,21 @@ export function PodcastCurrentListModal({
             </TouchableOpacity>
           </View>
         ) : items.length > 0 ? (
-          <ScrollView className="max-h-96" showsVerticalScrollIndicator={false}>
-            <View className="gap-2 pb-1">
-              {items.map((item) => {
-                const isCurrent = item.episode.id === currentEpisodeId;
-                return (
-                  <TouchableOpacity
-                    key={item.episode.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isCurrent }}
-                    onPress={() => {
-                      void handleSelect(item);
-                    }}
-                    className="flex-row items-center rounded-2xl border bg-surface-canvas px-3 py-3"
-                    style={STYLE_BORDER_DEFAULT}
-                  >
-                    {isCurrent ? (
-                      <CurrentPlayingBarsIcon />
-                    ) : (
-                      <ListMusic size={17} color={colors.text.muted} />
-                    )}
-                    <View className="ml-3 flex-1">
-                      <Text
-                        className="text-text-primary text-sm font-semibold"
-                        numberOfLines={1}
-                      >
-                        {item.episode.title}
-                      </Text>
-                      <Text
-                        className="text-text-muted mt-0.5 text-xs"
-                        numberOfLines={1}
-                      >
-                        {item.feed.title}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </ScrollView>
+          <FlatList
+            testID="current-list-items"
+            className="max-h-96"
+            data={items}
+            renderItem={renderItem}
+            keyExtractor={currentListKey}
+            extraData={currentEpisodeId}
+            contentContainerStyle={currentListStyles.content}
+            ItemSeparatorComponent={CurrentListSeparator}
+            initialNumToRender={8}
+            maxToRenderPerBatch={4}
+            windowSize={3}
+            removeClippedSubviews={false}
+            showsVerticalScrollIndicator={false}
+          />
         ) : (
           <View
             className="items-center rounded-2xl border bg-surface-canvas px-4 py-8"
