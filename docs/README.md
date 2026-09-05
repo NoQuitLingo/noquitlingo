@@ -17,7 +17,7 @@
 | ------------------------ | ------------------------------------------------------------------------------ | ------------------------------------- |
 | [guides/](guides/)       | Concise onboarding and integration guidance.                                   | Yes, for their stated audience.       |
 | [playbooks/](playbooks/) | Current implementation, testing, debugging, deployment, and operational rules. | Yes.                                  |
-| [plans/](plans/)         | Dated design, implementation, and migration history.                           | Historical context only.              |
+| [plans/](plans/)         | Durable design decisions and their implementation or migration plans.          | Historical context only.              |
 | [evals/](evals/)         | Evaluation experiments, evidence, and review artifacts.                        | Evidence for the named evaluation.    |
 | [local/](local/)         | Local-only plans, generated reports, and notes grouped by initiative.          | No; never a shared source of truth.   |
 | [research/](research/)   | Dated primary-source research supporting maintained guidance.                  | Evidence for the named investigation. |
@@ -42,6 +42,25 @@
 - [Content source library](playbooks/content-source-subscriptions-v1.md)
 - [PDF runtime](playbooks/pdf-runtime.md)
 
-Do not add a second copy of a playbook under another documentation directory. Update the canonical file in `playbooks/` and link to it instead.
+## Choosing Where A Document Belongs
 
-Put non-versioned working material in `docs/local/<initiative>/`, grouped by initiative rather than artifact type. Keep shared contracts, tests, playbooks, and durable decisions in their normal tracked locations.
+- **Playbook:** rules or procedures the next contributor must follow. Update the
+  existing subsystem playbook first; create a separate one only for a distinct
+  maintained workflow, not automatically for every feature.
+- **Plan:** a durable explanation of what was chosen and why, including meaningful
+  alternatives, boundaries, migration strategy or acceptance criteria. Completed
+  designs can stay as history; completion alone is not a reason to archive them.
+- **Local document:** session checklists, exploratory findings, benchmark results,
+  verification transcripts, pass counts and handoff reports. Keep these in
+  `docs/local/<initiative>/`, even when their filenames contain a date or “plan”.
+  A completed cleanup checklist already captured by code/tests/playbooks belongs
+  here unless it preserves a distinct design decision.
+- **Raw artifacts:** traces, fixture scripts and machine-readable benchmark runs
+  stay in `.local/benchmarks/`; narrative investigation reports belong in
+  `docs/local/`. Local material is ignored and unavailable in a fresh clone.
+
+Before archiving, extract reusable rules into the matching playbook and preserve
+any genuinely durable decision in a tracked plan. Put sanitized evidence needed
+for review/release sign-off in its PR or tracker; do not create a committed plan
+just to record that checks passed. Tracked guidance must not depend on ignored
+reports. Do not maintain duplicate playbooks across directories.

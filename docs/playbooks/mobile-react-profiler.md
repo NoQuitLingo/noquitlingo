@@ -101,7 +101,7 @@ Use the concrete [Performance Regression Contracts](frontend-mobile-testing.md#p
 - Keep synthetic source IDs and responses isolated from real transport, persistence and provider commands. Do not start paid jobs merely to benchmark status scheduling.
 - Unmounting a fixture may leave module-level polling owners and derived activity tasks alive. Stop/reset them while the fake transport is still installed, or fully reload the JS runtime before restoring real transport. Verify that no fixture-owned tasks, timers or probe globals survive.
 - Archive temporary routes/probes, then remove them before the complete matching gate. Do not run that gate concurrently with restoring a diagnostic route: route/i18n guards must inspect the final product tree. Use the documented development account when required; do not weaken auth guards for a benchmark.
-- Export traces before reload, stop all owned profiler sessions/heartbeat timers, and leave playback and navigation in a known state. Ordinary Reading/playback checks can persist study time or progress even without an explicit mutation button; record those effects instead of calling the entire run read-only.
+- Export traces before reload, stop all owned profiler sessions/heartbeat timers, and restore any changed app preferences, OS font scale or device settings. Leave playback and navigation in a known state. Ordinary Reading/playback checks can persist study time or progress even without an explicit mutation button; record those effects instead of calling the entire run read-only.
 
 ### Local Experiment Records
 
@@ -113,10 +113,10 @@ Keep device-specific runs under `.local/benchmarks/runs/<suite>/<run-id>/` and a
 - Separate raw measurements from derived ratios and label cumulative CPU time distinctly from wall-clock latency.
 - Redact device serials, account data, headers, cookies, tokens, and private network details.
 - Do not overwrite old runs when code or inputs change. Create a new run ID.
-- Keep reusable rules in this playbook. Keep one-off timelines and numeric evidence in `.local`.
-- Because `.local` is not committed, copy evidence required for a PR or release decision into the relevant committed report or tracker item.
+- Keep reusable rules in this playbook. Narrative audits, one-off timelines and verification reports belong in `docs/local/<initiative>/`; raw traces, replay scripts and machine-readable runs stay in `.local/benchmarks/`.
+- Both locations are ignored. Attach sanitized evidence needed for a PR or release decision to that review or tracker item; do not use `docs/plans/` as a default benchmark-report archive or make shared guidance depend on local evidence.
 
-Use [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md) for touch automation, logcat, UI state, and native frame evidence. The [mobile performance audit](../plans/2026-09-05-mobile-performance-audit.md) is a worked example with accepted/rejected evidence and explicit remaining risks, not a permanent device budget.
+Use [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md) for touch automation, logcat, UI state, and native frame evidence. See [documentation placement](../README.md#choosing-where-a-document-belongs) when promoting a finding into maintained guidance.
 
 ## Export
 

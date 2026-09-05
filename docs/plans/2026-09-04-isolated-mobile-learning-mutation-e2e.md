@@ -8,6 +8,13 @@
 
 **Scope:** Android development client, Maestro, the real FastAPI process, and a run-scoped PostgreSQL database
 
+This record preserves the isolation, public-API verification and process/database
+ownership decisions. Its implementation checklist and dated result are historical,
+not a live test-status tracker. Current commands and prerequisites belong in the
+[Mobile Maestro guide](../../apps/mobile/maestro/README.md); use the
+[frontend/mobile testing playbook](../playbooks/frontend-mobile-testing.md) for
+gate selection.
+
 ## 1. Goal
 
 Add a repeatable end-to-end suite that proves a learning action performed in the Mobile UI is durably persisted by the real Backend.

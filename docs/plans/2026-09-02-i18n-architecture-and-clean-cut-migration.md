@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-02
 
-**Status:** Implemented; release verification is tracked by the current change set
+**Status:** Implemented; retained as a historical architecture and migration record, not current release sign-off
 
 **Implementation update:** 2026-09-04
 
@@ -893,6 +893,10 @@ Deliverables:
 Exit criteria: merge and release as one complete boundary only after the full Definition of Done passes, with no official “only some pages support Chinese” state.
 
 ## 17. Definition of Done
+
+This is the original acceptance checklist, not a live release-status tracker.
+Use the maintained playbook's gates and the candidate release's evidence for
+current sign-off; unchecked boxes here do not establish a current failure.
 
 - [ ] All 15 production catalogs have 100% semantic-key and placeholder parity, with valid locale-specific plural categories.
 - [ ] Web, Mobile, Desktop, and Extension select the correct locale on first launch.

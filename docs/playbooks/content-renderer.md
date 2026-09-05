@@ -294,11 +294,96 @@ Implication:
 
 ## Reading WordWise Annotations
 
-Reading WordWise meanings belong directly below their highlighted word or phrase,
-not in sentence footers. Keep original token wrapping and lookup hosts; use
-measured annotation lanes, visible-only demand and per-sentence subscriptions.
-See [Reading WordWise](reading-wordwise.md) for gestures, ownership, provider
-bounds, layout edge cases and real-device verification.
+### Product Contract
+
+- Show short **simple-English meanings directly below highlighted targets**, like
+  the sibling extension / Kindle; not sentence footers, dictionary sheets, or
+  explanation-locale translations. The extension is a UX reference, not a runtime
+  dependency.
+- Marker taps keep the existing highlight/save operation and reveal a hint without
+  opening lookup. Normal clicks still open lookup. Web/Desktop Ctrl/⌘+click
+  quick-marks with Marker Mode off; two short Ctrl/⌘ **key taps**, not word double
+  clicks, toggle automatic hints. Ignore editing, dialogs, held/repeated keys,
+  other shortcuts, pointer gestures and window blur.
+- The toolbar button beside Marker Mode and Learning settings share the persisted
+  `readingWordWiseEnabled` preference, default false. Automatic mode explains
+  visible **rendered highlights**, respecting existing wordlist/study/mastery and
+  collocation-display rules; it never marks words or writes learning state.
+- Explicit marker taps work with automatic mode off. Turning automatic mode off
+  hides hints and resets expansion; a later explicit tap can reveal one again.
+  `markerModePrefetchExplanation` remains an independent full-explanation setting.
+- Enable only in normal text Reading, not Article Review or page/image readers.
+
+### Ownership
+
+| Boundary                                              | Owner                                                                                                                       |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Authenticated `POST /api/reading/wordwise` and schema | `app/api/routers/content_interfaces/reading.py`, `app/models/content/reading_wordwise_schemas.py`                           |
+| Provider admission, prompt, validation and cache      | `app/services/learning/reading_wordwise_service.py`                                                                         |
+| Typed client                                          | `packages/api/src/readingWordWise.ts`                                                                                       |
+| Scoped demand and per-sentence subscriptions          | `packages/shared/src/utils/readingWordWise.ts`, `packages/shared/src/hooks/useReadingWordWise.ts`                           |
+| Shared annotation geometry                            | `packages/shared/src/utils/wordWiseLayout.ts`                                                                               |
+| Web / Native measured layers                          | `apps/web/src/components/reading/ReadingWordWiseTips.tsx`, `apps/mobile/src/features/reading/native/NativeWordWiseTips.tsx` |
+
+### Layout Guardrails
+
+- Preserve original word/space/punctuation hosts, horizontal advances, token keys
+  and touch behavior. Never widen a word for its meaning or merge native phrase
+  tokens into an unbreakable box: wrapping and virtual-list anchors must not change.
+- Measure relative to the existing paragraph/token row, not screen coordinates.
+  Draw annotations in a separate layer with real vertical space below the text.
+  Wrapped phrases anchor to their last-line fragment; repeated occurrences have
+  separate anchors while sharing a contextual result.
+- Allocate nearest-center slots, clamp to row edges and ellipsize crowded hints.
+  Web hover widens horizontally without changing lane height, avoiding pointer
+  oscillation. Web focus/click or Mobile hint taps reveal the full meaning with
+  opaque backing and enough wrapping space; Escape/blur collapses Web expansion.
+- Re-measure on width, font scale or authoritative span changes and reject stale
+  async measurements. Results update the annotation subtree, not every token;
+  lane-height changes may update sentence spacing without replacing token hosts.
+  Keep English content LTR inside RTL UI.
+- Do not create automatic loading lanes throughout overscan. Present them when
+  visible and scrolling settles; retain presented lanes while scrolling to avoid
+  paragraph collapse behind the reader.
+
+### Demand And Provider Safety
+
+- Own one controller per backend/account/source, prepare targets at registration,
+  and dispatch **one active batch of at most eight** from current visible demand,
+  prioritizing manual taps. Pause during native scrolling/restoration and cancel
+  on reader inactivity or owner replacement. Do not scan/prefetch the whole chapter.
+- Separate settings/scroll publication from owner teardown. Stale requests cannot
+  publish into a new owner; bound caches, abort/deadline timers and manual targets.
+  Outcome eviction bounds unmounted contexts, not all mounted presentations.
+- Authentication closes its short DB session before provider work. The service
+  never acquires a DB session or writes learning state; use shared `llm_service`
+  with bounded per-process admission, no waiting queue and a generation deadline.
+  Admission is not a per-user billing quota. Never log quoted prompt content.
+- Bound target/context sizes and center context on the target. Cache by user,
+  provider/model, context and prompt version; bump the version on semantic changes.
+  Keep the target's grammatical role and meaning without absorbing negation or
+  borrowing surrounding subjects/objects. Exact tuning limits live in the owners.
+- Validate response IDs and short English glosses. Cache explicit `unavailable`,
+  not malformed/missing `error` results. Use safe busy/provider codes and explicit
+  inline retry, never raw error messages or unbounded automatic retries.
+  UI copy uses `reading:wordWise.*`; `annotationLabel` source-equality exceptions
+  allow only a reviewed neutral separator, not untranslated product sentences.
+
+### Verification
+
+For cross-boundary changes run `pnpm test:ci`, the backend fast gate and
+`pnpm --filter @lumoralingo/web test:e2e e2e/critical-reading.spec.ts`. Keep the
+pool-size-one API test proving blocked generation holds no connection. Mocked
+rectangles in geometry/component tests do not prove physical layout.
+
+On a real device verify word/phrase marking versus normal lookup, reload
+persistence, crowded/long and wrapped hints, font scaling, retry without another
+mark, scroll continuation and leaving Reading. Check target/label bounds and
+next-line clearance. Controlled responses establish geometry and demand bounds,
+not AI quality or latency; spot-check real generation separately with public
+synthetic contexts. Use the [device debugging](mobile-cdp-adb-debugging.md#foreground-and-automation-pitfalls)
+and [profiler fixture/cleanup](mobile-react-profiler.md#safe-diagnostic-fixtures)
+rules. Keep individual run reports in `docs/local/reading-wordwise/`.
 
 ## Native Inline-Span Preparation
 

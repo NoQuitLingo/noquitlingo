@@ -72,7 +72,7 @@ Example:
 - Prefer platform-neutral verbs such as `Select` over `click` or `tap` in shared copy.
 - Avoid internal terms such as `signal`, `stage 0`, `source_id`, `runtime`, `provider`, and `sync scope` outside explicitly advanced tools.
 - Use real pluralization; never show `item(s)` or `1 episodes`.
-- English is the default UI language until a locale is explicitly selected. Chinese remains appropriate where it names a Chinese explanation/translation feature or localized content.
+- Product copy follows the resolved UI locale, including Follow system; English is the source catalog and fallback, not a forced initial UI language. Keep explanation language and user content independent. Follow [Internationalization](internationalization.md).
 
 ## Accessibility
 

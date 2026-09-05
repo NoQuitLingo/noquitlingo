@@ -231,7 +231,7 @@ Load these on demand before touching the matching area:
 | Content OCR runtime                      | `docs/playbooks/content-ocr-runtime.md`                      |
 | Context-aware image generation           | `docs/playbooks/context-aware-image-generation.md`           |
 | Content protocol, EPUB, source IDs       | `docs/playbooks/content-protocol-epub.md`                    |
-| Content renderer                         | `docs/playbooks/content-renderer.md`                         |
+| Content renderer / WordWise              | `docs/playbooks/content-renderer.md`                         |
 | Preview diagnostics                      | `docs/playbooks/preview-diagnostics.md`                      |
 | Content review queues                    | `docs/playbooks/content-review-queues.md`                    |
 | Content source subscriptions             | `docs/playbooks/content-source-subscriptions-v1.md`          |
@@ -263,7 +263,6 @@ Load these on demand before touching the matching area:
 | PDF runtime                              | `docs/playbooks/pdf-runtime.md`                              |
 | Post-change verification                 | `docs/playbooks/post-change-verification.md`                 |
 | Standalone egress proxy                  | `docs/playbooks/setup-proxy-client.md`                       |
-| Reading WordWise                         | `docs/playbooks/reading-wordwise.md`                         |
 | Review debugging                         | `docs/playbooks/review-debugging.md`                         |
 | Runtime cache diagnostics                | `docs/playbooks/runtime-cache-diagnostics.md`                |
 | SDK debugging                            | `docs/playbooks/sdk-debugging.md`                            |
