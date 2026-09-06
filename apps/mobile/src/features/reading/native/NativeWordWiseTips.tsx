@@ -58,22 +58,31 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
   const { t } = useI18n();
   const themed = useThemedStyles(styles);
   const { fontScale, width: windowWidth } = useWindowDimensions();
-  const terms = useMemo(
-    () => [
-      ...new Set(
-        spans.flatMap((span) =>
-          span.lookupText && span.variant !== "word" && span.variant !== "plain"
-            ? [span.lookupText]
-            : [],
-        ),
-      ),
-    ],
-    [spans],
-  );
+  const { terms, collocationTerms } = useMemo(() => {
+    const highlighted = new Set<string>();
+    const detected = new Set<string>();
+    for (const span of spans) {
+      if (!span.lookupText) continue;
+      if (span.variant === "collocation") detected.add(span.lookupText);
+      else if (
+        span.variant === "study-word" ||
+        span.variant === "study-phrase" ||
+        span.variant === "wordbook-phrase" ||
+        span.variant === "vocab"
+      )
+        highlighted.add(span.lookupText);
+    }
+    return { terms: [...highlighted], collocationTerms: [...detected] };
+  }, [spans]);
   const {
     data: { hints },
     actions: { retry },
-  } = useReadingWordWiseSentence(sentence, terms, sentenceIndex);
+  } = useReadingWordWiseSentence(
+    sentence,
+    terms,
+    sentenceIndex,
+    collocationTerms,
+  );
   const [anchors, setAnchors] = useState<WordWiseAnchor[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [expandedHeight, setExpandedHeight] = useState(0);

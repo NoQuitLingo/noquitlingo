@@ -60,6 +60,7 @@ export const useSettingsStore = create<SettingsState>()(
       autoPronounce: true,
       markerModePrefetchExplanation: true,
       readingWordWiseEnabled: false,
+      readingWordWiseIncludeUnhighlightedCollocations: false,
       collocationDisplayLevel: "core",
       focusListeningQuickMarkEnabled: true,
       focusListeningTranscriptRevealOnDemand: true,
@@ -97,6 +98,9 @@ export const useSettingsStore = create<SettingsState>()(
         set({ markerModePrefetchExplanation }),
       setReadingWordWiseEnabled: (readingWordWiseEnabled) =>
         set({ readingWordWiseEnabled }),
+      setReadingWordWiseIncludeUnhighlightedCollocations: (
+        readingWordWiseIncludeUnhighlightedCollocations,
+      ) => set({ readingWordWiseIncludeUnhighlightedCollocations }),
       setCollocationDisplayLevel: (collocationDisplayLevel) =>
         set({ collocationDisplayLevel }),
       setFocusListeningQuickMarkEnabled: (focusListeningQuickMarkEnabled) =>

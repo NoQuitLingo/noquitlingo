@@ -277,6 +277,7 @@ interface WebSettings {
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
+  readingWordWiseIncludeUnhighlightedCollocations: boolean;
   collocationDisplayLevel: CollocationDisplayLevel;
   activeWordbookWords?: string[];
   podcastSpeed: number;
@@ -2187,6 +2188,31 @@ const SettingsPage = () => {
                         value={settings.readingWordWiseEnabled}
                         onChange={(value) =>
                           updateSetting("readingWordWiseEnabled", value)
+                        }
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title={t(
+                        "reading:wordWise.includeUnhighlightedCollocations",
+                      )}
+                      description={t(
+                        "reading:wordWise.includeUnhighlightedCollocationsDescription",
+                      )}
+                      layout="inline"
+                    >
+                      <Toggle
+                        ariaLabel={t(
+                          "reading:wordWise.includeUnhighlightedCollocations",
+                        )}
+                        value={
+                          settings.readingWordWiseIncludeUnhighlightedCollocations ===
+                          true
+                        }
+                        onChange={(value) =>
+                          updateSetting(
+                            "readingWordWiseIncludeUnhighlightedCollocations",
+                            value,
+                          )
                         }
                       />
                     </SettingsRow>

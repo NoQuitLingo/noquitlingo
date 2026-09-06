@@ -43,6 +43,7 @@ const settingsMocks = vi.hoisted(() => ({
   setExplanationLocale: vi.fn(),
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
+  setReadingWordWiseIncludeUnhighlightedCollocations: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
   setContextualLookupMaxTurns: vi.fn(),
   setCollocationDisplayLevel: vi.fn(),
@@ -136,6 +137,8 @@ const storeMockState = vi.hoisted(() => ({
     reminderTime: "09:00",
     autoPronounce: false,
     markerModePrefetchExplanation: false,
+    readingWordWiseEnabled: false,
+    readingWordWiseIncludeUnhighlightedCollocations: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     focusListeningQuickMarkEnabled: false,
     focusListeningTranscriptRevealOnDemand: false,
@@ -218,11 +221,13 @@ vi.mock("@expo/ui", async () => {
     modifiers,
     onValueChange,
     value,
+    testID,
   }: {
     disabled?: boolean;
     modifiers?: unknown[];
     onValueChange?: (value: boolean) => void;
     value: boolean;
+    testID?: string;
   }) => {
     expoUiMockState.switchProps.push({
       disabled,
@@ -231,7 +236,11 @@ vi.mock("@expo/ui", async () => {
       value,
     });
     return (
-      <Text accessibilityRole="switch" onPress={() => onValueChange?.(!value)}>
+      <Text
+        testID={testID}
+        accessibilityRole="switch"
+        onPress={() => onValueChange?.(!value)}
+      >
         {value ? "On" : "Off"}
       </Text>
     );
@@ -672,6 +681,15 @@ vi.mock("@lumoralingo/store", async () => {
       notifySettingsListeners();
     },
     setMarkerModePrefetchExplanation: vi.fn(),
+    setReadingWordWiseEnabled: vi.fn(),
+    setReadingWordWiseIncludeUnhighlightedCollocations: (value: boolean) => {
+      settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations(value);
+      storeMockState.settings = {
+        ...storeMockState.settings,
+        readingWordWiseIncludeUnhighlightedCollocations: value,
+      };
+      notifySettingsListeners();
+    },
     setCollocationDisplayLevel: (
       collocationDisplayLevel: "basic" | "core" | "full",
     ) => {
@@ -809,6 +827,8 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
+    storeMockState.settings.readingWordWiseEnabled = false;
+    storeMockState.settings.readingWordWiseIncludeUnhighlightedCollocations = false;
     storeMockState.settings.collocationDisplayLevel = "core";
     storeMockState.settings.enabledDictionarySourceIds = [];
     storeMockState.settings.contextualLookupMaxTurns = 10;
@@ -1151,6 +1171,36 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(settingsMocks.setExplanationLocale).toHaveBeenCalledWith("zh-CN");
     expect(storeMockState.settings.explanationLocale).toBe("zh-CN");
+  });
+
+  it("defaults WordWise to highlights and lets the user opt in and out of all collocations", async () => {
+    const originalPlatform = Platform.OS;
+    Platform.OS = "ios";
+    try {
+      renderWithProviders(<LearningSettingsScreen />);
+      const toggle = await screen.findByTestId(
+        "wordwise-unhighlighted-collocations-switch",
+      );
+      expect(toggle.props.children).toBe("Off");
+      fireEvent.press(toggle);
+      expect(
+        settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations,
+      ).toHaveBeenLastCalledWith(true);
+      expect(
+        screen.getByTestId("wordwise-unhighlighted-collocations-switch").props
+          .children,
+      ).toBe("On");
+      fireEvent.press(
+        screen.getByTestId("wordwise-unhighlighted-collocations-switch"),
+      );
+      expect(
+        settingsMocks.setReadingWordWiseIncludeUnhighlightedCollocations,
+      ).toHaveBeenLastCalledWith(false);
+      expect(storeMockState.settings.readingWordWiseEnabled).toBe(false);
+      expect(storeMockState.settings.collocationDisplayLevel).toBe("core");
+    } finally {
+      Platform.OS = originalPlatform;
+    }
   });
 
   it("updates the global collocation display level", async () => {

@@ -55,6 +55,21 @@ describe("synced preference primitives", () => {
     });
   });
 
+  it("defaults WordWise to highlighted targets and syncs the optional collocation scope", () => {
+    const key = "readingWordWiseIncludeUnhighlightedCollocations";
+    expect(SYNCED_PREFERENCE_DEFAULTS[key]).toBe(false);
+    for (const value of [true, false]) {
+      expect(extractSyncableSettings({ [key]: value })).toEqual({
+        [key]: value,
+      });
+    }
+    for (const invalid of ["true", "false", 1, null]) {
+      expect(() => normalizeSyncedPreferencePatch({ [key]: invalid })).toThrow(
+        `Invalid ${key}`,
+      );
+    }
+  });
+
   it("validates the final replay context preference as a boolean", () => {
     expect(
       normalizeSyncedPreferencePatch({

@@ -45,12 +45,17 @@ function buildTargetFromNormalizedSentence(term: string, text: string) {
 type Registration = {
   sentence: string;
   terms: readonly string[];
+  /** Rendered, unhighlighted detected collocations; automatic hints are opt-in. */
+  collocationTerms?: readonly string[];
   sentenceIndex?: number;
   visible: boolean;
 };
 
 type PreparedTarget = NonNullable<ReturnType<typeof buildWordWiseTarget>>;
-type PreparedRegistration = Registration & { targets: PreparedTarget[] };
+type PreparedRegistration = Registration & {
+  targets: PreparedTarget[];
+  collocationTargets: PreparedTarget[];
+};
 
 /** One owner per Reading source/account. No UI, persistence or learning writes. */
 export function createReadingWordWise(client: WordWiseClient) {
@@ -62,6 +67,7 @@ export function createReadingWordWise(client: WordWiseClient) {
   const listeners = new Map<string, Set<() => void>>();
   let visibleRange: { start: number; end: number } | null = null;
   let autoEnabled = false;
+  let includeUnhighlightedCollocations = false;
   let active = false;
   let paused = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,15 +101,18 @@ export function createReadingWordWise(client: WordWiseClient) {
     const priority = new Set<string>();
     for (const row of registrations.values()) {
       const selected = manual.get(row.sentence);
+      const automaticTargets = includeUnhighlightedCollocations
+        ? [...row.targets, ...row.collocationTargets]
+        : row.targets;
       if (autoEnabled && active && !paused && isVisible(row)) {
-        for (const target of row.targets) presented.add(target.key);
+        for (const target of automaticTargets) presented.add(target.key);
       }
       // Do not mount off-screen placeholders on enable. Once presented, retain
       // the footer while scrolling so its paragraph does not collapse behind us.
       const targets = new Map(
         [
           ...(autoEnabled
-            ? row.targets.filter((target) => presented.has(target.key))
+            ? automaticTargets.filter((target) => presented.has(target.key))
             : []),
           ...(selected?.values() || []),
         ].map((target) => [target.key, target]),
@@ -233,11 +242,16 @@ export function createReadingWordWise(client: WordWiseClient) {
   return {
     register(owner: symbol, registration: Registration) {
       const text = registration.sentence.replace(/\s+/gu, " ").trim();
-      const targets = [...new Set(registration.terms)].flatMap((term) => {
-        const target = buildTargetFromNormalizedSentence(term, text);
-        return target ? [target] : [];
+      const prepare = (terms: readonly string[]) =>
+        [...new Set(terms)].flatMap((term) => {
+          const target = buildTargetFromNormalizedSentence(term, text);
+          return target ? [target] : [];
+        });
+      registrations.set(owner, {
+        ...registration,
+        targets: prepare(registration.terms),
+        collocationTargets: prepare(registration.collocationTerms || []),
       });
-      registrations.set(owner, { ...registration, targets });
       refresh();
       return () => {
         registrations.delete(owner);
@@ -265,6 +279,7 @@ export function createReadingWordWise(client: WordWiseClient) {
     },
     configure(options: {
       autoEnabled: boolean;
+      includeUnhighlightedCollocations?: boolean;
       active: boolean;
       paused?: boolean;
     }) {
@@ -273,6 +288,8 @@ export function createReadingWordWise(client: WordWiseClient) {
         presented.clear();
       }
       autoEnabled = options.autoEnabled;
+      includeUnhighlightedCollocations =
+        options.includeUnhighlightedCollocations === true;
       active = options.active;
       paused = options.paused === true;
       if (!active) {

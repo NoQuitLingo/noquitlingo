@@ -10,9 +10,11 @@ import { useI18n } from "@lumoralingo/i18n/react";
 export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
   sentence,
   terms,
+  collocationTerms,
 }: {
   sentence: string;
   terms: readonly string[];
+  collocationTerms: readonly string[];
 }) {
   const { t } = useI18n();
   const layer = useRef<HTMLSpanElement>(null);
@@ -20,7 +22,7 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
   const {
     data: { hints },
     actions: { setVisible, retry },
-  } = useReadingWordWiseSentence(sentence, terms);
+  } = useReadingWordWiseSentence(sentence, terms, undefined, collocationTerms);
   const [geometry, setGeometry] = useState<{
     width: number;
     fontSize: number;
@@ -132,7 +134,14 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
       window.removeEventListener("resize", measure);
       document.fonts?.removeEventListener("loadingdone", measure);
     };
-  }, [requestedTerms, terms, hasHints, expanded, expandedHeight]);
+  }, [
+    requestedTerms,
+    terms,
+    collocationTerms,
+    hasHints,
+    expanded,
+    expandedHeight,
+  ]);
 
   useLayoutEffect(() => {
     const node = expandedLabel.current;

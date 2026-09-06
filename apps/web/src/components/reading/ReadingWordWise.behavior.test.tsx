@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createReadingWordWise,
+  filterCollocationsByLevel,
   ReadingWordWiseContext,
 } from "@lumoralingo/shared";
 import type { WordWiseClient } from "@lumoralingo/api";
@@ -99,6 +100,7 @@ it("shows contextual tips only for visible rendered highlights and keeps token D
         text="A fragile box takes off."
         highlightSet={new Set(["fragile", "box"])}
         knownWords={new Set(["box"])}
+        studyPhraseSet={new Set(["takes off"])}
         collocations={[
           {
             text: "takes off",
@@ -148,6 +150,157 @@ it("shows contextual tips only for visible rendered highlights and keeps token D
   );
   act(() => controller.configure({ autoEnabled: false, active: false }));
 });
+
+it("excludes unmarked detected collocations unless opted in, without changing token hosts", async () => {
+  const client = vi.fn<WordWiseClient>().mockImplementation(async (items) => ({
+    items: items.map(({ id }) => ({
+      id,
+      status: "ready",
+      gloss: "short meaning",
+    })),
+  }));
+  const controller = createReadingWordWise(client);
+  controller.configure({ autoEnabled: true, active: true });
+  render(
+    <ReadingWordWiseContext.Provider value={controller}>
+      <SentenceBlock
+        text="A fragile box takes off."
+        studyWordSet={new Set(["fragile"])}
+        collocations={[
+          {
+            text: "takes off",
+            start_word_idx: 3,
+            end_word_idx: 4,
+            key_word: "take",
+            difficulty: 2,
+          },
+        ]}
+      />
+    </ReadingWordWiseContext.Provider>,
+  );
+  act(() =>
+    intersections.forEach((callback) => callback([{ isIntersecting: true }])),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  const requestedTerms = client.mock.calls.flatMap(([items]) =>
+    items.map((item) => item.term),
+  );
+  expect(requestedTerms).toEqual(["fragile"]);
+  expect(
+    screen.getByRole("button", { name: "fragile: short meaning" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "takes off: short meaning" }),
+  ).not.toBeInTheDocument();
+  const tokens = [...document.querySelectorAll("[data-word]")];
+
+  act(() =>
+    controller.configure({
+      autoEnabled: true,
+      active: true,
+      includeUnhighlightedCollocations: true,
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(client.mock.calls[1][0].map((item) => item.term)).toEqual([
+    "takes off",
+  ]);
+  expect(
+    screen.getByRole("button", { name: "takes off: short meaning" }),
+  ).toBeInTheDocument();
+  expect([...document.querySelectorAll("[data-word]")]).toEqual(tokens);
+
+  act(() =>
+    controller.configure({
+      autoEnabled: true,
+      active: true,
+      includeUnhighlightedCollocations: false,
+    }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "takes off: short meaning" }),
+  ).not.toBeInTheDocument();
+  act(() => controller.reveal("takes off", "A fragile box takes off."));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  expect(
+    screen.getByRole("button", { name: "takes off: short meaning" }),
+  ).toBeInTheDocument();
+  expect(client).toHaveBeenCalledTimes(2);
+  act(() => controller.configure({ autoEnabled: false, active: false }));
+});
+
+it.each(["study", "wordbook", "mastered", "filtered"])(
+  "respects %s phrase eligibility in automatic WordWise",
+  async (kind) => {
+    const client = vi
+      .fn<WordWiseClient>()
+      .mockImplementation(async (items) => ({
+        items: items.map(({ id }) => ({
+          id,
+          status: "ready",
+          gloss: "short meaning",
+        })),
+      }));
+    const controller = createReadingWordWise(client);
+    controller.configure({
+      autoEnabled: true,
+      active: true,
+      includeUnhighlightedCollocations:
+        kind === "mastered" || kind === "filtered",
+    });
+    const collocations = [
+      {
+        text: "takes off",
+        start_word_idx: 3,
+        end_word_idx: 4,
+        key_word: "take",
+        difficulty: 2 as const,
+      },
+    ];
+    render(
+      <ReadingWordWiseContext.Provider value={controller}>
+        <SentenceBlock
+          text="A fragile box takes off."
+          studyPhraseSet={kind === "study" ? new Set(["takes off"]) : undefined}
+          wordbookPhraseSet={
+            kind === "wordbook" ? new Set(["takes off"]) : undefined
+          }
+          knownWords={kind === "mastered" ? new Set(["takes off"]) : undefined}
+          collocations={filterCollocationsByLevel(
+            collocations,
+            kind === "filtered" ? "basic" : "core",
+          )}
+        />
+      </ReadingWordWiseContext.Provider>,
+    );
+    act(() =>
+      intersections.forEach((callback) => callback([{ isIntersecting: true }])),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    if (kind === "study" || kind === "wordbook") {
+      expect(client.mock.calls[0][0].map((item) => item.term)).toEqual([
+        "takes off",
+      ]);
+      expect(
+        screen.getByRole("button", { name: "takes off: short meaning" }),
+      ).toBeInTheDocument();
+    } else {
+      expect(client).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("button", { name: "takes off: short meaning" }),
+      ).not.toBeInTheDocument();
+    }
+    act(() => controller.configure({ autoEnabled: false, active: false }));
+  },
+);
 
 it("keeps provider failures safe and supports direct retry", async () => {
   const client = vi

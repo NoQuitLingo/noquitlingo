@@ -1,5 +1,7 @@
 {
   "wordWise": {
+    "includeUnhighlightedCollocations": "为所有搭配显示 WordWise 提示",
+    "includeUnhighlightedCollocationsDescription": "也为检测到但未高亮的搭配显示提示。关闭时，仅为高亮的单词和短语显示提示。",
     "annotationLabel": "{{term}}：{{meaning}}",
     "toggle": "显示 WordWise 提示",
     "description": "阅读时，为高亮单词和短语显示简短的英文释义。",

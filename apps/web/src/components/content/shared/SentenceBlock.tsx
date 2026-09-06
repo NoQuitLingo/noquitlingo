@@ -442,6 +442,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   const rendered = useMemo(() => {
     const result: React.ReactNode[] = [];
     const wordWiseTerms = new Set<string>();
+    const wordWiseCollocationTerms = new Set<string>();
     const richTokenRange = (
       startToken: number,
       endTokenExclusive: number,
@@ -664,8 +665,11 @@ export const SentenceBlock = memo(function SentenceBlock({
             ? phraseLookupText
             : undefined;
         const isStudiedPhrase = showHighlights && collocInfo.isStudiedPhrase;
-        if (phraseCanLookup && phraseLookupText)
-          wordWiseTerms.add(phraseLookupText);
+        if (phraseCanLookup && phraseLookupText) {
+          (isStudiedPhrase ? wordWiseTerms : wordWiseCollocationTerms).add(
+            phraseLookupText,
+          );
+        }
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
@@ -800,7 +804,11 @@ export const SentenceBlock = memo(function SentenceBlock({
       i++;
     }
 
-    return { nodes: result, terms: [...wordWiseTerms] };
+    return {
+      nodes: result,
+      terms: [...wordWiseTerms],
+      collocationTerms: [...wordWiseCollocationTerms],
+    };
   }, [
     tokens,
     wordToCollocation,
@@ -842,7 +850,11 @@ export const SentenceBlock = memo(function SentenceBlock({
     >
       {rendered.nodes}
       {wordWise ? (
-        <ReadingWordWiseTips sentence={sentenceText} terms={rendered.terms} />
+        <ReadingWordWiseTips
+          sentence={sentenceText}
+          terms={rendered.terms}
+          collocationTerms={rendered.collocationTerms}
+        />
       ) : null}
     </p>
   );

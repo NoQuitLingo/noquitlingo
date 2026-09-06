@@ -1,5 +1,7 @@
 {
   "wordWise": {
+    "includeUnhighlightedCollocations": "모든 연어에 WordWise 표시",
+    "includeUnhighlightedCollocationsDescription": "감지된 연어가 강조 표시되지 않았더라도 힌트를 표시합니다. 끄면 강조 표시된 단어와 구문에만 표시합니다.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "WordWise 힌트 표시",
     "description": "읽는 동안 강조된 단어와 구절의 짧은 영어 뜻을 표시합니다.",

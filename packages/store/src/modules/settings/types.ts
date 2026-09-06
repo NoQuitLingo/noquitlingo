@@ -16,6 +16,7 @@ export interface SettingsState {
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
+  readingWordWiseIncludeUnhighlightedCollocations: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   focusListeningQuickMarkEnabled: boolean;
   focusListeningTranscriptRevealOnDemand: boolean;
@@ -46,6 +47,9 @@ export interface SettingsState {
   setAutoPronounce: (enabled: boolean) => void;
   setMarkerModePrefetchExplanation: (enabled: boolean) => void;
   setReadingWordWiseEnabled: (enabled: boolean) => void;
+  setReadingWordWiseIncludeUnhighlightedCollocations: (
+    enabled: boolean,
+  ) => void;
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
   setFocusListeningQuickMarkEnabled: (enabled: boolean) => void;
   setFocusListeningTranscriptRevealOnDemand: (enabled: boolean) => void;

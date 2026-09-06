@@ -1,5 +1,7 @@
 {
   "wordWise": {
+    "includeUnhighlightedCollocations": "सभी सहप्रयोगों के लिए WordWise",
+    "includeUnhighlightedCollocationsDescription": "पहचाने गए ऐसे सहप्रयोगों के लिए भी संकेत दिखाएँ जो हाइलाइट नहीं हैं। बंद होने पर केवल हाइलाइट किए गए शब्दों और वाक्यांशों के लिए संकेत दिखेंगे।",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "WordWise संकेत दिखाएँ",
     "description": "पढ़ते समय हाइलाइट किए गए शब्दों और वाक्यांशों के छोटे अंग्रेज़ी अर्थ दिखाएँ।",

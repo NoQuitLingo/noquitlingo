@@ -1,5 +1,7 @@
 {
   "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise para todas as colocações",
+    "includeUnhighlightedCollocationsDescription": "Mostra dicas também para colocações detectadas sem destaque. Quando desativado, mostra apenas para palavras e expressões destacadas.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "Mostrar dicas do WordWise",
     "description": "Mostra significados curtos em inglês para palavras e expressões destacadas durante a leitura.",

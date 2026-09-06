@@ -624,7 +624,7 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
       if (url.pathname === "/api/learning/highlight-state") {
         await fulfillJson(route, {
           schema_version: 2,
-          revision: "v2:wordwise",
+          revision: `v2:sha256:${"a".repeat(64)}`,
           generated_at: "2026-06-28T00:00:00.000Z",
           wordbook: { words: ["precise"], phrases: [] },
           unfamiliar: { words: [], phrases: [] },
@@ -691,6 +691,9 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
   const toggle = page.getByRole("button", { name: "Show WordWise hints" });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator('[data-word="precise"]').first()).toBeVisible();
+  await expect(page.locator('[data-word="precise"]').first()).toHaveClass(
+    /border-dotted/,
+  );
   await expect(page.locator('[data-collocation="true"]').first()).toBeVisible();
   await toggle.click();
   await expect(
@@ -715,6 +718,10 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
       .first(),
   ).toBeVisible();
   await expect.poll(() => preferences.readingWordWiseEnabled).toBe(true);
+  expect(
+    hints.flatMap((batch) => batch.map((item) => item.term)),
+  ).not.toContain("every clue");
+  await expect(page.locator('[data-wordwise-tip="every clue"]')).toHaveCount(0);
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(
@@ -723,6 +730,18 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
       .getByText("short contextual meaning")
       .first(),
   ).toBeVisible();
+  // A remote Learning preference change is consumed by the real Reading owner.
+  preferences.readingWordWiseIncludeUnhighlightedCollocations = true;
+  revision++;
+  await page.reload();
+  await expect(page.locator('[data-wordwise-tip="every clue"]')).toBeVisible();
+  expect(marks).toEqual([]);
+  preferences.readingWordWiseIncludeUnhighlightedCollocations = false;
+  revision++;
+  await page.reload();
+  await expect(page.locator('[data-wordwise-tip="precise"]')).toBeVisible();
+  await expect(page.locator('[data-wordwise-tip="every clue"]')).toHaveCount(0);
+
   await page.keyboard.press("Control");
   await page.keyboard.press("Control");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");

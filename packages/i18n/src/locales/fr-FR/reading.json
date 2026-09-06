@@ -1,5 +1,7 @@
 {
   "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise pour toutes les collocations",
+    "includeUnhighlightedCollocationsDescription": "Afficher aussi des indications pour les collocations détectées non surlignées. Si désactivé, seuls les mots et expressions surlignés sont concernés.",
     "annotationLabel": "{{term}} : {{meaning}}",
     "toggle": "Afficher les indices WordWise",
     "description": "Affiche de courtes significations en anglais pour les mots et expressions surlignés pendant la lecture.",

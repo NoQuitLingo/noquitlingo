@@ -41,6 +41,9 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["preferences"]["theme"] == "system"
     assert data["preferences"]["uiLocalePreference"] == "system"
     assert data["preferences"]["autoPronounce"] is True
+    assert (
+        data["preferences"]["readingWordWiseIncludeUnhighlightedCollocations"] is False
+    )
     assert data["preferences"]["collocationDisplayLevel"] == "core"
     assert data["preferences"]["contextualLookupMaxTurns"] == 10
     assert data["preferences"]["learningLanguage"] == "en"
@@ -83,6 +86,29 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert data["preferences"]["learningLanguage"] == "en"
     assert data["preferences"]["unclearMarkRevealContextOnFinalReplay"] is False
     assert data["field_updated_at"]["podcastSpeed"]
+
+
+@pytest.mark.asyncio
+async def test_wordwise_collocation_preference_persists_for_subsequent_clients(
+    db_only_client, monkeypatch
+):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+    key = "readingWordWiseIncludeUnhighlightedCollocations"
+    for revision, value in enumerate((True, False), start=1):
+        saved = await db_only_client.patch(
+            "/api/settings/preferences",
+            json={"changes": {key: value}},
+            headers=headers,
+        )
+        assert saved.status_code == 200
+        fetched = await db_only_client.get("/api/settings/preferences", headers=headers)
+        assert fetched.status_code == 200
+        data = fetched.json()
+        assert data["preferences"][key] is value
+        assert data["revision"] == revision
+        assert data["field_updated_at"][key]
+        assert data["preferences"]["readingWordWiseEnabled"] is False
+        assert data["preferences"]["collocationDisplayLevel"] == "core"
 
 
 @pytest.mark.asyncio
@@ -130,6 +156,9 @@ async def test_preferences_reject_unknown_and_local_only_keys(
         {"uiLocalePreference": "en-GB"},
         {"explanationLocale": "en-GB"},
         {"collocationDisplayLevel": "expert"},
+        {"readingWordWiseIncludeUnhighlightedCollocations": "true"},
+        {"readingWordWiseIncludeUnhighlightedCollocations": 1},
+        {"readingWordWiseIncludeUnhighlightedCollocations": None},
         {"contextualLookupMaxTurns": 0},
         {"contextualLookupMaxTurns": 11},
         {"contextualLookupMaxTurns": 2.5},

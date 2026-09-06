@@ -51,6 +51,7 @@ export interface GlobalSettings {
   autoPronounce: boolean;
   markerModePrefetchExplanation: boolean;
   readingWordWiseEnabled: boolean;
+  readingWordWiseIncludeUnhighlightedCollocations: boolean;
   activeWordbookWords: string[];
   activeWordbookPhrases: string[];
   podcastSpeed: number;
@@ -94,6 +95,7 @@ export const DEFAULT_SETTINGS = {
   autoPronounce: true,
   markerModePrefetchExplanation: true,
   readingWordWiseEnabled: false,
+  readingWordWiseIncludeUnhighlightedCollocations: false,
   activeWordbookWords: [] as string[],
   activeWordbookPhrases: [] as string[],
   podcastSpeed: 1.0,

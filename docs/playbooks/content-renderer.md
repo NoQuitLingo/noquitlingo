@@ -307,8 +307,14 @@ Implication:
   other shortcuts, pointer gestures and window blur.
 - The toolbar button beside Marker Mode and Learning settings share the persisted
   `readingWordWiseEnabled` preference, default false. Automatic mode explains
-  visible **rendered highlights**, respecting existing wordlist/study/mastery and
-  collocation-display rules; it never marks words or writes learning state.
+  visible **rendered wordlist/study highlights** by default, not merely detected
+  collocation underlines. Learning settings also sync
+  `readingWordWiseIncludeUnhighlightedCollocations` (default false); opting in
+  includes all visible rendered collocations. Both modes respect mastery and
+  collocation-display rules and never mark words or write learning state.
+  Renderers register highlighted targets separately from unhighlighted detected
+  collocations; the shared WordWise owner selects demand and hides ineligible
+  cached hints immediately when the setting changes, without replacing tokens.
 - Explicit marker taps work with automatic mode off. Turning automatic mode off
   hides hints and resets expansion; a later explicit tap can reveal one again.
   `markerModePrefetchExplanation` remains an independent full-explanation setting.

@@ -3169,6 +3169,8 @@ export const MESSAGE_KEYS = [
   "reading:wordWise.annotationLabel",
   "reading:wordWise.description",
   "reading:wordWise.failed",
+  "reading:wordWise.includeUnhighlightedCollocations",
+  "reading:wordWise.includeUnhighlightedCollocationsDescription",
   "reading:wordWise.shortcut",
   "reading:wordWise.toggle",
   "reading:wordWise.unavailable",

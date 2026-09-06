@@ -1,5 +1,7 @@
 {
   "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise untuk semua kolokasi",
+    "includeUnhighlightedCollocationsDescription": "Tampilkan juga petunjuk untuk kolokasi terdeteksi yang tidak disorot. Jika nonaktif, hanya untuk kata dan frasa yang disorot.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "Tampilkan petunjuk WordWise",
     "description": "Tampilkan arti singkat dalam bahasa Inggris untuk kata dan frasa yang disorot saat membaca.",

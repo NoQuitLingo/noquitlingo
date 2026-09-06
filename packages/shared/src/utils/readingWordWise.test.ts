@@ -70,6 +70,92 @@ describe("Reading WordWise owner", () => {
     expect(client).toHaveBeenCalledTimes(1);
   });
 
+  it("defaults to highlights and switches collocation demand without retaining unwanted cached hints", async () => {
+    const client = vi
+      .fn<WordWiseClient>()
+      .mockImplementation(async (items) => responseFor(items));
+    const owner = createReadingWordWise(client);
+    const sentence = "A fragile box takes off";
+    owner.register(Symbol(), {
+      sentence,
+      terms: ["fragile"],
+      collocationTerms: ["takes off"],
+      visible: true,
+    });
+    owner.configure({ autoEnabled: true, active: true });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client.mock.calls[0][0].map((item) => item.term)).toEqual([
+      "fragile",
+    ]);
+
+    owner.configure({
+      autoEnabled: true,
+      active: true,
+      includeUnhighlightedCollocations: true,
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client.mock.calls[1][0].map((item) => item.term)).toEqual([
+      "takes off",
+    ]);
+    expect(owner.getSnapshot(sentence).map((hint) => hint.term)).toEqual([
+      "fragile",
+      "takes off",
+    ]);
+
+    owner.configure({
+      autoEnabled: true,
+      active: true,
+      includeUnhighlightedCollocations: false,
+    });
+    expect(owner.getSnapshot(sentence).map((hint) => hint.term)).toEqual([
+      "fragile",
+    ]);
+    owner.reveal("takes off", sentence);
+    expect(owner.getSnapshot(sentence).map((hint) => hint.term)).toEqual([
+      "fragile",
+      "takes off",
+    ]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client).toHaveBeenCalledTimes(2);
+    owner.configure({ autoEnabled: false, active: false });
+  });
+
+  it("drops queued collocations and ignores late results after opting out", async () => {
+    const response = deferred<WordWiseResponse>();
+    const client = vi.fn<WordWiseClient>().mockReturnValue(response.promise);
+    const owner = createReadingWordWise(client);
+    const sentence = "We take off and look back";
+    owner.register(Symbol(), {
+      sentence,
+      terms: [],
+      collocationTerms: ["take off", "look back"],
+      visible: true,
+    });
+    owner.configure({
+      autoEnabled: true,
+      active: true,
+      includeUnhighlightedCollocations: true,
+    });
+    owner.configure({ autoEnabled: true, active: true });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client).not.toHaveBeenCalled();
+    expect(owner.getSnapshot(sentence)).toEqual([]);
+
+    owner.configure({
+      autoEnabled: true,
+      active: true,
+      includeUnhighlightedCollocations: true,
+    });
+    await vi.advanceTimersByTimeAsync(180);
+    expect(client).toHaveBeenCalledTimes(1);
+    owner.configure({ autoEnabled: true, active: true });
+    response.resolve(responseFor(client.mock.calls[0][0]));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(owner.getSnapshot(sentence)).toEqual([]);
+    expect(client).toHaveBeenCalledTimes(1);
+    owner.configure({ autoEnabled: false, active: false });
+  });
+
   it("reveals only the explicitly marked term when automatic hints are off", async () => {
     const client = vi
       .fn<WordWiseClient>()

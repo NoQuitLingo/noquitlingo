@@ -535,6 +535,7 @@ function SettingsScreen({
     autoPronounce,
     markerModePrefetchExplanation,
     readingWordWiseEnabled,
+    readingWordWiseIncludeUnhighlightedCollocations,
     collocationDisplayLevel,
     unclearMarkAutoReplayCount,
     unclearMarkRevealContextOnFinalReplay,
@@ -554,6 +555,7 @@ function SettingsScreen({
     setAutoPronounce,
     setMarkerModePrefetchExplanation,
     setReadingWordWiseEnabled,
+    setReadingWordWiseIncludeUnhighlightedCollocations,
     setCollocationDisplayLevel,
     setUnclearMarkAutoReplayCount,
     setUnclearMarkRevealContextOnFinalReplay,
@@ -1633,6 +1635,17 @@ function SettingsScreen({
           switchValue={readingWordWiseEnabled}
           onSwitch={setReadingWordWiseEnabled}
         />
+        <Item
+          icon={Languages}
+          label={t("reading:wordWise.includeUnhighlightedCollocations")}
+          isSwitch
+          controlTestID="wordwise-unhighlighted-collocations-switch"
+          switchValue={readingWordWiseIncludeUnhighlightedCollocations === true}
+          onSwitch={setReadingWordWiseIncludeUnhighlightedCollocations}
+        />
+        <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
+          {t("reading:wordWise.includeUnhighlightedCollocationsDescription")}
+        </Text>
         <Item
           icon={Gauge}
           label={t("settings:learning.markerPrefetch")}

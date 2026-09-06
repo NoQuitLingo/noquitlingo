@@ -27,6 +27,7 @@ const settingsMocks = vi.hoisted(() => ({
     explanationLocale: "en-US" as ExplanationLocale,
     autoPronounce: true,
     readingWordWiseEnabled: false,
+    readingWordWiseIncludeUnhighlightedCollocations: false,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     podcastSpeed: 1,
@@ -272,6 +273,7 @@ describe("SettingsPage Storybook opener", () => {
       explanationLocale: "en-US",
       autoPronounce: true,
       readingWordWiseEnabled: false,
+      readingWordWiseIncludeUnhighlightedCollocations: false,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
       podcastSpeed: 1,
@@ -1571,6 +1573,27 @@ describe("SettingsPage Storybook opener", () => {
       true,
     );
   });
+
+  it.each([false, true])(
+    "saves the WordWise collocation scope independently (current: %s)",
+    async (value) => {
+      settingsMocks.globalSettings.readingWordWiseIncludeUnhighlightedCollocations =
+        value;
+      renderSettingsPage();
+      const toggle = screen.getByRole("button", {
+        name: "WordWise for all collocations",
+      });
+      expect(toggle).toHaveAttribute("aria-pressed", String(value));
+      await userEvent.setup().click(toggle);
+      expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+        "readingWordWiseIncludeUnhighlightedCollocations",
+        !value,
+      );
+      expect(
+        screen.getByRole("button", { name: "Show WordWise hints" }),
+      ).toHaveAttribute("aria-pressed", "false");
+    },
+  );
 
   it("delays dictionary checkbox saves as an explicit source list", async () => {
     settingsMocks.dictionaryListSources.mockResolvedValue({

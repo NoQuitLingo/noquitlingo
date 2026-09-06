@@ -428,6 +428,8 @@ const ReadingMode = () => {
       selectedArticle?.id,
     ]),
     autoEnabled: settings.readingWordWiseEnabled === true,
+    includeUnhighlightedCollocations:
+      settings.readingWordWiseIncludeUnhighlightedCollocations === true,
     active: wordWiseForeground && !isContentReviewMode && !!selectedArticle,
     client: requestWebWordWise,
   });

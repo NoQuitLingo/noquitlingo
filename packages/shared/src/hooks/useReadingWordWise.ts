@@ -17,16 +17,19 @@ import {
 export const ReadingWordWiseContext =
   createContext<ReadingWordWiseController | null>(null);
 const EMPTY: readonly ReadingWordWiseHint[] = [];
+const EMPTY_TERMS: readonly string[] = [];
 
 export function useReadingWordWise({
   scopeKey,
   autoEnabled,
+  includeUnhighlightedCollocations = false,
   active,
   paused = false,
   client = requestReadingWordWise,
 }: {
   scopeKey: string;
   autoEnabled: boolean;
+  includeUnhighlightedCollocations?: boolean;
   active: boolean;
   paused?: boolean;
   client?: WordWiseClient;
@@ -36,8 +39,19 @@ export function useReadingWordWise({
     [client, scopeKey],
   );
   useEffect(() => {
-    controller.configure({ autoEnabled, active, paused });
-  }, [controller, autoEnabled, active, paused]);
+    controller.configure({
+      autoEnabled,
+      includeUnhighlightedCollocations,
+      active,
+      paused,
+    });
+  }, [
+    controller,
+    autoEnabled,
+    includeUnhighlightedCollocations,
+    active,
+    paused,
+  ]);
   // Teardown is source/account-owned, not a settings/scroll effect cleanup.
   useEffect(
     () => () => controller.configure({ autoEnabled: false, active: false }),
@@ -51,6 +65,7 @@ export function useReadingWordWiseSentence(
   sentence: string,
   terms: readonly string[],
   sentenceIndex?: number,
+  collocationTerms: readonly string[] = EMPTY_TERMS,
 ) {
   const controller = useContext(ReadingWordWiseContext);
   const owner = useRef(Symbol("wordwise-sentence"));
@@ -59,10 +74,11 @@ export function useReadingWordWiseSentence(
     controller?.register(owner.current, {
       sentence,
       terms,
+      collocationTerms,
       sentenceIndex,
       visible: visible.current,
     });
-  }, [controller, sentence, terms, sentenceIndex]);
+  }, [controller, sentence, terms, collocationTerms, sentenceIndex]);
   useEffect(() => {
     const id = owner.current;
     return () => controller?.unregister(id);

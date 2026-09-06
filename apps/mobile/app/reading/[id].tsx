@@ -482,6 +482,9 @@ function ReadingScreen() {
   const setWordWiseEnabled = useSettingsStore(
     (state) => state.setReadingWordWiseEnabled,
   );
+  const wordWiseIncludeUnhighlightedCollocations = useSettingsStore(
+    (state) => state.readingWordWiseIncludeUnhighlightedCollocations,
+  );
   const wordWiseUserId = useAuthStore((state) => state.user?.id);
   const markerModePrefetchExplanation = useSettingsStore(
     (state) => state.markerModePrefetchExplanation,
@@ -609,6 +612,8 @@ function ReadingScreen() {
       articleSourceId,
     ]),
     autoEnabled: wordWiseEnabled === true,
+    includeUnhighlightedCollocations:
+      wordWiseIncludeUnhighlightedCollocations === true,
     active: isReaderFocused && wordWiseForeground && !isContentReviewMode,
     paused:
       isReaderScrolling || shouldSuppressAnchorReportForRestore(restorePhase),

@@ -127,6 +127,37 @@ describe("mobile account preference synchronization", () => {
     expect(runtime.patchPreferences).not.toHaveBeenCalled();
   });
 
+  it("defaults legacy WordWise preferences to highlights and syncs scope changes both ways", async () => {
+    const runtime = await createRuntime();
+    runtime.initialize();
+    await settle();
+    expect(
+      runtime.store.getState().readingWordWiseIncludeUnhighlightedCollocations,
+    ).toBe(false);
+
+    runtime.getPreferences.mockResolvedValue({
+      ...snapshot("en-US", 2),
+      preferences: { readingWordWiseIncludeUnhighlightedCollocations: true },
+    });
+    runtime.emit("active");
+    await settle();
+    expect(
+      runtime.store.getState().readingWordWiseIncludeUnhighlightedCollocations,
+    ).toBe(true);
+    expect(runtime.patchPreferences).not.toHaveBeenCalled();
+
+    runtime.store
+      .getState()
+      .setReadingWordWiseIncludeUnhighlightedCollocations(false);
+    await settle();
+    expect(runtime.patchPreferences).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse((await runtime.storage.getItem(runtime.pendingKey))!),
+    ).toEqual({
+      readingWordWiseIncludeUnhighlightedCollocations: false,
+    });
+  });
+
   it("retries a failed startup read on the next foreground event", async () => {
     const runtime = await createRuntime();
     runtime.getPreferences.mockRejectedValueOnce(new Error("offline"));

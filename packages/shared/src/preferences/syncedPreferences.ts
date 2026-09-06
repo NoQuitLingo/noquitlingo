@@ -24,6 +24,7 @@ export type SyncedPreferenceKey =
   | "autoPronounce"
   | "markerModePrefetchExplanation"
   | "readingWordWiseEnabled"
+  | "readingWordWiseIncludeUnhighlightedCollocations"
   | "collocationDisplayLevel"
   | "focusListeningQuickMarkEnabled"
   | "focusListeningTranscriptRevealOnDemand"
@@ -51,6 +52,7 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     autoPronounce: true,
     markerModePrefetchExplanation: true,
     readingWordWiseEnabled: false,
+    readingWordWiseIncludeUnhighlightedCollocations: false,
     collocationDisplayLevel: "core",
     focusListeningQuickMarkEnabled: true,
     focusListeningTranscriptRevealOnDemand: true,

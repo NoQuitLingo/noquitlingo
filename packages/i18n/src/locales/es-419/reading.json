@@ -1,5 +1,7 @@
 {
   "wordWise": {
+    "includeUnhighlightedCollocations": "WordWise para todas las colocaciones",
+    "includeUnhighlightedCollocationsDescription": "Muestra también pistas para las colocaciones detectadas sin resaltar. Si se desactiva, solo para palabras y frases resaltadas.",
     "annotationLabel": "{{term}}: {{meaning}}",
     "toggle": "Mostrar pistas de WordWise",
     "description": "Muestra significados breves en inglés para las palabras y frases resaltadas mientras lees.",
