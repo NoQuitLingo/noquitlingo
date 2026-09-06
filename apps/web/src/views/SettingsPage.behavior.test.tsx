@@ -441,19 +441,61 @@ describe("SettingsPage Storybook opener", () => {
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith("theme", "dark");
   });
 
+  it("keeps long desktop language lists collapsed into dropdowns", async () => {
+    renderSettingsPage();
+
+    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    const explanationLanguageRow = screen
+      .getByText("Explanation language")
+      .closest(".pt-4");
+
+    expect(appLanguageRow).not.toBeNull();
+    expect(explanationLanguageRow).not.toBeNull();
+    expect(
+      within(appLanguageRow as HTMLElement).getAllByRole("button"),
+    ).toHaveLength(1);
+    expect(
+      within(explanationLanguageRow as HTMLElement).getAllByRole("button"),
+    ).toHaveLength(1);
+    expect(
+      within(appLanguageRow as HTMLElement).getByRole("button", {
+        name: "Follow system",
+      }),
+    ).toHaveAttribute("aria-haspopup", "listbox");
+    expect(
+      within(explanationLanguageRow as HTMLElement).getByRole("button", {
+        name: "English (United States)",
+      }),
+    ).toHaveAttribute("aria-haspopup", "listbox");
+  });
+
   it("updates app and explanation languages independently", async () => {
     const user = userEvent.setup();
     renderSettingsPage();
 
-    const appAndUi = sectionNamed("App & UI");
-    await user.click(await appAndUi.findByRole("button", { name: "简体中文" }));
+    const appLanguageRow = screen.getByText("App language").closest(".pt-4");
+    expect(appLanguageRow).not.toBeNull();
+    await user.click(
+      within(appLanguageRow as HTMLElement).getByRole("button", {
+        name: "Follow system",
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "简体中文" }));
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "uiLocalePreference",
       "zh-CN",
     );
 
-    const learning = sectionNamed("Learning");
-    await user.click(learning.getByRole("button", { name: "简体中文" }));
+    const explanationLanguageRow = screen
+      .getByText("Explanation language")
+      .closest(".pt-4");
+    expect(explanationLanguageRow).not.toBeNull();
+    await user.click(
+      within(explanationLanguageRow as HTMLElement).getByRole("button", {
+        name: "English (United States)",
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "简体中文" }));
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
       "explanationLocale",
       "zh-CN",

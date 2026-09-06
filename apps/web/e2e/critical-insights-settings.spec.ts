@@ -349,14 +349,43 @@ test("performance dashboard renders KPI data and refreshes when granularity chan
     .toBe(true);
 });
 
-test("settings persists transcription URL and dictionary source selection", async ({
+test("settings bounds language choices and persists other preferences", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
   await mockSettingsApis(page);
 
   await page.goto("/settings");
 
   await expect(page.getByRole("heading", { name: "App & UI" })).toBeVisible();
+
+  const appLanguageTrigger = page.getByRole("button", {
+    name: "Follow system",
+  });
+  await expect(appLanguageTrigger).toHaveAttribute("aria-haspopup", "listbox");
+  await appLanguageTrigger.click();
+
+  const languageMenu = page.locator("body > div.fixed").filter({
+    has: page.getByRole("button", { name: "ไทย" }),
+  });
+  await expect(languageMenu).toBeVisible();
+  const languageMenuBox = await languageMenu.boundingBox();
+  const viewport = page.viewportSize();
+  expect(languageMenuBox).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  if (!languageMenuBox || !viewport) {
+    throw new Error("Language menu geometry was unavailable");
+  }
+  expect(languageMenuBox.x).toBeGreaterThanOrEqual(0);
+  expect(languageMenuBox.y).toBeGreaterThanOrEqual(0);
+  expect(languageMenuBox.x + languageMenuBox.width).toBeLessThanOrEqual(
+    viewport.width,
+  );
+  expect(languageMenuBox.y + languageMenuBox.height).toBeLessThanOrEqual(
+    viewport.height,
+  );
+  await page.keyboard.press("Escape");
+
   await expect(page.getByText("Core Review Words").first()).toBeVisible();
   await expect(page.getByText("3 entries")).toBeVisible();
 

@@ -2113,6 +2113,7 @@ const SettingsPage = () => {
                   <Select
                     options={UI_LOCALE_OPTIONS}
                     value={settings.uiLocalePreference}
+                    mode="dropdown"
                     getOptionLabel={getLanguageOptionLabel}
                     onChange={(value) => {
                       if (isUiLocalePreference(value)) {
@@ -2167,6 +2168,7 @@ const SettingsPage = () => {
                       <Select
                         options={EXPLANATION_LOCALE_OPTIONS}
                         value={settings.explanationLocale}
+                        mode="dropdown"
                         getOptionLabel={getLanguageOptionLabel}
                         onChange={(value) => {
                           if (isExplanationLocale(value)) {
