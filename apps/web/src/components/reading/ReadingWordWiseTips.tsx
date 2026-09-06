@@ -93,6 +93,16 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
         if (disposed) return;
         const wanted = new Set(requestedTerms.split("\n"));
         const origin = paragraph.getBoundingClientRect();
+        const widths = new Map(
+          [
+            ...layer.current!.querySelectorAll<HTMLElement>(
+              "[data-wordwise-measure]",
+            ),
+          ].map((node) => [
+            node.dataset.wordwiseMeasure!,
+            node.getBoundingClientRect().width,
+          ]),
+        );
         const anchors = [
           ...paragraph.querySelectorAll<HTMLElement>("[data-word]"),
         ].flatMap((node, index) => {
@@ -102,6 +112,7 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
             {
               id: String(index),
               term,
+              preferredWidth: widths.get(term),
               rects: [...node.getClientRects()].map((rect) => ({
                 x: rect.left - origin.left,
                 y: rect.top - origin.top,
@@ -124,6 +135,9 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
         ? null
         : new ResizeObserver(measure);
     observer?.observe(paragraph);
+    layer.current
+      ?.querySelectorAll("[data-wordwise-measure]")
+      .forEach((node) => observer?.observe(node));
     window.addEventListener("resize", measure);
     document.fonts?.addEventListener("loadingdone", measure);
     measure();
@@ -138,6 +152,7 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
     requestedTerms,
     terms,
     collocationTerms,
+    hints,
     hasHints,
     expanded,
     expandedHeight,
@@ -168,13 +183,9 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
           : "…";
   };
   const layouts = layoutWordWiseHints(
-    geometry.anchors
-      .filter((anchor) => hints.some((hint) => hint.term === anchor.term))
-      .map((anchor) => ({
-        ...anchor,
-        preferredWidth:
-          textFor(anchor.term).length * geometry.fontSize * 0.65 + 8,
-      })),
+    geometry.anchors.filter((anchor) =>
+      hints.some((hint) => hint.term === anchor.term),
+    ),
     geometry.width,
     expanded ? activeId : hoveredId,
   );
@@ -238,6 +249,21 @@ export const ReadingWordWiseTips = memo(function ReadingWordWiseTips({
           </button>
         );
       })}
+      {/* Natural-width probes must not inherit a slot's clipping or expansion. */}
+      <span
+        aria-hidden="true"
+        className="invisible absolute inset-0 overflow-hidden"
+      >
+        {hints.map((hint) => (
+          <span
+            key={hint.key}
+            data-wordwise-measure={hint.term}
+            className="absolute left-0 top-0 w-max whitespace-nowrap px-0.5"
+          >
+            {textFor(hint.term)}
+          </span>
+        ))}
+      </span>
     </span>
   );
 });

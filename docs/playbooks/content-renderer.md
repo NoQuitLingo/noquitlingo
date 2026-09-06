@@ -340,6 +340,11 @@ Implication:
   Draw annotations in a separate layer with real vertical space below the text.
   Wrapped phrases anchor to their last-line fragment; repeated occurrences have
   separate anchors while sharing a contextual result.
+- Measure each hint's rendered text width (including label padding) before
+  allocating nearest-center slots. Character-count estimates create oversized
+  boxes that push the visible text away from its word at row edges. Measurement
+  probes must be independent of the clipped/expanded label and hidden from
+  accessibility; invalidate their widths when text or font metrics change.
 - Allocate nearest-center slots, clamp to row edges and ellipsize crowded hints.
   Web hover widens horizontally without changing lane height, avoiding pointer
   oscillation. Web focus/click or Mobile hint taps reveal the full meaning with

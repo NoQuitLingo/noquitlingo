@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import {
   createReadingWordWise,
   filterCollocationsByLevel,
@@ -22,6 +23,21 @@ const settle = async () => {
   await act(async () => {
     await jest.advanceTimersByTimeAsync(500);
   });
+  // Native text measurements are unavailable in RNTL. Feed natural text widths,
+  // not the clipped annotation box's width, through the real layout boundary.
+  for (const probe of screen.queryAllByTestId(/^wordwise-measure-/, {
+    includeHiddenElements: true,
+  })) {
+    const width =
+      probe.props.children === "extremely painful"
+        ? 90
+        : probe.props.children === "resisting or protesting"
+          ? 120
+          : 70;
+    fireEvent(probe, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 16 } },
+    });
+  }
 };
 function renderSentence(
   controller: ReturnType<typeof createReadingWordWise>,
@@ -66,15 +82,21 @@ function renderSentence(
       success: (x: number, y: number, width: number, height: number) => void,
     ) => {
       const text = node.props.children;
-      const x =
-        text === "fragile"
-          ? 25
-          : text === "takes"
-            ? 140
-            : text === "off"
-              ? 200
-              : 190;
-      success(x, 0, text === " " ? 7 : 45, 22);
+      if (text === "excruciating") {
+        success(0, 0, 110, 22);
+      } else if (text === "rebelling") {
+        success(220, 42, 80, 22);
+      } else {
+        const x =
+          text === "fragile"
+            ? 25
+            : text === "takes"
+              ? 140
+              : text === "off"
+                ? 200
+                : 190;
+        success(x, 0, text === " " ? 7 : 45, 22);
+      }
     };
   }
   fireEvent(screen.getByTestId("native-token-row-0"), "layout", {
@@ -82,6 +104,71 @@ function renderSentence(
   });
   return result;
 }
+
+it("centers measured gloss text and only shifts enough to fit the row edge", async () => {
+  const meanings: Record<string, string> = {
+    excruciating: "extremely painful",
+    rebelling: "resisting or protesting",
+  };
+  const client = jest.fn(async (items: WordWiseTarget[]) => ({
+    items: items.map(({ id, term }) => ({
+      id,
+      status: "ready" as const,
+      gloss: meanings[term],
+    })),
+  }));
+  const controller = createReadingWordWise(client);
+  controller.configure({ autoEnabled: true, active: true });
+  controller.setVisibleRange({ start: 0, end: 0 });
+  renderSentence(controller, {
+    text: "excruciating. rebelling.",
+    studyWordSet: new Set(Object.keys(meanings)),
+  });
+  await settle();
+  const first = screen.getByRole("button", {
+    name: "excruciating: extremely painful",
+  });
+  const last = screen.getByRole("button", {
+    name: "rebelling: resisting or protesting",
+  });
+  expect(StyleSheet.flatten(first.props.style)).toMatchObject({
+    left: 8,
+    width: 94,
+    top: 24,
+  });
+  expect(StyleSheet.flatten(last.props.style)).toMatchObject({
+    left: 176,
+    width: 124,
+    top: 66,
+  });
+  fireEvent.press(last, { stopPropagation: jest.fn() });
+  expect(StyleSheet.flatten(last.props.style).width).toBe(300);
+  fireEvent.press(last, { stopPropagation: jest.fn() });
+  expect(StyleSheet.flatten(last.props.style).width).toBe(124);
+
+  const staleMeasurement = screen.getByTestId("wordwise-measure-0-rebelling", {
+    includeHiddenElements: true,
+  }).props.onLayout;
+  // Row width must update even when native token measurements are unchanged.
+  fireEvent(screen.getByTestId("native-token-row-0"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 250, height: 60 } },
+  });
+  await settle();
+  const resized = screen.getByRole("button", {
+    name: "rebelling: resisting or protesting",
+  });
+  expect(StyleSheet.flatten(resized.props.style)).toMatchObject({
+    left: 126,
+    width: 124,
+  });
+  act(() =>
+    staleMeasurement({
+      nativeEvent: { layout: { x: 0, y: 0, width: 1, height: 16 } },
+    }),
+  );
+  expect(StyleSheet.flatten(resized.props.style).width).toBe(124);
+  act(() => controller.configure({ autoEnabled: false, active: false }));
+});
 
 it("anchors a marked meaning below its token without replacing token hosts or opening lookup", async () => {
   const client = jest.fn(async (items: WordWiseTarget[]) => response(items));

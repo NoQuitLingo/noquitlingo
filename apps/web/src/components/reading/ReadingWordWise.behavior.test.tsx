@@ -128,7 +128,9 @@ it("shows contextual tips only for visible rendered highlights and keeps token D
     "fragile",
     "takes off",
   ]);
-  expect(screen.getAllByText("short meaning")).toHaveLength(2);
+  expect(
+    screen.getAllByRole("button", { name: /: short meaning$/ }),
+  ).toHaveLength(2);
   expect([...container.querySelectorAll("[data-word]")]).toEqual(tokens);
   fireEvent.focus(screen.getAllByRole("button")[0]);
   expect(screen.getAllByRole("button")[0]).toHaveAttribute(
@@ -339,7 +341,9 @@ it("keeps provider failures safe and supports direct retry", async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(500);
   });
-  expect(screen.getByText("easily broken")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "fragile: easily broken" }),
+  ).toHaveTextContent("easily broken");
   act(() => controller.configure({ autoEnabled: false, active: false }));
 });
 

@@ -819,6 +819,91 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
   await expect.poll(() => lookupTerms).toContain("precise");
 });
 
+test("Reading WordWise centers actual gloss text at both reading edges", async ({
+  page,
+}) => {
+  const meanings: Record<string, string> = {
+    excruciating: "extremely painful",
+    rebelling: "resisting or protesting",
+  };
+  const sentences = Object.keys(meanings).map((term) => `${term}.`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockSourceToReadingApis(page, async (route, url) => {
+    if (url.pathname === "/api/content/bundle") {
+      await fulfillJson(route, {
+        ...buildReadingBundle(),
+        full_text: sentences.join(" "),
+        blocks: sentences.map((text) => ({
+          type: "paragraph",
+          text,
+          sentences: [text],
+        })),
+        study_highlights: Object.keys(meanings),
+      });
+      return true;
+    }
+    if (url.pathname === "/api/reading/wordwise") {
+      const { items } = await readJsonBody<{
+        items: Array<{ id: string; term: string }>;
+      }>(route);
+      await fulfillJson(route, {
+        items: items.map(({ id, term }) => ({
+          id,
+          status: "ready",
+          gloss: meanings[term],
+        })),
+      });
+      return true;
+    }
+    return false;
+  });
+  await page.goto(`/reading?source_id=${encodeURIComponent(readingSourceId)}`);
+  await page.getByRole("button", { name: "Show WordWise hints" }).click();
+  for (const [viewportWidth, fontSize] of [
+    [390, 24],
+    [390, 32],
+    [760, 24],
+    [390, 20],
+  ]) {
+    await page.setViewportSize({ width: viewportWidth, height: 844 });
+    for (const term of Object.keys(meanings)) {
+      await page.locator(`[data-word="${term}"]`).evaluate(
+        (node, { term, fontSize }) => {
+          const paragraph = node.closest("p")!;
+          paragraph.style.fontSize = `${fontSize}px`;
+          paragraph.style.textAlign = term === "rebelling" ? "right" : "left";
+        },
+        { term, fontSize },
+      );
+    }
+    for (const [term, meaning] of Object.entries(meanings)) {
+      const label = page.locator(`[data-wordwise-tip="${term}"]`);
+      await expect(label).toHaveText(meaning);
+      await expect
+        .poll(() =>
+          label.evaluate((label, term) => {
+            const paragraph = label.closest("p")!;
+            const target = paragraph.querySelector(`[data-word="${term}"]`)!;
+            const word = target.getBoundingClientRect();
+            const bounds = paragraph.getBoundingClientRect();
+            const textRange = document.createRange();
+            textRange.selectNodeContents(label);
+            const text = textRange.getBoundingClientRect();
+            const expectedLeft = Math.max(
+              bounds.left + 2,
+              Math.min(
+                word.left + word.width / 2 - text.width / 2,
+                bounds.right - 2 - text.width,
+              ),
+            );
+            return Math.abs(text.left - expectedLeft);
+          }, term),
+        )
+        .toBeLessThan(1);
+    }
+  }
+});
+
 test("source library blocks failed indexed books and refreshes the reading shelf", async ({
   page,
 }) => {

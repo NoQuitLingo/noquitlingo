@@ -1,4 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -15,6 +22,8 @@ const nativeOnly = { cssInterop: false } as const;
 const styles = createThemedStyles(({ colors }) => ({
   layer: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
   label: { position: "absolute", paddingHorizontal: 2, borderRadius: 2 },
+  measureLayer: { position: "absolute", left: 0, right: 0, top: 0, opacity: 0 },
+  measureText: { position: "absolute", left: 0, top: 0 },
   active: { backgroundColor: colors.surface.card, zIndex: 1 },
   text: {
     color: colors.text.secondary,
@@ -83,7 +92,14 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     sentenceIndex,
     collocationTerms,
   );
-  const [anchors, setAnchors] = useState<WordWiseAnchor[]>([]);
+  const [{ anchors, width }, setGeometry] = useState<{
+    anchors: WordWiseAnchor[];
+    width: number;
+  }>({ anchors: [], width: 0 });
+  const [measurements, setMeasurements] = useState<{
+    key: string;
+    widths: Record<string, number>;
+  }>({ key: "", widths: {} });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [expandedHeight, setExpandedHeight] = useState(0);
   const lineHeight = Math.ceil(16 * fontScale);
@@ -118,9 +134,9 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     let disposed = false;
     const measure = () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
+      const version = ++epoch;
       frame = requestAnimationFrame(() => {
         frame = undefined;
-        const version = ++epoch;
         const wanted = new Set(requestedTerms.split("\n"));
         const groups: Array<{ id: string; term: string; keys: string[] }> = [];
         for (const span of spans) {
@@ -141,6 +157,7 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
             });
         }
         const row = geometry.row;
+        const width = geometry.width;
         if (!row) return;
         void Promise.all(
           groups.map(async (group) => {
@@ -171,8 +188,11 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
           }),
         ).then((next) => {
           if (disposed || version !== epoch) return;
-          setAnchors((previous) =>
-            JSON.stringify(previous) === JSON.stringify(next) ? previous : next,
+          const nextGeometry = { anchors: next, width };
+          setGeometry((previous) =>
+            JSON.stringify(previous) === JSON.stringify(nextGeometry)
+              ? previous
+              : nextGeometry,
           );
         });
       });
@@ -187,7 +207,6 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     };
   }, [geometry, requestedTerms, spans, fontScale, windowWidth]);
 
-  if (!hasHints) return null;
   const textFor = (term: string) => {
     const hint = hints.find((value) => value.term === term)!;
     return hint.status === "ready"
@@ -198,14 +217,34 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
           ? "—"
           : "…";
   };
+  const measurementKey = JSON.stringify([
+    fontScale,
+    windowWidth,
+    width,
+    hints.map((hint) => [hint.key, textFor(hint.term)]),
+  ]);
+  const currentMeasurementKey = useRef(measurementKey);
+  useLayoutEffect(() => {
+    currentMeasurementKey.current = measurementKey;
+    return () => {
+      currentMeasurementKey.current = "";
+    };
+  }, [measurementKey]);
+
+  if (!hasHints) return null;
   const layouts = layoutWordWiseHints(
     anchors
-      .filter((anchor) => hints.some((hint) => hint.term === anchor.term))
+      .filter(
+        (anchor) =>
+          hints.some((hint) => hint.term === anchor.term) &&
+          measurements.key === measurementKey &&
+          measurements.widths[anchor.term] !== undefined,
+      )
       .map((anchor) => ({
         ...anchor,
-        preferredWidth: textFor(anchor.term).length * 11 * fontScale * 0.65 + 8,
+        preferredWidth: measurements.widths[anchor.term] + 4,
       })),
-    geometry.width,
+    width,
     expanded ? activeId : null,
   );
   return (
@@ -215,6 +254,46 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
       pointerEvents="box-none"
       style={themed.layer}
     >
+      {/* Measure outside clipped slots, without adding accessible/pressable text. */}
+      <View
+        {...nativeOnly}
+        key={measurementKey}
+        pointerEvents="none"
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={themed.measureLayer}
+      >
+        {hints.map((hint) => (
+          <Text
+            {...nativeOnly}
+            key={hint.key}
+            testID={`wordwise-measure-${sentenceIndex}-${hint.term}`}
+            style={[themed.text, themed.measureText]}
+            numberOfLines={1}
+            onLayout={(event) => {
+              const measuredWidth = Math.ceil(event.nativeEvent.layout.width);
+              if (
+                currentMeasurementKey.current !== measurementKey ||
+                !Number.isFinite(measuredWidth) ||
+                measuredWidth <= 0
+              )
+                return;
+              setMeasurements((previous) => {
+                const widths =
+                  previous.key === measurementKey ? previous.widths : {};
+                if (widths[hint.term] === measuredWidth) return previous;
+                return {
+                  key: measurementKey,
+                  widths: { ...widths, [hint.term]: measuredWidth },
+                };
+              });
+            }}
+          >
+            {textFor(hint.term)}
+          </Text>
+        ))}
+      </View>
       {layouts.map((label) => {
         const hint = hints.find((value) => value.term === label.term)!;
         const feedback =
