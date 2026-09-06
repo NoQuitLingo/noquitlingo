@@ -264,7 +264,12 @@ describe("AudioService startup and commands", () => {
     (Platform as any).OS = "ios";
     usePodcastStore.getState().reset();
     usePodcastStore.getState().setRate(1);
-    useSettingsStore.setState({ podcastProxyPlaybackEnabled: false });
+    (audioService as any).settingsStoreUnsubscribe?.();
+    (audioService as any).settingsStoreUnsubscribe = null;
+    useSettingsStore.setState({
+      podcastProxyPlaybackEnabled: false,
+      podcastSpeed: 1,
+    });
     useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     (audioService as any).player = player;
     (audioService as any).isLoaded = true;
@@ -341,6 +346,18 @@ describe("AudioService startup and commands", () => {
       1.5,
       expect.anything(),
     );
+  });
+
+  it("applies a settings playback-rate change to the running player", async () => {
+    await audioService.init();
+
+    useSettingsStore.getState().setPodcastSpeed(1.5);
+
+    expect(player.setPlaybackRate).toHaveBeenLastCalledWith(
+      1.5,
+      expect.anything(),
+    );
+    expect(usePodcastStore.getState().playbackRate).toBe(1.5);
   });
 
   it("marks playback as paused immediately after pausing", async () => {

@@ -237,6 +237,7 @@ class AudioService {
   private playbackContext: PodcastPlaybackContext = { mode: "single" };
   private lockScreenControlsUnavailable = false;
   private appStateSubscription: { remove: () => void } | null = null;
+  private settingsStoreUnsubscribe: (() => void) | null = null;
 
   async init() {
     try {
@@ -263,6 +264,20 @@ class AudioService {
             void this.checkpoint();
           }
         },
+      );
+    }
+
+    if (!this.settingsStoreUnsubscribe) {
+      this.settingsStoreUnsubscribe = useSettingsStore.subscribe(
+        (state, previousState) => {
+          if (state.podcastSpeed === previousState.podcastSpeed) {
+            return;
+          }
+          this.syncPlaybackRateFromSettings(state.podcastSpeed);
+        },
+      );
+      this.syncPlaybackRateFromSettings(
+        useSettingsStore.getState().podcastSpeed,
       );
     }
   }
@@ -1828,22 +1843,47 @@ class AudioService {
     }
   }
 
+  private applyPlaybackRateToActivePlayer(rate: number) {
+    if (this.media3PlaybackSession) {
+      this.media3PlaybackSession.setPlaybackRate(rate);
+    } else if (this.media3TapLiveCaptionControls) {
+      this.media3TapLiveCaptionControls.setPlaybackRate(rate);
+    } else if (this.player && this.isLoaded) {
+      this.applyPlaybackRate(this.player, rate);
+    }
+  }
+
+  private syncPlaybackRateFromSettings(rate: number) {
+    const safeRate = normalizePlaybackRate(rate);
+    if (
+      normalizePlaybackRate(usePodcastStore.getState().playbackRate) ===
+      safeRate
+    ) {
+      return;
+    }
+
+    try {
+      this.applyPlaybackRateToActivePlayer(safeRate);
+      usePodcastStore.getState().setRate(safeRate);
+    } catch (error) {
+      reportMobileActionFailure(error, {
+        operation: "podcast.playback_rate.apply_setting",
+        severity: "warning",
+      });
+    }
+  }
+
   async setRate(rate: number) {
     const safeRate = normalizePlaybackRate(rate);
-
-    if (this.media3PlaybackSession) {
-      this.media3PlaybackSession.setPlaybackRate(safeRate);
-    } else if (this.media3TapLiveCaptionControls) {
-      this.media3TapLiveCaptionControls.setPlaybackRate(safeRate);
-    } else if (this.player && this.isLoaded) {
-      this.applyPlaybackRate(this.player, safeRate);
-    }
+    this.applyPlaybackRateToActivePlayer(safeRate);
 
     // Store state is the authoritative external-fact boundary consumed by the
     // Current Activity bridge. Publish it only after the active player accepts
     // the requested rate.
     usePodcastStore.getState().setRate(safeRate);
-    useSettingsStore.getState().setPodcastSpeed(safeRate);
+    if (useSettingsStore.getState().podcastSpeed !== safeRate) {
+      useSettingsStore.getState().setPodcastSpeed(safeRate);
+    }
   }
 
   async unload() {
