@@ -371,6 +371,7 @@ export default function ReviewScreen() {
 
       <SentenceReviewActions
         showHelpPanel={showHelpPanel}
+        helpStage={helpStage}
         selectedAction={selectedAction}
         isSubmitting={isSubmitting}
         onForgot={handleForgot}

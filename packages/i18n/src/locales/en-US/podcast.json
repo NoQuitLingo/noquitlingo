@@ -134,6 +134,7 @@
     "emptyMessage": "This source only has the current episode ready to play."
   },
   "downloads": {
+    "failedNotSaved": "Failed episodes aren't saved on this device.",
     "activityTitle": "Podcast downloads",
     "unavailableTitle": "Downloads unavailable",
     "unavailableMessage": "We couldn't load your downloads. Check your connection and try again.",

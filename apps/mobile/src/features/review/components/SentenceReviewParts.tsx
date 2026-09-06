@@ -14,6 +14,8 @@ import {
   ActivityIndicator,
   ScrollView,
   StyleSheet,
+  type StyleProp,
+  type TextStyle,
   Text,
   TouchableOpacity,
   View,
@@ -23,7 +25,11 @@ import {
   type Collocation,
 } from "@lumoralingo/shared";
 
-import { SimpleMarkdown } from "../../../components/SimpleMarkdown";
+import {
+  SentenceReviewHelpActions,
+  SentenceReviewHelpPanel,
+} from "./SentenceReviewAssistance";
+export { SentenceReviewHelpPanel } from "./SentenceReviewAssistance";
 import { buildNativeSentenceTokenSpans } from "../../reading/native/renderSentenceTokens";
 import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
 import { rgbaToken } from "../../../styles/tokens";
@@ -85,17 +91,50 @@ const styles = createThemedStyles(({ colors }) => ({
     minHeight: 260,
     paddingVertical: 32,
   },
-  helpMarkdownText: {
-    color: colors.text.secondary,
-    fontSize: 14,
-    lineHeight: 19,
+  assistanceSource: { marginBottom: 12, gap: 4 },
+  assistanceSourceText: {
+    color: colors.text.muted,
+    fontSize: 12,
+    lineHeight: 18,
   },
-  primarySoftText: {
-    color: colors.action.primaryBg,
+  assistanceSentence: { paddingVertical: 6 },
+  assistanceSentenceText: {
+    fontSize: 19,
+    lineHeight: 29,
+    writingDirection: "ltr",
   },
-  primaryMutedText: {
-    color: rgbaToken(colors.action.primaryBgRgb, 0.7),
+  assistanceHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 10,
   },
+  assistanceEyebrow: {
+    color: colors.text.muted,
+    fontSize: 10,
+    lineHeight: 15,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    flex: 1,
+  },
+  assistanceAudio: {
+    height: 44,
+    width: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface.raised,
+  },
+  assistanceSentenceFrame: { paddingVertical: 6, gap: 10 },
+  assistanceHint: {
+    color: colors.text.muted,
+    fontSize: 10,
+    lineHeight: 16,
+    textAlign: "center",
+    marginTop: 10,
+  },
+  assistanceSpacer: { minHeight: 8, flexGrow: 1 },
   sourceCover: {
     width: 42,
     height: 56,
@@ -112,12 +151,14 @@ export function NativeHighlightedSentence({
   collocations = [],
   clickable = false,
   onWordClick,
+  style,
 }: {
   text: string;
   highlights?: string[];
   collocations?: Collocation[];
   clickable?: boolean;
   onWordClick?: (word: string, context: string) => void;
+  style?: StyleProp<TextStyle>;
 }) {
   const { studyWordSet, studyPhraseSet } = normalizeStudyHighlights(highlights);
   const spans = buildNativeSentenceTokenSpans({
@@ -129,7 +170,10 @@ export function NativeHighlightedSentence({
   });
 
   return (
-    <Text className="text-2xl text-text-primary font-serif leading-relaxed text-center">
+    <Text
+      className="text-2xl text-text-primary font-serif leading-relaxed text-center"
+      style={style}
+    >
       {spans.map((span) => {
         const isInteractiveHighlight =
           span.variant === "study-word" ||
@@ -209,20 +253,35 @@ export function SentenceReviewCard({
     >
       {sourceTitle || chapterTitle || coverUrl ? (
         <View
-          className="mb-4 flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-raised p-3"
-          style={nativeWindFallbacks.borderSubtle}
+          className={
+            showHelpPanel
+              ? undefined
+              : "mb-4 flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-raised p-3"
+          }
+          style={
+            showHelpPanel
+              ? themedStyles.assistanceSource
+              : nativeWindFallbacks.borderSubtle
+          }
         >
-          {coverUrl ? (
+          {coverUrl && !showHelpPanel ? (
             <Image
               source={{ uri: coverUrl }}
               style={themedStyles.sourceCover}
               contentFit="cover"
             />
           ) : null}
-          <View className="min-w-0 flex-1">
+          <View className={showHelpPanel ? "min-w-0" : "min-w-0 flex-1"}>
             {sourceTitle ? (
               <Text
-                className="text-sm font-bold text-text-primary"
+                className={
+                  showHelpPanel
+                    ? undefined
+                    : "text-sm font-bold text-text-primary"
+                }
+                style={
+                  showHelpPanel ? themedStyles.assistanceSourceText : undefined
+                }
                 numberOfLines={1}
               >
                 {sourceTitle}
@@ -241,41 +300,73 @@ export function SentenceReviewCard({
       ) : null}
 
       <View
-        className="bg-surface-card p-6 min-h-[300px]"
-        style={[
-          themedStyles.surfaceStrong,
-          themedStyles.reviewCardRadius,
-          themedStyles.cardShadow,
-          !showHelpPanel && themedStyles.reviewCardFill,
-        ]}
+        className={
+          showHelpPanel ? undefined : "bg-surface-card p-6 min-h-[300px]"
+        }
+        style={
+          showHelpPanel
+            ? themedStyles.assistanceSentence
+            : [
+                themedStyles.surfaceStrong,
+                themedStyles.reviewCardRadius,
+                themedStyles.cardShadow,
+                themedStyles.reviewCardFill,
+              ]
+        }
       >
         <View
-          className="flex-row items-center justify-between mb-4 pb-3 border-b border-border-subtle"
-          style={nativeWindFallbacks.borderBottomSubtle}
+          className={
+            showHelpPanel
+              ? undefined
+              : "flex-row items-center justify-between mb-4 pb-3 border-b border-border-subtle"
+          }
+          style={
+            showHelpPanel
+              ? themedStyles.assistanceHeader
+              : nativeWindFallbacks.borderBottomSubtle
+          }
         >
-          <View className="flex-1 mr-2 items-start">
-            <View
-              className="px-2 py-1 bg-surface-card rounded-full border border-border-subtle flex-row items-center gap-1.5"
-              style={nativeWindFallbacks.borderSubtle}
-            >
-              <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
-                {t("learning:sentenceReview.cardPosition", {
-                  current: formatter.formatNumber(currentIndex + 1),
-                  total: formatter.formatNumber(queueLength),
-                })}
-              </Text>
-              <View className="w-px h-3 bg-border-subtle" />
-              <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
-                {t("learning:sentenceReview.pendingCount", {
-                  count: formatter.formatNumber(queueLength),
-                })}
-              </Text>
+          {showHelpPanel ? (
+            <Text style={themedStyles.assistanceEyebrow}>
+              {t(
+                currentItem.is_first_review
+                  ? "learning:sentenceReview.firstReview"
+                  : "learning:sentenceReview.scheduledReview",
+              )}
+            </Text>
+          ) : (
+            <View className="flex-1 mr-2 items-start">
+              <View
+                className="px-2 py-1 bg-surface-card rounded-full border border-border-subtle flex-row items-center gap-1.5"
+                style={nativeWindFallbacks.borderSubtle}
+              >
+                <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
+                  {t("learning:sentenceReview.cardPosition", {
+                    current: formatter.formatNumber(currentIndex + 1),
+                    total: formatter.formatNumber(queueLength),
+                  })}
+                </Text>
+                <View className="w-px h-3 bg-border-subtle" />
+                <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
+                  {t("learning:sentenceReview.pendingCount", {
+                    count: formatter.formatNumber(queueLength),
+                  })}
+                </Text>
+              </View>
             </View>
-          </View>
+          )}
           <View className="shrink-0 flex-row items-center gap-1.5">
             <TouchableOpacity
-              className="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
-              style={nativeWindFallbacks.borderSubtle}
+              className={
+                showHelpPanel
+                  ? undefined
+                  : "w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
+              }
+              style={
+                showHelpPanel
+                  ? themedStyles.assistanceAudio
+                  : nativeWindFallbacks.borderSubtle
+              }
               onPress={() => onPlayAudio(currentItem.sentence_text)}
               accessibilityRole="button"
               accessibilityLabel={t("learning:sentenceReview.playSentence")}
@@ -283,11 +374,20 @@ export function SentenceReviewCard({
               <Volume2 size={15} color={colors.text.muted} />
             </TouchableOpacity>
             <TouchableOpacity
-              className="w-8 h-8 rounded-lg border items-center justify-center"
+              className={
+                showHelpPanel
+                  ? undefined
+                  : "w-8 h-8 rounded-lg border items-center justify-center"
+              }
               style={
-                showContext
-                  ? nativeWindFallbacks.primarySoft
-                  : nativeWindFallbacks.borderSubtle
+                showHelpPanel
+                  ? [
+                      themedStyles.assistanceAudio,
+                      showContext && nativeWindFallbacks.primarySoft,
+                    ]
+                  : showContext
+                    ? nativeWindFallbacks.primarySoft
+                    : nativeWindFallbacks.borderSubtle
               }
               onPress={onToggleContext}
               disabled={loadingContext}
@@ -304,8 +404,16 @@ export function SentenceReviewCard({
               )}
             </TouchableOpacity>
             <TouchableOpacity
-              className="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
-              style={nativeWindFallbacks.borderSubtle}
+              className={
+                showHelpPanel
+                  ? undefined
+                  : "w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
+              }
+              style={
+                showHelpPanel
+                  ? themedStyles.assistanceAudio
+                  : nativeWindFallbacks.borderSubtle
+              }
               onPress={onRefresh}
               accessibilityRole="button"
               accessibilityLabel={t("learning:sentenceReview.refreshQueue")}
@@ -319,9 +427,16 @@ export function SentenceReviewCard({
           <SentenceReviewContextPanel contextData={contextData} />
         ) : null}
 
-        <View style={themedStyles.targetSentenceFrame}>
-          {currentItem.highlighted_items.length > 0 ||
-          collocations.length > 0 ? (
+        <View
+          style={
+            showHelpPanel
+              ? themedStyles.assistanceSentenceFrame
+              : themedStyles.targetSentenceFrame
+          }
+        >
+          {!showHelpPanel &&
+          (currentItem.highlighted_items.length > 0 ||
+            collocations.length > 0) ? (
             <View className="items-center mb-5">
               <View
                 className="px-3 py-1 rounded-full border flex-row items-center gap-1.5"
@@ -338,22 +453,35 @@ export function SentenceReviewCard({
             text={currentItem.sentence_text}
             highlights={currentItem.highlighted_items}
             collocations={collocations}
+            style={
+              showHelpPanel ? themedStyles.assistanceSentenceText : undefined
+            }
             clickable
             onWordClick={onWordClick}
           />
         </View>
 
-        <View className="pt-4 items-center">
-          <Text className="text-text-muted text-[10px] font-mono uppercase tracking-widest">
-            {t(
-              currentItem.is_first_review
-                ? "learning:sentenceReview.firstReview"
-                : "learning:sentenceReview.scheduledReview",
-            )}
-          </Text>
-        </View>
+        {showHelpPanel ? (
+          currentItem.highlighted_items.length > 0 ||
+          collocations.length > 0 ? (
+            <Text style={themedStyles.assistanceHint}>
+              {t("learning:sentenceReview.tapHighlights")}
+            </Text>
+          ) : null
+        ) : (
+          <View className="pt-4 items-center">
+            <Text className="text-text-muted text-[10px] font-mono uppercase tracking-widest">
+              {t(
+                currentItem.is_first_review
+                  ? "learning:sentenceReview.firstReview"
+                  : "learning:sentenceReview.scheduledReview",
+              )}
+            </Text>
+          </View>
+        )}
       </View>
 
+      {showHelpPanel ? <View style={themedStyles.assistanceSpacer} /> : null}
       {showHelpPanel ? (
         <SentenceReviewHelpPanel
           helpContent={helpContent}
@@ -398,47 +526,9 @@ export function SentenceReviewContextPanel({
   );
 }
 
-export function SentenceReviewHelpPanel({
-  helpContent,
-  helpStage,
-  isLoadingHelp,
-}: {
-  helpContent: string;
-  helpStage: number;
-  isLoadingHelp: boolean;
-}) {
-  const { colors } = useMobileTheme();
-  const { t, formatter } = useI18n();
-  const themedStyles = useThemedStyles(styles);
-  return (
-    <View
-      className="mt-6 bg-surface-raised p-4 rounded-2xl"
-      style={[themedStyles.surfaceStrong, themedStyles.cardShadow]}
-    >
-      <View className="flex-row items-center mb-2">
-        <Zap size={16} color={colors.status.warning} />
-        <Text className="text-status-warning-fg font-bold ml-2 uppercase text-xs">
-          {t("learning:sentenceReview.helpStage", {
-            stage: formatter.formatNumber(helpStage),
-            total: formatter.formatNumber(4),
-          })}
-        </Text>
-      </View>
-      {isLoadingHelp && !helpContent ? (
-        <View className="py-4 items-center">
-          <ActivityIndicator size="small" color={colors.status.warning} />
-        </View>
-      ) : (
-        <SimpleMarkdown compact style={themedStyles.helpMarkdownText}>
-          {helpContent}
-        </SimpleMarkdown>
-      )}
-    </View>
-  );
-}
-
 export function SentenceReviewActions({
   showHelpPanel,
+  helpStage = 1,
   selectedAction,
   isSubmitting,
   onForgot,
@@ -449,6 +539,7 @@ export function SentenceReviewActions({
   onSkipHelp,
 }: {
   showHelpPanel: boolean;
+  helpStage?: number;
   selectedAction: "forgot" | "remembered" | "easy" | null;
   isSubmitting: boolean;
   onForgot: () => void;
@@ -464,51 +555,12 @@ export function SentenceReviewActions({
   return (
     <View className="px-4 pt-2 pb-4">
       {showHelpPanel ? (
-        <View
-          className="rounded-2xl bg-surface-card p-2"
-          style={themedStyles.surfaceSoft}
-        >
-          <View className="flex-row space-x-4 mb-3">
-            <TouchableOpacity
-              className="flex-1 bg-surface-card py-4 rounded-xl items-center"
-              onPress={() => onHelpResponse(false)}
-              disabled={isSubmitting}
-            >
-              <Text className="text-text-primary font-bold">
-                {t("learning:sentenceReview.stillUnclear")}
-              </Text>
-              <Text className="text-text-muted text-[10px] uppercase">
-                {t("learning:sentenceReview.nextStage")}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              className="flex-1 border py-4 rounded-xl items-center"
-              style={nativeWindFallbacks.primarySoft}
-              onPress={() => onHelpResponse(true)}
-              disabled={isSubmitting}
-            >
-              <Text className="font-bold" style={themedStyles.primarySoftText}>
-                {t("learning:sentenceReview.understandNow")}
-              </Text>
-              <Text
-                className="text-[10px] uppercase"
-                style={themedStyles.primaryMutedText}
-              >
-                {t("learning:sentenceReview.continue")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity
-            disabled={isSubmitting}
-            onPress={onSkipHelp}
-            className="items-center flex-row gap-1"
-          >
-            <SkipForward size={12} color={colors.text.muted} />
-            <Text className="text-text-muted text-xs uppercase tracking-wider">
-              {t("learning:sentenceReview.skipForNow")}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <SentenceReviewHelpActions
+          helpStage={helpStage}
+          isSubmitting={isSubmitting}
+          onHelpResponse={onHelpResponse}
+          onSkipHelp={onSkipHelp}
+        />
       ) : (
         <View
           className="flex-row justify-between space-x-4 rounded-2xl bg-surface-card p-2"

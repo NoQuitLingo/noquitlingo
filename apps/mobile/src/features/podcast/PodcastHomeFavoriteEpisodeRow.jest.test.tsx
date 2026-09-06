@@ -15,6 +15,7 @@ jest.mock("lucide-react-native", () => {
   return {
     BookOpen: Icon,
     CheckCircle: Icon,
+    CheckCheck: iconWithTestId("downloaded-double-check"),
     CloudOff: Icon,
     Download: Icon,
     Heart: Icon,
@@ -170,6 +171,7 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     expect(onRemoveFavorite).not.toHaveBeenCalled();
 
     expect(screen.queryByLabelText(`Download ${title}`)).toBeNull();
+    expect(screen.getByTestId("downloaded-double-check")).toBeOnTheScreen();
     fireEvent.press(screen.getByLabelText(`Delete download for ${title}`));
     expect(onToggleDownload).toHaveBeenCalledTimes(1);
   });

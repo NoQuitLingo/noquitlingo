@@ -130,6 +130,7 @@
     "emptyMessage": "這個來源目前只有目前單集可以播放。"
   },
   "downloads": {
+    "failedNotSaved": "下載失敗的單集尚未儲存到此裝置。",
     "activityTitle": "Podcast下載",
     "unavailableTitle": "下載暫不可用",
     "unavailableMessage": "無法載入你的下載。請檢查網路連線後重試。",

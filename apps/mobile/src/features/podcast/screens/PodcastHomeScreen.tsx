@@ -67,6 +67,7 @@ import { downloadCoverOverlayColorsByTheme } from "../downloadsCoverOverlay";
 import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import { PodcastHomeFavoriteEpisodeRow } from "../PodcastHomeSurfaces";
+import { PodcastDownloadTaskRow } from "../PodcastDownloadTaskRow";
 import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
 import { PodcastPlaylistModal } from "../PodcastPlaylistModal";
@@ -98,7 +99,6 @@ import {
   Search,
   Trash2,
   Upload,
-  XCircle,
   Pause,
 } from "lucide-react-native";
 import {
@@ -1824,100 +1824,45 @@ export function PodcastHomeScreen() {
         </View>
       ) : activeTab === "downloads" ? (
         <View className="flex-1 px-4 pt-4">
-          {activeDownloads.length > 0 ? (
-            <View className="mb-4">
-              <Text className="mb-2 text-text-muted text-xs font-bold uppercase">
-                {t("podcast:status.inProgress")}
-              </Text>
-              {activeDownloads.map((item) => (
-                <View
-                  key={item.episodeId}
-                  className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
-                  style={themedStyles.neutralBorder}
-                >
-                  <View className="mr-3 h-11 w-11 items-center justify-center rounded bg-surface-raised">
-                    {item.status === "downloading" ? (
-                      <Download color={colors.text.primary} size={18} />
-                    ) : item.status === "paused" ? (
-                      <Pause color={colors.status.warning} size={18} />
-                    ) : (
-                      <XCircle color={colors.status.error} size={18} />
-                    )}
-                  </View>
-                  <View className="flex-1">
-                    <Text
-                      className="text-text-primary text-sm font-bold"
-                      numberOfLines={1}
-                    >
-                      {item.episode?.title ||
-                        t("podcast:labels.episodeFallback", {
-                          id: formatter.formatNumber(item.episodeId),
-                        })}
-                    </Text>
-                    <View className="mt-1 flex-row items-center">
-                      <View
-                        accessible
-                        accessibilityRole="progressbar"
-                        accessibilityLabel={t("podcast:downloads.progress", {
-                          title:
-                            item.episode?.title ||
-                            t("podcast:labels.episodeGeneric"),
-                        })}
-                        accessibilityValue={{
-                          min: 0,
-                          max: 100,
-                          now: Math.round((item.progress || 0) * 100),
-                        }}
-                        className="mr-2 h-1.5 flex-1 overflow-hidden rounded-full bg-surface-raised"
-                      >
-                        <View
-                          className="h-full rounded-full bg-action-primary-bg"
-                          style={{ width: `${(item.progress || 0) * 100}%` }}
-                        />
-                      </View>
-                      <Text className="text-text-muted text-xs font-mono">
-                        {formatter.formatNumber(item.progress || 0, {
-                          maximumFractionDigits: 0,
-                          style: "percent",
-                        })}
-                      </Text>
-                    </View>
-                  </View>
-                  <View className="ml-2 flex-row items-center gap-1.5">
-                    {(item.status === "paused" || item.status === "error") && (
-                      <IconButton
-                        accessibilityLabel={t("podcast:actions.retryDownload", {
-                          title:
-                            item.episode?.title ||
-                            t("podcast:labels.episodeGeneric"),
-                        })}
-                        onPress={() => handleRetryDownload(item.episodeId)}
-                        icon={
-                          <RefreshCw color={colors.status.error} size={16} />
-                        }
-                        style={statusViewStyle("danger")}
-                      />
-                    )}
-                    <IconButton
-                      accessibilityLabel={t("podcast:actions.cancelDownload", {
-                        title:
-                          item.episode?.title ||
-                          t("podcast:labels.episodeGeneric"),
-                      })}
-                      onPress={() => handleCancelDownload(item.episodeId)}
-                      icon={<XCircle color={colors.status.error} size={16} />}
-                      style={statusViewStyle("danger")}
-                    />
-                  </View>
-                </View>
-              ))}
-            </View>
-          ) : null}
-
           <FlatList
+            testID="podcast-downloads-list"
             data={sortedDownloads}
             keyExtractor={(item) => item.episode.id.toString()}
             contentContainerStyle={{ paddingBottom: 24 }}
+            ListHeaderComponent={
+              activeDownloads.length > 0 ? (
+                <View className="mb-4">
+                  <Text className="mb-2 text-text-muted text-xs font-bold uppercase">
+                    {t("podcast:status.inProgress")}
+                  </Text>
+                  {activeDownloads.some((item) => item.status === "error") ? (
+                    <Text className="mb-2 text-text-muted text-xs">
+                      {t("podcast:downloads.failedNotSaved")}
+                    </Text>
+                  ) : null}
+                  {activeDownloads.map((item) => (
+                    <PodcastDownloadTaskRow
+                      key={item.episodeId}
+                      testID={`podcast-download-task-${item.episodeId}`}
+                      title={
+                        item.episode?.title ||
+                        t("podcast:labels.episodeFallback", {
+                          id: formatter.formatNumber(item.episodeId),
+                        })
+                      }
+                      artworkUris={resolvePodcastArtworkImageUrls(
+                        item.episode,
+                        resolveAssetUrl,
+                      )}
+                      status={item.status}
+                      progress={item.progress || 0}
+                      onRetry={() => handleRetryDownload(item.episodeId)}
+                      onCancel={() => handleCancelDownload(item.episodeId)}
+                    />
+                  ))}
+                </View>
+              ) : null
+            }
             ListEmptyComponent={
               <View className="mt-10 items-center">
                 <Text className="text-text-muted text-sm">

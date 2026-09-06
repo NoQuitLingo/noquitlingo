@@ -138,6 +138,7 @@
     "emptyMessage": "Esta fuente solo tiene listo para reproducir el episodio actual."
   },
   "downloads": {
+    "failedNotSaved": "Los episodios cuya descarga falló no están guardados en este dispositivo.",
     "activityTitle": "Descargas de podcasts",
     "unavailableTitle": "Descargas no disponibles",
     "unavailableMessage": "No pudimos cargar tus descargas. Revisa tu conexión e inténtalo de nuevo.",

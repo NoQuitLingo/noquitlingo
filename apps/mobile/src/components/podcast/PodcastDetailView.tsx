@@ -31,7 +31,7 @@ import {
   Search,
   MinusCircle,
   AlertCircle,
-  CloudOff,
+  CheckCheck,
   RotateCcw,
   Download,
   BookOpen,
@@ -132,6 +132,8 @@ interface PodcastEpisodeRowProps {
   currentDurationSeconds?: number;
   isOffline: boolean;
   activeDownload?: EpisodeDownloadState;
+  /** Optional presentational action for isolated previews or host-owned downloads. */
+  downloadActionOverride?: SwipeActionItem;
   isFavorite?: boolean;
   isFavoriteLoading?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
@@ -484,6 +486,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   currentDurationSeconds,
   isOffline,
   activeDownload,
+  downloadActionOverride,
   isFavorite,
   isFavoriteLoading,
   onPlayEpisode,
@@ -636,13 +639,15 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     });
   }
 
-  if (isOffline) {
+  if (downloadActionOverride) {
+    actions.push(downloadActionOverride);
+  } else if (isOffline) {
     actions.push({
       key: "remove-download",
       accessibilityLabel: t("podcast:actions.deleteNamedDownload", {
         title: item.title,
       }),
-      icon: <CloudOff size={15} color={colors.status.success} />,
+      icon: <CheckCheck size={19} color={colors.status.success} />,
       onPress: () => {
         void downloadService.deleteDownload(item.id);
       },
@@ -803,6 +808,7 @@ function areEpisodeRowsEqual(
     prev.currentDurationSeconds === next.currentDurationSeconds &&
     prev.isOffline === next.isOffline &&
     prev.activeDownload === next.activeDownload &&
+    prev.downloadActionOverride === next.downloadActionOverride &&
     prev.isFavorite === next.isFavorite &&
     prev.isFavoriteLoading === next.isFavoriteLoading
   );
@@ -955,7 +961,7 @@ export const PodcastDetailView = ({
                   className="flex-row items-center rounded-md border bg-surface-raised px-2 py-1"
                   style={[STYLE_BORDER_DEFAULT, STYLE_TINT_SUCCESS]}
                 >
-                  <CloudOff size={11} color={colors.status.success} />
+                  <CheckCheck size={11} color={colors.status.success} />
                   <Text className="ml-1 text-status-success-fg text-[10px] font-mono uppercase">
                     {t("podcast:feed.offlineCount", {
                       count: offlineEpisodeIds.size,

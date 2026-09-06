@@ -1,9 +1,9 @@
 import React from "react";
-import { ScrollView } from "react-native";
+import { ScrollView, Text } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { useDownloadStore } from "@lumoralingo/store";
 
-import { PodcastDetailView } from "./PodcastDetailView";
+import { PodcastDetailView, PodcastEpisodeRow } from "./PodcastDetailView";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -12,7 +12,13 @@ jest.mock("lucide-react-native", () => {
     BookOpen: Icon,
     Check: Icon,
     CheckCircle2: Icon,
-    CloudOff: Icon,
+    CheckCheck: () => {
+      const ReactRuntime = require("react");
+      const { View } = require("react-native");
+      return ReactRuntime.createElement(View, {
+        testID: "downloaded-double-check",
+      });
+    },
     Download: Icon,
     ExternalLink: Icon,
     Heart: Icon,
@@ -69,6 +75,53 @@ const detail = {
   is_subscribed: false,
 };
 
+describe("PodcastEpisodeRow isolated download action", () => {
+  it("refreshes the preview icon and handler without invoking the download service", () => {
+    const onPress = jest.fn();
+    const props = {
+      item: episode as never,
+      isOffline: true,
+      isCurrentEpisode: false,
+      isCurrentEpisodePlaying: false,
+      isCurrentEpisodeBuffering: false,
+      onPlayEpisode: jest.fn(),
+    };
+    const view = render(
+      <PodcastEpisodeRow
+        {...props}
+        downloadActionOverride={{
+          key: "preview",
+          accessibilityLabel: "Preview saved state",
+          icon: <Text>Candidate A</Text>,
+          onPress,
+        }}
+      />,
+    );
+    fireEvent.press(
+      screen.getByRole("button", { name: "Preview saved state" }),
+    );
+    expect(onPress).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <PodcastEpisodeRow
+        {...props}
+        downloadActionOverride={{
+          key: "preview",
+          accessibilityLabel: "Preview saved state",
+          icon: <Text>Candidate B</Text>,
+          onPress,
+        }}
+      />,
+    );
+    expect(screen.queryByText("Candidate A")).toBeNull();
+    expect(screen.getByText("Candidate B")).toBeTruthy();
+    const { downloadService } = jest.requireMock(
+      "../../services/DownloadService",
+    );
+    expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+    expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
+  });
+});
+
 describe("PodcastDetailView download hydration", () => {
   beforeEach(() => {
     useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
@@ -115,5 +168,15 @@ describe("PodcastDetailView download hydration", () => {
 
     expect(screen.getByText("1 offline")).toBeTruthy();
     expect(screen.getByText(/Offline/)).toBeTruthy();
+    expect(screen.getAllByTestId("downloaded-double-check")).toHaveLength(2);
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "Delete download for Hydrated offline episode",
+      }),
+    );
+    const { downloadService } = jest.requireMock(
+      "../../services/DownloadService",
+    );
+    expect(downloadService.deleteDownload).toHaveBeenCalledWith(42);
   });
 });

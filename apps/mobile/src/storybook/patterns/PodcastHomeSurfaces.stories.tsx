@@ -90,13 +90,13 @@ export const ActiveDownloadRows = {
           title="Downloading: Connected Speech Practice"
           progress={0.64}
           status="downloading"
+          onRetry={noop}
           onCancel={noop}
         />
         <PodcastHomeActiveDownloadRow
           title="Network Interrupted During Interview Episode"
           progress={0.28}
           status="error"
-          errorMessage="Connection lost. Retry when online."
           onRetry={noop}
           onCancel={noop}
         />

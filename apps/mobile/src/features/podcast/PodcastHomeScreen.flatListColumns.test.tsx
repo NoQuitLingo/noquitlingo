@@ -294,11 +294,13 @@ vi.mock("lucide-react-native", async () => {
   const Icon = (props: Record<string, unknown>) =>
     ReactModule.createElement(View, props);
   return {
+    AlertCircle: Icon,
     BookOpen: Icon,
     CheckCircle: Icon,
     ChevronLeft: Icon,
     Clock: Icon,
     CloudOff: Icon,
+    CheckCheck: Icon,
     Download: Icon,
     Heart: Icon,
     Headphones: Icon,
@@ -319,10 +321,18 @@ vi.mock("lucide-react-native", async () => {
 });
 
 import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
+import { PodcastDownloadTaskRow } from "./PodcastDownloadTaskRow";
+import { useDownloadStore } from "@lumoralingo/store";
+import { downloadService } from "../../services/DownloadService";
 
 describe("PodcastHomeScreen FlatList layout", () => {
   beforeEach(() => {
     routerMocks.params = { tab: "downloads" };
+    useDownloadStore.getState().activeDownloads = {};
+    useDownloadStore.getState().downloads = {};
+    vi.mocked(downloadService.retryDownload).mockClear();
+    vi.mocked(downloadService.cancelDownload).mockClear();
+    vi.mocked(downloadService.deleteDownload).mockClear();
     routerMocks.dismissTo.mockClear();
     routerMocks.push.mockClear();
     routerMocks.setParams.mockClear();
@@ -338,6 +348,109 @@ describe("PodcastHomeScreen FlatList layout", () => {
     podcastHomeMocks.previewPodcast.mockReset();
     podcastHomeMocks.refetchSubscriptions.mockReset();
     podcastHomeMocks.refetchSubscriptions.mockResolvedValue(undefined);
+  });
+
+  it("renders the selected task row inside the downloads scroller, keeps scope and artwork, and routes actions by episode ID", async () => {
+    const episode = {
+      id: 42,
+      title: "Failed practice episode",
+      image_url: "https://media.test/cover.webp",
+      artwork: { thumbnail_url: "https://media.test/thumb.webp" },
+    };
+    const state = useDownloadStore.getState();
+    state.activeDownloads = {
+      "test-scope:42": {
+        episodeId: 42,
+        episode: episode as never,
+        progress: 0.28,
+        status: "error",
+        scopeId: "test-scope",
+        error: "Provider failure: file:///private/token-secret",
+      },
+      "another-scope:43": {
+        episodeId: 43,
+        episode: { id: 43, title: "Private other account episode" } as never,
+        progress: 0.1,
+        status: "error",
+        scopeId: "another-scope",
+      },
+    };
+    const view = render(<PodcastHomeScreen />);
+    const list = screen.getByTestId("podcast-downloads-list");
+    expect(list.findAllByType(PodcastDownloadTaskRow)).toHaveLength(1);
+    expect(list.findByType(PodcastDownloadTaskRow).props.artworkUris).toEqual([
+      "https://media.test/thumb.webp",
+      "https://media.test/cover.webp",
+    ]);
+    expect(
+      screen.getByText("Failed episodes aren't saved on this device."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Private other account episode")).toBeNull();
+    expect(screen.queryByText(/Provider failure|token-secret/)).toBeNull();
+    expect(screen.queryByText(/28%/)).toBeNull();
+    await act(async () => {
+      fireEvent.press(
+        screen.getByLabelText("Retry download for Failed practice episode"),
+      );
+      fireEvent.press(
+        screen.getByLabelText("Cancel download for Failed practice episode"),
+      );
+    });
+    expect(downloadService.retryDownload).toHaveBeenCalledWith(42);
+    expect(downloadService.cancelDownload).toHaveBeenCalledWith(42);
+    expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+    state.activeDownloads = {
+      "test-scope:42": {
+        ...state.activeDownloads["test-scope:42"],
+        status: "downloading",
+        progress: 0.12,
+      },
+    };
+    view.rerender(<PodcastHomeScreen />);
+    expect(screen.getByRole("progressbar").props.accessibilityValue.now).toBe(
+      12,
+    );
+    expect(screen.queryByText("Download failed")).toBeNull();
+    expect(
+      screen.queryByText("Failed episodes aren't saved on this device."),
+    ).toBeNull();
+  });
+
+  it("keeps a long active queue and completed episodes in the same scrollable list", () => {
+    const state = useDownloadStore.getState();
+    state.activeDownloads = Object.fromEntries(
+      Array.from({ length: 12 }, (_, index) => [
+        String(index),
+        {
+          episodeId: index,
+          episode: { id: index, title: `Active episode ${index}` } as never,
+          progress: 0,
+          status: "pending",
+          scopeId: "test-scope",
+        },
+      ]),
+    );
+    state.downloads = {
+      "test-scope:99": {
+        episode: {
+          id: 99,
+          title: "Retained downloaded episode",
+          duration_seconds: 600,
+        } as never,
+        localPath: "file:///retained.mp3",
+        downloadedAt: 1,
+        size: 1024,
+        scopeId: "test-scope",
+      },
+    };
+    render(<PodcastHomeScreen />);
+    const list = screen.getByTestId("podcast-downloads-list");
+    expect(list.findAllByType(PodcastDownloadTaskRow)).toHaveLength(12);
+    expect(list.props.ListHeaderComponent).toBeTruthy();
+    expect(list.props.data).toHaveLength(1);
+    expect(screen.getByText("Retained downloaded episode")).toBeTruthy();
+    expect(screen.getAllByText("Saving")).toHaveLength(12);
+    expect(screen.queryByText("Download failed")).toBeNull();
   });
 
   it("refreshes Continue Listening when the library regains focus", async () => {

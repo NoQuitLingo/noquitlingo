@@ -24,6 +24,7 @@ const reviewScreenMocks = vi.hoisted(() => ({
   handleForgot: vi.fn(),
   handleHelpResponse: vi.fn(),
   handleSkipHelp: vi.fn(),
+  helpState: { showHelpPanel: false, helpContent: "", helpStage: 1 },
   recordReviewInteraction: vi.fn(),
   recordAudioPlayed: vi.fn(),
   recordSessionExit: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
     ArrowLeft: Icon,
+    ArrowRight: Icon,
     BookOpen: Icon,
     Brain: Icon,
     CheckCircle: Icon,
@@ -151,9 +153,7 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
     toggleContext: reviewScreenMocks.toggleContext,
     contextData: null,
     loadingContext: false,
-    showHelpPanel: false,
-    helpContent: "",
-    helpStage: 1,
+    ...reviewScreenMocks.helpState,
     isLoadingHelp: false,
     handleForgot: reviewScreenMocks.handleForgot,
     handleHelpResponse: reviewScreenMocks.handleHelpResponse,
@@ -175,6 +175,11 @@ describe("ReviewScreen highlight lookup", () => {
     reviewScreenMocks.selectedAction.mockReturnValue(null);
     reviewScreenMocks.submissionError.mockReturnValue(null);
     reviewScreenMocks.getCollocations.mockReturnValue([]);
+    reviewScreenMocks.helpState = {
+      showHelpPanel: false,
+      helpContent: "",
+      helpStage: 1,
+    };
     reviewScreenMocks.reviewItem.current = {
       id: 42,
       sentence_text: "This is a big deal.",
@@ -184,6 +189,26 @@ describe("ReviewScreen highlight lookup", () => {
       chapter_title: "It's Crazy at Work",
       cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
     };
+  });
+
+  it("passes the final assistance stage and preserves all review commands", () => {
+    reviewScreenMocks.helpState = {
+      showHelpPanel: true,
+      helpContent: "A useful explanation.",
+      helpStage: 4,
+    };
+    renderWithProviders(<ReviewScreen />);
+    expect(screen.getByText("Stage 4/4")).toBeTruthy();
+    expect(screen.getByText("Next")).toBeTruthy();
+    expect(screen.queryByText("Next Stage")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Still Unclear"));
+    fireEvent.press(screen.getByLabelText("I Understand Now"));
+    fireEvent.press(screen.getByLabelText("Skip for now"));
+    expect(reviewScreenMocks.handleHelpResponse.mock.calls).toEqual([
+      [false],
+      [true],
+    ]);
+    expect(reviewScreenMocks.handleSkipHelp).toHaveBeenCalledOnce();
   });
 
   it("persists Forgot before opening a selected phrase lookup", async () => {

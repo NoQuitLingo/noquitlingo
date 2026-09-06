@@ -2368,6 +2368,7 @@ export const MESSAGE_KEYS = [
   "podcast:downloads.emptyMessage",
   "podcast:downloads.emptyTitle",
   "podcast:downloads.episodeRemoved",
+  "podcast:downloads.failedNotSaved",
   "podcast:downloads.loading",
   "podcast:downloads.playPodcast",
   "podcast:downloads.podcastLoading",

@@ -138,6 +138,7 @@
     "emptyMessage": "Cette source ne propose que l’épisode actuel à la lecture."
   },
   "downloads": {
+    "failedNotSaved": "Les épisodes dont le téléchargement a échoué ne sont pas enregistrés sur cet appareil.",
     "activityTitle": "Téléchargements de podcasts",
     "unavailableTitle": "Téléchargements indisponibles",
     "unavailableMessage": "Impossible de charger vos téléchargements. Vérifiez votre connexion, puis réessayez.",

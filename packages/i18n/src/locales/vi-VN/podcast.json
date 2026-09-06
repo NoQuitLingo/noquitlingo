@@ -130,6 +130,7 @@
     "emptyMessage": "Nguồn này chỉ có tập hiện tại sẵn sàng phát."
   },
   "downloads": {
+    "failedNotSaved": "Các tập tải xuống không thành công chưa được lưu trên thiết bị này.",
     "activityTitle": "Nội dung podcast tải xuống",
     "unavailableTitle": "Nội dung tải xuống không khả dụng",
     "unavailableMessage": "Không thể tải danh sách nội dung đã tải xuống. Hãy kiểm tra kết nối rồi thử lại.",

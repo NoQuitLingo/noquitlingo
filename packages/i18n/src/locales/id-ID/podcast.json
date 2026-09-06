@@ -130,6 +130,7 @@
     "emptyMessage": "Sumber ini hanya memiliki episode saat ini yang siap diputar."
   },
   "downloads": {
+    "failedNotSaved": "Episode yang gagal diunduh belum tersimpan di perangkat ini.",
     "activityTitle": "Unduhan podcast",
     "unavailableTitle": "Unduhan tidak tersedia",
     "unavailableMessage": "Kami tidak dapat memuat unduhan Anda. Periksa koneksi lalu coba lagi.",

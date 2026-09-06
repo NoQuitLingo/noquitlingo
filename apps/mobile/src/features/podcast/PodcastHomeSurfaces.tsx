@@ -10,6 +10,7 @@ import {
 import {
   BookOpen,
   CheckCircle,
+  CheckCheck,
   CloudOff,
   Download,
   Heart,
@@ -18,11 +19,9 @@ import {
   Pause,
   Play,
   PlayCircle,
-  RefreshCw,
   Rss,
   Search,
   Trash2,
-  XCircle,
 } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -48,8 +47,10 @@ export type PodcastHomeContinueItem = {
   remainingLabel: string;
 };
 
-export type PodcastHomeActiveDownloadStatus =
-  "pending" | "downloading" | "paused" | "error";
+export {
+  PodcastDownloadTaskRow as PodcastHomeActiveDownloadRow,
+  type PodcastDownloadTaskStatus as PodcastHomeActiveDownloadStatus,
+} from "./PodcastDownloadTaskRow";
 
 export type PodcastHomeEmptyStateKind =
   "library" | "search" | "downloads" | "playlists";
@@ -172,21 +173,6 @@ const styles = createThemedStyles(({ colors, themeId }) => {
 
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
-function ActiveDownloadIcon({
-  status,
-}: {
-  status: PodcastHomeActiveDownloadStatus;
-}) {
-  const { colors } = useMobileTheme();
-  if (status === "downloading" || status === "pending") {
-    return <Download color={colors.text.primary} size={18} />;
-  }
-  if (status === "paused") {
-    return <Pause color={colors.status.warning} size={18} />;
-  }
-  return <XCircle color={colors.status.error} size={18} />;
-}
-
 export function PodcastHomeContinueRail({
   items,
   onPressItem,
@@ -263,98 +249,6 @@ export function PodcastHomeContinueRail({
           );
         })}
       </ScrollView>
-    </View>
-  );
-}
-
-export function PodcastHomeActiveDownloadRow({
-  title,
-  progress,
-  status,
-  errorMessage,
-  onRetry,
-  onCancel,
-}: {
-  title: string;
-  progress: number;
-  status: PodcastHomeActiveDownloadStatus;
-  errorMessage?: string;
-  onRetry?: PressHandler;
-  onCancel?: PressHandler;
-}) {
-  const { colors, statusViewStyle } = useMobileTheme();
-  const themedStyles = useThemedStyles(styles);
-  const { formatter, t } = useI18n();
-  const progressPercent = clampPercent(progress * 100);
-  const showRetry = status === "paused" || status === "error";
-
-  return (
-    <View
-      className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
-      style={themedStyles.neutralBorder}
-    >
-      <View
-        className="mr-3 h-11 w-11 items-center justify-center rounded bg-surface-raised"
-        style={themedStyles.elevatedBorder}
-      >
-        <ActiveDownloadIcon status={status} />
-      </View>
-      <View className="flex-1">
-        <Text className="text-text-primary text-sm font-bold" numberOfLines={1}>
-          {title}
-        </Text>
-        <View className="mt-1 flex-row items-center">
-          <View
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel={t("podcast:downloads.progress", { title })}
-            accessibilityValue={{
-              min: 0,
-              max: 100,
-              now: Math.round(progressPercent),
-            }}
-            className="mr-2 h-1.5 flex-1 overflow-hidden rounded-full bg-surface-raised"
-            style={themedStyles.elevatedBorder}
-          >
-            <View
-              className="h-full rounded-full bg-action-primary-bg"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </View>
-          <Text className="text-text-muted text-xs font-mono">
-            {formatter.formatNumber(progressPercent / 100, {
-              maximumFractionDigits: 0,
-              style: "percent",
-            })}
-          </Text>
-        </View>
-        {status === "error" && errorMessage ? (
-          <Text
-            className="mt-1 text-action-destructive-bg text-[11px]"
-            numberOfLines={1}
-          >
-            {errorMessage}
-          </Text>
-        ) : null}
-      </View>
-      <View className="ml-2 flex-row items-center gap-1.5">
-        {showRetry ? (
-          <IconButton
-            accessibilityLabel={t("podcast:actions.retryDownload", {
-              title,
-            })}
-            onPress={onRetry}
-            icon={<RefreshCw color={colors.status.error} size={16} />}
-            style={statusViewStyle("danger")}
-          />
-        ) : null}
-        <IconButton
-          accessibilityLabel={t("podcast:actions.cancelDownload", { title })}
-          onPress={onCancel}
-          icon={<XCircle color={colors.status.error} size={16} />}
-          style={statusViewStyle("danger")}
-        />
-      </View>
     </View>
   );
 }
@@ -667,7 +561,7 @@ export function PodcastHomeFavoriteEpisodeRow({
             style={themedStyles.favoriteActionButton}
           >
             {isOffline ? (
-              <CloudOff size={16} color={colors.status.success} />
+              <CheckCheck size={19} color={colors.status.success} />
             ) : (
               <Download size={16} color={colors.text.muted} />
             )}

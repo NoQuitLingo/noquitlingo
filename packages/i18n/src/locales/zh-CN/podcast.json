@@ -130,6 +130,7 @@
     "emptyMessage": "这个来源目前只有当前单集可以播放。"
   },
   "downloads": {
+    "failedNotSaved": "下载失败的单集尚未保存到此设备。",
     "activityTitle": "播客下载",
     "unavailableTitle": "下载暂不可用",
     "unavailableMessage": "无法加载你的下载。请检查网络连接后重试。",

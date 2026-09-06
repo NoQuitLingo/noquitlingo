@@ -134,6 +134,7 @@
     "emptyMessage": "このソースで再生できるのは現在のエピソードだけです。"
   },
   "downloads": {
+    "failedNotSaved": "ダウンロードに失敗したエピソードは、この端末に保存されていません。",
     "activityTitle": "ポッドキャストのダウンロード",
     "unavailableTitle": "ダウンロードを利用できません",
     "unavailableMessage": "ダウンロードを読み込めませんでした。接続を確認して、もう一度お試しください。",

@@ -134,6 +134,7 @@
     "emptyMessage": "Aus dieser Quelle ist nur die aktuelle Folge zur Wiedergabe bereit."
   },
   "downloads": {
+    "failedNotSaved": "Episoden mit fehlgeschlagenem Download sind nicht auf diesem Gerät gespeichert.",
     "activityTitle": "Podcast-Downloads",
     "unavailableTitle": "Downloads nicht verfügbar",
     "unavailableMessage": "Ihre Downloads konnten nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
