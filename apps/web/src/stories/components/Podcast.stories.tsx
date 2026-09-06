@@ -368,7 +368,7 @@ export const EpisodeSwipeActions: Story = {
     <div className="min-h-screen bg-surface-canvas p-6">
       <StorySection
         title="EpisodeSwipeCard"
-        description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Drag left/right with mouse or touch to test it."
+        description="Mobile-only swipe rail in the Lumora Mobile Web viewport. Use a touch gesture to test it."
       >
         <SwipeCardFixture />
       </StorySection>

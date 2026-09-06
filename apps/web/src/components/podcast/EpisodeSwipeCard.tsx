@@ -118,13 +118,23 @@ export default function EpisodeSwipeCard({
     <div
       className={`group relative rounded-xl transition-all duration-300 overflow-hidden touch-pan-y ${className}`}
       onPointerDown={(e) => {
+        if (e.pointerType === "mouse") {
+          gestureStartXRef.current = null;
+          return;
+        }
         if (isExpanded) {
           // 如果已展开，点击内容区域应该收起
           setExpanded(null);
         }
         handleCardGestureStart(e.clientX);
       }}
-      onPointerUp={(e) => handleCardGestureEnd(e.clientX)}
+      onPointerUp={(e) => {
+        if (e.pointerType === "mouse") {
+          gestureStartXRef.current = null;
+          return;
+        }
+        handleCardGestureEnd(e.clientX);
+      }}
       onPointerCancel={() => {
         gestureStartXRef.current = null;
       }}
