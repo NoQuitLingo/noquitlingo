@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
 
@@ -23,20 +23,6 @@ const createProps = () => ({
 });
 
 describe("ReviewQueueSurface lookup interactions", () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      vi.fn().mockImplementation(() => ({
-        disconnect: vi.fn(),
-        observe: vi.fn(),
-      })),
-    );
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it("routes each review control through its semantic handler", async () => {
     const user = userEvent.setup();
     const props = createProps();
@@ -88,7 +74,7 @@ describe("ReviewQueueSurface lookup interactions", () => {
       <ReviewQueueSurface
         {...props}
         currentItem={currentItem}
-        selectedAction="remembered"
+        selectedAction="forgot"
       />,
     );
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -291,6 +277,176 @@ describe("ReviewQueueSurface lookup interactions", () => {
       "take shape",
       "Opaque plans take shape slowly.",
     );
+  });
+
+  it("does not add a Next step for successful ratings and keeps saving labels intact", async () => {
+    const props = createProps();
+    const currentItem = {
+      id: 1,
+      source_id: "epub:book:0",
+      sentence_text: "A compact sentence.",
+      difficulty_type: "vocabulary",
+      is_first_review: true,
+    };
+    const view = render(
+      <ReviewQueueSurface
+        {...props}
+        currentItem={currentItem}
+        selectedAction="remembered"
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { name: "Sentence Review" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Remembered" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Easy" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Next" }),
+    ).not.toBeInTheDocument();
+    view.rerender(
+      <ReviewQueueSurface
+        {...props}
+        currentItem={currentItem}
+        selectedAction="remembered"
+        isSubmitting
+      />,
+    );
+    for (const name of ["Forgot", "Remembered", "Easy"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+      expect(screen.getByText(name)).toBeVisible();
+    }
+    view.rerender(
+      <ReviewQueueSurface
+        {...props}
+        currentItem={currentItem}
+        selectedAction="forgot"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remembered" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Easy" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    view.rerender(
+      <ReviewQueueSurface
+        {...props}
+        currentItem={currentItem}
+        selectedAction="easy"
+        advanceError
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Next" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Easy" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(props.onNext).toHaveBeenCalledOnce();
+    expect(props.onAction).not.toHaveBeenCalled();
+  });
+
+  it("shows source and remaining cards, and surrounds one current sentence with context", () => {
+    const props = createProps();
+    render(
+      <ReviewQueueSurface
+        {...props}
+        currentIndex={2}
+        queueLength={12}
+        currentItem={{
+          id: 1,
+          source_id: "epub:book:0",
+          source_title: "Book title",
+          chapter_title: "Chapter 4",
+          sentence_text: "A compact sentence.",
+          difficulty_type: "vocabulary",
+          is_first_review: true,
+        }}
+        showContext
+        contextData={{
+          previous_sentence: "Before the sentence.",
+          target_sentence: "A compact sentence.",
+          next_sentence: "After the sentence.",
+        }}
+      />,
+    );
+    expect(screen.getByText("Book title · Chapter 4")).toBeVisible();
+    expect(screen.getByText("Card 3 / 12")).toBeVisible();
+    expect(screen.getByText("Pending 10")).toBeVisible();
+    expect(
+      screen.getByRole("main").textContent?.match(/A compact sentence\./g),
+    ).toHaveLength(1);
+    for (const text of ["Before the sentence.", "After the sentence."]) {
+      expect(screen.getByText(text).closest("[dir]")).toHaveAttribute(
+        "dir",
+        "ltr",
+      );
+    }
+    expect(
+      screen.getByRole("button", { name: "Show or hide sentence context" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("resets scrolling for navigation but not streamed explanation chunks", () => {
+    const props = {
+      ...createProps(),
+      currentItem: {
+        id: 1,
+        source_id: "epub:book:0",
+        sentence_text: "A compact sentence.",
+        difficulty_type: "vocabulary",
+        is_first_review: true,
+      },
+      showHelpPanel: true,
+      isLoadingHelp: true,
+    };
+    const view = render(
+      <ReviewQueueSurface
+        {...props}
+        helpStage={2}
+        helpContent="Partial help"
+      />,
+    );
+    const scroll = screen.getByTestId("sentence-review-help-scroll");
+    scroll.scrollTop = 240;
+    view.rerender(
+      <ReviewQueueSurface
+        {...props}
+        helpStage={2}
+        helpContent="Partial help with another chunk"
+      />,
+    );
+    expect(scroll.scrollTop).toBe(240);
+    view.rerender(
+      <ReviewQueueSurface {...props} helpStage={3} helpContent="A new stage" />,
+    );
+    expect(scroll.scrollTop).toBe(0);
+  });
+
+  it("keeps loading and empty states named with a working exit and practice actions", async () => {
+    const props = createProps();
+    const view = render(<ReviewQueueSurface {...props} loading />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading Queue...");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(props.onBack).toHaveBeenCalledOnce();
+    view.rerender(<ReviewQueueSurface {...props} queueLength={0} />);
+    expect(
+      screen.getByRole("heading", { name: "All Caught Up" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId("sentence-review-progress"),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Random Review" }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Refresh queue" }),
+    );
+    expect(props.onStartRandomReview).toHaveBeenCalledOnce();
+    expect(props.onRefreshQueue).toHaveBeenCalledOnce();
   });
 
   it("keeps a stored phrase target highlighted and queryable without a detected collocation", async () => {

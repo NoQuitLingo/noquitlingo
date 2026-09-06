@@ -8,6 +8,7 @@ import {
   NativeHighlightedSentence,
   SentenceReviewActions,
   SentenceReviewCard,
+  SentenceReviewEmptyState,
   SentenceReviewHelpPanel,
   sentenceReviewStyles,
 } from "./SentenceReviewParts";
@@ -39,13 +40,16 @@ describe("SentenceReviewParts", () => {
     const onBack = jest.fn();
     render(
       <SentenceReviewHeader
-        currentIndex={0}
+        currentIndex={2}
         queueLength={20}
         onBack={onBack}
       />,
     );
-    expect(screen.getByText("Card 1 / 20")).toBeTruthy();
-    expect(screen.getByText("Pending 20")).toBeTruthy();
+    expect(
+      screen.getByRole("header", { name: "Sentence Review" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Card 3 / 20")).toBeTruthy();
+    expect(screen.getByText("Pending 18")).toBeTruthy();
     fireEvent.press(screen.getByRole("button", { name: "Back to review hub" }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
@@ -190,7 +194,7 @@ describe("SentenceReviewParts", () => {
       ).not.toHaveProperty("minHeight");
       // A growing viewport anchors sibling actions. Its growing content group
       // centers short sentence/help together but remains scrollable when long.
-      expect(sentenceReviewStyles.light.assistanceScroll).toMatchObject({
+      expect(sentenceReviewStyles.light.scroll).toMatchObject({
         flexGrow: 1,
         flexShrink: 1,
         flexBasis: 0,
@@ -198,7 +202,7 @@ describe("SentenceReviewParts", () => {
       expect(sentenceReviewStyles.light.reviewScrollContent).toMatchObject({
         flexGrow: 1,
       });
-      expect(sentenceReviewStyles.light.assistanceContent).toMatchObject({
+      expect(sentenceReviewStyles.light.content).toMatchObject({
         flexGrow: 1,
         justifyContent: "center",
       });
@@ -217,19 +221,130 @@ describe("SentenceReviewParts", () => {
     },
   );
 
-  it("keeps long review content in an expandable, centered frame", () => {
-    expect(
-      StyleSheet.flatten(sentenceReviewStyles.light.reviewCardFill),
-    ).toMatchObject({ flexGrow: 1 });
-    const targetSentenceFrame = StyleSheet.flatten(
-      sentenceReviewStyles.light.targetSentenceFrame,
-    );
-    expect(targetSentenceFrame).toMatchObject({
+  it("centers short content without forcing long sentences into a fixed-height card", () => {
+    expect(sentenceReviewStyles.light.content).toMatchObject({
       flexGrow: 1,
       justifyContent: "center",
-      minHeight: 260,
     });
-    expect(targetSentenceFrame).not.toHaveProperty("flex");
+    expect(sentenceReviewStyles.light.card).not.toHaveProperty("height");
+    expect(sentenceReviewStyles.light.card).not.toHaveProperty("minHeight");
+    expect(sentenceReviewStyles.light.sentenceText).toMatchObject({
+      writingDirection: "ltr",
+      textAlign: "left",
+    });
+  });
+
+  it("keeps ratings labeled, marks the accepted choice, and guards saving and Forgot", () => {
+    const props = {
+      showHelpPanel: false,
+      selectedAction: null as "forgot" | "remembered" | "easy" | null,
+      isSubmitting: false,
+      onForgot: jest.fn(),
+      onRemembered: jest.fn(),
+      onEasy: jest.fn(),
+      onNext: jest.fn(),
+      onHelpResponse: jest.fn(),
+      onSkipHelp: jest.fn(),
+    };
+    const view = render(<SentenceReviewActions {...props} />);
+    for (const name of ["Forgot", "Remembered", "Easy"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.props.accessibilityState.selected).toBe(false);
+      expect(button).toHaveStyle({
+        minHeight: 72,
+        borderRadius: 12,
+        borderWidth: 1,
+      });
+      fireEvent.press(button);
+    }
+    expect(props.onForgot).toHaveBeenCalledTimes(1);
+    expect(props.onRemembered).toHaveBeenCalledTimes(1);
+    expect(props.onEasy).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <SentenceReviewActions {...props} selectedAction="remembered" />,
+    );
+    expect(
+      screen.getByRole("button", { name: "Remembered" }).props
+        .accessibilityState.selected,
+    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    view.rerender(
+      <SentenceReviewActions
+        {...props}
+        selectedAction="remembered"
+        isSubmitting
+      />,
+    );
+    for (const name of ["Forgot", "Remembered", "Easy"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toBeDisabled();
+      expect(screen.getByText(name)).toBeTruthy();
+      fireEvent.press(button);
+    }
+    expect(props.onRemembered).toHaveBeenCalledTimes(1);
+    expect(props.onNext).not.toHaveBeenCalled();
+    view.rerender(<SentenceReviewActions {...props} selectedAction="forgot" />);
+    expect(screen.getByRole("button", { name: "Remembered" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Easy" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
+    fireEvent.press(screen.getByRole("button", { name: "Next" }));
+    expect(props.onNext).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <SentenceReviewActions {...props} selectedAction="easy" advanceError />,
+    );
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Easy" })).toBeDisabled();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(props.onNext).toHaveBeenCalledTimes(2);
+    expect(props.onEasy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a clear exit and optional practice actions in the empty state", () => {
+    const onBack = jest.fn(),
+      onRandomReview = jest.fn(),
+      onRefresh = jest.fn();
+    render(
+      <SentenceReviewEmptyState
+        onBack={onBack}
+        onRandomReview={onRandomReview}
+        onRefresh={onRefresh}
+      />,
+    );
+    expect(screen.getByRole("header", { name: "All Caught Up" })).toBeTruthy();
+    expect(screen.queryByText(/Card 1/)).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "Back to review hub" }));
+    fireEvent.press(screen.getByRole("button", { name: "Random Review" }));
+    fireEvent.press(screen.getByRole("button", { name: "Refresh queue" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onRandomReview).toHaveBeenCalledTimes(1);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the independent support direction only at stage four", () => {
+    const view = render(
+      <SentenceReviewHelpPanel
+        helpContent="Simple English"
+        helpStage={3}
+        isLoadingHelp={false}
+        explanationDirection="rtl"
+      />,
+    );
+    expect(screen.getByRole("text", { name: "Simple English" })).toHaveStyle({
+      writingDirection: "ltr",
+      textAlign: "left",
+    });
+    view.rerender(
+      <SentenceReviewHelpPanel
+        helpContent="شرح الجملة"
+        helpStage={4}
+        isLoadingHelp={false}
+        explanationDirection="rtl"
+      />,
+    );
+    expect(screen.getByRole("text", { name: "شرح الجملة" })).toHaveStyle({
+      writingDirection: "rtl",
+      textAlign: "right",
+    });
   });
 
   it("allows review targets and detected collocations without making ordinary words queryable", () => {

@@ -222,6 +222,110 @@ export const S05Long = {
   render: () => <SelectedS05Fixture initialStage={3} long />,
 };
 
+function ReviewSessionFixture({
+  retryAdvance = false,
+  saving = false,
+  long = false,
+}: {
+  retryAdvance?: boolean;
+  saving?: boolean;
+  long?: boolean;
+}) {
+  const [answer, setAnswer] = useState<"forgot" | "remembered" | "easy" | null>(
+    retryAdvance ? "remembered" : null,
+  );
+  const [cardIndex, setCardIndex] = useState(2);
+  const [showContext, setShowContext] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [helpStage, setHelpStage] = useState(1);
+  const reset = () => {
+    setAnswer(retryAdvance ? "remembered" : null);
+    setCardIndex(2);
+    setFinished(false);
+    setShowContext(false);
+    setHelpStage(1);
+  };
+  const advance = () => {
+    setAnswer(null);
+    setHelpStage(1);
+    setShowContext(false);
+    if (cardIndex >= 3) setFinished(true);
+    else setCardIndex(cardIndex + 1);
+  };
+  if (finished)
+    return (
+      <SentenceReviewEmptyState
+        onBack={reset}
+        onRandomReview={reset}
+        onRefresh={reset}
+      />
+    );
+  return (
+    <View style={{ flex: 1, marginHorizontal: -16 }}>
+      <SentenceReviewHeader
+        currentIndex={cardIndex}
+        queueLength={4}
+        onBack={reset}
+      />
+      <SentenceReviewCard
+        currentItem={{
+          ...reviewItem,
+          id: cardIndex,
+          source_title: "Ideas in Motion",
+          chapter_title: "Chapter 4",
+          sentence_text: long
+            ? Array.from({ length: 12 }, () => reviewItem.sentence_text).join(
+                " ",
+              )
+            : cardIndex === 2
+              ? reviewItem.sentence_text
+              : "A second sentence helps put the idea into practice.",
+        }}
+        showContext={showContext}
+        contextData={contextData}
+        showHelpPanel={answer === "forgot"}
+        helpContent={helpByStage[helpStage - 1]}
+        helpStage={helpStage}
+        isLoadingHelp={false}
+        onWordClick={noop}
+        onPlayAudio={noop}
+        onToggleContext={() => setShowContext((value) => !value)}
+        onRefresh={reset}
+      />
+      <SentenceReviewActions
+        showHelpPanel={answer === "forgot"}
+        helpStage={helpStage}
+        selectedAction={answer}
+        advanceError={retryAdvance}
+        isSubmitting={saving}
+        onForgot={() => setAnswer("forgot")}
+        onRemembered={advance}
+        onEasy={advance}
+        onNext={() => setFinished(true)}
+        onHelpResponse={(remembered) =>
+          remembered || helpStage >= 4 ? advance() : setHelpStage(helpStage + 1)
+        }
+        onSkipHelp={advance}
+      />
+    </View>
+  );
+}
+export const ReadyLight = {
+  parameters: { theme: "light" },
+  render: () => <ReviewSessionFixture />,
+};
+export const ReadyDark = { ...ReadyLight, parameters: { theme: "dark" } };
+export const RetryNextBatchLight = {
+  parameters: { theme: "light" },
+  render: () => <ReviewSessionFixture retryAdvance />,
+};
+export const RetryNextBatchDark = {
+  ...RetryNextBatchLight,
+  parameters: { theme: "dark" },
+};
+export const SavingAnswer = { render: () => <ReviewSessionFixture saving /> };
+export const LongSentence = { render: () => <ReviewSessionFixture long /> };
+
 export const EmptyQueue = {
   render: () => (
     <View className="h-[560px] bg-surface-canvas">

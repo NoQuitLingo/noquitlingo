@@ -45,6 +45,8 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   caption: { color: colors.text.secondary, fontSize: 12, lineHeight: 18 },
   markdown: { color: colors.text.secondary, fontSize: 14, lineHeight: 23 },
+  english: { direction: "ltr", writingDirection: "ltr", textAlign: "left" },
+  rtl: { direction: "rtl", writingDirection: "rtl", textAlign: "right" },
   loading: { paddingVertical: 16, alignItems: "center" },
   footer: {
     borderTopWidth: 1,
@@ -87,10 +89,12 @@ export function SentenceReviewHelpPanel({
   helpContent,
   helpStage,
   isLoadingHelp,
+  explanationDirection = "ltr",
 }: {
   helpContent: string;
   helpStage: number;
   isLoadingHelp: boolean;
+  explanationDirection?: "ltr" | "rtl";
 }) {
   const { colors } = useMobileTheme();
   const { t, formatter } = useI18n();
@@ -100,8 +104,14 @@ export function SentenceReviewHelpPanel({
     stage: formatter.formatNumber(stage),
     total: formatter.formatNumber(4),
   });
+  const direction =
+    stage >= 4 && explanationDirection === "rtl" ? s.rtl : s.english;
   return (
-    <View style={s.dock} testID="sentence-review-help-dock">
+    <View
+      style={s.dock}
+      testID="sentence-review-help-dock"
+      accessibilityState={{ busy: isLoadingHelp }}
+    >
       <View
         style={s.segments}
         accessible
@@ -128,9 +138,11 @@ export function SentenceReviewHelpPanel({
           />
         </View>
       ) : (
-        <SimpleMarkdown compact style={s.markdown}>
-          {helpContent}
-        </SimpleMarkdown>
+        <View style={direction}>
+          <SimpleMarkdown compact style={[s.markdown, direction]}>
+            {helpContent}
+          </SimpleMarkdown>
+        </View>
       )}
     </View>
   );

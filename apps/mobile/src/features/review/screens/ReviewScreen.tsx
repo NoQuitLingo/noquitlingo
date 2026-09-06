@@ -44,10 +44,11 @@ export default function ReviewScreen() {
     currentIndex,
     isRandomMode,
     reviewSessionId,
-    handleAction,
+    handleAnswer,
     handleNext,
     selectedAction,
     submissionError,
+    advanceError,
     ensureForgotBeforeAnswerHelp,
     refreshQueue,
     startRandomReview,
@@ -164,7 +165,8 @@ export default function ReviewScreen() {
   );
 
   // Settings
-  const { autoPronounce, collocationDisplayLevel } = useSettingsStore();
+  const { autoPronounce, collocationDisplayLevel, explanationLocale } =
+    useSettingsStore();
   const { getCollocations, loadCollocations } = useCollocationLoader({
     prefetchAhead: 1,
   });
@@ -263,22 +265,33 @@ export default function ReviewScreen() {
 
   if (loading) {
     return (
-      <View
-        className="flex-1 justify-center items-center bg-surface-canvas"
+      <SafeAreaView
+        edges={["top", "left", "right", "bottom"]}
+        className="flex-1 bg-surface-canvas"
         style={surfaces.page}
       >
-        <ActivityIndicator color={colors.text.primary} size="large" />
-        <Text className="text-text-muted text-xs font-mono uppercase tracking-widest mt-3">
-          {t("learning:sentenceReview.loadingQueue")}
-        </Text>
-      </View>
+        <SentenceReviewHeader
+          currentIndex={0}
+          queueLength={0}
+          onBack={backToReviewHub}
+        />
+        <View
+          className="flex-1 items-center justify-center gap-4"
+          accessibilityLiveRegion="polite"
+        >
+          <ActivityIndicator color={colors.text.secondary} />
+          <Text className="text-sm text-text-secondary">
+            {t("learning:sentenceReview.loadingQueue")}
+          </Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (queue.length === 0) {
     return (
       <SafeAreaView
-        edges={["top", "left", "right"]}
+        edges={["top", "left", "right", "bottom"]}
         className="flex-1 bg-surface-canvas"
         style={surfaces.page}
       >
@@ -295,7 +308,7 @@ export default function ReviewScreen() {
 
   return (
     <SafeAreaView
-      edges={["top", "left", "right"]}
+      edges={["top", "left", "right", "bottom"]}
       className="flex-1 bg-surface-canvas"
       style={surfaces.page}
       onTouchStart={recordReviewInteraction}
@@ -314,6 +327,7 @@ export default function ReviewScreen() {
         helpContent={helpContent}
         helpStage={helpStage}
         isLoadingHelp={isLoadingHelp}
+        explanationDirection={explanationLocale === "ar-SA" ? "rtl" : "ltr"}
         loadingContext={loadingContext}
         collocations={currentCollocations}
         onWordClick={openReviewLookup}
@@ -322,7 +336,7 @@ export default function ReviewScreen() {
         onRefresh={refreshQueue}
       />
 
-      {submissionError ? (
+      {submissionError || advanceError ? (
         <View
           className="mx-4 mt-2 rounded-xl border px-4 py-3"
           style={nativeWindFallbacks.dangerSoft}
@@ -337,15 +351,16 @@ export default function ReviewScreen() {
         showHelpPanel={showHelpPanel}
         helpStage={helpStage}
         selectedAction={selectedAction}
+        advanceError={advanceError}
         isSubmitting={isSubmitting}
         onForgot={handleForgot}
         onRemembered={() => {
           if (selectedAction === "forgot") return;
-          void handleAction("remembered");
+          void handleAnswer("remembered");
         }}
         onEasy={() => {
           if (selectedAction === "forgot") return;
-          void handleAction("easy");
+          void handleAnswer("easy");
         }}
         onNext={handleNext}
         onHelpResponse={handleHelpResponse}

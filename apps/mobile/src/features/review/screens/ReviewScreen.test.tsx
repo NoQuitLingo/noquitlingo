@@ -13,7 +13,7 @@ const reviewScreenMocks = vi.hoisted(() => ({
   closeInspector: vi.fn(),
   changeExplainStyle: vi.fn(),
   generateImage: vi.fn(),
-  handleAction: vi.fn(),
+  handleAnswer: vi.fn(),
   handleNext: vi.fn(),
   selectedAction: vi.fn(),
   submissionError: vi.fn(),
@@ -138,7 +138,7 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
     currentItem: reviewScreenMocks.reviewItem.current,
     currentIndex: 0,
     stats: { due_items: 1 },
-    handleAction: reviewScreenMocks.handleAction,
+    handleAnswer: reviewScreenMocks.handleAnswer,
     handleNext: reviewScreenMocks.handleNext,
     selectedAction: reviewScreenMocks.selectedAction(),
     submissionError: reviewScreenMocks.submissionError(),
@@ -189,6 +189,18 @@ describe("ReviewScreen highlight lookup", () => {
       chapter_title: "It's Crazy at Work",
       cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
     };
+  });
+
+  it("binds successful ratings to save-and-advance without a Next step", () => {
+    renderWithProviders(<ReviewScreen />);
+    fireEvent.press(screen.getByLabelText("Remembered"));
+    fireEvent.press(screen.getByLabelText("Easy"));
+    expect(reviewScreenMocks.handleAnswer.mock.calls).toEqual([
+      ["remembered"],
+      ["easy"],
+    ]);
+    expect(screen.queryByLabelText("Next")).toBeNull();
+    expect(reviewScreenMocks.handleNext).not.toHaveBeenCalled();
   });
 
   it("passes the final assistance stage and preserves all review commands", () => {
@@ -341,6 +353,6 @@ describe("ReviewScreen highlight lookup", () => {
 
     fireEvent.press(screen.getByText("Remembered"));
 
-    expect(reviewScreenMocks.handleAction).not.toHaveBeenCalled();
+    expect(reviewScreenMocks.handleAnswer).not.toHaveBeenCalled();
   });
 });

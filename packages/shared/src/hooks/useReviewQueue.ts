@@ -192,6 +192,10 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [selectedAction, setSelectedAction] =
     useState<SentenceReviewAction | null>(null);
   const [submissionError, setSubmissionError] = useState<unknown>(null);
+  const [advanceError, setAdvanceError] = useState(false);
+  const submittingRef = useRef(false);
+  const advancingRef = useRef(false);
+  const answeringRef = useRef(false);
 
   const [contextData, setContextData] = useState<ContextData | null>(null);
   const [showContext, setShowContext] = useState(false);
@@ -242,6 +246,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     setLastResult(null);
     setSelectedAction(null);
     setSubmissionError(null);
+    setAdvanceError(false);
     setContextData(null);
     setShowContext(false);
     setLoadingContext(false);
@@ -263,6 +268,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
   useEffect(() => {
     return () => {
+      activeReviewItemIdRef.current = null;
       helpRequestIdRef.current += 1;
       helpCleanupRef.current?.();
       helpCleanupRef.current = null;
@@ -285,6 +291,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         if (requestId !== queueRequestIdRef.current) return null;
 
         const items = queueData.items || [];
+        activeReviewItemIdRef.current = items[0]?.id ?? null;
         setQueue(items);
         setStats(statsData);
         setCurrentIndex(0);
@@ -344,14 +351,29 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       action: SentenceReviewAction,
       trigger: ReviewAnswerTrigger = "explicit",
     ): Promise<boolean> => {
-      if (!currentItem || isSubmitting) return false;
+      if (
+        !currentItem ||
+        isSubmitting ||
+        advanceError ||
+        submittingRef.current ||
+        advancingRef.current ||
+        sessionTerminalOutcomeRef.current ||
+        activeReviewItemIdRef.current !== currentItem.id
+      )
+        return false;
       if (selectedAction === "forgot" && action !== "forgot") return false;
 
+      submittingRef.current = true;
       setIsSubmitting(true);
       setSubmissionError(null);
       const durationMs = Date.now() - startTimeRef.current;
       const item = toObservationItem(currentItem);
       const sessionId = reviewSessionIdRef.current!;
+      const queueRequestId = queueRequestIdRef.current;
+      const isCurrent = () =>
+        activeReviewItemIdRef.current === currentItem.id &&
+        reviewSessionIdRef.current === sessionId &&
+        queueRequestIdRef.current === queueRequestId;
       try {
         if (isRandomMode) {
           const responseKind = selectedAction ? "correction" : "answer";
@@ -382,6 +404,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
             )
           : await reviewApi.complete(currentItem.id, action);
 
+        if (!isCurrent()) return false;
         setLastResult(result);
         setSelectedAction(action);
         reviewedItemIdsRef.current.add(item.id);
@@ -428,13 +451,15 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         reportSharedActionFailure(error, {
           operation: "sentence_review.answer.submit",
         });
-        setSubmissionError(error);
+        if (isCurrent()) setSubmissionError(error);
         return false;
       } finally {
+        submittingRef.current = false;
         setIsSubmitting(false);
       }
     },
     [
+      advanceError,
       currentItem,
       isRandomMode,
       isSubmitting,
@@ -445,19 +470,22 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     ],
   );
 
-  const handleNext = useCallback(
+  // Advancing is separate from the answer guard: a successful save can move on
+  // immediately, without waiting for selectedAction to reach the next render.
+  const advanceItem = useCallback(
     async (
       reason: ReviewAdvanceReason = "next_after_answer",
     ): Promise<boolean> => {
       if (
         !currentItem ||
-        !selectedAction ||
-        isSubmitting ||
+        advancingRef.current ||
+        activeReviewItemIdRef.current !== currentItem.id ||
         sessionTerminalOutcomeRef.current
-      ) {
+      )
         return false;
-      }
 
+      advancingRef.current = true;
+      setAdvanceError(false);
       const item = toObservationItem(currentItem);
       const sessionId = reviewSessionIdRef.current!;
       const reviewMode: ReviewMode = isRandomMode ? "random" : "due";
@@ -487,34 +515,74 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         }
       };
 
-      if (currentIndex < queue.length - 1) {
-        const nextItem = queue[currentIndex + 1];
-        setCurrentIndex((index) => index + 1);
-        emitAdvance(nextItem);
-        return true;
-      }
-      if (isRandomMode) {
-        setQueue([]);
-        setCurrentIndex(0);
-        emitAdvance(undefined);
-        return true;
-      }
+      try {
+        if (currentIndex < queue.length - 1) {
+          const nextItem = queue[currentIndex + 1];
+          activeReviewItemIdRef.current = nextItem.id;
+          resetItemState();
+          setCurrentIndex(currentIndex + 1);
+          emitAdvance(nextItem);
+          return true;
+        }
+        if (isRandomMode) {
+          activeReviewItemIdRef.current = null;
+          setQueue([]);
+          setCurrentIndex(0);
+          emitAdvance(undefined);
+          return true;
+        }
 
-      const nextItems = await fetchQueue(false, "continue");
-      if (!nextItems) return false;
-      emitAdvance(nextItems[0]);
-      return true;
+        const nextItems = await fetchQueue(false, "continue");
+        if (!nextItems) {
+          if (
+            reviewSessionIdRef.current === sessionId &&
+            activeReviewItemIdRef.current === currentItem.id
+          ) {
+            setAdvanceError(true);
+          }
+          return false;
+        }
+        emitAdvance(nextItems[0]);
+        return true;
+      } finally {
+        advancingRef.current = false;
+      }
     },
     [
       currentIndex,
       currentItem,
       fetchQueue,
       isRandomMode,
-      isSubmitting,
       notifyObservation,
       queue,
-      selectedAction,
+      resetItemState,
     ],
+  );
+
+  const handleNext = useCallback(
+    (reason: ReviewAdvanceReason = "next_after_answer") => {
+      if (!selectedAction || isSubmitting || submittingRef.current) {
+        return Promise.resolve(false);
+      }
+      return advanceItem(reason);
+    },
+    [advanceItem, isSubmitting, selectedAction],
+  );
+
+  const handleAnswer = useCallback(
+    async (action: "remembered" | "easy"): Promise<boolean> => {
+      if (answeringRef.current) return false;
+      answeringRef.current = true;
+      try {
+        const accepted = await handleAction(action);
+        if (!accepted) return false;
+        await advanceItem();
+        return true;
+      } finally {
+        answeringRef.current = false;
+      }
+    },
+    [advanceItem, handleAction],
   );
 
   const toggleContext = useCallback(async () => {
@@ -805,9 +873,11 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     lastResult,
     selectedAction,
     submissionError,
+    advanceError,
     refreshQueue,
     startRandomReview,
     handleAction,
+    handleAnswer,
     handleNext,
     ensureForgotBeforeAnswerHelp,
     showContext,

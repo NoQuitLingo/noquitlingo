@@ -10,34 +10,49 @@ import {
 
 const styles = createThemedStyles(({ colors }) => ({
   header: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border.subtle,
+    flexShrink: 0,
+  },
+  row: {
+    width: "100%",
+    maxWidth: 768,
+    alignSelf: "center",
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border.subtle,
   },
   back: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border.default,
     backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
   },
+  identity: { flex: 1, gap: 4 },
+  title: {
+    color: colors.text.primary,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "600",
+  },
   progress: {
     flexDirection: "row",
     flexWrap: "wrap",
-    flexShrink: 1,
-    justifyContent: "flex-end",
     alignItems: "center",
-    gap: 10,
+    columnGap: 12,
+    rowGap: 2,
   },
-  caption: { color: colors.text.secondary, fontSize: 10, lineHeight: 16 },
+  caption: {
+    color: colors.text.secondary,
+    fontSize: 12,
+    lineHeight: 18,
+    fontVariant: ["tabular-nums"],
+  },
+  pending: { color: colors.text.muted },
 }));
 
 export function SentenceReviewHeader({
@@ -54,26 +69,38 @@ export function SentenceReviewHeader({
   const s = useThemedStyles(styles);
   return (
     <View style={s.header} testID="sentence-review-header">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("learning:sentenceReview.backToHub")}
-        onPress={onBack}
-        style={s.back}
-      >
-        <BackArrowIcon size={16} color={colors.text.secondary} />
-      </Pressable>
-      <View style={s.progress}>
-        <Text style={s.caption}>
-          {t("learning:sentenceReview.cardPosition", {
-            current: formatter.formatNumber(currentIndex + 1),
-            total: formatter.formatNumber(queueLength),
-          })}
-        </Text>
-        <Text style={s.caption}>
-          {t("learning:sentenceReview.pendingCount", {
-            count: formatter.formatNumber(queueLength),
-          })}
-        </Text>
+      <View style={s.row}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:sentenceReview.backToHub")}
+          onPress={onBack}
+          style={s.back}
+          android_ripple={{ color: colors.surface.card }}
+        >
+          <BackArrowIcon size={18} color={colors.text.secondary} />
+        </Pressable>
+        <View style={s.identity}>
+          <Text accessibilityRole="header" style={s.title}>
+            {t("learning:sentenceReview.title")}
+          </Text>
+          {queueLength > 0 ? (
+            <View style={s.progress}>
+              <Text style={s.caption}>
+                {t("learning:sentenceReview.cardPosition", {
+                  current: formatter.formatNumber(currentIndex + 1),
+                  total: formatter.formatNumber(queueLength),
+                })}
+              </Text>
+              <Text style={[s.caption, s.pending]}>
+                {t("learning:sentenceReview.pendingCount", {
+                  count: formatter.formatNumber(
+                    Math.max(0, queueLength - currentIndex),
+                  ),
+                })}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
     </View>
   );

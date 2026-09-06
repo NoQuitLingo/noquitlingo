@@ -49,6 +49,53 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+export const ReadyLight: Story = {
+  parameters: { theme: "light" },
+  args: { showHelpPanel: false },
+};
+export const ReadyDark: Story = {
+  ...ReadyLight,
+  parameters: { theme: "dark" },
+};
+export const RetryNextBatchLight: Story = {
+  ...ReadyLight,
+  args: {
+    showHelpPanel: false,
+    selectedAction: "remembered",
+    advanceError: true,
+  },
+};
+export const RetryNextBatchDark: Story = {
+  ...RetryNextBatchLight,
+  parameters: { theme: "dark" },
+};
+export const SavingAnswer: Story = {
+  args: { showHelpPanel: false, isSubmitting: true },
+};
+export const LongSentence: Story = {
+  args: {
+    showHelpPanel: false,
+    currentItem: {
+      ...meta.args.currentItem,
+      sentence_text: Array.from(
+        { length: 12 },
+        () => meta.args.currentItem.sentence_text,
+      ).join(" "),
+    },
+  },
+};
+export const EmptyLight: Story = {
+  parameters: { theme: "light" },
+  args: { queueLength: 0, currentItem: undefined, showHelpPanel: false },
+};
+export const EmptyDark: Story = {
+  ...EmptyLight,
+  parameters: { theme: "dark" },
+};
+export const LoadingQueue: Story = {
+  args: { loading: true, showHelpPanel: false },
+};
+
 export const Stage1Light: Story = { parameters: { theme: "light" } };
 export const Stage2Light: Story = {
   parameters: { theme: "light" },

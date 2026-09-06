@@ -161,7 +161,7 @@ describe("useReviewQueue assistance streaming", () => {
     );
   });
 
-  it("keeps the answered card visible and corrects the same transition", async () => {
+  it("retains the low-level same-transition correction command", async () => {
     apiPost
       .mockResolvedValueOnce({
         item_id: 101,
@@ -214,6 +214,195 @@ describe("useReviewQueue assistance streaming", () => {
       transition_id: 301,
       action: "easy",
     });
+  });
+
+  it.each(["remembered", "easy"] as const)(
+    "saves %s once and automatically advances, rejecting a stale card handler",
+    async (action) => {
+      const originalGet = apiGet.getMockImplementation()!;
+      apiGet.mockImplementation(async (url: string) => {
+        const data = await originalGet(url);
+        if (url.startsWith("/api/review/queue")) {
+          data.items.push({
+            ...data.items[0],
+            id: 102,
+            sentence_text: "The fox rests.",
+          });
+        }
+        return data;
+      });
+      const onObservation = vi.fn();
+      let review!: ReturnType<typeof useReviewQueue>;
+      function Harness() {
+        review = useReviewQueue({ onObservation });
+        return null;
+      }
+      await act(async () => {
+        create(<Harness />);
+        await flushPromises();
+      });
+      const answerFirstCard = review.handleAnswer;
+      await act(async () => {
+        expect(await answerFirstCard(action)).toBe(true);
+      });
+      expect(apiPost).toHaveBeenCalledExactlyOnceWith("/api/review/complete", {
+        item_id: 101,
+        action,
+      });
+      expect(review.currentItem.id).toBe(102);
+      expect(review.currentIndex).toBe(1);
+      expect(review.selectedAction).toBeNull();
+      expect(onObservation.mock.calls.map(([event]) => event.type)).toEqual([
+        "session_started",
+        "response_recorded",
+        "item_advanced",
+      ]);
+      await act(async () => {
+        expect(await answerFirstCard(action)).toBe(false);
+      });
+      expect(apiPost).toHaveBeenCalledOnce();
+      expect(review.currentIndex).toBe(1);
+    },
+  );
+
+  it("waits for saving, blocks rapid repeated taps, and advances only once", async () => {
+    const originalGet = apiGet.getMockImplementation()!;
+    apiGet.mockImplementation(async (url: string) => {
+      const data = await originalGet(url);
+      if (url.startsWith("/api/review/queue"))
+        data.items.push({ ...data.items[0], id: 102 });
+      return data;
+    });
+    let resolveSave!: (value: unknown) => void;
+    apiPost.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = review.handleAnswer("remembered");
+      void review.handleAnswer("easy");
+    });
+    expect(review.isSubmitting).toBe(true);
+    expect(review.currentItem.id).toBe(101);
+    expect(apiPost).toHaveBeenCalledOnce();
+    await act(async () => {
+      resolveSave({ transition_id: 301 });
+      await saving;
+    });
+    expect(review.currentItem.id).toBe(102);
+    expect(review.isSubmitting).toBe(false);
+    expect(apiPost).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a failed answer on the card and allows a successful retry", async () => {
+    apiPost.mockRejectedValueOnce(new Error("Network request failed"));
+    const onObservation = vi.fn();
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue({ onObservation });
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      expect(await review.handleAnswer("easy")).toBe(false);
+    });
+    expect(review.currentItem.id).toBe(101);
+    expect(review.selectedAction).toBeNull();
+    expect(review.submissionError).toBeInstanceOf(Error);
+    expect(review.isSubmitting).toBe(false);
+    expect(onObservation.mock.calls.map(([event]) => event.type)).toEqual([
+      "session_started",
+    ]);
+    apiGet.mockResolvedValue({ items: [] });
+    await act(async () => {
+      expect(await review.handleAnswer("easy")).toBe(true);
+    });
+    expect(review.queue).toEqual([]);
+    expect(apiPost).toHaveBeenCalledTimes(2);
+    expect(
+      apiPost.mock.calls.every(([url]) => url === "/api/review/complete"),
+    ).toBe(true);
+    expect(onObservation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "session_completed",
+        reviewedItemCount: 1,
+      }),
+    );
+  });
+
+  it("retries a failed next-batch load without resubmitting the accepted answer", async () => {
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    apiGet.mockRejectedValueOnce(new Error("Network request failed"));
+    await act(async () => {
+      expect(await review.handleAnswer("remembered")).toBe(true);
+    });
+    expect(review.currentItem.id).toBe(101);
+    expect(review.selectedAction).toBe("remembered");
+    expect(review.submissionError).toBeNull();
+    expect(review.advanceError).toBe(true);
+    apiGet.mockResolvedValue({ items: [] });
+    await act(async () => {
+      expect(await review.handleNext()).toBe(true);
+    });
+    expect(review.queue).toEqual([]);
+    expect(review.advanceError).toBe(false);
+    expect(apiPost).toHaveBeenCalledOnce();
+  });
+
+  it("does not advance a refreshed session when an older save finishes", async () => {
+    let resolveSave!: (value: unknown) => void;
+    apiPost.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = review.handleAnswer("remembered");
+    });
+    await act(async () => {
+      await review.refreshQueue();
+    });
+    const refreshedSession = review.reviewSessionId;
+    await act(async () => {
+      resolveSave({ transition_id: 301 });
+      expect(await saving).toBe(false);
+    });
+    expect(review.reviewSessionId).toBe(refreshedSession);
+    expect(review.currentIndex).toBe(0);
+    expect(review.currentItem.id).toBe(101);
+    expect(review.selectedAction).toBeNull();
   });
 
   it("keeps an accepted answer successful when optional telemetry throws", async () => {
@@ -688,12 +877,10 @@ describe("useReviewQueue assistance streaming", () => {
       await flushPromises();
     });
     await act(async () => {
-      await review.handleAction("remembered");
-    });
-    await act(async () => {
-      await review.handleNext();
+      await review.handleAnswer("remembered");
     });
 
+    expect(review.queue).toEqual([]);
     expect(apiPost).not.toHaveBeenCalled();
     const responseObservation = onObservation.mock.calls
       .map(([event]) => event)

@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
     onObservation?: (event: Record<string, unknown>) => void;
   }>,
   trackEvent: vi.fn(),
+  handleAnswer: vi.fn(),
+  surface: vi.fn((_props: Record<string, unknown>) => null),
   openLookup: vi.fn(),
   ensureForgotBeforeAnswerHelp: vi.fn(async () => true),
   recordAudioPlayed: vi.fn(),
@@ -60,7 +62,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
       submissionError: null,
       refreshQueue: vi.fn(),
       startRandomReview: vi.fn(),
-      handleAction: vi.fn(),
+      handleAnswer: mocks.handleAnswer,
       handleNext: vi.fn(),
       ensureForgotBeforeAnswerHelp: mocks.ensureForgotBeforeAnswerHelp,
       showContext: false,
@@ -117,7 +119,7 @@ vi.mock("../components/ui", () => ({
 }));
 
 vi.mock("../components/layout/AppTopNav", () => ({ default: () => null }));
-vi.mock("./ReviewQueueSurface", () => ({ ReviewQueueSurface: () => null }));
+vi.mock("./ReviewQueueSurface", () => ({ ReviewQueueSurface: mocks.surface }));
 
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
@@ -152,6 +154,15 @@ describe("ReviewQueue dictionary lookup", () => {
     activityProbe.clear();
     mocks.reviewQueueOptions.length = 0;
     mocks.activityOptions.length = 0;
+  });
+
+  it("binds successful ratings to the shared save-and-advance command", () => {
+    render(<ReviewQueue />);
+    const props = mocks.surface.mock.calls.at(-1)![0];
+    const onAction = props.onAction as (action: string) => void;
+    onAction("remembered");
+    onAction("easy");
+    expect(mocks.handleAnswer.mock.calls).toEqual([["remembered"], ["easy"]]);
   });
 
   it("projects accepted responses to Current Activity and privacy-safe Analytics", () => {

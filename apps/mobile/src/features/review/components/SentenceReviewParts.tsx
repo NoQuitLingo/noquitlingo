@@ -1,10 +1,9 @@
+import { useEffect, useRef } from "react";
 import {
   BookOpen,
   CheckCircle,
   RefreshCw,
   RotateCcw,
-  SkipForward,
-  TextQuote,
   Volume2,
   Zap,
 } from "lucide-react-native";
@@ -12,12 +11,11 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { Image } from "expo-image";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
-  StyleSheet,
   type StyleProp,
   type TextStyle,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import {
@@ -30,8 +28,10 @@ import {
   SentenceReviewHelpPanel,
 } from "./SentenceReviewAssistance";
 export { SentenceReviewHelpPanel } from "./SentenceReviewAssistance";
+import { SentenceReviewHeader } from "./SentenceReviewHeader";
 import { buildNativeSentenceTokenSpans } from "../../reading/native/renderSentenceTokens";
 import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
+import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { rgbaToken } from "../../../styles/tokens";
 import {
   useMobileTheme,
@@ -40,6 +40,7 @@ import {
 import { createThemedStyles } from "../../../theme/mobileTheme";
 
 export type SentenceReviewItemViewModel = {
+  id?: number;
   sentence_text: string;
   highlighted_items: string[];
   source_title?: string | null;
@@ -55,62 +56,64 @@ export type SentenceReviewContextViewModel = {
 };
 
 const styles = createThemedStyles(({ colors }) => ({
-  surfaceStrong: {
-    backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.96),
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-  },
-  surfaceSoft: {
-    backgroundColor: rgbaToken(colors.surface.subtleRgb, 0.92),
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-  },
-  reviewCardRadius: {
-    borderRadius: 26,
-  },
-  cardShadow: {
-    shadowColor: colors.text.primary,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
-  },
+  scroll: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   reviewScrollContent: {
     flexGrow: 1,
-    paddingBottom: 12,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 16,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: 768,
     alignSelf: "center",
   },
-  reviewCardFill: {
-    flexGrow: 1,
+  content: { flexGrow: 1, justifyContent: "center" },
+  card: {
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 1),
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    borderRadius: 24,
+    borderCurve: "continuous",
+    padding: 24,
+    gap: 24,
   },
-  targetSentenceFrame: {
-    flexGrow: 1,
-    justifyContent: "center",
-    minHeight: 260,
-    paddingVertical: 32,
-  },
-  assistanceScroll: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  assistanceSource: { flex: 1, gap: 4 },
-  assistanceSourceText: {
-    color: colors.text.muted,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  assistanceContent: { flexGrow: 1, justifyContent: "center" },
-  assistanceSentenceText: {
-    fontSize: 19,
-    lineHeight: 29,
+  sentenceFrame: { gap: 20 },
+  assistanceSentenceFrame: { paddingVertical: 6, gap: 20 },
+  sentenceText: {
+    color: colors.text.primary,
+    fontSize: 22,
+    lineHeight: 36,
     writingDirection: "ltr",
+    textAlign: "left",
   },
-  assistanceHeader: {
+  assistanceSentenceText: { fontSize: 19, lineHeight: 29 },
+  highlight: {
+    backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.15),
+  },
+  queryable: { textDecorationLine: "underline" },
+  contextText: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    lineHeight: 23,
+    writingDirection: "ltr",
+    textAlign: "left",
+  },
+  caption: { color: colors.text.muted, fontSize: 12, lineHeight: 18 },
+  source: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 8,
-    marginBottom: 10,
+    gap: 10,
   },
+  sourceText: { flex: 1, minWidth: 0, gap: 2 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 16,
+  },
+  tools: { flexDirection: "row" },
   toolButton: {
     height: 44,
     width: 44,
@@ -118,21 +121,105 @@ const styles = createThemedStyles(({ colors }) => ({
     justifyContent: "center",
     backgroundColor: "transparent",
     borderWidth: 0,
-  },
-  assistanceSentenceFrame: { paddingVertical: 6, gap: 10 },
-  assistanceHint: {
-    color: colors.text.muted,
-    fontSize: 10,
-    lineHeight: 16,
-    textAlign: "center",
-    marginTop: 10,
+    borderRadius: 12,
   },
   sourceCover: {
-    width: 42,
-    height: 56,
-    borderRadius: 8,
-    backgroundColor: colors.surface.canvas,
+    width: 32,
+    height: 44,
+    borderRadius: 6,
+    backgroundColor: colors.surface.subtle,
   },
+  actions: {
+    width: "100%",
+    maxWidth: 768,
+    alignSelf: "center",
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    flexShrink: 0,
+  },
+  ratingDock: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border.subtle,
+    paddingTop: 12,
+    gap: 12,
+  },
+  ratingRow: { flexDirection: "row", gap: 10 },
+  action: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 72,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 1),
+  },
+  actionText: {
+    color: colors.text.primary,
+    fontSize: 13,
+    lineHeight: 20,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  primary: {
+    backgroundColor: colors.action.primaryBg,
+    borderColor: colors.action.primaryBg,
+  },
+  primaryText: { color: colors.action.primaryFg },
+  disabled: { opacity: 0.5 },
+  fullButton: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.border.default,
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 1),
+  },
+  emptyScroll: { flexGrow: 1, justifyContent: "center", padding: 24 },
+  emptyContent: {
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 384,
+    alignItems: "center",
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    backgroundColor: colors.surface.card,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 24,
+  },
+  emptyTitle: {
+    color: colors.text.primary,
+    fontSize: 28,
+    lineHeight: 36,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  emptyMessage: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    lineHeight: 24,
+    textAlign: "center",
+    marginTop: 12,
+  },
+  emptyActions: { width: "100%", gap: 12, marginTop: 32 },
 }));
 
 export const sentenceReviewStyles = styles;
@@ -152,6 +239,7 @@ export function NativeHighlightedSentence({
   onWordClick?: (word: string, context: string) => void;
   style?: StyleProp<TextStyle>;
 }) {
+  const s = useThemedStyles(styles);
   const { studyWordSet, studyPhraseSet } = normalizeStudyHighlights(highlights);
   const spans = buildNativeSentenceTokenSpans({
     text,
@@ -162,10 +250,7 @@ export function NativeHighlightedSentence({
   });
 
   return (
-    <Text
-      className="text-2xl text-text-primary font-serif leading-relaxed text-center"
-      style={style}
-    >
+    <Text className="font-serif" style={[s.sentenceText, style]}>
       {spans.map((span) => {
         const isInteractiveHighlight =
           span.variant === "study-word" ||
@@ -175,15 +260,13 @@ export function NativeHighlightedSentence({
         const canQuery = Boolean(
           clickable && isInteractiveHighlight && span.lookupText && onWordClick,
         );
-
         return (
           <Text
             key={span.key}
-            className={
-              isInteractiveHighlight
-                ? `text-category-dictionary-fg font-bold ${canQuery ? "underline" : ""}`
-                : undefined
-            }
+            style={[
+              isInteractiveHighlight && s.highlight,
+              canQuery && s.queryable,
+            ]}
             onPress={
               canQuery
                 ? () => onWordClick?.(span.lookupText || span.text, text)
@@ -206,6 +289,7 @@ export function SentenceReviewCard({
   helpContent,
   helpStage,
   isLoadingHelp,
+  explanationDirection = "ltr",
   collocations = [],
   onWordClick,
   onPlayAudio,
@@ -220,6 +304,7 @@ export function SentenceReviewCard({
   helpContent: string;
   helpStage: number;
   isLoadingHelp: boolean;
+  explanationDirection?: "ltr" | "rtl";
   collocations?: Collocation[];
   onWordClick?: (word: string, context: string) => void;
   onPlayAudio: (text: string) => void;
@@ -227,199 +312,140 @@ export function SentenceReviewCard({
   onRefresh: () => void;
   loadingContext?: boolean;
 }) {
-  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { colors } = useMobileTheme();
   const { t } = useI18n();
-  const themedStyles = useThemedStyles(styles);
+  const s = useThemedStyles(styles);
+  const scrollRef = useRef<ScrollView>(null);
   const sourceTitle = currentItem.source_title?.trim();
   const chapterTitle = currentItem.chapter_title?.trim();
   const coverUrl = resolveSourceListCoverUrl(currentItem);
+  const context = showContext ? contextData : null;
 
-  const sourceHeader =
-    sourceTitle || chapterTitle || coverUrl ? (
-      <View
-        className={
-          showHelpPanel
-            ? undefined
-            : "mb-4 flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-raised p-3"
-        }
-        style={
-          showHelpPanel
-            ? themedStyles.assistanceSource
-            : nativeWindFallbacks.borderSubtle
-        }
-      >
-        {coverUrl && !showHelpPanel ? (
-          <Image
-            source={{ uri: coverUrl }}
-            style={themedStyles.sourceCover}
-            contentFit="cover"
-          />
-        ) : null}
-        <View className={showHelpPanel ? "min-w-0" : "min-w-0 flex-1"}>
-          {sourceTitle ? (
-            <Text
-              className={
-                showHelpPanel
-                  ? undefined
-                  : "text-sm font-bold text-text-primary"
-              }
-              style={
-                showHelpPanel ? themedStyles.assistanceSourceText : undefined
-              }
-              numberOfLines={1}
-            >
-              {sourceTitle}
-            </Text>
-          ) : null}
-          {chapterTitle ? (
-            <Text
-              className="mt-0.5 text-xs text-text-secondary"
-              numberOfLines={1}
-            >
-              {chapterTitle}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-    ) : null;
-
-  const reviewHeader = (
-    <View
-      className={
-        showHelpPanel
-          ? undefined
-          : "flex-row items-center justify-end mb-4 pb-3 border-b border-border-subtle"
-      }
-      style={
-        showHelpPanel
-          ? themedStyles.assistanceHeader
-          : nativeWindFallbacks.borderBottomSubtle
-      }
-    >
-      {showHelpPanel ? sourceHeader : null}
-      <View className="shrink-0 flex-row items-center gap-1.5">
-        <TouchableOpacity
-          style={themedStyles.toolButton}
-          onPress={() => onPlayAudio(currentItem.sentence_text)}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:sentenceReview.playSentence")}
-        >
-          <Volume2 size={15} color={colors.text.muted} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={themedStyles.toolButton}
-          onPress={onToggleContext}
-          disabled={loadingContext}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:sentenceReview.toggleContext")}
-        >
-          {loadingContext ? (
-            <ActivityIndicator size="small" color={colors.status.info} />
-          ) : (
-            <TextQuote
-              size={13}
-              color={showContext ? colors.status.info : colors.text.muted}
-            />
-          )}
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={themedStyles.toolButton}
-          onPress={onRefresh}
-          accessibilityRole="button"
-          accessibilityLabel={t("learning:sentenceReview.refreshQueue")}
-        >
-          <RefreshCw size={15} color={colors.text.muted} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [
+    currentItem.id,
+    currentItem.sentence_text,
+    showContext,
+    showHelpPanel,
+    helpStage,
+  ]);
 
   return (
     <ScrollView
-      className={showHelpPanel ? "px-4 pt-1" : "flex-1 px-4 pt-4"}
-      style={showHelpPanel ? themedStyles.assistanceScroll : undefined}
-      contentContainerStyle={themedStyles.reviewScrollContent}
+      ref={scrollRef}
+      style={s.scroll}
+      contentContainerStyle={s.reviewScrollContent}
     >
-      {!showHelpPanel && sourceHeader}
-      {showHelpPanel && reviewHeader}
-      <View
-        className={
-          showHelpPanel ? undefined : "bg-surface-card p-6 min-h-[300px]"
-        }
-        style={
-          showHelpPanel
-            ? themedStyles.assistanceContent
-            : [
-                themedStyles.surfaceStrong,
-                themedStyles.reviewCardRadius,
-                themedStyles.cardShadow,
-                themedStyles.reviewCardFill,
-              ]
-        }
-      >
-        {!showHelpPanel && reviewHeader}
-        {showContext && contextData ? (
-          <SentenceReviewContextPanel contextData={contextData} />
-        ) : null}
-
-        <View
-          style={
-            showHelpPanel
-              ? themedStyles.assistanceSentenceFrame
-              : themedStyles.targetSentenceFrame
-          }
-        >
-          {!showHelpPanel &&
-          (currentItem.highlighted_items.length > 0 ||
-            collocations.length > 0) ? (
-            <View className="items-center mb-5">
-              <View
-                className="px-3 py-1 rounded-full border flex-row items-center gap-1.5"
-                style={nativeWindFallbacks.primarySubtle}
-              >
-                <BookOpen size={12} color={colors.text.primary} />
-                <Text className="text-action-primary-bg text-[10px] font-mono uppercase tracking-widest">
-                  {t("learning:sentenceReview.tapHighlights")}
-                </Text>
-              </View>
-            </View>
+      <View style={s.header}>
+        <View style={s.source}>
+          {coverUrl && !showHelpPanel ? (
+            <Image
+              source={{ uri: coverUrl }}
+              style={s.sourceCover}
+              contentFit="cover"
+              accessible={false}
+            />
           ) : null}
-          <NativeHighlightedSentence
-            text={currentItem.sentence_text}
-            highlights={currentItem.highlighted_items}
-            collocations={collocations}
-            style={
-              showHelpPanel ? themedStyles.assistanceSentenceText : undefined
-            }
-            clickable
-            onWordClick={onWordClick}
-          />
+          <View style={s.sourceText}>
+            {sourceTitle ? (
+              <Text style={s.caption} numberOfLines={1}>
+                {sourceTitle}
+              </Text>
+            ) : null}
+            {chapterTitle ? (
+              <Text style={s.caption} numberOfLines={1}>
+                {chapterTitle}
+              </Text>
+            ) : null}
+          </View>
         </View>
-
-        {showHelpPanel ? (
-          currentItem.highlighted_items.length > 0 ||
-          collocations.length > 0 ? (
-            <Text style={themedStyles.assistanceHint}>
-              {t("learning:sentenceReview.tapHighlights")}
-            </Text>
-          ) : null
-        ) : (
-          <View className="pt-4 items-center">
-            <Text className="text-text-muted text-[10px] font-mono uppercase tracking-widest">
+        <View style={s.tools}>
+          <Pressable
+            style={s.toolButton}
+            android_ripple={{ color: colors.surface.subtle }}
+            onPress={() => onPlayAudio(currentItem.sentence_text)}
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:sentenceReview.playSentence")}
+          >
+            <Volume2 size={18} color={colors.text.secondary} />
+          </Pressable>
+          <Pressable
+            style={[s.toolButton, loadingContext && s.disabled]}
+            android_ripple={{ color: colors.surface.subtle }}
+            onPress={onToggleContext}
+            disabled={loadingContext}
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:sentenceReview.toggleContext")}
+            accessibilityState={{
+              selected: showContext,
+              disabled: loadingContext,
+              busy: loadingContext,
+            }}
+          >
+            {loadingContext ? (
+              <ActivityIndicator size="small" color={colors.text.secondary} />
+            ) : (
+              <BookOpen
+                size={18}
+                color={
+                  showContext ? colors.action.primaryBg : colors.text.secondary
+                }
+              />
+            )}
+          </Pressable>
+          <Pressable
+            style={s.toolButton}
+            android_ripple={{ color: colors.surface.subtle }}
+            onPress={onRefresh}
+            accessibilityRole="button"
+            accessibilityLabel={t("learning:sentenceReview.refreshQueue")}
+          >
+            <RefreshCw size={18} color={colors.text.secondary} />
+          </Pressable>
+        </View>
+      </View>
+      <View style={s.content}>
+        <View style={showHelpPanel ? s.assistanceSentenceFrame : s.card}>
+          {!showHelpPanel ? (
+            <Text style={s.caption}>
               {t(
                 currentItem.is_first_review
                   ? "learning:sentenceReview.firstReview"
                   : "learning:sentenceReview.scheduledReview",
               )}
             </Text>
+          ) : null}
+          <View style={s.sentenceFrame}>
+            {context?.previous_sentence ? (
+              <Text style={s.contextText}>{context.previous_sentence}</Text>
+            ) : null}
+            <NativeHighlightedSentence
+              text={currentItem.sentence_text}
+              highlights={currentItem.highlighted_items}
+              collocations={collocations}
+              style={showHelpPanel ? s.assistanceSentenceText : undefined}
+              clickable
+              onWordClick={onWordClick}
+            />
+            {context?.next_sentence ? (
+              <Text style={s.contextText}>{context.next_sentence}</Text>
+            ) : null}
           </View>
-        )}
-
+          {!showHelpPanel &&
+          (currentItem.highlighted_items.length > 0 ||
+            collocations.length > 0) ? (
+            <Text style={s.caption}>
+              {t("learning:sentenceReview.tapHighlights")}
+            </Text>
+          ) : null}
+        </View>
         {showHelpPanel ? (
           <SentenceReviewHelpPanel
             helpContent={helpContent}
             helpStage={helpStage}
             isLoadingHelp={isLoadingHelp}
+            explanationDirection={explanationDirection}
           />
         ) : null}
       </View>
@@ -427,43 +453,11 @@ export function SentenceReviewCard({
   );
 }
 
-export function SentenceReviewContextPanel({
-  contextData,
-}: {
-  contextData: SentenceReviewContextViewModel;
-}) {
-  const { nativeWindFallbacks } = useMobileTheme();
-  return (
-    <View
-      className="mb-6 p-4 bg-surface-raised rounded-2xl border-b border-border-subtle"
-      style={nativeWindFallbacks.borderBottomSubtle}
-    >
-      {contextData.previous_sentence ? (
-        <Text className="text-text-muted text-sm mb-2 opacity-60">
-          {contextData.previous_sentence}
-        </Text>
-      ) : null}
-      <View
-        className="border-l-2 border-action-info-bg pl-3 my-2"
-        style={nativeWindFallbacks.infoLeftBorder}
-      >
-        <Text className="text-text-primary font-medium leading-6">
-          {contextData.target_sentence}
-        </Text>
-      </View>
-      {contextData.next_sentence ? (
-        <Text className="text-text-muted text-sm mt-2 opacity-60">
-          {contextData.next_sentence}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
 export function SentenceReviewActions({
   showHelpPanel,
   helpStage = 1,
   selectedAction,
+  advanceError = false,
   isSubmitting,
   onForgot,
   onRemembered,
@@ -475,6 +469,7 @@ export function SentenceReviewActions({
   showHelpPanel: boolean;
   helpStage?: number;
   selectedAction: "forgot" | "remembered" | "easy" | null;
+  advanceError?: boolean;
   isSubmitting: boolean;
   onForgot: () => void;
   onRemembered: () => void;
@@ -483,11 +478,32 @@ export function SentenceReviewActions({
   onHelpResponse: (remembered: boolean) => void;
   onSkipHelp: () => void;
 }) {
-  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { colors } = useMobileTheme();
   const { t } = useI18n();
-  const themedStyles = useThemedStyles(styles);
+  const s = useThemedStyles(styles);
+  const options = [
+    {
+      action: "forgot",
+      label: t("learning:sentenceReview.forgot"),
+      Icon: RotateCcw,
+      onPress: onForgot,
+    },
+    {
+      action: "remembered",
+      label: t("learning:sentenceReview.remembered"),
+      Icon: CheckCircle,
+      onPress: onRemembered,
+    },
+    {
+      action: "easy",
+      label: t("learning:sentenceReview.easy"),
+      Icon: Zap,
+      onPress: onEasy,
+    },
+  ] as const;
+
   return (
-    <View className="px-4 pt-2 pb-4">
+    <View style={s.actions}>
       {showHelpPanel ? (
         <SentenceReviewHelpActions
           helpStage={helpStage}
@@ -496,59 +512,82 @@ export function SentenceReviewActions({
           onSkipHelp={onSkipHelp}
         />
       ) : (
-        <View
-          className="flex-row justify-between space-x-4 rounded-2xl bg-surface-card p-2"
-          style={themedStyles.surfaceSoft}
-        >
-          <TouchableOpacity
-            className="flex-1 py-4 rounded-2xl items-center justify-center border"
-            style={nativeWindFallbacks.dangerSoft}
-            onPress={onForgot}
-            disabled={isSubmitting}
-          >
-            <RotateCcw color={colors.status.error} size={24} />
-            <Text className="text-action-destructive-bg text-xs mt-2 font-bold uppercase">
-              {t("learning:sentenceReview.forgot")}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            className="flex-1 py-4 rounded-2xl items-center justify-center border"
-            style={nativeWindFallbacks.primarySoft}
-            onPress={onRemembered}
-            disabled={isSubmitting || selectedAction === "forgot"}
-          >
-            <CheckCircle color={colors.text.primary} size={24} />
-            <Text className="text-action-primary-bg text-xs mt-2 font-bold uppercase">
-              {t("learning:sentenceReview.remembered")}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            className="flex-1 py-4 rounded-2xl items-center justify-center border"
-            style={nativeWindFallbacks.warningSoft}
-            onPress={onEasy}
-            disabled={isSubmitting || selectedAction === "forgot"}
-          >
-            <Zap color={colors.status.warning} size={24} />
-            <Text className="text-status-warning-fg text-xs mt-2 font-bold uppercase">
-              {t("learning:sentenceReview.easy")}
-            </Text>
-          </TouchableOpacity>
+        <View style={s.ratingDock}>
+          <View style={s.ratingRow}>
+            {options.map(({ action, label, Icon, onPress }) => {
+              const selected = selectedAction === action;
+              const disabled =
+                isSubmitting ||
+                advanceError ||
+                (selectedAction === "forgot" && action !== "forgot");
+              return (
+                <Pressable
+                  key={action}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  accessibilityState={{
+                    selected,
+                    disabled,
+                    busy: isSubmitting,
+                  }}
+                  disabled={disabled}
+                  onPress={onPress}
+                  style={[
+                    s.action,
+                    selected && s.primary,
+                    disabled && s.disabled,
+                  ]}
+                  android_ripple={{ color: colors.border.subtle }}
+                >
+                  <Icon
+                    size={18}
+                    color={
+                      selected ? colors.action.primaryFg : colors.text.secondary
+                    }
+                  />
+                  <Text style={[s.actionText, selected && s.primaryText]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {selectedAction === "forgot" || advanceError ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                advanceError
+                  ? "common:actions.retry"
+                  : "learning:sentenceReview.next",
+              )}
+              accessibilityState={{
+                disabled: isSubmitting,
+                busy: isSubmitting,
+              }}
+              disabled={isSubmitting}
+              onPress={onNext}
+              style={[s.fullButton, s.primary, isSubmitting && s.disabled]}
+              android_ripple={{ color: colors.border.subtle }}
+            >
+              <Text style={[s.actionText, s.primaryText]}>
+                {t(
+                  advanceError
+                    ? "common:actions.retry"
+                    : "learning:sentenceReview.next",
+                )}
+              </Text>
+              {isSubmitting ? (
+                <ActivityIndicator
+                  size="small"
+                  color={colors.action.primaryFg}
+                />
+              ) : (
+                <ForwardArrowIcon size={16} color={colors.action.primaryFg} />
+              )}
+            </Pressable>
+          ) : null}
         </View>
       )}
-      {!showHelpPanel && selectedAction ? (
-        <TouchableOpacity
-          className="mt-3 flex-row items-center justify-center rounded-xl bg-action-primary-bg px-6 py-4"
-          disabled={isSubmitting}
-          onPress={onNext}
-        >
-          <Text className="font-bold uppercase tracking-wide text-text-inverse">
-            {t("learning:sentenceReview.next")}
-          </Text>
-          <SkipForward size={15} color={colors.text.inverse} />
-        </TouchableOpacity>
-      ) : null}
     </View>
   );
 }
@@ -562,54 +601,51 @@ export function SentenceReviewEmptyState({
   onRandomReview: () => void;
   onRefresh: () => void;
 }) {
-  const { nativeWindFallbacks, colors } = useMobileTheme();
+  const { colors } = useMobileTheme();
   const { t } = useI18n();
+  const s = useThemedStyles(styles);
   return (
-    <View className="flex-1 items-center justify-center p-6">
-      <TouchableOpacity
-        className="absolute left-5 top-4 flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-2"
-        style={nativeWindFallbacks.borderDefault}
-        onPress={onBack}
-        accessibilityRole="button"
-        accessibilityLabel={t("learning:sentenceReview.backToHub")}
-      >
-        <Text className="text-text-secondary text-xs font-bold uppercase tracking-wide">
-          {t("learning:sentenceReview.back")}
-        </Text>
-      </TouchableOpacity>
-      <View
-        className="w-24 h-24 rounded-full border items-center justify-center mb-6"
-        style={nativeWindFallbacks.primarySubtle}
-      >
-        <CheckCircle size={48} color={colors.text.primary} />
-      </View>
-      <Text className="text-text-primary text-3xl font-serif mt-2">
-        {t("learning:sentenceReview.emptyTitle")}
-      </Text>
-      <Text className="text-text-secondary text-center mt-2 mb-8">
-        {t("learning:sentenceReview.emptyMessage")}
-      </Text>
-      <View className="w-full gap-3">
-        <TouchableOpacity
-          className="flex-row items-center justify-center bg-action-primary-bg px-6 py-4 rounded-xl"
-          onPress={onRandomReview}
-        >
-          <Zap size={16} color={colors.text.inverse} />
-          <Text className="text-text-inverse font-bold uppercase tracking-wide ml-2">
-            {t("learning:sentenceReview.randomReview")}
+    <>
+      <SentenceReviewHeader currentIndex={0} queueLength={0} onBack={onBack} />
+      <ScrollView contentContainerStyle={s.emptyScroll}>
+        <View style={s.emptyContent}>
+          <View style={s.emptyIcon}>
+            <CheckCircle size={28} color={colors.text.secondary} />
+          </View>
+          <Text accessibilityRole="header" style={s.emptyTitle}>
+            {t("learning:sentenceReview.emptyTitle")}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          className="flex-row items-center justify-center bg-surface-card px-6 py-4 rounded-xl border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-          onPress={onRefresh}
-        >
-          <RefreshCw size={16} color={colors.text.muted} />
-          <Text className="text-text-primary font-bold uppercase tracking-wide ml-2">
-            {t("learning:sentenceReview.refreshQueue")}
+          <Text style={s.emptyMessage}>
+            {t("learning:sentenceReview.emptyMessage")}
           </Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+          <View style={s.emptyActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("learning:sentenceReview.randomReview")}
+              style={[s.fullButton, s.primary]}
+              android_ripple={{ color: colors.border.subtle }}
+              onPress={onRandomReview}
+            >
+              <Zap size={16} color={colors.action.primaryFg} />
+              <Text style={[s.actionText, s.primaryText]}>
+                {t("learning:sentenceReview.randomReview")}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("learning:sentenceReview.refreshQueue")}
+              style={s.fullButton}
+              android_ripple={{ color: colors.surface.subtle }}
+              onPress={onRefresh}
+            >
+              <RefreshCw size={16} color={colors.text.secondary} />
+              <Text style={s.actionText}>
+                {t("learning:sentenceReview.refreshQueue")}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
+    </>
   );
 }

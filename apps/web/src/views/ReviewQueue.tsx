@@ -77,9 +77,10 @@ const ReviewQueue = () => {
     reviewSessionId,
     selectedAction,
     submissionError,
+    advanceError,
     refreshQueue,
     startRandomReview,
-    handleAction,
+    handleAnswer,
     handleNext,
     ensureForgotBeforeAnswerHelp,
     showContext,
@@ -412,6 +413,7 @@ const ReviewQueue = () => {
         isLoadingHelp={isLoadingHelp}
         isSubmitting={isSubmitting}
         selectedAction={selectedAction}
+        advanceError={advanceError}
         onBack={handleBack}
         onPlayAudio={playAudio}
         onToggleContext={toggleContext}
@@ -419,7 +421,7 @@ const ReviewQueue = () => {
         onStartRandomReview={startRandomReview}
         onWordClick={handleWordClick}
         onForgot={handleForgot}
-        onAction={handleAction}
+        onAction={handleAnswer}
         onNext={handleNext}
         onHelpResponse={handleHelpResponse}
         onRetryHelp={retryHelp}

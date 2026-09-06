@@ -342,7 +342,7 @@ async function mockPodcastReviewDetailApis(page: Page) {
   return { completions, progressWrites, sessionStarts };
 }
 
-async function mockReviewApis(page: Page) {
+async function mockReviewApis(page: Page, sentenceText?: string) {
   const completions: Array<Record<string, unknown>> = [];
   const corrections: Array<Record<string, unknown>> = [];
   const helpRequests: Array<Record<string, unknown>> = [];
@@ -352,7 +352,8 @@ async function mockReviewApis(page: Page) {
     source_id: "epub:review-book:0",
     sentence_index: 7,
     difficulty_type: "manual",
-    sentence_text: "A careful learner checks context before answering.",
+    sentence_text:
+      sentenceText ?? "A careful learner checks context before answering.",
     highlighted_items: ["context"],
     due_at: "2026-06-28T00:00:00.000Z",
     enrolled_at: "2026-06-20T00:00:00.000Z",
@@ -402,6 +403,13 @@ async function mockReviewApis(page: Page) {
           next_due_at: null,
           first_due_clip: null,
           first_new_clip: null,
+        });
+        return true;
+      case "/api/review/context/501":
+        await fulfillJson(route, {
+          previous_sentence: "A previous surrounding thought.",
+          target_sentence: reviewItem.sentence_text,
+          next_sentence: "A final surrounding thought.",
         });
         return true;
       case "/api/review/stats":
@@ -799,53 +807,118 @@ for (const { width, height } of [
   });
 }
 
-test("review hub keeps the answered sentence available for correction before next", async ({
-  page,
-}) => {
-  const { completions, corrections } = await mockReviewApis(page);
-
-  await page.goto("/review");
-
-  await expect(
-    page.getByRole("heading", { name: "Sentence Review" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Review modes" }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: /Continue sentence review/ }).click();
-
-  await expect(page).toHaveURL(/\/review\/sentences/);
-  await expect(
-    page.getByText("A careful learner checks context before answering."),
-  ).toBeVisible();
-
-  await expect(
-    page.getByRole("navigation", { name: "Review modes" }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: /Remembered/ }).click();
-
-  await expect.poll(() => completions).toHaveLength(1);
-  expect(completions[0]).toMatchObject({
-    item_id: 501,
-    action: "remembered",
+for (const { width, height } of [
+  { width: 320, height: 568 },
+  { width: 390, height: 667 },
+  { width: 1440, height: 844 },
+]) {
+  test(`sentence ratings stay reachable with long context at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const sentence = Array.from(
+      { length: 18 },
+      () => "A careful learner checks context before answering.",
+    ).join(" ");
+    const { completions, corrections } = await mockReviewApis(page, sentence);
+    await page.goto("/review/sentences");
+    if (width === 1440)
+      await page.addStyleTag({
+        content: ":root { --lumoralingo-titlebar-height: 36px; }",
+      });
+    const usableBottom = height - (width === 1440 ? 36 : 0);
+    await expect(
+      page.getByRole("heading", { name: "Sentence Review" }),
+    ).toBeVisible();
+    await expect(page.getByText("Review Book · Review Chapter")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Show or hide sentence context" })
+      .click();
+    await expect(
+      page.getByText("A previous surrounding thought."),
+    ).toBeInViewport();
+    // Context should surround the current sentence, not repeat the target.
+    await expect(page.getByText(sentence, { exact: true })).toHaveCount(1);
+    const scroll = page.getByTestId("sentence-review-scroll");
+    expect(
+      await scroll.evaluate((node) => node.scrollHeight > node.clientHeight),
+    ).toBe(true);
+    const footer = page.getByTestId("sentence-review-actions");
+    const before = await footer.boundingBox();
+    await scroll.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(
+      page.getByText("A final surrounding thought."),
+    ).toBeInViewport();
+    expect(await footer.boundingBox()).toEqual(before);
+    for (const name of ["Forgot", "Remembered", "Easy"]) {
+      const button = page.getByRole("button", { name, exact: true });
+      const box = await button.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(usableBottom);
+      await expect(button).toHaveAttribute("aria-pressed", "false");
+    }
+    await page.getByRole("button", { name: "Remembered", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "All Caught Up" }),
+    ).toBeVisible();
+    expect(completions).toHaveLength(1);
+    expect(corrections).toHaveLength(0);
+    await expect(
+      page.getByRole("button", { name: "Next", exact: true }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await expect(
+      page.getByRole("heading", { name: "All Caught Up" }),
+    ).toBeVisible();
   });
-  await expect(
-    page.getByText("A careful learner checks context before answering."),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
+}
 
-  await page.getByRole("button", { name: /Easy/ }).click();
-  await expect.poll(() => corrections).toHaveLength(1);
-  expect(corrections[0]).toMatchObject({
-    item_id: 501,
-    transition_id: 9501,
-    action: "easy",
+for (const action of ["Remembered", "Easy"]) {
+  test(`review hub saves ${action} and advances without a Next step`, async ({
+    page,
+  }) => {
+    const { completions, corrections } = await mockReviewApis(page);
+
+    await page.goto("/review");
+
+    await expect(
+      page.getByRole("heading", { name: "Sentence Review" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Review modes" }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: /Continue sentence review/ }).click();
+
+    await expect(page).toHaveURL(/\/review\/sentences/);
+    await expect(
+      page.getByText("A careful learner checks context before answering."),
+    ).toBeVisible();
+
+    await expect(
+      page.getByRole("navigation", { name: "Review modes" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: action, exact: true }).click();
+
+    await expect.poll(() => completions).toHaveLength(1);
+    expect(completions[0]).toMatchObject({
+      item_id: 501,
+      action: action.toLowerCase(),
+    });
+    await expect(
+      page.getByRole("button", { name: "Next", exact: true }),
+    ).toHaveCount(0);
+    expect(corrections).toHaveLength(0);
+    await expect(
+      page.getByRole("heading", { name: "All Caught Up" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Review modes" }),
+    ).toHaveCount(0);
   });
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(
-    page.getByRole("heading", { name: "All Caught Up" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Review modes" }),
-  ).toHaveCount(0);
-});
+}
