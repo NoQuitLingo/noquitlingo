@@ -63,6 +63,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Settings Contract Parity
 
+- Account preferences refresh at startup, after sign-in/account activation, and when the app returns to the foreground. The foreground refresh has one app-lifetime owner in `platform-init.ts`, independent of screen/shared-hook visibility subscriptions, and shares the account-scoped in-flight request. A failed read must be retryable on the next foreground event. Apply remote values without echoing them as user edits, and retain queued local edits over an older server snapshot.
 - Keep `packages/store/src/modules/settings` aligned with web `GlobalSettings` for `podcastSpeed` and `transcriptionRemote*` keys.
 - Keep self-hosted and Aliyun keys separate:
   - `transcriptionRemoteApiKey` (self-hosted)

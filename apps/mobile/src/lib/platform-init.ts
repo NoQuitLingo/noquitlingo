@@ -220,6 +220,11 @@ async function refreshMobilePreferencesFromNetwork() {
     backendOrigin: active.backendBaseUrl,
     userId: active.id,
   });
+  const pendingKey = buildSyncedPreferencesStorageKey({
+    backendOrigin: active.backendBaseUrl,
+    userId: active.id,
+    pending: true,
+  });
   let refreshPromise: Promise<void>;
   refreshPromise = (async () => {
     try {
@@ -233,10 +238,18 @@ async function refreshMobilePreferencesFromNetwork() {
         });
       }
       await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
+      const pendingRaw = await mobileStorageAdapter.getItem(pendingKey);
+      const pending = pendingRaw
+        ? extractSyncableSettings(JSON.parse(pendingRaw))
+        : {};
       const latestRegistry = await readMobileAccountRegistry();
       const latestActive = getActiveMobileAccount(latestRegistry);
       if (latestActive && getMobileAccountScopeKey(latestActive) === scopeKey) {
-        applySyncedPreferencesToSettingsStore(snapshot.preferences);
+        // A foreground read must not erase edits still waiting to be synced.
+        applySyncedPreferencesToSettingsStore({
+          ...snapshot.preferences,
+          ...pending,
+        });
       }
     } catch (error) {
       reportMobileActionFailure(error, {
@@ -535,7 +548,20 @@ export function initializePlatformAdapters() {
       );
       return syncApiBaseUrlFromRuntime();
     })
-    .then(() => syncMobilePreferencesOnce())
+    .then(() => {
+      // Own this once for the app, not once per shared-hook subscriber. A
+      // failed startup read can then recover without signing in again.
+      AppState.addEventListener("change", (nextAppState) => {
+        if (nextAppState !== "active") return;
+        void refreshMobilePreferencesFromNetwork().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "settings.preferences.refresh",
+            severity: "warning",
+          });
+        });
+      });
+      return syncMobilePreferencesOnce();
+    })
     .then(() => refreshActiveNativePodcastSyncScopeId())
     .then(() => refreshActiveWordbookSnapshot())
     .then(() => flushPendingPreviewDiagnostics())
