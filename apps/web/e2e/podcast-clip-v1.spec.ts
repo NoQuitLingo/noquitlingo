@@ -437,6 +437,12 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
   await expect(
     page.getByRole("heading", { name: "Clip verification sentence 3." }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Back to Podcast Review" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Play clip", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Pause clip", exact: true }),
@@ -452,6 +458,14 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
     page.getByRole("heading", { name: "Review complete" }),
   ).toBeVisible();
   expect(answered).toBe(true);
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to Podcast Review" }).click();
+  await expect(page).toHaveURL(/\/review\?tab=podcast/);
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toBeVisible();
 });
 
 function extractMultipartAudio(

@@ -91,13 +91,14 @@ const styles = createThemedStyles(({ colors }) => ({
     minHeight: 260,
     paddingVertical: 32,
   },
-  assistanceSource: { marginBottom: 12, gap: 4 },
+  assistanceScroll: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  assistanceSource: { flex: 1, gap: 4 },
   assistanceSourceText: {
     color: colors.text.muted,
     fontSize: 12,
     lineHeight: 18,
   },
-  assistanceSentence: { paddingVertical: 6 },
+  assistanceContent: { flexGrow: 1, justifyContent: "center" },
   assistanceSentenceText: {
     fontSize: 19,
     lineHeight: 29,
@@ -106,25 +107,17 @@ const styles = createThemedStyles(({ colors }) => ({
   assistanceHeader: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     gap: 8,
     marginBottom: 10,
   },
-  assistanceEyebrow: {
-    color: colors.text.muted,
-    fontSize: 10,
-    lineHeight: 15,
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-    flex: 1,
-  },
-  assistanceAudio: {
+  toolButton: {
     height: 44,
     width: 44,
-    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.surface.raised,
+    backgroundColor: "transparent",
+    borderWidth: 0,
   },
   assistanceSentenceFrame: { paddingVertical: 6, gap: 10 },
   assistanceHint: {
@@ -134,7 +127,6 @@ const styles = createThemedStyles(({ colors }) => ({
     textAlign: "center",
     marginTop: 10,
   },
-  assistanceSpacer: { minHeight: 8, flexGrow: 1 },
   sourceCover: {
     width: 42,
     height: 56,
@@ -208,8 +200,6 @@ export function NativeHighlightedSentence({
 
 export function SentenceReviewCard({
   currentItem,
-  currentIndex,
-  queueLength,
   showContext,
   contextData,
   showHelpPanel,
@@ -224,8 +214,6 @@ export function SentenceReviewCard({
   loadingContext = false,
 }: {
   currentItem: SentenceReviewItemViewModel;
-  currentIndex: number;
-  queueLength: number;
   showContext: boolean;
   contextData?: SentenceReviewContextViewModel | null;
   showHelpPanel: boolean;
@@ -240,72 +228,127 @@ export function SentenceReviewCard({
   loadingContext?: boolean;
 }) {
   const { nativeWindFallbacks, colors } = useMobileTheme();
-  const { t, formatter } = useI18n();
+  const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const sourceTitle = currentItem.source_title?.trim();
   const chapterTitle = currentItem.chapter_title?.trim();
   const coverUrl = resolveSourceListCoverUrl(currentItem);
 
+  const sourceHeader =
+    sourceTitle || chapterTitle || coverUrl ? (
+      <View
+        className={
+          showHelpPanel
+            ? undefined
+            : "mb-4 flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-raised p-3"
+        }
+        style={
+          showHelpPanel
+            ? themedStyles.assistanceSource
+            : nativeWindFallbacks.borderSubtle
+        }
+      >
+        {coverUrl && !showHelpPanel ? (
+          <Image
+            source={{ uri: coverUrl }}
+            style={themedStyles.sourceCover}
+            contentFit="cover"
+          />
+        ) : null}
+        <View className={showHelpPanel ? "min-w-0" : "min-w-0 flex-1"}>
+          {sourceTitle ? (
+            <Text
+              className={
+                showHelpPanel
+                  ? undefined
+                  : "text-sm font-bold text-text-primary"
+              }
+              style={
+                showHelpPanel ? themedStyles.assistanceSourceText : undefined
+              }
+              numberOfLines={1}
+            >
+              {sourceTitle}
+            </Text>
+          ) : null}
+          {chapterTitle ? (
+            <Text
+              className="mt-0.5 text-xs text-text-secondary"
+              numberOfLines={1}
+            >
+              {chapterTitle}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    ) : null;
+
+  const reviewHeader = (
+    <View
+      className={
+        showHelpPanel
+          ? undefined
+          : "flex-row items-center justify-end mb-4 pb-3 border-b border-border-subtle"
+      }
+      style={
+        showHelpPanel
+          ? themedStyles.assistanceHeader
+          : nativeWindFallbacks.borderBottomSubtle
+      }
+    >
+      {showHelpPanel ? sourceHeader : null}
+      <View className="shrink-0 flex-row items-center gap-1.5">
+        <TouchableOpacity
+          style={themedStyles.toolButton}
+          onPress={() => onPlayAudio(currentItem.sentence_text)}
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:sentenceReview.playSentence")}
+        >
+          <Volume2 size={15} color={colors.text.muted} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={themedStyles.toolButton}
+          onPress={onToggleContext}
+          disabled={loadingContext}
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:sentenceReview.toggleContext")}
+        >
+          {loadingContext ? (
+            <ActivityIndicator size="small" color={colors.status.info} />
+          ) : (
+            <TextQuote
+              size={13}
+              color={showContext ? colors.status.info : colors.text.muted}
+            />
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={themedStyles.toolButton}
+          onPress={onRefresh}
+          accessibilityRole="button"
+          accessibilityLabel={t("learning:sentenceReview.refreshQueue")}
+        >
+          <RefreshCw size={15} color={colors.text.muted} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   return (
     <ScrollView
-      className="flex-1 px-4 pt-4"
+      className={showHelpPanel ? "px-4 pt-1" : "flex-1 px-4 pt-4"}
+      style={showHelpPanel ? themedStyles.assistanceScroll : undefined}
       contentContainerStyle={themedStyles.reviewScrollContent}
     >
-      {sourceTitle || chapterTitle || coverUrl ? (
-        <View
-          className={
-            showHelpPanel
-              ? undefined
-              : "mb-4 flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-raised p-3"
-          }
-          style={
-            showHelpPanel
-              ? themedStyles.assistanceSource
-              : nativeWindFallbacks.borderSubtle
-          }
-        >
-          {coverUrl && !showHelpPanel ? (
-            <Image
-              source={{ uri: coverUrl }}
-              style={themedStyles.sourceCover}
-              contentFit="cover"
-            />
-          ) : null}
-          <View className={showHelpPanel ? "min-w-0" : "min-w-0 flex-1"}>
-            {sourceTitle ? (
-              <Text
-                className={
-                  showHelpPanel
-                    ? undefined
-                    : "text-sm font-bold text-text-primary"
-                }
-                style={
-                  showHelpPanel ? themedStyles.assistanceSourceText : undefined
-                }
-                numberOfLines={1}
-              >
-                {sourceTitle}
-              </Text>
-            ) : null}
-            {chapterTitle ? (
-              <Text
-                className="mt-0.5 text-xs text-text-secondary"
-                numberOfLines={1}
-              >
-                {chapterTitle}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
-
+      {!showHelpPanel && sourceHeader}
+      {showHelpPanel && reviewHeader}
       <View
         className={
           showHelpPanel ? undefined : "bg-surface-card p-6 min-h-[300px]"
         }
         style={
           showHelpPanel
-            ? themedStyles.assistanceSentence
+            ? themedStyles.assistanceContent
             : [
                 themedStyles.surfaceStrong,
                 themedStyles.reviewCardRadius,
@@ -314,115 +357,7 @@ export function SentenceReviewCard({
               ]
         }
       >
-        <View
-          className={
-            showHelpPanel
-              ? undefined
-              : "flex-row items-center justify-between mb-4 pb-3 border-b border-border-subtle"
-          }
-          style={
-            showHelpPanel
-              ? themedStyles.assistanceHeader
-              : nativeWindFallbacks.borderBottomSubtle
-          }
-        >
-          {showHelpPanel ? (
-            <Text style={themedStyles.assistanceEyebrow}>
-              {t(
-                currentItem.is_first_review
-                  ? "learning:sentenceReview.firstReview"
-                  : "learning:sentenceReview.scheduledReview",
-              )}
-            </Text>
-          ) : (
-            <View className="flex-1 mr-2 items-start">
-              <View
-                className="px-2 py-1 bg-surface-card rounded-full border border-border-subtle flex-row items-center gap-1.5"
-                style={nativeWindFallbacks.borderSubtle}
-              >
-                <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
-                  {t("learning:sentenceReview.cardPosition", {
-                    current: formatter.formatNumber(currentIndex + 1),
-                    total: formatter.formatNumber(queueLength),
-                  })}
-                </Text>
-                <View className="w-px h-3 bg-border-subtle" />
-                <Text className="text-[9px] font-mono text-text-muted uppercase tracking-widest">
-                  {t("learning:sentenceReview.pendingCount", {
-                    count: formatter.formatNumber(queueLength),
-                  })}
-                </Text>
-              </View>
-            </View>
-          )}
-          <View className="shrink-0 flex-row items-center gap-1.5">
-            <TouchableOpacity
-              className={
-                showHelpPanel
-                  ? undefined
-                  : "w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
-              }
-              style={
-                showHelpPanel
-                  ? themedStyles.assistanceAudio
-                  : nativeWindFallbacks.borderSubtle
-              }
-              onPress={() => onPlayAudio(currentItem.sentence_text)}
-              accessibilityRole="button"
-              accessibilityLabel={t("learning:sentenceReview.playSentence")}
-            >
-              <Volume2 size={15} color={colors.text.muted} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              className={
-                showHelpPanel
-                  ? undefined
-                  : "w-8 h-8 rounded-lg border items-center justify-center"
-              }
-              style={
-                showHelpPanel
-                  ? [
-                      themedStyles.assistanceAudio,
-                      showContext && nativeWindFallbacks.primarySoft,
-                    ]
-                  : showContext
-                    ? nativeWindFallbacks.primarySoft
-                    : nativeWindFallbacks.borderSubtle
-              }
-              onPress={onToggleContext}
-              disabled={loadingContext}
-              accessibilityRole="button"
-              accessibilityLabel={t("learning:sentenceReview.toggleContext")}
-            >
-              {loadingContext ? (
-                <ActivityIndicator size="small" color={colors.status.info} />
-              ) : (
-                <TextQuote
-                  size={13}
-                  color={showContext ? colors.status.info : colors.text.muted}
-                />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              className={
-                showHelpPanel
-                  ? undefined
-                  : "w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
-              }
-              style={
-                showHelpPanel
-                  ? themedStyles.assistanceAudio
-                  : nativeWindFallbacks.borderSubtle
-              }
-              onPress={onRefresh}
-              accessibilityRole="button"
-              accessibilityLabel={t("learning:sentenceReview.refreshQueue")}
-            >
-              <RefreshCw size={15} color={colors.text.muted} />
-            </TouchableOpacity>
-          </View>
-        </View>
-
+        {!showHelpPanel && reviewHeader}
         {showContext && contextData ? (
           <SentenceReviewContextPanel contextData={contextData} />
         ) : null}
@@ -479,16 +414,15 @@ export function SentenceReviewCard({
             </Text>
           </View>
         )}
-      </View>
 
-      {showHelpPanel ? <View style={themedStyles.assistanceSpacer} /> : null}
-      {showHelpPanel ? (
-        <SentenceReviewHelpPanel
-          helpContent={helpContent}
-          helpStage={helpStage}
-          isLoadingHelp={isLoadingHelp}
-        />
-      ) : null}
+        {showHelpPanel ? (
+          <SentenceReviewHelpPanel
+            helpContent={helpContent}
+            helpStage={helpStage}
+            isLoadingHelp={isLoadingHelp}
+          />
+        ) : null}
+      </View>
     </ScrollView>
   );
 }

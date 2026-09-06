@@ -31,7 +31,6 @@ import {
 import { bindPodcastReviewLoop } from "./podcastReviewLoop";
 import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
 import { useGlobalState } from "../../context/GlobalContext";
-import { ReviewWorkspaceHeader } from "../reviewWorkspace/ReviewWorkspaceHeader";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import {
   reportWebActionFailure,
@@ -1288,10 +1287,6 @@ export default function PodcastEpisodeReviewView({
           </div>
         </div>
       </header>
-      <ReviewWorkspaceHeader
-        activeMode="podcast"
-        className="shrink-0 border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl"
-      />
 
       {sessionFailure ? (
         <section

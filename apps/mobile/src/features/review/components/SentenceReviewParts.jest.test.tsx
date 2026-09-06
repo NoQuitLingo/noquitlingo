@@ -1,6 +1,8 @@
 import React from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { defaultMobileTheme } from "../../../theme/mobileTheme";
+import { SentenceReviewHeader } from "./SentenceReviewHeader";
 
 import {
   NativeHighlightedSentence,
@@ -33,6 +35,21 @@ jest.mock("../../sources/sourceCoverUrl", () => ({
 }));
 
 describe("SentenceReviewParts", () => {
+  it("keeps card and pending progress beside the header back action", () => {
+    const onBack = jest.fn();
+    render(
+      <SentenceReviewHeader
+        currentIndex={0}
+        queueLength={20}
+        onBack={onBack}
+      />,
+    );
+    expect(screen.getByText("Card 1 / 20")).toBeTruthy();
+    expect(screen.getByText("Pending 20")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Back to review hub" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it("renders AI assistance as formatted Markdown", () => {
     render(
       <SentenceReviewHelpPanel
@@ -61,6 +78,12 @@ describe("SentenceReviewParts", () => {
       expect(
         screen.getByRole("progressbar").props.accessibilityValue,
       ).toMatchObject({ min: 1, max: 4, now: stage });
+      expect(screen.getByText("AI analysis")).toHaveStyle({
+        fontSize: 12,
+        lineHeight: 18,
+        fontWeight: "400",
+        color: defaultMobileTheme.colors.text.muted,
+      });
       expect(
         StyleSheet.flatten(
           screen.getByTestId("sentence-review-help-dock").props.style,
@@ -118,57 +141,81 @@ describe("SentenceReviewParts", () => {
     expect(onSkipHelp).toHaveBeenCalledTimes(1);
   });
 
-  it("retains sentence audio, context, refresh, and lookup in the selected help layout", () => {
-    const onWordClick = jest.fn(),
-      onPlayAudio = jest.fn(),
-      onToggleContext = jest.fn(),
-      onRefresh = jest.fn();
-    render(
-      <SentenceReviewCard
-        currentItem={{
-          sentence_text: "Opaque plans take shape.",
-          highlighted_items: ["opaque"],
-          source_title: "Clear thinking",
-          is_first_review: false,
-        }}
-        currentIndex={0}
-        queueLength={3}
-        showContext
-        contextData={{
-          previous_sentence: "A previous thought.",
-          target_sentence: "Opaque plans take shape.",
-          next_sentence: "A next thought.",
-        }}
-        showHelpPanel
-        helpContent="A useful explanation."
-        helpStage={3}
-        isLoadingHelp={false}
-        onWordClick={onWordClick}
-        onPlayAudio={onPlayAudio}
-        onToggleContext={onToggleContext}
-        onRefresh={onRefresh}
-      />,
-    );
-    fireEvent.press(screen.getByLabelText("Play sentence audio"));
-    fireEvent.press(screen.getByLabelText("Show or hide sentence context"));
-    fireEvent.press(screen.getByLabelText("Refresh queue"));
-    fireEvent.press(screen.getByText("Opaque"));
-    expect(onPlayAudio).toHaveBeenCalledWith("Opaque plans take shape.");
-    expect(onToggleContext).toHaveBeenCalledTimes(1);
-    expect(onRefresh).toHaveBeenCalledTimes(1);
-    expect(onWordClick).toHaveBeenCalledWith(
-      "opaque",
-      "Opaque plans take shape.",
-    );
-    expect(screen.getByText("A previous thought.")).toBeTruthy();
-    expect(screen.getByText("A next thought.")).toBeTruthy();
-    expect(
-      sentenceReviewStyles.light.assistanceSentenceFrame,
-    ).not.toHaveProperty("minHeight");
-    expect(sentenceReviewStyles.light.assistanceSpacer).toMatchObject({
-      flexGrow: 1,
-    });
-  });
+  it.each([false, true])(
+    "keeps icon-only tools accessible and actionable (assistance: %s)",
+    (showHelpPanel) => {
+      const onWordClick = jest.fn(),
+        onPlayAudio = jest.fn(),
+        onToggleContext = jest.fn(),
+        onRefresh = jest.fn();
+      render(
+        <SentenceReviewCard
+          currentItem={{
+            sentence_text: "Opaque plans take shape.",
+            highlighted_items: ["opaque"],
+            source_title: "Clear thinking",
+            is_first_review: false,
+          }}
+          showContext
+          contextData={{
+            previous_sentence: "A previous thought.",
+            target_sentence: "Opaque plans take shape.",
+            next_sentence: "A next thought.",
+          }}
+          showHelpPanel={showHelpPanel}
+          helpContent="A useful explanation."
+          helpStage={3}
+          isLoadingHelp={false}
+          onWordClick={onWordClick}
+          onPlayAudio={onPlayAudio}
+          onToggleContext={onToggleContext}
+          onRefresh={onRefresh}
+        />,
+      );
+      fireEvent.press(screen.getByLabelText("Play sentence audio"));
+      fireEvent.press(screen.getByLabelText("Show or hide sentence context"));
+      fireEvent.press(screen.getByLabelText("Refresh queue"));
+      fireEvent.press(screen.getByText("Opaque"));
+      expect(onPlayAudio).toHaveBeenCalledWith("Opaque plans take shape.");
+      expect(onToggleContext).toHaveBeenCalledTimes(1);
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(onWordClick).toHaveBeenCalledWith(
+        "opaque",
+        "Opaque plans take shape.",
+      );
+      expect(screen.getByText("A previous thought.")).toBeTruthy();
+      expect(screen.getByText("A next thought.")).toBeTruthy();
+      expect(
+        sentenceReviewStyles.light.assistanceSentenceFrame,
+      ).not.toHaveProperty("minHeight");
+      // A growing viewport anchors sibling actions. Its growing content group
+      // centers short sentence/help together but remains scrollable when long.
+      expect(sentenceReviewStyles.light.assistanceScroll).toMatchObject({
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: 0,
+      });
+      expect(sentenceReviewStyles.light.reviewScrollContent).toMatchObject({
+        flexGrow: 1,
+      });
+      expect(sentenceReviewStyles.light.assistanceContent).toMatchObject({
+        flexGrow: 1,
+        justifyContent: "center",
+      });
+      for (const label of [
+        "Play sentence audio",
+        "Show or hide sentence context",
+        "Refresh queue",
+      ]) {
+        expect(screen.getByLabelText(label)).toHaveStyle({
+          backgroundColor: "transparent",
+          borderWidth: 0,
+          height: 44,
+          width: 44,
+        });
+      }
+    },
+  );
 
   it("keeps long review content in an expandable, centered frame", () => {
     expect(

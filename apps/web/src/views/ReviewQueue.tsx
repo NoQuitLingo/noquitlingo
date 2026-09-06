@@ -23,7 +23,6 @@ import { usePodcast } from "../context/PodcastContext";
 import { navigateBackOr } from "../utils/navigation";
 import { trackEvent } from "../utils/analyticsTracker";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
-import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
 import { TtsPlaybackSession } from "../utils/ttsAudio";
 import { useActivitySource } from "../utils/currentActivity";
 import {
@@ -399,15 +398,7 @@ const ReviewQueue = () => {
         queueLength={queue.length}
         loading={loading}
         hasCurrentEpisode={!!currentEpisode}
-        topNavSlot={
-          <>
-            <AppTopNav activeTab="review" />
-            <ReviewWorkspaceHeader
-              activeMode="sentence"
-              className="border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl"
-            />
-          </>
-        }
+        topNavSlot={<AppTopNav activeTab="review" />}
         collocations={filteredCollocations}
         contextData={contextData}
         showContext={showContext}
@@ -415,6 +406,9 @@ const ReviewQueue = () => {
         showHelpPanel={showHelpPanel}
         helpStage={helpStage}
         helpContent={helpContent}
+        explanationDirection={
+          settings.explanationLocale === "ar-SA" ? "rtl" : "ltr"
+        }
         isLoadingHelp={isLoadingHelp}
         isSubmitting={isSubmitting}
         selectedAction={selectedAction}

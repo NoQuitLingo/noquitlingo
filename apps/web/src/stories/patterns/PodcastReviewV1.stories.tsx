@@ -615,14 +615,6 @@ function FirstLearningFixture() {
           </div>
         </header>
 
-        <div className="shrink-0 border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl">
-          <ReviewModeNavigator
-            activeMode="podcast"
-            data={reviewData}
-            statusByMode={{ podcast: "6 due · 18 new" }}
-          />
-        </div>
-
         <main className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 items-center overflow-y-auto px-4 py-6">
           {complete ? (
             <section className="mx-auto w-full max-w-xl rounded-[2rem] border border-border bg-surface-card p-7 text-center shadow-card">

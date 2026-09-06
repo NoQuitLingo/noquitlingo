@@ -20,9 +20,8 @@ import {
   Rss,
   ExternalLink,
   Download,
-  CheckCircle2,
   AlertCircle,
-  CloudOff,
+  CheckCheck,
   HardDrive,
   Info,
   Plus,
@@ -47,6 +46,7 @@ import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import PodcastBackgroundAmbience from "../../components/podcast/PodcastBackgroundAmbience";
+import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
@@ -1405,16 +1405,9 @@ export default function PodcastFeedDetailView() {
 
     if (isOffline || state.status === "done") {
       return (
-        <button
-          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            handleDownloadClick(episode); // Will offer to remove
-          }}
-          className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-success-fg hover:border-status-success-fg/30 hover:bg-status-success-fg/10`}
-          title={t("podcast:feed.download.downloadedRemove")}
-        >
-          <CheckCircle2 className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
-        </button>
+        <PodcastDownloadedButton
+          onClick={() => void handleDownloadClick(episode)}
+        />
       );
     }
 
@@ -1638,7 +1631,7 @@ export default function PodcastFeedDetailView() {
               )}
               {offlineEpisodes.size > 0 && (
                 <span className="flex items-center gap-1.5 text-status-success-fg font-mono bg-status-success-fg/10 px-2 py-1 rounded border border-status-success-fg/20">
-                  <CloudOff className="w-3 h-3" />
+                  <CheckCheck aria-hidden="true" className="w-3 h-3" />
                   {t("podcast:feed.offlineCount", {
                     count: offlineEpisodes.size,
                     formattedCount: formatter.formatNumber(
@@ -1893,6 +1886,8 @@ export default function PodcastFeedDetailView() {
                 {
                   icon: isDownloading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : isOffline ? (
+                    <CheckCheck className="h-[19px] w-[19px]" />
                   ) : (
                     <Download className="w-4 h-4" />
                   ),
@@ -1901,9 +1896,11 @@ export default function PodcastFeedDetailView() {
                   className: `${
                     isError
                       ? "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25"
-                      : isDownloading || isOffline
-                        ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
-                        : "text-text-muted bg-surface-raised border-border"
+                      : isOffline
+                        ? "text-status-success-fg bg-status-success-fg/10 border-status-success-fg/25"
+                        : isDownloading
+                          ? "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25"
+                          : "text-text-muted bg-surface-raised border-border"
                   } border`,
                   title: t(
                     isOffline

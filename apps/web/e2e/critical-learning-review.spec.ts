@@ -345,6 +345,7 @@ async function mockPodcastReviewDetailApis(page: Page) {
 async function mockReviewApis(page: Page) {
   const completions: Array<Record<string, unknown>> = [];
   const corrections: Array<Record<string, unknown>> = [];
+  const helpRequests: Array<Record<string, unknown>> = [];
   let completed = false;
   const reviewItem = {
     id: 501,
@@ -363,7 +364,11 @@ async function mockReviewApis(page: Page) {
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical review", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
-    if (await fulfillDictionaryRoute(route, url)) return true;
+    if (
+      url.pathname !== "/api/sentence-study/explain-word" &&
+      (await fulfillDictionaryRoute(route, url))
+    )
+      return true;
 
     switch (url.pathname) {
       case "/api/review/queue": {
@@ -415,6 +420,24 @@ async function mockReviewApis(page: Page) {
         });
         return true;
       }
+      case "/api/sentence-study/explain-word": {
+        const body = await readJsonBody<{ style: string }>(route);
+        helpRequests.push(body);
+        const content =
+          body.style === "default"
+            ? Array.from(
+                { length: 35 },
+                (_, index) =>
+                  `**Context clue ${index + 1}**\n\nLook at the surrounding words before choosing a meaning.`,
+              ).join("\n\n")
+            : `**Review help: ${body.style}**\n\nContext means the surrounding words that help explain a sentence.`;
+        await route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: `data: ${JSON.stringify({ type: "chunk", content })}\n\ndata: {"type":"done"}\n\n`,
+        });
+        return true;
+      }
       case "/api/review/complete":
         {
           const body = await readJsonBody<{ action: string }>(route);
@@ -451,7 +474,7 @@ async function mockReviewApis(page: Page) {
     }
   });
 
-  return { completions, corrections };
+  return { completions, corrections, helpRequests };
 }
 
 test("voice practice starts a session and submits scaffolded interactions", async ({
@@ -574,6 +597,9 @@ test("podcast review detail starts a session, saves progress, and completes", as
     page.getByRole("heading", { name: "Podcast Review Episode" }),
   ).toBeVisible();
   await expect(page.getByText("1 / 2")).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toHaveCount(0);
   await expect.poll(() => sessionStarts).toEqual([{}]);
 
   await page.getByRole("button", { name: "Still unclear" }).click();
@@ -612,7 +638,166 @@ test("podcast review detail starts a session, saves progress, and completes", as
     },
   });
   await expect(page).toHaveURL(/\/review\?tab=podcast/);
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toBeVisible();
 });
+
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 390, height: 667 },
+  { width: 1440, height: 844 },
+]) {
+  test(`sentence assistance anchors its footer across all stages at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const { completions, corrections, helpRequests } =
+      await mockReviewApis(page);
+    await page.goto("/review/sentences");
+    if (width === 1440) {
+      // Exercise the shared renderer's Electron titlebar height contract.
+      await page.addStyleTag({
+        content: ":root { --lumoralingo-titlebar-height: 36px; }",
+      });
+    }
+    await expect(
+      page.getByRole("banner").getByTestId("sentence-review-progress"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("main").getByTestId("sentence-review-progress"),
+    ).toHaveCount(0);
+    const expectIconTools = async () => {
+      for (const name of [
+        "Play sentence audio",
+        "Show or hide sentence context",
+        "Refresh queue",
+      ]) {
+        const button = page.getByRole("button", { name, exact: true });
+        await expect(button).toHaveText("");
+        await expect(button).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+        await expect(button).toHaveCSS("border-width", "0px");
+        const box = await button.boundingBox();
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      }
+    };
+    await expectIconTools();
+    await page.getByRole("button", { name: "Forgot", exact: true }).click();
+    const usableBottom = height - (width === 1440 ? 36 : 0);
+    let actionTop: number | undefined;
+    for (const stage of [1, 2, 3, 4]) {
+      await expect(
+        page.getByRole("progressbar", { name: "AI analysis" }),
+      ).toHaveAttribute("aria-valuenow", String(stage));
+      await expect(
+        page.getByRole("region", { name: "AI analysis" }),
+      ).toHaveAttribute("aria-busy", "false");
+      await expect(
+        page.getByRole("navigation", { name: "Review modes" }),
+      ).toHaveCount(0);
+      const unclear = page.getByRole("button", {
+        name: "Still Unclear",
+        exact: true,
+      });
+      const understood = page.getByRole("button", {
+        name: "I Understand Now",
+        exact: true,
+      });
+      const skip = page.getByRole("button", {
+        name: "Skip for now",
+        exact: true,
+      });
+      for (const button of [unclear, understood, skip]) {
+        await expect(button).toBeVisible();
+        const box = await button.boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(usableBottom);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      }
+      // Merely being visible is insufficient: short help used to strand the
+      // actions midway down the page and move them when the next stage loaded.
+      const skipBox = await skip.boundingBox();
+      const bottomGap = usableBottom - (skipBox!.y + skipBox!.height);
+      expect(bottomGap).toBeGreaterThanOrEqual(8);
+      expect(bottomGap).toBeLessThanOrEqual(24);
+      const unclearBox = await unclear.boundingBox();
+      actionTop ??= unclearBox!.y;
+      expect(Math.abs(unclearBox!.y - actionTop)).toBeLessThanOrEqual(1);
+      const toolbar = page.getByRole("button", { name: "Play sentence audio" });
+      await expectIconTools();
+      if (stage !== 2) {
+        const sentence = await page
+          .getByText("A careful learner checks context before answering.", {
+            exact: true,
+          })
+          .boundingBox();
+        const help = await page
+          .getByRole("region", { name: "AI analysis" })
+          .boundingBox();
+        expect(help!.y - (sentence!.y + sentence!.height)).toBeLessThanOrEqual(
+          32,
+        );
+        const content = await page
+          .getByTestId("sentence-review-help-content")
+          .boundingBox();
+        const scroll = await page
+          .getByTestId("sentence-review-help-scroll")
+          .boundingBox();
+        const tools = await toolbar.boundingBox();
+        const availableTop = tools!.y + tools!.height + 16;
+        const availableBottom = scroll!.y + scroll!.height - 16;
+        // Center the compact group, not the entire scrolling surface (which
+        // would clip the start of long explanations above the scroll origin).
+        if (content!.height <= availableBottom - availableTop) {
+          const spaceAbove = content!.y - availableTop;
+          const spaceBelow = availableBottom - (content!.y + content!.height);
+          expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThanOrEqual(2);
+        } else {
+          expect(content!.y).toBeGreaterThanOrEqual(availableTop);
+        }
+      }
+      if (stage === 2) {
+        await expect(
+          page.getByText("Context clue 35", { exact: true }),
+        ).toBeAttached();
+        const scroll = page.getByTestId("sentence-review-help-scroll");
+        expect(
+          await scroll.evaluate(
+            (node) => node.scrollHeight > node.clientHeight,
+          ),
+        ).toBe(true);
+        const before = await understood.boundingBox();
+        await scroll.evaluate((node) => {
+          node.scrollTop = node.scrollHeight;
+        });
+        await expect(
+          page.getByText("Context clue 35", { exact: true }),
+        ).toBeInViewport();
+        expect(await understood.boundingBox()).toEqual(before);
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await unclear.click();
+    }
+    await expect(
+      page.getByRole("heading", { name: "All Caught Up" }),
+    ).toBeVisible();
+    expect(helpRequests.map((request) => request.style)).toEqual([
+      "brief",
+      "default",
+      "simple",
+      "deep",
+    ]);
+    expect(completions).toHaveLength(1);
+    expect(completions[0]).toMatchObject({ item_id: 501, action: "forgot" });
+    expect(corrections).toHaveLength(0);
+  });
+}
 
 test("review hub keeps the answered sentence available for correction before next", async ({
   page,
@@ -624,6 +809,9 @@ test("review hub keeps the answered sentence available for correction before nex
   await expect(
     page.getByRole("heading", { name: "Sentence Review" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toBeVisible();
   await page.getByRole("link", { name: /Continue sentence review/ }).click();
 
   await expect(page).toHaveURL(/\/review\/sentences/);
@@ -631,6 +819,9 @@ test("review hub keeps the answered sentence available for correction before nex
     page.getByText("A careful learner checks context before answering."),
   ).toBeVisible();
 
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: /Remembered/ }).click();
 
   await expect.poll(() => completions).toHaveLength(1);
@@ -654,4 +845,7 @@ test("review hub keeps the answered sentence available for correction before nex
   await expect(
     page.getByRole("heading", { name: "All Caught Up" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Review modes" }),
+  ).toHaveCount(0);
 });

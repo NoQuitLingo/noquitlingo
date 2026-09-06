@@ -13,8 +13,6 @@ import {
   Loader2,
   AlertCircle,
   Music,
-  RefreshCw,
-  Download,
   BookOpen,
   CheckCircle2,
   Heart,
@@ -25,6 +23,7 @@ import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
+import { PodcastDownloadTaskRow } from "../../components/podcast/PodcastDownloadTaskRow";
 import {
   PODCAST_EPISODE_ACTION_BUTTON_CLASS,
   PODCAST_EPISODE_ACTION_ICON_CLASS,
@@ -1212,7 +1211,14 @@ export default function PodcastDownloadsView() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-2">
+          <div className="grid grid-cols-1">
+            {episodes.some(
+              ({ episode }) => downloadState[episode.id]?.status === "error",
+            ) && (
+              <p className="mb-2 text-xs leading-relaxed text-text-muted">
+                {t("podcast:downloads.failedNotSaved")}
+              </p>
+            )}
             {showSwipeHint && (
               <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card/90 border border-border rounded-xl px-3 py-2">
                 <BackChevronIcon className="w-3.5 h-3.5" />
@@ -1225,6 +1231,25 @@ export default function PodcastDownloadsView() {
               const dState = downloadState[ep.id];
               const isDownloading = dState?.status === "downloading";
               const isError = dState?.status === "error";
+              const coverImageUrl =
+                resolveListCoverImageUrl(ep) ||
+                resolveListCoverImageUrl(item.feed);
+              if (isDownloading || isError) {
+                return (
+                  <PodcastDownloadTaskRow
+                    key={ep.id}
+                    title={ep.title}
+                    artworkUrl={coverImageUrl}
+                    status={isError ? "error" : "downloading"}
+                    progress={(dState?.progress ?? 0) / 100}
+                    onRetry={() => {
+                      void cacheDesktopLocalPodcastEpisode(ep, item.feed);
+                      void startDownload(ep);
+                    }}
+                    onCancel={() => cancelDownload(ep.id)}
+                  />
+                );
+              }
               const mobileTranscriptStatus = resolveEpisodeTranscriptStatus(
                 ep.id,
                 ep.transcript_status,
@@ -1259,9 +1284,6 @@ export default function PodcastDownloadsView() {
                   finishedEpisodes,
                 });
               const isCurrentAndPlaying = isCurrentEpisode && isPlaying;
-              const coverImageUrl =
-                resolveListCoverImageUrl(ep) ||
-                resolveListCoverImageUrl(item.feed);
 
               const mobileActions: SwipeAction[] = [
                 {
@@ -1306,35 +1328,12 @@ export default function PodcastDownloadsView() {
                   onPointerLeave: mobileTranscriptPressHandlers.onPointerLeave,
                   onPointerCancel:
                     mobileTranscriptPressHandlers.onPointerCancel,
-                  disabled: isDownloading,
-                  className: `${
-                    isDownloading
-                      ? "text-text-muted/50 bg-surface-raised border-border/70"
-                      : transcriptActionMeta.className
-                  } border`,
-                  // 移动端始终显示转录按钮，允许用户在下载时继续操作
+                  className: `${transcriptActionMeta.className} border`,
                   title:
                     mobileTranscriptStatus === "none"
                       ? t("podcast:feed.transcript.generate")
                       : formatMessage(transcriptActionMeta.title),
                 },
-                ...(isError
-                  ? [
-                      {
-                        icon: <RefreshCw className="w-4 h-4" />,
-                        onClick: () => {
-                          setSwipedEpisodeId(null);
-                          void cacheDesktopLocalPodcastEpisode(ep, item.feed);
-                          void startDownload(ep);
-                        },
-                        className:
-                          "text-action-primary-bg bg-action-primary-bg/10 border-action-primary-bg/25 border",
-                        title: t("podcast:actions.retryDownload", {
-                          title: ep.title,
-                        }),
-                      },
-                    ]
-                  : []),
                 {
                   icon: deleting[ep.id] ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1345,11 +1344,7 @@ export default function PodcastDownloadsView() {
                   disabled: deleting[ep.id],
                   className:
                     "text-status-error-fg bg-status-error-fg/10 border-status-error-fg/25 border",
-                  title: t(
-                    isDownloading
-                      ? "podcast:feed.download.cancel"
-                      : "podcast:actions.deleteDownloadedEpisode",
-                  ),
+                  title: t("podcast:actions.deleteDownloadedEpisode"),
                 },
               ];
 
@@ -1367,7 +1362,7 @@ export default function PodcastDownloadsView() {
                       : isFinished
                         ? PODCAST_EPISODE_FINISHED_CARD_CLASS
                         : PODCAST_EPISODE_IDLE_CARD_CLASS
-                  } border sm:rounded-lg`}
+                  } mb-2 border sm:rounded-lg`}
                 >
                   <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
                     <PodcastCoverPlayButton
@@ -1375,8 +1370,6 @@ export default function PodcastDownloadsView() {
                       isCurrent={isCurrentEpisode}
                       isPlaying={isCurrentAndPlaying}
                       isFinished={isFinished}
-                      isDownloading={isDownloading}
-                      downloadProgress={dState?.progress ?? 0}
                       onClick={() => handlePlay(item)}
                       sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
                       iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
@@ -1410,19 +1403,6 @@ export default function PodcastDownloadsView() {
                             {formatDuration(ep.duration_seconds, formatter)}
                           </span>
                         )}
-
-                        {/* Status Badges */}
-                        {isDownloading ? (
-                          <span className="flex items-center gap-1 text-action-primary-bg animate-pulse bg-action-primary-bg/5 px-2 py-0.5 rounded-md border border-action-primary-bg/10">
-                            <Download className="w-3 h-3" />
-                            {t("podcast:feed.download.downloading")}
-                          </span>
-                        ) : isError ? (
-                          <span className="flex items-center gap-1 text-status-error-fg bg-status-error-fg/5 px-2 py-0.5 rounded-md border border-status-error-fg/10">
-                            <AlertCircle className="w-3 h-3" />
-                            {t("podcast:feed.episodeState.downloadFailed")}
-                          </span>
-                        ) : null}
 
                         {shouldRenderTranscriptBadge(mobileTranscriptStatus) &&
                           !(
@@ -1509,33 +1489,9 @@ export default function PodcastDownloadsView() {
                         />
                       </button>
 
-                      {/* Intensive Listening button - only show for completed downloads */}
-                      {!isDownloading &&
-                        !isError &&
-                        renderIntensiveListeningButton(ep)}
+                      {renderIntensiveListeningButton(ep)}
 
-                      {isError && (
-                        <button
-                          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-                            e.stopPropagation();
-                            void cacheDesktopLocalPodcastEpisode(ep, item.feed);
-                            void startDownload(ep);
-                          }}
-                          className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-action-primary-bg hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10`}
-                          title={t("podcast:actions.retryDownload", {
-                            title: ep.title,
-                          })}
-                          aria-label={t("podcast:actions.retryDownload", {
-                            title: ep.title,
-                          })}
-                        >
-                          <RefreshCw
-                            className={PODCAST_EPISODE_ACTION_ICON_CLASS}
-                          />
-                        </button>
-                      )}
-
-                      {/* Delete/Cancel button */}
+                      {/* Delete saved audio */}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1543,11 +1499,7 @@ export default function PodcastDownloadsView() {
                         }}
                         disabled={deleting[ep.id]}
                         className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} relative z-10 text-text-muted/70 hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg`}
-                        title={t(
-                          isDownloading
-                            ? "podcast:feed.download.cancel"
-                            : "podcast:actions.deleteDownloadedEpisode",
-                        )}
+                        title={t("podcast:actions.deleteDownloadedEpisode")}
                       >
                         {deleting[ep.id] ? (
                           <Loader2

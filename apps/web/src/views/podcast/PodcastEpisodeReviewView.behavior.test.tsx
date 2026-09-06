@@ -122,6 +122,9 @@ describe("PodcastEpisodeReviewView recovery", () => {
       "We couldn't start this podcast review. Try again.",
     );
     expect(screen.getByText("A difficult sentence.")).toBeVisible();
+    expect(
+      screen.queryByRole("navigation", { name: "Review modes" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/authorization=secret/i)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Try Again" }));

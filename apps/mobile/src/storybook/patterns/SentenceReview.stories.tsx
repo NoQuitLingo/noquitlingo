@@ -6,6 +6,7 @@ import {
   SentenceReviewCard,
   SentenceReviewEmptyState,
 } from "../../features/review/components/SentenceReviewParts";
+import { SentenceReviewHeader } from "../../features/review/components/SentenceReviewHeader";
 
 const meta = {
   title: "Patterns/Mobile/Sentence Review",
@@ -35,8 +36,6 @@ export const HighlightedSentenceCard = {
     <View className="h-[560px] bg-surface-canvas">
       <SentenceReviewCard
         currentItem={reviewItem}
-        currentIndex={2}
-        queueLength={12}
         showContext={false}
         contextData={null}
         showHelpPanel={false}
@@ -57,8 +56,6 @@ export const ContextAndHelpPanel = {
     <View className="h-[680px] bg-surface-canvas">
       <SentenceReviewCard
         currentItem={reviewItem}
-        currentIndex={2}
-        queueLength={12}
         showContext
         contextData={contextData}
         showHelpPanel
@@ -148,20 +145,13 @@ function SelectedS05Fixture({
     );
   return (
     <View style={{ flex: 1, marginHorizontal: -16 }}>
-      <Text
-        className="text-text-muted text-xs"
-        style={{ paddingHorizontal: 16 }}
-      >
-        S05 · Selected production layout
-      </Text>
+      <SentenceReviewHeader currentIndex={2} queueLength={12} onBack={reset} />
       <SentenceReviewCard
         currentItem={{
           ...reviewItem,
           source_title: "The Art of Clear Thinking",
           chapter_title: "Chapter 4",
         }}
-        currentIndex={2}
-        queueLength={12}
         showContext={showContext}
         contextData={contextData}
         showHelpPanel

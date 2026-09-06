@@ -19,7 +19,14 @@ Sentence and Reading own separate domain data but share one FSRS scheduling boun
 
 - `/review` is the segmented landing page for `Sentence`, `Reading`, and `Podcast`.
 - Sentence Review remains the dedicated in-session route at `/review/sentences`.
+- Keep the numbered Sentence/Reading/Podcast mode navigator on the Review landing page only. In-session Sentence and Podcast views retain their back controls and session progress, but must not mount a second mode navigator or load cross-mode queues just for that header. Desktop shares the Web views; Mobile sessions follow the same compact boundary.
 - The workspace reads each mode's queue independently; it does not own identity, Rating mapping, or scheduling writes.
+
+## Sentence Assistance Presentation
+
+- Web/Desktop and Mobile use a neutral four-segment assistance dock, not per-stage accent palettes. Keep the sentence/context and streamed explanation in one flexible scroll region with the assistance actions outside it; long help must not push actions offscreen. The outer assistance layout fills the available session height: source/tools stay at the top, short sentence/help content centers vertically as one compact group, and actions stay anchored at the bottom for every stage, including loading/streaming. Long content must grow from the scroll origin, not clip above it. Distribute spare height around the sentence/help group, never between the sentence and help dock. On Mobile, use a flexing ScrollView with a growing (not fixed-height) content container and a growing, centered sentence/help group. The analysis label is secondary caption text, and the sentence toolbar uses borderless, transparent icon-only buttons with 44px hit targets in both ordinary and assistance modes. Preserve accessible names, context activation feedback, and keyboard focus indicators without adding permanent button outlines. Card position and pending count belong beside Back in the session header, never duplicated in the sentence body.
+- Keep `Still Unclear`, `I Understand Now`, and `Skip for now` wired to the shared review hook. Stage 4's unclear action advances rather than becoming a disabled maximum-level button. Showing help must not change Rating or correction semantics.
+- Web Review owns `components/review/SentenceReviewAssistance.tsx`; the ordinary Sentence Study `ExplanationCard` is a different surface. Preserve highlighted-only lookup, separate support-language direction, and the Desktop titlebar-safe viewport.
 
 ## Reading Enrollment And Queue
 

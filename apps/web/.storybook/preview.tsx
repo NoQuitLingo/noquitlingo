@@ -1,6 +1,8 @@
 import type { Preview } from "@storybook/react-vite";
 import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { resolveThemeId } from "@lumoralingo/shared/theme";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 
 import "@lumoralingo/ui-tokens/generated/css";
 import "../src/index.css";
@@ -19,8 +21,11 @@ const lumoraViewports = {
   },
 } as const;
 
+const storyI18nRuntime = createI18nRuntime({ locale: "en-US" });
+
 const preview: Preview = {
   tags: ["autodocs"],
+  loaders: [async () => ({ i18nRuntime: await storyI18nRuntime })],
   globalTypes: {
     theme: {
       description: "Active LumoraLingo theme",
@@ -60,16 +65,20 @@ const preview: Preview = {
       );
 
       return (
-        <WebThemeScope
-          theme={theme}
-          className={
-            context.parameters.layout === "fullscreen"
-              ? "min-h-screen bg-surface-canvas text-text-primary"
-              : "min-h-screen bg-surface-canvas p-4 text-text-primary md:p-8"
-          }
-        >
-          <Story />
-        </WebThemeScope>
+        <I18nProvider runtime={context.loaded.i18nRuntime}>
+          <WebThemeScope
+            theme={theme}
+            dir={context.loaded.i18nRuntime.direction}
+            lang={context.loaded.i18nRuntime.locale}
+            className={
+              context.parameters.layout === "fullscreen"
+                ? "min-h-screen bg-surface-canvas text-text-primary"
+                : "min-h-screen bg-surface-canvas p-4 text-text-primary md:p-8"
+            }
+          >
+            <Story />
+          </WebThemeScope>
+        </I18nProvider>
       );
     },
   ],

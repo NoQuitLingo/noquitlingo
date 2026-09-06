@@ -1,15 +1,13 @@
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, Text, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Brain } from "lucide-react-native";
 import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
 import { DictionaryModal } from "../../../components/DictionaryModal";
-import { BackArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   filterCollocationsByLevel,
@@ -24,17 +22,13 @@ import {
   SentenceReviewActions,
   SentenceReviewCard,
   SentenceReviewEmptyState,
-  sentenceReviewStyles,
 } from "../components/SentenceReviewParts";
-import {
-  useMobileTheme,
-  useThemedStyles,
-} from "../../../theme/mobileThemeContext";
+import { SentenceReviewHeader } from "../components/SentenceReviewHeader";
+import { useMobileTheme } from "../../../theme/mobileThemeContext";
 
 export default function ReviewScreen() {
   const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
-  const { t, formatter, locale } = useI18n();
-  const themedSentenceReviewStyles = useThemedStyles(sentenceReviewStyles);
+  const { t, locale } = useI18n();
   const router = useRouter();
   const [isScreenFocused, setIsScreenFocused] = useState(false);
   useFocusEffect(
@@ -48,7 +42,6 @@ export default function ReviewScreen() {
     loading,
     currentItem,
     currentIndex,
-    stats,
     isRandomMode,
     reviewSessionId,
     handleAction,
@@ -307,43 +300,14 @@ export default function ReviewScreen() {
       style={surfaces.page}
       onTouchStart={recordReviewInteraction}
     >
-      {/* Header */}
-      <View
-        className="flex-row justify-between items-center px-5 py-3 bg-surface-card"
-        style={themedSentenceReviewStyles.surfaceStrong}
-      >
-        <View className="flex-row items-center gap-3">
-          <TouchableOpacity
-            className="h-10 w-10 rounded-2xl bg-surface-raised border border-border-default items-center justify-center"
-            style={nativeWindFallbacks.borderDefault}
-            onPress={backToReviewHub}
-            accessibilityRole="button"
-            accessibilityLabel={t("learning:sentenceReview.backToHub")}
-          >
-            <BackArrowIcon size={16} color={colors.text.secondary} />
-          </TouchableOpacity>
-          <View className="flex-row items-center gap-2">
-            <Brain size={14} color={colors.text.primary} />
-            <View>
-              <Text className="text-text-primary text-xs font-bold uppercase tracking-widest">
-                {t("learning:sentenceReview.queueTitle")}
-              </Text>
-              <Text className="text-text-muted text-[10px] uppercase tracking-wide">
-                {t("learning:sentenceReview.queueSummary", {
-                  current: formatter.formatNumber(currentIndex + 1),
-                  total: formatter.formatNumber(queue.length),
-                  due: formatter.formatNumber(stats.due_items),
-                })}
-              </Text>
-            </View>
-          </View>
-        </View>
-      </View>
+      <SentenceReviewHeader
+        currentIndex={currentIndex}
+        queueLength={queue.length}
+        onBack={backToReviewHub}
+      />
 
       <SentenceReviewCard
         currentItem={currentItem}
-        currentIndex={currentIndex}
-        queueLength={queue.length}
         showContext={showContext}
         contextData={contextData}
         showHelpPanel={showHelpPanel}

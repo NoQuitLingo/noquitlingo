@@ -23,7 +23,10 @@ import {
   Zap,
 } from "lucide-react";
 
-import ExplanationCard from "../components/sentence-study/views/ExplanationCard";
+import {
+  SentenceReviewHelpActions,
+  SentenceReviewHelpPanel,
+} from "../components/review/SentenceReviewAssistance";
 import { SentenceBlock } from "../components/content/shared";
 import type { Collocation } from "../components/content/types";
 import { BackArrowIcon } from "../components/ui/DirectionalIcons";
@@ -31,6 +34,8 @@ import { BackArrowIcon } from "../components/ui/DirectionalIcons";
 export interface ReviewQueueItem {
   id: number;
   source_id: string;
+  source_title?: string | null;
+  chapter_title?: string | null;
   difficulty_type: string;
   sentence_text: string;
   highlighted_items?: string[];
@@ -60,6 +65,7 @@ export interface ReviewQueueSurfaceProps {
   showHelpPanel?: boolean;
   helpStage?: number;
   helpContent?: string;
+  explanationDirection?: "ltr" | "rtl";
   isLoadingHelp?: boolean;
   isSubmitting?: boolean;
   selectedAction?: SentenceReviewAction | null;
@@ -183,6 +189,7 @@ export function ReviewQueueSurface({
   showHelpPanel = false,
   helpStage = 1,
   helpContent = "",
+  explanationDirection = "ltr",
   isLoadingHelp = false,
   isSubmitting = false,
   selectedAction = null,
@@ -345,7 +352,10 @@ export function ReviewQueueSurface({
   );
 
   const renderStats = () => (
-    <div className="inline-flex items-center gap-2 px-2 py-1 bg-surface-card/90 rounded-full border border-border backdrop-blur-md max-w-full">
+    <div
+      data-testid="sentence-review-progress"
+      className="inline-flex max-w-full items-center gap-2"
+    >
       <span className="text-[9px] font-mono text-text-secondary tracking-wider whitespace-nowrap">
         <span className="text-text-muted me-1">
           {t("learning:sentenceReview.cardLabel")}
@@ -370,6 +380,145 @@ export function ReviewQueueSurface({
     </div>
   );
 
+  const renderSentence = () =>
+    currentItem && (
+      <SentenceBlock
+        text={currentItem.sentence_text}
+        compactSpacing={showHelpPanel}
+        showHighlights={true}
+        studyWordSet={reviewTargetSets.studyWordSet}
+        studyPhraseSet={reviewTargetSets.studyPhraseSet}
+        collocations={collocations}
+        interactiveLookupScope="highlighted"
+      />
+    );
+
+  const handleSentenceClick = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    const word = target.dataset?.word;
+    if (word && currentItem) {
+      onWordClick(
+        word.toLowerCase(),
+        target.dataset?.sentence || currentItem.sentence_text,
+      );
+    }
+  };
+
+  const toolClass =
+    "inline-flex h-11 w-11 shrink-0 items-center justify-center border-0 bg-transparent text-text-secondary transition-colors hover:text-text-primary aria-pressed:text-action-primary-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action-primary-bg disabled:opacity-50";
+
+  const renderHelpReview = () => {
+    if (!currentItem) return null;
+    const sourceLabel = [currentItem.source_title, currentItem.chapter_title]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4">
+        <div
+          data-testid="sentence-review-help-scroll"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain custom-scrollbar pb-4"
+        >
+          <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3 px-1">
+            <div className="min-w-0 flex-1">
+              {sourceLabel && (
+                <p
+                  className="truncate text-xs text-text-muted"
+                  title={sourceLabel}
+                >
+                  {sourceLabel}
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => onPlayAudio(currentItem.sentence_text)}
+                title={t("learning:sentenceReview.playSentence")}
+                className={toolClass}
+              >
+                <Volume2 aria-hidden="true" className="h-[18px] w-[18px]" />
+              </button>
+              <button
+                type="button"
+                onClick={onToggleContext}
+                disabled={loadingContext}
+                aria-pressed={showContext}
+                title={t("learning:sentenceReview.toggleContext")}
+                className={toolClass}
+              >
+                {loadingContext ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="h-[18px] w-[18px] animate-spin"
+                  />
+                ) : (
+                  <BookOpen aria-hidden="true" className="h-[18px] w-[18px]" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onRefreshQueue}
+                title={t("learning:sentenceReview.refreshQueue")}
+                className={toolClass}
+              >
+                <RefreshCw aria-hidden="true" className="h-[18px] w-[18px]" />
+              </button>
+            </div>
+          </div>
+          <div
+            className="my-auto shrink-0"
+            data-testid="sentence-review-help-content"
+          >
+            <div className="px-1 pb-2">
+              {showContext && contextData && (
+                <div
+                  dir="ltr"
+                  className="mb-5 space-y-3 border-s-2 border-border ps-4 text-start text-sm leading-relaxed text-text-secondary"
+                >
+                  {contextData.previous_sentence && (
+                    <p>{contextData.previous_sentence}</p>
+                  )}
+                  <p className="text-text-primary">
+                    <HighlightedSentence
+                      text={contextData.target_sentence}
+                      highlights={currentItem.highlighted_items}
+                    />
+                  </p>
+                  {contextData.next_sentence && (
+                    <p>{contextData.next_sentence}</p>
+                  )}
+                </div>
+              )}
+              <div
+                dir="ltr"
+                onClick={handleSentenceClick}
+                className="break-words text-start font-serif text-xl leading-relaxed text-text-primary md:text-3xl md:leading-relaxed"
+              >
+                {renderSentence()}
+              </div>
+            </div>
+            <div className="shrink-0">
+              <SentenceReviewHelpPanel
+                helpContent={helpContent}
+                helpStage={helpStage}
+                isLoadingHelp={isLoadingHelp}
+                isSubmitting={isSubmitting}
+                explanationDirection={explanationDirection}
+                onRetryHelp={onRetryHelp}
+              />
+            </div>
+          </div>
+        </div>
+        <SentenceReviewHelpActions
+          helpStage={helpStage}
+          isSubmitting={isSubmitting}
+          onHelpResponse={onHelpResponse}
+          onSkipHelp={onSkipHelp}
+        />
+      </div>
+    );
+  };
+
   const renderReviewCard = () => {
     if (!currentItem) return null;
 
@@ -378,45 +527,40 @@ export function ReviewQueueSurface({
         <div className="relative bg-surface-card/95 backdrop-blur-2xl border border-border rounded-2xl md:rounded-3xl overflow-hidden shadow-2xl flex flex-col min-h-[42vh] md:min-h-[360px] flex-1">
           <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-action-primary-bg/0 via-action-primary-bg/50 to-action-primary-bg/0 opacity-30" />
 
-          <div className="flex items-center justify-between px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-surface-card/90 gap-2">
-            <div className="min-w-0">{renderStats()}</div>
-            <div className="flex items-center gap-1 md:gap-2 shrink-0">
+          <div className="flex items-center justify-end px-4 py-3 md:px-6 md:py-4 border-b border-border/60 bg-surface-card/90 gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <button
+                type="button"
                 onClick={() => onPlayAudio(currentItem.sentence_text)}
-                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
+                className={toolClass}
                 title={t("learning:sentenceReview.playSentence")}
               >
-                <Volume2 className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                <Volume2 aria-hidden="true" className="h-[18px] w-[18px]" />
               </button>
               <button
+                type="button"
                 onClick={onToggleContext}
                 disabled={loadingContext}
+                aria-pressed={showContext}
                 title={t("learning:sentenceReview.toggleContext")}
-                className={`
-                  w-7 h-7 md:h-8 md:w-auto md:px-3 rounded-lg flex items-center justify-center gap-2 text-[9px] md:text-[10px] font-bold uppercase tracking-wider transition-all border
-                  ${
-                    showContext
-                      ? "bg-action-primary-bg/10 border-action-primary-bg/30 text-action-primary-bg"
-                      : "bg-surface-card border-border text-text-muted hover:text-text-primary hover:bg-surface-raised"
-                  }
-                `}
+                className={toolClass}
               >
                 {loadingContext ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <Loader2
+                    aria-hidden="true"
+                    className="h-[18px] w-[18px] animate-spin"
+                  />
                 ) : (
-                  <BookOpen className="w-3 h-3" />
+                  <BookOpen aria-hidden="true" className="h-[18px] w-[18px]" />
                 )}
-                <span className="hidden md:inline">
-                  {t("learning:sentenceReview.context")}
-                </span>
               </button>
-
               <button
+                type="button"
                 onClick={onRefreshQueue}
-                className="w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center bg-surface-card border border-border text-text-muted hover:text-text-primary hover:bg-surface-raised hover:rotate-180 transition-all duration-500"
+                className={toolClass}
                 title={t("learning:sentenceReview.refreshQueue")}
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw aria-hidden="true" className="h-[18px] w-[18px]" />
               </button>
             </div>
           </div>
@@ -464,25 +608,10 @@ export function ReviewQueueSurface({
               <div
                 className={`font-serif text-xl sm:text-2xl md:text-4xl text-text-primary leading-relaxed md:leading-tight text-start transition-opacity duration-300 ${showContext ? "opacity-70" : "opacity-100"}`}
                 style={{ hyphens: "auto", overflowWrap: "break-word" }}
-                onClick={(e: MouseEvent<HTMLElement>) => {
-                  const target = e.target as HTMLElement;
-                  const word = target.dataset?.word;
-                  const sentence = target.dataset?.sentence;
-                  if (!word) return;
-                  onWordClick(
-                    word.toLowerCase(),
-                    sentence || currentItem.sentence_text,
-                  );
-                }}
+                dir="ltr"
+                onClick={handleSentenceClick}
               >
-                <SentenceBlock
-                  text={currentItem.sentence_text}
-                  showHighlights={true}
-                  studyWordSet={reviewTargetSets.studyWordSet}
-                  studyPhraseSet={reviewTargetSets.studyPhraseSet}
-                  collocations={collocations}
-                  interactiveLookupScope="highlighted"
-                />
+                {renderSentence()}
               </div>
             </div>
           </div>
@@ -498,115 +627,92 @@ export function ReviewQueueSurface({
           </div>
         </div>
 
-        {showHelpPanel ? (
-          <div className="mt-2 md:mt-6 animate-in slide-in-from-bottom-5 duration-500 pb-1 md:pb-3 flex shrink-0 min-h-0 flex-col">
-            <div className="max-h-[34vh] md:max-h-[36vh] overflow-y-auto custom-scrollbar pe-1">
-              <ExplanationCard
-                simplifiedText={helpContent}
-                simplifyStage={helpStage}
-                isSimplifying={isLoadingHelp}
-                onSimplifiedResponse={onHelpResponse}
-                onRetry={onRetryHelp}
-              />
-            </div>
+        <div className="mt-2 md:mt-6 pb-1 md:pb-6 shrink-0">
+          <div className="grid grid-cols-3 gap-2 md:gap-3 rounded-xl md:rounded-2xl border border-border/60 bg-surface-card/80 p-2 md:p-3 backdrop-blur-xl">
+            {RATING_OPTIONS.map((option) => {
+              const Icon = option.icon;
+              const handleClick =
+                option.action === "forgot"
+                  ? onForgot
+                  : () => onAction(option.action);
 
-            <div className="mt-3 md:mt-4 flex justify-center">
-              <button
-                onClick={onSkipHelp}
-                disabled={isSubmitting}
-                className="flex items-center gap-2 px-4 py-2 text-text-muted hover:text-text-secondary transition-colors text-xs font-mono uppercase tracking-widest group"
-              >
-                <SkipForward className="w-3 h-3 transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" />
-                <span>{t("learning:sentenceReview.continue")}</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-2 md:mt-6 pb-1 md:pb-6 shrink-0">
-            <div className="grid grid-cols-3 gap-2 md:gap-3 rounded-xl md:rounded-2xl border border-border/60 bg-surface-card/80 p-2 md:p-3 backdrop-blur-xl">
-              {RATING_OPTIONS.map((option) => {
-                const Icon = option.icon;
-                const handleClick =
-                  option.action === "forgot"
-                    ? onForgot
-                    : () => onAction(option.action);
+              let toneStyles = "";
 
-                let toneStyles = "";
+              if (option.action === "forgot") {
+                toneStyles =
+                  "border-status-error-fg/35 text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/12";
+              } else if (option.action === "remembered") {
+                toneStyles =
+                  "border-action-primary-bg/35 text-action-primary-bg bg-action-primary-bg/5 hover:bg-action-primary-bg/12";
+              } else {
+                toneStyles =
+                  "border-status-warning-fg/35 text-status-warning-fg bg-status-warning-fg/5 hover:bg-status-warning-fg/12";
+              }
 
-                if (option.action === "forgot") {
-                  toneStyles =
-                    "border-status-error-fg/35 text-status-error-fg bg-status-error-fg/5 hover:bg-status-error-fg/12";
-                } else if (option.action === "remembered") {
-                  toneStyles =
-                    "border-action-primary-bg/35 text-action-primary-bg bg-action-primary-bg/5 hover:bg-action-primary-bg/12";
-                } else {
-                  toneStyles =
-                    "border-status-warning-fg/35 text-status-warning-fg bg-status-warning-fg/5 hover:bg-status-warning-fg/12";
-                }
-
-                return (
-                  <button
-                    key={option.action}
-                    onClick={handleClick}
-                    disabled={
-                      isSubmitting ||
-                      (selectedAction === "forgot" &&
-                        option.action !== "forgot")
-                    }
-                    className={`
+              return (
+                <button
+                  key={option.action}
+                  onClick={handleClick}
+                  disabled={
+                    isSubmitting ||
+                    (selectedAction === "forgot" && option.action !== "forgot")
+                  }
+                  className={`
                       group inline-flex min-h-[48px] md:min-h-[60px] items-center justify-center gap-1.5 md:gap-2 rounded-lg md:rounded-xl
                       border px-2 py-2 text-[10px] md:text-sm font-bold uppercase tracking-wide transition-all duration-200
                       active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${toneStyles}
                       ${selectedAction === option.action ? "ring-2 ring-offset-2 ring-offset-surface-card ring-current" : ""}
                     `}
-                  >
-                    {isSubmitting ? (
-                      <Loader2 className="h-4 w-4 animate-spin opacity-60" />
-                    ) : (
-                      <>
-                        <Icon className="h-3.5 w-3.5 md:h-4 md:w-4" />
-                        <span className="truncate">{t(option.labelKey)}</span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            {selectedAction ? (
-              <button
-                type="button"
-                onClick={() => onNext()}
-                disabled={isSubmitting}
-                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-bold uppercase tracking-wide text-text-inverse transition hover:bg-action-primary-bg/90 disabled:opacity-50"
-              >
-                <span>{t("learning:sentenceReview.next")}</span>
-                <SkipForward className="h-4 w-4 rtl:-scale-x-100" />
-              </button>
-            ) : null}
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin opacity-60" />
+                  ) : (
+                    <>
+                      <Icon className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                      <span className="truncate">{t(option.labelKey)}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
           </div>
-        )}
+          {selectedAction ? (
+            <button
+              type="button"
+              onClick={() => onNext()}
+              disabled={isSubmitting}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-primary-bg px-5 py-3 text-sm font-bold uppercase tracking-wide text-text-inverse transition hover:bg-action-primary-bg/90 disabled:opacity-50"
+            >
+              <span>{t("learning:sentenceReview.next")}</span>
+              <SkipForward className="h-4 w-4 rtl:-scale-x-100" />
+            </button>
+          ) : null}
+        </div>
       </div>
     );
   };
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas text-text-primary font-sans flex flex-col">
+    <div className="relative h-safe-viewport-titlebar overflow-hidden bg-surface-canvas text-text-primary font-sans flex flex-col">
       {showTopNavSlot && <div className="hidden md:block">{topNavSlot}</div>}
 
       <div className="relative flex flex-1 min-h-0 w-full flex-col overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-        <div className="absolute inset-0 opacity-30 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
-          <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
-        </div>
-        <div
-          className="absolute inset-0 opacity-[0.02] pointer-events-none"
-          style={{
-            backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
-            backgroundSize: "80px 80px",
-          }}
-        />
-
+        {!showHelpPanel && (
+          <>
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
+            <div className="absolute inset-0 opacity-30 pointer-events-none">
+              <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
+              <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
+            </div>
+            <div
+              className="absolute inset-0 opacity-[0.02] pointer-events-none"
+              style={{
+                backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
+                backgroundSize: "80px 80px",
+              }}
+            />
+          </>
+        )}
         <header
           className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 px-4 pb-3 backdrop-blur-md"
           style={{
@@ -614,7 +720,7 @@ export function ReviewQueueSurface({
             minHeight: "calc(3.5rem + env(safe-area-inset-top))",
           }}
         >
-          <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
+          <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -631,11 +737,12 @@ export function ReviewQueueSurface({
                 </h1>
               </div>
             </div>
+            {!loading && currentItem && queueLength > 0 ? renderStats() : null}
           </div>
         </header>
 
         <main
-          className={`flex-1 min-h-0 flex flex-col relative z-10 overflow-y-auto overscroll-y-contain pt-2 md:pt-4 ${
+          className={`flex-1 min-h-0 flex flex-col relative z-10 ${showHelpPanel ? "overflow-hidden pt-1" : "overflow-y-auto overscroll-y-contain pt-2 md:pt-4"} ${
             hasCurrentEpisode
               ? "pb-[calc(2.8rem+env(safe-area-inset-bottom,0px))] md:pb-4"
               : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4"
@@ -657,6 +764,8 @@ export function ReviewQueueSurface({
               </div>
             ) : queueLength === 0 ? (
               renderEmptyState()
+            ) : showHelpPanel ? (
+              renderHelpReview()
             ) : (
               renderReviewCard()
             )}

@@ -118,9 +118,6 @@ vi.mock("../components/ui", () => ({
 
 vi.mock("../components/layout/AppTopNav", () => ({ default: () => null }));
 vi.mock("./ReviewQueueSurface", () => ({ ReviewQueueSurface: () => null }));
-vi.mock("./reviewWorkspace/ReviewWorkspaceHeader", () => ({
-  ReviewWorkspaceHeader: () => null,
-}));
 
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
@@ -356,8 +353,7 @@ describe("ReviewQueue dictionary lookup", () => {
 
     const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
     const onPlayAudio = props?.onPlayAudio as
-      | ((text: string) => void)
-      | undefined;
+      ((text: string) => void) | undefined;
     onPlayAudio?.("opaque");
 
     await waitFor(() => {
@@ -373,8 +369,7 @@ describe("ReviewQueue dictionary lookup", () => {
 
     const props = mocks.wordInspector.mock.calls.at(-1)?.[0];
     const onLookupTerm = props?.onLookupTerm as
-      | ((term: string) => void)
-      | undefined;
+      ((term: string) => void) | undefined;
     expect(onLookupTerm).toBeTypeOf("function");
     onLookupTerm?.("opaque");
 

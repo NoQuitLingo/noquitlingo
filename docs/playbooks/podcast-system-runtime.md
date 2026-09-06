@@ -32,6 +32,12 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Web feed detail uses `q` for paginated filter consistency.
 - Target source-context contract: normal podcast Continue should open/resume the podcast player directly and restore the active podcast source context; avoid routing through playlist detail only to trigger playback as a side effect.
 
+## Download Presentation
+
+- Downloaded audio uses the semantic-success double-check icon in feed/favorite rows and actions. Do not replace the cloud icon used for offline navigation or connectivity states; downloaded removal still goes through its existing scope-specific confirmation.
+- Pending/active/failed tasks use a compact two-line row with 32px artwork, a 56px minimum row, and 44px action targets. Retry is an unboxed 16px glyph. Keep tasks in the same scrolling list as saved episodes, not a separate task-center panel.
+- Failed rows show safe localized status without stale progress or provider errors. Retry restarts the transfer; cancel dismisses the failed task even after its controller has been released and must not delete saved audio. Web presentation accepts a 0–1 progress fraction; its download manager stores 0–100 percentages. Do not invent paused/pending runtime support on clients that do not provide it.
+
 ## Podcast Discovery Contract
 
 - Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a discovery provider.

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   downloadEpisodeForRuntime: vi.fn(),
   loadOfflineEpisodeIds: vi.fn<() => Promise<number[]>>(async () => []),
+  removeOfflineEpisodeForRuntime: vi.fn(async () => true),
   getStorageEstimate: vi.fn(async () => ({
     used: 0,
     quota: 0,
@@ -22,7 +23,7 @@ vi.mock("../../utils/podcastOfflineStorage", () => ({
   clearOfflineForRuntime: vi.fn(async () => true),
   downloadEpisodeForRuntime: mocks.downloadEpisodeForRuntime,
   loadOfflineEpisodeIds: mocks.loadOfflineEpisodeIds,
-  removeOfflineEpisodeForRuntime: vi.fn(async () => true),
+  removeOfflineEpisodeForRuntime: mocks.removeOfflineEpisodeForRuntime,
 }));
 
 vi.mock("../../utils/podcastOfflineScope", () => ({
@@ -102,10 +103,44 @@ describe("usePodcastDownloadManager", () => {
       }),
     );
 
-    await waitFor(() => expect(result.current.offlineEpisodes.has(42)).toBe(true));
+    await waitFor(() =>
+      expect(result.current.offlineEpisodes.has(42)).toBe(true),
+    );
     expect(result.current.downloadState[42]).toBeUndefined();
-    expect(localStorage.getItem("lumoralingo.podcast.pendingDesktopDownloads.v1"))
-      .toBe("{}");
+    expect(
+      localStorage.getItem("lumoralingo.podcast.pendingDesktopDownloads.v1"),
+    ).toBe("{}");
+  });
+
+  it("dismisses a failed transfer after its controller is gone without removing saved episodes", async () => {
+    mocks.loadOfflineEpisodeIds.mockResolvedValue([99]);
+    mocks.downloadEpisodeForRuntime.mockRejectedValueOnce(
+      new Error("network failed"),
+    );
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: false,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.offlineEpisodes.has(99)).toBe(true),
+    );
+    await act(async () => {
+      await result.current.startDownload({
+        id: 42,
+        title: "Episode",
+        audio_url: "https://cdn.example/episode.mp3",
+      });
+    });
+    expect(result.current.downloadState[42]?.status).toBe("error");
+    act(() => result.current.cancelDownload(42));
+    expect(result.current.downloadState[42]).toBeUndefined();
+    expect(result.current.offlineEpisodes.has(99)).toBe(true);
+    expect(mocks.removeOfflineEpisodeForRuntime).not.toHaveBeenCalled();
   });
 
   it("keeps duplicate and indeterminate progress updates stable", async () => {
@@ -143,19 +178,25 @@ describe("usePodcastDownloadManager", () => {
     });
 
     await waitFor(() => expect(onProgress).toBeDefined());
-    await waitFor(() => expect(result.current.downloadState[42]?.progress).toBe(0));
+    await waitFor(() =>
+      expect(result.current.downloadState[42]?.progress).toBe(0),
+    );
 
     act(() => onProgress?.(1, 0));
     expect(result.current.downloadState[42]?.progress).toBe(0);
 
     act(() => onProgress?.(1, 100));
-    await waitFor(() => expect(result.current.downloadState[42]?.progress).toBe(1));
+    await waitFor(() =>
+      expect(result.current.downloadState[42]?.progress).toBe(1),
+    );
 
     act(() => onProgress?.(1, 100));
     expect(result.current.downloadState[42]?.progress).toBe(1);
     expect(renderedProgress).not.toContain(Infinity);
 
     act(() => finishDownload?.());
-    await waitFor(() => expect(result.current.downloadState[42]).toBeUndefined());
+    await waitFor(() =>
+      expect(result.current.downloadState[42]).toBeUndefined(),
+    );
   });
 });

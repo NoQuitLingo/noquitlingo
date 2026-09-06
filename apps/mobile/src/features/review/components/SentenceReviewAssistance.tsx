@@ -13,7 +13,7 @@ const styles = createThemedStyles(({ colors }) => ({
   dock: {
     marginTop: 12,
     padding: 20,
-    gap: 16,
+    gap: 12,
     backgroundColor: colors.surface.card,
     borderWidth: 1,
     borderColor: colors.border.subtle,
@@ -38,10 +38,10 @@ const styles = createThemedStyles(({ colors }) => ({
     flexWrap: "wrap",
   },
   title: {
-    color: colors.text.primary,
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: "600",
+    color: colors.text.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: "400",
   },
   caption: { color: colors.text.secondary, fontSize: 12, lineHeight: 18 },
   markdown: { color: colors.text.secondary, fontSize: 14, lineHeight: 23 },

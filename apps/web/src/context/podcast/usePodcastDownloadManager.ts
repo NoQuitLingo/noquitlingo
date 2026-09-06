@@ -500,12 +500,15 @@ export const usePodcastDownloadManager = ({
     if (controller) {
       controller.abort();
       delete abortControllersRef.current[episodeId];
-      setDownloadState((prev) => {
-        const next = { ...prev };
-        delete next[episodeId];
-        return next;
-      });
     }
+    // Failed transfers no longer have a controller. Dismiss the task without
+    // deleting saved audio or interfering with a restored desktop transfer.
+    setDownloadState((prev) => {
+      if (!controller && prev[episodeId]?.status !== "error") return prev;
+      const next = { ...prev };
+      delete next[episodeId];
+      return next;
+    });
   }, []);
 
   const startDownload = useCallback(

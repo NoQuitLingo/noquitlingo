@@ -16,7 +16,7 @@ import { Virtuoso } from "react-virtuoso";
 import {
   AlertCircle,
   BookOpen,
-  CheckCircle2,
+  CheckCheck,
   ChevronDown,
   Download,
   Heart,
@@ -24,6 +24,7 @@ import {
   Loader2,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
@@ -979,16 +980,9 @@ export default function PodcastFavoritesView() {
 
       if (isOffline || state.status === "done") {
         return (
-          <button
-            onClick={(e: MouseEvent<HTMLButtonElement>) => {
-              e.stopPropagation();
-              void handleDownloadClick(item);
-            }}
-            className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-success-fg hover:border-status-success-fg/30 hover:bg-status-success-fg/10`}
-            title={t("podcast:feed.download.downloadedRemove")}
-          >
-            <CheckCircle2 className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
-          </button>
+          <PodcastDownloadedButton
+            onClick={() => void handleDownloadClick(item)}
+          />
         );
       }
 
@@ -1102,7 +1096,7 @@ export default function PodcastFavoritesView() {
           icon: isDownloading ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : offlineEpisodes.has(episode.id) ? (
-            <CheckCircle2 className="w-4 h-4" />
+            <CheckCheck className="h-[19px] w-[19px]" />
           ) : isError ? (
             <AlertCircle className="w-4 h-4" />
           ) : (

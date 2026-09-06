@@ -158,8 +158,17 @@ describe("PodcastDownloadsView", () => {
 
     expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
     expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
-    expect(screen.getByText("Downloading…")).toBeInTheDocument();
-    expect(screen.getByText("64%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "64",
+    );
+    expect(screen.getByRole("progressbar")).toHaveTextContent(
+      "Downloading 64%",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel download for Science Hour" }),
+    );
+    expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
     expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
   });
 
@@ -254,7 +263,10 @@ describe("PodcastDownloadsView", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("65%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "65",
+    );
     await waitFor(() =>
       expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1),
     );
@@ -289,7 +301,7 @@ describe("PodcastDownloadsView", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("moves failed download retry into the episode card", async () => {
+  it("keeps failed tasks compact with direct retry and cancellation, not playback or audio deletion", async () => {
     mocks.getEpisodesBatch.mockResolvedValue([
       {
         episode: {
@@ -311,7 +323,7 @@ describe("PodcastDownloadsView", () => {
       isPlaying: false,
       playEpisode: vi.fn(),
       togglePlayPause: vi.fn(),
-      offlineEpisodes: new Set([42]),
+      offlineEpisodes: new Set(),
       storageInfo: {
         used: 1048576,
         quota: 10485760,
@@ -324,8 +336,8 @@ describe("PodcastDownloadsView", () => {
       downloadState: {
         42: {
           status: "error",
-          progress: 0,
-          error: "Network unavailable",
+          progress: 76,
+          error: "GET C:\\private\\downloads.json?token=secret failed",
         },
       },
       cancelDownload: vi.fn(),
@@ -341,11 +353,30 @@ describe("PodcastDownloadsView", () => {
     expect(await screen.findAllByText("Broken Download")).toHaveLength(1);
     expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
     expect(screen.getByText("Download failed")).toBeInTheDocument();
+    const retry = screen.getByRole("button", {
+      name: "Retry download for Broken Download",
+    });
+    expect(retry).toHaveClass("h-11", "w-11");
+    expect(retry.className).not.toMatch(/rounded|bg-/);
     expect(
-      screen.getAllByRole("button", {
-        name: "Retry download for Broken Download",
-      }).length,
-    ).toBeGreaterThan(0);
+      screen.getByText("Failed episodes aren't saved on this device."),
+    ).toBeVisible();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/76%|private|token=secret/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Play")).not.toBeInTheDocument();
+    fireEvent.click(retry);
+    expect(mocks.usePodcast().startDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 42 }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Cancel download for Broken Download",
+      }),
+    );
+    expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
+    expect(mocks.usePodcast().removeDownload).not.toHaveBeenCalled();
   });
 
   it("stops a hydrated transcription spinner after the durable job fails", async () => {

@@ -14,7 +14,6 @@ import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 
 import { PodcastClipReviewCard } from "../../components/podcast/PodcastReviewClipSurfaces";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
-import { ReviewWorkspaceHeader } from "../reviewWorkspace/ReviewWorkspaceHeader";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
@@ -160,10 +159,6 @@ export default function PodcastClipReviewView() {
           </div>
         </div>
       </header>
-      <ReviewWorkspaceHeader
-        activeMode="podcast"
-        className="shrink-0 border-b border-border bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl"
-      />
 
       <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-10">
         {data.loading ? (

@@ -5,7 +5,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
-  CloudOff,
+  CheckCheck,
   Heart,
   ListPlus,
   Loader2,
@@ -178,7 +178,10 @@ export default function PodcastEpisodeListItem({
             >
               {episode.title}
               {isOffline && (
-                <CloudOff className="ms-1.5 inline-block h-3 w-3 text-status-success-fg" />
+                <CheckCheck
+                  aria-hidden="true"
+                  className="ms-1.5 inline-block h-3 w-3 text-status-success-fg"
+                />
               )}
             </h3>
             <div className="flex flex-wrap items-center gap-x-3 sm:gap-x-4 gap-y-1 text-[10px] font-mono text-text-muted uppercase tracking-wider">
