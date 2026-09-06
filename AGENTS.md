@@ -32,7 +32,7 @@ LumoraLingo is an AI-powered English learning platform with hybrid dictionaries,
 - Keep `AGENTS.md` concise. Prefer playbook updates for detailed procedures.
 - Keep repository-pinned Prettier/Ruff output within the intended file scope; do not revert it as unrelated or rerun checks solely for formatting-only changes.
 - Balance between abstraction and over-engineering. Do not over-engineering!
-- Do not follow tdd rigidly, you can write test after part of the plan is implemented, this is more efficient than small incremental red-green cycles.
+- **Do not follow tdd rigidly, you can write test after part of the plan is implemented, this is more efficient than small incremental red-green cycles.**
 
 ## Common Commands
 
