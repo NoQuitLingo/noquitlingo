@@ -1,4 +1,37 @@
+import json
 from pathlib import Path
+import re
+
+
+def test_web_image_copies_workspace_dependencies_before_frozen_install() -> None:
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    install_layer = dockerfile.split("pnpm install --frozen-lockfile", 1)[0]
+    copied_manifests = set(
+        re.findall(r"^COPY ((?:apps|packages)/\S+/package\.json) ", install_layer, re.M)
+    )
+    assert "apps/web/package.json" in copied_manifests
+    workspace_manifests = {
+        json.loads(path.read_text(encoding="utf-8"))["name"]: path.as_posix()
+        for pattern in ("apps/*/package.json", "packages/*/package.json")
+        for path in Path(".").glob(pattern)
+    }
+    for manifest_path in copied_manifests:
+        manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+        for section in ("dependencies", "devDependencies", "optionalDependencies"):
+            for name, version in manifest.get(section, {}).items():
+                if version.startswith("workspace:"):
+                    required = workspace_manifests[name]
+                    assert required in copied_manifests, (
+                        f"{manifest_path} requires {required} before frozen install"
+                    )
+
+
+def test_web_image_copies_root_typescript_config_before_build() -> None:
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    web_build_layers = dockerfile.split("turbo build --filter=@lumoralingo/web", 1)[0]
+    assert re.search(r"^COPY [^\n]*\btsconfig\.json \.\/$", web_build_layers, re.M), (
+        "Workspace tsconfigs extend the root config; the Web image must copy it"
+    )
 
 
 def test_dockerfile_copies_shared_dictionary_package_before_uv_sync() -> None:

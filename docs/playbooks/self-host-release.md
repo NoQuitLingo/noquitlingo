@@ -76,6 +76,14 @@ Build from the current workspace:
   -PreviousManifest previous-release-manifest.json
 ```
 
+The Web image's dependency-install layer must copy every workspace manifest
+required by its included apps/packages **before** `pnpm install --frozen-lockfile`.
+When adding a shared package, update that manifest layer as well as the later
+source copy; copying source afterward cannot repair a missing workspace during
+installation. Copy the root `tsconfig.json` too when workspace TypeScript configs
+extend it; a local Vite build cannot detect a file absent only inside Docker.
+`tests/test_dockerfile_runtime_layout.py` guards these boundaries.
+
 The builder does not require a clean worktree. It records the exact `HEAD` and
 `release.source_dirty` in the manifest. It builds App and Gateway, preserves the
 previous PostgreSQL metadata, and writes:

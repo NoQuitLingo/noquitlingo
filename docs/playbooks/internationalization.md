@@ -52,6 +52,8 @@ Generated learning stages use explicit language contracts:
 
 Backend prompts must obtain a prompt-safe language name from `app/models/core/language_schemas.py` instead of embedding Chinese- or English-specific branches. Prompt and cache inputs that vary by generated language must include `learningLanguage`, `explanationLocale`, and `feedbackMode` as applicable.
 
+The legacy Practice migration must preserve meaning, not only rename enums: `zh` and `mixed` initialize an unset account `explanationLocale` to `zh-CN`, without replacing an explicit choice or changing the UI locale. Migrate frozen session settings and their language policy too, using each session's saved language rather than today's account preference. Preference backfills must advance the sync revision and field timestamp. Downgrade restores legacy setting names but retains the independent locale and frozen policy so newer user choices are not erased. Verify this on a recent production-backup copy before release; fresh-database round trips alone cannot detect a resumed session silently switching languages.
+
 Do not call an external translation API, add runtime machine translation, or ask an LLM to translate product catalogs on demand. Product locale files are authored, reviewed source artifacts and are bundled for offline operation.
 
 ## Main Catalog Ownership
