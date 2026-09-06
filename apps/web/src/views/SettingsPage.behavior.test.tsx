@@ -373,6 +373,16 @@ describe("SettingsPage Storybook opener", () => {
     expect(screen.getByRole("button", { name: /Back/i })).toBeInTheDocument();
   });
 
+  it("renders bare icons in settings section headings", async () => {
+    renderSettingsPage();
+
+    const heading = await screen.findByRole("heading", { name: "App & UI" });
+    const icon = heading.querySelector("svg");
+
+    expect(icon).not.toBeNull();
+    expect(icon?.parentElement).toBe(heading);
+  });
+
   it("groups settings by the shared settings information architecture", async () => {
     renderSettingsPage();
 

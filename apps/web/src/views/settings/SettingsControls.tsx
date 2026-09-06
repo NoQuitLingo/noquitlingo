@@ -16,9 +16,7 @@ export const SettingsSection = ({
 }: SettingsSectionProps) => (
   <section className="py-2 sm:py-3">
     <h2 className="mb-5 sm:mb-8 flex items-center gap-2.5 sm:gap-3 text-lg sm:text-xl font-serif font-bold text-text-primary">
-      <div className="p-1.5 sm:p-2 rounded-lg bg-action-primary-bg/10 border border-action-primary-bg/20 text-action-primary-bg">
-        <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-      </div>
+      <Icon className="h-4 w-4 shrink-0 text-action-primary-bg sm:h-5 sm:w-5" />
       {title}
     </h2>
 
