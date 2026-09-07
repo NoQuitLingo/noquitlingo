@@ -2,6 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -45,11 +46,11 @@ describe("PodcastIntensiveHeader", () => {
       />,
     );
 
-    const visibilityControl = screen.getByRole("group", {
-      name: "Transcript visibility",
+    const visibilityControl = screen.getByRole("button", {
+      name: "Show transcript",
     });
-    expect(visibilityControl).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /show/i }));
+    expect(visibilityControl).toHaveAttribute("title", "Show transcript");
+    fireEvent.click(visibilityControl);
     expect(onTranscriptVisibilityChange).toHaveBeenCalledWith("show");
 
     const panel = screen.getByRole("menu", { name: "Session tools" });
@@ -81,20 +82,36 @@ describe("PodcastIntensiveHeader", () => {
 });
 
 describe("Podcast transcript controls", () => {
-  it("offers only Show and Mask visibility choices", () => {
+  it("labels the single visibility control with the next action", async () => {
+    const user = userEvent.setup();
     const onChange = vi.fn();
-    render(
+    const { rerender } = render(
       <PodcastTranscriptVisibilityControl value="mask" onChange={onChange} />,
     );
 
-    expect(screen.getAllByRole("button")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: /mask/i })).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    const showButton = screen.getByRole("button", {
+      name: "Show transcript",
+    });
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(showButton).toHaveAttribute("title", "Show transcript");
+    expect(showButton).toHaveTextContent(/^Show$/);
+    expect(showButton).toHaveClass("h-9");
+
+    await user.click(showButton);
+    expect(onChange).toHaveBeenLastCalledWith("show");
+
+    rerender(
+      <PodcastTranscriptVisibilityControl value="show" onChange={onChange} />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /show/i }));
-    expect(onChange).toHaveBeenCalledWith("show");
+    const maskButton = screen.getByRole("button", {
+      name: "Mask transcript",
+    });
+    expect(maskButton).toHaveAttribute("title", "Mask transcript");
+    expect(maskButton).toHaveTextContent(/^Mask$/);
+
+    await user.click(maskButton);
+    expect(onChange).toHaveBeenLastCalledWith("mask");
   });
 
   it("announces context only on the replay that actually reveals it", () => {

@@ -109,6 +109,7 @@ import {
   StudyBasketDrawerContent,
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
+import { PodcastTranscriptVisibilityButton } from "../../../src/features/player/PodcastTranscriptVisibilityButton";
 import {
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedAudioFallbackMessage,
@@ -2619,45 +2620,10 @@ export default function UnifiedPlayerRoute() {
           </View>
 
           {mobileLayout.headerControlRows.includes("transcriptVisibility") ? (
-            <View
-              accessibilityRole="radiogroup"
-              accessibilityLabel={t("player:transcript.visibility")}
-              className="h-8 flex-row rounded-lg border border-border-default bg-surface-card p-0.5"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              {(["show", "mask"] as const).map((option) => {
-                const selected = transcriptVisibility === option;
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="radio"
-                    accessibilityLabel={t(
-                      option === "show"
-                        ? "player:transcript.showA11y"
-                        : "player:transcript.maskA11y",
-                    )}
-                    accessibilityState={{ selected }}
-                    onPress={() => handleTranscriptVisibilityChange(option)}
-                    className="h-7 min-w-[43px] px-2 rounded-md items-center justify-center"
-                    style={selected ? nativeWindFallbacks.primarySoft : null}
-                  >
-                    <Text
-                      className={`text-[9px] font-bold uppercase ${
-                        selected
-                          ? "text-action-primary-bg"
-                          : "text-text-secondary"
-                      }`}
-                    >
-                      {t(
-                        option === "show"
-                          ? "player:transcript.show"
-                          : "player:transcript.mask",
-                      )}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <PodcastTranscriptVisibilityButton
+              value={transcriptVisibility}
+              onChange={handleTranscriptVisibilityChange}
+            />
           ) : null}
 
           {mobileLayout.headerControlRows.includes("sessionControls") ? (

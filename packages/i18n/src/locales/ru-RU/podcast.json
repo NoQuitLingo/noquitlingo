@@ -531,6 +531,10 @@
       "show": "Показать",
       "mask": "Скрыть"
     },
+    "visibilityAction": {
+      "show": "Показать транскрипцию",
+      "mask": "Скрыть транскрипцию"
+    },
     "replayStatus": "Повтор {{round}} из {{total}}",
     "replayContextStatus": "{{replay}} · контекст показан",
     "markUnclear": "Отметить непонятным (M)",

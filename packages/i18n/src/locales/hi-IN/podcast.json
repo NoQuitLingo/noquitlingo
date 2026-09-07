@@ -513,6 +513,10 @@
       "show": "दिखाएँ",
       "mask": "मास्क"
     },
+    "visibilityAction": {
+      "show": "ट्रांसक्रिप्ट दिखाएँ",
+      "mask": "ट्रांसक्रिप्ट छिपाएँ"
+    },
     "replayStatus": "रीप्ले {{round}} / {{total}}",
     "replayContextStatus": "{{replay}} · संदर्भ दिखाया गया",
     "markUnclear": "अस्पष्ट चिह्नित करें (M)",

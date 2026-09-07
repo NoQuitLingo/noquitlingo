@@ -513,6 +513,10 @@
       "show": "Show",
       "mask": "Mask"
     },
+    "visibilityAction": {
+      "show": "Show transcript",
+      "mask": "Mask transcript"
+    },
     "replayStatus": "Replay {{round}} of {{total}}",
     "replayContextStatus": "{{replay}} · context revealed",
     "markUnclear": "Mark unclear (M)",

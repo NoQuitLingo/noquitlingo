@@ -70,7 +70,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   - `transcriptionRemoteAliyunApiKey` (Aliyun official)
 - Mobile podcast intensive transcription should call backend-owned `podcastApi.startMobileTranscriptionJob` with the downloaded audio file; mobile must not hold transcription provider keys or call workers/providers directly.
 - Provider-specific transcription routing belongs to backend configuration (`TRANSCRIPTION_REMOTE_URL`, `TRANSCRIPTION_REMOTE_PROVIDER`, `TRANSCRIPTION_REMOTE_MODEL`, API keys) and the podcast transcription service.
-- Mobile Podcast Intensive Listening follows the Web single-flow model: there is no separate Focus/Intensive mode switch. The transcript defaults to `Mask`, with only `Show` and `Mask` as visibility choices.
+- Mobile Podcast Intensive Listening follows the Web single-flow model: there is no separate Focus/Intensive mode switch. The transcript defaults to `Mask`; one action-labelled toggle displays `Show` while masked and `Mask` while visible.
 
 ## Mobile Podcast and Player Routes
 
@@ -81,7 +81,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - OPML tools: `apps/mobile/app/podcast/opml.tsx`.
 - Unified deep-link route parity: `apps/mobile/app/player/[sourceType]/[contentId].tsx` for `/player/[sourceType]/[contentId]`.
 - Podcast Intensive Listening should use `/player/podcast/{episodeId}` as the canonical mobile route; old `/podcast/intensive` should not be a visible product route.
-- The Podcast player header owns the episode identity, cover, `Show`/`Mask`, and Session Tools in one row; do not add a second Transcript heading/toolbar.
+- The Podcast player header owns the episode identity, cover, the single `Show`/`Mask` action toggle, and Session Tools in one row; do not add a second Transcript heading/toolbar.
 - In `Mask`, hide sentence timestamps as well as transcript text. A row tap may reveal only that row temporarily; it must not seek. `Mark` records the current sentence and optionally replays it according to `unclearMarkAutoReplayCount`, where the value means total plays. If `unclearMarkRevealContextOnFinalReplay` is enabled, only segments overlapping the latest replay window are revealed on the final play.
 - Normal podcast playback remains in `apps/mobile/app/podcast/player.tsx`; native mobile `Live CC` belongs there and can replace the large artwork/title stage with live captions while active.
 - When the Podcast hub is entered from Home, keep the return action as an icon-only chevron immediately left of the `Podcast` title and dismiss to the existing Home tab root; do not add a separate `Back to Podcast Source` text row.

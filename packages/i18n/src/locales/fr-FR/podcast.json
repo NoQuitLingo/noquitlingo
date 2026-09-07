@@ -522,6 +522,10 @@
       "show": "Afficher",
       "mask": "Masquer"
     },
+    "visibilityAction": {
+      "show": "Afficher la transcription",
+      "mask": "Masquer la transcription"
+    },
     "replayStatus": "Répétition {{round}} sur {{total}}",
     "replayContextStatus": "{{replay}} · contexte affiché",
     "markUnclear": "Marquer comme mal compris (M)",

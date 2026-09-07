@@ -433,36 +433,26 @@ export function PodcastTranscriptVisibilityControl({
   onChange: (value: PodcastTranscriptVisibility) => void;
 }) {
   const { t } = useI18n();
+  const nextValue: PodcastTranscriptVisibility =
+    value === "mask" ? "show" : "mask";
+  const buttonLabel = t(`podcast:intensive.visibility.${nextValue}`);
+  const actionLabel = t(`podcast:intensive.visibilityAction.${nextValue}`);
+
   return (
-    <div
-      role="group"
-      aria-label={t("podcast:intensive.transcriptVisibility")}
-      className="inline-flex items-center overflow-hidden rounded-lg border border-border bg-surface-card"
+    <button
+      type="button"
+      aria-label={actionLabel}
+      title={actionLabel}
+      onClick={() => onChange(nextValue)}
+      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-card px-3 text-[10px] font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/45 hover:bg-surface-raised hover:text-text-primary ${focusRingClass}`}
     >
-      {(["show", "mask"] as const).map((option) => {
-        const selected = value === option;
-        return (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => onChange(option)}
-            className={`inline-flex h-7 items-center gap-1.5 px-3 text-[10px] font-semibold capitalize ${focusRingClass} ${
-              selected
-                ? "bg-action-primary-bg text-text-inverse"
-                : "text-text-secondary hover:text-text-primary"
-            }`}
-          >
-            {option === "show" ? (
-              <Eye className="h-3 w-3" />
-            ) : (
-              <EyeOff className="h-3 w-3" />
-            )}
-            {t(`podcast:intensive.visibility.${option}`)}
-          </button>
-        );
-      })}
-    </div>
+      {nextValue === "show" ? (
+        <Eye className="h-3 w-3" />
+      ) : (
+        <EyeOff className="h-3 w-3" />
+      )}
+      {buttonLabel}
+    </button>
   );
 }
 

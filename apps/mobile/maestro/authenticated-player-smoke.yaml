@@ -16,8 +16,14 @@ appId: com.lumoralingo.practice
     text: "Podcast"
 - assertVisible:
     text: "Show"
+- tapOn:
+    id: "player-transcript-visibility-toggle"
 - assertVisible:
     text: "Mask"
+- tapOn:
+    id: "player-transcript-visibility-toggle"
+- assertVisible:
+    text: "Show"
 - tapOn:
     id: "player-session-tools-toggle"
 - assertVisible:

@@ -241,7 +241,7 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 ## Podcast Live CC
 
-- Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask`, allow only `Show`/`Mask`, and keep those controls in the same header row as episode identity and Session Tools.
+- Podcast Intensive Listening uses one transcript-backed flow on Web and Mobile. Do not expose separate Focus/Intensive modes: enter in `Mask` and keep one action-labelled visibility toggle in the same header row as episode identity and Session Tools. While masked it displays `Show`; while visible it displays `Mask`.
 - In `Mask`, both sentence text and sentence timestamps stay hidden. `Mark` may replay the current sentence using the persisted total-play count, and the optional final-play reveal is bounded to the overlapping replay window.
 - Live CC belongs to normal podcast playback, not to Intensive Listening.
 - Web Live CC is owned by `apps/web/src/context/PodcastContext.tsx` and rendered from `apps/web/src/components/podcast/PlayerBar.tsx`.

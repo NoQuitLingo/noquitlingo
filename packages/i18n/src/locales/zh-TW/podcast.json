@@ -504,6 +504,10 @@
       "show": "顯示",
       "mask": "遮罩"
     },
+    "visibilityAction": {
+      "show": "顯示轉錄文字",
+      "mask": "遮罩轉錄文字"
+    },
     "replayStatus": "第 {{round}}/{{total}} 次重播",
     "replayContextStatus": "{{replay}} · 已顯示語境",
     "markUnclear": "標記為不清楚（M）",

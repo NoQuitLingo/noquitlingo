@@ -513,6 +513,10 @@
       "show": "表示",
       "mask": "マスク"
     },
+    "visibilityAction": {
+      "show": "文字起こしを表示",
+      "mask": "文字起こしを隠す"
+    },
     "replayStatus": "リプレイ {{round}}/{{total}}",
     "replayContextStatus": "{{replay}}・文脈を表示",
     "markUnclear": "不明としてマーク（M）",

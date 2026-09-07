@@ -504,6 +504,10 @@
       "show": "Tampilkan",
       "mask": "Samarkan"
     },
+    "visibilityAction": {
+      "show": "Tampilkan transkrip",
+      "mask": "Samarkan transkrip"
+    },
     "replayStatus": "Putar ulang {{round}} dari {{total}}",
     "replayContextStatus": "{{replay}} · konteks ditampilkan",
     "markUnclear": "Tandai belum jelas (M)",

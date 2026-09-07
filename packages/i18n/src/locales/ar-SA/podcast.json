@@ -549,6 +549,10 @@
       "show": "إظهار",
       "mask": "إخفاء"
     },
+    "visibilityAction": {
+      "show": "إظهار النص",
+      "mask": "إخفاء النص"
+    },
     "replayStatus": "الإعادة {{round}} من {{total}}",
     "replayContextStatus": "{{replay}} · تم إظهار السياق",
     "markUnclear": "وضع علامة «غير واضح» (M)",

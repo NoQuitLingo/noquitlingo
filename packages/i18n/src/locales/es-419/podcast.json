@@ -522,6 +522,10 @@
       "show": "Mostrar",
       "mask": "Ocultar"
     },
+    "visibilityAction": {
+      "show": "Mostrar transcripción",
+      "mask": "Ocultar transcripción"
+    },
     "replayStatus": "Repetición {{round}} de {{total}}",
     "replayContextStatus": "{{replay}} · contexto visible",
     "markUnclear": "Marcar como poco claro (M)",

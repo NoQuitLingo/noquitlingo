@@ -504,6 +504,10 @@
       "show": "แสดง",
       "mask": "ปิดบัง"
     },
+    "visibilityAction": {
+      "show": "แสดงข้อความถอดเสียง",
+      "mask": "ปิดบังข้อความถอดเสียง"
+    },
     "replayStatus": "เล่นซ้ำครั้งที่ {{round}} จาก {{total}}",
     "replayContextStatus": "{{replay}} · แสดงบริบทแล้ว",
     "markUnclear": "ทำเครื่องหมายว่าไม่ชัดเจน (M)",

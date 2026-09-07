@@ -504,6 +504,10 @@
       "show": "Hiện",
       "mask": "Che"
     },
+    "visibilityAction": {
+      "show": "Hiện bản chép lời",
+      "mask": "Che bản chép lời"
+    },
     "replayStatus": "Phát lại lần {{round}} / {{total}}",
     "replayContextStatus": "{{replay}} · đã hiện ngữ cảnh",
     "markUnclear": "Đánh dấu chưa rõ (M)",

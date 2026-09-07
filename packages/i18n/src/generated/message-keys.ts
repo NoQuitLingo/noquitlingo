@@ -2587,6 +2587,8 @@ export const MESSAGE_KEYS = [
   "podcast:intensive.transcriptVisibility",
   "podcast:intensive.visibility.mask",
   "podcast:intensive.visibility.show",
+  "podcast:intensive.visibilityAction.mask",
+  "podcast:intensive.visibilityAction.show",
   "podcast:labels.episodeFallback",
   "podcast:labels.episodeGeneric",
   "podcast:labels.explicit",

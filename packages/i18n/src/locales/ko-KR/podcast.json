@@ -507,6 +507,10 @@
     "keymap": { "standard": "표준", "vim": "Vim" },
     "transcriptVisibility": "받아쓰기 표시",
     "visibility": { "show": "표시", "mask": "가리기" },
+    "visibilityAction": {
+      "show": "받아쓰기 표시",
+      "mask": "받아쓰기 가리기"
+    },
     "replayStatus": "다시 재생 {{round}}/{{total}}",
     "replayContextStatus": "{{replay}} · 문맥 표시됨",
     "markUnclear": "이해 안 됨 표시(M)",

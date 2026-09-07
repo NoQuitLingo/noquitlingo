@@ -513,6 +513,10 @@
       "show": "Anzeigen",
       "mask": "Ausblenden"
     },
+    "visibilityAction": {
+      "show": "Transkript anzeigen",
+      "mask": "Transkript ausblenden"
+    },
     "replayStatus": "Wiederholung {{round}} von {{total}}",
     "replayContextStatus": "{{replay}} · Kontext eingeblendet",
     "markUnclear": "Als unklar markieren (M)",
