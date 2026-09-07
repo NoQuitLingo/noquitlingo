@@ -108,6 +108,33 @@ cannot identify uncommitted content. Retain and retry the exact generated
 manifest, bootstrap, and image archive. If the workspace changed, choose a new
 Release version rather than rebuilding the old version number.
 
+### Local artifact cleanup
+
+After a successful internal production deployment, local transport artifacts
+are no longer needed: the production host owns its `current` and `previous`
+Release descriptors and images for rollback. Cleanup therefore removes all
+exactly matched local production Release directories and all versioned
+`lumoralingo/app` and `lumoralingo/gateway` amd64 tags, including the just-
+deployed version. It runs only after remote status, public health, and Web-root
+verification pass. It also bounds the active BuildKit builder cache at 20 GB. A
+cleanup failure is reported separately because production may already have
+switched successfully.
+
+Preview the scoped policy manually (the default is read-only):
+
+```powershell
+uv run python scripts/cleanup_local_self_host_artifacts.py
+```
+
+Add `--apply` after reviewing the plan. The script considers only exact-name
+direct children under `dist/self-host`; malformed manifests, links, and
+unrelated directories are retained with a warning. It removes only matching
+App/Gateway image tags and never invokes global Docker prune or removes
+containers, volumes, PostgreSQL images, or unrelated images. BuildKit cache is
+shared across local builds, so its 20 GB cap applies to the active builder, not
+only Lumora layers. An explicit, repeatable `--keep-version` remains available
+for exceptional manual runs; routine deployment supplies none.
+
 If Alembic head changes from the previous manifest, the builder still runs the
 PostgreSQL migration round-trip gate. That gate proves migration mechanics, not
 continuity of real user data. Before the first production deployment of any
@@ -244,12 +271,15 @@ Focused cross-platform contracts:
 uv run pytest \
   tests/test_self_host_metadata_cli.py \
   tests/test_self_host_postgres_observability_config.py \
+  tests/test_local_self_host_artifact_cleanup.py \
   tests/test_self_host_release_builder.py \
   tests/test_self_host_release_bundle.py \
   tests/test_self_host_runtime_installer.py -q
 uv run ruff check \
   scripts/self_host_metadata.py \
+  scripts/cleanup_local_self_host_artifacts.py \
   tests/test_self_host_metadata_cli.py \
+  tests/test_local_self_host_artifact_cleanup.py \
   tests/test_self_host_postgres_observability_config.py \
   tests/test_self_host_release_builder.py \
   tests/test_self_host_release_bundle.py \

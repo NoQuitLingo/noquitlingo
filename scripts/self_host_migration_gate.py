@@ -83,6 +83,15 @@ def assert_revision(environment: dict[str, str], expected: str) -> None:
         raise RuntimeError(f"Alembic revision mismatch: {observed} != {expected}")
 
 
+def _remove_container_and_anonymous_volumes(container: str) -> None:
+    subprocess.run(
+        ["docker", "rm", "-f", "--volumes", container],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def round_trip(from_revision: str, to_revision: str) -> None:
     container = f"lumora-migration-gate-{secrets.token_hex(5)}"
     password = secrets.token_urlsafe(24)
@@ -122,12 +131,7 @@ def round_trip(from_revision: str, to_revision: str) -> None:
         run(["uv", "run", "alembic", "upgrade", to_revision], env=environment)
         assert_revision(environment, to_revision)
     finally:
-        subprocess.run(
-            ["docker", "rm", "-f", container],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        _remove_container_and_anonymous_volumes(container)
 
 
 def main() -> int:

@@ -13,6 +13,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 import pytest
 
+from scripts import self_host_migration_gate
 from scripts.self_host_migration_gate import validate_path
 
 
@@ -140,6 +141,34 @@ def test_self_host_migration_gate_rejects_a_noop_path() -> None:
 
     with pytest.raises(RuntimeError, match="requires at least one new revision"):
         validate_path(alembic_revision, alembic_revision)
+
+
+def test_self_host_migration_gate_removes_its_anonymous_volume(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def record_run(command: list[str], **kwargs: object) -> None:
+        calls.append((command, kwargs))
+
+    monkeypatch.setattr(self_host_migration_gate.subprocess, "run", record_run)
+
+    self_host_migration_gate._remove_container_and_anonymous_volumes(
+        "lumora-migration-gate-test"
+    )
+
+    assert calls == [
+        (
+            [
+                "docker",
+                "rm",
+                "-f",
+                "--volumes",
+                "lumora-migration-gate-test",
+            ],
+            {"capture_output": True, "text": True, "check": False},
+        )
+    ]
 
 
 def test_active_self_host_baseline_is_pg17_only() -> None:
