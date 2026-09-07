@@ -75,8 +75,11 @@ export const reviewApi = {
     return apiGet(`/api/review/random?limit=${limit}`);
   },
 
-  getContext(itemId: number): Promise<ReviewContextResponse> {
-    return apiGet(`/api/review/context/${itemId}`);
+  getContext(
+    itemId: number,
+    options?: RequestInit,
+  ): Promise<ReviewContextResponse> {
+    return apiGet(`/api/review/context/${itemId}`, options);
   },
 
   complete(

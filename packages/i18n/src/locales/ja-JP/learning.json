@@ -155,6 +155,7 @@
     "emptyMessage": "現在の復習キューを完了しました。素晴らしい成果です！",
     "randomReview": "ランダム復習",
     "errors": {
+      "contextUnavailable": "前後の文を読み込めませんでした。もう一度お試しください。",
       "audio": "音声を再生できませんでした。もう一度お試しください。",
       "action": "復習操作に失敗しました。もう一度お試しください。",
       "answerNotSavedTitle": "回答を保存できませんでした",

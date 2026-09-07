@@ -155,6 +155,7 @@
     "emptyMessage": "You've completed your review queue for now. Outstanding effort!",
     "randomReview": "Random Review",
     "errors": {
+      "contextUnavailable": "We couldn't load the surrounding sentences. Try again.",
       "audio": "Audio could not be played. Please try again.",
       "action": "Review action failed. Please try again.",
       "answerNotSavedTitle": "Answer not saved",

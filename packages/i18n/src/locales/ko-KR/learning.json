@@ -153,6 +153,7 @@
     "emptyMessage": "현재 복습 대기열을 완료했습니다. 정말 잘했어요!",
     "randomReview": "무작위 복습",
     "errors": {
+      "contextUnavailable": "앞뒤 문장을 불러오지 못했습니다. 다시 시도해 주세요.",
       "audio": "오디오를 재생하지 못했습니다. 다시 시도하세요.",
       "action": "복습 작업에 실패했습니다. 다시 시도하세요.",
       "answerNotSavedTitle": "답변이 저장되지 않음",

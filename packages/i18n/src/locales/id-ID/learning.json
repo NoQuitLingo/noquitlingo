@@ -155,6 +155,7 @@
     "emptyMessage": "Anda telah menyelesaikan antrean ulasan untuk saat ini. Kerja luar biasa!",
     "randomReview": "Ulasan Acak",
     "errors": {
+      "contextUnavailable": "Kalimat di sekitarnya tidak dapat dimuat. Coba lagi.",
       "audio": "Audio tidak dapat diputar. Silakan coba lagi.",
       "action": "Tindakan ulasan gagal. Silakan coba lagi.",
       "answerNotSavedTitle": "Jawaban tidak disimpan",

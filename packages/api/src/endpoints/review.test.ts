@@ -38,6 +38,15 @@ describe("reviewApi", () => {
     expect(apiPostMock).toHaveBeenCalledWith("/api/review/create", payload);
   });
 
+  it("forwards cancellation to context reads", async () => {
+    const controller = new AbortController();
+    apiGetMock.mockResolvedValue({ target_sentence: "A sentence." });
+    await reviewApi.getContext(9, { signal: controller.signal });
+    expect(apiGetMock).toHaveBeenCalledWith("/api/review/context/9", {
+      signal: controller.signal,
+    });
+  });
+
   it("submits semantic Sentence Review actions and corrects one transition", async () => {
     apiPostMock.mockResolvedValue({
       item_id: 9,

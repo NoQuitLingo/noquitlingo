@@ -17,6 +17,7 @@ const reviewScreenMocks = vi.hoisted(() => ({
   handleNext: vi.fn(),
   selectedAction: vi.fn(),
   submissionError: vi.fn(),
+  contextError: vi.fn(),
   ensureForgotBeforeAnswerHelp: vi.fn(async () => true),
   refreshQueue: vi.fn(),
   startRandomReview: vi.fn(),
@@ -153,6 +154,7 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
     toggleContext: reviewScreenMocks.toggleContext,
     contextData: null,
     loadingContext: false,
+    contextError: reviewScreenMocks.contextError(),
     ...reviewScreenMocks.helpState,
     isLoadingHelp: false,
     handleForgot: reviewScreenMocks.handleForgot,
@@ -174,6 +176,7 @@ describe("ReviewScreen highlight lookup", () => {
     reviewScreenMocks.canGoBack.mockReturnValue(false);
     reviewScreenMocks.selectedAction.mockReturnValue(null);
     reviewScreenMocks.submissionError.mockReturnValue(null);
+    reviewScreenMocks.contextError.mockReturnValue(false);
     reviewScreenMocks.getCollocations.mockReturnValue([]);
     reviewScreenMocks.helpState = {
       showHelpPanel: false,
@@ -231,12 +234,12 @@ describe("ReviewScreen highlight lookup", () => {
     ).toBeTruthy();
     expect(screen.getByText("It's Crazy at Work")).toBeTruthy();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "/api/content/asset?source_id=local-book:book:0&path=cover",
       ),
-    ).toBeTruthy();
+    ).toBeNull();
 
-    fireEvent.press(screen.getByText("big deal"));
+    fireEvent.press(screen.getByText("big"));
 
     await waitFor(() => {
       expect(
@@ -300,8 +303,12 @@ describe("ReviewScreen highlight lookup", () => {
       ]);
     });
 
-    expect(screen.queryByText("This is")).toBeNull();
-    fireEvent.press(screen.getByText("in plain sight"));
+    fireEvent.press(screen.getByText("This"));
+    expect(
+      reviewScreenMocks.ensureForgotBeforeAnswerHelp,
+    ).not.toHaveBeenCalled();
+    expect(reviewScreenMocks.openLookup).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("plain"));
 
     await waitFor(() => {
       expect(reviewScreenMocks.openLookup).toHaveBeenCalledWith({
@@ -327,7 +334,7 @@ describe("ReviewScreen highlight lookup", () => {
     reviewScreenMocks.selectedAction.mockReturnValue("remembered");
     renderWithProviders(<ReviewScreen />);
 
-    fireEvent.press(screen.getByText("big deal"));
+    fireEvent.press(screen.getByText("deal"));
 
     await waitFor(() => {
       expect(
@@ -335,6 +342,19 @@ describe("ReviewScreen highlight lookup", () => {
       ).toHaveBeenCalledWith("lookup");
       expect(reviewScreenMocks.openLookup).toHaveBeenCalledOnce();
     });
+  });
+
+  it("retries context loading without changing the review answer", () => {
+    reviewScreenMocks.contextError.mockReturnValue(true);
+    renderWithProviders(<ReviewScreen />);
+    expect(
+      screen.getByText(
+        "We couldn't load the surrounding sentences. Try again.",
+      ),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Try again"));
+    expect(reviewScreenMocks.toggleContext).toHaveBeenCalledOnce();
+    expect(reviewScreenMocks.handleAnswer).not.toHaveBeenCalled();
   });
 
   it("shows a retryable message when an answer submission fails", () => {

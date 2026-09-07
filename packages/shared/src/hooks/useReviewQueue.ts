@@ -19,6 +19,8 @@ import {
   normalizeLearningLanguage,
 } from "../language/learningLanguage";
 
+const REVIEW_CONTEXT_TIMEOUT_MS = 15_000;
+
 export type ReviewItem = ReviewQueueItem;
 export type { ReviewStats, SentenceReviewAction };
 
@@ -200,7 +202,14 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const [contextData, setContextData] = useState<ContextData | null>(null);
   const [showContext, setShowContext] = useState(false);
   const [loadingContext, setLoadingContext] = useState(false);
+  const [contextError, setContextError] = useState(false);
   const contextRequestIdRef = useRef(0);
+  const contextAbortRef = useRef<AbortController | null>(null);
+  const cancelContextRequest = useCallback(() => {
+    contextRequestIdRef.current += 1;
+    contextAbortRef.current?.abort();
+    contextAbortRef.current = null;
+  }, []);
   const activeReviewItemIdRef = useRef<number | null>(null);
 
   const [showHelpPanel, setShowHelpPanel] = useState(false);
@@ -243,6 +252,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   const currentItem = queue[currentIndex];
 
   const resetItemState = useCallback(() => {
+    cancelContextRequest();
+    setContextError(false);
     setLastResult(null);
     setSelectedAction(null);
     setSubmissionError(null);
@@ -255,11 +266,10 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     setHelpContent("");
     setIsLoadingHelp(false);
     startTimeRef.current = Date.now();
-  }, []);
+  }, [cancelContextRequest]);
 
   useEffect(() => {
     activeReviewItemIdRef.current = currentItem?.id ?? null;
-    contextRequestIdRef.current += 1;
     helpRequestIdRef.current += 1;
     helpCleanupRef.current?.();
     helpCleanupRef.current = null;
@@ -269,11 +279,12 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   useEffect(() => {
     return () => {
       activeReviewItemIdRef.current = null;
+      cancelContextRequest();
       helpRequestIdRef.current += 1;
       helpCleanupRef.current?.();
       helpCleanupRef.current = null;
     };
-  }, []);
+  }, [cancelContextRequest]);
 
   const fetchQueue = useCallback(
     async (
@@ -281,6 +292,8 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
       sessionMode: "new" | "continue" = "new",
     ): Promise<ReviewItem[] | null> => {
       const requestId = ++queueRequestIdRef.current;
+      cancelContextRequest();
+      setLoadingContext(false);
       setLoading(true);
       try {
         const limit = options.limit || 20;
@@ -332,7 +345,13 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
         }
       }
     },
-    [notifyObservation, options.createSessionId, options.limit, resetItemState],
+    [
+      cancelContextRequest,
+      notifyObservation,
+      options.createSessionId,
+      options.limit,
+      resetItemState,
+    ],
   );
 
   useEffect(() => {
@@ -586,7 +605,12 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
   );
 
   const toggleContext = useCallback(async () => {
-    if (!currentItem) return;
+    if (
+      !currentItem ||
+      activeReviewItemIdRef.current !== currentItem.id ||
+      contextAbortRef.current
+    )
+      return;
     const item = toObservationItem(currentItem);
     const notifyVisibilityChanged = (visible: boolean) => {
       notifyObservation({
@@ -613,27 +637,46 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
 
     const requestId = ++contextRequestIdRef.current;
     const requestItemId = currentItem.id;
+    const isCurrent = () =>
+      contextRequestIdRef.current === requestId &&
+      activeReviewItemIdRef.current === requestItemId;
+    const controller = new AbortController();
+    contextAbortRef.current = controller;
+    // Race the abort as well as passing the signal: auth/token preparation may
+    // still be pending before fetch gets a chance to observe cancellation.
+    let onAbort!: () => void;
+    const aborted = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(new Error("Sentence context request aborted"));
+      controller.signal.addEventListener("abort", onAbort, { once: true });
+    });
+    const timeout = setTimeout(
+      () => controller.abort(),
+      REVIEW_CONTEXT_TIMEOUT_MS,
+    );
     setLoadingContext(true);
+    setContextError(false);
     try {
-      const data = await reviewApi.getContext(requestItemId);
-      if (
-        contextRequestIdRef.current !== requestId ||
-        activeReviewItemIdRef.current !== requestItemId
-      ) {
-        return;
-      }
+      const data = await Promise.race([
+        reviewApi.getContext(requestItemId, { signal: controller.signal }),
+        aborted,
+      ]);
+      if (!isCurrent()) return;
       setContextData(data);
       setShowContext(true);
       notifyVisibilityChanged(true);
     } catch (error) {
+      if (!isCurrent()) return;
+      setContextError(true);
       reportSharedActionFailure(error, {
         operation: "sentence_review.context.load",
         severity: "warning",
       });
     } finally {
-      if (contextRequestIdRef.current === requestId) {
-        setLoadingContext(false);
-      }
+      clearTimeout(timeout);
+      controller.signal.removeEventListener("abort", onAbort);
+      if (contextAbortRef.current === controller)
+        contextAbortRef.current = null;
+      if (isCurrent()) setLoadingContext(false);
     }
   }, [contextData, currentItem, isRandomMode, notifyObservation, showContext]);
 
@@ -883,6 +926,7 @@ export function useReviewQueue(options: ReviewQueueOptions = {}) {
     showContext,
     contextData,
     loadingContext,
+    contextError,
     toggleContext,
     showHelpPanel,
     helpContent,

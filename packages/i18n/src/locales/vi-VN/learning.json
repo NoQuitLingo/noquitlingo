@@ -155,6 +155,7 @@
     "emptyMessage": "Bạn đã hoàn tất hàng đợi ôn tập hiện tại. Tuyệt vời!",
     "randomReview": "Ôn tập Ngẫu nhiên",
     "errors": {
+      "contextUnavailable": "Không thể tải các câu xung quanh. Vui lòng thử lại.",
       "audio": "Không thể phát âm thanh. Vui lòng thử lại.",
       "action": "Thao tác ôn tập thất bại. Vui lòng thử lại.",
       "answerNotSavedTitle": "Chưa lưu câu trả lời",

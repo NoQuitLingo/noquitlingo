@@ -155,6 +155,7 @@
     "emptyMessage": "Você concluiu sua fila de revisão por enquanto. Excelente trabalho!",
     "randomReview": "Revisão aleatória",
     "errors": {
+      "contextUnavailable": "Não foi possível carregar as frases ao redor. Tente novamente.",
       "audio": "Não foi possível reproduzir o áudio. Tente novamente.",
       "action": "A ação de revisão falhou. Tente novamente.",
       "answerNotSavedTitle": "Resposta não salva",

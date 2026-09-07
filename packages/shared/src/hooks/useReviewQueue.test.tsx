@@ -18,7 +18,8 @@ vi.mock("@lumoralingo/api", () => ({
     getQueue: (limit: number) => apiGet(`/api/review/queue?limit=${limit}`),
     getRandom: (limit: number) => apiGet(`/api/review/random?limit=${limit}`),
     getStats: () => apiGet("/api/review/stats"),
-    getContext: (itemId: number) => apiGet(`/api/review/context/${itemId}`),
+    getContext: (itemId: number, options?: RequestInit) =>
+      apiGet(`/api/review/context/${itemId}`, options),
     complete: (itemId: number, action: string) =>
       apiPost("/api/review/complete", { item_id: itemId, action }),
     correct: (itemId: number, transitionId: number, action: string) =>
@@ -781,6 +782,167 @@ describe("useReviewQueue assistance streaming", () => {
         trigger: "explicit",
       }),
     );
+  });
+
+  it("bounds a stalled context read, ignores its late result, and lets the user retry", async () => {
+    vi.useFakeTimers();
+    let root: ReturnType<typeof create> | undefined;
+    try {
+      let resolveOld!: (value: unknown) => void;
+      const originalGet = apiGet.getMockImplementation()!;
+      const context = {
+        target_sentence: "The quick fox jumps.",
+        previous_sentence: "Before.",
+      };
+      let attempts = 0;
+      apiGet.mockImplementation((url: string) => {
+        if (url.includes("/context/")) {
+          attempts += 1;
+          return attempts === 1
+            ? new Promise((resolve) => {
+                resolveOld = resolve;
+              })
+            : Promise.resolve(context);
+        }
+        return originalGet(url);
+      });
+      let review!: ReturnType<typeof useReviewQueue>;
+      function Harness() {
+        review = useReviewQueue();
+        return null;
+      }
+      await act(async () => {
+        root = create(<Harness />);
+        await flushPromises();
+      });
+      act(() => {
+        void review.toggleContext();
+        void review.toggleContext();
+      });
+      expect(attempts).toBe(1);
+      expect(review.loadingContext).toBe(true);
+      const signal = apiGet.mock.calls.find(([url]) =>
+        url.includes("/context/"),
+      )![1].signal;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(signal.aborted).toBe(true);
+      expect(review.loadingContext).toBe(false);
+      expect(review.contextError).toBe(true);
+      expect(review.showContext).toBe(false);
+      await act(async () => {
+        resolveOld({ target_sentence: "Late old result" });
+        await flushPromises();
+      });
+      expect(review.contextData).toBeNull();
+      await act(async () => {
+        await review.toggleContext();
+      });
+      expect(review.contextError).toBe(false);
+      expect(review.contextData).toEqual(context);
+      expect(review.showContext).toBe(true);
+      await act(async () => {
+        await review.toggleContext();
+      });
+      await act(async () => {
+        await review.toggleContext();
+      });
+      expect(attempts).toBe(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      if (root) act(() => root!.unmount());
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["advance", "refresh", "unmount"])(
+    "cancels context on %s without publishing stale content or an error",
+    async (change) => {
+      const originalGet = apiGet.getMockImplementation()!;
+      let resolveOld!: (value: unknown) => void;
+      apiGet.mockImplementation(async (url: string) => {
+        if (url.includes("/context/"))
+          return new Promise((resolve) => {
+            resolveOld = resolve;
+          });
+        const data = await originalGet(url);
+        if (url.startsWith("/api/review/queue"))
+          data.items.push({ ...data.items[0], id: 102 });
+        return data;
+      });
+      const onObservation = vi.fn();
+      let review!: ReturnType<typeof useReviewQueue>;
+      function Harness() {
+        review = useReviewQueue({ onObservation });
+        return null;
+      }
+      let root!: ReturnType<typeof create>;
+      await act(async () => {
+        root = create(<Harness />);
+        await flushPromises();
+      });
+      act(() => {
+        void review.toggleContext();
+      });
+      const signal = apiGet.mock.calls.find(([url]) =>
+        url.includes("/context/"),
+      )![1].signal;
+      await act(async () => {
+        if (change === "advance") await review.handleAnswer("remembered");
+        else if (change === "refresh") await review.refreshQueue();
+        else root.unmount();
+      });
+      expect(signal.aborted).toBe(true);
+      await act(async () => {
+        resolveOld({ target_sentence: "Obsolete" });
+        await flushPromises();
+      });
+      expect(review.contextData).toBeNull();
+      expect(review.contextError).toBe(false);
+      expect(
+        onObservation.mock.calls.some(
+          ([event]) => event.type === "context_visibility_changed",
+        ),
+      ).toBe(false);
+      if (change !== "unmount") act(() => root.unmount());
+    },
+  );
+
+  it("keeps context failure retryable without recording an answer", async () => {
+    const originalGet = apiGet.getMockImplementation()!;
+    let fail = true;
+    apiGet.mockImplementation(async (url: string) => {
+      if (!url.includes("/context/")) return originalGet(url);
+      if (fail) throw new Error("private backend details");
+      return {
+        target_sentence: "The quick fox jumps.",
+        next_sentence: "After.",
+      };
+    });
+    let review!: ReturnType<typeof useReviewQueue>;
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+    let root!: ReturnType<typeof create>;
+    await act(async () => {
+      root = create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.toggleContext();
+    });
+    expect(review.contextError).toBe(true);
+    expect(review.loadingContext).toBe(false);
+    fail = false;
+    await act(async () => {
+      await review.toggleContext();
+    });
+    expect(review.showContext).toBe(true);
+    expect(review.contextError).toBe(false);
+    expect(apiPost).not.toHaveBeenCalled();
+    act(() => root.unmount());
   });
 
   it("records a route exit once", async () => {

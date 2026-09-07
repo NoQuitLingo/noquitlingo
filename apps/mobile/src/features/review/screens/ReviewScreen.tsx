@@ -57,6 +57,7 @@ export default function ReviewScreen() {
     toggleContext,
     contextData,
     loadingContext,
+    contextError,
     showHelpPanel,
     helpContent,
     helpStage,
@@ -329,6 +330,7 @@ export default function ReviewScreen() {
         isLoadingHelp={isLoadingHelp}
         explanationDirection={explanationLocale === "ar-SA" ? "rtl" : "ltr"}
         loadingContext={loadingContext}
+        contextError={contextError}
         collocations={currentCollocations}
         onWordClick={openReviewLookup}
         onPlayAudio={playAudio}

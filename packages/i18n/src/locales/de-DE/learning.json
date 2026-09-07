@@ -155,6 +155,7 @@
     "emptyMessage": "Sie haben Ihre Wiederholungswarteschlange vorerst abgeschlossen. Hervorragende Arbeit!",
     "randomReview": "Zufällige Wiederholung",
     "errors": {
+      "contextUnavailable": "Die umliegenden Sätze konnten nicht geladen werden. Versuche es erneut.",
       "audio": "Das Audio konnte nicht wiedergegeben werden. Versuchen Sie es erneut.",
       "action": "Wiederholungsaktion fehlgeschlagen. Versuchen Sie es erneut.",
       "answerNotSavedTitle": "Antwort nicht gespeichert",

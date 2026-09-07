@@ -155,6 +155,7 @@
     "emptyMessage": "Vous avez terminé votre file de révision pour le moment. Excellent travail !",
     "randomReview": "Révision aléatoire",
     "errors": {
+      "contextUnavailable": "Impossible de charger les phrases environnantes. Réessayez.",
       "audio": "Impossible de lire l’audio. Réessayez.",
       "action": "L’action de révision a échoué. Réessayez.",
       "answerNotSavedTitle": "Réponse non enregistrée",

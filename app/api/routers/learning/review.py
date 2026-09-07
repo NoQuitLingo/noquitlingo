@@ -4,15 +4,13 @@ SentenceReview owns sentence identity, enrollment evidence, and product actions.
 Shared Scheduling is the only owner of due time and FSRS state.
 """
 
-import logging
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.datetime_utils import utc_now
-from app.core.db import get_db
+from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CompleteReviewResponse,
@@ -35,9 +33,8 @@ from app.services.content.core.cover_resource_service import (
     build_shelf_cover_resource,
 )
 from app.services.core.cache_service import cache_service
-from app.services.core.observability import report_exception
-from app.services.core.source_id import get_source_type, parse_epub_source_id
-from app.services.learning import review_command_service
+from app.services.core.source_id import get_source_type
+from app.services.learning import review_command_service, review_context_service
 from app.services.learning.review_projection_service import (
     project_review_items_for_user,
 )
@@ -50,7 +47,6 @@ from app.services.learning.review_scheduling_service import (
 )
 
 router = APIRouter(prefix="/api/review", tags=["review"])
-logger = logging.getLogger(__name__)
 
 
 def _apply_review_queue_availability_filters(statement):
@@ -141,69 +137,16 @@ def _active_items_statement(user_id: str):
 async def get_review_context(
     item_id: int,
     user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
-    item = (
-        await db.execute(
-            select(SentenceReviewItem)
-            .where(SentenceReviewItem.id == item_id)
-            .where(SentenceReviewItem.user_id == user_id)
-        )
-    ).scalar_one_or_none()
-    if item is None:
-        raise HTTPException(status_code=404, detail="Sentence Review item not found")
-
-    parsed_epub = parse_epub_source_id(item.source_id)
-    if not parsed_epub:
-        return ReviewContextResponse(target_sentence=item.sentence_text)
-
     try:
-        from app.models.content.content_schemas import BlockType, SourceType
-        from app.services.content.core.content_service import content_service
-
-        filename, chapter_index = parsed_epub
-        bundle = await content_service.get_content(
-            source_type=SourceType.EPUB,
-            filename=filename,
-            chapter_index=chapter_index,
+        return await review_context_service.get_sentence_review_context(
+            item_id=item_id, user_id=user_id, session_factory=session_factory
         )
-        all_sentences: list[str] = []
-        for block in bundle.blocks:
-            if block.type == BlockType.PARAGRAPH:
-                all_sentences.extend(block.sentences)
-
-        target_index = item.sentence_index
-        if not 0 <= target_index < len(all_sentences):
-            try:
-                target_index = all_sentences.index(item.sentence_text)
-            except ValueError:
-                return ReviewContextResponse(
-                    target_sentence=item.sentence_text,
-                    source_title=bundle.title,
-                )
-
-        return ReviewContextResponse(
-            previous_sentence=(
-                all_sentences[target_index - 1] if target_index > 0 else None
-            ),
-            target_sentence=item.sentence_text,
-            next_sentence=(
-                all_sentences[target_index + 1]
-                if target_index < len(all_sentences) - 1
-                else None
-            ),
-            source_title=bundle.metadata.get("filename", "epub"),
-            chapter_title=bundle.title,
-        )
-    except Exception as exc:
-        report_exception(
-            logger,
-            "review.context_resolution.failed",
-            exc,
-            level=logging.WARNING,
-            fields={"review_item_id": item.id},
-        )
-        return ReviewContextResponse(target_sentence=item.sentence_text)
+    except review_command_service.SentenceReviewItemNotFoundError as exc:
+        raise HTTPException(
+            status_code=404, detail="Sentence Review item not found"
+        ) from exc
 
 
 @router.get("/queue", response_model=ReviewQueueResponse)

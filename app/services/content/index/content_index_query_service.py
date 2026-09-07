@@ -55,6 +55,15 @@ PDF_DOCUMENT_REVISION_PREFIX = "sha256:"
 
 
 @dataclass(frozen=True)
+class IndexedEpubResource:
+    filename: str
+    artifact_key: str
+    chapter_index: int
+    source_title: str
+    chapter_title: str
+
+
+@dataclass(frozen=True)
 class IndexedPdfResource:
     filename: str
     document_revision: str
@@ -181,6 +190,55 @@ async def _indexed_epub_items(
         for item, source in result.all()
         if is_instance_library_reading_book(source, item)
     ]
+
+
+async def resolve_indexed_epub_unit_resource(
+    db: AsyncSession,
+    source_id: str,
+) -> IndexedEpubResource | None:
+    """Snapshot one accessible active unit without file scans or conversion."""
+
+    row = (
+        await db.execute(
+            select(SourceItem, ContentSource, SourceItemUnit)
+            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+            .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
+            .where(SourceItemUnit.source_id == source_id)
+            .where(SourceItemUnit.source_type == "epub")
+            .where(SourceItemUnit.status == "active")
+            .where(SourceItem.status == "active")
+            .where(ContentSource.status == "active")
+            .limit(1)
+        )
+    ).first()
+    if row is None:
+        return None
+    item, source, unit = row
+    if not is_instance_library_reading_book(source, item):
+        return None
+    artifact_key = str(item.active_epub_artifact_key or "").strip().lower()
+    if len(artifact_key) != 64 or any(
+        c not in "0123456789abcdef" for c in artifact_key
+    ):
+        return None
+    detail = _detail(item)
+    filename = next(
+        (
+            value.strip()
+            for key in ("epub_filename", "filename")
+            if isinstance(value := detail.get(key), str) and value.strip()
+        ),
+        None,
+    )
+    if not filename:
+        return None
+    return IndexedEpubResource(
+        filename=filename,
+        artifact_key=artifact_key,
+        chapter_index=unit.unit_index,
+        source_title=item.title,
+        chapter_title=unit.title,
+    )
 
 
 async def resolve_indexed_epub_artifact_key(

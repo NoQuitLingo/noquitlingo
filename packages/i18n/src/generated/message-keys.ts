@@ -1643,6 +1643,7 @@ export const MESSAGE_KEYS = [
   "learning:sentenceReview.errors.audioBlocked",
   "learning:sentenceReview.errors.audioUnavailableMessage",
   "learning:sentenceReview.errors.audioUnavailableTitle",
+  "learning:sentenceReview.errors.contextUnavailable",
   "learning:sentenceReview.firstReview",
   "learning:sentenceReview.forgot",
   "learning:sentenceReview.helpStage",

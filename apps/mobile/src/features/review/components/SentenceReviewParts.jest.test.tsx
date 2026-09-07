@@ -1,5 +1,6 @@
 import React from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { defaultMobileTheme } from "../../../theme/mobileTheme";
 import { SentenceReviewHeader } from "./SentenceReviewHeader";
@@ -30,10 +31,6 @@ jest.mock("lucide-react-native", () => {
 });
 
 jest.mock("expo-image", () => ({ Image: "Image" }));
-
-jest.mock("../../sources/sourceCoverUrl", () => ({
-  resolveSourceListCoverUrl: () => null,
-}));
 
 describe("SentenceReviewParts", () => {
   it("keeps card and pending progress beside the header back action", () => {
@@ -347,6 +344,109 @@ describe("SentenceReviewParts", () => {
     });
   });
 
+  it("uses distinct native learning decorations for words, studied phrases, and detected collocations", () => {
+    render(
+      <NativeHighlightedSentence
+        text="Opaque plans take shape in time."
+        highlights={["opaque", "in time"]}
+        collocations={[
+          {
+            text: "take shape",
+            key_word: "shape",
+            start_word_idx: 2,
+            end_word_idx: 3,
+            difficulty: 2,
+          },
+        ]}
+        clickable
+        onWordClick={jest.fn()}
+      />,
+    );
+    expect(screen.getByText("Opaque")).toHaveStyle({
+      borderBottomColor: defaultMobileTheme.colors.learning.wordHighlightBorder,
+      borderBottomWidth: 1.5,
+    });
+    expect(screen.getByText("in")).toHaveStyle({
+      borderBottomColor:
+        defaultMobileTheme.colors.learning.phraseHighlightBorder,
+      borderBottomWidth: 1.5,
+    });
+    expect(screen.getByText("take")).toHaveStyle({
+      borderBottomColor:
+        defaultMobileTheme.colors.learning.collocationUnderline,
+      borderBottomWidth: 1.5,
+    });
+    expect(
+      StyleSheet.flatten(screen.getByText("take").props.style),
+    ).not.toHaveProperty("backgroundColor");
+    expect(screen.getByText("time")).toHaveStyle({
+      borderBottomColor:
+        defaultMobileTheme.colors.learning.phraseHighlightBorder,
+    });
+  });
+
+  it("offers context retry without hiding the sentence and guards duplicate taps while loading", () => {
+    const onToggleContext = jest.fn();
+    const props = {
+      currentItem: {
+        sentence_text: "Opaque plans.",
+        highlighted_items: ["opaque"],
+        is_first_review: false,
+      },
+      showContext: false,
+      showHelpPanel: false,
+      helpContent: "",
+      helpStage: 1,
+      isLoadingHelp: false,
+      onPlayAudio: jest.fn(),
+      onRefresh: jest.fn(),
+      onToggleContext,
+    };
+    const view = render(<SentenceReviewCard {...props} contextError />);
+    expect(screen.getByText("Opaque")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "We couldn't load the surrounding sentences. Try again.",
+      ),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(onToggleContext).toHaveBeenCalledTimes(1);
+    view.rerender(<SentenceReviewCard {...props} loadingContext />);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    const contextButton = screen.getByLabelText(
+      "Show or hide sentence context",
+    );
+    expect(contextButton).toBeDisabled();
+    fireEvent.press(contextButton);
+    expect(onToggleContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps source labels without reserving space or fetching a book cover", () => {
+    const view = render(
+      <SentenceReviewCard
+        currentItem={{
+          sentence_text: "A sentence to review.",
+          highlighted_items: [],
+          source_title: "A book",
+          chapter_title: "A chapter",
+          cover_url: "https://example.com/protected-cover",
+          is_first_review: false,
+        }}
+        showContext={false}
+        showHelpPanel={false}
+        helpContent=""
+        helpStage={1}
+        isLoadingHelp={false}
+        onPlayAudio={jest.fn()}
+        onToggleContext={jest.fn()}
+        onRefresh={jest.fn()}
+      />,
+    );
+    expect(screen.getByText("A book")).toBeTruthy();
+    expect(screen.getByText("A chapter")).toBeTruthy();
+    expect(view.UNSAFE_queryByType(Image)).toBeNull();
+  });
+
   it("allows review targets and detected collocations without making ordinary words queryable", () => {
     const onWordClick = jest.fn();
 
@@ -377,7 +477,7 @@ describe("SentenceReviewParts", () => {
       "Opaque plans take shape slowly.",
     );
 
-    fireEvent.press(screen.getByText("take shape"));
+    fireEvent.press(screen.getByText("take"));
     expect(onWordClick).toHaveBeenLastCalledWith(
       "take shape",
       "Opaque plans take shape slowly.",

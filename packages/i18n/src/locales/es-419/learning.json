@@ -153,6 +153,7 @@
     "emptyMessage": "Completaste tu cola de repaso por ahora. ¡Excelente trabajo!",
     "randomReview": "Repaso aleatorio",
     "errors": {
+      "contextUnavailable": "No pudimos cargar las oraciones de alrededor. Inténtalo de nuevo.",
       "audio": "No se pudo reproducir el audio. Inténtalo de nuevo.",
       "action": "Falló la acción de repaso. Inténtalo de nuevo.",
       "answerNotSavedTitle": "La respuesta no se guardó",

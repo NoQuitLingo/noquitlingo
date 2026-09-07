@@ -155,6 +155,7 @@
     "emptyMessage": "你已經完成目前複習佇列，做得很棒！",
     "randomReview": "隨機複習",
     "errors": {
+      "contextUnavailable": "無法載入前後句，請重試。",
       "audio": "暫時無法播放音訊，請重試。",
       "action": "複習操作失敗，請重試。",
       "answerNotSavedTitle": "回答尚未儲存",

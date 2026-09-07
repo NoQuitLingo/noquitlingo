@@ -8,7 +8,6 @@ import {
   Zap,
 } from "lucide-react-native";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { Image } from "expo-image";
 import {
   ActivityIndicator,
   Pressable,
@@ -30,7 +29,10 @@ import {
 export { SentenceReviewHelpPanel } from "./SentenceReviewAssistance";
 import { SentenceReviewHeader } from "./SentenceReviewHeader";
 import { buildNativeSentenceTokenSpans } from "../../reading/native/renderSentenceTokens";
-import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
+import {
+  getNativeSentenceTokenJoinStyle,
+  getNativeSentenceTokenStyle,
+} from "../../reading/native/NativeSentence";
 import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { rgbaToken } from "../../../styles/tokens";
 import {
@@ -81,15 +83,20 @@ const styles = createThemedStyles(({ colors }) => ({
   sentenceText: {
     color: colors.text.primary,
     fontSize: 22,
-    lineHeight: 36,
+    lineHeight: 28,
+    marginBottom: 8,
+    fontFamily: "Merriweather",
     writingDirection: "ltr",
     textAlign: "left",
   },
-  assistanceSentenceText: { fontSize: 19, lineHeight: 29 },
-  highlight: {
-    backgroundColor: rgbaToken(colors.learning.wordHighlightBgRgb, 0.15),
+  assistanceSentenceText: { fontSize: 19, lineHeight: 25, marginBottom: 4 },
+  tokenRow: {
+    direction: "ltr",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
   },
-  queryable: { textDecorationLine: "underline" },
+  contextFeedback: { gap: 8, marginBottom: 16 },
   contextText: {
     color: colors.text.secondary,
     fontSize: 14,
@@ -122,12 +129,6 @@ const styles = createThemedStyles(({ colors }) => ({
     backgroundColor: "transparent",
     borderWidth: 0,
     borderRadius: 12,
-  },
-  sourceCover: {
-    width: 32,
-    height: 44,
-    borderRadius: 6,
-    backgroundColor: colors.surface.subtle,
   },
   actions: {
     width: "100%",
@@ -240,17 +241,18 @@ export function NativeHighlightedSentence({
   style?: StyleProp<TextStyle>;
 }) {
   const s = useThemedStyles(styles);
+  const { themeId } = useMobileTheme();
   const { studyWordSet, studyPhraseSet } = normalizeStudyHighlights(highlights);
   const spans = buildNativeSentenceTokenSpans({
     text,
     studyWordSet,
     studyPhraseSet,
     collocations,
-    preserveWordBoundaries: false,
+    preserveWordBoundaries: true,
   });
 
   return (
-    <Text className="font-serif" style={[s.sentenceText, style]}>
+    <View style={s.tokenRow}>
       {spans.map((span) => {
         const isInteractiveHighlight =
           span.variant === "study-word" ||
@@ -264,8 +266,10 @@ export function NativeHighlightedSentence({
           <Text
             key={span.key}
             style={[
-              isInteractiveHighlight && s.highlight,
-              canQuery && s.queryable,
+              s.sentenceText,
+              style,
+              getNativeSentenceTokenStyle(span.variant, themeId),
+              getNativeSentenceTokenJoinStyle(span),
             ]}
             onPress={
               canQuery
@@ -277,7 +281,7 @@ export function NativeHighlightedSentence({
           </Text>
         );
       })}
-    </Text>
+    </View>
   );
 }
 
@@ -296,6 +300,7 @@ export function SentenceReviewCard({
   onToggleContext,
   onRefresh,
   loadingContext = false,
+  contextError = false,
 }: {
   currentItem: SentenceReviewItemViewModel;
   showContext: boolean;
@@ -311,6 +316,7 @@ export function SentenceReviewCard({
   onToggleContext: () => void;
   onRefresh: () => void;
   loadingContext?: boolean;
+  contextError?: boolean;
 }) {
   const { colors } = useMobileTheme();
   const { t } = useI18n();
@@ -318,7 +324,6 @@ export function SentenceReviewCard({
   const scrollRef = useRef<ScrollView>(null);
   const sourceTitle = currentItem.source_title?.trim();
   const chapterTitle = currentItem.chapter_title?.trim();
-  const coverUrl = resolveSourceListCoverUrl(currentItem);
   const context = showContext ? contextData : null;
 
   useEffect(() => {
@@ -339,14 +344,6 @@ export function SentenceReviewCard({
     >
       <View style={s.header}>
         <View style={s.source}>
-          {coverUrl && !showHelpPanel ? (
-            <Image
-              source={{ uri: coverUrl }}
-              style={s.sourceCover}
-              contentFit="cover"
-              accessible={false}
-            />
-          ) : null}
           <View style={s.sourceText}>
             {sourceTitle ? (
               <Text style={s.caption} numberOfLines={1}>
@@ -405,6 +402,22 @@ export function SentenceReviewCard({
           </Pressable>
         </View>
       </View>
+      {contextError ? (
+        <View style={s.contextFeedback} accessibilityLiveRegion="polite">
+          <Text style={s.caption}>
+            {t("learning:sentenceReview.errors.contextUnavailable")}
+          </Text>
+          <Pressable
+            style={s.fullButton}
+            accessibilityRole="button"
+            accessibilityLabel={t("common:actions.retry")}
+            onPress={onToggleContext}
+            disabled={loadingContext}
+          >
+            <Text style={s.actionText}>{t("common:actions.retry")}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={s.content}>
         <View style={showHelpPanel ? s.assistanceSentenceFrame : s.card}>
           {!showHelpPanel ? (

@@ -155,6 +155,7 @@
     "emptyMessage": "你已经完成当前复习队列，做得很棒！",
     "randomReview": "随机复习",
     "errors": {
+      "contextUnavailable": "无法加载前后句，请重试。",
       "audio": "暂时无法播放音频，请重试。",
       "action": "复习操作失败，请重试。",
       "answerNotSavedTitle": "回答尚未保存",
