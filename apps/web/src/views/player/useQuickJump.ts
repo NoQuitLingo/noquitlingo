@@ -383,7 +383,9 @@ export function useQuickJump({
         "[data-audio-segment-index]",
       );
     }
-    if (!activeSegment) return [];
+    if (!activeSegment || activeSegment.dataset.audioSegmentMasked === "true") {
+      return [];
+    }
 
     const clickable = Array.from(
       activeSegment.querySelectorAll<HTMLElement>(

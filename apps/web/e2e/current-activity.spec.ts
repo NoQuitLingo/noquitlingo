@@ -1013,9 +1013,9 @@ test("unified podcast follow-up sends the clicked segment window", async ({
     page.getByRole("heading", { name: "Context Podcast Episode" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("group", { name: "Transcript visibility" }),
+    page.getByRole("button", { name: "Show transcript" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Show" }).click();
+  await page.getByRole("button", { name: "Show transcript" }).click();
   await page
     .locator('[data-audio-segment-index="0"] [data-word="context"]')
     .click();

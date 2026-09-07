@@ -220,6 +220,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
       data-audio-segment-index={segment.index}
       data-audio-segment-active={isActive ? "true" : undefined}
       data-audio-segment-visible={transcriptVisible ? "true" : "false"}
+      data-audio-segment-masked={transcriptMasked ? "true" : undefined}
       data-audio-segment-replay-context={
         replayContextRevealed ? "true" : undefined
       }
@@ -234,22 +235,40 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         }
       `}
     >
-      {!transcriptMasked ? (
-        <div className="mb-0.5 flex items-center justify-between gap-2">
+      <div
+        data-audio-segment-timeline-slot="true"
+        className="relative mb-0.5 flex items-center justify-between gap-2"
+      >
+        <div
+          data-audio-segment-timeline-content="true"
+          className="flex w-full items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2">
             <span
-              className={`font-mono text-xs tracking-wide ${isActive ? "font-bold text-action-primary-bg" : "text-text-muted group-hover:text-text-secondary"}`}
+              data-audio-segment-time="true"
+              aria-hidden={transcriptMasked || undefined}
+              className={`font-mono text-xs tracking-wide ${isActive ? "font-bold text-action-primary-bg" : "text-text-muted group-hover:text-text-secondary"} ${transcriptMasked ? "select-none blur-[3px]" : ""}`}
             >
               {formatTime(segment.startTime)}
             </span>
             {isActive ? (
-              <span className="relative flex h-1.5 w-1.5">
+              <span
+                data-audio-segment-playback-indicator="true"
+                aria-hidden="true"
+                className={`relative flex h-1.5 w-1.5 ${transcriptMasked ? "invisible" : ""}`}
+              >
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-action-primary-bg opacity-75" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
               </span>
             ) : null}
           </div>
           <div className="flex items-center gap-1">
+            {transcriptMasked && replayContextRevealed && isActive ? (
+              <span className="inline-flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-text-muted">
+                <Eye aria-hidden="true" className="h-3 w-3" />
+                {t("content:audio.replayContext")}
+              </span>
+            ) : null}
             {onToggleBookmark ? (
               <button
                 type="button"
@@ -305,56 +324,30 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
             ) : null}
           </div>
         </div>
-      ) : replayContextRevealed && isActive ? (
-        <div className="mb-1 flex justify-end">
-          <span className="inline-flex items-center gap-1 text-[9px] font-medium uppercase tracking-[0.12em] text-text-muted">
-            <Eye className="h-3 w-3" />
-            {t("content:audio.replayContext")}
-          </span>
-        </div>
-      ) : null}
+      </div>
 
       <div
         data-audio-segment-text="true"
-        className={`space-y-0.5 font-sans text-base leading-snug sm:text-lg ${isActive ? "text-text-primary" : "text-text-secondary"}`}
+        aria-hidden={!transcriptVisible || undefined}
+        inert={!transcriptVisible || undefined}
+        className={`space-y-0.5 font-sans text-base leading-snug sm:text-lg ${isActive ? "text-text-primary" : "text-text-secondary"} ${transcriptMasked ? "pointer-events-none select-none" : ""} ${!transcriptVisible ? "opacity-80 blur-[3px]" : ""}`}
       >
-        {!transcriptMasked
-          ? segmentSentences.map((sentence: string, index: number) => {
-              const collocations = getCollocations?.(sentence) || [];
-              return (
-                <SentenceBlock
-                  key={index}
-                  text={sentence}
-                  highlightSet={highlightSet}
-                  studyWordSet={studyWordSet}
-                  studyPhraseSet={studyPhraseSet}
-                  wordbookPhraseSet={wordbookPhraseSet}
-                  knownWords={knownWords}
-                  showHighlights={showHighlights}
-                  collocations={collocations}
-                  interactiveWords={isActive}
-                />
-              );
-            })
-          : transcriptVisible
-            ? segmentSentences.map((sentence: string, index: number) => (
-                <span key={index} className="block">
-                  {sentence}
-                </span>
-              ))
-            : segmentSentences.map((sentence: string, index: number) => (
-                <span key={index} className="block">
-                  <span
-                    aria-hidden="true"
-                    className="block select-none opacity-80 blur-[3px]"
-                  >
-                    {sentence}
-                  </span>
-                  <span className="sr-only">
-                    {t("content:audio.transcriptMasked")}
-                  </span>
-                </span>
-              ))}
+        {/* Mask changes paint only: plain-text replacements wrap differently
+            from SentenceBlock and invalidate the virtual list's row heights. */}
+        {segmentSentences.map((sentence: string, index: number) => (
+          <SentenceBlock
+            key={index}
+            text={sentence}
+            highlightSet={highlightSet}
+            studyWordSet={studyWordSet}
+            studyPhraseSet={studyPhraseSet}
+            wordbookPhraseSet={wordbookPhraseSet}
+            knownWords={knownWords}
+            showHighlights={showHighlights}
+            collocations={getCollocations?.(sentence)}
+            interactiveWords={isActive}
+          />
+        ))}
       </div>
     </div>
   );

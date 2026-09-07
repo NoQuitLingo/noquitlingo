@@ -69,8 +69,6 @@ import {
   SkipForward,
   SlidersHorizontal,
   X,
-  Pause,
-  Play,
 } from "lucide-react-native";
 import { rgbaToken } from "../../../src/styles/tokens";
 import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
@@ -110,6 +108,10 @@ import {
   UnifiedPlayerSegmentRow,
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import { PodcastTranscriptVisibilityButton } from "../../../src/features/player/PodcastTranscriptVisibilityButton";
+import {
+  PodcastMarkButton,
+  UnifiedPlayerPlayButton,
+} from "../../../src/features/player/UnifiedPlayerPrimaryControls";
 import {
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedAudioFallbackMessage,
@@ -2959,17 +2961,7 @@ export default function UnifiedPlayerRoute() {
 
         {normalizedSourceType === "podcast" && focusActionSegment ? (
           <View className="mb-2 flex-row items-center gap-1.5">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("player:hotkeys.markUnclear")}
-              onPress={markUnclear}
-              className="h-9 flex-1 rounded-lg bg-action-primary-bg flex-row items-center justify-center gap-1.5"
-            >
-              <Flag size={14} color={colors.overlay.white} />
-              <Text className="text-text-inverse text-[10px] font-bold uppercase">
-                {t("player:actions.mark")}
-              </Text>
-            </Pressable>
+            <PodcastMarkButton onPress={markUnclear} />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t(
@@ -3108,28 +3100,12 @@ export default function UnifiedPlayerRoute() {
                   }
                 />
               </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityLabel={t(
-                  isAudioPlaying
-                    ? "player:actions.pauseAudio"
-                    : "player:actions.playAudio",
-                )}
-                accessibilityRole="button"
-                className="w-14 h-14 rounded-full bg-action-primary-bg items-center justify-center"
+              <UnifiedPlayerPlayButton
+                isPlaying={isAudioPlaying}
+                isBusy={audioControlsState.showPlayBusyIndicator}
                 onPress={() => void toggleAudioPlay()}
                 disabled={audioControlsState.playDisabled}
-              >
-                {audioControlsState.showPlayBusyIndicator ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={colors.overlay.white}
-                  />
-                ) : isAudioPlaying ? (
-                  <Pause size={22} color={colors.overlay.white} />
-                ) : (
-                  <Play size={22} color={colors.overlay.white} />
-                )}
-              </TouchableOpacity>
+              />
               <TouchableOpacity
                 accessibilityLabel={t("player:actions.skipForward")}
                 accessibilityRole="button"

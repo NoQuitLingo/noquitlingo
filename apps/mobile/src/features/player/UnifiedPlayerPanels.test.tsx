@@ -33,7 +33,7 @@ describe("UnifiedPlayerSegmentRow", () => {
     segmentIndex: 1,
   };
 
-  it("hides both sentence text and timestamps in Mask", () => {
+  it("obscures sentence text and timestamps in Mask", () => {
     const view = render(
       <UnifiedPlayerSegmentRow
         segment={segment}
@@ -47,7 +47,7 @@ describe("UnifiedPlayerSegmentRow", () => {
     expect(view.getByLabelText("Masked transcript sentence")).toBeTruthy();
     expect(view.queryByText(segment.text)).toBeNull();
     expect(
-      view.getByTestId("masked-transcript-placeholder", {
+      view.getByTestId("transcript-text-frame", {
         includeHiddenElements: true,
       }).props.accessibilityElementsHidden,
     ).toBe(true);
@@ -58,9 +58,60 @@ describe("UnifiedPlayerSegmentRow", () => {
     ).toBe(false);
     expect(view.queryByText("12s")).toBeNull();
     expect(view.queryByText("18s")).toBeNull();
+    for (const testID of ["transcript-start-time", "transcript-end-time"]) {
+      const timestamp = view.getByTestId(testID, {
+        includeHiddenElements: true,
+      });
+      expect(timestamp.props.accessibilityElementsHidden).toBe(true);
+      expect(StyleSheet.flatten(timestamp.props.style)).toMatchObject({
+        filter: [{ blur: 4 }],
+      });
+    }
   });
 
-  it("preserves exact sentence geometry and obscures only the paint layer", () => {
+  it("keeps the timeline slot mounted when switching between Show and Mask", () => {
+    const view = render(
+      <UnifiedPlayerSegmentRow
+        segment={segment}
+        selected
+        wordbookHighlights={new Set()}
+        transcriptVisibility="show"
+        onPress={vi.fn()}
+      />,
+    );
+
+    const shownSlot = view.getByTestId("transcript-timeline-slot");
+    const slotClassName = shownSlot.props.className;
+    const shownIndicatorStyle = StyleSheet.flatten(
+      view.getByTestId("transcript-playback-indicator").props.style,
+    );
+    expect(shownIndicatorStyle.opacity).not.toBe(0);
+
+    view.rerender(
+      <UnifiedPlayerSegmentRow
+        segment={segment}
+        selected
+        wordbookHighlights={new Set()}
+        transcriptVisibility="mask"
+        onPress={vi.fn()}
+      />,
+    );
+
+    const maskedSlot = view.getByTestId("transcript-timeline-slot");
+    expect(maskedSlot.props.className).toBe(slotClassName);
+    expect(
+      StyleSheet.flatten(
+        view.getByTestId("transcript-playback-indicator").props.style,
+      ),
+    ).toMatchObject({
+      ...shownIndicatorStyle,
+      opacity: 0,
+    });
+    expect(view.getByText("12s", { includeHiddenElements: true })).toBeTruthy();
+    expect(view.getByText("18s", { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it("applies blur without removing the transcript paint layer", () => {
     const view = render(
       <UnifiedPlayerSegmentRow
         segment={segment}
@@ -71,14 +122,11 @@ describe("UnifiedPlayerSegmentRow", () => {
       />,
     );
 
-    const maskedText = view.getByTestId("masked-transcript-text", {
-      includeHiddenElements: true,
-    });
     expect(
       view.getByText(segment.text, { includeHiddenElements: true }),
     ).toBeTruthy();
 
-    const maskedContent = view.getByTestId("masked-transcript-content", {
+    const maskedContent = view.getByTestId("transcript-text-content", {
       includeHiddenElements: true,
     });
     expect(maskedContent.props.pointerEvents).toBe("none");
@@ -143,7 +191,7 @@ describe("UnifiedPlayerSegmentRow", () => {
     expect(renderText).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps timestamps hidden when a Mask row is temporarily revealed", () => {
+  it("keeps timestamps obscured when a Mask row is temporarily revealed", () => {
     const view = render(
       <UnifiedPlayerSegmentRow
         segment={segment}

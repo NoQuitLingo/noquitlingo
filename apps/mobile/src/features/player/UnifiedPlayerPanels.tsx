@@ -1,12 +1,6 @@
 import { memo, type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
-import {
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Platform, Text, TouchableOpacity, View } from "react-native";
 import {
   Bookmark,
   ChevronDown,
@@ -51,6 +45,15 @@ const transcriptRowStyles = createThemedStyles(({ colors }) => ({
     alignItems: "baseline",
     flexDirection: "row",
     flexWrap: "wrap",
+  },
+  playbackIndicator: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.action.primaryBg,
+  },
+  hiddenPlaybackIndicator: {
+    opacity: 0,
   },
   maskedTextFrame: {
     position: "relative",
@@ -892,31 +895,72 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       onPress={() => onPress(segment)}
       activeOpacity={0.82}
     >
-      {!transcriptMasked ? (
-        <View className="flex-row items-center justify-between gap-2 mb-0.5">
+      <View testID="transcript-timeline-slot" className="mb-0.5">
+        <View
+          testID="transcript-timeline-content"
+          className="flex-row items-center justify-between gap-2"
+        >
           <View className="flex-row items-center gap-2">
-            <Text
-              className={`text-xs font-mono ${
-                selected
-                  ? "text-action-primary-bg font-bold"
-                  : "text-text-muted"
-              }`}
+            <View
+              testID="transcript-start-time"
+              accessibilityElementsHidden={transcriptMasked}
+              importantForAccessibility={
+                transcriptMasked ? "no-hide-descendants" : "auto"
+              }
+              style={
+                transcriptMasked
+                  ? supportsNativeTranscriptBlur
+                    ? themedTranscriptRowStyles.maskedContentBlurred
+                    : themedTranscriptRowStyles.maskedContentFallback
+                  : undefined
+              }
             >
-              {t("player:basket.timePoint", {
-                time: formatter.formatNumber(Math.floor(segment.startTime)),
-              })}
-            </Text>
+              <Text
+                className={`text-xs font-mono ${
+                  selected
+                    ? "text-action-primary-bg font-bold"
+                    : "text-text-muted"
+                }`}
+              >
+                {t("player:basket.timePoint", {
+                  time: formatter.formatNumber(Math.floor(segment.startTime)),
+                })}
+              </Text>
+            </View>
             {selected ? (
-              <View className="h-1.5 w-1.5 rounded-full bg-action-primary-bg" />
+              <View
+                testID="transcript-playback-indicator"
+                accessible={false}
+                style={[
+                  themedTranscriptRowStyles.playbackIndicator,
+                  transcriptMasked &&
+                    themedTranscriptRowStyles.hiddenPlaybackIndicator,
+                ]}
+              />
             ) : null}
           </View>
           <View className="flex-row items-center gap-2">
             {selected ? (
-              <Text className="text-text-muted text-[10px] font-mono">
-                {t("player:basket.timePoint", {
-                  time: formatter.formatNumber(Math.floor(segment.endTime)),
-                })}
-              </Text>
+              <View
+                testID="transcript-end-time"
+                accessibilityElementsHidden={transcriptMasked}
+                importantForAccessibility={
+                  transcriptMasked ? "no-hide-descendants" : "auto"
+                }
+                style={
+                  transcriptMasked
+                    ? supportsNativeTranscriptBlur
+                      ? themedTranscriptRowStyles.maskedContentBlurred
+                      : themedTranscriptRowStyles.maskedContentFallback
+                    : undefined
+                }
+              >
+                <Text className="text-text-muted text-[10px] font-mono">
+                  {t("player:basket.timePoint", {
+                    time: formatter.formatNumber(Math.floor(segment.endTime)),
+                  })}
+                </Text>
+              </View>
             ) : null}
             {selected && onToggleClip ? (
               <TouchableOpacity
@@ -974,32 +1018,31 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
             ) : null}
           </View>
         </View>
-      ) : null}
+      </View>
 
-      {transcriptVisible ? (
-        <View style={themedTranscriptRowStyles.textWrap}>
+      <View
+        testID="transcript-text-frame"
+        accessibilityElementsHidden={!transcriptVisible}
+        importantForAccessibility={
+          transcriptVisible ? "auto" : "no-hide-descendants"
+        }
+        style={themedTranscriptRowStyles.maskedTextFrame}
+      >
+        <View
+          testID="transcript-text-content"
+          pointerEvents={transcriptMasked ? "none" : "auto"}
+          style={[
+            themedTranscriptRowStyles.textWrap,
+            !transcriptVisible && themedTranscriptRowStyles.maskedContent,
+            !transcriptVisible &&
+              (supportsNativeTranscriptBlur
+                ? themedTranscriptRowStyles.maskedContentBlurred
+                : themedTranscriptRowStyles.maskedContentFallback),
+          ]}
+        >
           {renderedTranscriptText}
         </View>
-      ) : (
-        <View
-          testID="masked-transcript-placeholder"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={themedTranscriptRowStyles.maskedTextFrame}
-        >
-          <View
-            testID="masked-transcript-content"
-            pointerEvents="none"
-            style={[
-              themedTranscriptRowStyles.textWrap,
-              themedTranscriptRowStyles.maskedContent,
-              supportsNativeTranscriptBlur
-                ? themedTranscriptRowStyles.maskedContentBlurred
-                : themedTranscriptRowStyles.maskedContentFallback,
-            ]}
-          >
-            {renderedTranscriptText}
-          </View>
+        {!transcriptVisible ? (
           <View
             testID="masked-transcript-veil"
             pointerEvents="none"
@@ -1010,8 +1053,8 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
                 : themedTranscriptRowStyles.maskedVeilInactive,
             ]}
           />
-        </View>
-      )}
+        ) : null}
+      </View>
     </TouchableOpacity>
   );
 }, areUnifiedPlayerSegmentRowPropsEqual);
