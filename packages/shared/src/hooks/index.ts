@@ -5,6 +5,7 @@ export * from "./useWordExplainer";
 export * from "./useReadingWordWise";
 export * from "./useReviewQueue";
 export * from "./usePerformanceStats";
+export * from "./useStatisticsCalendar";
 export * from "./usePodcast";
 export * from "./usePodcastReview";
 export * from "./usePodcastClipPlan";
