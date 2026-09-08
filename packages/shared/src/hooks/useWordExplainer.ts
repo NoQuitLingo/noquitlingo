@@ -948,6 +948,16 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     closeInspectorRef.current = closeInspector;
   }, [closeInspector]);
 
+  // Scope ownership begins before a deferred dictionary read. Retire the intent
+  // (including its timer, context and AI) even if no read observer exists yet.
+  useEffect(
+    () =>
+      dictionaryReadPort.subscribe?.((event) => {
+        if (event === "scope") closeInspector();
+      }),
+    [dictionaryReadPort, closeInspector],
+  );
+
   // Change explanation style
   const changeExplainStyle = useCallback(
     (newStyle: string) => {

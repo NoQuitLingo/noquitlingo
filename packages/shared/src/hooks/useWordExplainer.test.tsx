@@ -45,6 +45,51 @@ afterEach(() => {
 });
 
 describe("useWordExplainer lookup logging", () => {
+  it("retires a deferred lookup before any reads or logs when the account changes, including ABA", async () => {
+    vi.useFakeTimers();
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("https://server/account-a");
+    const request = vi.fn();
+    const reader = createCachedDictionaryReader(cache, request);
+    let hook!: ReturnType<typeof useWordExplainer>;
+    function Harness() {
+      hook = useWordExplainer({
+        dictionaryReader: reader,
+        deferDictionaryLookup: true,
+        dictionaryLookupDelayMs: 350,
+      });
+      return null;
+    }
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(<Harness />);
+    });
+    try {
+      await act(async () => {
+        hook.handleWordClick("Private", "An account-private context.");
+      });
+      expect(hook.selectedWord).toBe("private");
+      expect(request).not.toHaveBeenCalled();
+      expect(apiPost).not.toHaveBeenCalled();
+      await act(async () => {
+        cache.setScope("https://server/account-b");
+        cache.setScope("https://server/account-a");
+      });
+      expect(hook.selectedWord).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(1_000);
+        await flushPromises();
+      });
+      expect(request).not.toHaveBeenCalled();
+      expect(apiPost).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        renderer.unmount();
+      });
+      cache.dispose();
+    }
+  });
+
   it("records each user lookup once, not cached restoration, source refresh or explicit read retries, and closes on account retirement", async () => {
     const cache = new ClientReadCache(createMemoryCacheStorage());
     cache.setScope("https://server/account-a");
