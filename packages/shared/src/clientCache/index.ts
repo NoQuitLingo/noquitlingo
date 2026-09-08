@@ -21,4 +21,5 @@ export * from "./resources/dictionary";
 export * from "./resources/statistics";
 export * from "./resources/reviewPreview";
 export * from "./resources/pdfManifest";
+export * from "./resources/comicManifest";
 export { cacheGenerationScope, cacheInvalidationScopes } from "./generations";

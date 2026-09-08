@@ -63,6 +63,7 @@ export * from "./hooks/usePerformanceStats";
 export * from "./hooks/useStatisticsCalendar";
 export * from "./hooks/useReviewHubReadModel";
 export * from "./hooks/usePdfReadModel";
+export * from "./hooks/useComicReadModel";
 export * from "./utils/resolveReviewPreviewLaunch";
 export * from "./hooks/usePodcast";
 export * from "./hooks/usePodcastReview";

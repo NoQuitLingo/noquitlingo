@@ -4,6 +4,7 @@ export type CacheReadErrorCode =
   | "forbidden"
   | "not-found"
   | "invalid-response"
+  | "revision-changed"
   | "obsolete";
 
 /** Fixed technical codes; UI maps these to localized product copy. */
@@ -22,6 +23,8 @@ export function cacheReadErrorForStatus(status: number): CacheReadError {
         ? "forbidden"
         : status === 404 || status === 410
           ? "not-found"
-          : "unavailable",
+          : status === 409
+            ? "revision-changed"
+            : "unavailable",
   );
 }

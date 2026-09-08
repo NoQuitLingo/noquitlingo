@@ -1,0 +1,117 @@
+import { fetchConditionalCacheJson } from "../conditionalJson";
+import { CacheReadError } from "../errors";
+import type { CacheResource } from "../types";
+import type { NavigationRequest } from "./navigation";
+import { isExactDocumentRevision } from "./pdfManifest";
+
+export interface ComicManifest {
+  id: string;
+  source_type: "comic";
+  title: string;
+  metadata: {
+    document_revision: string;
+    page_count: number;
+    reading_direction: "ltr" | "rtl" | "unknown";
+    page_refs: Array<{
+      index: number;
+      asset_path: string;
+      width?: number;
+      height?: number;
+    }>;
+  };
+}
+
+const invalid = (): never => {
+  throw new CacheReadError("invalid-response");
+};
+const object = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : invalid();
+const dimension = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : invalid();
+
+/** Directory only. Archive paths, signed URLs, provider jobs, OCR and learning
+ * state have separate owners and must not survive inside this projection. */
+export function projectComicManifest(
+  input: unknown,
+  sourceId: string,
+): ComicManifest {
+  const value = object(input);
+  const metadata = object(value.metadata);
+  const count = metadata.page_count;
+  if (
+    !/^comic:.+:0$/.test(sourceId) ||
+    value.id !== sourceId ||
+    value.source_type !== "comic" ||
+    typeof value.title !== "string" ||
+    !isExactDocumentRevision(metadata.document_revision) ||
+    typeof count !== "number" ||
+    !Number.isSafeInteger(count) ||
+    count <= 0 ||
+    !Array.isArray(metadata.page_refs) ||
+    metadata.page_refs.length !== count
+  )
+    invalid();
+  const direction = metadata.reading_direction ?? "unknown";
+  if (direction !== "ltr" && direction !== "rtl" && direction !== "unknown")
+    invalid();
+  return {
+    id: sourceId,
+    source_type: "comic",
+    title: value.title as string,
+    metadata: {
+      document_revision: metadata.document_revision as string,
+      page_count: count as number,
+      reading_direction:
+        direction as ComicManifest["metadata"]["reading_direction"],
+      page_refs: (metadata.page_refs as unknown[]).map((entry, index) => {
+        const page = object(entry);
+        if (page.index !== index || page.asset_path !== `pages/${index}`)
+          invalid();
+        return {
+          index,
+          asset_path: `pages/${index}`,
+          ...(page.width != null ? { width: dimension(page.width) } : {}),
+          ...(page.height != null ? { height: dimension(page.height) } : {}),
+        };
+      }),
+    },
+  };
+}
+
+export function comicManifestResource(
+  request: NavigationRequest,
+  sourceId: string,
+  locale: string,
+): CacheResource<ComicManifest> {
+  return {
+    domain: "visual-content",
+    representation: "comic-manifest-v1",
+    id: sourceId,
+    parameters: { locale },
+    validate: (value): value is ComicManifest => {
+      try {
+        return (
+          JSON.stringify(projectComicManifest(value, sourceId)) ===
+          JSON.stringify(value)
+        );
+      } catch {
+        return false;
+      }
+    },
+    fetch: ({ signal, validators }) =>
+      fetchConditionalCacheJson({
+        signal,
+        validators,
+        request: (init) =>
+          request(
+            `/api/content/bundle?${new URLSearchParams({ source_id: sourceId })}`,
+            init,
+          ),
+        project: (value) => projectComicManifest(value, sourceId),
+      }),
+  };
+}
