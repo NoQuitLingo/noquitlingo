@@ -8,6 +8,7 @@ class ComicArchiveFingerprint:
     resolved_path: str
     size_bytes: int
     modified_ns: int
+    document_revision: str
 
 
 @dataclass(frozen=True)

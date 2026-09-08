@@ -3,9 +3,15 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
-from app.services.content_providers.comic.archive_reader import ComicArchiveError, list_zip_pages
+from app.services.content_providers.comic.archive_reader import (
+    ComicArchiveError,
+    list_zip_pages,
+)
 from app.services.content_providers.comic.comic_info import parse_comic_info_xml
-from app.services.content_providers.comic.image_metadata import read_image_dimensions_from_stream
+from app.services.content_providers.comic.image_metadata import (
+    read_image_dimensions_from_stream,
+)
+from app.services.content_providers.comic.revision import build_comic_fingerprint
 from app.services.content_providers.comic.types import (
     ComicArchiveFingerprint,
     ComicManifest,
@@ -18,12 +24,7 @@ COVER_TOKENS = ("cover", "front", "folder")
 
 
 def build_fingerprint(path: Path) -> ComicArchiveFingerprint:
-    stat = path.stat()
-    return ComicArchiveFingerprint(
-        resolved_path=str(path.resolve()),
-        size_bytes=stat.st_size,
-        modified_ns=stat.st_mtime_ns,
-    )
+    return build_comic_fingerprint(path)
 
 
 def _load_comic_info(path: Path) -> ComicMetadata:
@@ -42,7 +43,9 @@ def _cover_index(pages: list[ComicPageEntry]) -> int | None:
     return pages[0].index if pages else None
 
 
-def _page_dimensions(path: Path, pages: list[ComicPageEntry]) -> dict[str, tuple[int, int]]:
+def _page_dimensions(
+    path: Path, pages: list[ComicPageEntry]
+) -> dict[str, tuple[int, int]]:
     dimensions: dict[str, tuple[int, int]] = {}
     with ZipFile(path) as zf:
         for page in pages:
@@ -79,11 +82,18 @@ def build_comic_manifest_from_pages(
             byte_size=page.byte_size,
             width=page.width,
             height=page.height,
-            roles=tuple((*page.roles, "cover")) if page.index == cover_index else page.roles,
+            roles=tuple((*page.roles, "cover"))
+            if page.index == cover_index
+            else page.roles,
         )
         for page in pages
     )
-    resolved_title = title or resolved_metadata.title or resolved_metadata.series or archive_path.stem
+    resolved_title = (
+        title
+        or resolved_metadata.title
+        or resolved_metadata.series
+        or Path(filename).stem
+    )
     cover_asset_path = f"pages/{cover_index}" if cover_index is not None else None
     return ComicManifest(
         item_id=item_id,
@@ -91,7 +101,7 @@ def build_comic_manifest_from_pages(
         title=resolved_title,
         archive_path=archive_path,
         fingerprint=build_fingerprint(archive_path),
-        format=(format_name or archive_path.suffix.lower().lstrip(".")),
+        format=(format_name or Path(filename).suffix.lower().lstrip(".")),
         page_count=len(normalized_pages),
         pages=normalized_pages,
         cover_asset_path=cover_asset_path,
@@ -99,7 +109,9 @@ def build_comic_manifest_from_pages(
     )
 
 
-def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> ComicManifest:
+def build_comic_manifest(
+    *, archive_path: Path, filename: str, item_id: str
+) -> ComicManifest:
     raw_pages = list_zip_pages(archive_path)
     if not raw_pages:
         raise ComicArchiveError(
@@ -115,8 +127,12 @@ def build_comic_manifest(*, archive_path: Path, filename: str, item_id: str) -> 
             asset_path=page.asset_path,
             media_type=page.media_type,
             byte_size=page.byte_size,
-            width=dimensions[page.entry_name][0] if page.entry_name in dimensions else None,
-            height=dimensions[page.entry_name][1] if page.entry_name in dimensions else None,
+            width=dimensions[page.entry_name][0]
+            if page.entry_name in dimensions
+            else None,
+            height=dimensions[page.entry_name][1]
+            if page.entry_name in dimensions
+            else None,
             roles=page.roles,
         )
         for page in raw_pages

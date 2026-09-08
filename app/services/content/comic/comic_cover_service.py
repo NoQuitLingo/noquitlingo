@@ -13,7 +13,9 @@ from app.config import settings
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.comic import archive_tool as comic_archive_tool
 from app.services.content_providers.comic.archive_reader import read_rar_page_bytes
-from app.services.content_providers.comic.epub_comic_adapter import read_epub_comic_page_bytes
+from app.services.content_providers.comic.epub_comic_adapter import (
+    read_epub_comic_page_bytes,
+)
 from app.services.content_providers.comic.types import ComicManifest
 
 
@@ -26,7 +28,10 @@ def generate_comic_cover_metadata(manifest: ComicManifest) -> dict[str, Any] | N
     cover_asset_path = manifest.cover_asset_path
     if not cover_asset_path:
         return None
-    page = next((entry for entry in manifest.pages if entry.asset_path == cover_asset_path), None)
+    page = next(
+        (entry for entry in manifest.pages if entry.asset_path == cover_asset_path),
+        None,
+    )
     if page is None:
         return None
     try:
@@ -131,6 +136,7 @@ def _source_fingerprint(manifest: ComicManifest, cover_asset_path: str) -> str:
     value = "|".join(
         [
             COMIC_COVER_GENERATOR,
+            fingerprint.document_revision,
             fingerprint.resolved_path,
             str(fingerprint.size_bytes),
             str(fingerprint.modified_ns),

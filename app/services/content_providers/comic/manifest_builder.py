@@ -71,6 +71,7 @@ def build_comic_bundle_from_manifest(
             "content_profile": "image_pages",
             "progress_unit": "page",
             "page_count": manifest.page_count,
+            "document_revision": manifest.fingerprint.document_revision,
             "cover_asset_path": manifest.cover_asset_path,
             "reading_direction": manifest.metadata.reading_direction,
             "comic_metadata": manifest.metadata.to_dict(),

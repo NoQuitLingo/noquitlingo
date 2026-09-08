@@ -1,6 +1,8 @@
 from pathlib import Path
+from dataclasses import replace
 from typing import Any
 from zipfile import ZipFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.models.content.content_schemas import ContentBundle, SourceType
 from app.services.content_providers.base import BaseContentProvider
@@ -22,11 +24,18 @@ from app.services.content.comic.comic_cover_service import (
 from app.services.content.comic.comic_page_variant_service import (
     get_optimized_comic_page_asset,
 )
-from app.services.content_providers.comic.library_repository import ComicLibraryRepository
+from app.services.content_providers.comic.library_repository import (
+    ComicLibraryRepository,
+)
 from app.services.content_providers.comic.manifest_builder import (
     build_comic_bundle_from_manifest,
     build_comic_capabilities,
 )
+from app.services.content_providers.comic.revision import (
+    comic_source_snapshot,
+    require_comic_revision,
+)
+from app.services.content_providers.comic.types import ComicManifest
 
 
 class ComicProvider(BaseContentProvider):
@@ -39,6 +48,11 @@ class ComicProvider(BaseContentProvider):
 
     def get_capabilities(self) -> dict[str, bool]:
         return build_comic_capabilities()
+
+    def get_manifest(
+        self, filename: str, *, item_id: str | None = None
+    ) -> ComicManifest | None:
+        return self.repository.get_manifest_for_item(filename, item_id)
 
     def list_books(self) -> list[dict[str, Any]]:
         return self.repository.list_books()
@@ -85,7 +99,8 @@ class ComicProvider(BaseContentProvider):
             raise ValueError("Comic filename is required")
         if unit_index != 0:
             raise IndexError("Comic MVP supports only unit index 0")
-        manifest = self.repository.get_manifest_for_item(
+        manifest = await run_in_threadpool(
+            self.repository.get_manifest_for_item,
             str(filename),
             str(item_id) if isinstance(item_id, str) and item_id.strip() else None,
         )
@@ -99,11 +114,29 @@ class ComicProvider(BaseContentProvider):
         image_path: str,
         *,
         item_id: str | None = None,
+        expected_document_revision: str | None = None,
     ) -> tuple[bytes, str]:
-        manifest = self.repository.get_manifest_for_item(filename, item_id)
+        manifest = self.repository.get_manifest_for_item(
+            filename,
+            item_id,
+            expected_document_revision=expected_document_revision,
+        )
         if manifest is None:
             raise FileNotFoundError(f"Comic not found: {filename}")
-        page = next((page for page in manifest.pages if page.asset_path == image_path), None)
+        require_comic_revision(manifest.fingerprint, expected_document_revision)
+        with comic_source_snapshot(
+            manifest.archive_path, manifest.fingerprint
+        ) as snapshot:
+            return self._read_page_asset(
+                replace(manifest, archive_path=snapshot.path), image_path
+            )
+
+    def _read_page_asset(
+        self, manifest: ComicManifest, image_path: str
+    ) -> tuple[bytes, str]:
+        page = next(
+            (page for page in manifest.pages if page.asset_path == image_path), None
+        )
         if page is None:
             raise ComicArchiveError("Invalid comic page asset path")
         if manifest.format in {"cbr", "rar"}:
@@ -142,4 +175,9 @@ class ComicProvider(BaseContentProvider):
         manifest = self.repository.get_manifest_for_item(filename, item_id)
         if manifest is None:
             return None
-        return get_or_create_comic_cover_thumbnail_asset(manifest)
+        with comic_source_snapshot(
+            manifest.archive_path, manifest.fingerprint
+        ) as snapshot:
+            return get_or_create_comic_cover_thumbnail_asset(
+                replace(manifest, archive_path=snapshot.path)
+            )

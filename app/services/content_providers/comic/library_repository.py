@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 from pathlib import Path
 from zipfile import is_zipfile
 
@@ -18,13 +19,19 @@ from app.services.content_providers.comic.archive_tool import (
     ArchiveToolConfig,
     resolve_archive_tool,
 )
-from app.services.content_providers.comic.epub_comic_adapter import build_epub_comic_manifest
+from app.services.content_providers.comic.epub_comic_adapter import (
+    build_epub_comic_manifest,
+)
 from app.services.content_providers.comic.manifest import (
     build_comic_manifest,
     build_comic_manifest_from_pages,
 )
 from app.services.content_providers.comic.manifest_cache import comic_manifest_cache
 from app.services.content_providers.comic.types import ComicManifest
+from app.services.content_providers.comic.revision import (
+    build_comic_fingerprint,
+    comic_source_snapshot,
+)
 
 
 SUPPORTED_COMIC_ARCHIVE_EXTENSIONS = {".cbz", ".zip", ".cbr", ".rar", ".epub"}
@@ -75,22 +82,43 @@ class ComicLibraryRepository:
         self,
         filename: str,
         item_id: str | None = None,
+        *,
+        expected_document_revision: str | None = None,
     ) -> ComicManifest | None:
         resolved = self.resolve_scoped_filepath(filename)
         if not resolved:
             return None
         path, _prefix = resolved
-        resolved_item_id = (item_id or "").strip() or self.compute_book_id(path)
+        if item_id and expected_document_revision:
+            cached = comic_manifest_cache.get_revision(
+                path, item_id, expected_document_revision
+            )
+            if cached is not None:
+                return cached
+        fingerprint = build_comic_fingerprint(path)
+        resolved_item_id = (item_id or "").strip()
+        if not resolved_item_id:
+            with comic_source_snapshot(path, fingerprint) as snapshot:
+                resolved_item_id = self.compute_book_id(snapshot.path)
+
+        def build_verified():
+            with comic_source_snapshot(path, fingerprint) as snapshot:
+                manifest = self._build_manifest_for_path(
+                    snapshot.path, filename, resolved_item_id
+                )
+            return replace(manifest, archive_path=path, fingerprint=fingerprint)
+
         return comic_manifest_cache.get_or_build(
             path,
-            lambda: self._build_manifest_for_path(path, filename, resolved_item_id),
+            build_verified,
             item_id=resolved_item_id,
+            fingerprint=fingerprint,
         )
 
     def _build_manifest_for_path(
         self, path: Path, filename: str, item_id: str
     ) -> ComicManifest:
-        suffix = path.suffix.lower()
+        suffix = Path(filename).suffix.lower()
         if suffix == ".epub":
             return build_epub_comic_manifest(
                 archive_path=path,
@@ -136,11 +164,18 @@ class ComicLibraryRepository:
 
     def _catalog_item_from_manifest(self, manifest: ComicManifest) -> dict:
         thumbnail_url = None
-        cover_metadata = generate_comic_cover_metadata(manifest)
+        with comic_source_snapshot(
+            manifest.archive_path, manifest.fingerprint
+        ) as snapshot:
+            cover_metadata = generate_comic_cover_metadata(
+                replace(manifest, archive_path=snapshot.path)
+            )
         if cover_metadata:
             thumbnail_url = build_comic_cover_thumbnail_url(
                 manifest.item_id,
-                cover_metadata.get("version") if isinstance(cover_metadata.get("version"), str) else None,
+                cover_metadata.get("version")
+                if isinstance(cover_metadata.get("version"), str)
+                else None,
             )
         if manifest.cover_asset_path:
             thumbnail_url = thumbnail_url or (
@@ -152,20 +187,29 @@ class ComicLibraryRepository:
             "title": manifest.title,
             "format": manifest.format,
             "page_count": manifest.page_count,
+            "document_revision": manifest.fingerprint.document_revision,
             "cover_asset_path": manifest.cover_asset_path,
             "thumbnail_url": thumbnail_url,
             "cover": cover_metadata,
             "metadata": manifest.metadata.to_dict(),
             "size_bytes": manifest.fingerprint.size_bytes,
-            "modified_at": manifest.archive_path.stat().st_mtime,
+            "modified_at": manifest.fingerprint.modified_ns / 1_000_000_000,
         }
 
     def _invalid_catalog_item(
         self, path: Path, filename: str, exc: ComicArchiveError
     ) -> dict:
         stat = path.stat()
+        # An unreadable oversized entry must not bypass the admission limit just
+        # to compute a legacy ID. This ID is display-only, never a byte revision.
+        item_id = (
+            "unreadable-"
+            + hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:16]
+            if exc.diagnostic_code == "archive_too_large"
+            else self.compute_book_id(path)
+        )
         return {
-            "id": self.compute_book_id(path),
+            "id": item_id,
             "filename": filename,
             "title": path.stem,
             "format": path.suffix.lower().lstrip("."),

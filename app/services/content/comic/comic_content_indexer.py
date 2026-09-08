@@ -149,6 +149,7 @@ async def index_comic_content(
             "filename": filename,
             "format": book.get("format"),
             "page_count": page_count,
+            "document_revision": book.get("document_revision"),
             "cover_asset_path": book.get("cover_asset_path"),
             "metadata": metadata,
             "index_status": index_status,
