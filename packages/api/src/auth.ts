@@ -1,4 +1,18 @@
 import { TokenStorage, localStorageAdapter } from "./storage";
+import { publishApiMutation } from "./apiMutations";
+import { RequestTimeoutError, runWithRequestDeadline } from "./requestDeadline";
+import {
+  cachedSessionKey,
+  cacheableAvatarUrl,
+  isCacheableSessionUser,
+  restoreCachedSession,
+  tokenSubject,
+  type CachedSessionProfile,
+} from "./cachedSession";
+export {
+  CACHED_SESSION_LEASE_MS,
+  type CachedSessionProfile,
+} from "./cachedSession";
 
 const API_BASE = "/api/auth";
 export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
@@ -20,6 +34,21 @@ const TOKEN_EXPIRY_KEY = "token_expiry";
 const REFRESH_TOKEN_KEY = "refresh_token";
 type RequestHeadersProvider = () => HeadersInit | Promise<HeadersInit>;
 export type AccessTokenListener = (token: string | null) => void;
+
+export class AuthSessionExpiredError extends Error {
+  readonly status = 401;
+  constructor() {
+    super("Session expired");
+    this.name = "AuthSessionExpiredError";
+  }
+}
+
+export class AuthRuntimeChangedError extends Error {
+  constructor() {
+    super("Authentication runtime changed");
+    this.name = "AuthRuntimeChangedError";
+  }
+}
 
 export interface ApiRequestObservation {
   method: string;
@@ -147,6 +176,8 @@ export class AuthService {
   private refreshPromise: Promise<any> | null = null;
   private requestHeadersProvider: RequestHeadersProvider | null = null;
   private accessTokenListeners = new Set<AccessTokenListener>();
+  private runtimeGeneration = 0;
+  private sessionScope: string | null = null;
 
   constructor(storage: TokenStorage = localStorageAdapter) {
     this.storage = storage;
@@ -156,7 +187,96 @@ export class AuthService {
    * Set the storage adapter (e.g. for React Native)
    */
   setStorage(storage: TokenStorage) {
+    if (this.storage === storage) return;
+    this.invalidateRuntime();
     this.storage = storage;
+  }
+
+  /** Call before switching accounts, including two accounts on the same backend. */
+  invalidateRuntime() {
+    this.runtimeGeneration++;
+    this.refreshPromise = null;
+  }
+
+  setSessionScope(scope: string | null) {
+    if (this.sessionScope === scope) return;
+    this.invalidateRuntime();
+    this.sessionScope = scope;
+  }
+
+  getSessionScope() {
+    return this.sessionScope;
+  }
+
+  /** A scope can change A -> B -> A while a domain operation awaits storage or
+   * body decoding. Capture once before the wait; scope equality is insufficient. */
+  captureRuntimeGuard(): () => boolean {
+    const generation = this.runtimeGeneration;
+    return () => generation === this.runtimeGeneration;
+  }
+
+  private assertRuntime(generation: number) {
+    if (generation !== this.runtimeGeneration)
+      throw new AuthRuntimeChangedError();
+  }
+
+  async getCachedCurrentUser(): Promise<CachedSessionProfile | null> {
+    const scope = this.sessionScope;
+    const generation = this.runtimeGeneration;
+    if (!scope) return null;
+    try {
+      const [raw, token] = await Promise.all([
+        this.storage.getItem(cachedSessionKey(scope)),
+        this.getAccessToken(),
+      ]);
+      this.assertRuntime(generation);
+      return restoreCachedSession(raw, scope, token);
+    } catch (error) {
+      if (error instanceof AuthRuntimeChangedError) throw error;
+      return null;
+    }
+  }
+
+  async forgetCachedSession(
+    scope: string | null = this.sessionScope,
+    storage: TokenStorage = this.storage,
+  ): Promise<void> {
+    if (scope) await storage.removeItem(cachedSessionKey(scope));
+  }
+
+  private async rememberVerifiedUser(user: UserProfile, generation: number) {
+    this.assertRuntime(generation);
+    const scope = this.sessionScope;
+    if (!scope || !isCacheableSessionUser(user)) return;
+    const token = await this.getAccessToken();
+    this.assertRuntime(generation);
+    if (tokenSubject(token) !== user.id) return;
+    // Project only profile fields, never credentials or arbitrary response extras.
+    const { id, email, username, avatar_url, role, is_active, created_at } =
+      user;
+    const snapshot: CachedSessionProfile = {
+      schema: 1,
+      scope,
+      verifiedAt: Date.now(),
+      user: {
+        id,
+        email,
+        username,
+        avatar_url: cacheableAvatarUrl(avatar_url),
+        role,
+        is_active,
+        created_at,
+      },
+    };
+    try {
+      await this.storage.setItem(
+        cachedSessionKey(scope),
+        JSON.stringify(snapshot),
+      );
+    } catch {
+      /* Persistence must not fail a verified online session. */
+    }
+    this.assertRuntime(generation);
   }
 
   /**
@@ -165,9 +285,11 @@ export class AuthService {
    */
   setBaseUrl(url: string) {
     const normalized = url.trim();
-    this.baseUrl = normalized.endsWith("/")
+    const next = normalized.endsWith("/")
       ? normalized.slice(0, -1)
       : normalized;
+    if (next !== this.baseUrl) this.invalidateRuntime();
+    this.baseUrl = next;
   }
 
   getBaseUrl(): string {
@@ -215,9 +337,11 @@ export class AuthService {
     fullUrl: string,
     options: RequestInit = {},
   ): Promise<Response> {
+    const generation = this.runtimeGeneration;
     const headers = await this.applyRequestHeadersProvider(
       toRequestHeaders(options.headers),
     );
+    this.assertRuntime(generation);
     return fetch(fullUrl, { ...options, headers });
   }
 
@@ -302,11 +426,15 @@ export class AuthService {
     expiresIn: number,
     refreshToken?: string,
   ) {
+    const generation = this.runtimeGeneration;
     await this.storage.setItem(ACCESS_TOKEN_KEY, token);
+    this.assertRuntime(generation);
     const expiry = Date.now() + expiresIn * 1000;
     await this.storage.setItem(TOKEN_EXPIRY_KEY, expiry.toString());
+    this.assertRuntime(generation);
     if (typeof refreshToken === "string" && refreshToken.trim()) {
       await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
+      this.assertRuntime(generation);
     }
     this.notifyAccessTokenListeners(token);
   }
@@ -315,10 +443,17 @@ export class AuthService {
    * Clear stored tokens
    */
   async clearTokens() {
-    await this.storage.removeItem(ACCESS_TOKEN_KEY);
-    await this.storage.removeItem(TOKEN_EXPIRY_KEY);
-    await this.storage.removeItem(REFRESH_TOKEN_KEY);
+    this.invalidateRuntime();
+    const generation = this.runtimeGeneration;
     this.notifyAccessTokenListeners(null);
+    await this.forgetCachedSession().catch(() => undefined);
+    this.assertRuntime(generation);
+    await this.storage.removeItem(ACCESS_TOKEN_KEY);
+    this.assertRuntime(generation);
+    await this.storage.removeItem(TOKEN_EXPIRY_KEY);
+    this.assertRuntime(generation);
+    await this.storage.removeItem(REFRESH_TOKEN_KEY);
+    this.assertRuntime(generation);
   }
 
   /**
@@ -338,12 +473,26 @@ export class AuthService {
     password: string,
     username: string | null = null,
   ) {
+    return runWithRequestDeadline(
+      (signal) => this.registerInternal(email, password, username, signal),
+      15_000,
+    );
+  }
+
+  private async registerInternal(
+    email: string,
+    password: string,
+    username: string | null,
+    signal: AbortSignal,
+  ) {
+    const generation = this.runtimeGeneration;
     const response = await this.requestFetch(
       this.getFullUrl(`${API_BASE}/register`),
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, username }),
+        signal,
       },
     );
 
@@ -351,13 +500,28 @@ export class AuthService {
       throw await apiErrorFromResponse(response, "Registration failed.");
     }
 
-    return await response.json();
+    const data = await response.json();
+    this.assertRuntime(generation);
+    if (signal.aborted) throw new RequestTimeoutError();
+    return data;
   }
 
   /**
    * Login with email and password
    */
   async login(email: string, password: string) {
+    return runWithRequestDeadline(
+      (signal) => this.loginInternal(email, password, signal),
+      15_000,
+    );
+  }
+
+  private async loginInternal(
+    email: string,
+    password: string,
+    signal: AbortSignal,
+  ) {
+    const generation = this.runtimeGeneration;
     const response = await this.requestFetch(
       this.getFullUrl(`${API_BASE}/login`),
       {
@@ -365,6 +529,7 @@ export class AuthService {
         headers: { "Content-Type": "application/json" },
         credentials: "include", // Include cookies for refresh token
         body: JSON.stringify({ email, password }),
+        signal,
       },
     );
 
@@ -373,6 +538,8 @@ export class AuthService {
     }
 
     const data = await response.json();
+    this.assertRuntime(generation);
+    if (signal.aborted) throw new RequestTimeoutError();
     await this.setAccessToken(
       data.access_token,
       data.expires_in,
@@ -389,11 +556,14 @@ export class AuthService {
       return this.refreshPromise;
     }
 
-    this.refreshPromise = this.refreshAccessTokenInternal().finally(() => {
-      this.refreshPromise = null;
+    const promise = runWithRequestDeadline(
+      (signal) => this.refreshAccessTokenInternal(signal),
+      15_000,
+    ).finally(() => {
+      if (this.refreshPromise === promise) this.refreshPromise = null;
     });
-
-    return this.refreshPromise;
+    this.refreshPromise = promise;
+    return promise;
   }
 
   private isSessionExpiredStatus(status: number): boolean {
@@ -404,9 +574,11 @@ export class AuthService {
     await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  private async refreshAccessTokenInternal() {
+  private async refreshAccessTokenInternal(signal: AbortSignal) {
+    const generation = this.runtimeGeneration;
     let lastError: Error | null = null;
     const refreshToken = await this.getRefreshToken();
+    this.assertRuntime(generation);
 
     const refreshHeaders: HeadersInit = {};
     let refreshBody: string | undefined;
@@ -417,6 +589,8 @@ export class AuthService {
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
+        this.assertRuntime(generation);
+        if (signal.aborted) throw new RequestTimeoutError();
         const response = await this.requestFetch(
           this.getFullUrl(`${API_BASE}/refresh`),
           {
@@ -424,11 +598,17 @@ export class AuthService {
             credentials: "include", // Include cookies for refresh token
             headers: refreshHeaders,
             body: refreshBody,
+            signal,
           },
         );
 
+        this.assertRuntime(generation);
+        if (signal.aborted) throw new RequestTimeoutError();
+
         if (response.ok) {
           const data = await response.json();
+          this.assertRuntime(generation);
+          if (signal.aborted) throw new RequestTimeoutError();
           await this.setAccessToken(
             data.access_token,
             data.expires_in,
@@ -439,7 +619,7 @@ export class AuthService {
 
         if (this.isSessionExpiredStatus(response.status)) {
           await this.clearTokens();
-          throw new Error("Session expired");
+          throw new AuthSessionExpiredError();
         }
 
         if (attempt === 0) {
@@ -447,9 +627,17 @@ export class AuthService {
           continue;
         }
 
-        throw new Error(`Refresh failed (${response.status})`);
+        throw new ApiError(
+          response.status,
+          "Session verification unavailable",
+          response,
+        );
       } catch (error) {
-        if (error instanceof Error && error.message === "Session expired") {
+        if (
+          error instanceof AuthSessionExpiredError ||
+          error instanceof AuthRuntimeChangedError ||
+          signal.aborted
+        ) {
           throw error;
         }
 
@@ -470,13 +658,21 @@ export class AuthService {
    * Logout
    */
   async logout() {
+    const fullUrl = this.getFullUrl(`${API_BASE}/logout`);
+    // Revoke local display/tokens even if the logout request never reaches the server.
+    const generation = this.runtimeGeneration + 1;
+    await this.clearTokens();
+    this.assertRuntime(generation);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
-      await this.requestFetch(this.getFullUrl(`${API_BASE}/logout`), {
+      await this.requestFetch(fullUrl, {
         method: "POST",
         credentials: "include",
+        signal: controller.signal,
       });
     } finally {
-      await this.clearTokens();
+      clearTimeout(timeout);
     }
   }
 
@@ -484,51 +680,54 @@ export class AuthService {
    * Get current user profile
    */
   async getCurrentUser(): Promise<UserProfile | null> {
-    let token = await this.getAccessToken();
-
-    // 1. Proactive check
-    if (!token) return null;
-
-    // 2. Proactive Refresh
-    if (await this.isTokenExpired()) {
-      try {
-        await this.refreshAccessToken();
-        token = await this.getAccessToken();
-      } catch {
-        return null;
-      }
-    }
-
-    // 3. Make the request
-    const response = await this.requestFetch(
-      this.getFullUrl(`${API_BASE}/me`),
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
+    return runWithRequestDeadline(
+      (signal) => this.loadCurrentUser(signal),
+      15_000,
     );
+  }
 
-    if (!response.ok) {
-      if (response.status === 401) {
-        // 4. Reactive Retry
-        try {
-          await this.refreshAccessToken();
-          return await this.getCurrentUser(); // Recurse once
-        } catch {
-          return null;
-        }
-      }
+  private async loadCurrentUser(
+    signal: AbortSignal,
+  ): Promise<UserProfile | null> {
+    const generation = this.runtimeGeneration;
+    const token = await this.getAccessToken();
+    this.assertRuntime(generation);
+    if (!token) return null;
+    let response: Response;
+    try {
+      response = await this.authFetch(`${API_BASE}/me`, { signal });
+    } catch (error) {
+      if (error instanceof AuthSessionExpiredError) return null;
+      throw error;
+    }
+    this.assertRuntime(generation);
+    if (response.status === 401 || response.status === 403) {
+      await this.clearTokens();
       return null;
     }
-
-    return await response.json();
+    if (!response.ok)
+      throw await apiErrorFromResponse(
+        response,
+        "Session verification unavailable",
+      );
+    const user: unknown = await response.json();
+    this.assertRuntime(generation);
+    if (signal.aborted) throw new RequestTimeoutError();
+    if (isRecord(user) && user.is_active === false) {
+      await this.clearTokens();
+      return null;
+    }
+    if (!isCacheableSessionUser(user))
+      throw new ApiError(502, "Session verification unavailable");
+    await this.rememberVerifiedUser(user, generation);
+    return user;
   }
 
   /**
    * Change password
    */
   async changePassword(currentPassword: string, newPassword: string) {
+    const generation = this.runtimeGeneration;
     const response = await this.authFetch(`${API_BASE}/change-password`, {
       method: "POST",
       credentials: "include",
@@ -546,6 +745,7 @@ export class AuthService {
     }
 
     const data = await response.json();
+    this.assertRuntime(generation);
     await this.setAccessToken(
       data.access_token,
       data.expires_in,
@@ -570,21 +770,33 @@ export class AuthService {
     options: RequestInit = {},
     fetchImplementation: FetchImplementation = globalThis.fetch,
   ) {
+    const generation = this.runtimeGeneration;
+    const mutationScope = this.sessionScope;
+    const notifyMutation = (response: Response) => {
+      if (!/^(POST|PUT|PATCH|DELETE)$/i.test(options.method ?? "GET")) return;
+      if (
+        response.ok &&
+        !response.headers.get("content-type")?.includes("text/event-stream")
+      )
+        publishApiMutation(mutationScope, options.method ?? "GET", url);
+    };
     let token = await this.getAccessToken();
+    this.assertRuntime(generation);
 
     // Try to refresh if expired
-    if ((await this.isTokenExpired()) && token) {
-      try {
-        await this.refreshAccessToken();
-        token = await this.getAccessToken();
-      } catch {
-        token = null;
-      }
+    const expired = await this.isTokenExpired();
+    this.assertRuntime(generation);
+    if (expired && token) {
+      await this.refreshAccessToken();
+      token = await this.getAccessToken();
     }
+
+    this.assertRuntime(generation);
 
     const headers = await this.applyRequestHeadersProvider(
       toRequestHeaders(options.headers),
     );
+    this.assertRuntime(generation);
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
@@ -599,26 +811,35 @@ export class AuthService {
       },
       0,
     );
+    // The server can commit while this device switches accounts. Clear the
+    // captured scope, never the newly active account, even if its UI result is obsolete.
+    notifyMutation(response);
+    this.assertRuntime(generation);
 
     // If 401 and we have a token, try refresh once
     if (response.status === 401 && token) {
-      try {
-        await this.refreshAccessToken();
-        token = await this.getAccessToken();
-        if (token) {
-          headers.set("Authorization", `Bearer ${token}`);
-        } else {
-          headers.delete("Authorization");
-        }
-        return await this.observedFetch(
-          fetchImplementation,
-          fullUrl,
-          { ...options, headers },
-          1,
-        );
-      } catch {
-        // Refresh failed
+      // A failed refresh throws its transient error, not the original 401.
+      await this.refreshAccessToken();
+      token = await this.getAccessToken();
+      this.assertRuntime(generation);
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      } else {
+        headers.delete("Authorization");
       }
+      const retried = await this.observedFetch(
+        fetchImplementation,
+        fullUrl,
+        { ...options, headers },
+        1,
+      );
+      notifyMutation(retried);
+      this.assertRuntime(generation);
+      if (retried.status === 401) {
+        await this.clearTokens();
+        throw new AuthSessionExpiredError();
+      }
+      return retried;
     }
 
     return response;
