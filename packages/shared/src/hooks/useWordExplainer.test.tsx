@@ -8,7 +8,8 @@ const { apiGet, apiPost, authFetch } = vi.hoisted(() => ({
   authFetch: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   apiGet,
   apiPost,
   authFetch,
@@ -24,6 +25,13 @@ import type {
   ContextualLookupTurnRequest,
 } from "../contextualLookup";
 import { useWordExplainer, type LookupObservation } from "./useWordExplainer";
+import { ClientReadCache } from "../clientCache/clientReadCache";
+import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
+import {
+  dictionarySourcesResource,
+  dictionaryLookupResource,
+} from "../clientCache/resources/dictionary";
+import { createCachedDictionaryReader } from "../utils/dictionaryLookupReader";
 
 const flushPromises = async () => {
   await Promise.resolve();
@@ -37,6 +45,111 @@ afterEach(() => {
 });
 
 describe("useWordExplainer lookup logging", () => {
+  it("records each user lookup once, not cached restoration, source refresh or explicit read retries, and closes on account retirement", async () => {
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("https://server/account-a");
+    let definition = "Saved meaning";
+    const request = vi.fn(async (path: string) =>
+      Response.json(
+        path === "/api/dictionary/sources"
+          ? {
+              items: [
+                {
+                  source_id: "free_demo",
+                  display_name: "Demo",
+                  kind: "free",
+                  format: "sqlite",
+                  status: "ready",
+                  capabilities: ["entry"],
+                  artifact_version: 1,
+                  license: { redistributable: true },
+                },
+              ],
+              runtime: {
+                state: "ready",
+                source_count: 1,
+                queryable_source_count: 1,
+                issues: [],
+              },
+            }
+          : {
+              word: "hello",
+              found: true,
+              results: [
+                {
+                  source_id: "free_demo",
+                  word: "hello",
+                  found: true,
+                  entry: {
+                    source_id: "free_demo",
+                    word: "hello",
+                    headword: "hello",
+                    definitions: [{ text: definition }],
+                  },
+                },
+              ],
+            },
+      ),
+    );
+    await cache.read(dictionarySourcesResource(request));
+    await cache.read(dictionaryLookupResource(request, "hello", ["free_demo"]));
+    request.mockClear();
+    const reader = createCachedDictionaryReader(cache, request);
+    let hook!: ReturnType<typeof useWordExplainer>;
+    const drain = async () => {
+      for (let i = 0; i < 100; i++) await Promise.resolve();
+    };
+    function Harness() {
+      hook = useWordExplainer({ dictionaryReader: reader });
+      return null;
+    }
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(<Harness />);
+    });
+    try {
+      await act(async () => {
+        hook.handleWordClick("Hello", "Hello there.");
+        await drain();
+      });
+      expect(hook.inspectorData?.found).toBe(true);
+      expect(request).not.toHaveBeenCalled();
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      definition = "Updated meaning";
+      await act(async () => {
+        await cache.invalidate(["dictionary"]);
+        await drain();
+      });
+      expect(hook.inspectorData?.sources[0].entry?.definitions[0].text).toBe(
+        "Updated meaning",
+      );
+      await act(async () => {
+        hook.retryDictionary();
+        await drain();
+      });
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        hook.closeInspector();
+        await drain();
+      });
+      await act(async () => {
+        hook.handleWordClick("Hello", "A new lookup.");
+        await drain();
+      });
+      expect(apiPost).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        cache.setScope("https://server/account-b");
+        await drain();
+      });
+      expect(hook.selectedWord).toBeNull();
+      expect(hook.inspectorData).toBeNull();
+    } finally {
+      await act(async () => {
+        renderer.unmount();
+      });
+      cache.dispose();
+    }
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     if (typeof window !== "undefined") {
@@ -703,7 +816,7 @@ describe("useWordExplainer lookup logging", () => {
     );
   });
 
-  it("publishes dictionary data before lookup completion clears inspecting", async () => {
+  it("exposes definitions immediately but keeps history waiting for the lookup log", async () => {
     let finishLog!: (value: { id: number }) => void;
     apiGet.mockImplementation(async (url: string) => {
       if (url === "/api/dictionary/sources") {

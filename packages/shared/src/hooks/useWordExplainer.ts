@@ -6,14 +6,26 @@ import {
   useMemo,
   type SetStateAction,
 } from "react";
-import { apiPost, apiGet, type DictionaryRuntimeState } from "@lumoralingo/api";
-import {
-  toDictionaryDisplayEntry,
-  type DictionaryDisplayEntry,
-} from "../utils/dictionaryDisplay";
-import { getDefaultDictionarySourceIds } from "../utils/dictionarySourceSelection";
+import { apiPost, apiGet, runWithRequestDeadline } from "@lumoralingo/api";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
-import { normalizeDictionaryRuntimeState } from "../utils/dictionaryAvailability";
+import {
+  normalizeSourceIds,
+  type InspectorData,
+  type InspectorSourceData,
+  type DictionaryLookupClient,
+} from "../utils/dictionaryLookupModel";
+import {
+  createDictionaryReader,
+  observeDictionaryLookup,
+  type DictionaryReader,
+} from "../utils/dictionaryLookupReader";
+export type {
+  InspectorData,
+  InspectorSourceData,
+  DictionarySourceListResult,
+  DictionaryMultiLookupResult,
+  DictionaryLookupClient,
+} from "../utils/dictionaryLookupModel";
 import {
   DEFAULT_EXPLANATION_LOCALE,
   normalizeExplanationLocale,
@@ -35,53 +47,6 @@ import {
 export interface ExtraContext {
   prevSentence: string | null;
   nextSentence: string | null;
-}
-
-export interface InspectorData {
-  word: string;
-  sources: InspectorSourceData[];
-  found: boolean;
-  dictionaryState?: DictionaryRuntimeState;
-}
-
-export interface InspectorSourceData {
-  sourceId: string;
-  displayName: string;
-  found: boolean;
-  entry?: DictionaryDisplayEntry;
-  entries: DictionaryDisplayEntry[];
-  raw?: any;
-}
-
-interface DictionarySourceSummary {
-  source_id: string;
-  display_name?: string;
-  kind?: string;
-  format?: string;
-  capabilities?: string[];
-  status?: string;
-  license?: {
-    redistributable?: boolean;
-  } | null;
-}
-
-export interface DictionarySourceListResult {
-  items: DictionarySourceSummary[];
-  runtime?: { state?: DictionaryRuntimeState };
-}
-
-export interface DictionaryMultiLookupResult {
-  word: string;
-  found: boolean;
-  results: unknown[];
-}
-
-export interface DictionaryLookupClient {
-  listSources: () => Promise<DictionarySourceListResult>;
-  lookupSources: (
-    word: string,
-    sourceIds?: string[],
-  ) => Promise<DictionaryMultiLookupResult>;
 }
 
 export interface LookupSourceMeta {
@@ -211,6 +176,7 @@ export interface UseWordExplainerOptions {
   dictionarySourceIds?: string[];
   getDictionarySourceIds?: () => string[] | null | undefined;
   dictionaryLookupClient?: DictionaryLookupClient;
+  dictionaryReader?: DictionaryReader;
   contextualLookupStreamClient?: ContextualLookupStreamClient;
   contextualLookupMaxTurns?: number;
   onContextualLookupTelemetry?: (event: ContextualLookupTelemetryEvent) => void;
@@ -276,28 +242,6 @@ const getExplanationRequestKey = (payload: ExplainWordPayload) =>
 const WEB_SETTINGS_STORAGE_KEY = "user_settings";
 const ZUSTAND_SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
-const normalizeSourceIds = (sourceIds?: unknown): string[] => {
-  if (!Array.isArray(sourceIds)) {
-    return [];
-  }
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const raw of sourceIds) {
-    const sourceId = String(raw || "").trim();
-    if (!sourceId || seen.has(sourceId)) {
-      continue;
-    }
-    seen.add(sourceId);
-    result.push(sourceId);
-  }
-  return result;
-};
-
-const isReadyEntrySource = (source: DictionarySourceSummary) =>
-  source?.status === "ready" &&
-  Array.isArray(source?.capabilities) &&
-  source.capabilities.includes("entry");
-
 const getPersistedDictionarySourceIds = (): string[] => {
   if (typeof window === "undefined") {
     return [];
@@ -331,61 +275,6 @@ const getPersistedDictionarySourceIds = (): string[] => {
   return [];
 };
 
-const toInspectorSourceData = (
-  lookup: any,
-  sourceMeta?: any,
-): InspectorSourceData => {
-  const displayEntry = toDictionaryDisplayEntry(lookup?.entry);
-  return {
-    sourceId: lookup?.source_id || sourceMeta?.source_id || "",
-    displayName:
-      sourceMeta?.display_name ||
-      lookup?.source_id ||
-      sourceMeta?.source_id ||
-      "",
-    found: Boolean(lookup?.found && displayEntry),
-    entry: displayEntry || undefined,
-    entries: displayEntry ? [displayEntry] : [],
-    raw: lookup,
-  };
-};
-
-const mergePhraseAndKeywordInspectorData = (
-  phraseData: InspectorData,
-  keyWordData: InspectorData,
-): InspectorData => {
-  if (!phraseData.found) {
-    return keyWordData.found ? keyWordData : phraseData;
-  }
-
-  const keyWordSourceById = new Map(
-    keyWordData.sources.map((source) => [source.sourceId, source]),
-  );
-  const mergedSources = phraseData.sources.map((source) => {
-    if (source.found) return source;
-    const fallbackSource = keyWordSourceById.get(source.sourceId);
-    return fallbackSource?.found ? fallbackSource : source;
-  });
-
-  for (const fallbackSource of keyWordData.sources) {
-    if (!fallbackSource.found) continue;
-    if (
-      mergedSources.some(
-        (source) => source.sourceId === fallbackSource.sourceId,
-      )
-    ) {
-      continue;
-    }
-    mergedSources.push(fallbackSource);
-  }
-
-  return {
-    word: phraseData.word,
-    sources: mergedSources,
-    found: mergedSources.some((source) => source.found),
-  };
-};
-
 /**
  * useWordExplainer - Shared hook for word/phrase explanation functionality
  */
@@ -404,6 +293,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     dictionarySourceIds,
     getDictionarySourceIds,
     dictionaryLookupClient,
+    dictionaryReader,
     contextualLookupStreamClient,
     contextualLookupMaxTurns,
     onContextualLookupTelemetry,
@@ -411,6 +301,28 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
+  );
+  const dictionaryReadPort = useMemo(
+    () =>
+      dictionaryReader ??
+      createDictionaryReader(
+        dictionaryLookupClient ?? {
+          listSources: () => apiGet("/api/dictionary/sources"),
+          lookupSources: (word, sourceIds) =>
+            apiGet(
+              `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${sourceIds?.length ? "?" + sourceIds.map((id) => "source_id=" + encodeURIComponent(id)).join("&") : ""}`,
+            ),
+        },
+      ),
+    [dictionaryLookupClient, dictionaryReader],
+  );
+  const dictionaryOwnerRef = useRef<ReturnType<
+    typeof observeDictionaryLookup
+  > | null>(null);
+  const closeInspectorRef = useRef<() => void>(() => undefined);
+  const retryDictionary = useCallback(
+    () => dictionaryOwnerRef.current?.retry(),
+    [],
   );
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -421,6 +333,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     null,
   );
   const [isInspecting, setIsInspecting] = useState(false);
+  const [isLookupLogging, setIsLookupLogging] = useState(false);
   const [currentSentenceContext, setCurrentSentenceContext] = useState("");
   const [lookupSource, setLookupSource] = useState<LookupSourceMeta>({
     sourceType: "sentence_study",
@@ -575,158 +488,66 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [],
   );
 
-  // Fetch dictionary data when the lookup request changes.
+  // Dictionary refresh is read-only. It must not restart lookup logging or AI.
+  useEffect(() => {
+    const word = lookupRequest?.lookupWord;
+    if (!word) {
+      setInspectorData(null);
+      if (!dictionaryLookupTimerRef.current) setIsInspecting(false);
+      return;
+    }
+    setInspectorData(null);
+    setIsInspecting(true);
+    const configured = normalizeSourceIds(dictionarySourceIds);
+    const fromGetter = normalizeSourceIds(getDictionarySourceIds?.());
+    const owner = observeDictionaryLookup({
+      reader: dictionaryReadPort,
+      word,
+      keyWord: lookupRequest?.keyWord,
+      sourceIds: configured.length
+        ? configured
+        : fromGetter.length
+          ? fromGetter
+          : getPersistedDictionarySourceIds(),
+      onChange: ({ data, pending }) => {
+        setInspectorData(data);
+        setIsInspecting(!data && pending);
+      },
+      onScopeRetired: () => closeInspectorRef.current(),
+    });
+    dictionaryOwnerRef.current = owner;
+    return () => {
+      owner.dispose();
+      if (dictionaryOwnerRef.current === owner)
+        dictionaryOwnerRef.current = null;
+    };
+    // The scalar key represents source-array content; getter values are sampled
+    // for this lookup, not on every explanation-stream render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    lookupRequest,
+    dictionarySourceIdsKey,
+    dictionaryReadPort,
+    getDictionarySourceIds,
+  ]);
+
   useEffect(() => {
     const lookupWord = lookupRequest?.lookupWord;
     if (!lookupWord) {
-      setInspectorData(null);
-      if (!dictionaryLookupTimerRef.current) {
-        setIsInspecting(false);
-      }
+      setIsLookupLogging(false);
       return;
     }
-
+    // Definitions can render immediately, but history must wait for this write.
+    setIsLookupLogging(Boolean(logLookups && selectedWord));
     let cancelled = false;
-    setIsInspecting(true);
-
-    type DictionaryLookupConfig = {
-      sourceIds: string[];
-      sourceMetaById: Map<string, DictionarySourceSummary>;
-      skipLookup: boolean;
-      dictionaryState: DictionaryRuntimeState;
-    };
-
-    const getConfiguredSourceIds = () => {
-      const directSourceIds = normalizeSourceIds(dictionarySourceIds);
-      const getterSourceIds = normalizeSourceIds(getDictionarySourceIds?.());
-      if (directSourceIds.length > 0) return directSourceIds;
-      if (getterSourceIds.length > 0) return getterSourceIds;
-      return getPersistedDictionarySourceIds();
-    };
-
-    const loadDictionaryLookupConfig =
-      async (): Promise<DictionaryLookupConfig> => {
-        const sourcesResponse = dictionaryLookupClient
-          ? await dictionaryLookupClient.listSources()
-          : await apiGet("/api/dictionary/sources");
-        const sourceItems: DictionarySourceSummary[] = Array.isArray(
-          sourcesResponse?.items,
-        )
-          ? sourcesResponse.items
-          : [];
-        const dictionaryState = normalizeDictionaryRuntimeState(
-          sourcesResponse?.runtime?.state,
-          sourceItems,
-        );
-        if (dictionaryState !== "ready") {
-          return {
-            sourceIds: [],
-            sourceMetaById: new Map(),
-            skipLookup: true,
-            dictionaryState,
-          };
-        }
-
-        const selectedSourceIds = getConfiguredSourceIds();
-        const hasExplicitSourceSelection = selectedSourceIds.length > 0;
-        const readyEntrySourceIds = sourceItems
-          .filter(isReadyEntrySource)
-          .map((source) => source.source_id);
-        const defaultSourceIds = getDefaultDictionarySourceIds(sourceItems);
-        const sourceIds =
-          selectedSourceIds.length > 0
-            ? selectedSourceIds.filter((sourceId: string) =>
-                readyEntrySourceIds.includes(sourceId),
-              )
-            : defaultSourceIds;
-
-        return {
-          sourceIds,
-          sourceMetaById: new Map(
-            sourceItems.map((source) => [source.source_id, source]),
-          ),
-          skipLookup: hasExplicitSourceSelection && sourceIds.length === 0,
-          dictionaryState,
-        };
-      };
-
-    let dictionaryLookupConfigPromise: Promise<DictionaryLookupConfig> | null =
-      null;
-    const getDictionaryLookupConfig = () => {
-      if (!dictionaryLookupConfigPromise) {
-        dictionaryLookupConfigPromise = loadDictionaryLookupConfig();
-      }
-      return dictionaryLookupConfigPromise;
-    };
-
-    const fetchConfiguredDictionaries = async (
-      word: string,
-    ): Promise<InspectorData> => {
-      try {
-        const lookupConfig = await getDictionaryLookupConfig();
-        if (lookupConfig.skipLookup) {
-          return {
-            word,
-            sources: [],
-            found: false,
-            ...(lookupConfig.dictionaryState !== "ready"
-              ? { dictionaryState: lookupConfig.dictionaryState }
-              : {}),
-          };
-        }
-
-        const lookupResponse = dictionaryLookupClient
-          ? await dictionaryLookupClient.lookupSources(
-              word,
-              lookupConfig.sourceIds,
-            )
-          : await apiGet(
-              `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${
-                lookupConfig.sourceIds.length > 0
-                  ? `?${lookupConfig.sourceIds
-                      .map(
-                        (sourceId) =>
-                          `source_id=${encodeURIComponent(sourceId)}`,
-                      )
-                      .join("&")}`
-                  : ""
-              }`,
-            );
-        const lookupResults = Array.isArray(lookupResponse?.results)
-          ? lookupResponse.results
-          : [];
-        const sourceResults = lookupResults.map((lookup: any) =>
-          toInspectorSourceData(
-            lookup,
-            lookupConfig.sourceMetaById.get(lookup?.source_id),
-          ),
-        );
-
-        return {
-          word,
-          sources: sourceResults,
-          found: sourceResults.some(
-            (source: InspectorSourceData) => source.found,
-          ),
-        };
-      } catch (error) {
-        reportSharedActionFailure(error, {
-          operation: "dictionary.sources.load",
-        });
-        return {
-          word,
-          sources: [],
-          found: false,
-          dictionaryState: "unavailable",
-        };
-      }
-    };
-
-    const fetchData = async () => {
-      try {
-        const logPromise =
-          logLookups && selectedWord
-            ? apiPost("/api/vocabulary/log", {
+    const selectedText = selectedWord || lookupWord;
+    const log = async () => {
+      let logRes: { id?: number } | null = null;
+      if (logLookups && selectedWord) {
+        try {
+          logRes = await runWithRequestDeadline(
+            () =>
+              apiPost("/api/vocabulary/log", {
                 word: selectedWord,
                 context_sentence: currentSentenceContext,
                 source_type: lookupSource.sourceType || "sentence_study",
@@ -737,254 +558,42 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
                 ...(lookupSource.chapterTitle
                   ? { chapter_title: lookupSource.chapterTitle }
                   : {}),
-                ...(lookupSource.sentenceIndex !== undefined &&
-                lookupSource.sentenceIndex !== null
+                ...(lookupSource.sentenceIndex != null
                   ? { sentence_index: lookupSource.sentenceIndex }
                   : {}),
-              }).catch((error) => {
-                reportSharedActionFailure(error, {
-                  operation: "dictionary.lookup.history.save",
-                  severity: "warning",
-                });
-                return null;
-              })
-            : Promise.resolve(null);
-
-        const explicitKeyWord =
-          lookupRequest?.keyWord && lookupRequest.keyWord !== lookupWord
-            ? lookupRequest.keyWord
-            : null;
-
-        let combinedData: InspectorData;
-        if (explicitKeyWord) {
-          const [phraseData, keyWordData] = await Promise.all([
-            fetchConfiguredDictionaries(lookupWord),
-            fetchConfiguredDictionaries(explicitKeyWord),
-          ]);
-          combinedData = mergePhraseAndKeywordInspectorData(
-            phraseData,
-            keyWordData,
+              }),
+            15_000,
           );
-          if (!cancelled) {
-            setInspectorData(combinedData);
-          }
-        } else {
-          combinedData = await fetchConfiguredDictionaries(lookupWord);
-          if (!cancelled) {
-            setInspectorData(combinedData);
-          }
-        }
-
-        // Heuristic fallback is only needed when the renderer did not provide
-        // a collocation keyword. Collocation taps already queried both terms.
-        if (
-          !explicitKeyWord &&
-          !combinedData.found &&
-          lookupWord.includes(" ")
-        ) {
-          const stopWords = new Set([
-            "of",
-            "the",
-            "a",
-            "an",
-            "in",
-            "on",
-            "at",
-            "to",
-            "for",
-            "with",
-            "by",
-            "and",
-            "or",
-            "is",
-            "are",
-            "was",
-            "were",
-            "be",
-            "been",
-            "being",
-            "have",
-            "has",
-            "had",
-            "do",
-            "does",
-            "did",
-            "will",
-            "would",
-            "shall",
-            "should",
-            "can",
-            "could",
-            "may",
-            "might",
-            "must",
-            "i",
-            "you",
-            "he",
-            "she",
-            "it",
-            "we",
-            "they",
-            "me",
-            "him",
-            "her",
-            "us",
-            "them",
-            "my",
-            "your",
-            "his",
-            "its",
-            "our",
-            "their",
-            "that",
-            "this",
-            "these",
-            "those",
-            "there",
-            "here",
-            "not",
-            "no",
-            "but",
-            "if",
-            "so",
-            "as",
-            "when",
-            "where",
-            "why",
-            "how",
-            "up",
-            "down",
-            "out",
-            "back",
-            "about",
-            "into",
-            "over",
-            "after",
-            "off",
-            "away",
-            "from",
-            "one",
-            "two",
-            "three",
-            "first",
-            "second",
-            "third",
-            "get",
-            "got",
-            "make",
-            "made",
-            "go",
-            "went",
-            "take",
-            "took",
-            "come",
-            "came",
-            "see",
-            "saw",
-            "know",
-            "knew",
-            "think",
-            "thought",
-            "look",
-            "looked",
-            "want",
-            "wanted",
-            "give",
-            "gave",
-            "use",
-            "used",
-            "find",
-            "found",
-            "tell",
-            "told",
-            "ask",
-            "asked",
-            "work",
-            "worked",
-            "seem",
-            "seemed",
-            "feel",
-            "felt",
-            "try",
-            "tried",
-            "leave",
-            "left",
-            "call",
-            "called",
-          ]);
-          const tokens = lookupWord
-            .split(/[^a-zA-Z0-9-]/)
-            .filter((t) => t && t.length > 2);
-          const candidates = tokens.filter(
-            (t) => !stopWords.has(t.toLowerCase()),
-          );
-
-          // Sort by length descending
-          candidates.sort((a, b) => b.length - a.length);
-
-          if (candidates.length > 0) {
-            const fallbackWord = candidates[0];
-            const fallbackData =
-              await fetchConfiguredDictionaries(fallbackWord);
-
-            if (fallbackData.found) {
-              combinedData = fallbackData;
-              if (!cancelled) {
-                setInspectorData(combinedData);
-              }
-            }
-          }
-        }
-
-        const logRes = await logPromise;
-        if (!cancelled && onLookupLogged) {
-          const lookupId =
-            logRes && typeof logRes.id === "number" ? logRes.id : undefined;
-          onLookupLogged({
-            id: lookupId,
-            lookupWord,
-            selectedText: selectedWord || lookupWord,
-            contextSentence: currentSentenceContext,
-            sourceType: lookupSource.sourceType || "sentence_study",
-            sourceId: lookupSource.sourceId || null,
-            sourceTitle: lookupSource.sourceTitle || null,
-            chapterTitle: lookupSource.chapterTitle || null,
-            sentenceIndex: lookupSource.sentenceIndex ?? null,
+        } catch (error) {
+          reportSharedActionFailure(error, {
+            operation: "dictionary.lookup.history.save",
+            severity: "warning",
           });
         }
-      } catch (error) {
-        reportSharedActionFailure(error, {
-          operation: "dictionary.lookup.load",
+      }
+      if (!cancelled) {
+        setIsLookupLogging(false);
+        onLookupLogged?.({
+          id: typeof logRes?.id === "number" ? logRes.id : undefined,
+          lookupWord,
+          selectedText,
+          contextSentence: currentSentenceContext,
+          sourceType: lookupSource.sourceType || "sentence_study",
+          sourceId: lookupSource.sourceId || null,
+          sourceTitle: lookupSource.sourceTitle || null,
+          chapterTitle: lookupSource.chapterTitle || null,
+          sentenceIndex: lookupSource.sentenceIndex ?? null,
         });
-        if (!cancelled) {
-          setInspectorData({
-            word: lookupWord,
-            sources: [],
-            found: false,
-            dictionaryState: "unavailable",
-          });
-        }
-      } finally {
-        if (!cancelled) setIsInspecting(false);
       }
     };
-
-    fetchData();
+    void log();
     return () => {
       cancelled = true;
     };
-    // Note: currentSentenceContext is intentionally excluded from deps
-    // because we only want to log/fetch when lookupRequest changes.
-    // The context is captured at the time of lookup.
+    // Capture context and the callback for this user lookup. Background dictionary
+    // validation, source settings and streamed explanation renders are not lookups.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    lookupRequest,
-    lookupSource,
-    logLookups,
-    dictionarySourceIdsKey,
-    dictionaryLookupClient,
-    getDictionarySourceIds,
-  ]);
+  }, [lookupRequest, lookupSource, logLookups]);
 
   const cancelActiveExplanation = useCallback(() => {
     explanationCleanupRef.current?.();
@@ -1335,6 +944,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     resetConversation,
   ]);
 
+  useEffect(() => {
+    closeInspectorRef.current = closeInspector;
+  }, [closeInspector]);
+
   // Change explanation style
   const changeExplainStyle = useCallback(
     (newStyle: string) => {
@@ -1466,7 +1079,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     selectedWord,
     isPhrase,
     inspectorData,
-    isInspecting,
+    isInspecting: isInspecting || isLookupLogging,
+    retryDictionary,
     currentSentenceContext,
     contextExplanation,
     isExplaining,

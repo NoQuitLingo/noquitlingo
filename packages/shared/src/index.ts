@@ -36,6 +36,7 @@ export * from "./utils/podcastClipPlan";
 export * from "./utils/dictionaryDisplay";
 export * from "./utils/dictionarySourceSelection";
 export * from "./utils/dictionaryAvailability";
+export * from "./utils/dictionaryLookupReader";
 export * from "./utils/wordbookMatcher";
 export * from "./utils/highlightState";
 export * from "./utils/readingLookup";
