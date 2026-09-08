@@ -20,4 +20,5 @@ export * from "./resources/playerCore";
 export * from "./resources/dictionary";
 export * from "./resources/statistics";
 export * from "./resources/reviewPreview";
+export * from "./resources/pdfManifest";
 export { cacheGenerationScope, cacheInvalidationScopes } from "./generations";
