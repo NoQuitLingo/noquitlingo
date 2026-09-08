@@ -12,6 +12,11 @@ export * from "./useVoicePracticeSession";
 export * from "./useSentenceStudy";
 export * from "./useSentenceExplainer";
 export * from "./useSourceShelfSearch";
+export * from "./useClientReadQuery";
+export * from "./useClientReadInfiniteQuery";
+export * from "./clientReadQueryLifecycle";
+export * from "./useClientReadModel";
+export * from "./useMediaReadModel";
 
 // New (Phase 1)
 export { useWordInteraction } from "./useWordInteraction";

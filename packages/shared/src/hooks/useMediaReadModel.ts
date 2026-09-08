@@ -1,0 +1,230 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  CacheReadError,
+  MEDIA_CACHE_LIMITS,
+  type MediaReadCache,
+  type MediaResource,
+  type MediaReadResult,
+} from "../clientCache";
+
+type State = {
+  identity: string;
+  uri: string | null;
+  status: "idle" | "loading" | "ready" | "denied" | "unavailable";
+};
+
+/** Pure visible-image state, not another image cache. The view owns URI leases
+ * and the platform owns URL resolution, visibility/focus events and hashing. */
+export function useMediaReadModel(options: {
+  cache: MediaReadCache;
+  identity: string;
+  resource: () => Promise<MediaResource | null>;
+  fallbackUri: string | null;
+  enabled?: boolean;
+}) {
+  const { cache, fallbackUri, enabled = true } = options;
+  const scope = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    () => cache.getScope(),
+    () => null,
+  );
+  const identity = JSON.stringify([scope, options.identity, enabled]);
+  const currentIdentity = useRef(identity);
+  currentIdentity.current = identity;
+  const factory = useRef(options.resource);
+  factory.current = options.resource;
+  const [state, setState] = useState<State>({
+    identity,
+    uri: null,
+    status: "idle",
+  });
+  const controller = useRef<AbortController | null>(null);
+  const held = useRef<MediaReadResult | null>(null);
+  const denied = useRef<string | null>(null);
+  const resourceKey = useRef<string | null>(null);
+  const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mounted = useRef(false);
+  const decodeRetries = useRef(0);
+  const runRef = useRef<(force?: boolean) => Promise<void>>(
+    async () => undefined,
+  );
+  const release = useCallback(() => {
+    if (expiry.current) clearTimeout(expiry.current);
+    expiry.current = undefined;
+    held.current?.file?.release();
+    held.current = null;
+  }, []);
+  const run = useCallback(
+    async (force = false) => {
+      if (
+        !enabled ||
+        !scope ||
+        !mounted.current ||
+        (!force && denied.current === identity)
+      )
+        return;
+      if (force) denied.current = null;
+      controller.current?.abort();
+      const active = new AbortController();
+      controller.current = active;
+      const current = () =>
+        mounted.current &&
+        controller.current === active &&
+        !active.signal.aborted &&
+        currentIdentity.current === identity &&
+        cache.getScope() === scope;
+      const accept = (result: MediaReadResult) => {
+        if (!current()) {
+          result.file?.release();
+          return;
+        }
+        release();
+        held.current = result;
+        setState({
+          identity,
+          uri: result.file?.uri ?? fallbackUri,
+          status: "ready",
+        });
+        if (result.file)
+          expiry.current = setTimeout(
+            () => {
+              if (
+                !mounted.current ||
+                currentIdentity.current !== identity ||
+                cache.getScope() !== scope ||
+                held.current !== result
+              )
+                return;
+              release();
+              setState({ identity, uri: null, status: "loading" });
+              void runRef.current();
+            },
+            Math.max(
+              0,
+              result.updatedAt + MEDIA_CACHE_LIMITS.displayMs - Date.now(),
+            ),
+          );
+      };
+      setState((previous) =>
+        previous.identity === identity && previous.uri
+          ? previous
+          : { identity, uri: null, status: "loading" },
+      );
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const resource = await factory.current();
+          if (!current()) return;
+          resourceKey.current = resource?.key ?? null;
+          if (!resource) {
+            release();
+            setState({
+              identity,
+              uri: fallbackUri,
+              status: fallbackUri ? "ready" : "unavailable",
+            });
+            return;
+          }
+          const result = await cache.read(resource, {
+            signal: active.signal,
+            force,
+            onCached: accept,
+          });
+          accept(result);
+          return;
+        } catch (error) {
+          if (!current()) return;
+          if (
+            error instanceof CacheReadError &&
+            error.code === "obsolete" &&
+            attempt === 0 &&
+            denied.current !== identity
+          )
+            continue;
+          if (
+            denied.current === identity ||
+            (error instanceof CacheReadError &&
+              ["unauthorized", "forbidden", "not-found"].includes(error.code))
+          ) {
+            denied.current = identity;
+            release();
+            setState({ identity, uri: null, status: "denied" });
+            return;
+          }
+          if (
+            held.current?.file &&
+            Date.now() < held.current.updatedAt + MEDIA_CACHE_LIMITS.displayMs
+          )
+            return;
+          release();
+          setState({
+            identity,
+            uri: fallbackUri,
+            status: fallbackUri ? "ready" : "unavailable",
+          });
+          return;
+        }
+      }
+    },
+    [cache, enabled, fallbackUri, identity, release, scope],
+  );
+  runRef.current = run;
+  useEffect(() => {
+    mounted.current = true;
+    denied.current = null;
+    resourceKey.current = null;
+    decodeRetries.current = 0;
+    void run();
+    const unsubscribe = cache.subscribe((change) => {
+      if (
+        change.kind === "scope" ||
+        change.scope !== scope ||
+        (change.key && change.key !== resourceKey.current)
+      )
+        return;
+      if (change.kind === "denied") {
+        denied.current = identity;
+        controller.current?.abort();
+        release();
+        setState({ identity, uri: null, status: "denied" });
+      } else if (denied.current !== identity) {
+        release();
+        setState({ identity, uri: null, status: "loading" });
+        void runRef.current();
+      }
+    });
+    return () => {
+      mounted.current = false;
+      controller.current?.abort();
+      unsubscribe();
+      release();
+    };
+  }, [cache, identity, release, run, scope]);
+  const failed = useCallback(() => {
+    if (currentIdentity.current !== identity) return false;
+    const local = !!held.current?.file;
+    release();
+    if (local && decodeRetries.current++ === 0) {
+      void runRef.current(true);
+      return true;
+    }
+    if (local && fallbackUri) {
+      setState({ identity, uri: fallbackUri, status: "ready" });
+      return true;
+    }
+    setState({ identity, uri: null, status: "unavailable" });
+    return false;
+  }, [fallbackUri, identity, release]);
+  return {
+    data:
+      state.identity === identity && scope && enabled
+        ? { uri: state.uri, status: state.status }
+        : { uri: null, status: "idle" as const },
+    actions: { retry: () => run(true), revalidate: () => run(false), failed },
+  };
+}

@@ -1,0 +1,219 @@
+import * as React from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useMediaReadModel } from "./useMediaReadModel";
+import {
+  MEDIA_CACHE_LIMITS,
+  type MediaCacheChange,
+  type MediaReadCache,
+  type MediaReadResult,
+  type MediaResource,
+} from "../clientCache";
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+let renderer: ReactTestRenderer | undefined;
+let model: ReturnType<typeof useMediaReadModel>;
+let scope: string | null;
+let cache: MediaReadCache;
+const listeners = new Set<(event: MediaCacheChange) => void>();
+const read = vi.fn<MediaReadCache["read"]>();
+const resource: MediaResource = {
+  key: "a".repeat(64),
+  fetch: async () => {
+    throw new Error("Not used by model fixture");
+  },
+};
+const factory = vi.fn(async () => resource as MediaResource | null);
+const never = () => new Promise<MediaReadResult>(() => undefined);
+const emit = (event: MediaCacheChange) => {
+  for (const listener of listeners) listener(event);
+};
+const image = (
+  uri = "blob:cached",
+  updatedAt = Date.now(),
+): MediaReadResult => ({
+  file: { uri, bytes: 12, release: vi.fn() },
+  updatedAt,
+  source: "disk",
+  refreshFailed: false,
+});
+const flush = async () => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+};
+function View({ enabled = true }: { enabled?: boolean }) {
+  model = useMediaReadModel({
+    cache,
+    identity: "cover-a",
+    resource: factory,
+    fallbackUri: "https://backend.test/cover",
+    enabled,
+  });
+  return <img src={model.data.uri ?? undefined} />;
+}
+const mount = async (enabled = true) => {
+  await act(async () => {
+    renderer = create(<View enabled={enabled} />);
+  });
+  await flush();
+};
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1_000_000);
+  const original = console.error;
+  vi.spyOn(console, "error").mockImplementation((...args) => {
+    if (!String(args[0]).includes("react-test-renderer is deprecated"))
+      original(...args);
+  });
+  listeners.clear();
+  scope = "alice";
+  read.mockReset().mockImplementation(never);
+  factory.mockReset().mockResolvedValue(resource);
+  cache = {
+    read,
+    getScope: () => scope,
+    subscribe: (listener: (event: MediaCacheChange) => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  } as unknown as MediaReadCache;
+});
+afterEach(async () => {
+  await act(async () => renderer?.unmount());
+  renderer = undefined;
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+it("shows a local URI before network completion and releases leases on replacement", async () => {
+  const cached = image();
+  const fresh = image("blob:fresh");
+  let resolve!: (result: MediaReadResult) => void;
+  read.mockImplementation((_resource, options) => {
+    options?.onCached?.(cached);
+    return new Promise((yes) => {
+      resolve = yes;
+    });
+  });
+  await mount();
+  expect(model.data.uri).toBe("blob:cached");
+  expect(cached.file!.release).not.toHaveBeenCalled();
+  await act(async () => resolve(fresh));
+  await flush();
+  expect(model.data.uri).toBe("blob:fresh");
+  expect(cached.file!.release).toHaveBeenCalledOnce();
+  await act(async () => renderer!.unmount());
+  renderer = undefined;
+  expect(fresh.file!.release).toHaveBeenCalledOnce();
+});
+
+it("does not start prefetch before the platform marks a lazy image visible", async () => {
+  await mount(false);
+  expect(factory).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+  read.mockResolvedValueOnce(image());
+  await act(async () => renderer!.update(<View enabled />));
+  await flush();
+  expect(model.data.uri).toBe("blob:cached");
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it("clears a revoked image, blocks automatic retry, and permits explicit retry", async () => {
+  read.mockResolvedValueOnce(image());
+  await mount();
+  await act(async () => {
+    emit({ kind: "denied", scope, key: resource.key, reason: "forbidden" });
+    emit({ kind: "invalidate", scope, key: resource.key });
+  });
+  expect(model.data).toEqual({ uri: null, status: "denied" });
+  await act(async () => model.actions.revalidate());
+  expect(read).toHaveBeenCalledOnce();
+  read.mockResolvedValueOnce(image("blob:verified"));
+  await act(async () => model.actions.retry());
+  expect(model.data.uri).toBe("blob:verified");
+});
+
+it("ignores another image's 404 without hiding a valid cover", async () => {
+  read.mockResolvedValueOnce(image());
+  await mount();
+  await act(async () => {
+    emit({ kind: "denied", scope, key: "b".repeat(64), reason: "not-found" });
+    emit({ kind: "invalidate", scope, key: "b".repeat(64) });
+  });
+  expect(model.data.uri).toBe("blob:cached");
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it("hides the previous account immediately and releases its delayed image", async () => {
+  let resolve!: (result: MediaReadResult) => void;
+  read.mockImplementationOnce(
+    () =>
+      new Promise((yes) => {
+        resolve = yes;
+      }),
+  );
+  await mount();
+  await act(async () => {
+    scope = "bob";
+    emit({ kind: "scope", scope });
+  });
+  expect(model.data.uri).toBeNull();
+  const obsolete = image("blob:alice");
+  await act(async () => resolve(obsolete));
+  await flush();
+  expect(model.data.uri).toBeNull();
+  expect(obsolete.file!.release).toHaveBeenCalledOnce();
+});
+
+it("expires visible data even when a newer background read remains suspended", async () => {
+  const cached = image(
+    "blob:expiring",
+    Date.now() - MEDIA_CACHE_LIMITS.displayMs + 20,
+  );
+  read.mockResolvedValueOnce(cached);
+  await mount();
+  await act(async () => {
+    void model.actions.revalidate();
+  });
+  await flush();
+  expect(model.data.uri).toBe("blob:expiring");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(25);
+  });
+  expect(model.data.uri).toBeNull();
+  expect(cached.file!.release).toHaveBeenCalledOnce();
+});
+
+it("uses a live source for intentionally non-persistent images and stops on decode failure", async () => {
+  factory.mockResolvedValue(null);
+  await mount();
+  expect(model.data.uri).toBe("https://backend.test/cover");
+  expect(read).not.toHaveBeenCalled();
+  let handled = true;
+  await act(async () => {
+    handled = model.actions.failed();
+  });
+  expect(handled).toBe(false);
+  expect(model.data.uri).toBeNull();
+});
+
+it("retries a missing local file once before handing off to the live source", async () => {
+  read.mockResolvedValueOnce(image("blob:missing"));
+  await mount();
+  read.mockResolvedValueOnce(image("blob:replacement"));
+  await act(async () => {
+    expect(model.actions.failed()).toBe(true);
+  });
+  await flush();
+  expect(model.data.uri).toBe("blob:replacement");
+  await act(async () => {
+    expect(model.actions.failed()).toBe(true);
+  });
+  expect(model.data.uri).toBe("https://backend.test/cover");
+  expect(read).toHaveBeenCalledTimes(2);
+});
