@@ -254,6 +254,14 @@ according to [Mobile React Profiler](mobile-react-profiler.md).
 | Runtime-scoped in-flight reads       | Old completion/finally cannot publish into a new runtime or delete its pending request                                                              | Default reads share work; explicit request signals/headers and document revisions remain isolated                                                                                          |
 | Publication versus cleanup           | Unrelated progress/metadata updates do not clear owned state or cancel confirmation timers                                                          | Unmount and actual resource/state changes still perform the intended cleanup                                                                                                               |
 
+Draft initialization needs a pre-passive-effect interaction test: a newly
+committed control can accept input before its initialization effect runs.
+Exercise that ordering from a layout effect (including asynchronously arriving
+options), then assert both the visible draft and debounced save. Initialization
+must check the synchronous pending-intent ref, not only booleans captured by the
+previous render. `useDictionarySourceSelection.test.tsx` covers this race; do not
+mask it with a longer checkbox assertion timeout or repeated clicks.
+
 Do not prove virtualization with a mock that renders the entire `data.map`, or
 only by asserting `initialNumToRender`. Formal Jest/RN list tests can assert both
 retained data and mounted accessible targets; real-device scrolling must establish

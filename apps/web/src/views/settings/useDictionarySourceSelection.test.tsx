@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, renderHook } from "@testing-library/react";
+import { useLayoutEffect, useRef } from "react";
 import type { DictionarySourceSummary } from "@lumoralingo/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -70,6 +71,40 @@ describe("useDictionarySourceSelection", () => {
     expect(updateSelection).toHaveBeenCalledTimes(1);
     expect(updateSelection).toHaveBeenCalledWith(["free", "local", "learner"]);
   });
+  it.each([false, true])(
+    "preserves pre-initialization input with initially loaded sources: %s",
+    (initiallyLoaded) => {
+      vi.useFakeTimers();
+      const updateSelection = vi.fn();
+      const { result, rerender } = renderHook(
+        ({ loaded }) => {
+          const selected = useRef(false);
+          const model = useDictionarySourceSelection({
+            sources: loaded ? sources : [],
+            configuredSourceIds: [],
+            updateSelection,
+          });
+          useLayoutEffect(() => {
+            if (loaded && !selected.current) {
+              selected.current = true;
+              model.actions.setSourceEnabled("local", true);
+            }
+          }, [loaded, model.actions]);
+          return model;
+        },
+        { initialProps: { loaded: initiallyLoaded } },
+      );
+      if (!initiallyLoaded) rerender({ loaded: true });
+      expect(result.current.data.activeSourceIds).toEqual(["free", "local"]);
+      act(() => {
+        vi.advanceTimersByTime(800);
+      });
+      expect(updateSelection).toHaveBeenCalledExactlyOnceWith([
+        "free",
+        "local",
+      ]);
+    },
+  );
 
   it("remembers a custom source position across disable and re-enable", () => {
     vi.useFakeTimers();

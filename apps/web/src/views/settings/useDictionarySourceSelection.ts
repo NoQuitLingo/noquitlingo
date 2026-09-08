@@ -107,7 +107,10 @@ export function useDictionarySourceSelection({
   }, [updateSelection]);
 
   useEffect(() => {
-    if (hasUnsavedChanges || savePending) {
+    // A control can receive input after its DOM commit but before this passive
+    // initialization runs. Render-captured booleans still describe the old
+    // draft; the synchronous pending intent must win over that initialization.
+    if (pendingSourceIdsRef.current || hasUnsavedChanges || savePending) {
       return;
     }
     sourceIdsRef.current = persistedSourceIds;
