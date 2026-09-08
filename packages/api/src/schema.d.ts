@@ -12918,7 +12918,9 @@ export interface operations {
             query: {
                 token: string;
             };
-            header?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13011,7 +13013,9 @@ export interface operations {
             query?: {
                 variant?: string;
             };
-            header?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
             path: {
                 feed_id: number;
             };
@@ -13044,7 +13048,9 @@ export interface operations {
             query?: {
                 variant?: string;
             };
-            header?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
             path: {
                 episode_id: number;
             };

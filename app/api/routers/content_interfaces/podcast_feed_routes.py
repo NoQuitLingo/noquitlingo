@@ -1,9 +1,11 @@
 import asyncio
+import hashlib
 import json
 import logging
 from typing import Annotated, List, Literal, NoReturn, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,6 +49,7 @@ from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
     PODCAST_ARTWORK_VARIANT_SIZES,
+    PodcastArtworkBusyError,
     get_cached_podcast_artwork_asset,
     get_episode_artwork_fallback_feed_id,
     get_or_create_podcast_artwork_variant,
@@ -82,6 +85,26 @@ def _podcast_artwork_unavailable_response() -> Response:
     return Response(
         status_code=404,
         headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
+    )
+
+
+async def _podcast_artwork_response(
+    image_data: bytes, content_type: str, if_none_match: str | None
+) -> Response:
+    # Hash outside the event loop and after the artwork service has released its
+    # DB session. The validator identifies actual variant bytes, not a feed ID,
+    # file access time, expiring source URL, or an assumed monotonic version.
+    digest = await run_in_threadpool(lambda: hashlib.sha256(image_data).hexdigest())
+    etag = f'"{digest}"'
+    candidates = [part.strip() for part in (if_none_match or "").split(",")]
+    unchanged = any(
+        value == "*" or value.removeprefix("W/") == etag for value in candidates
+    )
+    return Response(
+        content=None if unchanged else image_data,
+        status_code=304 if unchanged else 200,
+        media_type=content_type,
+        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL, "ETag": etag},
     )
 
 
@@ -146,23 +169,24 @@ async def proxy_external_image(token: str):
 @router.get("/discovery/artwork")
 async def get_discovery_artwork(
     token: Annotated[str, Query(min_length=1, max_length=6144)],
+    if_none_match: Annotated[str | None, Header(max_length=8192)] = None,
 ):
     source_url = verify_discovery_artwork_thumb_token(token)
     if not source_url:
         return _podcast_artwork_unavailable_response()
 
-    result = await get_or_create_podcast_artwork_variant(
-        source_url,
-        variant="thumb",
-    )
+    try:
+        result = await get_or_create_podcast_artwork_variant(
+            source_url, variant="thumb"
+        )
+    except PodcastArtworkBusyError:
+        return Response(
+            status_code=503, headers={"Cache-Control": "no-store", "Retry-After": "5"}
+        )
     if result is None:
         return _podcast_artwork_unavailable_response()
     image_data, content_type = result
-    return Response(
-        content=image_data,
-        media_type=content_type,
-        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL},
-    )
+    return await _podcast_artwork_response(image_data, content_type, if_none_match)
 
 
 @router.get("/feed/{feed_id}/image")
@@ -186,21 +210,20 @@ async def get_feed_artwork(
     feed_id: int,
     variant: str = "thumb",
     db: AsyncSession = Depends(get_db),
+    if_none_match: Annotated[str | None, Header(max_length=8192)] = None,
 ):
-    result = await get_podcast_artwork_asset(
-        db,
-        scope="feed",
-        scope_id=feed_id,
-        variant=variant,
-    )
+    try:
+        result = await get_podcast_artwork_asset(
+            db, scope="feed", scope_id=feed_id, variant=variant
+        )
+    except PodcastArtworkBusyError:
+        return Response(
+            status_code=503, headers={"Cache-Control": "no-store", "Retry-After": "5"}
+        )
     if result is None:
         return _podcast_artwork_unavailable_response()
     image_data, content_type = result
-    return Response(
-        content=image_data,
-        media_type=content_type,
-        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL},
-    )
+    return await _podcast_artwork_response(image_data, content_type, if_none_match)
 
 
 async def _get_episode_artwork_with_client_budget(
@@ -224,6 +247,8 @@ async def _get_episode_artwork_with_client_budget(
             PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS,
         )
         return None
+    except PodcastArtworkBusyError:
+        return None
 
 
 @router.get("/episode/{episode_id}/artwork")
@@ -231,6 +256,7 @@ async def get_episode_artwork(
     episode_id: int,
     variant: str = "thumb",
     db: AsyncSession = Depends(get_db),
+    if_none_match: Annotated[str | None, Header(max_length=8192)] = None,
 ):
     if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
         return _podcast_artwork_unavailable_response()
@@ -292,11 +318,7 @@ async def get_episode_artwork(
             headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
         )
     image_data, content_type = result
-    return Response(
-        content=image_data,
-        media_type=content_type,
-        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL},
-    )
+    return await _podcast_artwork_response(image_data, content_type, if_none_match)
 
 
 @router.get("/search")

@@ -5,6 +5,18 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 
 # Podcast System Runtime
 
+Podcast feed/episode artwork responses include a SHA-256 ETag of the actual raster
+variant bytes and support weak `If-None-Match` comparison for conditional GETs.
+Unavailable artwork and an episode's temporary feed-cover fallback retain
+`no-store`; never turn that fallback into a permanent episode-cover cache entry.
+The backend's origin freshness is tracked separately in an atomic `.validated`
+sidecar, not the artwork file's LRU access mtime. A URL is checked again after
+24 hours, including URLs whose bytes change in place. Four per-process origin/
+conversion refreshes may run at once; same-key callers share a shielded task,
+without retaining a DB session across that wait. Cold overload returns retryable
+503; existing bytes remain usable when an origin refresh fails. Failure does not
+renew the origin freshness stamp. Cache cleanup also removes orphan stamps.
+
 > **When to use**: 修改播客系统的订阅/收藏/播放/转写逻辑，或排查 web/mobile 行为一致性时。
 
 ## Overview

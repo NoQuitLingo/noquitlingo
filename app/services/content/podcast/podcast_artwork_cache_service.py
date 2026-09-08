@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -10,6 +11,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urljoin, urlsplit
+from weakref import WeakKeyDictionary
 
 import httpx
 from fastapi.concurrency import run_in_threadpool
@@ -41,9 +43,18 @@ PODCAST_ARTWORK_MAX_BYTES = 10 * 1024 * 1024
 PODCAST_ARTWORK_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=86400"
 PODCAST_ARTWORK_FAILURE_TTL_SECONDS = 15 * 60
 PODCAST_ARTWORK_TEMP_TTL_SECONDS = 24 * 60 * 60
+PODCAST_ARTWORK_REVALIDATE_SECONDS = 24 * 60 * 60
+PODCAST_ARTWORK_MAX_ACTIVE_REFRESHES = 4
 _ALLOWED_OUTPUT_MIME = "image/webp"
 _ARTWORK_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _ARTWORK_MAX_REDIRECTS = 3
+_artwork_refreshes: WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[str, asyncio.Task[tuple[bytes, str] | None]]
+] = WeakKeyDictionary()
+
+
+class PodcastArtworkBusyError(Exception):
+    """A cold miss cannot enter the bounded origin/thumbnail generation pool."""
 
 
 @dataclass(frozen=True)
@@ -90,7 +101,9 @@ async def get_cached_podcast_artwork_asset(
         await db.rollback()
     if not source_url:
         return None
-    return _read_cached_podcast_artwork_variant(source_url, variant=variant)
+    return await run_in_threadpool(
+        _read_cached_podcast_artwork_variant, source_url, variant=variant
+    )
 
 
 async def get_or_create_podcast_artwork_thumbnail(
@@ -114,33 +127,85 @@ async def get_or_create_podcast_artwork_variant(
     except UnsafePodcastUrlError:
         return None
     asset_path = _podcast_artwork_cache_path(source_url, variant=variant)
-    cached = _read_cached_podcast_artwork_variant(source_url, variant=variant)
-    if cached is not None:
+    cached = await run_in_threadpool(
+        _read_cached_podcast_artwork_variant, source_url, variant=variant
+    )
+    if cached is not None and await run_in_threadpool(
+        _artwork_validation_is_fresh, asset_path
+    ):
         return cached
     failure_path = _podcast_artwork_failure_path(asset_path)
-    if _has_recent_generation_failure(failure_path):
-        return None
+    if await run_in_threadpool(_has_recent_generation_failure, failure_path):
+        return cached
+    # A cache hit must not renew origin freshness. Coalesce a stale URL's refresh
+    # and bound cold/stale origin work across the process without a growing queue.
+    tasks = _artwork_refreshes.setdefault(asyncio.get_running_loop(), {})
+    key = str(asset_path)
+    existing = tasks.get(key)
+    if existing is not None:
+        return await asyncio.shield(existing)
+    if len(tasks) >= PODCAST_ARTWORK_MAX_ACTIVE_REFRESHES:
+        if cached is not None:
+            return cached
+        raise PodcastArtworkBusyError()
+    task = asyncio.create_task(
+        _refresh_artwork_variant(source_url, asset_path, failure_path, max_size, cached)
+    )
+    tasks[key] = task
+
+    def completed(done: asyncio.Task[tuple[bytes, str] | None]) -> None:
+        if tasks.get(key) is done:
+            tasks.pop(key, None)
+        if not done.cancelled():
+            done.exception()  # Observe completion even if every HTTP waiter left.
+
+    task.add_done_callback(completed)
+    return await asyncio.shield(task)
+
+
+async def _refresh_artwork_variant(
+    source_url: str,
+    asset_path: Path,
+    failure_path: Path,
+    max_size: tuple[int, int],
+    cached: tuple[bytes, str] | None,
+) -> tuple[bytes, str] | None:
     try:
-        image_data, _mime = await download_artwork_bytes(source_url)
-        variant_data = await run_in_threadpool(
-            _build_variant_bytes,
-            image_data,
-            max_size=max_size,
-        )
+        async with asyncio.timeout(15):
+            image_data, _mime = await download_artwork_bytes(source_url)
+            variant_data = await run_in_threadpool(
+                _build_variant_bytes, image_data, max_size=max_size
+            )
+            await run_in_threadpool(
+                _publish_validated_artwork, asset_path, variant_data
+            )
     except Exception as exc:
         logger.warning(
             "Podcast artwork generation failed: origin=%s error_type=%s",
             _origin_hostname(source_url),
             type(exc).__name__,
         )
-        _record_generation_failure(failure_path)
-        return None
+        await run_in_threadpool(_record_generation_failure, failure_path)
+        return cached
+    await run_in_threadpool(_clear_generation_failure, failure_path)
+    return variant_data, _ALLOWED_OUTPUT_MIME
+
+
+def _artwork_validation_is_fresh(asset_path: Path) -> bool:
+    try:
+        with asset_path.with_suffix(".validated").open(encoding="utf-8") as stamp:
+            validated_at = float(stamp.read(32))
+        return 0 <= time.time() - validated_at < PODCAST_ARTWORK_REVALIDATE_SECONDS
+    except (OSError, ValueError):
+        return False
+
+
+def _publish_validated_artwork(asset_path: Path, data: bytes) -> None:
     asset_path.parent.mkdir(parents=True, exist_ok=True)
-    if not asset_path.is_file():
-        _write_artwork_atomically(asset_path, variant_data)
-    _clear_generation_failure(failure_path)
-    cached = _read_cached_podcast_artwork_variant(source_url, variant=variant)
-    return cached or (variant_data, _ALLOWED_OUTPUT_MIME)
+    _write_artwork_atomically(asset_path, data)
+    _write_artwork_atomically(
+        asset_path.with_suffix(".validated"), str(time.time()).encode("ascii")
+    )
 
 
 def _write_artwork_atomically(asset_path: Path, data: bytes) -> None:
@@ -232,6 +297,8 @@ def cleanup_podcast_artwork_cache(
 
     for path, size, mtime in entries:
         suffix = path.suffix.lower()
+        if suffix == ".validated":
+            continue
         if suffix == ".webp":
             if age_cutoff is not None and mtime < age_cutoff:
                 if _delete_artwork_cache_file(path):
@@ -266,6 +333,13 @@ def cleanup_podcast_artwork_cache(
                 deleted_bytes += size
                 retained_bytes -= size
 
+    # Run after image age/quota eviction so stamps cannot survive a deleted image
+    # merely because directory iteration happened to visit metadata first.
+    for path, size, _mtime in entries:
+        if path.suffix == ".validated" and not path.with_suffix(".webp").is_file():
+            if _delete_artwork_cache_file(path):
+                deleted_files += 1
+                deleted_bytes += size
     _remove_empty_artwork_cache_dirs(root)
     return PodcastArtworkCacheCleanupStats(
         scanned_files=len(entries),

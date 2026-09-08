@@ -125,11 +125,10 @@ async def test_podcast_artwork_pillow_conversion_uses_threadpool(monkeypatch, tm
     async def fake_download(_url: str) -> tuple[bytes, str]:
         return _jpeg_bytes(), "image/jpeg"
 
-    threadpool_calls = 0
+    threadpool_calls = []
 
     async def fake_threadpool(function, *args, **kwargs):
-        nonlocal threadpool_calls
-        threadpool_calls += 1
+        threadpool_calls.append(function)
         return function(*args, **kwargs)
 
     monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
@@ -140,7 +139,9 @@ async def test_podcast_artwork_pillow_conversion_uses_threadpool(monkeypatch, tm
     )
 
     assert result is not None
-    assert threadpool_calls == 1
+    assert threadpool_calls.count(service._build_variant_bytes) == 1
+    assert service._read_cached_podcast_artwork_variant in threadpool_calls
+    assert service._publish_validated_artwork in threadpool_calls
 
 
 @pytest.mark.asyncio
