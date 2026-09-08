@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
-from app.db.pragmas import build_engine_connect_args, install_sqlite_pragmas
+from app.db.pragmas import (
+    build_engine_connect_args,
+    build_engine_pool_options,
+    install_sqlite_pragmas,
+)
 from app.services.core.runtime_metrics import runtime_metrics
 
 logger = logging.getLogger(__name__)
@@ -25,6 +29,7 @@ engine = create_async_engine(
     echo=settings.SQL_ECHO,
     future=True,
     connect_args=build_engine_connect_args(settings.DATABASE_URL),
+    **build_engine_pool_options(settings.DATABASE_URL),
 )
 install_sqlite_pragmas(engine, database_url=settings.DATABASE_URL)
 

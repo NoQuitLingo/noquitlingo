@@ -94,6 +94,15 @@ uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto 
 
 ## SQLite Vs Postgres Limitation
 
+The shared rollback fixture installs `app/db/pragmas.py` so journal-version,
+foreign-key, durability and explicit transaction policy cannot drift from the
+application. Its externally owned test transaction explicitly uses DEFERRED
+begin: it must not reserve the single writer before a router's independently
+owned short-session phase runs. This fixture is not proof of the production
+single-connection/IMMEDIATE strategy; `test_sqlite_transactions_unit.py` exercises
+that strategy with real competing connections/coroutines and rollback/reopen.
+Do not issue another manual `BEGIN` after the installed SQLAlchemy begin event.
+
 The default backend pytest setup forces SQLite in `tests/conftest.py` before importing the app. Each pytest process receives a process-specific database in the system temp directory so xdist workers cannot drop or mutate another worker's schema:
 
 ```python

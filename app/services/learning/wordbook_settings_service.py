@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import settings
 from app.db.capabilities import dialect_name_from_session
+from app.db.pragmas import begin_sqlite_write
 from app.models.orm import UserWordbook, UserWordbookEntry
 from app.services.desktop_local_mutation_service import (
     append_desktop_local_mutation_without_commit,
@@ -57,7 +58,7 @@ async def run_wordbook_command(
     for attempt in range(3):
         async with session_factory() as command_db:
             try:
-                await command_db.execute(text("BEGIN IMMEDIATE"))
+                await begin_sqlite_write(command_db)
                 result = await command(command_db)
                 await command_db.commit()
                 return result
@@ -114,7 +115,7 @@ class WordbookSettingsService:
     async def _lock_user(self, db: AsyncSession, user_id: str) -> None:
         dialect = dialect_name_from_session(db)
         if dialect == "sqlite" and not db.in_transaction():
-            await db.execute(text("BEGIN IMMEDIATE"))
+            await begin_sqlite_write(db)
         elif dialect == "postgresql":
             digest = hashlib.sha256(user_id.encode("utf-8")).digest()[:8]
             key = int.from_bytes(digest, byteorder="big", signed=True)
@@ -126,8 +127,12 @@ class WordbookSettingsService:
         counts = (
             select(
                 UserWordbookEntry.book_id,
-                func.sum(case((UserWordbookEntry.kind == "word", 1), else_=0)).label("words"),
-                func.sum(case((UserWordbookEntry.kind == "phrase", 1), else_=0)).label("phrases"),
+                func.sum(case((UserWordbookEntry.kind == "word", 1), else_=0)).label(
+                    "words"
+                ),
+                func.sum(case((UserWordbookEntry.kind == "phrase", 1), else_=0)).label(
+                    "phrases"
+                ),
             )
             .group_by(UserWordbookEntry.book_id)
             .subquery()
@@ -171,7 +176,9 @@ class WordbookSettingsService:
         if created:
             book_count = int(
                 await db.scalar(
-                    select(func.count(UserWordbook.id)).where(UserWordbook.user_id == user_id)
+                    select(func.count(UserWordbook.id)).where(
+                        UserWordbook.user_id == user_id
+                    )
                 )
                 or 0
             )
@@ -198,7 +205,9 @@ class WordbookSettingsService:
                 )
             ).all()
         )
-        incoming = [entry for entry in parsed.entries if entry.comparison_value not in existing]
+        incoming = [
+            entry for entry in parsed.entries if entry.comparison_value not in existing
+        ]
         duplicate_count = parsed.duplicate_count + len(parsed.entries) - len(incoming)
         if len(existing) + len(incoming) > self.max_entries_per_book:
             raise WordbookQuotaError(
@@ -256,7 +265,11 @@ class WordbookSettingsService:
                 user_id,
                 book.id,
                 "import_entries",
-                {"imported_count": inserted_count, "entry_count": counts.total, "is_active": True},
+                {
+                    "imported_count": inserted_count,
+                    "entry_count": counts.total,
+                    "is_active": True,
+                },
             )
         await db.refresh(book)
         return WordbookImportResult(
@@ -321,7 +334,9 @@ class WordbookSettingsService:
         await db.refresh(book)
         return book, counts
 
-    async def delete_wordbook(self, db: AsyncSession, user_id: str, book_id: int) -> None:
+    async def delete_wordbook(
+        self, db: AsyncSession, user_id: str, book_id: int
+    ) -> None:
         await self._lock_user(db, user_id)
         book = await self._get_wordbook(db, user_id, book_id)
         await db.delete(book)

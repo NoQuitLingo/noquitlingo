@@ -198,12 +198,8 @@ async def test_vocabulary_log_rolls_back_when_reading_enrollment_fails(
     )
 
     connection = await db_engine.connect()
-    if db_engine.url.get_backend_name() == "sqlite":
-        await connection.exec_driver_sql("BEGIN")
-        outer_transaction = connection.get_transaction()
-        assert outer_transaction is not None
-    else:
-        outer_transaction = await connection.begin()
+    # The common SQLite begin hook now also covers SAVEPOINT ownership.
+    outer_transaction = await connection.begin()
     db_session = AsyncSession(
         bind=connection,
         expire_on_commit=False,

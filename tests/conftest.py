@@ -6,7 +6,6 @@ from typing import AsyncGenerator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # FORCE an isolated test database before app imports. A process-specific file keeps
@@ -64,20 +63,22 @@ async def db_engine():
     """Create async engine and tables once per session."""
     from app.core import db as app_db
     import app.models.orm  # noqa: F401
+    from app.db.pragmas import build_engine_connect_args, install_sqlite_pragmas
 
     Base = app_db.Base
 
-    # SQLite-specific args
-    connect_args = {"check_same_thread": False} if "sqlite" in TEST_DATABASE_URL else {}
-
     engine = create_async_engine(
-        TEST_DATABASE_URL, echo=False, connect_args=connect_args
+        TEST_DATABASE_URL,
+        echo=False,
+        connect_args=build_engine_connect_args(TEST_DATABASE_URL),
+        # The externally owned rollback transaction must not reserve the writer
+        # before an independently owned API session runs. Production IMMEDIATE
+        # and pool-size-one behavior has separate real concurrency coverage.
+        execution_options={"lumora_sqlite_begin_mode": "DEFERRED"},
     )
+    install_sqlite_pragmas(engine, database_url=TEST_DATABASE_URL)
 
     async with engine.begin() as conn:
-        # Enable WAL mode for SQLite (allows concurrent access)
-        if "sqlite" in TEST_DATABASE_URL:
-            await conn.execute(text("PRAGMA journal_mode=WAL"))
         # Reset DB state: Drop all and Create all
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
@@ -97,16 +98,8 @@ async def db_session(db_engine) -> AsyncGenerator[AsyncSession, None]:
     Rolls back the transaction at the end to ensure isolation.
     """
     connection = await db_engine.connect()
-    if db_engine.url.get_backend_name() == "sqlite":
-        # SQLite defers BEGIN until the first write. A nested SAVEPOINT can
-        # otherwise become the outer transaction and commit test data when it
-        # is released. Start the transaction explicitly so fixture rollback
-        # remains authoritative for services that use begin_nested().
-        await connection.exec_driver_sql("BEGIN")
-        transaction = connection.get_transaction()
-        assert transaction is not None
-    else:
-        transaction = await connection.begin()
+    # The shared begin hook makes SELECT/DDL/SAVEPOINT part of this transaction.
+    transaction = await connection.begin()
 
     session_factory = async_sessionmaker(
         bind=connection, class_=AsyncSession, expire_on_commit=False, autoflush=False
