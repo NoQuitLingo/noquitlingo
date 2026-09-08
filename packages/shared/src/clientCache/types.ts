@@ -1,0 +1,171 @@
+export type CacheDomain =
+  | "navigation"
+  | "podcast-catalog"
+  | "player-core"
+  | "reading-core"
+  | "dictionary"
+  | "statistics"
+  | "visual-content"
+  | "review-preview"
+  | "user-state-preview";
+
+export interface CachePolicy {
+  freshMs: number;
+  displayMs: number;
+  retainMs: number;
+  maxEntries: number;
+  maxBytes: number;
+  maxEntryBytes: number;
+}
+
+export interface CacheLimits {
+  maxEntries: number;
+  maxBytes: number;
+  domains: Record<CacheDomain, CachePolicy>;
+}
+
+export type CacheParameters =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly CacheParameters[]
+  | { readonly [key: string]: CacheParameters };
+
+export interface CacheValidators {
+  etag?: string;
+  lastModified?: string;
+}
+
+export interface CacheEntry extends CacheValidators {
+  schema: 1;
+  scope: string;
+  key: string;
+  domain: CacheDomain;
+  representation: string;
+  /** UTF-8 bytes of payload, not JavaScript string length. */
+  bytes: number;
+  payload: string;
+  validatedAt: number;
+  accessedAt: number;
+  retainUntil: number;
+  /** Optional finite-pagination fence. The first page owns the revision. */
+  pageFamily?: string | null;
+  pageIndex?: number | null;
+  pageRevision?: number | null;
+}
+
+export interface CacheMetadata {
+  scope: string;
+  key: string;
+  domain: CacheDomain;
+  bytes: number;
+  accessedAt: number;
+  retainUntil: number;
+  pageFamily?: string | null;
+  pageIndex?: number | null;
+  pageRevision?: number | null;
+}
+
+export interface CacheUsage {
+  entries: number;
+  bytes: number;
+}
+
+export interface CacheStorageSnapshot {
+  generation: number;
+  entry: CacheEntry | null;
+}
+
+export interface CacheCommitResult {
+  status: "stored" | "rejected" | "obsolete";
+  evicted: number;
+  pageRevision?: number;
+}
+
+export type CacheDenialReason = "unauthorized" | "forbidden" | "not-found";
+
+export interface CacheInvalidation {
+  scope: string;
+  domains?: readonly CacheDomain[];
+  reason?: CacheDenialReason;
+}
+
+/**
+ * Implement each operation atomically. Generations survive clearing an empty
+ * scope. The adapter owns quotas across ALL scopes, never just the active one.
+ * No network work may run within these storage transactions.
+ */
+export interface ClientCacheStorage {
+  read(scope: string, key: string, now: number): Promise<CacheStorageSnapshot>;
+  commit(
+    entry: CacheEntry,
+    expectedGeneration: number,
+    limits: CacheLimits,
+    now: number,
+  ): Promise<CacheCommitResult>;
+  invalidate(
+    scope: string,
+    domains?: readonly CacheDomain[],
+    reason?: CacheDenialReason,
+  ): Promise<void>;
+  usage(scope?: string): Promise<CacheUsage>;
+  /** Notify other cache owners, not the initiating instance. */
+  subscribe?(listener: (change: CacheInvalidation) => void): () => void;
+}
+
+export type CacheFetchResult<T> =
+  | ({ status: "modified"; data: T; cacheable?: boolean } & CacheValidators)
+  | ({ status: "not-modified"; cacheable?: boolean } & CacheValidators);
+
+export interface CacheResource<T> {
+  domain: CacheDomain;
+  /** Sibling projections sharing authorization. A denial of short-lived state
+   * also retires a still-fresh core; normal mutations remain domain-specific. */
+  denialDomains?: readonly CacheDomain[];
+  /** Bump when the persisted representation or projection changes. */
+  representation: string;
+  id: string;
+  parameters?: CacheParameters;
+  /** Parameters identify the family (filters/size/locale), excluding page offset.
+   * Later pages must carry the first read's revision to be persisted/restored.
+   * Page 3+ is always online-only; index is zero-based.
+   */
+  page?: { index: number; revision?: number };
+  /** A domain-owned shape check also runs on network data before publishing. */
+  validate: (value: unknown) => value is T;
+  fetch: (context: {
+    signal: AbortSignal;
+    validators: CacheValidators;
+  }) => Promise<CacheFetchResult<T>>;
+}
+
+export interface CacheReadResult<T> {
+  data: T;
+  updatedAt: number;
+  source: "disk" | "network" | "validated";
+  stale: boolean;
+  refreshFailed: boolean;
+  pageRevision?: number;
+}
+
+export interface CacheReadOptions<T> {
+  force?: boolean;
+  signal?: AbortSignal;
+  /** Publishes usable disk data BEFORE waiting for a background refresh. */
+  onCached?: (result: CacheReadResult<T>) => void;
+}
+
+export type CacheEvent =
+  | "hit"
+  | "stale-hit"
+  | "miss"
+  | "revalidate"
+  | "storage-failure"
+  | "eviction"
+  | "obsolete";
+
+export interface CacheDiagnostics {
+  record: (domain: CacheDomain, event: CacheEvent, count?: number) => void;
+  readDuration?: (domain: CacheDomain, milliseconds: number) => void;
+}

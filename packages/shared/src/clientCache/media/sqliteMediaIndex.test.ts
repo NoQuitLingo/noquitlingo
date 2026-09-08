@@ -1,0 +1,226 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import type { CacheSqlDatabase } from "../sqliteStorage";
+import {
+  createSqliteMediaIndex,
+  MEDIA_INDEX_APPLICATION_ID,
+} from "./sqliteMediaIndex";
+import { createFileMediaStorage } from "./fileMediaStorage";
+import { MEDIA_CACHE_LIMITS, type MediaEntry, type MediaFiles } from "./types";
+
+const databases: DatabaseSync[] = [];
+afterEach(() => {
+  vi.useRealTimers();
+  for (const database of databases.splice(0)) database.close();
+});
+function open() {
+  const database = new DatabaseSync(":memory:");
+  databases.push(database);
+  let tail: Promise<unknown> = Promise.resolve();
+  const connection = {
+    async run(sql: string, args: readonly (string | number | null)[] = []) {
+      database.prepare(sql).run(...args);
+    },
+    async all<T>(sql: string, args: readonly (string | number | null)[] = []) {
+      return database.prepare(sql).all(...args) as T[];
+    },
+  };
+  const driver: CacheSqlDatabase = {
+    ...connection,
+    transaction<T>(work: Parameters<CacheSqlDatabase["transaction"]>[0]) {
+      const operation = tail.then(async () => {
+        database.exec("BEGIN IMMEDIATE");
+        try {
+          const result = await work(connection);
+          database.exec("COMMIT");
+          return result as T;
+        } catch (error) {
+          database.exec("ROLLBACK");
+          throw error;
+        }
+      });
+      tail = operation.catch(() => undefined);
+      return operation;
+    },
+  };
+  return { database, driver };
+}
+const key = (index: number) => index.toString(16).padStart(64, "0");
+const fileId = (index: number) =>
+  `${index.toString(16).padStart(32, "0")}.image`;
+const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+function entry(overrides: Partial<MediaEntry> = {}): MediaEntry {
+  return {
+    scope: "account-a",
+    key: key(1),
+    fileId: fileId(1),
+    mime: "image/png",
+    bytes: png.byteLength,
+    validatedAt: 100,
+    accessedAt: 100,
+    retainUntil: 10_000,
+    etag: '"v1"',
+    ...overrides,
+  };
+}
+function filesHarness() {
+  const data = new Map<string, Uint8Array>();
+  let seq = 100;
+  const release = vi.fn();
+  const files: MediaFiles = {
+    publish: vi.fn(async (bytes) => {
+      const id = fileId(seq++);
+      data.set(id, bytes);
+      return id;
+    }),
+    open: vi.fn(async (id) =>
+      data.has(id)
+        ? {
+            uri: `file:///private-cache/${id}`,
+            bytes: data.get(id)!.byteLength,
+            release,
+          }
+        : null,
+    ),
+    remove: vi.fn(async (id) => {
+      data.delete(id);
+    }),
+    list: async () => [...data.keys()],
+  };
+  return { files, data, release };
+}
+
+it("persists media validators and durable clear generations, rejecting late writes", async () => {
+  const { driver, database } = open();
+  const index = await createSqliteMediaIndex(driver);
+  expect(await index.commit(entry(), 0, 100)).toBe("stored");
+  expect(await index.read("account-a", key(1), 101)).toMatchObject({
+    generation: 0,
+    entry: { fileId: fileId(1), etag: '"v1"' },
+  });
+  await index.invalidate("account-a");
+  const reopened = await createSqliteMediaIndex(driver);
+  expect(await reopened.commit(entry(), 0, 101)).toBe("obsolete");
+  expect(await reopened.read("account-a", key(1), 101)).toEqual({
+    generation: 1,
+    entry: null,
+  });
+  expect(database.prepare("PRAGMA integrity_check").get()).toEqual({
+    integrity_check: "ok",
+  });
+});
+
+it("refuses business/JSON databases and rebuilds only its own cache schema", async () => {
+  const other = open();
+  other.database.exec("CREATE TABLE users(id INTEGER)");
+  await expect(createSqliteMediaIndex(other.driver)).rejects.toThrow(
+    "Not a media cache index",
+  );
+  expect(
+    other.database.prepare("SELECT COUNT(*) AS count FROM users").get(),
+  ).toEqual({ count: 0 });
+  const own = open();
+  const index = await createSqliteMediaIndex(own.driver);
+  await index.read("pending-first-download", key(2), 100);
+  await index.invalidate("removed-account");
+  await index.commit(entry(), 0, 100);
+  own.database.exec("PRAGMA user_version = 0");
+  const rebuilt = await createSqliteMediaIndex(own.driver);
+  expect(await rebuilt.usage()).toEqual({ bytes: 0, entries: 0 });
+  expect(
+    await rebuilt.commit(entry({ scope: "pending-first-download" }), 0, 100),
+  ).toBe("obsolete");
+  expect(await rebuilt.read("removed-account", key(1), 100)).toEqual({
+    generation: 2,
+    entry: null,
+  });
+  expect(own.database.prepare("PRAGMA application_id").get()).toEqual({
+    application_id: MEDIA_INDEX_APPLICATION_ID,
+  });
+});
+
+it("enforces the binary byte budget across all accounts, not JSON payload size", async () => {
+  const index = await createSqliteMediaIndex(open().driver);
+  for (let i = 1; i <= 20; i++)
+    await index.commit(
+      entry({
+        key: key(i),
+        fileId: fileId(i),
+        scope: i < 10 ? "account-a" : "account-b",
+        bytes: MEDIA_CACHE_LIMITS.maxEntryBytes,
+        accessedAt: 100 + i,
+      }),
+      0,
+      200,
+    );
+  expect(await index.usage()).toEqual({
+    entries: 16,
+    bytes: MEDIA_CACHE_LIMITS.maxBytes,
+  });
+  expect((await index.read("account-a", key(1), 201)).entry).toBeNull();
+  expect((await index.read("account-b", key(20), 201)).entry).not.toBeNull();
+  expect(
+    await index.commit(
+      entry({ key: key(21), bytes: MEDIA_CACHE_LIMITS.maxEntryBytes + 1 }),
+      0,
+      200,
+    ),
+  ).toBe("rejected");
+});
+
+it("invalidates a single cover without deleting other account images", async () => {
+  const index = await createSqliteMediaIndex(open().driver);
+  await index.commit(entry(), 0, 100);
+  await index.commit(entry({ key: key(2), fileId: fileId(2) }), 0, 100);
+  await index.invalidate("account-a", key(1));
+  expect((await index.read("account-a", key(1), 101)).entry).toBeNull();
+  expect((await index.read("account-a", key(2), 101)).entry).not.toBeNull();
+  expect(await index.commit(entry(), 0, 101)).toBe("obsolete");
+});
+
+it("publishes complete files before indexing and repairs only owned orphan/staging files", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(100);
+  const index = await createSqliteMediaIndex(open().driver);
+  const { files, data } = filesHarness();
+  data.set(`${fileId(7)}.tmp`, png);
+  data.set(fileId(8), png);
+  data.set("user-audio.mp3", png);
+  const storage = createFileMediaStorage(index, files);
+  expect(await storage.commit(entry(), png, 0, 100)).toBe("stored");
+  const read = await storage.read("account-a", key(1), 100);
+  expect(read.file?.uri).toContain(read.entry!.fileId);
+  expect(data.size).toBe(2);
+  expect(data.has("user-audio.mp3")).toBe(true);
+  read.file?.release();
+  await storage.invalidate("account-a");
+  expect([...data.keys()]).toEqual(["user-audio.mp3"]);
+  expect(await storage.commit(entry(), png, 0, 100)).toBe("obsolete");
+  expect([...data.keys()]).toEqual(["user-audio.mp3"]);
+});
+
+it("treats missing or truncated files as misses, and never accepts missing-file 304", async () => {
+  const index = await createSqliteMediaIndex(open().driver);
+  const { files, data } = filesHarness();
+  const storage = createFileMediaStorage(index, files);
+  await storage.commit(entry(), png, 0, 100);
+  const snapshot = await storage.read("account-a", key(1), 100);
+  data.set(snapshot.entry!.fileId, new Uint8Array(1));
+  expect((await storage.read("account-a", key(1), 100)).entry).toBeNull();
+  data.clear();
+  expect((await storage.read("account-a", key(1), 100)).file).toBeNull();
+  expect(await storage.revalidate(snapshot.entry!, 0, 100)).toBe("rejected");
+});
+
+it("stops new writes when orphan removal fails instead of exceeding the file budget", async () => {
+  const index = await createSqliteMediaIndex(open().driver);
+  const { files, data } = filesHarness();
+  data.set(fileId(2), png);
+  vi.mocked(files.remove).mockRejectedValue(
+    new Error("private filesystem failure"),
+  );
+  const storage = createFileMediaStorage(index, files);
+  await expect(storage.commit(entry(), png, 0, 100)).rejects.toThrow();
+  expect(files.publish).not.toHaveBeenCalled();
+  expect(await index.usage()).toEqual({ entries: 0, bytes: 0 });
+});

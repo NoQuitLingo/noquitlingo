@@ -1,0 +1,176 @@
+import type { CacheSqlConnection, CacheSqlDatabase } from "../sqliteStorage";
+import { MEDIA_CACHE_LIMITS, type MediaEntry, type MediaIndex } from "./types";
+import { isMediaEntry } from "./validation";
+
+// "LLMI": a separate rebuildable index, never the Python business/profile DB.
+export const MEDIA_INDEX_APPLICATION_ID = 0x4c4c4d49;
+const columns =
+  "scope, key, fileId, mime, bytes, validatedAt, accessedAt, retainUntil, etag, lastModified";
+async function generation(tx: CacheSqlConnection, scope: string) {
+  await tx.run(
+    "INSERT OR IGNORE INTO media_scopes (scope, generation) VALUES (?, 0)",
+    [scope],
+  );
+  return (
+    (
+      await tx.all<{ generation: number }>(
+        "SELECT generation FROM media_scopes WHERE scope = ?",
+        [scope],
+      )
+    )[0]?.generation ?? 0
+  );
+}
+
+export async function createSqliteMediaIndex(
+  db: CacheSqlDatabase,
+): Promise<MediaIndex> {
+  await db.transaction(async (tx) => {
+    const [application] = await tx.all<{ application_id: number }>(
+      "PRAGMA application_id",
+    );
+    const tables = await tx.all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    );
+    if (
+      application.application_id !== MEDIA_INDEX_APPLICATION_ID &&
+      (application.application_id !== 0 || tables.length)
+    )
+      throw new Error("Not a media cache index");
+    await tx.run(`PRAGMA application_id = ${MEDIA_INDEX_APPLICATION_ID}`);
+    await tx.run(
+      "CREATE TABLE IF NOT EXISTS media_scopes (scope TEXT PRIMARY KEY, generation INTEGER NOT NULL)",
+    );
+    const [version] = await tx.all<{ user_version: number }>(
+      "PRAGMA user_version",
+    );
+    if (version.user_version !== 1) {
+      await tx.run("UPDATE media_scopes SET generation = generation + 1");
+      await tx.run("DROP TABLE IF EXISTS media_entries");
+    }
+    await tx.run(`CREATE TABLE IF NOT EXISTS media_entries (
+      scope TEXT NOT NULL, key TEXT NOT NULL, fileId TEXT NOT NULL UNIQUE,
+      mime TEXT NOT NULL, bytes INTEGER NOT NULL, validatedAt INTEGER NOT NULL,
+      accessedAt INTEGER NOT NULL, retainUntil INTEGER NOT NULL, etag TEXT,
+      lastModified TEXT, PRIMARY KEY(scope, key))`);
+    await tx.run(
+      "CREATE INDEX IF NOT EXISTS media_entries_lru ON media_entries(accessedAt)",
+    );
+    await tx.run("PRAGMA user_version = 1");
+  });
+  return {
+    read: (scope, key, now) =>
+      db.transaction(async (tx) => {
+        const value = (
+          await tx.all<MediaEntry>(
+            `SELECT ${columns} FROM media_entries WHERE scope = ? AND key = ?`,
+            [scope, key],
+          )
+        )[0];
+        const entry =
+          value &&
+          isMediaEntry(value) &&
+          value.validatedAt <= now &&
+          value.retainUntil > now
+            ? value
+            : null;
+        if (entry)
+          await tx.run(
+            "UPDATE media_entries SET accessedAt = ? WHERE scope = ? AND key = ?",
+            [now, scope, key],
+          );
+        else if (value)
+          await tx.run(
+            "DELETE FROM media_entries WHERE scope = ? AND key = ?",
+            [scope, key],
+          );
+        return {
+          generation: await generation(tx, scope),
+          entry: entry ? { ...entry, accessedAt: now } : null,
+        };
+      }),
+    commit: (entry, expected, now) =>
+      db.transaction(async (tx) => {
+        if (expected !== (await generation(tx, entry.scope))) return "obsolete";
+        if (
+          !isMediaEntry(entry) ||
+          entry.validatedAt > now ||
+          entry.retainUntil <= now
+        )
+          return "rejected";
+        await tx.run("DELETE FROM media_entries WHERE retainUntil <= ?", [now]);
+        await tx.run(
+          `INSERT INTO media_entries (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(scope, key) DO UPDATE SET fileId=excluded.fileId, mime=excluded.mime,
+        bytes=excluded.bytes, validatedAt=excluded.validatedAt, accessedAt=excluded.accessedAt,
+        retainUntil=excluded.retainUntil, etag=excluded.etag, lastModified=excluded.lastModified`,
+          [
+            entry.scope,
+            entry.key,
+            entry.fileId,
+            entry.mime,
+            entry.bytes,
+            entry.validatedAt,
+            entry.accessedAt,
+            entry.retainUntil,
+            entry.etag ?? null,
+            entry.lastModified ?? null,
+          ],
+        );
+        const rows = await tx.all<{
+          scope: string;
+          key: string;
+          bytes: number;
+        }>(
+          "SELECT scope, key, bytes FROM media_entries ORDER BY accessedAt DESC, scope, key",
+        );
+        let bytes = 0;
+        for (let i = 0; i < rows.length; i++) {
+          bytes += rows[i].bytes;
+          if (
+            i >= MEDIA_CACHE_LIMITS.maxEntries ||
+            bytes > MEDIA_CACHE_LIMITS.maxBytes
+          )
+            await tx.run(
+              "DELETE FROM media_entries WHERE scope = ? AND key = ?",
+              [rows[i].scope, rows[i].key],
+            );
+        }
+        return (
+          await tx.all(
+            "SELECT key FROM media_entries WHERE scope = ? AND key = ?",
+            [entry.scope, entry.key],
+          )
+        ).length
+          ? "stored"
+          : "rejected";
+      }),
+    invalidate: (scope, key) =>
+      db.transaction(async (tx) => {
+        await tx.run(
+          "INSERT INTO media_scopes(scope, generation) VALUES (?, 1) ON CONFLICT(scope) DO UPDATE SET generation = generation + 1",
+          [scope],
+        );
+        await tx.run(
+          `DELETE FROM media_entries WHERE scope = ?${key === undefined ? "" : " AND key = ?"}`,
+          key === undefined ? [scope] : [scope, key],
+        );
+      }),
+    references: (now) =>
+      db.transaction(async (tx) => {
+        await tx.run("DELETE FROM media_entries WHERE retainUntil <= ?", [now]);
+        return (
+          await tx.all<{ fileId: string }>("SELECT fileId FROM media_entries")
+        ).map((entry) => entry.fileId);
+      }),
+    usage: (scope) =>
+      db.transaction(
+        async (tx) =>
+          (
+            await tx.all<{ entries: number; bytes: number }>(
+              `SELECT COUNT(*) AS entries, COALESCE(SUM(bytes), 0) AS bytes FROM media_entries${scope === undefined ? "" : " WHERE scope = ?"}`,
+              scope === undefined ? [] : [scope],
+            )
+          )[0],
+      ),
+  };
+}

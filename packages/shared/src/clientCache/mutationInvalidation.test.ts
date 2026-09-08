@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from "vitest";
+import { publishApiMutation, type ApiMutation } from "@lumoralingo/api";
+import {
+  bindClientCacheMutations,
+  cacheDomainsForMutation,
+} from "./mutationInvalidation";
+import { ClientReadCache } from "./clientReadCache";
+import { createMemoryCacheStorage } from "./memoryStorage";
+
+describe("explicit mutation to cache-domain map", () => {
+  it.each([
+    ["PUT", "/api/content/progress", "user-state-preview"],
+    ["POST", "/api/content/activity", "statistics"],
+    ["POST", "/api/podcast/session/ingest-v2", "statistics"],
+    ["PUT", "/api/content/audiobook/book/progress", "user-state-preview"],
+    ["POST", "/api/reading-review/sessions/3/complete", "review-preview"],
+    ["POST", "/api/content-review/podcast/5/enqueue", "review-preview"],
+    ["POST", "/api/sentence-study/record", "review-preview"],
+    ["POST", "/api/podcast/subscribe", "podcast-catalog"],
+    ["DELETE", "/api/podcast/feed/42", "navigation"],
+    ["POST", "/api/podcast/opml/import/stream", "podcast-catalog"],
+    ["POST", "/api/content/library-collections/ai/pending/apply", "navigation"],
+    ["POST", "/api/content/ocr/jobs", "visual-content"],
+    ["POST", "/api/dictionary/local-imports/jobs", "dictionary"],
+    ["PATCH", "/api/settings/preferences", "dictionary"],
+    ["POST", "/api/analytics/events/batch", "statistics"],
+  ])("maps %s %s to its read model", (method, path, domain) => {
+    expect(
+      cacheDomainsForMutation({
+        method: method as ApiMutation["method"],
+        path,
+      }),
+    ).toContain(domain);
+  });
+
+  it.each([
+    "/api/podcast/episodes/batch",
+    "/api/podcast/preview",
+    "/api/content/library-collections/ai/preview",
+    "/api/dictionary/lookup",
+    "/api/sentence-study/detect-collocations",
+    "/api/unknown",
+  ])(
+    "does not confuse a query or generation call with a read-model mutation: %s",
+    (path) => {
+      expect(cacheDomainsForMutation({ method: "POST", path })).toEqual([]);
+    },
+  );
+
+  it("clears unmounted data in the original account without clearing the new account", async () => {
+    const storage = createMemoryCacheStorage();
+    const cache = new ClientReadCache(storage);
+    const resource = {
+      domain: "navigation" as const,
+      representation: "test-v1",
+      id: "home",
+      validate: (value: unknown): value is string => typeof value === "string",
+      fetch: async () => ({ status: "modified" as const, data: "saved" }),
+    };
+    cache.setScope("account-a");
+    await cache.read(resource);
+    cache.setScope("account-b");
+    await cache.read(resource);
+    const remove = bindClientCacheMutations(cache);
+    try {
+      publishApiMutation("account-a", "POST", "/api/podcast/subscribe");
+      await vi.waitFor(async () =>
+        expect((await storage.usage("account-a")).entries).toBe(0),
+      );
+      expect((await storage.usage("account-b")).entries).toBe(1);
+      expect(cache.getScope()).toBe("account-b");
+    } finally {
+      remove();
+      cache.dispose();
+    }
+  });
+});

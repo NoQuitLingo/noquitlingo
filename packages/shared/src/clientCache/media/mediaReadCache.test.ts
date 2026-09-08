@@ -1,0 +1,364 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { CacheReadError } from "../errors";
+import {
+  MediaReadCache,
+  type MediaResource,
+  type MediaReadResult,
+} from "./mediaReadCache";
+import type { ConditionalImage } from "./conditionalImage";
+import {
+  MEDIA_CACHE_LIMITS,
+  type MediaEntry,
+  type MediaStorage,
+} from "./types";
+
+afterEach(() => vi.useRealTimers());
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((yes) => {
+    resolve = yes;
+  });
+  return { promise, resolve };
+}
+const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+const response = (etag = '"v1"'): ConditionalImage => ({
+  status: "modified",
+  bytes: png,
+  mime: "image/png",
+  cacheable: true,
+  etag,
+});
+const resource = (
+  fetch: MediaResource["fetch"] = async () => response(),
+): MediaResource => ({ key: "a".repeat(64), fetch });
+function harness() {
+  let now = 1_000_000;
+  let seq = 0;
+  const entries = new Map<string, MediaEntry>();
+  const generations = new Map<string, number>();
+  const release = vi.fn();
+  const id = (scope: string, key: string) => `${scope}:${key}`;
+  const storage: MediaStorage = {
+    read: vi.fn(async (scope, key) => {
+      const entry = entries.get(id(scope, key)) ?? null;
+      return {
+        generation: generations.get(scope) ?? 0,
+        entry,
+        file: entry
+          ? {
+              uri: `blob:${entry.fileId}`,
+              bytes: entry.bytes,
+              release: () => release(entry.fileId),
+            }
+          : null,
+      };
+    }),
+    commit: vi.fn(async (entry, _bytes, expected) => {
+      if (expected !== (generations.get(entry.scope) ?? 0)) return "obsolete";
+      entries.set(id(entry.scope, entry.key), {
+        ...entry,
+        fileId: `${(++seq).toString(16).padStart(32, "0")}.image`,
+      });
+      return "stored";
+    }),
+    revalidate: vi.fn(async (entry, expected) => {
+      if (expected !== (generations.get(entry.scope) ?? 0)) return "obsolete";
+      if (!entries.has(id(entry.scope, entry.key))) return "rejected";
+      entries.set(id(entry.scope, entry.key), entry);
+      return "stored";
+    }),
+    invalidate: vi.fn(async (scope, resourceKey) => {
+      generations.set(scope, (generations.get(scope) ?? 0) + 1);
+      for (const [key, entry] of entries)
+        if (
+          entry.scope === scope &&
+          (resourceKey === undefined || entry.key === resourceKey)
+        )
+          entries.delete(key);
+    }),
+    repair: async () => undefined,
+    usage: async (scope) =>
+      [...entries.values()]
+        .filter((entry) => scope === undefined || scope === entry.scope)
+        .reduce(
+          (sum, entry) => ({
+            bytes: sum.bytes + entry.bytes,
+            entries: sum.entries + 1,
+          }),
+          { bytes: 0, entries: 0 },
+        ),
+  };
+  const cache = new MediaReadCache(storage, () => now);
+  cache.setScope("alice");
+  return {
+    cache,
+    storage,
+    release,
+    entries,
+    advance: (ms: number) => {
+      now += ms;
+    },
+    now: () => now,
+  };
+}
+
+it("restores a fresh image after a new owner starts, with a separately released URI lease", async () => {
+  const h = harness();
+  const first = await h.cache.read(resource());
+  expect(first.file?.uri).toMatch(/^blob:/);
+  expect(h.release).not.toHaveBeenCalled();
+  first.file?.release();
+  first.file?.release();
+  expect(h.release).toHaveBeenCalledOnce();
+  h.cache.dispose();
+  const reopened = new MediaReadCache(h.storage, h.now);
+  reopened.setScope("alice");
+  const fetch = vi.fn(async () => response());
+  const restored = await reopened.read(resource(fetch));
+  expect(restored.source).toBe("disk");
+  expect(fetch).not.toHaveBeenCalled();
+  restored.file?.release();
+  reopened.dispose();
+  expect(h.release).toHaveBeenCalledTimes(2);
+});
+
+it("publishes an old local URI before one coalesced refresh and keeps visible leases alive", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  h.release.mockClear();
+  h.advance(MEDIA_CACHE_LIMITS.freshMs + 1);
+  const pending = deferred<ConditionalImage>();
+  const seen = deferred<void>();
+  const fetch = vi.fn(() => pending.promise);
+  const old: MediaReadResult[] = [];
+  const first = h.cache.read(resource(fetch), {
+    onCached: (result) => {
+      old.push(result);
+      seen.resolve();
+    },
+  });
+  await seen.promise;
+  const second = h.cache.read(resource(fetch), {
+    onCached: (result) => old.push(result),
+  });
+  expect(old).toHaveLength(2);
+  pending.resolve(response('"v2"'));
+  const fresh = await Promise.all([first, second]);
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(fresh[0].file?.uri).not.toBe(old[0].file?.uri);
+  expect(h.release).not.toHaveBeenCalled();
+  old[0].file?.release();
+  expect(h.release).not.toHaveBeenCalled();
+  old[1].file?.release();
+  expect(h.release).toHaveBeenCalledOnce();
+  fresh[0].file?.release();
+  fresh[1].file?.release();
+  expect(h.release).toHaveBeenCalledTimes(2);
+  h.cache.dispose();
+});
+
+it("retains transient-error images without extending the seven-day display deadline", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  h.advance(MEDIA_CACHE_LIMITS.freshMs + 1);
+  const offline = resource(async () => {
+    throw new CacheReadError("unavailable");
+  });
+  const fallback = await h.cache.read(offline);
+  expect(fallback.refreshFailed).toBe(true);
+  expect(fallback.updatedAt).toBe(1_000_000);
+  fallback.file?.release();
+  h.advance(MEDIA_CACHE_LIMITS.displayMs);
+  const onCached = vi.fn();
+  await expect(h.cache.read(offline, { onCached })).rejects.toMatchObject({
+    code: "unavailable",
+  });
+  expect(onCached).not.toHaveBeenCalled();
+  h.cache.dispose();
+});
+
+it("emits confirmed denial before cancelling and removes stored images without retry", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  h.advance(MEDIA_CACHE_LIMITS.freshMs + 1);
+  const events: string[] = [];
+  h.cache.subscribe((event) => events.push(event.kind));
+  const fetch = vi.fn(async () => {
+    throw new CacheReadError("forbidden");
+  });
+  let shown: MediaReadResult | undefined;
+  await expect(
+    h.cache.read(resource(fetch), {
+      onCached: (result) => {
+        shown = result;
+      },
+    }),
+  ).rejects.toMatchObject({ code: "forbidden" });
+  expect(events).toEqual(["denied", "invalidate"]);
+  await vi.waitFor(() => expect(h.entries.size).toBe(0));
+  expect(fetch).toHaveBeenCalledOnce();
+  shown?.file?.release();
+  h.cache.dispose();
+});
+
+it("rejects a former account's suspended network result and never commits its bytes", async () => {
+  const h = harness();
+  const pending = deferred<ConditionalImage>();
+  const fetch = vi.fn(() => pending.promise);
+  const read = h.cache.read(resource(fetch));
+  const failed = expect(read).rejects.toMatchObject({ code: "obsolete" });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  h.cache.setScope("bob");
+  pending.resolve(response());
+  await failed;
+  expect(h.storage.commit).not.toHaveBeenCalled();
+  h.cache.dispose();
+});
+
+it("only removes the denied image and preserves other covers in the same account", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  const other = { ...resource(), key: "b".repeat(64) };
+  (await h.cache.read(other)).file?.release();
+  const changes: Array<{ key?: string }> = [];
+  h.cache.subscribe((change) => changes.push(change));
+  await expect(
+    h.cache.read(
+      resource(async () => {
+        throw new CacheReadError("not-found");
+      }),
+      { force: true },
+    ),
+  ).rejects.toMatchObject({ code: "not-found" });
+  await vi.waitFor(() => expect(h.entries.size).toBe(1));
+  expect(changes.every((event) => event.key === "a".repeat(64))).toBe(true);
+  const retained = await h.cache.read(other);
+  expect(retained.source).toBe("disk");
+  retained.file?.release();
+  h.cache.dispose();
+});
+
+it("retries a missing entity's 304 once without validators", async () => {
+  const h = harness();
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ status: "not-modified", cacheable: true })
+    .mockResolvedValueOnce(response());
+  const result = await h.cache.read(resource(fetch));
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1][0].validators).toEqual({});
+  result.file?.release();
+  h.cache.dispose();
+});
+
+it("clears an older cache when the successful response becomes no-store", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  const result = await h.cache.read(
+    resource(async () => ({ ...response(), cacheable: false })),
+    { force: true },
+  );
+  expect(result.file).toBeNull();
+  expect(h.entries.size).toBe(0);
+  h.cache.dispose();
+});
+
+it("re-fetches once if the OS reclaims an image while its conditional request is pending", async () => {
+  const h = harness();
+  (await h.cache.read(resource())).file?.release();
+  const fetch = vi
+    .fn()
+    .mockImplementationOnce(async () => {
+      h.entries.clear();
+      return { status: "not-modified", cacheable: true };
+    })
+    .mockResolvedValueOnce(response('"restored"'));
+  const restored = await h.cache.read(resource(fetch), { force: true });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1][0].validators).toEqual({});
+  expect(restored.file).not.toBeNull();
+  expect(restored.source).toBe("network");
+  restored.file?.release();
+  h.cache.dispose();
+});
+
+it("bounds a hung read, releases its late Blob URI, and uses live-image fallback", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const pending = deferred<Awaited<ReturnType<MediaStorage["read"]>>>();
+  vi.mocked(h.storage.read).mockReturnValue(pending.promise);
+  const result = h.cache.read(resource());
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect((await result).file).toBeNull();
+  pending.resolve({
+    entry: null,
+    generation: 0,
+    file: { uri: "blob:late", bytes: 12, release: h.release },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.release).toHaveBeenCalledOnce();
+  h.cache.dispose();
+});
+
+it("quarantines a hung write until clear and never blocks live image display", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  vi.mocked(h.storage.commit).mockReturnValue(new Promise(() => undefined));
+  const pending = h.cache.read(resource());
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect((await pending).file).toBeNull();
+  await expect(h.cache.read(resource())).resolves.toMatchObject({
+    source: "network",
+    file: null,
+  });
+  expect(h.storage.commit).toHaveBeenCalledOnce();
+  h.cache.dispose();
+});
+it("accepts key-specific peer denial without echoing or deleting unrelated local images", async () => {
+  const { storage } = harness();
+  let notify!: (change: import("./types").MediaInvalidation) => void;
+  const stop = vi.fn();
+  const cache = new MediaReadCache({
+    ...storage,
+    subscribe: (listener) => {
+      notify = listener;
+      return stop;
+    },
+  });
+  cache.setScope("alice");
+  const a = resource();
+  const b = {
+    ...resource(),
+    key: "b".repeat(64),
+    fetch: vi.fn(async () => response()),
+  };
+  (await cache.read(a)).file?.release();
+  (await cache.read(b)).file?.release();
+  const changes = vi.fn();
+  cache.subscribe(changes);
+  const pending = deferred<ConditionalImage>();
+  const read = cache.read(
+    { ...a, fetch: () => pending.promise },
+    { force: true },
+  );
+  const rejected = expect(read).rejects.toMatchObject({ code: "forbidden" });
+  await vi.waitFor(() => expect(storage.read).toHaveBeenCalled());
+  // A real peer has committed this before publishing the message.
+  await storage.invalidate("alice", a.key);
+  notify({ scope: "alice", key: a.key, reason: "forbidden" });
+  await rejected;
+  expect(storage.invalidate).toHaveBeenCalledOnce();
+  expect(changes).toHaveBeenCalledWith({
+    kind: "denied",
+    scope: "alice",
+    key: a.key,
+    reason: "forbidden",
+  });
+  const untouched = await cache.read(b);
+  expect(untouched.source).toBe("disk");
+  expect(b.fetch).toHaveBeenCalledOnce();
+  untouched.file?.release();
+  pending.resolve(response());
+  cache.dispose();
+  expect(stop).toHaveBeenCalledOnce();
+});

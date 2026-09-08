@@ -1,0 +1,95 @@
+import type { CacheValidators, CacheUsage, CacheDenialReason } from "../types";
+
+/** Rebuildable cover/thumbnail cache only. Audio downloads and documents are not members. */
+export const MEDIA_CACHE_LIMITS = Object.freeze({
+  maxEntries: 600,
+  maxBytes: 128 * 1024 * 1024,
+  maxEntryBytes: 8 * 1024 * 1024,
+  freshMs: 24 * 60 * 60 * 1000,
+  displayMs: 7 * 24 * 60 * 60 * 1000,
+  retainMs: 30 * 24 * 60 * 60 * 1000,
+});
+
+export type CachedImageMime =
+  "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif";
+export interface MediaEntry extends CacheValidators {
+  scope: string;
+  /** SHA-256 of a credential-free stable descriptor, never a URL or path. */
+  key: string;
+  /** Opaque platform-owned filename. No caller-supplied filesystem paths. */
+  fileId: string;
+  mime: CachedImageMime;
+  bytes: number;
+  validatedAt: number;
+  accessedAt: number;
+  retainUntil: number;
+}
+
+export interface MediaIndex {
+  read(
+    scope: string,
+    key: string,
+    now: number,
+  ): Promise<{ generation: number; entry: MediaEntry | null }>;
+  commit(
+    entry: MediaEntry,
+    generation: number,
+    now: number,
+  ): Promise<"stored" | "obsolete" | "rejected">;
+  invalidate(scope: string, key?: string): Promise<void>;
+  references(now: number): Promise<readonly string[]>;
+  usage(scope?: string): Promise<CacheUsage>;
+}
+
+export interface MediaFile {
+  uri: string;
+  bytes: number;
+  /** Web object URLs need explicit release; native file URIs need no work. */
+  release(): void;
+}
+
+/** All operations are constrained to one exclusive application-owned cache root. */
+export interface MediaFiles {
+  publish(bytes: Uint8Array, mime: CachedImageMime): Promise<string>;
+  open(fileId: string): Promise<MediaFile | null>;
+  remove(fileId: string): Promise<void>;
+  list(): Promise<readonly string[]>;
+}
+
+export interface MediaInvalidation {
+  scope: string;
+  key?: string;
+  reason?: CacheDenialReason;
+}
+
+export interface MediaStorage {
+  read(
+    scope: string,
+    key: string,
+    now: number,
+  ): Promise<{
+    generation: number;
+    entry: MediaEntry | null;
+    file: MediaFile | null;
+  }>;
+  commit(
+    entry: Omit<MediaEntry, "fileId">,
+    bytes: Uint8Array,
+    generation: number,
+    now: number,
+  ): Promise<"stored" | "obsolete" | "rejected">;
+  revalidate(
+    entry: MediaEntry,
+    generation: number,
+    now: number,
+  ): Promise<"stored" | "obsolete" | "rejected">;
+  invalidate(
+    scope: string,
+    key?: string,
+    reason?: CacheDenialReason,
+  ): Promise<void>;
+  /** Peer events follow durable invalidation; subscribers must not echo them. */
+  subscribe?(listener: (change: MediaInvalidation) => void): () => void;
+  usage(scope?: string): Promise<CacheUsage>;
+  repair(now: number): Promise<void>;
+}

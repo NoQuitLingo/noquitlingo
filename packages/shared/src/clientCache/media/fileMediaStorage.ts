@@ -1,0 +1,81 @@
+import type { MediaFiles, MediaIndex, MediaStorage } from "./types";
+import {
+  isMediaFileId,
+  isOwnedMediaFileId,
+  sniffCachedImage,
+} from "./validation";
+
+/** Serializes file publication/repair, but never holds a DB transaction over I/O.
+ * Files become visible before the index commit; crashes leave only disposable
+ * orphans. The durable generation rejects a download completed after clear. */
+export function createFileMediaStorage(
+  index: MediaIndex,
+  files: MediaFiles,
+  options: { exclusive?: <T>(work: () => Promise<T>) => Promise<T> } = {},
+): MediaStorage {
+  let tail: Promise<unknown> = Promise.resolve();
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const operation = tail.then(() =>
+      options.exclusive ? options.exclusive(work) : work(),
+    );
+    tail = operation.catch(() => undefined);
+    return operation;
+  };
+  const repair = async (now: number) => {
+    const retained = new Set(await index.references(now));
+    for (const fileId of await files.list()) {
+      if (isOwnedMediaFileId(fileId) && !retained.has(fileId))
+        await files.remove(fileId);
+    }
+  };
+  return {
+    read: (scope, key, now) =>
+      serial(async () => {
+        const snapshot = await index.read(scope, key, now);
+        const file = snapshot.entry
+          ? await files.open(snapshot.entry.fileId)
+          : null;
+        if (file && file.bytes !== snapshot.entry!.bytes) {
+          file.release();
+          return { generation: snapshot.generation, entry: null, file: null };
+        }
+        return { ...snapshot, entry: file ? snapshot.entry : null, file };
+      }),
+    commit: (entry, bytes, generation, now) =>
+      serial(async () => {
+        if (
+          bytes.byteLength !== entry.bytes ||
+          sniffCachedImage(bytes) !== entry.mime
+        )
+          return "rejected";
+        // A failed orphan cleanup stops new writes rather than silently growing an
+        // unaccounted cache. The caller still owns a successful online image.
+        await repair(now);
+        const fileId = await files.publish(bytes, entry.mime);
+        if (!isMediaFileId(fileId)) throw new Error("Invalid media cache file");
+        try {
+          return await index.commit({ ...entry, fileId }, generation, now);
+        } finally {
+          await repair(now);
+        }
+      }),
+    revalidate: (entry, generation, now) =>
+      serial(async () => {
+        const current = await index.read(entry.scope, entry.key, now);
+        if (current.generation !== generation) return "obsolete";
+        if (current.entry?.fileId !== entry.fileId) return "rejected";
+        const file = await files.open(entry.fileId);
+        if (!file) return "rejected";
+        file.release();
+        if (file.bytes !== entry.bytes) return "rejected";
+        return index.commit(entry, generation, now);
+      }),
+    invalidate: (scope, key) =>
+      serial(async () => {
+        await index.invalidate(scope, key);
+        await repair(Date.now());
+      }),
+    usage: (scope) => serial(() => index.usage(scope)),
+    repair: (now) => serial(() => repair(now)),
+  };
+}
