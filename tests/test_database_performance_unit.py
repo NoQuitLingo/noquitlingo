@@ -100,11 +100,10 @@ async def test_overall_totals_query_uses_daily_reading_word_delta():
 
 @pytest.mark.asyncio
 async def test_get_performance_data_exception_path():
-    out = await performance.get_performance_data(
-        db=_FakeSession(error=RuntimeError("db"))
-    )
-    assert out["study_time"]["total_seconds"] == 0
-    assert out["reading_stats"]["sessions_count"] == 0
+    with pytest.raises(performance.PerformanceDataUnavailable):
+        await performance.get_performance_data(
+            db=_FakeSession(error=RuntimeError("db"))
+        )
 
 
 @pytest.mark.asyncio

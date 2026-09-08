@@ -5,7 +5,7 @@ Kept: /api/performance (simplified)
 """
 
 from typing import Literal
-from fastapi import APIRouter, Query, Depends
+from fastapi import APIRouter, Query, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from app.api.deps.auth import get_current_user_id
@@ -14,6 +14,7 @@ from app.database import (
     get_performance_data,
     get_daily_study_time,
 )
+from app.database.performance import PerformanceDataUnavailable
 from app.core.db import get_db, AsyncSessionLocal
 from app.models.core.performance_schemas import (
     PerformanceResponse,
@@ -22,7 +23,8 @@ from app.models.core.performance_schemas import (
 
 router = APIRouter()
 
-_PERFORMANCE_SCHEMA_VERSION = "review-breakdown-v1"
+# Retire older cache entries which could encode a DB failure as zero activity.
+_PERFORMANCE_SCHEMA_VERSION = "review-breakdown-v2"
 
 
 def _normalize_timezone(tz: str) -> tuple[str, str | None]:
@@ -74,8 +76,11 @@ async def api_get_performance(
     if cached is not None:
         return cached
 
-    async with AsyncSessionLocal() as perf_db:
-        data = await get_performance_data(days=days, user_id=user_id, db=perf_db)
+    try:
+        async with AsyncSessionLocal() as perf_db:
+            data = await get_performance_data(days=days, user_id=user_id, db=perf_db)
+    except PerformanceDataUnavailable as exc:
+        raise HTTPException(status_code=503, detail="performance_unavailable") from exc
     await cache_service.set(cache_key, data, ttl_seconds=45)
     return data
 
@@ -135,6 +140,8 @@ async def api_get_study_time_detail(
         granularity=granularity,
         db=db,
     )
+    if isinstance(payload.get("meta"), dict) and payload["meta"].get("db_error"):
+        raise HTTPException(status_code=503, detail="performance_unavailable")
 
     if tz_warning:
         meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}

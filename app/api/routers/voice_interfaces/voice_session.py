@@ -13,6 +13,7 @@ from app.core.datetime_utils import utc_now
 from app.core.db import get_db
 from app.models.orm import VoiceSession
 from app.api.deps.auth import get_current_user_id
+from app.services.core.cache_invalidation import invalidate_statistics
 
 router = APIRouter(prefix="/api/voice-session", tags=["Voice Session"])
 
@@ -91,6 +92,8 @@ async def update_voice_session(
         )
         await db.execute(stmt)
         await db.commit()
+        if req.total_active_seconds is not None:
+            await invalidate_statistics(user_id)
 
     return {"status": "ok"}
 
@@ -114,4 +117,5 @@ async def end_voice_session(
     )
     await db.execute(stmt)
     await db.commit()
+    await invalidate_statistics(user_id)
     return {"status": "ok"}

@@ -4,6 +4,18 @@ from app.services.core import cache_invalidation
 
 
 @pytest.mark.asyncio
+async def test_invalidate_statistics_only_bumps_user_statistics(monkeypatch):
+    calls = []
+
+    async def capture(domain, user_id):
+        calls.append((domain, user_id))
+
+    monkeypatch.setattr(cache_invalidation.cache_service, "bump_version", capture)
+    await cache_invalidation.invalidate_statistics("u2")
+    assert calls == [("stats", "u2")]
+
+
+@pytest.mark.asyncio
 async def test_invalidate_learning_mutation_bumps_vocab_review_content(monkeypatch):
     calls = []
 

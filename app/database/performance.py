@@ -19,6 +19,10 @@ from app.database.performance_aggregations import (
 logger = logging.getLogger(__name__)
 
 
+class PerformanceDataUnavailable(RuntimeError):
+    """The aggregate could not be read; this is not evidence of zero activity."""
+
+
 @asynccontextmanager
 async def _get_session(db: AsyncSession | None = None):
     if db is not None:
@@ -106,37 +110,9 @@ async def get_performance_data(
                 },
             }
 
-        except Exception:
+        except Exception as exc:
             logger.exception("DB Error get_performance_data")
-            return {
-                "study_time": {
-                    "total_seconds": 0,
-                    "total_minutes": 0,
-                    "breakdown": {
-                        "sentence_study": 0,
-                        "reading": 0,
-                        "voice": 0,
-                        "sentence_review": 0,
-                        "article_review": 0,
-                        "review": 0,
-                        "podcast": 0,
-                        "visual_reading": 0,
-                        "youtube": 0,
-                    },
-                },
-                "reading_stats": {
-                    "total_words": 0,
-                    "sessions_count": 0,
-                    "articles_count": 0,
-                    "breakdown": {
-                        "reading_mode": 0,
-                        "sentence_study": 0,
-                        "visual_reading_seconds": 0,
-                        "visual_reading_pages": 0,
-                        "visual_reading_sources": 0,
-                    },
-                },
-            }
+            raise PerformanceDataUnavailable("performance_unavailable") from exc
 
 
 async def get_daily_study_time(

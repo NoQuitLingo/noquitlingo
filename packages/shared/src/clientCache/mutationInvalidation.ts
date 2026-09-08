@@ -26,7 +26,7 @@ export function cacheDomainsForMutation({
   path,
 }: Pick<ApiMutation, "method" | "path">): readonly CacheDomain[] {
   if (
-    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/activity|PUT \/api\/vocabulary\/mastery|POST \/api\/vocabulary\/log)$/.test(
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/replay|POST \/api\/content\/activity|PUT \/api\/vocabulary\/mastery|POST \/api\/vocabulary\/log)$/.test(
       `${method} ${path}`,
     ) ||
     (method === "POST" &&
@@ -79,7 +79,11 @@ export function cacheDomainsForMutation({
     return ["dictionary"];
   if (/^\/api\/settings\/(?:wordbooks|preferences)(?:\/|$)/.test(path))
     return ["dictionary", "user-state-preview"];
-  if (method === "POST" && path === "/api/analytics/events/batch")
+  if (
+    (method === "POST" && path === "/api/analytics/events/batch") ||
+    (method === "PUT" && path === "/api/voice-session/heartbeat") ||
+    (method === "POST" && path === "/api/voice-session/end")
+  )
     return ["statistics"];
   return [];
 }

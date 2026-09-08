@@ -4,6 +4,10 @@ from app.services.core.cache_service import cache_service
 REVIEW_STUDY_TIME_CACHE_BUMP_INTERVAL_SECONDS = 45
 
 
+async def invalidate_statistics(user_id: str) -> None:
+    await cache_service.bump_version("stats", user_id)
+
+
 async def invalidate_review_study_time(user_id: str) -> None:
     await cache_service.bump_version_throttled(
         "review",

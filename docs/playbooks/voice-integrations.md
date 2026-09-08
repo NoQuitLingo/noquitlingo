@@ -60,6 +60,13 @@ Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同
 
 ## Realtime Conversation
 
+Voice learning time remains owned by `VoiceSession`. After a heartbeat commits
+`total_active_seconds`, or an end request commits its final duration, use the shared
+`invalidate_statistics` helper to retire server performance aggregates. Empty or
+counts-only heartbeats do not change those aggregates. The client mutation map
+also invalidates its account-scoped statistics snapshots, including unmounted
+screens; a local snapshot is never the write authority.
+
 麦克风对话使用独立的 `RealtimeConversationModule`，正式协议入口是经过鉴权和 Origin 检查的 `/api/voice/conversation/ws`。Core 只依赖 `send_audio`、`finish_input`、`interrupt`、标准化 Event Stream 和 `close`，Gemini 的 SDK Event 与命令隔离在 `app/services/voice/realtime_conversation/gemini.py`。
 
 协议 V1 约束：

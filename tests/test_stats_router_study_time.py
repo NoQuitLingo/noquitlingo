@@ -113,7 +113,7 @@ async def test_api_get_study_time_detail_cache_key_changes_with_podcast_version(
 
     assert len(cache.keys) == 2
     assert cache.keys[0] != cache.keys[1]
-    assert "review-breakdown-v1" in cache.keys[0]
+    assert "review-breakdown-v2" in cache.keys[0]
 
 
 @pytest.mark.asyncio
@@ -140,4 +140,4 @@ async def test_api_get_performance_cache_key_changes_with_podcast_version(monkey
 
     assert len(cache.keys) == 2
     assert cache.keys[0] != cache.keys[1]
-    assert "review-breakdown-v1" in cache.keys[0]
+    assert "review-breakdown-v2" in cache.keys[0]
