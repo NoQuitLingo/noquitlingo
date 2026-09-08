@@ -19,4 +19,5 @@ export * from "./resources/podcastFeed";
 export * from "./resources/playerCore";
 export * from "./resources/dictionary";
 export * from "./resources/statistics";
+export * from "./resources/reviewPreview";
 export { cacheGenerationScope, cacheInvalidationScopes } from "./generations";
