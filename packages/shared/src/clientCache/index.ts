@@ -17,4 +17,5 @@ export * from "./clientCacheRuntime";
 export * from "./resources/sourceLibrary";
 export * from "./resources/podcastFeed";
 export * from "./resources/playerCore";
+export * from "./resources/dictionary";
 export { cacheGenerationScope, cacheInvalidationScopes } from "./generations";
