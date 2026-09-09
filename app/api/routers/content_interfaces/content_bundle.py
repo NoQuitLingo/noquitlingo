@@ -1019,8 +1019,9 @@ async def get_content_asset(
             raise HTTPException(status_code=404, detail="Local book cover not found")
         detail = item.detail_json if isinstance(item.detail_json, dict) else {}
         cover_metadata = (
-            detail.get("cover") if isinstance(detail.get("cover"), dict) else None
+            dict(detail["cover"]) if isinstance(detail.get("cover"), dict) else None
         )
+        await _close_content_db_session_before_file_work(db)
         result = await run_in_threadpool(
             get_local_book_cover_asset,
             parsed.item_id,
