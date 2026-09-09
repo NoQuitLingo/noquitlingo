@@ -57,6 +57,9 @@ families used at compile time, not hard-coded runtime owners.
   filename in `original_path`; that filename is provenance, not a bundled asset.
   Absolute dictionary asset API URLs remain local references. Local integrity
   validation does not prove external audio availability or offline playback.
+  Validation must resolve source files through the runtime registry, including
+  nested public bundles; a missing registered database fails the integrity gate
+  rather than silently passing as a skipped source.
   Use `scripts/validate_dictionary_artifact.py --resource-integrity-scope all
 --fail-on-resource-integrity` after runtime export and before uploading
   artifacts to production.

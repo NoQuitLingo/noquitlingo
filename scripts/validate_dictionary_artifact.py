@@ -132,7 +132,10 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
     failures = collect_coverage_failures(report)
     completeness_failures = collect_completeness_failures(report)
     resource_integrity = validate_resource_integrity(
-        artifact_dir=args.artifact_dir,
+        artifact_paths={
+            source_id: await registry.get_artifact_path(source_id)
+            for source_id in source_specs
+        },
         source_specs=source_specs,
         words=words,
         scope=getattr(args, "resource_integrity_scope", "sample"),
@@ -203,7 +206,7 @@ def _resolve_words(args: argparse.Namespace) -> list[str]:
 
 def validate_resource_integrity(
     *,
-    artifact_dir: Path,
+    artifact_paths: dict[str, Path],
     source_specs: dict[str, dict[str, Any]],
     words: list[str],
     scope: str,
@@ -216,21 +219,16 @@ def validate_resource_integrity(
     sources: dict[str, Any] = {}
     failures: list[dict[str, Any]] = []
     for source_id, source_spec in source_specs.items():
-        source_dir = artifact_dir / source_id
-        manifest_path = source_dir / "manifest.json"
-        if not manifest_path.exists():
-            source_report = {"skipped": True, "reason": "manifest_missing"}
-            sources[source_id] = source_report
-            continue
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            source_report = {"skipped": True, "reason": f"manifest_invalid:{exc}"}
-            sources[source_id] = source_report
-            continue
-        db_path = source_dir / str(manifest.get("artifact_file") or "dictionary.db")
-        if not db_path.exists():
-            source_report = {"skipped": True, "reason": "artifact_db_missing"}
+        db_path = artifact_paths[source_id]
+        if not db_path.is_file():
+            failure = {"source_id": source_id, "type": "artifact_db_missing"}
+            failures.append(failure)
+            source_report = {
+                "skipped": True,
+                "reason": "artifact_db_missing",
+                "resource_failure_count": 1,
+                "failures": [failure],
+            }
             sources[source_id] = source_report
             continue
 

@@ -943,12 +943,20 @@ async def test_dictionary_artifact_validation_report_shape(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("nested", [False, True])
 async def test_dictionary_artifact_validation_reports_missing_referenced_resources(
     tmp_path: Path,
+    nested: bool,
 ):
     from scripts.validate_dictionary_artifact import run_validation
 
-    source_dir = _write_fixture_artifact(tmp_path, source_id="local_fixture")
+    bundle_root = tmp_path / "bundle" if nested else tmp_path
+    source_dir = _write_fixture_artifact(bundle_root, source_id="local_fixture")
+    if nested:
+        (bundle_root / "registry.json").write_text(
+            json.dumps({"sources": ["local_fixture/manifest.json"]}),
+            encoding="utf-8",
+        )
     manifest_path = source_dir / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["kind"] = "local"
@@ -1031,6 +1039,25 @@ async def test_dictionary_artifact_validation_reports_html_capability(tmp_path: 
     assert words[0]["html_coverage"]["source_kind"] == "html"
     assert words[1]["found"] is False
     assert report["completeness_failed"] is False
+
+
+@pytest.mark.asyncio
+async def test_dictionary_resource_validation_rejects_missing_registered_database(
+    tmp_path,
+):
+    from scripts.validate_dictionary_artifact import run_validation
+
+    source_dir = _write_fixture_artifact(tmp_path)
+    # Owned fixture only; the manifest remains registered while its file is absent.
+    (source_dir / "dictionary.db").unlink()
+    report = await run_validation(
+        SimpleNamespace(artifact_dir=tmp_path, source="all", word=["run"])
+    )
+    assert report["resource_integrity_failed"] is True
+    assert report["resource_integrity_failures"] == [
+        {"source_id": "free_ecdict", "type": "artifact_db_missing"}
+    ]
+    assert not (source_dir / "dictionary.db").exists()
 
 
 def test_dictionary_artifact_validation_collects_failed_coverage() -> None:

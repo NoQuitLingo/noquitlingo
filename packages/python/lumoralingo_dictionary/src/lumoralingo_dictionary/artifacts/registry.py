@@ -75,7 +75,9 @@ class DictionarySourceRegistry:
         self._json_cache: BoundedResultCache[tuple[str, str], bytes] = (
             BoundedResultCache(max_size=cache_max_size)
         )
-        self._inflight: dict[tuple[str, str], asyncio.Task[DictionaryLookupResponse]] = {}
+        self._inflight: dict[
+            tuple[str, str], asyncio.Task[DictionaryLookupResponse]
+        ] = {}
         self._html_inflight: dict[
             tuple[str, str], asyncio.Task[DictionaryHtmlLookupResponse]
         ] = {}
@@ -135,6 +137,16 @@ class DictionarySourceRegistry:
             metadata=state.manifest.metadata,
             status_detail=state.status_detail,
         )
+
+    async def get_artifact_path(self, source_id: str) -> Path:
+        """Resolve a local artifact for offline tooling, never an HTTP payload.
+
+        Tooling must share registry discovery, including nested bundles and
+        manifest filenames, instead of assuming root/source_id/dictionary.db.
+        The returned path may be missing; callers must fail validation then.
+        """
+        await self.load()
+        return self._get_state(source_id).db_path
 
     async def lookup(self, source_id: str, word: str) -> DictionaryLookupResponse:
         await self.load()
@@ -451,8 +463,7 @@ class DictionarySourceRegistry:
     @staticmethod
     def _allows_local_html_lookup(manifest: DictionaryArtifactManifest) -> bool:
         return (
-            manifest.kind in LOCAL_HTML_SOURCE_KINDS
-            and "html" in manifest.capabilities
+            manifest.kind in LOCAL_HTML_SOURCE_KINDS and "html" in manifest.capabilities
         )
 
     @staticmethod
