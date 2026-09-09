@@ -2,6 +2,7 @@ import { authFetch, lexicalMasteryApi } from "@lumoralingo/api";
 import { useCallback, useMemo, useRef } from "react";
 import {
   buildLookupObservationAnalyticsEvent,
+  createCachedDictionaryReader,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type ExplainWordPayload,
@@ -30,6 +31,7 @@ import {
   buildCachedAuthenticatedSseOptions,
 } from "../lib/authenticatedSse";
 import { getApiBaseUrl } from "../lib/platform-init";
+import { getMobileClientCache } from "../lib/mobileClientCache";
 import { trackEvent } from "../utils/analyticsTracker";
 import { useFocusedActivitySource } from "../currentActivity/useFocusedActivitySource";
 
@@ -236,6 +238,10 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const dictionaryReader = useMemo(
+    () => createCachedDictionaryReader(getMobileClientCache(), authFetch),
+    [],
+  );
   const explanationStoreRef = useRef<MobileExplanationStore | null>(null);
   if (!explanationStoreRef.current) {
     explanationStoreRef.current = createMobileExplanationStore();
@@ -281,6 +287,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
   const explainer = useSharedWordExplainer({
     ...options,
+    dictionaryReader:
+      options.dictionaryReader ??
+      (options.dictionaryLookupClient ? undefined : dictionaryReader),
     learningLanguage: options.learningLanguage ?? learningLanguage,
     explanationLocale:
       options.explanationLocale ?? explanationLocale ?? "en-US",

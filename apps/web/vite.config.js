@@ -217,53 +217,11 @@ if (!isStorybook) {
         // Allow offline navigation (SPA fallback)
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api/, /^\/dict/, /^\/ws/],
-
-        // Cache API responses
-        runtimeCaching: [
-          {
-            // Cache podcast episode audio files (mp3, m4a, ogg)
-            urlPattern: ({ request, url }) =>
-              request.destination === "audio" ||
-              url.pathname.startsWith("/api/podcast/episode/") ||
-              /\.(mp3|m4a|ogg|wav)$/i.test(url.pathname),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "podcast-audio-cache",
-              expiration: {
-                maxEntries: 50, // Limit max cached episodes
-                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 days
-              },
-              cacheableResponse: {
-                statuses: [200, 206], // Only cache transparent responses (NOT opaque status 0)
-              },
-              rangeRequests: true, // CRITICAL: Enable Range Request support for seeking
-            },
-          },
-          {
-            // Cache API responses (feeds, episodes list)
-            urlPattern: /\/api\/podcast\/(feeds|feed\/\d+|recently-played)/,
-            handler: "StaleWhileRevalidate",
-            options: {
-              cacheName: "podcast-api-cache",
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 24 * 60 * 60, // 1 day
-              },
-            },
-          },
-          {
-            // Cache podcast images
-            urlPattern: /\.(jpg|jpeg|png|gif|webp)$/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "images-cache",
-              expiration: {
-                maxEntries: 200,
-                maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days
-              },
-            },
-          },
-        ],
+        // Domain-owned JSON/media caches enforce scope, expiry and invalidation.
+        // Explicit downloaded audio remains in offline.ts's scoped Cache Storage
+        // and uses Blob URLs (including browser-native Range/seek handling).
+        runtimeCaching: [],
+        importScripts: ["client-cache-upgrade.js"],
       },
     }),
   );

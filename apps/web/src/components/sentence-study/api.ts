@@ -3,6 +3,7 @@
  * Unified API calls for the SentenceStudy module.
  */
 import { authFetch, apiGet, apiPost } from "../../api/auth";
+import type { components } from "@lumoralingo/api";
 import { setLexicalMastery } from "../../api/client";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
@@ -22,19 +23,6 @@ import {
 const BASE_URL = "";
 
 type JsonRecord = Record<string, unknown>;
-
-interface StudyHighlightsResponse {
-  word_clicks: string[];
-  phrase_clicks: string[];
-  unclear_sentences?: Array<{
-    sentence_index: number;
-    unclear_choice?: string;
-  }>;
-  studied_count?: number;
-  clear_count?: number;
-  unclear_count?: number;
-  is_complete?: boolean;
-}
 
 export function getSentenceStudySourceType(sourceId?: string | null): string {
   const normalized = (sourceId || "").trim();
@@ -203,14 +191,12 @@ export const sentenceStudyApi = {
   async getStudyHighlights(
     sourceId: string,
     totalSentences: number,
-  ): Promise<StudyHighlightsResponse> {
-    try {
-      return await apiGet(
-        `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
-      );
-    } catch {
-      return { word_clicks: [], phrase_clicks: [], is_complete: false };
-    }
+    options?: Pick<RequestInit, "signal">,
+  ): Promise<components["schemas"]["StudyHighlightsResponse"]> {
+    return apiGet(
+      `${BASE_URL}/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
+      { ...options, cache: "no-store" },
+    );
   },
 
   // Fetch collocations for a sentence

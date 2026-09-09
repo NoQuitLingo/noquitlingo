@@ -4,6 +4,7 @@ export const e2eUser = {
   id: "e2e-user",
   email: "e2e@example.com",
   username: "e2e",
+  avatar_url: null,
   role: "user",
   is_active: true,
   created_at: "2026-06-28T00:00:00.000Z",
@@ -19,6 +20,70 @@ export type ApiRouteHandler = (
 
 export async function fulfillJson(route: Route, json: unknown, status = 200) {
   await route.fulfill({ status, json });
+}
+
+/** Serve existing Reading fixtures through the separated content/state contract. */
+export async function fulfillReadingResponse(
+  route: Route,
+  url: URL,
+  bundle: Record<string, unknown>,
+) {
+  if (url.pathname === "/api/content/bundle") {
+    await fulfillJson(route, bundle);
+    return;
+  }
+  const revision = "a".repeat(64);
+  const identity = {
+    requested_source_id: url.searchParams.get("source_id"),
+    id: bundle.id,
+    source_type: bundle.source_type,
+    core_revision: revision,
+  };
+  const metadata = (bundle.metadata ?? {}) as Record<string, unknown>;
+  if (url.pathname === "/api/content/reading/core") {
+    const coreMetadata = { ...metadata };
+    delete coreMetadata.resume_anchor;
+    await fulfillJson(route, {
+      ...identity,
+      title: bundle.title,
+      full_text: bundle.full_text,
+      sentence_count: bundle.sentence_count,
+      blocks: bundle.blocks,
+      ...(url.searchParams.get("include_sentences") === "true"
+        ? {
+            sentences: (Array.isArray(bundle.sentences)
+              ? bundle.sentences
+              : []
+            ).map((sentence, index) =>
+              typeof sentence === "string"
+                ? { index, text: sentence }
+                : { ...sentence, index },
+            ),
+          }
+        : {}),
+      metadata: { ...coreMetadata, artifact_key: revision },
+    });
+    return;
+  }
+  if (url.pathname !== "/api/content/reading/state")
+    throw new Error(`Unexpected Reading fixture path: ${url.pathname}`);
+  await route.fulfill({
+    headers: { "cache-control": "no-store" },
+    json: {
+      ...identity,
+      study_highlights: bundle.study_highlights ?? [],
+      unclear_sentences: bundle.unclear_sentences ?? [],
+      metadata: metadata.resume_anchor
+        ? { resume_anchor: metadata.resume_anchor }
+        : {},
+      reader_bootstrap: {
+        schema_version: 1,
+        navigation: { previous: null, next: null },
+        lookup: { count: 0, capped: false },
+        revisions: { core: revision, study: "e2e:1" },
+      },
+    },
+  });
 }
 
 export async function fulfillSse(route: Route, text = "Short explanation.") {
@@ -268,11 +333,19 @@ export async function fulfillDictionaryRoute(route: Route, url: URL) {
           source_id: "free_ecdict",
           display_name: "Free ECDICT",
           kind: "free",
+          format: "sqlite",
+          artifact_version: 1,
           status: "ready",
           capabilities: ["entry"],
           license: { redistributable: true },
         },
       ],
+      runtime: {
+        state: "ready",
+        source_count: 1,
+        queryable_source_count: 1,
+        issues: [],
+      },
     });
     return true;
   }
@@ -280,13 +353,18 @@ export async function fulfillDictionaryRoute(route: Route, url: URL) {
   if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
     const term = decodeURIComponent(url.pathname.split("/").pop() || "");
     await fulfillJson(route, {
+      word: term,
+      found: true,
       results: [
         {
           source_id: "free_ecdict",
+          word: term,
           found: true,
           entry: {
+            source_id: "free_ecdict",
             word: term,
-            definitions: [`Definition for ${term}`],
+            headword: term,
+            definitions: [{ text: `Definition for ${term}` }],
           },
         },
       ],

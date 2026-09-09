@@ -405,6 +405,8 @@ class AudioService {
     uri: string,
     player: AudioPlayer,
   ): Promise<MobileLiveCaptionSampleSubscription | null> {
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const cacheOwnerScope = authService.getSessionScope();
     if (!isMedia3AudioAvailable()) {
       return null;
     }
@@ -413,6 +415,7 @@ class AudioService {
     const wasPlaying = store.isPlaying;
     const startPositionSeconds = this.getPlayerPositionSeconds(player);
     await this.media3TapLiveCaptionControls?.remove();
+    if (!runtimeCurrent()) return null;
     this.media3TapLiveCaptionControls = null;
     this.media3TapLiveCaptionPlayer = player;
     this.media3TapLiveCaptionPositionSeconds = startPositionSeconds;
@@ -430,6 +433,7 @@ class AudioService {
 
     const tapSession = await startMedia3Audio(
       {
+        cacheOwnerScope,
         isPlaying: wasPlaying,
         playbackRate: normalizePlaybackRate(store.playbackRate),
         startPositionSeconds,
@@ -474,6 +478,10 @@ class AudioService {
       },
     );
 
+    if (!runtimeCurrent()) {
+      await tapSession?.remove();
+      return null;
+    }
     if (!tapSession) {
       this.clearMedia3TapLiveCaptionState(tapSession);
       if (wasPlaying) {
@@ -493,6 +501,7 @@ class AudioService {
     let removed = false;
     return {
       pause: () => {
+        if (!runtimeCurrent()) return;
         tapSession.pause();
         usePodcastStore.getState().setIsPlaying(false);
         usePodcastStore.getState().setBuffering(false);
@@ -503,6 +512,7 @@ class AudioService {
         const restorePositionSeconds = this.media3TapLiveCaptionPositionSeconds;
         const shouldResumeExpoPlayer = usePodcastStore.getState().isPlaying;
         await tapSession.remove();
+        if (!runtimeCurrent()) return;
         this.clearMedia3TapLiveCaptionState(tapSession);
         this.restoreExpoPlaybackAfterMedia3Tap(
           player,
@@ -511,11 +521,13 @@ class AudioService {
         );
       },
       resume: () => {
+        if (!runtimeCurrent()) return;
         tapSession.resume();
         usePodcastStore.getState().setIsPlaying(true);
         usePodcastStore.getState().setBuffering(false);
       },
       seek: (seconds) => {
+        if (!runtimeCurrent()) return;
         const safeSeconds = Math.max(0, seconds);
         this.media3TapLiveCaptionPositionSeconds = safeSeconds;
         tapSession.seek(safeSeconds);
@@ -526,6 +538,7 @@ class AudioService {
         );
       },
       setPlaybackRate: (rate) => {
+        if (!runtimeCurrent()) return;
         tapSession.setPlaybackRate(normalizePlaybackRate(rate));
       },
     };
@@ -610,6 +623,8 @@ class AudioService {
     playbackContext?: PodcastPlaybackContext,
     options: PlayEpisodeOptions = {},
   ) {
+    const playbackRuntimeCurrent = authService.captureRuntimeGuard();
+    const cacheOwnerScope = authService.getSessionScope();
     const store = usePodcastStore.getState();
     const playbackRate = this.getPreferredPlaybackRate();
     const savedPosition = Number(
@@ -690,14 +705,22 @@ class AudioService {
     if (this.player || this.media3PlaybackSession) {
       await this.unload();
     }
-    if (playbackGeneration !== this.playerGeneration) return;
+    if (
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    )
+      return;
 
     const initialPlaybackContext = await this.resolvePlaybackContextForEpisode(
       episode,
       listeningMode,
       playbackContext,
     );
-    if (playbackGeneration !== this.playerGeneration) return;
+    if (
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    )
+      return;
 
     // Resolve sources and queue metadata while navigation is in flight. Only
     // Expo Audio player creation needs to wait for React Native interactions;
@@ -708,7 +731,11 @@ class AudioService {
     // Determine URI (Local vs Network)
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
-    if (playbackGeneration !== this.playerGeneration) return;
+    if (
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    )
+      return;
     this.currentPlaybackScopeId = downloadScope.scopeId;
     const proxyPlaybackUriMap = new Map<number, string>();
     const proxyPlaybackEnabled =
@@ -725,7 +752,11 @@ class AudioService {
         ...getInitialPlaybackQueueEpisodes(initialPlaybackContext),
       ],
     });
-    if (playbackGeneration !== this.playerGeneration) return;
+    if (
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    )
+      return;
     const { kind: playbackUriKind, localAudioUri, uri } = playbackSource;
 
     // Guard against null/undefined URI
@@ -781,7 +812,11 @@ class AudioService {
           proxyPlaybackUriMap,
         }),
     });
-    if (playbackGeneration !== this.playerGeneration) return;
+    if (
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    )
+      return;
     this.playbackContext = playbackPlan.playbackContext;
     publishPodcastPlaybackContextSnapshot(this.playbackContext);
     const playbackEpisode = withPodcastChannelTitle(
@@ -830,7 +865,11 @@ class AudioService {
             downloadScope.scopeId,
           ),
       });
-      if (playbackGeneration !== this.playerGeneration) return;
+      if (
+        !playbackRuntimeCurrent() ||
+        playbackGeneration !== this.playerGeneration
+      )
+        return;
       const media3PlaybackPlan = repairResult.playbackPlan;
       this.playbackContext = media3PlaybackPlan.playbackContext;
       publishPodcastPlaybackContextSnapshot(this.playbackContext);
@@ -852,6 +891,8 @@ class AudioService {
           : undefined;
 
       const startedMedia3 = await this.startMedia3PodcastPlayback({
+        cacheOwnerScope,
+        playbackRuntimeCurrent,
         episode: playbackEpisode,
         initialFallbackUri,
         listeningMode,
@@ -863,16 +904,27 @@ class AudioService {
         uri,
       });
       if (startedMedia3) {
-        if (playbackGeneration !== this.playerGeneration) return;
+        if (
+          !playbackRuntimeCurrent() ||
+          playbackGeneration !== this.playerGeneration
+        )
+          return;
         return;
       }
-      if (playbackGeneration !== this.playerGeneration) {
+      if (
+        !playbackRuntimeCurrent() ||
+        playbackGeneration !== this.playerGeneration
+      ) {
         return;
       }
     }
 
     await this.deferNativeAudioWork();
-    if (playbackGeneration !== this.playerGeneration) return;
+    if (
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    )
+      return;
 
     try {
       const startedExpo = await this.startExpoAudioPodcastPlayback({
@@ -883,7 +935,12 @@ class AudioService {
         resolvedStartPosition,
         uri,
       });
-      if (!startedExpo || playbackGeneration !== this.playerGeneration) return;
+      if (
+        !startedExpo ||
+        !playbackRuntimeCurrent() ||
+        playbackGeneration !== this.playerGeneration
+      )
+        return;
 
       this.startInitialPlaybackProbe({
         episode: playbackEpisode,
@@ -906,7 +963,11 @@ class AudioService {
       const diagnostics = reportMobileActionFailure(error, {
         operation: "podcast.audio.load",
       });
-      if (playbackGeneration !== this.playerGeneration) return;
+      if (
+        !playbackRuntimeCurrent() ||
+        playbackGeneration !== this.playerGeneration
+      )
+        return;
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       store.setBuffering(false);
@@ -1046,6 +1107,8 @@ class AudioService {
   }
 
   private async startMedia3PodcastPlayback({
+    cacheOwnerScope = authService.getSessionScope(),
+    playbackRuntimeCurrent = authService.captureRuntimeGuard(),
     episode,
     initialFallbackUri,
     listeningMode,
@@ -1056,6 +1119,8 @@ class AudioService {
     resolvedStartPosition,
     uri,
   }: {
+    cacheOwnerScope?: string | null;
+    playbackRuntimeCurrent?: () => boolean;
     episode: PodcastEpisode;
     initialFallbackUri?: string;
     listeningMode: ListeningMode;
@@ -1072,6 +1137,7 @@ class AudioService {
 
     const backend = new Media3PodcastBackend();
     const syncScopeId = await this.resolveActiveNativePodcastSyncScopeId();
+    if (!playbackRuntimeCurrent()) return false;
     if (!syncScopeId) {
       reportMobileActionFailure(
         { code: "native_sync_scope_missing" },
@@ -1118,6 +1184,7 @@ class AudioService {
     this.lastMedia3LedgerReconcileAtMs = 0;
     try {
       handle = await backend.start({
+        cacheOwnerScope,
         episode,
         initialFallbackUri,
         onEvent: (event) => {
@@ -1179,7 +1246,10 @@ class AudioService {
       return false;
     }
 
-    if (playbackGeneration !== this.playerGeneration) {
+    if (
+      !playbackRuntimeCurrent() ||
+      playbackGeneration !== this.playerGeneration
+    ) {
       await handle.remove();
       return true;
     }

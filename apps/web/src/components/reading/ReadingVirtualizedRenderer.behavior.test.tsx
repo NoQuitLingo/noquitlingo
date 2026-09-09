@@ -14,10 +14,12 @@ interface MockVirtuosoProps {
   rangeChanged?: (range: ListRange) => void;
   scrollerRef?: (ref: HTMLElement | Window | null) => void;
   totalCount: number;
+  initialTopMostItemIndex?: number | { index: number; align: string };
 }
 
 const virtuosoMock = vi.hoisted(() => ({
   rangeChanged: null as ((range: ListRange) => void) | null,
+  initialPosition: undefined as MockVirtuosoProps["initialTopMostItemIndex"],
 }));
 
 vi.mock("react-virtuoso", async () => {
@@ -25,6 +27,7 @@ vi.mock("react-virtuoso", async () => {
   return {
     Virtuoso: React.forwardRef<VirtuosoHandle, MockVirtuosoProps>(
       function MockVirtuoso(props, ref) {
+        virtuosoMock.initialPosition = props.initialTopMostItemIndex;
         const {
           components: { Footer, Header },
           itemContent,
@@ -352,6 +355,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
       />,
     );
 
+    expect(virtuosoMock.initialPosition).toEqual({ index: 0, align: "center" });
     const scroller = screen.getByTestId("virtuoso-scroller");
     Object.defineProperties(scroller, {
       scrollTop: { configurable: true, value: 0 },

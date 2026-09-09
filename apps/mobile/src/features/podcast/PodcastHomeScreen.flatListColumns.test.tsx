@@ -167,12 +167,6 @@ vi.mock("@lumoralingo/shared", () => ({
     podcastDiscoveryMocks.searchLimit = options.limit ?? null;
     return { results: [], isLoading: false, error: null };
   },
-  useSubscriptions: () => ({
-    feeds: [],
-    isLoading: false,
-    error: null,
-    refetch: podcastHomeMocks.refetchSubscriptions,
-  }),
   useTrendingPodcasts: (limit: number) => {
     podcastDiscoveryMocks.trendingLimit = limit;
     return {
@@ -180,6 +174,15 @@ vi.mock("@lumoralingo/shared", () => ({
       isLoading: false,
     };
   },
+}));
+
+vi.mock("./subscriptionQueries", () => ({
+  useMobilePodcastSubscriptions: () => ({
+    feeds: [],
+    isLoading: false,
+    error: null,
+    refetch: podcastHomeMocks.refetchSubscriptions,
+  }),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -664,3 +667,7 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(screen.getByText("Trending in Education")).toBeTruthy();
   });
 });
+// Keep this screen/layout fixture independent of native cache persistence.
+vi.mock("../../components/CachedCoverImage", async () => ({
+  CachedCoverImage: (await import("expo-image")).Image,
+}));

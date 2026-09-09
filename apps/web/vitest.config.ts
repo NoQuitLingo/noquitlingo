@@ -7,6 +7,8 @@ export default defineConfig({
       ...configDefaults.exclude,
       "src/**/*.behavior.test.{ts,tsx}",
       "e2e/**",
+      // Production service-worker contracts run via playwright.pwa.config.ts.
+      "e2e-pwa/**",
     ],
   },
 });

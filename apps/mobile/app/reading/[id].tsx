@@ -16,7 +16,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
-  useArticleReader,
   useReadingWordWise,
   ReadingWordWiseContext,
   useCollocationLoader,
@@ -64,6 +63,10 @@ import {
   reportMobileActionFailure,
 } from "../../src/utils/mobileActionFailure";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
+import {
+  ReadingCacheBoundary,
+  type CachedMobileReader,
+} from "../../src/features/reading/ReadingCacheBoundary";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { TtsPlaybackSession } from "../../src/utils/ttsAudio";
@@ -374,6 +377,32 @@ const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
 };
 
 function ReadingScreen() {
+  const { id, review_item_id, review_mode } = useLocalSearchParams<{
+    id: string;
+    review_item_id?: string;
+    review_mode?: string;
+  }>();
+  const router = useRouter();
+  const review = review_mode === "content_review" && Boolean(review_item_id);
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ReadingCacheBoundary
+        sourceId={id || ""}
+        trackingOwner={review ? "review" : "reading"}
+        includeCollocationBootstrap={shouldUseReadingCollocationBootstrap({
+          sourceId: id || "",
+          isReviewMode: review,
+        })}
+        onBack={() => router.back()}
+      >
+        {(reader) => <ReadyReadingScreen reader={reader} />}
+      </ReadingCacheBoundary>
+    </>
+  );
+}
+
+function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const { t, formatter } = useI18n();
   const { surfaces, colors, nativeWindFallbacks } = useMobileTheme();
   const {
@@ -427,21 +456,8 @@ function ReadingScreen() {
     });
 
   // Hooks
-  const {
-    article,
-    isLoading,
-    isFetching,
-    errorDescriptor,
-    errorCode,
-    tracker,
-    refetch,
-  } = useArticleReader(id, {
-    trackingOwner: isContentReviewMode ? "review" : "reading",
-    includeCollocationBootstrap: readingCollocationBootstrapEnabled,
-    // Native Reading renders block sentences directly. Omitting the legacy
-    // top-level sentence copy keeps the initial bundle smaller.
-    includeSentences: false,
-  });
+  const { article, isLoading, errorDescriptor, errorCode, tracker, refetch } =
+    reader;
   const allSentences = useMemo(
     () => getReadingArticleSentences(article),
     [article],
@@ -591,8 +607,6 @@ function ReadingScreen() {
   });
   const [restorePhase, setRestorePhaseState] =
     useState<ReaderRestorePhase>("idle");
-  const [articleFetchSettledSourceId, setArticleFetchSettledSourceId] =
-    useState("");
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
   const [wordWiseForeground, setWordWiseForeground] = useState(
     AppState.currentState !== "background",
@@ -1684,7 +1698,6 @@ function ReadingScreen() {
     setCriticalSentenceRange(null);
     setIsRichWindowExpanded(false);
     setIsReaderScrolling(false);
-    setArticleFetchSettledSourceId("");
     pendingInitialResumeRef.current?.cancel?.();
     pendingInitialResumeRef.current = null;
     lastKnownSentenceIndexRef.current = null;
@@ -1710,16 +1723,6 @@ function ReadingScreen() {
       };
     }, [flushActivity, flushProgress]),
   );
-
-  useEffect(() => {
-    const normalizedSourceId = articleSourceId.trim();
-    if (!article || !normalizedSourceId || isFetching) {
-      return;
-    }
-    setArticleFetchSettledSourceId((previous) =>
-      previous === normalizedSourceId ? previous : normalizedSourceId,
-    );
-  }, [article, articleSourceId, isFetching]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1760,9 +1763,7 @@ function ReadingScreen() {
   }, [articleSourceId]);
 
   const isArticleFetchSettled = Boolean(
-    article &&
-    articleSourceId.trim() &&
-    articleFetchSettledSourceId === articleSourceId.trim(),
+    article && articleSourceId.trim() && reader.stateReady,
   );
 
   useEffect(() => {
@@ -3601,6 +3602,11 @@ function ReadingScreen() {
           {isPageReader ? (
             <NativePageReadingRenderer
               ref={pageRendererRef}
+              documentRevision={
+                typeof renderArticle?.metadata.artifact_key === "string"
+                  ? renderArticle.metadata.artifact_key
+                  : undefined
+              }
               key={articleSourceId}
               nodes={normalizedArticleNodes.nodes}
               sourceId={articleSourceId}
@@ -3629,6 +3635,11 @@ function ReadingScreen() {
             />
           ) : shouldUsePinnedReadingRenderer ? (
             <NativePinnedReadingRenderer
+              documentRevision={
+                typeof renderArticle?.metadata.artifact_key === "string"
+                  ? renderArticle.metadata.artifact_key
+                  : undefined
+              }
               key={articleSourceId}
               ref={rendererRef}
               nodes={normalizedArticleNodes.nodes}
@@ -3669,6 +3680,11 @@ function ReadingScreen() {
             />
           ) : (
             <NativeReadingRenderer
+              documentRevision={
+                typeof renderArticle?.metadata.artifact_key === "string"
+                  ? renderArticle.metadata.artifact_key
+                  : undefined
+              }
               key={articleSourceId}
               ref={rendererRef}
               nodes={normalizedArticleNodes.nodes}
@@ -3888,6 +3904,7 @@ function ReadingScreen() {
         contextExplanation={explainer.contextExplanation}
         explanationStore={explainer.explanationStore}
         isInspecting={explainer.isInspecting}
+        onRetryDictionary={explainer.retryDictionary}
         isExplaining={explainer.isExplaining}
         selectedWord={explainer.selectedWord}
         explainStyle={explainer.explainStyle}

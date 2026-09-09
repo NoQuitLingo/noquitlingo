@@ -323,17 +323,52 @@ class Media3PlaybackRecoveryPolicyTest {
 
   @Test
   fun `episode cache key remains stable when signed uri rotates`() {
+    val owner = "[\"https://api.example/tenant-a\",\"account-a\"]"
     val first = Media3PodcastCacheKey.resolve(
-      "42",
-      "hashed-uri-key-first"
+      owner,
+      "42"
     )
     val second = Media3PodcastCacheKey.resolve(
-      "42",
-      "hashed-uri-key-second"
+      owner,
+      "42"
     )
 
-    assertEquals("podcast_episode:42", first)
+    assertTrue(first!!.startsWith("podcast_episode:v2:"))
+    assertFalse(first.contains("account-a"))
+    assertFalse(first.contains("https://"))
     assertEquals(first, second)
+  }
+
+  @Test
+  fun `episode cache key isolates full backend basepath and account`() {
+    val owners = listOf(
+      "[\"https://api.example/tenant-a\",\"account-a\"]",
+      "[\"https://api.example/tenant-b\",\"account-a\"]",
+      "[\"https://api.example/tenant-a\",\"account-b\"]",
+      "[\"https://other.example/tenant-a\",\"account-a\"]"
+    )
+    val keys = owners.map { Media3PodcastCacheKey.resolve(it, "42") }
+    assertEquals(owners.size, keys.toSet().size)
+    assertFalse(keys.contains("podcast_episode:42"))
+    assertFalse(keys.first() == Media3PodcastCacheKey.resolve(owners.first(), "43"))
+    assertEquals(null, Media3PodcastCacheKey.resolve(null, "42"))
+    assertEquals(null, Media3PodcastCacheKey.resolve("", "42"))
+    assertEquals(null, Media3PodcastCacheKey.resolve(owners.first(), null))
+  }
+
+  @Test
+  fun `native owner lease rejects stale starts and appends including ABA`() {
+    val lease = Media3CacheOwnerLease()
+    assertFalse(lease.matches(null, 0))
+    val firstA = lease.bind("account-a")
+    assertTrue(lease.matches("account-a", firstA))
+    lease.bind(null)
+    assertFalse(lease.matches("account-a", firstA))
+    val accountB = lease.bind("account-b")
+    assertTrue(lease.matches("account-b", accountB))
+    val secondA = lease.bind("account-a")
+    assertFalse(lease.matches("account-a", firstA))
+    assertTrue(lease.matches("account-a", secondA))
   }
 
   @Test

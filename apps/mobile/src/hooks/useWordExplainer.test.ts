@@ -5,6 +5,10 @@ const activityProbe = createCurrentActivityTestProbe();
 
 const lookupCaptureMocks = vi.hoisted(() => ({
   buildAnalytics: vi.fn(() => null as Record<string, unknown> | null),
+  createDictionaryReader: vi.fn(() => ({})),
+}));
+vi.mock("../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({}),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -23,6 +27,7 @@ vi.mock("react", async (importOriginal) => {
 });
 
 vi.mock("@lumoralingo/shared", () => ({
+  createCachedDictionaryReader: lookupCaptureMocks.createDictionaryReader,
   buildLookupObservationAnalyticsEvent: lookupCaptureMocks.buildAnalytics,
   useWordExplainer: vi.fn(),
 }));

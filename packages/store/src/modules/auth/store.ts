@@ -1,151 +1,185 @@
-/**
- * Auth Store - Zustand implementation
- *
- * Cross-platform authentication state management.
- * Uses @lumoralingo/api AuthService for actual API calls.
- */
-
+/** AuthService owns the only durable, backend/account-scoped session projection. */
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
-import { authService } from "@lumoralingo/api";
+import {
+  authService,
+  AuthRuntimeChangedError,
+  CACHED_SESSION_LEASE_MS,
+} from "@lumoralingo/api";
 import { zustandStorage } from "../../lib/storage";
 import type { AuthState, User } from "./types";
 
-/**
- * Auth Store
- *
- * Usage:
- * ```tsx
- * import { useAuthStore } from '@lumoralingo/store';
- *
- * function Component() {
- *   const { user, login, logout, isLoading } = useAuthStore();
- *
- *   if (!user) return <LoginForm onSubmit={login} />;
- *   return <Dashboard user={user} onLogout={logout} />;
- * }
- * ```
- */
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set, get) => ({
-      // Initial State
-      user: null,
+let generation = 0;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+let refreshFlight: Promise<void> | undefined;
+
+function cancelSessionWork() {
+  generation++;
+  clearTimeout(expiryTimer);
+  expiryTimer = undefined;
+  refreshFlight = undefined;
+}
+
+export const useAuthStore = create<AuthState>()((set, get) => {
+  const current = (epoch: number, scope: string | null) =>
+    generation === epoch && authService.getSessionScope() === scope;
+
+  function publish(user: User | null, displayUntil: number | null) {
+    clearTimeout(expiryTimer);
+    expiryTimer = undefined;
+    set({
+      user,
+      displayUntil,
       isLoading: false,
-      isInitialized: false,
+      isInitialized: true,
       error: null,
-
-      /**
-       * Login with email and password
-       */
-      login: async (email: string, password: string) => {
-        set({ isLoading: true, error: null });
-        try {
-          await authService.login(email, password);
-          const user = await authService.getCurrentUser();
-          set({ user, isLoading: false, error: null });
-        } catch (e: any) {
-          set({
-            isLoading: false,
-            error: e.message || "Login failed",
-            user: null,
-          });
-          throw e;
-        }
+    });
+    if (!user || !displayUntil) return;
+    const epoch = generation;
+    expiryTimer = setTimeout(
+      () => {
+        if (epoch !== generation) return;
+        // Expiry is absolute, even when an outstanding /me never settles.
+        set({ user: null, displayUntil: null });
+        void get().refreshUser();
       },
+      Math.max(0, displayUntil - Date.now()),
+    );
+  }
 
-      /**
-       * Logout and clear session
-       */
-      logout: async () => {
-        set({ isLoading: true });
-        try {
-          await authService.logout();
-        } finally {
-          set({ user: null, isLoading: false, error: null });
+  function refresh(): Promise<void> {
+    const displayUntil = get().displayUntil;
+    if (displayUntil !== null && displayUntil <= Date.now()) {
+      set({ user: null, displayUntil: null });
+    }
+    if (refreshFlight) return refreshFlight;
+    const epoch = generation;
+    const scope = authService.getSessionScope();
+    let flight: Promise<void>;
+    flight = (async () => {
+      try {
+        if (!get().user) {
+          const cached = await authService.getCachedCurrentUser();
+          if (!current(epoch, scope)) return;
+          if (cached)
+            publish(cached.user, cached.verifiedAt + CACHED_SESSION_LEASE_MS);
         }
-      },
-
-      /**
-       * Register new account
-       */
-      register: async (email: string, password: string, username?: string) => {
-        set({ isLoading: true, error: null });
-        try {
-          await authService.register(email, password, username || null);
-          // Auto-login after registration
-          await authService.login(email, password);
-          const user = await authService.getCurrentUser();
-          set({ user, isLoading: false, error: null });
-        } catch (e: any) {
-          set({
-            isLoading: false,
-            error: e.message || "Registration failed",
-          });
-          throw e;
+        const user = await authService.getCurrentUser();
+        if (!current(epoch, scope)) return;
+        publish(user, user ? Date.now() + CACHED_SESSION_LEASE_MS : null);
+      } catch {
+        if (!current(epoch, scope)) return;
+        // A temporary verification failure neither logs out an admitted session
+        // nor extends its lease. Confirmed rejection is null / token revocation.
+        const until = get().displayUntil;
+        if (!until || until <= Date.now()) {
+          publish(null, null);
+        } else {
+          set({ isInitialized: true, isLoading: false });
         }
-      },
+      }
+    })().finally(() => {
+      if (refreshFlight === flight) refreshFlight = undefined;
+    });
+    refreshFlight = flight;
+    return flight;
+  }
 
-      /**
-       * Change password
-       */
-      changePassword: async (current: string, next: string) => {
-        set({ isLoading: true, error: null });
-        try {
-          await authService.changePassword(current, next);
-          set({ isLoading: false, error: null });
-        } catch (e: any) {
-          set({
-            isLoading: false,
-            error: e.message || "Password change failed",
-          });
-          throw e;
-        }
-      },
+  async function authenticate(
+    work: (check: () => void) => Promise<unknown>,
+    failure: string,
+  ) {
+    cancelSessionWork();
+    const epoch = generation;
+    const scope = authService.getSessionScope();
+    set({ user: null, displayUntil: null, isLoading: true, error: null });
+    try {
+      await work(() => {
+        if (!current(epoch, scope)) throw new AuthRuntimeChangedError();
+      });
+      if (!current(epoch, scope)) throw new AuthRuntimeChangedError();
+      const user = await authService.getCurrentUser();
+      if (!current(epoch, scope)) throw new AuthRuntimeChangedError();
+      publish(user, user ? Date.now() + CACHED_SESSION_LEASE_MS : null);
+    } catch (error) {
+      if (current(epoch, scope)) {
+        set({
+          user: null,
+          displayUntil: null,
+          isLoading: false,
+          isInitialized: true,
+          error: failure,
+        });
+      }
+      throw error;
+    }
+  }
 
-      /**
-       * Refresh user data from server
-       */
-      refreshUser: async () => {
-        try {
-          const user = await authService.getCurrentUser();
-          set({ user });
-        } catch {
-          set({ user: null });
-        }
-      },
+  return {
+    user: null,
+    sessionScope: null,
+    displayUntil: null,
+    isLoading: false,
+    isInitialized: false,
+    error: null,
 
-      /**
-       * Clear error state
-       */
-      clearError: () => set({ error: null }),
-
-      /**
-       * Initialize auth state on app start
-       * Call this once in your app entry point
-       */
-      _initialize: async () => {
-        if (get().isInitialized) return;
-
-        set({ isLoading: true });
-        try {
-          const user = await authService.getCurrentUser();
-          set({ user, isInitialized: true, isLoading: false });
-        } catch {
-          set({ user: null, isInitialized: true, isLoading: false });
-        }
-      },
-    }),
-    {
-      name: "lumoralingo-auth-store",
-      storage: createJSONStorage(() => zustandStorage),
-      // Only persist user data, not loading states
-      partialize: (state) => ({ user: state.user }),
+    login: (email, password) =>
+      authenticate(() => authService.login(email, password), "Login failed"),
+    register: (email, password, username) =>
+      authenticate(async (check) => {
+        await authService.register(email, password, username || null);
+        check();
+        await authService.login(email, password);
+      }, "Registration failed"),
+    logout: async () => {
+      // Do not let slow remote logout retain protected UI or clear a new account.
+      get()._clearSession();
+      await authService.logout();
     },
-  ),
-);
+    changePassword: async (currentPassword, next) => {
+      const epoch = generation;
+      const scope = authService.getSessionScope();
+      set({ isLoading: true, error: null });
+      try {
+        await authService.changePassword(currentPassword, next);
+        if (current(epoch, scope)) set({ isLoading: false, error: null });
+      } catch (error) {
+        if (current(epoch, scope))
+          set({ isLoading: false, error: "Password change failed" });
+        throw error;
+      }
+    },
+    refreshUser: refresh,
+    clearError: () => set({ error: null }),
+    _bindSession: (scope) => {
+      if (scope === get().sessionScope) return;
+      cancelSessionWork();
+      set({
+        sessionScope: scope,
+        user: null,
+        displayUntil: null,
+        // Initialization is app-lifetime state. Resetting it during a submitted
+        // login would unmount the form and lose its eventual failure feedback.
+        isLoading: true,
+        error: null,
+      });
+    },
+    _clearSession: () => {
+      cancelSessionWork();
+      publish(null, null);
+    },
+    _initialize: async () => {
+      // Retire the old unscoped Zustand user snapshot. Never restore it, even
+      // briefly: it has neither token binding nor a verification timestamp.
+      void Promise.resolve(
+        zustandStorage.removeItem("lumoralingo-auth-store"),
+      ).catch(() => undefined);
+      if (get().isInitialized) return;
+      set({ isLoading: true });
+      await refresh();
+    },
+  };
+});
 
-// Convenience selectors
 export const selectUser = (state: AuthState) => state.user;
 export const selectIsLoggedIn = (state: AuthState) => !!state.user;
 export const selectIsAdmin = (state: AuthState) => state.user?.role === "admin";

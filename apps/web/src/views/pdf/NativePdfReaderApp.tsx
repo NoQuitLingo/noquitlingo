@@ -1,0 +1,26 @@
+import { useSyncExternalStore } from "react";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  isNativePdfSessionActive,
+  subscribeNativePdfSession,
+} from "../../lib/nativePdfSession";
+import MobilePdfReaderView from "./MobilePdfReaderView";
+
+/** The native host already owns account admission. Do not mount the browser's
+ * AuthProvider, account picker, analytics uploader, or unrelated background jobs. */
+export default function NativePdfReaderApp() {
+  const { t } = useI18n();
+  const active = useSyncExternalStore(
+    subscribeNativePdfSession,
+    isNativePdfSessionActive,
+  );
+  if (!active) return <div role="alert">{t("content:pdf.sessionExpired")}</div>;
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}

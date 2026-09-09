@@ -8,7 +8,17 @@ import {
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
-import { getContentPlayerBundle } from "../../api/contentPlayer";
+import {
+  CLIENT_CACHE_LIMITS,
+  playerCoreResource,
+  type PlayerCore,
+} from "@lumoralingo/shared/client-cache";
+import { authFetch } from "../../api/auth";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
+import { usePodcastSubtitleUpdates } from "@lumoralingo/shared";
 import {
   canUseRealtimeCaptionsForPodcastAudio,
   type PodcastAudioUrlSource,
@@ -32,8 +42,10 @@ import {
 const PREPARED_CAPTION_SYNC_INTERVAL_MS = 200;
 
 interface PreparedCaptionSession {
+  scope: string;
   episodeId: number;
   segments: PreparedCaptionSegment[];
+  revision: string;
 }
 
 interface UsePodcastLiveCaptionsOptions {
@@ -49,25 +61,41 @@ export function usePodcastLiveCaptions({
   audioRef,
   addToast,
 }: UsePodcastLiveCaptionsOptions) {
-  const { formatMessage, t } = useI18n();
+  const { formatMessage, t, locale } = useI18n();
+  const cache = getWebClientCache();
   const [liveCaptions, setLiveCaptions] = useState(
     createInitialLiveCaptionState,
   );
+  const [preparedExpiresAt, setPreparedExpiresAt] = useState(0);
   const realtimeCaptionControllerRef =
     useRef<PodcastRealtimeCaptionController | null>(null);
   const preparedCaptionSessionRef = useRef<PreparedCaptionSession | null>(null);
-  const preparedCaptionCacheRef = useRef<PreparedCaptionSession | null>(null);
+  const refreshPreparedRef = useRef<(() => Promise<boolean>) | null>(null);
   const preparedCaptionLoadAbortRef = useRef<AbortController | null>(null);
   const liveCaptionStartRequestIdRef = useRef(0);
   const liveCaptionStartingRef = useRef(false);
   const activeEpisodeIdRef = useRef<number | null>(null);
   const currentAudioSourceRef = useRef<PodcastAudioUrlSource | null>(null);
   const currentAudioUrlRef = useRef("");
+  usePodcastSubtitleUpdates({
+    cache,
+    request: authFetch,
+    episodeId: activeEpisodeIdRef.current,
+    currentRevision: preparedCaptionSessionRef.current?.revision,
+    refreshCore: () => refreshPreparedRef.current?.(),
+    isCoreRefreshing: Boolean(preparedCaptionLoadAbortRef.current),
+    enabled: liveCaptions.source === "prepared",
+    queryClient: getWebClientReadQueryClient(),
+  });
 
   const syncPreparedCaptionAtTime = useCallback(
     (currentTime: number, paused: boolean) => {
       const session = preparedCaptionSessionRef.current;
-      if (!session || activeEpisodeIdRef.current !== session.episodeId) {
+      if (
+        !session ||
+        cache.getScope() !== session.scope ||
+        activeEpisodeIdRef.current !== session.episodeId
+      ) {
         return;
       }
 
@@ -81,7 +109,7 @@ export function usePodcastLiveCaptions({
         }),
       );
     },
-    [],
+    [cache],
   );
 
   useEffect(() => {
@@ -104,15 +132,14 @@ export function usePodcastLiveCaptions({
   }, [audioRef, liveCaptions.source, syncPreparedCaptionAtTime]);
 
   const prepareForEpisode = useCallback(async (episodeId: number) => {
+    setPreparedExpiresAt(0);
     activeEpisodeIdRef.current = episodeId;
     liveCaptionStartRequestIdRef.current += 1;
     liveCaptionStartingRef.current = false;
     preparedCaptionLoadAbortRef.current?.abort();
     preparedCaptionLoadAbortRef.current = null;
     preparedCaptionSessionRef.current = null;
-    if (preparedCaptionCacheRef.current?.episodeId !== episodeId) {
-      preparedCaptionCacheRef.current = null;
-    }
+    refreshPreparedRef.current = null;
 
     await realtimeCaptionControllerRef.current?.dispose();
     realtimeCaptionControllerRef.current = null;
@@ -122,13 +149,14 @@ export function usePodcastLiveCaptions({
   }, []);
 
   const reset = useCallback(async () => {
+    setPreparedExpiresAt(0);
     activeEpisodeIdRef.current = null;
     liveCaptionStartRequestIdRef.current += 1;
     liveCaptionStartingRef.current = false;
     preparedCaptionLoadAbortRef.current?.abort();
     preparedCaptionLoadAbortRef.current = null;
     preparedCaptionSessionRef.current = null;
-    preparedCaptionCacheRef.current = null;
+    refreshPreparedRef.current = null;
 
     await realtimeCaptionControllerRef.current?.dispose();
     realtimeCaptionControllerRef.current = null;
@@ -145,11 +173,27 @@ export function usePodcastLiveCaptions({
       preparedCaptionLoadAbortRef.current?.abort();
       preparedCaptionLoadAbortRef.current = null;
       preparedCaptionSessionRef.current = null;
-      preparedCaptionCacheRef.current = null;
+      refreshPreparedRef.current = null;
       void realtimeCaptionControllerRef.current?.dispose();
       realtimeCaptionControllerRef.current = null;
     },
     [],
+  );
+
+  useEffect(
+    () =>
+      cache.subscribe((change) => {
+        if (change.kind === "scope") {
+          void reset();
+        } else if (
+          change.scope === cache.getScope() &&
+          (!change.domains || change.domains.includes("player-core"))
+        ) {
+          if (change.kind === "denied") void reset();
+          else void refreshPreparedRef.current?.();
+        }
+      }),
+    [cache, reset],
   );
 
   const setAudioSource = useCallback(
@@ -234,11 +278,13 @@ export function usePodcastLiveCaptions({
   }, []);
 
   const stop = useCallback(async () => {
+    setPreparedExpiresAt(0);
     liveCaptionStartRequestIdRef.current += 1;
     liveCaptionStartingRef.current = false;
     preparedCaptionLoadAbortRef.current?.abort();
     preparedCaptionLoadAbortRef.current = null;
     preparedCaptionSessionRef.current = null;
+    refreshPreparedRef.current = null;
 
     const controller = realtimeCaptionControllerRef.current;
     realtimeCaptionControllerRef.current = null;
@@ -258,10 +304,22 @@ export function usePodcastLiveCaptions({
     });
   }, []);
 
+  useEffect(() => {
+    if (!preparedExpiresAt) return;
+    const timeout = setTimeout(
+      () => {
+        if (preparedCaptionSessionRef.current) void stop();
+      },
+      Math.max(0, preparedExpiresAt - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [preparedExpiresAt, stop]);
+
   const start = useCallback(async () => {
     const audio = audioRef.current;
     const episodeId = activeEpisodeIdRef.current;
-    if (!audio || episodeId === null) return;
+    const scope = cache.getScope();
+    if (!audio || episodeId === null || !scope) return;
 
     const isAvailable = canUseRealtimeCaptionsForPodcastAudio(
       currentAudioSourceRef.current,
@@ -290,7 +348,8 @@ export function usePodcastLiveCaptions({
     liveCaptionStartingRef.current = true;
     const isCurrentRequest = () =>
       liveCaptionStartRequestIdRef.current === requestId &&
-      activeEpisodeIdRef.current === episodeId;
+      activeEpisodeIdRef.current === episodeId &&
+      cache.getScope() === scope;
 
     setLiveCaptions((state) => {
       const cleared = reduceLiveCaptionState(state, { type: "clear" });
@@ -305,32 +364,58 @@ export function usePodcastLiveCaptions({
     });
 
     try {
-      // Download metadata can predate a newly completed retranscription. Probe
-      // the authoritative bundle instead of using transcript_status as a gate.
+      // Render scoped saved subtitles before validation. Download metadata can
+      // predate a completed retranscription, so it is not an availability gate.
       if (currentAudioSourceRef.current === "desktop-file") {
-        let preparedSession =
-          preparedCaptionCacheRef.current?.episodeId === episodeId
-            ? preparedCaptionCacheRef.current
-            : null;
-
-        if (!preparedSession) {
+        const resource = playerCoreResource(authFetch, {
+          sourceType: "podcast",
+          contentId: String(episodeId),
+          locale,
+        });
+        const readPrepared = async () => {
+          if (!isCurrentRequest()) return false;
+          preparedCaptionLoadAbortRef.current?.abort();
           const abortController = new AbortController();
           preparedCaptionLoadAbortRef.current = abortController;
-          try {
-            const bundle = await getContentPlayerBundle(
-              "podcast",
-              String(episodeId),
-              undefined,
-              { signal: abortController.signal },
-            );
+          const adopt = (bundle: PlayerCore, updatedAt: number) => {
+            if (abortController.signal.aborted || !isCurrentRequest()) return;
             const segments = extractPreparedCaptionSegments(bundle);
-            if (segments.length > 0) {
-              preparedSession = { episodeId, segments };
-              preparedCaptionCacheRef.current = preparedSession;
+            preparedCaptionSessionRef.current =
+              segments.length &&
+              hasPreparedCaptionCoverageAtTime(segments, audio.currentTime || 0)
+                ? {
+                    scope,
+                    episodeId,
+                    segments,
+                    revision: String(
+                      bundle.metadata?.transcript_revision ?? "unknown",
+                    ),
+                  }
+                : null;
+            if (preparedCaptionSessionRef.current) {
+              setPreparedExpiresAt(
+                updatedAt +
+                  CLIENT_CACHE_LIMITS.domains["player-core"].displayMs,
+              );
+              syncPreparedCaptionAtTime(audio.currentTime || 0, audio.paused);
+            } else {
+              setPreparedExpiresAt(0);
+              setLiveCaptions((state) => ({
+                ...createInitialLiveCaptionState(),
+                isAvailable: state.isAvailable,
+              }));
             }
+          };
+          try {
+            const result = await cache.read(resource, {
+              force: true,
+              signal: abortController.signal,
+              onCached: (cached) => adopt(cached.data, cached.updatedAt),
+            });
+            adopt(result.data, result.updatedAt);
           } catch (error) {
             if (abortController.signal.aborted || !isCurrentRequest()) {
-              return;
+              return false;
             }
             reportWebActionFailure(error, {
               operation: "podcast.prepared_captions.load",
@@ -341,9 +426,16 @@ export function usePodcastLiveCaptions({
               preparedCaptionLoadAbortRef.current = null;
             }
           }
-        }
+          return true;
+        };
+        refreshPreparedRef.current = readPrepared;
+        if (!(await readPrepared())) return;
 
         if (!isCurrentRequest()) return;
+        // readPrepared's async callbacks may have installed a session after
+        // the early re-entry guard narrowed this ref to null.
+        const preparedSession =
+          preparedCaptionSessionRef.current as PreparedCaptionSession | null;
         if (
           preparedSession &&
           hasPreparedCaptionCoverageAtTime(
@@ -351,10 +443,10 @@ export function usePodcastLiveCaptions({
             audio.currentTime || 0,
           )
         ) {
-          preparedCaptionSessionRef.current = preparedSession;
           syncPreparedCaptionAtTime(audio.currentTime || 0, audio.paused);
           return;
         }
+        refreshPreparedRef.current = null;
       }
 
       if (!isCurrentRequest()) return;
@@ -429,7 +521,15 @@ export function usePodcastLiveCaptions({
         liveCaptionStartingRef.current = false;
       }
     }
-  }, [addToast, audioRef, formatMessage, syncPreparedCaptionAtTime, t]);
+  }, [
+    addToast,
+    audioRef,
+    cache,
+    formatMessage,
+    locale,
+    syncPreparedCaptionAtTime,
+    t,
+  ]);
 
   return {
     data: { liveCaptions },

@@ -470,6 +470,7 @@ export default function UnifiedPlayerRoute() {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     isExplaining,
     contextExplanation,
     explanationStore,
@@ -497,6 +498,7 @@ export default function UnifiedPlayerRoute() {
     normalizedSourceType,
     loading,
     error,
+    refreshError,
     retry: retryContentLoad,
     title,
     adjustedSegments,
@@ -2568,6 +2570,24 @@ export default function UnifiedPlayerRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
+      {refreshError && (
+        <View className="flex-row items-center gap-3 px-3 py-2">
+          <Text
+            accessibilityLiveRegion="polite"
+            className="flex-1 text-text-muted text-xs"
+          >
+            {t("player:errors.loadPlayer")}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => void retryContentLoad()}
+          >
+            <Text className="text-text-primary underline">
+              {t("player:actions.tryAgain")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
       <View
         className="border-b border-border-default bg-surface-canvas"
         style={nativeWindFallbacks.borderBottomDefault}
@@ -3511,6 +3531,7 @@ export default function UnifiedPlayerRoute() {
         contextExplanation={contextExplanation}
         explanationStore={explanationStore}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}

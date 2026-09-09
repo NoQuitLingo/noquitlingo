@@ -278,6 +278,20 @@ describe("sentenceStudyApi content progress", () => {
     );
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/sentence-study/plain_text%3Aitem-1%3A0/study-highlights?total_sentences=1",
+      { cache: "no-store" },
+    );
+  });
+
+  it("does not turn a failed live summary into an empty result", async () => {
+    const signal = new AbortController().signal;
+    const failure = { status: 403 };
+    apiGetMock.mockRejectedValueOnce(failure);
+    await expect(
+      sentenceStudyApi.getStudyHighlights("plain_text:item-1:0", 1, { signal }),
+    ).rejects.toBe(failure);
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/sentence-study/plain_text%3Aitem-1%3A0/study-highlights?total_sentences=1",
+      { signal, cache: "no-store" },
     );
   });
 
@@ -311,29 +325,34 @@ describe("sentenceStudyApi content progress", () => {
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
     authFetchMock.mockResolvedValue(
-      new Response("data: {\"type\":\"done\"}\n\n", {
+      new Response('data: {"type":"done"}\n\n', {
         status: 200,
         headers: { "Content-Type": "text/event-stream" },
       }),
     );
     apiPostMock.mockResolvedValueOnce({ simplified: "One clear sentence." });
-    apiPostMock.mockResolvedValueOnce({ collocations: [{ text: "one sentence" }] });
+    apiPostMock.mockResolvedValueOnce({
+      collocations: [{ text: "one sentence" }],
+    });
 
-    const simplified = await sentenceStudyApi.simplify({ sentence: "One sentence." });
+    const simplified = await sentenceStudyApi.simplify({
+      sentence: "One sentence.",
+    });
     const simplifyStream = await sentenceStudyApi.simplifyStreaming({
       sentence: "One sentence.",
       stage: 2,
     });
-    const collocations = await sentenceStudyApi.detectCollocations(
-      "One sentence.",
-    );
+    const collocations =
+      await sentenceStudyApi.detectCollocations("One sentence.");
     const explanation = await sentenceStudyApi.streamExplainWord({
       word: "one",
       sentence: "One sentence.",
     });
 
     expect(simplified).toEqual({ simplified: "One clear sentence." });
-    expect(simplifyStream.headers.get("content-type")).toContain("text/event-stream");
+    expect(simplifyStream.headers.get("content-type")).toContain(
+      "text/event-stream",
+    );
     expect(explanation.ok).toBe(true);
     expect(collocations).toEqual({ collocations: [{ text: "one sentence" }] });
     expect(apiPostMock).toHaveBeenCalledWith("/api/sentence-study/simplify", {

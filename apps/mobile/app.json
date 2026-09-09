@@ -116,6 +116,7 @@
         }
       ],
       "expo-image",
+      "expo-sqlite",
       [
         "expo-image-picker",
         {

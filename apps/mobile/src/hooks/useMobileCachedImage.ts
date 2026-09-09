@@ -1,0 +1,50 @@
+import { useEffect, useRef } from "react";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { authService } from "@lumoralingo/api";
+import { useMediaReadModel } from "@lumoralingo/shared";
+import {
+  getMobileMediaCache,
+  getMobilePageImageCache,
+} from "../lib/mobileClientCache";
+import { createMobileImageResource } from "../lib/mobileImageResource";
+
+export function useMobileCachedImage(
+  uri: string,
+  version?: string | number,
+  kind: "covers" | "pages" = "covers",
+  allowOnlineFallback = true,
+) {
+  const backend = authService.getBaseUrl();
+  const cache =
+    kind === "pages" ? getMobilePageImageCache() : getMobileMediaCache();
+  const model = useMediaReadModel({
+    cache,
+    identity: JSON.stringify([kind, uri, backend, version ?? null]),
+    fallbackUri: allowOnlineFallback ? uri : null,
+    resource: () => createMobileImageResource(uri, backend, kind, version),
+  });
+  const actions = useRef(model.actions);
+  actions.current = model.actions;
+  useEffect(() => {
+    let last = 0;
+    const refresh = () => {
+      if (
+        !focusManager.isFocused() ||
+        !onlineManager.isOnline() ||
+        Date.now() - last < 30_000
+      )
+        return;
+      last = Date.now();
+      void actions.current.revalidate();
+    };
+    // App root already owns the native listeners. Subscribe to that owner,
+    // not one AppState / network listener for every mounted cover.
+    const focus = focusManager.subscribe(refresh);
+    const online = onlineManager.subscribe(refresh);
+    return () => {
+      focus();
+      online();
+    };
+  }, []);
+  return { ...model, scope: cache.getScope() };
+}

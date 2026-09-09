@@ -1,4 +1,5 @@
-import { Image } from "expo-image";
+import { CachedPageImage } from "../../components/CachedPageImage";
+import { prefetchMobilePageImage } from "../../lib/prefetchMobilePageImage";
 import { useRouter } from "expo-router";
 import {
   ChevronLeft,
@@ -42,19 +43,22 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ApiError,
+  authFetch,
   contentProgressApi,
   lexicalMasteryApi,
+  runWithRequestDeadline,
 } from "@lumoralingo/api";
-import {
-  message as describeMessage,
-  type MessageDescriptor,
-  type MessageKey,
-} from "@lumoralingo/i18n";
+import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   notifyContentProgressChanged,
+  useOcrReadRefresh,
   type LookupOrigin,
 } from "@lumoralingo/shared";
+import {
+  retainOcrPages,
+  waitForOcrPoll,
+} from "@lumoralingo/shared/client-cache";
 import {
   comicActivity,
   createVisualTextRegionActivityContribution,
@@ -66,6 +70,12 @@ import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
+import {
+  useMobileComicReadModel,
+  useMobilePdfReadModel,
+  type MobileVisualReadModel,
+} from "./useMobileVisualReadModel";
 import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
 import { rgbaToken } from "../../styles/tokens";
@@ -75,21 +85,15 @@ import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
 import {
   appendComicAssetRetryParam,
-  buildComicImageSource,
+  buildCachedPageImageSource,
   buildMobileContentAssetUrl,
 } from "./comicAssetUrl";
 import {
-  getComicBundle,
   getComicOcrStatus,
-  getComicProgress,
-  getPdfBundle,
   getPdfOcrStatus,
-  getPdfProgress,
   scanComicOcrPage,
   scanPdfOcrPage,
-  type ComicBundle,
   type ContentOcrResponse,
-  type ContentProgressResponse,
 } from "./comicApi";
 import {
   buildComicProgressRequest,
@@ -163,11 +167,6 @@ type VisualPageReaderConfig = {
   analyticsImageFailureEvent: string;
   analyticsOcrScanEvent: string;
   ocrControlsEnabled: boolean;
-  getBundle: (sourceId: string) => Promise<ComicBundle>;
-  getProgress: (
-    sourceId: string,
-    bundle?: ComicBundle,
-  ) => Promise<ContentProgressResponse>;
   getOcrStatus: typeof getComicOcrStatus;
   scanOcrPage: typeof scanComicOcrPage;
   buildProgressRequest: (
@@ -188,6 +187,22 @@ type ComicPage = {
 type ComicMeasuredPageDimensions = { width: number; height: number };
 
 const styles = createThemedStyles(({ colors, shadows }) => ({
+  cacheBanner: {
+    backgroundColor: rgbaToken(colors.surface.cardRgb, 0.96),
+    borderBottomColor: colors.border.default,
+    borderBottomWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  cacheBannerText: { color: colors.text.primary, flex: 1, fontSize: 12 },
+  cacheRetryText: {
+    color: colors.text.primary,
+    fontWeight: "600",
+    fontSize: 12,
+  },
   canvas: {
     backgroundColor: rgbaToken(colors.surface.cardRgb, 0.94),
     borderColor: colors.border.default,
@@ -276,23 +291,23 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
 }));
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
-const OCR_STATUS_POLL_INTERVAL_MS = 1500;
 
 const isPendingOcrResponse = (response: ContentOcrResponse) =>
   response.status === "queued" || response.status === "scanning";
 
-const waitForOcrPollInterval = () =>
-  new Promise<void>((resolve) =>
-    setTimeout(resolve, OCR_STATUS_POLL_INTERVAL_MS),
-  );
-
-const hasExpectedPdfOcrRevision = (
+const hasExpectedPageOcrResult = (
   response: ContentOcrResponse,
+  sourceId: string,
+  pageIndex: number,
   documentRevision?: string,
 ) =>
-  !documentRevision ||
   (response.status !== "ready" && response.status !== "no_text") ||
-  response.result?.document_revision === documentRevision;
+  (Boolean(documentRevision) &&
+    response.source_id === sourceId &&
+    response.result?.source_id === sourceId &&
+    response.result.target.kind === "page" &&
+    response.result.target.index === pageIndex &&
+    response.result.document_revision === documentRevision);
 
 const normalizeOcrStudyToken = (token: string) =>
   token.replace(/[’]/g, "'").toLowerCase().trim();
@@ -615,6 +630,7 @@ function ScrollComicPage({
   onBlankPress,
   onImageLoad,
   onImageError,
+  onRetryImage,
 }: {
   page: ComicPage;
   pageCount: number;
@@ -636,6 +652,7 @@ function ScrollComicPage({
   onBlankPress: () => void;
   onImageLoad: (assetPath: string, event: unknown) => void;
   onImageError: (pageIndex: number) => void;
+  onRetryImage: () => void;
 }) {
   const { formatter, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
@@ -647,7 +664,7 @@ function ScrollComicPage({
     }),
     assetRetryKey,
   );
-  const imageSource = buildComicImageSource(imageUrl, imageAuthToken);
+  const imageSource = buildCachedPageImageSource(imageUrl, imageAuthToken);
   const contentFit =
     page.width && page.height ? "fill" : measuredShape ? "fill" : "contain";
   const pagePosition = getComicPagePosition(page.index, pageCount);
@@ -668,7 +685,7 @@ function ScrollComicPage({
         style={themedStyles.readerTapLayer}
       />
       {isLoaded && imageSource && !failed ? (
-        <Image
+        <CachedPageImage
           source={imageSource}
           style={{ width, height }}
           contentFit={contentFit}
@@ -689,6 +706,14 @@ function ScrollComicPage({
               <Text className="text-text-muted mt-1 text-center text-xs">
                 {pageLabel}
               </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={onRetryImage}
+              >
+                <Text style={themedStyles.cacheRetryText}>
+                  {t("content:comic.retryPage")}
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : null}
         </View>
@@ -708,8 +733,10 @@ function ScrollComicPage({
 
 function VisualPageReaderScreen({
   config,
+  model,
 }: {
   config: VisualPageReaderConfig;
+  model: MobileVisualReadModel;
 }) {
   const { formatMessage, formatter, locale, t } = useI18n();
   const { nativeWindFallbacks, colors, surfaces } = useMobileTheme();
@@ -718,16 +745,14 @@ function VisualPageReaderScreen({
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, height: viewportHeight } =
     useWindowDimensions();
-  const {
-    accessToken: imageAuthToken,
-    refreshAccessToken: refreshImageAuthToken,
-  } = useComicImageAuthToken();
+  const { accessToken: imageAuthToken } = useComicImageAuthToken();
   const sourceId = config.sourceId;
   const readerModeStorageKey = config.readerModeStorageKey;
   const {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     isExplaining,
     contextExplanation,
     explanationStore,
@@ -746,17 +771,36 @@ function VisualPageReaderScreen({
     addToReview,
   } = useWordExplainer();
 
-  const [bundle, setBundle] = useState<ComicBundle | null>(null);
-  const [pages, setPages] = useState<ComicPage[]>([]);
+  const bundle = model.data.manifest;
+  const pages = useMemo(
+    () => (bundle ? normalizeComicPages(bundle) : []),
+    [bundle],
+  );
   const [currentPage, setCurrentPage] = useState(0);
-  const [readerMode, setReaderMode] = useState<ComicReaderMode>("paged");
+  const [readerMode, setReaderMode] = useState<ComicReaderMode>(() =>
+    getInitialComicReaderMode({ pages, persistedMode: null }),
+  );
   const [fitMode, setFitMode] = useState<ComicFitMode>("page");
   const [scrollLoadedPageIndexes, setScrollLoadedPageIndexes] = useState<
     Set<number>
-  >(new Set());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [loadAttempt, setLoadAttempt] = useState(0);
+  >(
+    new Set(
+      getComicPageIndexesToLoad({
+        currentIndex: 0,
+        pageCount: pages.length,
+        before: SCROLL_IMAGE_LOAD_BEFORE,
+        after: SCROLL_IMAGE_LOAD_AFTER,
+        retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
+        retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
+      }),
+    ),
+  );
+  const loading = model.data.loading;
+  const error =
+    !bundle && model.data.error
+      ? describeMessage(config.openErrorFallbackKey)
+      : null;
+  const [resumeApplied, setResumeApplied] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
@@ -799,7 +843,20 @@ function VisualPageReaderScreen({
 
   const flatListRef = useRef<FlatList<ComicPage> | null>(null);
   const currentPageRef = useRef(0);
-  const readerModeRef = useRef<ComicReaderMode>("paged");
+  const readerModeRef = useRef<ComicReaderMode>(readerMode);
+  const modeChangedRef = useRef(false);
+  const programmaticScrollRef = useRef<number | null>(null);
+  const aliveRef = useRef(true);
+  const imageProbeRef = useRef<AbortController | null>(null);
+  const documentActions = useRef(model.actions);
+  documentActions.current = model.actions;
+  const isLiveReader = useCallback(
+    () =>
+      aliveRef.current &&
+      Boolean(model.data.scope) &&
+      getMobileClientCache().getScope() === model.data.scope,
+    [model.data.scope],
+  );
   const progressHydratedRef = useRef(false);
   const dirtyProgressRef = useRef(false);
   const progressSaveInFlightRef = useRef(false);
@@ -808,15 +865,14 @@ function VisualPageReaderScreen({
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
-  const lastImageAuthRefreshAtRef = useRef(0);
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
-  const prefetchedPageUrisRef = useRef<Set<string>>(new Set());
-  const currentImageUriRef = useRef("");
   const ocrRequestSequenceRef = useRef(0);
   const ocrStatusRequestsRef = useRef<Map<number, number>>(new Map());
   const ocrScanRequestsRef = useRef<Map<number, number>>(new Map());
+  const ocrControllersRef = useRef(new Map<string, AbortController>());
+  const lastOcrRefreshRef = useRef("");
   const ocrResourceKeyRef = useRef("");
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   if (!ttsSessionRef.current) {
@@ -839,6 +895,23 @@ function VisualPageReaderScreen({
   const documentRevision = bundle?.metadata?.document_revision;
   const ocrResourceKey = `${sourceId}:${documentRevision || "unversioned"}`;
   ocrResourceKeyRef.current = ocrResourceKey;
+  const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
+    getMobileClientCache(),
+    `${model.data.scope}:${ocrResourceKey}`,
+    config.ocrControlsEnabled,
+  );
+  useEffect(() => {
+    setOcrResponses((previous) => retainOcrPages(previous, currentPage));
+    return () => {
+      for (const controller of ocrControllersRef.current.values())
+        controller.abort();
+      ocrControllersRef.current.clear();
+      ocrStatusRequestsRef.current.clear();
+      ocrScanRequestsRef.current.clear();
+      setOcrLoadingPages(new Set());
+      setOcrScanningPages(new Set());
+    };
+  }, [currentPage, ocrResourceKey]);
   const currentOcrResponse = config.ocrControlsEnabled
     ? ocrResponses[currentPage]
     : undefined;
@@ -864,7 +937,7 @@ function VisualPageReaderScreen({
         assetRetryKey + imageRetryKey,
       )
     : "";
-  const currentImageSource = buildComicImageSource(
+  const currentImageSource = buildCachedPageImageSource(
     currentImageUrl,
     imageAuthToken,
   );
@@ -942,12 +1015,7 @@ function VisualPageReaderScreen({
   }, [currentPage, pageSwipeCommitted, pageSwipeX]);
 
   useEffect(() => {
-    currentImageUriRef.current = currentImageUri;
-    setCurrentPageImageReady(
-      Boolean(
-        currentImageUri && prefetchedPageUrisRef.current.has(currentImageUri),
-      ),
-    );
+    setCurrentPageImageReady(false);
   }, [currentImageUri]);
 
   useEffect(() => {
@@ -1013,6 +1081,10 @@ function VisualPageReaderScreen({
   );
 
   const recordInteraction = useCallback(() => {
+    if (!documentActions.current.canWrite()) {
+      lastInteractionAtRef.current = null;
+      return;
+    }
     const now = Date.now();
     const previous = lastInteractionAtRef.current;
     if (previous !== null) {
@@ -1052,7 +1124,33 @@ function VisualPageReaderScreen({
     resetZoom();
   }, [fitMode, readerMode, resetZoom, sourceId]);
 
+  const handleDocumentStatus = useCallback(
+    async (status: number) => {
+      if (!isLiveReader()) return false;
+      if ([401, 403, 404, 410].includes(status)) {
+        await documentActions.current.denyAccess(
+          status === 401
+            ? "unauthorized"
+            : status === 403
+              ? "forbidden"
+              : "not-found",
+        );
+        return true;
+      }
+      if (status === 409 || status === 422) {
+        documentActions.current.markRevisionChanged();
+        progressHydratedRef.current = false;
+        setProgressRevisionChanged(true);
+        return true;
+      }
+      return false;
+    },
+    [isLiveReader],
+  );
+
   const flushActivity = useCallback(async () => {
+    const canWrite = documentActions.current.canWrite;
+    if (!isLiveReader() || !canWrite()) return;
     const seconds = Math.min(
       300,
       Math.floor(pendingActivityMsRef.current / 1000),
@@ -1072,13 +1170,17 @@ function VisualPageReaderScreen({
         }),
       );
     } catch {
-      pendingActivityMsRef.current += seconds * 1000;
+      if (isLiveReader() && canWrite())
+        pendingActivityMsRef.current += seconds * 1000;
     }
-  }, [config.sourceType, sourceId]);
+  }, [config.sourceType, isLiveReader, sourceId]);
 
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current) => {
+      const canWrite = documentActions.current.canWrite;
       if (
+        !isLiveReader() ||
+        !canWrite() ||
         !shouldFlushComicProgress({
           isHydrated: progressHydratedRef.current,
           hasDirtyProgress: dirtyProgressRef.current,
@@ -1109,6 +1211,7 @@ function VisualPageReaderScreen({
             bundle?.metadata?.document_revision,
           ),
         );
+        if (!isLiveReader() || !canWrite()) return;
         if (
           !completedTrackedRef.current &&
           (response.is_completed ||
@@ -1135,17 +1238,15 @@ function VisualPageReaderScreen({
           origin: "mobile",
         });
       } catch (error) {
+        if (!isLiveReader() || !canWrite()) return;
         dirtyProgressRef.current = true;
-        const isRevisionFailure =
-          error instanceof ApiError &&
-          (error.status === 409 || error.status === 422);
-        setSaveWarningCount((value) => value + 1);
-        setProgressRevisionChanged(isRevisionFailure);
         if (
-          !isRevisionFailure &&
-          progressRetryCountRef.current < 1 &&
-          !progressTimerRef.current
-        ) {
+          error instanceof ApiError &&
+          (await handleDocumentStatus(error.status))
+        )
+          return;
+        setSaveWarningCount((value) => value + 1);
+        if (progressRetryCountRef.current < 1 && !progressTimerRef.current) {
           progressRetryCountRef.current += 1;
           progressTimerRef.current = setTimeout(
             () => {
@@ -1159,7 +1260,13 @@ function VisualPageReaderScreen({
         progressSaveInFlightRef.current = false;
       }
     },
-    [bundle?.metadata?.document_revision, config, sourceId],
+    [
+      bundle?.metadata?.document_revision,
+      config,
+      handleDocumentStatus,
+      isLiveReader,
+      sourceId,
+    ],
   );
 
   const scheduleProgressSave = useCallback(
@@ -1218,39 +1325,84 @@ function VisualPageReaderScreen({
   );
 
   const loadComicOcrStatus = useCallback(
-    async (pageIndex: number) => {
-      if (ocrResponses[pageIndex] || ocrLoadingPages.has(pageIndex)) return;
+    async (pageIndex: number, force = false) => {
+      if (!isLiveReader()) return;
+      if (!force && (ocrResponses[pageIndex] || ocrLoadingPages.has(pageIndex)))
+        return;
       const pageProtocolIndex = getPageProtocolIndex(
         pages[pageIndex],
         pageIndex,
       );
       const requestResourceKey = ocrResourceKey;
       const requestGeneration = ++ocrRequestSequenceRef.current;
+      const controllerKey = `status:${pageIndex}`;
+      ocrControllersRef.current.get(controllerKey)?.abort();
+      const controller = new AbortController();
+      ocrControllersRef.current.set(controllerKey, controller);
       ocrStatusRequestsRef.current.set(pageIndex, requestGeneration);
       const isCurrentRequest = () =>
+        !controller.signal.aborted &&
+        currentPageRef.current === pageIndex &&
+        isLiveReader() &&
         ocrResourceKeyRef.current === requestResourceKey &&
         ocrStatusRequestsRef.current.get(pageIndex) === requestGeneration;
       const requestStatus = () =>
         documentRevision
-          ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision)
-          : config.getOcrStatus(sourceId, pageProtocolIndex);
+          ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision, {
+              signal: controller.signal,
+              onExpired: () => {
+                if (!isCurrentRequest()) return;
+                setOcrResponses({});
+                setActiveOcrRegion(null);
+                refreshOcr();
+              },
+              onCached: (cached) => {
+                if (isCurrentRequest())
+                  setOcrResponses((previous) =>
+                    retainOcrPages(previous, pageIndex, cached),
+                  );
+              },
+            })
+          : config.getOcrStatus(sourceId, pageProtocolIndex, undefined, {
+              signal: controller.signal,
+            });
 
       setOcrPageLoading(pageIndex, true);
       try {
         let response = await requestStatus();
         while (isPendingOcrResponse(response)) {
-          await waitForOcrPollInterval();
+          if (!isCurrentRequest()) return;
+          setOcrResponses((previous) => {
+            const next = { ...previous };
+            delete next[pageIndex];
+            return next;
+          });
+          setActiveOcrRegion(null);
+          await waitForOcrPoll(controller.signal);
           if (!isCurrentRequest()) return;
           response = await requestStatus();
         }
+        if (!isCurrentRequest()) return;
         if (
-          !isCurrentRequest() ||
-          !hasExpectedPdfOcrRevision(response, documentRevision)
+          !hasExpectedPageOcrResult(
+            response,
+            sourceId,
+            pageProtocolIndex,
+            documentRevision,
+          )
+        )
+          throw new Error("Invalid OCR document or page identity");
+        setOcrResponses((previous) =>
+          retainOcrPages(previous, pageIndex, response),
+        );
+        if (response.status !== "ready") setActiveOcrRegion(null);
+      } catch (error) {
+        if (!isCurrentRequest()) return;
+        if (
+          error instanceof ApiError &&
+          (await handleDocumentStatus(error.status))
         )
           return;
-        setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
-      } catch {
-        if (!isCurrentRequest()) return;
         setOcrResponses((previous) => ({
           ...previous,
           [pageIndex]: {
@@ -1267,7 +1419,6 @@ function VisualPageReaderScreen({
         }));
       } finally {
         if (isCurrentRequest()) {
-          ocrStatusRequestsRef.current.delete(pageIndex);
           setOcrPageLoading(pageIndex, false);
         }
       }
@@ -1275,8 +1426,11 @@ function VisualPageReaderScreen({
     [
       config,
       documentRevision,
+      handleDocumentStatus,
+      isLiveReader,
       ocrLoadingPages,
       ocrResourceKey,
+      refreshOcr,
       ocrResponses,
       pages,
       setOcrPageLoading,
@@ -1285,18 +1439,30 @@ function VisualPageReaderScreen({
   );
 
   const scanCurrentComicOcrPage = useCallback(async () => {
+    if (!isLiveReader()) return;
     const pageIndex = currentPageRef.current;
     const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
     const requestResourceKey = ocrResourceKey;
     const requestGeneration = ++ocrRequestSequenceRef.current;
+    const controllerKey = `scan:${pageIndex}`;
+    ocrControllersRef.current.get(controllerKey)?.abort();
+    const controller = new AbortController();
+    ocrControllersRef.current.set(controllerKey, controller);
     ocrScanRequestsRef.current.set(pageIndex, requestGeneration);
     const isCurrentRequest = () =>
+      !controller.signal.aborted &&
+      currentPageRef.current === pageIndex &&
+      isLiveReader() &&
       ocrResourceKeyRef.current === requestResourceKey &&
       ocrScanRequestsRef.current.get(pageIndex) === requestGeneration;
     const requestStatus = () =>
       documentRevision
-        ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision)
-        : config.getOcrStatus(sourceId, pageProtocolIndex);
+        ? config.getOcrStatus(sourceId, pageProtocolIndex, documentRevision, {
+            signal: controller.signal,
+          })
+        : config.getOcrStatus(sourceId, pageProtocolIndex, undefined, {
+            signal: controller.signal,
+          });
 
     setActiveOcrRegion(null);
     setOcrPageScanning(pageIndex, true);
@@ -1306,19 +1472,29 @@ function VisualPageReaderScreen({
             sourceId,
             pageProtocolIndex,
             documentRevision,
+            { signal: controller.signal },
           )
-        : await config.scanOcrPage(sourceId, pageProtocolIndex);
+        : await config.scanOcrPage(sourceId, pageProtocolIndex, undefined, {
+            signal: controller.signal,
+          });
       while (isPendingOcrResponse(response)) {
-        await waitForOcrPollInterval();
+        await waitForOcrPoll(controller.signal);
         if (!isCurrentRequest()) return;
         response = await requestStatus();
       }
+      if (!isCurrentRequest()) return;
       if (
-        !isCurrentRequest() ||
-        !hasExpectedPdfOcrRevision(response, documentRevision)
+        !hasExpectedPageOcrResult(
+          response,
+          sourceId,
+          pageProtocolIndex,
+          documentRevision,
+        )
       )
-        return;
-      setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
+        throw new Error("Invalid OCR document or page identity");
+      setOcrResponses((previous) =>
+        retainOcrPages(previous, pageIndex, response),
+      );
       trackEvent({
         event_name: config.analyticsOcrScanEvent,
         module: config.analyticsModule,
@@ -1327,8 +1503,13 @@ function VisualPageReaderScreen({
         content_id: config.contentId,
         attributes: { page_index: pageIndex, status: response.status },
       });
-    } catch {
+    } catch (error) {
       if (!isCurrentRequest()) return;
+      if (
+        error instanceof ApiError &&
+        (await handleDocumentStatus(error.status))
+      )
+        return;
       setOcrResponses((previous) => ({
         ...previous,
         [pageIndex]: {
@@ -1345,6 +1526,8 @@ function VisualPageReaderScreen({
         },
       }));
     } finally {
+      if (ocrControllersRef.current.get(controllerKey) === controller)
+        ocrControllersRef.current.delete(controllerKey);
       if (isCurrentRequest()) {
         ocrScanRequestsRef.current.delete(pageIndex);
         setOcrPageScanning(pageIndex, false);
@@ -1353,6 +1536,8 @@ function VisualPageReaderScreen({
   }, [
     config,
     documentRevision,
+    handleDocumentStatus,
+    isLiveReader,
     ocrResourceKey,
     pages,
     setOcrPageScanning,
@@ -1603,13 +1788,24 @@ function VisualPageReaderScreen({
   useEffect(() => {
     if (!config.ocrControlsEnabled || !currentPageData || loading || error)
       return;
-    void loadComicOcrStatus(currentPage);
+    const entryKey = `${ocrResourceKey}:${currentPage}:${ocrRefreshVersion}`;
+    if (lastOcrRefreshRef.current === entryKey) return;
+    lastOcrRefreshRef.current = entryKey;
+    setOcrResponses((previous) => {
+      const next = retainOcrPages(previous, currentPage);
+      const copy = { ...next };
+      delete copy[currentPage];
+      return copy;
+    });
+    void loadComicOcrStatus(currentPage, true);
   }, [
     config.ocrControlsEnabled,
     currentPage,
     currentPageData,
     error,
     loadComicOcrStatus,
+    ocrRefreshVersion,
+    ocrResourceKey,
     loading,
   ]);
 
@@ -1693,18 +1889,24 @@ function VisualPageReaderScreen({
 
   const changeReaderMode = useCallback(
     (nextMode: ComicReaderMode) => {
+      modeChangedRef.current = true;
       readerModeRef.current = nextMode;
       setReaderMode(nextMode);
       setImageError(false);
-      void mobileStorageAsync.setItem(readerModeStorageKey, nextMode);
+      void mobileStorageAsync
+        .setItem(readerModeStorageKey, nextMode)
+        .catch(() => undefined);
       recordInteraction();
       if (nextMode === "scroll") {
         expandScrollLoadedPages(currentPageRef.current);
-        setTimeout(() => scrollToPage(currentPageRef.current, false), 0);
+        setTimeout(() => {
+          if (isLiveReader()) scrollToPage(currentPageRef.current, false);
+        }, 0);
       }
     },
     [
       expandScrollLoadedPages,
+      isLiveReader,
       readerModeStorageKey,
       recordInteraction,
       scrollToPage,
@@ -1728,147 +1930,163 @@ function VisualPageReaderScreen({
         setImageError(true);
       }
       trackImageLoadFailure(pageIndex);
-
-      const now = Date.now();
-      if (now - lastImageAuthRefreshAtRef.current < 10_000) {
-        return;
+      if (!isLiveReader() || imageProbeRef.current || !pages[pageIndex]) return;
+      const controller = new AbortController();
+      imageProbeRef.current = controller;
+      try {
+        const status = await runWithRequestDeadline(
+          async (signal) => {
+            const response = await authFetch(
+              buildMobileContentAssetUrl(sourceId, pages[pageIndex].assetPath, {
+                documentRevision,
+              }),
+              { signal },
+            );
+            await response.body?.cancel();
+            return response.status;
+          },
+          15_000,
+          controller.signal,
+        );
+        if (!controller.signal.aborted) await handleDocumentStatus(status);
+      } catch (error) {
+        if (error instanceof ApiError && !controller.signal.aborted)
+          await handleDocumentStatus(error.status);
+      } finally {
+        if (imageProbeRef.current === controller) imageProbeRef.current = null;
       }
-      lastImageAuthRefreshAtRef.current = now;
-
-      const nextToken = await refreshImageAuthToken();
-      if (!nextToken) {
-        return;
-      }
-
-      setAssetRetryKey((value) => value + 1);
-      setImageRetryKey((value) => value + 1);
-      setImageError(false);
     },
-    [refreshImageAuthToken, trackImageLoadFailure],
+    [
+      documentRevision,
+      handleDocumentStatus,
+      isLiveReader,
+      pages,
+      sourceId,
+      trackImageLoadFailure,
+    ],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setBundle(null);
-    setPages([]);
-    setCurrentPage(0);
-    setReaderMode("paged");
-    setScrollLoadedPageIndexes(new Set());
+  const retryPageImages = useCallback(() => {
+    if (!isLiveReader()) return;
+    void documentActions.current.retry();
     setImageError(false);
-    setImageRetryKey(0);
-    setAssetRetryKey(0);
-    setSaveWarningCount(0);
+    setImageRetryKey((value) => value + 1);
+    setAssetRetryKey((value) => value + 1);
+    recordInteraction();
+  }, [isLiveReader, recordInteraction]);
+
+  useEffect(() => {
+    if (!bundle) return;
+    const controller = new AbortController();
+    void runWithRequestDeadline(
+      () => mobileStorageAsync.getItem(readerModeStorageKey),
+      2_000,
+      controller.signal,
+    )
+      .then((persistedMode) => {
+        if (
+          controller.signal.aborted ||
+          modeChangedRef.current ||
+          !isLiveReader()
+        )
+          return;
+        const mode = getInitialComicReaderMode({ pages, persistedMode });
+        readerModeRef.current = mode;
+        setReaderMode(mode);
+        if (mode === "scroll") expandScrollLoadedPages(currentPageRef.current);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [
+    bundle,
+    expandScrollLoadedPages,
+    isLiveReader,
+    pages,
+    readerModeStorageKey,
+  ]);
+
+  useEffect(() => {
+    if (!model.data.resume || !model.actions.canWrite()) {
+      progressHydratedRef.current = false;
+      return;
+    }
+    progressHydratedRef.current = true;
     setProgressRevisionChanged(false);
-    setMeasuredPageShapes({});
-    setOcrResponses({});
-    setOcrLoadingPages(new Set());
-    setOcrScanningPages(new Set());
-    ocrStatusRequestsRef.current.clear();
-    ocrScanRequestsRef.current.clear();
-    setActiveOcrRegion(null);
-    closeInspector();
-    progressHydratedRef.current = false;
-    dirtyProgressRef.current = false;
-    progressRetryCountRef.current = 0;
-    currentPageRef.current = 0;
-    lastInteractionAtRef.current = null;
-    lastImageAuthRefreshAtRef.current = 0;
-    completedTrackedRef.current = false;
-    imageFailureTrackedRef.current = new Set();
-    pendingActivityMsRef.current = 0;
-
-    void (async () => {
-      try {
-        const [bundlePayload, persistedMode] = await Promise.all([
-          config.getBundle(sourceId),
-          mobileStorageAsync.getItem(readerModeStorageKey).catch(() => null),
-        ]);
-        const progressPayload = await config
-          .getProgress(sourceId, bundlePayload)
-          .catch(() => null);
-        if (cancelled) return;
-        const normalizedPages = normalizeComicPages(bundlePayload);
-        const savedIndex =
-          progressPayload?.anchor?.kind === "page"
-            ? progressPayload.anchor.index
-            : 0;
-        const startIndex = getBoundedComicPageIndex(
-          savedIndex,
-          normalizedPages.length,
-        );
-        const initialReaderMode = getInitialComicReaderMode({
-          pages: normalizedPages,
-          persistedMode,
-        });
-
-        setBundle(bundlePayload);
-        setPages(normalizedPages);
-        setCurrentPage(startIndex);
-        setReaderMode(initialReaderMode);
-        currentPageRef.current = startIndex;
-        readerModeRef.current = initialReaderMode;
-        completedTrackedRef.current = Boolean(progressPayload?.is_completed);
-        if (initialReaderMode === "scroll") {
-          setScrollLoadedPageIndexes(
-            new Set(
-              getComicPageIndexesToLoad({
-                currentIndex: startIndex,
-                pageCount: normalizedPages.length,
-                before: SCROLL_IMAGE_LOAD_BEFORE,
-                after: SCROLL_IMAGE_LOAD_AFTER,
-                retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
-                retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
-              }),
-            ),
-          );
-        }
-        progressHydratedRef.current = true;
-        trackEvent({
-          event_name: config.analyticsOpenEvent,
-          module: config.analyticsModule,
-          action: "open_item",
-          source_type: config.sourceType,
-          content_id: config.contentId,
-          attributes: { restored_page_index: startIndex },
-        });
-      } catch (error) {
-        if (!cancelled) {
-          setError(
-            getMobileActionFailureFeedback(
-              error,
-              {
-                titleDescriptor: describeMessage(config.openErrorTitleKey),
-                messageDescriptor: describeMessage(config.openErrorFallbackKey),
-              },
-              { operation: `${config.sourceType}.reader.open` },
-            ).messageDescriptor,
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+    if (resumeApplied) return;
+    completedTrackedRef.current = model.data.completed === true;
+    if (!dirtyProgressRef.current) {
+      const index = getBoundedComicPageIndex(
+        model.data.resume.pageIndex,
+        pages.length,
+      );
+      currentPageRef.current = index;
+      setCurrentPage(index);
+      setScrollLoadedPageIndexes(getScrollLoadedPageWindow(index));
+      if (readerModeRef.current === "scroll") {
+        programmaticScrollRef.current = index;
+        scrollToPage(index, false);
       }
-    })();
+    } else {
+      scheduleProgressSave(currentPageRef.current);
+    }
+    setResumeApplied(true);
+  }, [
+    getScrollLoadedPageWindow,
+    model.actions,
+    model.data.completed,
+    model.data.resume,
+    pages.length,
+    resumeApplied,
+    scheduleProgressSave,
+    scrollToPage,
+  ]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [closeInspector, config, loadAttempt, readerModeStorageKey, sourceId]);
+  const openedRef = useRef(false);
+  useEffect(() => {
+    if (!bundle || openedRef.current) return;
+    openedRef.current = true;
+    trackEvent({
+      event_name: config.analyticsOpenEvent,
+      module: config.analyticsModule,
+      action: "open_item",
+      source_type: config.sourceType,
+      content_id: config.contentId,
+    });
+  }, [bundle, config]);
 
   useEffect(() => {
     trackScreenView(config.screenName, { source_id: sourceId });
   }, [config.screenName, sourceId]);
 
+  const finalWrites = useRef({ flushActivity, flushProgress });
+  finalWrites.current = { flushActivity, flushProgress };
   useEffect(() => {
+    aliveRef.current = true;
+    // Scope changes can be batched A -> B -> A before React commits a new tree.
+    // Retire side-effect publishers synchronously, not only during unmount.
+    const unsubscribeScope = getMobileClientCache().subscribe((change) => {
+      if (change.kind !== "scope") return;
+      aliveRef.current = false;
+      imageProbeRef.current?.abort();
+      ocrStatusRequestsRef.current.clear();
+      ocrScanRequestsRef.current.clear();
+      for (const controller of ocrControllersRef.current.values())
+        controller.abort();
+      ocrControllersRef.current.clear();
+    });
     activityTimerRef.current = setInterval(() => {
-      void flushActivity();
+      void finalWrites.current.flushActivity();
     }, ACTIVITY_FLUSH_INTERVAL_MS);
 
     const subscription = AppState.addEventListener("change", (state) => {
       if (state.match(/inactive|background/)) {
-        void flushProgress(currentPageRef.current);
-        void flushActivity();
+        for (const controller of ocrControllersRef.current.values())
+          controller.abort();
+        ocrControllersRef.current.clear();
+        setOcrLoadingPages(new Set());
+        setOcrScanningPages(new Set());
+        void finalWrites.current.flushProgress(currentPageRef.current);
+        void finalWrites.current.flushActivity();
       }
     });
 
@@ -1882,19 +2100,25 @@ function VisualPageReaderScreen({
         activityTimerRef.current = null;
       }
       subscription.remove();
-      void flushProgress(currentPageRef.current);
-      void flushActivity();
+      unsubscribeScope();
+      void finalWrites.current.flushProgress(currentPageRef.current);
+      void finalWrites.current.flushActivity();
+      aliveRef.current = false;
+      imageProbeRef.current?.abort();
+      ocrStatusRequestsRef.current.clear();
+      ocrScanRequestsRef.current.clear();
     };
-  }, [flushActivity, flushProgress]);
+  }, []);
 
   useEffect(() => {
-    if (!currentPageData || !imageAuthToken) return;
+    if (!currentPageData) return;
+    const controller = new AbortController();
     const adjacentPages = getAdjacentComicPageIndexes(currentPage, pageCount)
       .filter((index) => index !== currentPage)
       .map((index) => pages[index])
       .filter((page): page is ComicPage => Boolean(page));
     adjacentPages.forEach((page) => {
-      const source = buildComicImageSource(
+      const source = buildCachedPageImageSource(
         appendComicAssetRetryParam(
           buildMobileContentAssetUrl(sourceId, page.assetPath, {
             documentRevision,
@@ -1904,24 +2128,19 @@ function VisualPageReaderScreen({
         imageAuthToken,
       );
       if (source?.uri) {
-        const uri = source.uri;
-        void Image.prefetch(uri)
-          .then((didPrefetch) => {
-            if (!didPrefetch) return;
-            prefetchedPageUrisRef.current.add(uri);
-            if (currentImageUriRef.current === uri) {
-              setCurrentPageImageReady(true);
-            }
-          })
-          .catch(() => undefined);
+        void prefetchMobilePageImage(source.uri, controller.signal);
       }
     });
+    return () => {
+      controller.abort();
+    };
   }, [
     assetRetryKey,
     currentPage,
     currentPageData,
     documentRevision,
     imageAuthToken,
+    isLiveReader,
     pageCount,
     pages,
     sourceId,
@@ -2051,13 +2270,7 @@ function VisualPageReaderScreen({
           <Text className="text-text-muted mt-1 text-xs">{pageLabel}</Text>
           <TouchableOpacity
             className="mt-4 flex-row items-center rounded-full bg-action-primary-bg px-4 py-2"
-            onPress={() => {
-              setImageError(false);
-              setImageRetryKey((value) => value + 1);
-              setAssetRetryKey((value) => value + 1);
-              lastImageAuthRefreshAtRef.current = 0;
-              recordInteraction();
-            }}
+            onPress={retryPageImages}
           >
             <RotateCcw size={15} color={colors.text.inverse} />
             <Text className="text-text-inverse ml-1.5 text-sm font-semibold">
@@ -2120,7 +2333,7 @@ function VisualPageReaderScreen({
                 onPress={toggleControlsFromBlankArea}
                 style={themedStyles.readerTapLayer}
               />
-              <Image
+              <CachedPageImage
                 key={`${currentPageData.assetPath}:${imageRetryKey}:width`}
                 source={currentImageSource}
                 testID="visual-page-image"
@@ -2132,7 +2345,6 @@ function VisualPageReaderScreen({
                 transition={150}
                 onLoad={(event) => {
                   rememberMeasuredPageShape(currentPageData.assetPath, event);
-                  prefetchedPageUrisRef.current.add(currentImageUri);
                   setCurrentPageImageReady(true);
                 }}
                 onError={() => {
@@ -2162,7 +2374,7 @@ function VisualPageReaderScreen({
           onPress={toggleControlsFromBlankArea}
           style={themedStyles.readerTapLayer}
         />
-        <Image
+        <CachedPageImage
           key={`${currentPageData.assetPath}:${imageRetryKey}:page`}
           source={currentImageSource}
           testID="visual-page-image"
@@ -2174,7 +2386,6 @@ function VisualPageReaderScreen({
           transition={150}
           onLoad={(event) => {
             rememberMeasuredPageShape(currentPageData.assetPath, event);
-            prefetchedPageUrisRef.current.add(currentImageUri);
             setCurrentPageImageReady(true);
           }}
           onError={() => {
@@ -2248,6 +2459,42 @@ function VisualPageReaderScreen({
         </View>
       ) : null}
 
+      {bundle &&
+      (model.data.savedPreview ||
+        !model.data.resume ||
+        progressRevisionChanged ||
+        model.data.revisionChanged) ? (
+        <View
+          style={themedStyles.cacheBanner}
+          testID="visual-reader-cache-status"
+        >
+          <Text
+            style={themedStyles.cacheBannerText}
+            accessibilityLiveRegion="polite"
+          >
+            {t(
+              progressRevisionChanged || model.data.revisionChanged
+                ? config.sourceType === "comic"
+                  ? "content:comic.documentChanged"
+                  : "content:pdf.progressRevisionChanged"
+                : !model.data.resume
+                  ? config.sourceType === "comic"
+                    ? "content:comic.resumePendingPreview"
+                    : "content:pdf.resumePendingPreview"
+                  : "content:pdf.cachedPreview",
+            )}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => void model.actions.retry()}
+            testID="visual-reader-retry"
+          >
+            <Text style={themedStyles.cacheRetryText}>
+              {t("common:actions.retry")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
       <View className="relative min-h-0 flex-1">
         <View
           className="min-h-0 flex-1 overflow-hidden"
@@ -2287,7 +2534,7 @@ function VisualPageReaderScreen({
                 <TouchableOpacity
                   accessibilityRole="button"
                   className="rounded-full bg-action-primary-bg px-4 py-2"
-                  onPress={() => setLoadAttempt((attempt) => attempt + 1)}
+                  onPress={() => void model.actions.retry()}
                 >
                   <Text className="text-text-inverse text-sm font-semibold">
                     {t("common:actions.retry")}
@@ -2343,6 +2590,7 @@ function VisualPageReaderScreen({
                         renderOcrOverlay={renderComicOcrOverlay}
                         onBlankPress={toggleControlsFromBlankArea}
                         onImageLoad={rememberMeasuredPageShape}
+                        onRetryImage={retryPageImages}
                         onImageError={(pageIndex) => {
                           void handleComicImageLoadError({ pageIndex });
                         }}
@@ -2362,6 +2610,10 @@ function VisualPageReaderScreen({
                         animated: false,
                       });
                     }}
+                    onScrollBeginDrag={() => {
+                      programmaticScrollRef.current = null;
+                      recordInteraction();
+                    }}
                     onViewableItemsChanged={({ viewableItems }) => {
                       const first = [...viewableItems]
                         .filter((entry) => typeof entry.index === "number")
@@ -2371,6 +2623,10 @@ function VisualPageReaderScreen({
                         first.index,
                         pageCount,
                       );
+                      if (programmaticScrollRef.current !== null) {
+                        if (nextPage !== programmaticScrollRef.current) return;
+                        programmaticScrollRef.current = null;
+                      }
                       if (nextPage === currentPageRef.current) return;
                       currentPageRef.current = nextPage;
                       setCurrentPage(nextPage);
@@ -2526,6 +2782,7 @@ function VisualPageReaderScreen({
         contextExplanation={contextExplanation}
         explanationStore={explanationStore}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}
@@ -2583,9 +2840,6 @@ const getVisualPageReaderConfig = (
       analyticsImageFailureEvent: "pdf_page_image_load_failure",
       analyticsOcrScanEvent: "pdf_scan_ocr_page",
       ocrControlsEnabled: false,
-      getBundle: getPdfBundle,
-      getProgress: (sourceId, bundle) =>
-        getPdfProgress(sourceId, bundle?.metadata?.document_revision),
       getOcrStatus: getPdfOcrStatus,
       scanOcrPage: scanPdfOcrPage,
       buildProgressRequest: buildPdfProgressRequest,
@@ -2613,12 +2867,9 @@ const getVisualPageReaderConfig = (
     analyticsImageFailureEvent: "visual_reading_page_image_load_failure",
     analyticsOcrScanEvent: "visual_reading_scan_comic_ocr_page",
     ocrControlsEnabled: true,
-    getBundle: getComicBundle,
-    getProgress: (sourceId) => getComicProgress(sourceId),
     getOcrStatus: getComicOcrStatus,
     scanOcrPage: scanComicOcrPage,
-    buildProgressRequest: (sourceId, pageIndex) =>
-      buildComicProgressRequest(sourceId, pageIndex),
+    buildProgressRequest: buildComicProgressRequest,
   };
 };
 
@@ -2627,7 +2878,14 @@ export function PdfReaderScreen({ itemId }: { itemId: string }) {
     () => getVisualPageReaderConfig(itemId, "pdf"),
     [itemId],
   );
-  return <VisualPageReaderScreen config={config} />;
+  const model = useMobilePdfReadModel(config.sourceId);
+  return (
+    <VisualPageReaderScreen
+      key={model.data.identity}
+      config={config}
+      model={model}
+    />
+  );
 }
 
 export default function ComicReaderScreen({ itemId }: { itemId: string }) {
@@ -2635,5 +2893,12 @@ export default function ComicReaderScreen({ itemId }: { itemId: string }) {
     () => getVisualPageReaderConfig(itemId, "comic"),
     [itemId],
   );
-  return <VisualPageReaderScreen config={config} />;
+  const model = useMobileComicReadModel(config.sourceId);
+  return (
+    <VisualPageReaderScreen
+      key={model.data.identity}
+      config={config}
+      model={model}
+    />
+  );
 }

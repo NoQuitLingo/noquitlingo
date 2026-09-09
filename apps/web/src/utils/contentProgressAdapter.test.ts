@@ -121,4 +121,42 @@ describe("contentProgressAdapter", () => {
       active_seconds_delta: 5,
     });
   });
+
+  it("forwards the bounded request signal through intercepted and fallback writes", async () => {
+    const options = { signal: new AbortController().signal };
+    const fallback = { put: vi.fn(), post: vi.fn() };
+    const client = createContentProgressApiClient(fallback);
+    await client.put(
+      "/api/content/progress",
+      { anchor: { kind: "sentence", index: 2 } },
+      options,
+    );
+    await client.post(
+      "/api/content/activity",
+      { active_seconds_delta: 3 },
+      options,
+    );
+    await client.put("/api/custom", { value: 1 }, options);
+    await client.post("/api/custom", { value: 2 }, options);
+    expect(authMock.apiPut).toHaveBeenCalledWith(
+      "/api/content/progress",
+      expect.anything(),
+      options,
+    );
+    expect(authMock.apiPost).toHaveBeenCalledWith(
+      "/api/content/activity",
+      expect.anything(),
+      options,
+    );
+    expect(fallback.put).toHaveBeenCalledWith(
+      "/api/custom",
+      { value: 1 },
+      options,
+    );
+    expect(fallback.post).toHaveBeenCalledWith(
+      "/api/custom",
+      { value: 2 },
+      options,
+    );
+  });
 });

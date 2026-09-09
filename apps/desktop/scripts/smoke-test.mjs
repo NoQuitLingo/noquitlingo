@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,6 +15,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const desktopRoot = join(__dirname, "..");
 const mainEntry = join(desktopRoot, "out", "main", "index.js");
+assert.doesNotMatch(
+  readFileSync(join(desktopRoot, "out", "preload", "index.js"), "utf8"),
+  /require\(["']@lumoralingo\//,
+  "Sandboxed preload cannot load external workspace packages",
+);
 
 function startFixtureServer() {
   const server = http.createServer((_, res) => {
@@ -82,6 +87,75 @@ async function runDesktopSmoke() {
     assert(runtimeInfo, "runtime info should be exposed through preload");
     assert.equal(runtimeInfo.appUrl, TARGET_URL);
     assert.equal(runtimeInfo.backendMode, "off");
+
+    // Exercise the actual Electron SQLite/preload/protocol path. Node-only IPC
+    // doubles cannot catch structured-clone or Chromium scheme registration bugs.
+    const cacheScope = JSON.stringify([TARGET_URL, "smoke-cache"]);
+    const coverResult = await window.evaluate(async (scope) => {
+      const cache = window.lumoraDesktop.mediaCache;
+      const key = "a".repeat(64);
+      const image = Uint8Array.from(
+        atob(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6pGQAAAAASUVORK5CYII=",
+        ),
+        (char) => char.charCodeAt(0),
+      );
+      const before = await cache.read(scope, key);
+      const now = Date.now();
+      const written = await cache.commit(
+        {
+          scope,
+          key,
+          mime: "image/png",
+          bytes: image.byteLength,
+          validatedAt: now,
+          accessedAt: now,
+          retainUntil: now + 86_400_000,
+          etag: '"smoke-cover"',
+        },
+        image,
+        before.generation,
+      );
+      const restored = await cache.read(scope, key);
+      const uri = restored.file?.uri;
+      if (!uri) return { written, decoded: false };
+      const decoded = await new Promise((resolve) => {
+        const img = new Image();
+        const timer = setTimeout(() => resolve(false), 5_000);
+        img.onload = () => {
+          clearTimeout(timer);
+          resolve(img.naturalWidth === 1);
+        };
+        img.onerror = () => {
+          clearTimeout(timer);
+          resolve(false);
+        };
+        img.src = uri;
+        document.body.append(img);
+      });
+      return { written, uri, decoded, bytes: restored.file.bytes };
+    }, cacheScope);
+    assert.equal(coverResult.written, "stored");
+    assert.equal(
+      coverResult.decoded,
+      true,
+      "Chromium should decode the private cover scheme",
+    );
+    assert.match(
+      coverResult.uri,
+      /^lumoralingo-cover:\/\/image\/[a-f0-9]+\.image$/,
+    );
+    assert(coverResult.bytes > 0);
+    await window.reload();
+    const reopenedCover = await window.evaluate(async (scope) => {
+      const cache = window.lumoraDesktop.mediaCache;
+      const key = "a".repeat(64);
+      const restored = await cache.read(scope, key);
+      await cache.invalidate(scope, key, "forbidden");
+      const removed = await cache.read(scope, key);
+      return { etag: restored.entry?.etag, removed: removed.entry === null };
+    }, cacheScope);
+    assert.deepEqual(reopenedCover, { etag: '"smoke-cover"', removed: true });
 
     const activityCaptureEnabled = await window.evaluate(async () =>
       window.lumoraDesktop?.getActivityCaptureEnabled

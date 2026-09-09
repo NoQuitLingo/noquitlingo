@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./auth", () => ({
   apiDelete: vi.fn(),
@@ -8,7 +8,8 @@ vi.mock("./auth", () => ({
   authFetch: vi.fn(),
 }));
 
-import { apiDelete, apiGet, apiPatch, apiPost } from "./auth";
+import { apiDelete, apiGet, apiPatch, apiPost, authFetch } from "./auth";
+import { authService, subscribeApiMutations } from "@lumoralingo/api";
 import {
   createPodcastPlaylist,
   deletePodcastPlaylist,
@@ -28,6 +29,7 @@ import {
   startListeningSessionV2,
   getTrendingPodcasts,
   searchPodcasts,
+  importOPMLStreaming,
 } from "./podcast";
 import type { PodcastPlaybackSourceOrder } from "./podcast";
 
@@ -47,6 +49,30 @@ function createDeferred<T>() {
 }
 
 describe("podcast API request dedupe", () => {
+  afterEach(() => authService.setSessionScope(null));
+  it("does not join an obsolete batch after A to B to A or delete the newer flight", async () => {
+    authService.setSessionScope("account-a");
+    const old = createDeferred<unknown[]>();
+    const current = createDeferred<unknown[]>();
+    mockedApiPost
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(current.promise);
+    const first = getEpisodesBatch([42]);
+    const rejected = expect(first).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    authService.setSessionScope("account-b");
+    authService.setSessionScope("account-a");
+    const second = getEpisodesBatch([42]);
+    expect(mockedApiPost).toHaveBeenCalledTimes(2);
+    old.resolve([{ episode: { id: 42, title: "Obsolete" } }]);
+    await rejected;
+    const third = getEpisodesBatch([42]);
+    expect(mockedApiPost).toHaveBeenCalledTimes(2);
+    const fresh = [{ episode: { id: 42, title: "Current" } }];
+    current.resolve(fresh);
+    await expect(Promise.all([second, third])).resolves.toEqual([fresh, fresh]);
+  });
   beforeEach(() => {
     mockedApiDelete.mockReset();
     mockedApiGet.mockReset();
@@ -379,5 +405,62 @@ describe("podcast API request dedupe", () => {
     ).resolves.toEqual(response);
 
     expect(mockedApiPost.mock.calls[0][1]).not.toHaveProperty("source_order");
+  });
+});
+
+describe("OPML completion cache invalidation", () => {
+  it("waits for complete, publishes once and retains the importing account scope", async () => {
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        stream = controller;
+      },
+    });
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+    );
+    const scope = vi
+      .spyOn(authService, "getSessionScope")
+      .mockReturnValue("import-account");
+    const notified = vi.fn();
+    const remove = subscribeApiMutations(notified);
+    try {
+      const pending = importOPMLStreaming(
+        new File(["<opml/>"], "subscriptions.opml"),
+      );
+      await Promise.resolve();
+      expect(notified).not.toHaveBeenCalled();
+      scope.mockReturnValue("new-account");
+      const complete = 'data: {"type":"complete","imported":1,"total":1}\n\n';
+      stream.enqueue(new TextEncoder().encode(complete + complete));
+      stream.close();
+      await expect(pending).resolves.toMatchObject({ imported: 1 });
+      expect(notified).toHaveBeenCalledExactlyOnceWith({
+        scope: "import-account",
+        method: "POST",
+        path: "/api/podcast/opml/import/stream",
+      });
+    } finally {
+      remove();
+      scope.mockRestore();
+    }
+  });
+
+  it("does not report success or completed invalidation on an interrupted stream", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      new Response('data: {"type":"start"}\n\n', {
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+    const notified = vi.fn();
+    const remove = subscribeApiMutations(notified);
+    try {
+      await expect(
+        importOPMLStreaming(new File(["<opml/>"], "subscriptions.opml")),
+      ).rejects.toThrow();
+      expect(notified).not.toHaveBeenCalled();
+    } finally {
+      remove();
+    }
   });
 });

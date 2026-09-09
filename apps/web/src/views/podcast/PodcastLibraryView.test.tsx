@@ -13,9 +13,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import PodcastLibraryView from "./PodcastLibraryView";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  podcastSubscriptionsResource,
+} from "@lumoralingo/shared/client-cache";
+import { authFetch } from "../../api/auth";
 
 const mocks = vi.hoisted(() => ({
   getSubscriptions: vi.fn(),
+  cache: null as unknown as ClientReadCache,
+}));
+
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+}));
+vi.mock("../../api/auth", async (importActual) => ({
+  ...(await importActual<typeof import("../../api/auth")>()),
+  authFetch: vi.fn(async () => Response.json(await mocks.getSubscriptions())),
 }));
 
 vi.mock("../../api/podcast", () => ({
@@ -50,9 +70,17 @@ vi.mock("../../utils/desktopBridge", () => ({
 }));
 
 describe("PodcastLibraryView cover actions", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    mocks.cache.dispose();
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage(), {
+      now: () => Date.now(),
+    });
+    mocks.cache.setScope("account-test");
     mocks.getSubscriptions.mockResolvedValue([
       {
         author: "Host",
@@ -133,5 +161,30 @@ describe("PodcastLibraryView cover actions", () => {
       expect(currentUrls).toHaveLength(4);
       expect(currentUrls).not.toEqual(initiallyLoadedUrls);
     });
+  });
+
+  it("shows the saved subscription before a pending refresh and then replaces it with fresh data", async () => {
+    await mocks.cache.read(podcastSubscriptionsResource(authFetch, "en-US"));
+    const now = Date.now() + 6 * 60_000;
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    let resolve!: (data: unknown[]) => void;
+    mocks.getSubscriptions.mockImplementationOnce(
+      () =>
+        new Promise<unknown[]>((done) => {
+          resolve = done;
+        }),
+    );
+    render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+    await screen.findByText("Library Podcast");
+    await waitFor(() => expect(resolve).toEqual(expect.any(Function)));
+    resolve([
+      { id: 7, title: "Updated Podcast", rss_url: "https://feed.test/rss" },
+    ]);
+    await screen.findByText("Updated Podcast");
+    expect(screen.queryByText("Library Podcast")).toBeNull();
   });
 });

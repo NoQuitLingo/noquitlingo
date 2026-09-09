@@ -149,3 +149,7 @@ describe("PodcastDownloadTaskRow selected design", () => {
     expect(screen.queryByText(/NaN|Infinity/)).toBeNull();
   });
 });
+// Keep candidate selection independent of the scoped cover storage owner.
+jest.mock("../../components/CachedCoverImage", () => ({
+  CachedCoverImage: require("expo-image").Image,
+}));

@@ -93,9 +93,12 @@ export interface DesktopLocalAudiobookCatalog {
   sharesActiveBackend: boolean;
 }
 
-export async function listDesktopLocalAudiobooks(): Promise<DesktopLocalAudiobookCatalog | null> {
+export async function listDesktopLocalAudiobooks(
+  options?: RequestInit,
+): Promise<DesktopLocalAudiobookCatalog | null> {
   const snapshot = await tryGetDesktopLocalAudiobookCatalogSnapshot(
     "/api/content/audiobook/",
+    options,
   );
   if (!snapshot || !Array.isArray(snapshot.catalog)) {
     return null;
@@ -324,10 +327,12 @@ export interface AudiobookProgressPayload {
 export const getAudiobookProgress = async (
   bookId: string,
   origin: AudiobookContentOrigin = "auto",
+  options?: RequestInit,
 ) => {
   const params = new URLSearchParams({ origin: progressOrigin(origin) });
   return apiGet(
     `/api/content/audiobook/${encodeURIComponent(bookId)}/progress?${params.toString()}`,
+    options,
   );
 };
 

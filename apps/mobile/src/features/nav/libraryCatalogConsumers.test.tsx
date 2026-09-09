@@ -1,0 +1,232 @@
+import React from "react";
+import {
+  act,
+  cleanupAsync,
+  fireEvent,
+  renderAsync,
+  screen,
+} from "@testing-library/react-native/pure";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  CLIENT_CACHE_LIMITS,
+} from "@lumoralingo/shared/client-cache";
+
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(),
+  cache: null as ClientReadCache | null,
+  refresh: vi.fn(),
+  token: vi.fn(),
+}));
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+  authFetch: mocks.request,
+}));
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mocks.cache,
+}));
+vi.mock("../visual-reading/comicApi", () => ({
+  refreshVisualReadingIndex: mocks.refresh,
+}));
+vi.mock("../visual-reading/useComicImageAuthToken", () => ({
+  useComicImageAuthToken: () => ({
+    accessToken: null,
+    syncAccessToken: mocks.token,
+  }),
+}));
+vi.mock("./useComicOcrItemJobs", () => ({
+  useComicOcrItemJobs: () => ({
+    data: { jobsBySourceId: {}, startingSourceIds: {} },
+    actions: { startJob: vi.fn() },
+  }),
+}));
+vi.mock("../../utils/analyticsTracker", () => ({
+  trackEvent: vi.fn(),
+  trackScreenView: vi.fn(),
+}));
+vi.mock("../../utils/mobileActionFailure", () => ({
+  reportMobileActionFailure: vi.fn(),
+  getMobileActionFailureFeedback: () => ({ message: "Library unavailable" }),
+}));
+vi.mock("../../components/nav/MobileNavBackdrop", () => ({
+  MobileNavBackdrop: () => null,
+}));
+vi.mock("../visual-reading/ComicLibraryParts", async () => {
+  const React = await import("react");
+  const { Text } = await import("react-native");
+  return {
+    ComicLibraryCard: ({
+      item,
+    }: {
+      item: { title: string; progressKnown: boolean };
+    }) =>
+      React.createElement(
+        Text,
+        { testID: "comic-card", accessibilityHint: String(item.progressKnown) },
+        item.title,
+      ),
+  };
+});
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  return {
+    useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
+    useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]),
+  };
+});
+
+import AudiobookLibraryScreen from "../audiobook/screens/AudiobookLibraryScreen";
+import ComicLibraryScreen from "../visual-reading/ComicLibraryScreen";
+
+const books = [
+  {
+    id: "one",
+    title: "Saved audiobook",
+    author: "Author",
+    track_count: 3,
+    has_subtitles: true,
+  },
+];
+const comics = {
+  items: [
+    {
+      id: "one",
+      source_id: "comic:one:0",
+      title: "Saved comic",
+      page_count: 8,
+      metadata: {},
+      progress: {
+        source_id: "comic:one:0",
+        source_type: "comic",
+        anchor: { kind: "page", index: 3 },
+        is_completed: false,
+      },
+    },
+  ],
+};
+const clients: QueryClient[] = [];
+function mount(Screen: React.ComponentType) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  clients.push(client);
+  return renderAsync(
+    <QueryClientProvider client={client}>
+      <Screen />
+    </QueryClientProvider>,
+  );
+}
+const flush = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+afterEach(async () => {
+  await cleanupAsync();
+  for (const client of clients.splice(0)) client.clear();
+  mocks.cache?.dispose();
+  mocks.cache = null;
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+describe.each([
+  ["audiobook", AudiobookLibraryScreen, "Saved audiobook"],
+  ["comic", ComicLibraryScreen, "Saved comic"],
+] as const)("%s dedicated library durable consumer", (_kind, Screen, title) => {
+  it("renders disk content during an offline refresh, then withdraws on scope change", async () => {
+    vi.useFakeTimers();
+    const storage = createMemoryCacheStorage();
+    mocks.cache = new ClientReadCache(storage);
+    mocks.cache.setScope("https://backend.test|alice");
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(path.includes("catalog/comic") ? comics : books),
+    );
+    const view = await mount(Screen);
+    await flush();
+    expect(screen.getByText(title)).toBeTruthy();
+    await view.unmountAsync();
+    mocks.cache.dispose();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    mocks.cache = new ClientReadCache(storage);
+    mocks.cache.setScope("https://backend.test|alice");
+    mocks.request.mockRejectedValue(new Error("offline"));
+    await mount(Screen);
+    await flush();
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getByText("Try again")).toBeTruthy();
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(path.includes("catalog/comic") ? comics : books),
+    );
+    fireEvent.press(screen.getByText("Try again"));
+    await flush();
+    expect(screen.queryByText("Try again")).toBeNull();
+    expect(screen.getByText(title)).toBeTruthy();
+    mocks.request.mockRejectedValue(new Error("offline"));
+    await act(async () => mocks.cache!.setScope("https://other.test|alice"));
+    expect(screen.queryByText(title)).toBeNull();
+    await flush();
+    expect(screen.queryByText(title)).toBeNull();
+  });
+  it("withdraws eligible content immediately on confirmed denial and does not loop", async () => {
+    vi.useFakeTimers();
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    mocks.cache.setScope("alice");
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(path.includes("catalog/comic") ? comics : books),
+    );
+    await mount(Screen);
+    await flush();
+    expect(screen.getByText(title)).toBeTruthy();
+    await act(async () => {
+      await mocks.cache!.invalidateScope(
+        "alice",
+        ["navigation", "user-state-preview"],
+        "forbidden",
+      );
+    });
+    expect(screen.queryByText(title)).toBeNull();
+    const count = mocks.request.mock.calls.length;
+    await flush();
+    expect(mocks.request).toHaveBeenCalledTimes(count);
+  });
+  it("expires visible catalog data rather than retaining a mounted snapshot forever", async () => {
+    vi.useFakeTimers();
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    mocks.cache.setScope("alice");
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(path.includes("catalog/comic") ? comics : books),
+    );
+    await mount(Screen);
+    await flush();
+    expect(screen.getByText(title)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(
+        CLIENT_CACHE_LIMITS.domains.navigation.displayMs + 1,
+      );
+    });
+    expect(screen.queryByText(title)).toBeNull();
+  });
+});
+
+it("keeps the comic directory after progress expires, without displaying a false new/zero-progress hint", async () => {
+  vi.useFakeTimers();
+  mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+  mocks.cache.setScope("alice");
+  mocks.request.mockImplementation(async () => Response.json(comics));
+  await mount(ComicLibraryScreen);
+  await flush();
+  expect(screen.getByTestId("comic-card").props.accessibilityHint).toBe("true");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(
+      CLIENT_CACHE_LIMITS.domains["user-state-preview"].displayMs + 1,
+    );
+  });
+  expect(screen.getByText("Saved comic")).toBeTruthy();
+  expect(screen.getByTestId("comic-card").props.accessibilityHint).toBe(
+    "false",
+  );
+});

@@ -43,6 +43,7 @@ type NavSourceGridProps = {
   renderCoverActions?: (source: SourceCard) => React.ReactNode;
   renderCoverStatus?: (source: SourceCard) => React.ReactNode;
   ListHeaderComponent?: React.ReactElement | null;
+  ListFooterComponent?: React.ReactElement | null;
   contentContainerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
 };
@@ -259,6 +260,7 @@ export function NavSourceGrid({
   imageAuthToken,
   initialScrollOffset = 0,
   ListHeaderComponent,
+  ListFooterComponent,
   onEndReached,
   onOpenSource,
   onScrollOffsetChange,
@@ -345,7 +347,9 @@ export function NavSourceGrid({
           >
             <ActivityIndicator size="small" color={colors.text.muted} />
           </View>
-        ) : null
+        ) : (
+          (ListFooterComponent ?? null)
+        )
       }
       contentContainerStyle={[themedStyles.content, contentContainerStyle]}
       style={[themedStyles.list, style]}

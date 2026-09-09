@@ -59,6 +59,7 @@ const clipboardMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
 
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
 

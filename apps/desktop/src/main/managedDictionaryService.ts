@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
+import { stopOwnedProcess } from "./ownedProcess";
 import type { StartupIssue } from "./managedBackend";
 
 const DEFAULT_DICTIONARY_HEALTH_URL = "http://127.0.0.1:8011/readyz";
@@ -194,11 +195,15 @@ export function createManagedDictionaryServiceController({
     });
     attachManagedDictionaryLogging(managedDictionaryProcess);
 
-    managedDictionaryProcess.on("exit", (code, signal) => {
+    const startedProcess = managedDictionaryProcess;
+    startedProcess.on("exit", (code, signal) => {
       logDesktop(
         `Managed dictionary exited code=${code ?? "null"} signal=${signal ?? "null"}`,
       );
-      managedDictionaryProcess = null;
+    });
+    startedProcess.once("close", () => {
+      if (managedDictionaryProcess === startedProcess)
+        managedDictionaryProcess = null;
     });
 
     const ready = await waitForDictionaryReady();
@@ -252,12 +257,21 @@ export function createManagedDictionaryServiceController({
 
   const isActive = (): boolean => Boolean(managedDictionaryProcess);
 
+  const stopForRecovery = async (): Promise<void> => {
+    const processRef = managedDictionaryProcess;
+    if (!processRef) return;
+    await stopOwnedProcess(processRef);
+    if (managedDictionaryProcess === processRef)
+      managedDictionaryProcess = null;
+  };
+
   return {
     getDictionaryHealthUrl,
     getDictionaryBaseUrl,
     getDictionaryMode,
     startIfNeeded,
     stop,
+    stopForRecovery,
     isActive,
   };
 }

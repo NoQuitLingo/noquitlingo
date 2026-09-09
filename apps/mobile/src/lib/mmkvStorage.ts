@@ -17,6 +17,9 @@ export const mobileStorage = {
 };
 
 export const mobileStorageAsync = {
+  readReadingProgressKeys(): readonly string[] {
+    return mobileMMKV.getAllKeys();
+  },
   async getItem(key: string): Promise<string | null> {
     return mobileStorage.getItem(key);
   },

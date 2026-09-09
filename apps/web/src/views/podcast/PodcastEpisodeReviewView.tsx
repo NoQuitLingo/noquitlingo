@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   mediaActivity,
@@ -13,8 +20,15 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { CheckCircle2, Loader2, RotateCcw, Volume2 } from "lucide-react";
 
-import { apiGet, apiPost, apiPut } from "../../api/auth";
-import { getContentPlayerBundle } from "../../api/contentPlayer";
+import { apiGet, apiPost, apiPut, authFetch } from "../../api/auth";
+import { playerCoreResource } from "@lumoralingo/shared/client-cache";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
+import { usePodcastSubtitleUpdates } from "@lumoralingo/shared";
+import { useWebClientReadModel } from "../../hooks/useWebClientReadModel";
+import { usePodcastPlaybackSource } from "../player/usePodcastPlaybackSource";
 import { ConfirmDialog } from "../../components/ui";
 import { useToast } from "../../components/ui/Toast";
 import type {
@@ -29,7 +43,6 @@ import {
   shouldShowPodcastReviewContext,
 } from "./podcastReviewPlayback";
 import { bindPodcastReviewLoop } from "./podcastReviewLoop";
-import { resolvePodcastAudioSource } from "../player/podcastAudioSource";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import {
@@ -263,7 +276,25 @@ const playAdvanceCue = async () => {
   window.setTimeout(() => void ctx.close(), 220);
 };
 
-export default function PodcastEpisodeReviewView({
+export default function PodcastEpisodeReviewView(
+  props: PodcastEpisodeReviewViewProps,
+) {
+  const cache = getWebClientCache();
+  const subscribe = useCallback(
+    (listener: () => void) => cache.subscribe(listener),
+    [cache],
+  );
+  const scope = useSyncExternalStore(
+    subscribe,
+    () => cache.getScope(),
+    () => null,
+  );
+  // Review sessions/ratings are never restored from a content cache, nor may a
+  // mounted session survive changing the active backend/account.
+  return <PodcastEpisodeReviewContent key={scope} {...props} />;
+}
+
+function PodcastEpisodeReviewContent({
   item: previewItem,
   signals: previewSignals,
   currentIndex: previewCurrentIndex = 0,
@@ -271,7 +302,7 @@ export default function PodcastEpisodeReviewView({
   const { itemId } = useParams();
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const { formatMessage, formatter, t } = useI18n();
+  const { formatMessage, formatter, t, locale } = useI18n();
   const {
     state: { settings },
   } = useGlobalState();
@@ -281,7 +312,6 @@ export default function PodcastEpisodeReviewView({
   const [signals, setSignals] = useState<PodcastReviewSignal[]>(
     previewSignals || [],
   );
-  const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(!previewItem || !previewSignals);
   const [itemLoadFailure, setItemLoadFailure] =
     useState<MessageDescriptor | null>(null);
@@ -310,7 +340,6 @@ export default function PodcastEpisodeReviewView({
     new Set(),
   );
   const [lastAutoplayKey, setLastAutoplayKey] = useState<string | null>(null);
-  const [audioUrl, setAudioUrl] = useState("");
   const [audioReady, setAudioReady] = useState(false);
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(
     null,
@@ -383,6 +412,47 @@ export default function PodcastEpisodeReviewView({
     () => getPodcastReviewEpisodeId(effectiveItem),
     [effectiveItem],
   );
+  const core = useWebClientReadModel(
+    playerCoreResource(authFetch, {
+      sourceType: "podcast",
+      contentId: String(episodeId ?? 1),
+      locale,
+    }),
+    episodeId != null && !previewItem,
+  );
+  const bundle = core.data.value as ContentBundle | undefined;
+  const playback = usePodcastPlaybackSource({
+    episodeId: previewItem ? undefined : (episodeId ?? undefined),
+    proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+    reloadVersion: audioRetryKey,
+  });
+  const audioUrl = playback.result?.audioUrl ?? "";
+  const updates = usePodcastSubtitleUpdates({
+    cache: getWebClientCache(),
+    request: authFetch,
+    episodeId,
+    currentRevision: bundle
+      ? String(bundle.metadata?.transcript_revision ?? "unknown")
+      : core.data.error
+        ? "missing"
+        : undefined,
+    refreshCore: core.actions.refresh,
+    isCoreRefreshing: core.data.isRefreshing,
+    enabled: episodeId != null && !previewItem,
+    queryClient: getWebClientReadQueryClient(),
+  });
+  const { retry: retryStatus } = updates.actions;
+  const contentFailure =
+    !previewItem &&
+    episodeId != null &&
+    (core.data.error ||
+      core.data.cacheResult?.refreshFailed ||
+      playback.error ||
+      updates.data.error)
+      ? describeMessage("podcast:review.audio.loadMessage")
+      : null;
+  const visibleAudioFailure = audioFailure ?? contentFailure;
+  const { refresh: refreshCore } = core.actions;
   const reviewResource = useMemo<ActivityResourceRef | null>(() => {
     if (!effectiveItem) return null;
     return {
@@ -393,7 +463,7 @@ export default function PodcastEpisodeReviewView({
   }, [effectiveItem, itemId]);
 
   const transcriptSentences = useMemo(
-    () => getTranscriptSentences(bundle),
+    () => getTranscriptSentences(bundle ?? null),
     [bundle],
   );
   const highDifficultyCount = useMemo(
@@ -480,94 +550,6 @@ export default function PodcastEpisodeReviewView({
       cancelled = true;
     };
   }, [itemId, itemLoadRetryKey, previewItem, previewSignals]);
-
-  useEffect(() => {
-    if (episodeId == null || previewItem) {
-      return;
-    }
-
-    let cancelled = false;
-    setAudioFailure(null);
-    setAudioUrl("");
-    setBundle(null);
-    void getContentPlayerBundle("podcast", String(episodeId))
-      .then((nextBundle) => {
-        if (cancelled) return;
-        const contentBundle = nextBundle as ContentBundle;
-        setBundle(contentBundle);
-        if (!contentBundle.audio_url) {
-          setAudioFailure(
-            describeMessage("podcast:review.audio.missingMessage"),
-          );
-        }
-      })
-      .catch((error) => {
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:review.audio.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:review.audio.loadMessage",
-            ),
-          },
-          { operation: "podcast_review.bundle.load" },
-        );
-        if (!cancelled) {
-          setAudioFailure(feedback.messageDescriptor);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [audioRetryKey, episodeId, previewItem]);
-
-  useEffect(() => {
-    if (episodeId == null || !bundle?.audio_url) {
-      setAudioUrl("");
-      return;
-    }
-
-    let cancelled = false;
-    setAudioFailure(null);
-    void resolvePodcastAudioSource(episodeId, bundle.audio_url, {
-      proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
-    })
-      .then((resolvedAudio) => {
-        if (!cancelled) {
-          setAudioUrl(resolvedAudio.audioUrl);
-        }
-      })
-      .catch((error) => {
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:review.audio.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:review.audio.prepareMessage",
-            ),
-          },
-          { operation: "podcast_review.audio_source.resolve" },
-        );
-        if (!cancelled) {
-          setAudioUrl("");
-          setAudioFailure(feedback.messageDescriptor);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    audioRetryKey,
-    bundle?.audio_url,
-    episodeId,
-    settings.podcastProxyPlaybackEnabled,
-  ]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -1090,12 +1072,15 @@ export default function PodcastEpisodeReviewView({
   ]);
 
   const handleRetryAudio = useCallback(() => {
-    audioRef.current?.pause();
-    setAudioReady(false);
-    setAudioFailure(null);
-    setAudioUrl("");
-    setAudioRetryKey((value) => value + 1);
-  }, []);
+    if (audioFailure || playback.error) {
+      audioRef.current?.pause();
+      setAudioReady(false);
+      setAudioFailure(null);
+      setAudioRetryKey((value) => value + 1);
+    }
+    void refreshCore();
+    void retryStatus();
+  }, [audioFailure, playback.error, refreshCore, retryStatus]);
 
   const handleBackToPodcastReview = useCallback(() => {
     const currentSessionId = sessionId == null ? null : String(sessionId);
@@ -1304,12 +1289,12 @@ export default function PodcastEpisodeReviewView({
         </section>
       ) : null}
 
-      {audioFailure ? (
+      {visibleAudioFailure ? (
         <section
           role="status"
           className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-status-warning-fg/35 bg-status-warning-fg/10 px-4 py-3 text-sm text-status-warning-fg"
         >
-          <p>{formatMessage(audioFailure)}</p>
+          <p>{formatMessage(visibleAudioFailure)}</p>
           {episodeId != null ? (
             <button
               type="button"

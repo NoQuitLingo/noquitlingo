@@ -4,6 +4,7 @@ import {
   isTokenExpired,
   refreshAccessToken,
 } from "../api/auth";
+import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 import { resolveApiUrl } from "./backendEndpoint";
 import { reportWebActionFailure } from "./actionFailureReporting";
 import {
@@ -19,7 +20,7 @@ import {
   type SaveFileToPathResult,
 } from "./desktopBridge";
 import {
-  clearDesktopExportedAudioPaths,
+  getDesktopAudioScopeDigest,
   getDesktopAudioPathsForRemoval,
   getDesktopExportedAudioRecordAsync,
   getValidatedDesktopExportedAudioPath,
@@ -52,7 +53,16 @@ export type PodcastOfflineEpisodeInput = {
   file_size?: number;
 };
 
-const episodeLocks = new Map<number, Promise<void>>();
+const episodeLocks = new Map<string, Promise<void>>();
+export const DESKTOP_AUDIO_ASSOCIATED_EVENT = "lumora:desktop-audio-associated";
+
+function captureOfflineRuntime() {
+  const scope = authService.getSessionScope();
+  const isCurrent = authService.captureRuntimeGuard();
+  return () => {
+    if (!scope || !isCurrent()) throw new AuthRuntimeChangedError();
+  };
+}
 
 function createDesktopDownloadFailure(
   errorCode: SaveFileToPathResult["errorCode"],
@@ -126,7 +136,9 @@ async function fetchCurrentBackendEpisodeTitleMap(
 }
 
 async function removeDesktopRecordsMismatchingCurrentBackend(): Promise<boolean> {
+  const assertCurrent = captureOfflineRuntime();
   const records = await listDesktopExportedAudioRecordsAsync();
+  assertCurrent();
   const unverifiedRecords = records.filter(({ record }) => !record.sourceTitle);
   if (unverifiedRecords.length === 0) {
     return false;
@@ -135,12 +147,14 @@ async function removeDesktopRecordsMismatchingCurrentBackend(): Promise<boolean>
   const titleByEpisodeId = await fetchCurrentBackendEpisodeTitleMap(
     unverifiedRecords.map(({ episodeId }) => episodeId),
   );
+  assertCurrent();
   if (!titleByEpisodeId) {
     return false;
   }
 
   let removed = false;
   for (const { episodeId, record } of unverifiedRecords) {
+    assertCurrent();
     const title = titleByEpisodeId.get(episodeId);
     const fileName = getFileNameFromPath(record.path);
     if (
@@ -152,6 +166,7 @@ async function removeDesktopRecordsMismatchingCurrentBackend(): Promise<boolean>
       )
     ) {
       await removeDesktopExportedAudioPath(episodeId);
+      assertCurrent();
       removed = true;
       continue;
     }
@@ -160,7 +175,9 @@ async function removeDesktopRecordsMismatchingCurrentBackend(): Promise<boolean>
       size: record.size,
       mtimeMs: record.mtimeMs,
       sourceTitle: title,
+      ownsFile: record.ownsFile,
     });
+    assertCurrent();
   }
 
   return removed;
@@ -212,23 +229,25 @@ async function withEpisodeLock<T>(
   episodeId: number,
   fn: () => Promise<T>,
 ): Promise<T> {
-  const previous = episodeLocks.get(episodeId) || Promise.resolve();
+  const assertCurrent = captureOfflineRuntime();
+  assertCurrent();
+  const key = `${authService.getSessionScope()}::${episodeId}`;
+  const previous = episodeLocks.get(key) || Promise.resolve();
   let release: () => void = () => undefined;
   const current = new Promise<void>((resolve) => {
     release = resolve;
   });
-  episodeLocks.set(
-    episodeId,
-    previous.then(() => current),
-  );
+  const tail = previous.then(() => current);
+  episodeLocks.set(key, tail);
 
   await previous;
   try {
+    assertCurrent();
     return await fn();
   } finally {
     release();
-    if (episodeLocks.get(episodeId) === current) {
-      episodeLocks.delete(episodeId);
+    if (episodeLocks.get(key) === tail) {
+      episodeLocks.delete(key);
     }
   }
 }
@@ -248,11 +267,12 @@ function inferAudioExtension(url: string): string {
   return ext.slice(0, 8);
 }
 
-function resolveDesktopEpisodeFileName(
+async function resolveDesktopEpisodeFileName(
   episode: PodcastOfflineEpisodeInput,
-): string {
+): Promise<string> {
   const safeTitle = sanitizeFileName(episode.title) || "episode";
-  return `${episode.id}_${safeTitle}.${inferAudioExtension(episode.audio_url)}`;
+  const scopeDigest = await getDesktopAudioScopeDigest();
+  return `${episode.id}_${safeTitle}.lumora-${scopeDigest}.${inferAudioExtension(episode.audio_url)}`;
 }
 
 function joinDesktopPath(basePath: string, fileName: string): string {
@@ -264,21 +284,53 @@ export async function loadOfflineEpisodeIds(
   desktopRuntime: boolean,
   options: { allowBackendMetadataLookup?: boolean } = {},
 ): Promise<number[]> {
+  const assertCurrent = captureOfflineRuntime();
   if (desktopRuntime) {
     await pruneInvalidDesktopExportedAudioRecords();
+    assertCurrent();
     const allowBackendMetadataLookup =
       options.allowBackendMetadataLookup !== false;
     if (allowBackendMetadataLookup) {
       await removeDesktopRecordsMismatchingCurrentBackend();
+      assertCurrent();
+      await restoreDesktopExportedAudioPathsFromSearchDirectories({
+        resolveExpectedTitles: async (episodeIds) =>
+          (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
+      });
+      assertCurrent();
     }
-
-    await restoreDesktopExportedAudioPathsFromSearchDirectories({
-      resolveExpectedTitles: async (episodeIds) =>
-        (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
-    });
-    return listDesktopExportedAudioEpisodeIdsAsync();
+    const ids = await listDesktopExportedAudioEpisodeIdsAsync();
+    assertCurrent();
+    return ids;
   }
   return getOfflineEpisodeIds();
+}
+
+/** Capture before showing confirmation; switching accounts retires this action. */
+export function prepareLegacyDesktopAudioRecovery():
+  (() => Promise<number[]>) | null {
+  if (!authService.getSessionScope()) return null;
+  const assertCurrent = captureOfflineRuntime();
+  return async () => {
+    assertCurrent();
+    const ids = await restoreDesktopExportedAudioPathsFromSearchDirectories({
+      allowLegacyRecovery: true,
+      resolveExpectedTitles: async (episodeIds) => {
+        const titles = await fetchCurrentBackendEpisodeTitleMap(episodeIds);
+        assertCurrent();
+        if (!titles)
+          throw Object.assign(
+            new Error("Audio association requires current metadata"),
+            { code: "desktop_audio_recovery_unavailable" },
+          );
+        return titles;
+      },
+    });
+    assertCurrent();
+    if (ids.length && typeof window !== "undefined")
+      window.dispatchEvent(new Event(DESKTOP_AUDIO_ASSOCIATED_EVENT));
+    return ids;
+  };
 }
 
 export async function downloadEpisodeForRuntime(
@@ -289,6 +341,7 @@ export async function downloadEpisodeForRuntime(
   signal?: AbortSignal,
   useBackendAudioProxy = false,
 ): Promise<void> {
+  const assertCurrent = captureOfflineRuntime();
   return withEpisodeLock(episode.id, async () => {
     if (!desktopRuntime) {
       await downloadEpisodeForOffline(
@@ -306,9 +359,11 @@ export async function downloadEpisodeForRuntime(
       throw new Error("Desktop download directory is not configured.");
     }
 
-    const fileName = resolveDesktopEpisodeFileName(episode);
+    const fileName = await resolveDesktopEpisodeFileName(episode);
+    assertCurrent();
 
     const existingPath = await getValidatedDesktopExportedAudioPath(episode.id);
+    assertCurrent();
     if (existingPath) {
       onProgress?.(100, 100);
       return;
@@ -316,12 +371,18 @@ export async function downloadEpisodeForRuntime(
 
     const candidatePath = joinDesktopPath(desktopDirectoryPath, fileName);
     const candidateStat = await statDesktopPath(candidatePath);
-    if (candidateStat?.exists && !candidateStat.isDirectory) {
+    assertCurrent();
+    if (
+      candidateStat?.exists &&
+      !candidateStat.isDirectory &&
+      candidateStat.size > 0
+    ) {
       await setDesktopExportedAudioPath(episode.id, candidatePath, {
         size: candidateStat.size,
         mtimeMs: candidateStat.mtimeMs,
         sourceTitle: episode.title,
       });
+      assertCurrent();
       onProgress?.(100, 100);
       return;
     }
@@ -336,6 +397,10 @@ export async function downloadEpisodeForRuntime(
         { code: "audio_source_missing" },
       );
     }
+    const headers = useBackendAudioProxy
+      ? await getDesktopDownloadHeaders()
+      : undefined;
+    assertCurrent();
     const result: SaveFileToPathResult =
       await downloadPodcastEpisodeToDesktopPath(
         {
@@ -343,13 +408,12 @@ export async function downloadEpisodeForRuntime(
           url: downloadUrl,
           directoryPath: desktopDirectoryPath,
           fileName,
-          headers: useBackendAudioProxy
-            ? await getDesktopDownloadHeaders()
-            : undefined,
+          headers,
         },
         onProgress,
         signal,
       );
+    assertCurrent();
 
     if (!result.ok || !result.savedPath) {
       if (result.errorCode !== "cancelled") {
@@ -362,11 +426,15 @@ export async function downloadEpisodeForRuntime(
     }
 
     const savedStat = await statDesktopPath(result.savedPath);
+    assertCurrent();
+    if (!savedStat?.exists || savedStat.isDirectory || savedStat.size <= 0)
+      throw createDesktopDownloadFailure("write_failed");
     await setDesktopExportedAudioPath(episode.id, result.savedPath, {
       size: savedStat?.size,
       mtimeMs: savedStat?.mtimeMs,
       sourceTitle: episode.title,
     });
+    assertCurrent();
     onProgress?.(100, 100);
   });
 }
@@ -376,18 +444,23 @@ export async function removeOfflineEpisodeForRuntime(
   episodeId: number,
   audioUrl: string,
 ): Promise<boolean> {
+  const assertCurrent = captureOfflineRuntime();
   if (!desktopRuntime) {
     return removeOfflineEpisode(episodeId, audioUrl);
   }
 
   return withEpisodeLock(episodeId, async () => {
     const record = await getDesktopExportedAudioRecordAsync(episodeId);
+    assertCurrent();
     if (record) {
       for (const localPath of getDesktopAudioPathsForRemoval(record)) {
-        await deleteDesktopPath(localPath);
+        assertCurrent();
+        if (!(await deleteDesktopPath(localPath))) return false;
+        assertCurrent();
       }
     }
     await removeDesktopExportedAudioPath(episodeId);
+    assertCurrent();
     return true;
   });
 }
@@ -395,21 +468,37 @@ export async function removeOfflineEpisodeForRuntime(
 export async function clearOfflineForRuntime(
   desktopRuntime: boolean,
 ): Promise<boolean> {
+  const assertCurrent = captureOfflineRuntime();
   if (!desktopRuntime) {
     return clearPodcastCache();
   }
 
   const records = await listDesktopExportedAudioRecordsAsync();
-  await Promise.all(
+  assertCurrent();
+  const removed = await Promise.all(
     records.map((row) =>
       withEpisodeLock(row.episodeId, async () => {
+        assertCurrent();
+        const current = await getDesktopExportedAudioRecordAsync(row.episodeId);
+        assertCurrent();
+        if (
+          !current ||
+          current.path !== row.record.path ||
+          current.updatedAt !== row.record.updatedAt
+        )
+          return false;
         for (const localPath of getDesktopAudioPathsForRemoval(row.record)) {
-          await deleteDesktopPath(localPath);
+          assertCurrent();
+          if (!(await deleteDesktopPath(localPath))) return false;
+          assertCurrent();
         }
+        await removeDesktopExportedAudioPath(row.episodeId);
+        assertCurrent();
+        return true;
       }),
     ),
   );
 
-  await clearDesktopExportedAudioPaths();
-  return true;
+  assertCurrent();
+  return removed.every(Boolean);
 }

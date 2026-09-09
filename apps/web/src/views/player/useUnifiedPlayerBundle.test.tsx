@@ -1,230 +1,387 @@
 // @vitest-environment jsdom
-
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  playerCoreResource,
+} from "@lumoralingo/shared/client-cache";
 
 const mocks = vi.hoisted(() => ({
-  getAudiobookProgress: vi.fn(),
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+  request: vi.fn(),
+  statusRequest: vi.fn(),
   getContentPlayerBundle: vi.fn(),
+  localBundle: vi.fn(),
+  sharesActiveBackend: vi.fn(),
+  getAudiobookProgress: vi.fn(),
   getLatestPosition: vi.fn(),
+  getLocalPosition: vi.fn(),
   resolvePodcastAudioSource: vi.fn(),
+  getEpisode: vi.fn(),
 }));
-
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+  getWebClientReadQueryClient: () => mocks.queries.client,
+}));
+vi.mock("../../api/auth", () => ({
+  authFetch: (path: string, init: RequestInit) =>
+    path === "/api/podcast/transcription-jobs/batch"
+      ? mocks.statusRequest(path, init)
+      : mocks.request(path, init),
+}));
 vi.mock("../../api/audiobook", () => ({
   getAudiobookProgress: mocks.getAudiobookProgress,
 }));
-
 vi.mock("../../api/contentPlayer", () => ({
   getContentPlayerBundle: mocks.getContentPlayerBundle,
 }));
-
+vi.mock("../../api/audiobookLocalContent", () => ({
+  tryGetDesktopLocalAudiobookBundle: mocks.localBundle,
+  desktopLocalAudiobookSharesActiveBackend: mocks.sharesActiveBackend,
+}));
 vi.mock("../../utils/localProgress", () => ({
   getLatestPosition: mocks.getLatestPosition,
+  getLocalPosition: mocks.getLocalPosition,
 }));
-
 vi.mock("./podcastAudioSource", () => ({
   resolvePodcastAudioSource: mocks.resolvePodcastAudioSource,
 }));
-
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  podcastApi: { getEpisode: mocks.getEpisode },
+}));
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
 
-describe("useUnifiedPlayerBundle", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+const podcast = {
+  id: "podcast:7",
+  source_type: "podcast",
+  title: "Ready transcript",
+  audio_url: "https://example.test/audio?signature=secret",
+  metadata: {
+    episode_id: 7,
+    position_seconds: 12,
+    transcript_revision: "legacy",
+  },
+  blocks: [
+    { type: "audio_segment", text: "Listen.", start_time: 0, end_time: 3 },
+  ],
+};
+const book = {
+  id: "audiobook:Book:3",
+  source_type: "audiobook",
+  title: "Local audiobook",
+  audio_url: "http://127.0.0.1:8000/api/content/audiobook/Book/audio?track=3",
+  metadata: { book_id: "Book", track_index: 3 },
+  blocks: [],
+};
+const options = {
+  sourceType: "podcast",
+  contentId: "7",
+  audiobookTrackIndex: 0,
+};
+const resource = () =>
+  playerCoreResource(mocks.request, {
+    sourceType: "podcast",
+    contentId: "7",
+    locale: "en-US",
   });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
   });
-
-  it("loads podcast resume position through the Local-Only sidecar contract", async () => {
-    mocks.getContentPlayerBundle.mockResolvedValueOnce({
-      id: "7",
-      source_type: "podcast",
-      audio_url: "https://example.test/audio.mp3",
-      metadata: { episode_id: 7 },
-      blocks: [],
-    });
-    mocks.getLatestPosition.mockResolvedValueOnce({
-      position: 88,
-      isFinished: false,
-    });
-    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "https://example.test/audio.mp3",
-      source: "remote",
-    });
-
-    const { result } = renderHook(() =>
-      useUnifiedPlayerBundle({
-        sourceType: "podcast",
-        contentId: "7",
-        audiobookTrackIndex: 0,
-        desktopLocal: true,
-      }),
-    );
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-
-    expect(mocks.getLatestPosition).toHaveBeenCalledWith(7, {
-      desktopLocal: true,
-    });
-    expect(result.current.bundle?.metadata?.position_seconds).toBe(88);
+  return { promise, resolve };
+}
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.cache = new ClientReadCache(createMemoryCacheStorage(), {
+    now: () => Date.now(),
   });
-
-  it("reveals podcast content before resume reconciliation completes", async () => {
-    let resolvePosition:
-      ((value: { position: number; isFinished: boolean }) => void) | undefined;
-    mocks.getContentPlayerBundle.mockResolvedValueOnce({
-      id: "7",
-      source_type: "podcast",
-      audio_url: "https://example.test/audio.mp3",
-      metadata: { episode_id: 7, position_seconds: 12 },
-      blocks: [],
-    });
-    mocks.getLatestPosition.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolvePosition = resolve;
-      }),
-    );
-    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
-      audioUrl: "https://example.test/audio.mp3",
-      source: "remote",
-    });
-
-    const { result } = renderHook(() =>
-      useUnifiedPlayerBundle({
-        sourceType: "podcast",
-        contentId: "7",
-        audiobookTrackIndex: 0,
-      }),
-    );
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.bundle?.metadata?.position_seconds).toBe(12);
-
-    resolvePosition?.({ position: 30, isFinished: false });
-    await waitFor(() =>
-      expect(result.current.bundle?.metadata?.position_seconds).toBe(30),
-    );
+  mocks.cache.setScope("backend-a/account-a");
+  mocks.queries = createClientReadQueryClient(mocks.cache);
+  mocks.request.mockImplementation(async () => Response.json(podcast));
+  mocks.statusRequest.mockImplementation(async () =>
+    Response.json({
+      jobs: {},
+      transcripts: { 7: { revision: "legacy", available: true } },
+    }),
+  );
+  mocks.getLatestPosition.mockResolvedValue({
+    position: 88,
+    isFinished: false,
   });
-
-  it("reveals podcast content while the local audio source is still resolving", async () => {
-    let resolveAudioSource:
-      | ((value: { audioUrl: string; source: "desktop-file" }) => void)
-      | undefined;
-    mocks.getContentPlayerBundle.mockResolvedValueOnce({
-      id: "7",
-      source_type: "podcast",
-      title: "Ready transcript",
-      audio_url: "https://example.test/audio.mp3",
-      metadata: { episode_id: 7 },
-      blocks: [],
-    });
-    mocks.getLatestPosition.mockResolvedValueOnce({
-      position: 0,
-      isFinished: false,
-    });
-    mocks.resolvePodcastAudioSource.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveAudioSource = resolve;
-      }),
-    );
-
-    const { result } = renderHook(() =>
-      useUnifiedPlayerBundle({
-        sourceType: "podcast",
-        contentId: "7",
-        audiobookTrackIndex: 0,
-      }),
-    );
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.bundle?.title).toBe("Ready transcript");
-    expect(result.current.audioSourcePending).toBe(true);
-    expect(result.current.audioUrl).toBe("");
-
-    await act(async () => {
-      resolveAudioSource?.({
-        audioUrl: "lumoralingo-media://local-audio/token/audio.mp3",
-        source: "desktop-file",
-      });
-    });
-
-    await waitFor(() => expect(result.current.audioSourcePending).toBe(false));
-    expect(result.current.audioUrl).toBe(
-      "lumoralingo-media://local-audio/token/audio.mp3",
-    );
+  mocks.getLocalPosition.mockResolvedValue(null);
+  mocks.getAudiobookProgress.mockResolvedValue({
+    track_index: 3,
+    position_seconds: 91,
   });
-
-  it("starts local audiobook playback before remote progress resolves", async () => {
-    let resolveProgress:
-      | ((value: { track_index: number; position_seconds: number }) => void)
-      | undefined;
-    mocks.getContentPlayerBundle.mockResolvedValueOnce({
-      id: "audiobook:The Corroding:3",
-      source_type: "audiobook",
-      title: "Local audiobook",
-      audio_url:
-        "http://127.0.0.1:8000/api/content/audiobook/The%20Corroding/audio?track=3",
-      metadata: { book_id: "The Corroding", track_index: 3 },
-      blocks: [],
-    });
-    mocks.getAudiobookProgress.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveProgress = resolve;
+  mocks.localBundle.mockResolvedValue(null);
+  mocks.sharesActiveBackend.mockResolvedValue(false);
+  mocks.getEpisode.mockResolvedValue({ id: 7, audio_url: podcast.audio_url });
+  mocks.resolvePodcastAudioSource.mockImplementation(
+    async (_id: number, audioUrl: string) => ({ audioUrl, source: "remote" }),
+  );
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  cleanup();
+  mocks.queries.dispose();
+  mocks.cache.dispose();
+  vi.restoreAllMocks();
+});
+describe("unified player cached core and live owners", () => {
+  it("refreshes a changed audiobook revision without clearing its readable cached core", async () => {
+    const saved = {
+      ...book,
+      audio_url: "/api/content/audiobook/Book/audio?track=3",
+      metadata: { ...book.metadata, subtitle_revision: "a".repeat(64) },
+    };
+    mocks.request.mockResolvedValue(Response.json(saved));
+    await mocks.cache.read(
+      playerCoreResource(mocks.request, {
+        sourceType: "audiobook",
+        contentId: "Book",
+        trackIndex: 3,
+        locale: "en-US",
       }),
     );
-
+    const pending = deferred<Response>();
+    mocks.request.mockImplementation((path: string) =>
+      path.includes("/transcription?")
+        ? Promise.resolve(
+            Response.json({
+              subtitle_revision: "b".repeat(64),
+              job: { id: "job", status: "completed" },
+            }),
+          )
+        : pending.promise,
+    );
     const { result } = renderHook(() =>
       useUnifiedPlayerBundle({
         sourceType: "audiobook",
-        contentId: "The Corroding",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "remote",
+      }),
+    );
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledTimes(3));
+    expect(result.current.bundle?.title).toBe("Local audiobook");
+    await act(async () =>
+      pending.resolve(
+        Response.json({
+          ...saved,
+          title: "Updated book",
+          metadata: { ...saved.metadata, subtitle_revision: "b".repeat(64) },
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe("Updated book"),
+    );
+    expect(mocks.request).toHaveBeenCalledTimes(3);
+  });
+  it("refreshes Local-Only subtitles through the local content owner after a completed task", async () => {
+    const saved = {
+      ...book,
+      metadata: { ...book.metadata, subtitle_revision: "a".repeat(64) },
+    };
+    mocks.sharesActiveBackend.mockResolvedValue(true);
+    const pendingLocal = deferred<typeof saved>();
+    mocks.localBundle
+      .mockResolvedValueOnce(saved)
+      .mockReturnValue(pendingLocal.promise);
+    const updated = {
+      ...saved,
+      title: "Local new subtitles",
+      metadata: { ...saved.metadata, subtitle_revision: "b".repeat(64) },
+    };
+    mocks.request.mockResolvedValue(
+      Response.json({ subtitle_revision: "b".repeat(64), job: null }),
+    );
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+        audiobookOrigin: "auto",
+      }),
+    );
+    await waitFor(() => expect(mocks.localBundle).toHaveBeenCalledTimes(2));
+    expect(result.current.bundle?.title).toBe("Local audiobook");
+    await act(async () => pendingLocal.resolve(updated));
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe("Local new subtitles"),
+    );
+    expect(mocks.localBundle).toHaveBeenCalledTimes(2);
+    expect(
+      mocks.request.mock.calls.every(([path]) =>
+        String(path).includes("/transcription?"),
+      ),
+    ).toBe(true);
+  });
+  it("retires a fresh transcript when the independent playback endpoint denies access", async () => {
+    await mocks.cache.read(resource());
+    mocks.getEpisode.mockRejectedValue(
+      Object.assign(new Error("Forbidden"), { status: 403 }),
+    );
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+    expect(result.current.bundle).toBeNull();
+    expect(result.current.audioUrl).toBe("");
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(mocks.getEpisode).toHaveBeenCalledTimes(1);
+  });
+  it("releases an owned Blob even when disposed during its local cursor lookup", async () => {
+    const revoke = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static revokeObjectURL = revoke;
+      },
+    );
+    mocks.resolvePodcastAudioSource.mockResolvedValue({
+      audioUrl: "blob:owned",
+      source: "cache",
+      ownedObjectUrl: "blob:owned",
+    });
+    mocks.getLocalPosition.mockReturnValue(new Promise(() => undefined));
+    const { unmount } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() => expect(mocks.getLocalPosition).toHaveBeenCalled());
+    unmount();
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:owned");
+    vi.unstubAllGlobals();
+  });
+  it("loads resume through the Local-Only position owner, not cached metadata", async () => {
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({ ...options, desktopLocal: true }),
+    );
+    await waitFor(() =>
+      expect(result.current.bundle?.metadata?.position_seconds).toBe(88),
+    );
+    expect(mocks.getLatestPosition).toHaveBeenCalledWith(7, {
+      desktopLocal: true,
+      signal: expect.any(AbortSignal),
+    });
+    expect(result.current.bundle?.audio_url).toBeUndefined();
+    await waitFor(() =>
+      expect(result.current.audioUrl).toBe(podcast.audio_url),
+    );
+  });
+  it("shows subtitles before position and audio resolution; unknown is not zero", async () => {
+    const position = deferred<{ position: number; isFinished: boolean }>();
+    const audio = deferred<{ audioUrl: string; source: string }>();
+    mocks.getLatestPosition.mockReturnValue(position.promise);
+    mocks.resolvePodcastAudioSource.mockReturnValue(audio.promise);
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.bundle?.title).toBe("Ready transcript");
+    expect(result.current.bundle?.metadata?.position_seconds).toBeUndefined();
+    expect(result.current.audioSourcePending).toBe(true);
+    await act(async () => {
+      position.resolve({ position: 30, isFinished: false });
+      audio.resolve({
+        audioUrl: "lumoralingo-media://local-audio/owned/audio.mp3",
+        source: "desktop-file",
+      });
+    });
+    await waitFor(() => expect(result.current.audioSourcePending).toBe(false));
+    expect(result.current.bundle?.metadata?.position_seconds).toBe(30);
+    expect(mocks.getEpisode).not.toHaveBeenCalled();
+  });
+  it("restores subtitles and owned audio while a stale content validation is hanging", async () => {
+    await mocks.cache.read(resource());
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 3_600_001);
+    const pending = deferred<Response>();
+    mocks.request.mockReturnValue(pending.promise);
+    mocks.getLatestPosition.mockReturnValue(new Promise(() => undefined));
+    mocks.getLocalPosition.mockResolvedValue({ position: 25 });
+    mocks.resolvePodcastAudioSource.mockResolvedValue({
+      audioUrl: "lumoralingo-media://local-audio/owned/audio.mp3",
+      source: "desktop-file",
+    });
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() =>
+      expect(result.current.audioUrl).toContain("local-audio/owned"),
+    );
+    expect(result.current.bundle?.blocks[0].text).toBe("Listen.");
+    expect(result.current.bundle?.metadata?.position_seconds).toBe(25);
+    expect(mocks.getEpisode).not.toHaveBeenCalled();
+    await act(async () => pending.resolve(new Response(null, { status: 503 })));
+    await waitFor(() => expect(result.current.refreshFailed).toBe(true));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.bundle?.title).toBe("Ready transcript");
+  });
+  it("starts local audiobook content before remote progress resolves", async () => {
+    const pending = deferred<{
+      track_index: number;
+      position_seconds: number;
+    }>();
+    mocks.getAudiobookProgress.mockReturnValue(pending.promise);
+    mocks.getContentPlayerBundle.mockResolvedValue(book);
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
         audiobookTrackIndex: 3,
         audiobookOrigin: "local",
       }),
     );
-
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(mocks.getContentPlayerBundle).toHaveBeenCalledWith(
-      "audiobook",
-      "The Corroding",
-      expect.any(URLSearchParams),
-      expect.objectContaining({ audiobookOrigin: "local" }),
-    );
-    expect(mocks.getAudiobookProgress).toHaveBeenCalledWith(
-      "The Corroding",
-      "local",
-    );
-    expect(result.current.bundle?.title).toBe("Local audiobook");
-    expect(result.current.audioUrl).toBe(
-      "http://127.0.0.1:8000/api/content/audiobook/The%20Corroding/audio?track=3",
-    );
+    await waitFor(() => expect(result.current.audioUrl).toBe(book.audio_url));
     expect(result.current.bundle?.metadata?.current_position).toBeUndefined();
-
-    await act(async () => {
-      resolveProgress?.({ track_index: 3, position_seconds: 91 });
-    });
-
+    expect(mocks.request).not.toHaveBeenCalled();
+    await act(async () =>
+      pending.resolve({ track_index: 3, position_seconds: 91 }),
+    );
     await waitFor(() =>
       expect(result.current.bundle?.metadata?.current_position).toBe(91),
     );
   });
-
-  it("hides private failure details and retries the bundle request", async () => {
-    const errorLog = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+  it("probes local audiobook before showing a same-ID remote cache entry", async () => {
+    mocks.request.mockResolvedValue(
+      Response.json({
+        ...book,
+        title: "Remote audiobook",
+        audio_url: "/api/content/audiobook/Book/audio?track=3",
+      }),
+    );
+    await mocks.cache.read(
+      playerCoreResource(mocks.request, {
+        sourceType: "audiobook",
+        contentId: "Book",
+        trackIndex: 3,
+        locale: "en-US",
+      }),
+    );
+    const local = deferred<typeof book | null>();
+    mocks.localBundle.mockReturnValue(local.promise);
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "Book",
+        audiobookTrackIndex: 3,
+      }),
+    );
+    expect(result.current.bundle).toBeNull();
+    await act(async () => local.resolve(book));
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe("Local audiobook"),
+    );
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
+  it("hides private failures and retries an online-only legacy bundle", async () => {
     mocks.getContentPlayerBundle
-      .mockRejectedValueOnce(
-        new Error("GET https://private.example/item?token=secret failed"),
-      )
+      .mockRejectedValueOnce(new Error("https://private.test?token=secret"))
       .mockResolvedValueOnce({
         id: "book-1",
         source_type: "epub",
         title: "Recovered book",
         blocks: [],
       });
-
     const { result } = renderHook(() =>
       useUnifiedPlayerBundle({
         sourceType: "epub",
@@ -232,56 +389,62 @@ describe("useUnifiedPlayerBundle", () => {
         audiobookTrackIndex: 0,
       }),
     );
-
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBe(
       "We couldn't open this content. Try again.",
     );
-    expect(result.current.error).not.toMatch(/private\.example|token=secret/i);
-    expect(errorLog).toHaveBeenCalledWith(
-      "[client.action_failure]",
-      expect.objectContaining({
-        operation: "unified_player.bundle.load",
-        severity: "error",
-      }),
-    );
-
     act(() => result.current.retry());
-
     await waitFor(() =>
       expect(result.current.bundle?.title).toBe("Recovered book"),
     );
     expect(result.current.error).toBeNull();
-    expect(mocks.getContentPlayerBundle).toHaveBeenCalledTimes(2);
   });
-
-  it("aborts the bundle request when the loading effect is disposed", async () => {
-    let requestOptions: RequestInit | undefined;
-    mocks.getContentPlayerBundle.mockImplementation(
-      (
-        _sourceType: string,
-        _contentId: string,
-        _params: URLSearchParams,
-        options?: RequestInit,
-      ) => {
-        requestOptions = options;
-        return new Promise(() => undefined);
-      },
-    );
-
-    const { unmount } = renderHook(() =>
-      useUnifiedPlayerBundle({
-        sourceType: "podcast",
-        contentId: "7",
-        audiobookTrackIndex: 0,
-      }),
-    );
-
-    await waitFor(() => expect(requestOptions).toBeDefined());
-    expect(requestOptions?.signal?.aborted).toBe(false);
-
+  it("aborts core and live metadata requests when disposed", async () => {
+    let coreSignal: AbortSignal | undefined;
+    let playbackSignal: AbortSignal | undefined;
+    mocks.request.mockImplementation((_path: string, init: RequestInit) => {
+      coreSignal = init.signal as AbortSignal;
+      return new Promise(() => undefined);
+    });
+    mocks.getEpisode.mockImplementation((_id: number, init: RequestInit) => {
+      playbackSignal = init.signal as AbortSignal;
+      return new Promise(() => undefined);
+    });
+    const { unmount } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() => expect(coreSignal && playbackSignal).toBeDefined());
     unmount();
-
-    expect(requestOptions?.signal?.aborted).toBe(true);
+    expect(coreSignal?.aborted).toBe(true);
+    expect(playbackSignal?.aborted).toBe(true);
+  });
+  it("hides the previous account synchronously and discards its late position", async () => {
+    const pending = deferred<{ position: number; isFinished: boolean }>();
+    mocks.getLatestPosition.mockReturnValueOnce(pending.promise);
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe("Ready transcript"),
+    );
+    mocks.request.mockReturnValue(new Promise(() => undefined));
+    await act(async () => mocks.cache.setScope("backend-b/account-a"));
+    expect(result.current.bundle).toBeNull();
+    expect(result.current.audioUrl).toBe("");
+    await act(async () =>
+      pending.resolve({ position: 200, isFinished: false }),
+    );
+    expect(result.current.bundle).toBeNull();
+  });
+  it("clears protected subtitles when content revalidation denies access", async () => {
+    await mocks.cache.read(resource());
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
+    const pending = deferred<Response>();
+    mocks.request.mockReturnValue(pending.promise);
+    const { result } = renderHook(() => useUnifiedPlayerBundle(options));
+    await waitFor(() =>
+      expect(result.current.bundle?.title).toBe("Ready transcript"),
+    );
+    await act(async () => pending.resolve(new Response(null, { status: 403 })));
+    await waitFor(() => expect(result.current.bundle).toBeNull());
+    expect(result.current.audioUrl).toBe("");
+    expect(result.current.error).toBeTruthy();
+    expect(mocks.request).toHaveBeenCalledTimes(2);
   });
 });

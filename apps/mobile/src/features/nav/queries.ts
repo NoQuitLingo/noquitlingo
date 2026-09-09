@@ -1,13 +1,25 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   apiGet,
+  authFetch,
   podcastApi,
   sourcesApi,
-  type LocalSourceLibrarySource,
   type PodcastFeed,
   type SourceSummaryResponse,
 } from "@lumoralingo/api";
 import type { CollectionId } from "./navTypes";
+import {
+  useClientReadInfiniteQuery,
+  useClientReadQuery,
+} from "@lumoralingo/shared";
+import {
+  navigationContinueResource,
+  navigationSummaryResource,
+  podcastSubscriptionsResource,
+  sourceLibraryPageResource,
+  type CachedSourceLibraryPage,
+} from "@lumoralingo/shared/client-cache";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { useI18n } from "@lumoralingo/i18n/react";
 
 type ContinueApiItem = {
   id: string;
@@ -49,10 +61,7 @@ const COLLECTION_DETAIL_PREVIEW_LIMIT = 5000;
 export const MOBILE_NAV_READING_PAGE_SIZE = 36;
 export const MOBILE_NAV_READING_SOURCE_ID = "builtin:reading:local";
 
-export type MobileNavReadingSourcePage = {
-  offset: number;
-  source: LocalSourceLibrarySource | null;
-};
+export type MobileNavReadingSourcePage = CachedSourceLibraryPage;
 
 export const mobileNavQueryKeys = {
   base: (cacheScopeKey: string) => ["mobile-nav", cacheScopeKey] as const,
@@ -143,42 +152,29 @@ export async function fetchMobileNavCollectionSourceData(
   };
 }
 
-export async function fetchMobileNavReadingSourcePage(
-  offset: number,
-): Promise<MobileNavReadingSourcePage> {
-  const response = await sourcesApi.getLocalSourceLibrary({
-    sourceId: MOBILE_NAV_READING_SOURCE_ID,
-    itemsLimit: MOBILE_NAV_READING_PAGE_SIZE,
-    itemsOffset: offset,
-    includeCollections: false,
-  });
-  const source = Array.isArray(response.sources)
-    ? (response.sources.find(
-        (item) => item.source_id === MOBILE_NAV_READING_SOURCE_ID,
-      ) ?? null)
-    : null;
-  return { offset, source };
-}
-
 export function useMobileNavContinueQuery(cacheScopeKey: string | null) {
   const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
-
-  return useQuery({
+  const { locale } = useI18n();
+  const query = useClientReadQuery({
+    cache: getMobileClientCache(),
+    resource: navigationContinueResource(authFetch, { locale }),
     queryKey: mobileNavQueryKeys.continue(effectiveScopeKey),
     enabled: Boolean(cacheScopeKey),
-    queryFn: fetchMobileNavContinueRecords,
-    staleTime: 5_000,
   });
+  return { ...query, data: query.data?.items };
 }
 
 export function useMobileNavSourceSummaryQuery(cacheScopeKey: string | null) {
   const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
-
-  return useQuery({
+  const { locale } = useI18n();
+  return useClientReadQuery({
+    cache: getMobileClientCache(),
+    resource: navigationSummaryResource(authFetch, {
+      previewLimit: 12,
+      locale,
+    }),
     queryKey: mobileNavQueryKeys.sourceSummary(effectiveScopeKey),
     enabled: Boolean(cacheScopeKey),
-    queryFn: fetchMobileNavSourceSummary,
-    staleTime: 60_000,
   });
 }
 
@@ -189,18 +185,44 @@ export function useMobileNavCollectionSourcesQuery(
 ) {
   const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
 
-  return useQuery({
-    queryKey: mobileNavQueryKeys.collectionSources(
-      effectiveScopeKey,
-      collectionId,
-    ),
-    enabled: Boolean(
-      cacheScopeKey && collectionId && collectionId !== "reading" && enabled,
-    ),
-    queryFn: () =>
-      fetchMobileNavCollectionSourceData(collectionId as CollectionId),
-    staleTime: 60_000,
+  const { locale } = useI18n();
+  const canRead = Boolean(
+    cacheScopeKey && collectionId && collectionId !== "reading" && enabled,
+  );
+  const cache = getMobileClientCache();
+  const queryKey = mobileNavQueryKeys.collectionSources(
+    effectiveScopeKey,
+    collectionId,
+  );
+  const podcast = useClientReadQuery({
+    cache,
+    queryKey,
+    resource: podcastSubscriptionsResource(authFetch, locale),
+    enabled: canRead && collectionId === "podcast",
   });
+  const summary = useClientReadQuery({
+    cache,
+    queryKey,
+    resource: navigationSummaryResource(authFetch, {
+      collection: collectionId ?? "audiobook",
+      previewLimit: COLLECTION_DETAIL_PREVIEW_LIMIT,
+      locale,
+    }),
+    enabled: canRead && collectionId !== "podcast",
+  });
+  return collectionId === "podcast"
+    ? {
+        ...podcast,
+        data: podcast.data
+          ? { podcastFeeds: podcast.data, sourceSummary: null }
+          : undefined,
+      }
+    : {
+        ...summary,
+        data: summary.data
+          ? { podcastFeeds: [], sourceSummary: summary.data }
+          : undefined,
+      };
 }
 
 export function useMobileNavReadingSourcesQuery(
@@ -208,12 +230,21 @@ export function useMobileNavReadingSourcesQuery(
   enabled = true,
 ) {
   const effectiveScopeKey = cacheScopeKey ?? PENDING_NAV_SCOPE_KEY;
-
-  return useInfiniteQuery({
+  const { locale } = useI18n();
+  return useClientReadInfiniteQuery({
+    cache: getMobileClientCache(),
     queryKey: mobileNavQueryKeys.readingSourcePages(effectiveScopeKey),
     enabled: Boolean(cacheScopeKey && enabled),
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => fetchMobileNavReadingSourcePage(pageParam),
+    resource: ({ pageParam, index, revision }) =>
+      sourceLibraryPageResource(authFetch, {
+        sourceId: MOBILE_NAV_READING_SOURCE_ID,
+        pageSize: MOBILE_NAV_READING_PAGE_SIZE,
+        offset: pageParam,
+        index,
+        revision,
+        locale,
+      }),
     getNextPageParam: (lastPage) => {
       const itemCount = lastPage.source?.items.length ?? 0;
       if (!lastPage.source?.has_more_items || itemCount === 0) {
@@ -221,6 +252,5 @@ export function useMobileNavReadingSourcesQuery(
       }
       return lastPage.offset + itemCount;
     },
-    staleTime: 60_000,
   });
 }

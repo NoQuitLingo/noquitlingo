@@ -1,6 +1,9 @@
 import { CacheReadError } from "../errors";
 import { runWithRequestDeadline } from "@lumoralingo/api";
-import { createStorageDeadline } from "../storageDeadline";
+import {
+  CACHE_STORAGE_DEADLINE_MS,
+  createStorageDeadline,
+} from "../storageDeadline";
 import type { CacheDenialReason, CacheValidators } from "../types";
 import type { ConditionalImage } from "./conditionalImage";
 import {
@@ -300,7 +303,35 @@ export class MediaReadCache {
       flight.held.add(held);
       return held;
     };
-    await this.clearing.get(scope);
+    let invalidation = this.clearing.get(scope);
+    let clearWaitExpired = false;
+    if (invalidation) {
+      // Different image keys can append a clear without cancelling this flight.
+      // Drain the current tail, within one budget, before deciding disk eligibility.
+      let timer!: ReturnType<typeof setTimeout>;
+      let interrupt!: () => void;
+      const interrupted = new Promise<void>((resolve) => {
+        interrupt = resolve;
+        timer = setTimeout(() => {
+          clearWaitExpired = true;
+          resolve();
+        }, CACHE_STORAGE_DEADLINE_MS);
+        flight.controller.signal.addEventListener("abort", interrupt, {
+          once: true,
+        });
+        if (flight.controller.signal.aborted) resolve();
+      });
+      try {
+        while (invalidation && !clearWaitExpired) {
+          await Promise.race([invalidation, interrupted]);
+          check();
+          invalidation = this.clearing.get(scope);
+        }
+      } finally {
+        clearTimeout(timer);
+        flight.controller.signal.removeEventListener("abort", interrupt);
+      }
+    }
     check();
     let generation: number | undefined;
     let entry: MediaEntry | null = null;
@@ -310,7 +341,7 @@ export class MediaReadCache {
         () => this.storage.read(scope, resource.key, this.now()),
         (snapshot) => snapshot.file?.release(),
       );
-    if (!this.blocked.has(scope)) {
+    if (!clearWaitExpired && !this.blocked.has(scope)) {
       try {
         // A late timed-out read may allocate a Blob URL; release it if nobody can
         // observe it. Timing out does not cancel an uninterruptible native driver.

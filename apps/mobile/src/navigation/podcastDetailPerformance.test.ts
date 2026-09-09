@@ -19,8 +19,8 @@ describe("Podcast detail performance contracts", () => {
   it("queues player navigation before playback startup work", () => {
     const routeSource = readMobileSource("app/podcast/[id].tsx");
     const playHandler = routeSource.slice(
-      routeSource.indexOf("onPlayEpisode={(episode) =>"),
-      routeSource.indexOf("onIntensiveEpisode={(episode) =>"),
+      routeSource.indexOf("onPlayEpisode={"),
+      routeSource.indexOf("onDownloadEpisode={"),
     );
 
     expect(playHandler.indexOf("router.push(")).toBeGreaterThanOrEqual(0);

@@ -12,9 +12,10 @@ import {
 const audiobookId = "critical-audio";
 const comicItemId = "critical-comic";
 const comicSourceId = `comic:${comicItemId}:0`;
+const comicDocumentRevision = `sha256:${"e".repeat(64)}`;
 const pdfItemId = "critical-pdf";
 const pdfSourceId = `pdf:${pdfItemId}:0`;
-const pdfDocumentRevision = "critical-pdf-revision";
+const pdfDocumentRevision = `sha256:${"c".repeat(64)}`;
 
 const transparentPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lpT0VQAAAABJRU5ErkJggg==",
@@ -34,6 +35,7 @@ function buildAudiobookBundle(track = 0) {
     title: "Critical Audio Book",
     audio_url: `/api/content/audiobook/${audiobookId}/audio?track=${track}`,
     metadata: {
+      subtitle_revision: "d".repeat(64),
       track_count: 2,
       tracks: [
         { index: 0, title: "Chapter 1", start_time: 0 },
@@ -67,7 +69,7 @@ function buildPdfBundle() {
     blocks: [0, 1, 2].map((index) => ({
       type: "image",
       page_index: index,
-      image_path: `pages/${index}.png`,
+      image_path: `pages/${index}`,
       image_width: 800,
       image_height: 1000,
       alt: `Critical PDF Page ${index + 1}`,
@@ -75,6 +77,12 @@ function buildPdfBundle() {
     metadata: {
       page_count: 3,
       document_revision: pdfDocumentRevision,
+      page_refs: [0, 1, 2].map((index) => ({
+        index,
+        asset_path: `pages/${index}`,
+        width: 800,
+        height: 1000,
+      })),
       capabilities: {
         pdf_text_layer: { available: true },
       },
@@ -127,11 +135,18 @@ async function mockAudiobookApis(page: Page) {
           },
         ]);
         return true;
+      case `/api/content/player/audiobook/${audiobookId}`:
       case `/api/content/audiobook/${audiobookId}`: {
         const track = Number(url.searchParams.get("track") || "0");
         await fulfillJson(route, buildAudiobookBundle(track));
         return true;
       }
+      case `/api/content/audiobook/${audiobookId}/transcription`:
+        await fulfillJson(route, {
+          subtitle_revision: "d".repeat(64),
+          job: null,
+        });
+        return true;
       case `/api/content/audiobook/${audiobookId}/progress`:
         if (route.request().method() === "PUT") {
           progressWrites.push(await readJsonBody(route));
@@ -172,6 +187,7 @@ async function mockPdfApis(page: Page) {
   const progressWrites: Array<Record<string, unknown>> = [];
   const deletedHighlights: number[] = [];
   const ocrScans: Array<Record<string, unknown>> = [];
+  let completedOcr: Record<string, unknown> | null = null;
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical pdf", async (route, url) => {
@@ -188,6 +204,7 @@ async function mockPdfApis(page: Page) {
           await fulfillJson(route, {
             source_type: "pdf",
             source_id: pdfSourceId,
+            document_revision: pdfDocumentRevision,
             anchor: { kind: "page", index: 2 },
             updated_at: "2026-06-29T00:00:00.000Z",
             is_completed: false,
@@ -200,6 +217,7 @@ async function mockPdfApis(page: Page) {
         await fulfillJson(route, {
           source_type: "pdf",
           source_id: pdfSourceId,
+          document_revision: pdfDocumentRevision,
           anchor: { kind: "page", index: 1 },
           updated_at: "2026-06-28T00:00:00.000Z",
           is_completed: false,
@@ -207,28 +225,43 @@ async function mockPdfApis(page: Page) {
         return true;
       case "/api/content/ocr": {
         expect(url.searchParams.get("source_id")).toBe(pdfSourceId);
-        await fulfillJson(route, {
-          status: "missing",
-          source_id: pdfSourceId,
-          result: null,
-        });
+        await fulfillJson(
+          route,
+          completedOcr ?? {
+            status: "missing",
+            source_id: pdfSourceId,
+            target: {
+              kind: "page",
+              id: url.searchParams.get("target_id"),
+              index: Number(url.searchParams.get("target_id")),
+            },
+            result: null,
+          },
+        );
         return true;
       }
       case "/api/content/ocr/scan": {
         const body = await readJsonBody(route);
         ocrScans.push(body);
-        await fulfillJson(route, {
+        completedOcr = {
           status: "ready",
           source_id: pdfSourceId,
+          target: { kind: "page", id: "2", index: 2 },
           result: {
+            source_type: "pdf",
             source_id: pdfSourceId,
             document_revision: pdfDocumentRevision,
             target: { kind: "page", id: "2", index: 2 },
             status: "ready",
+            schema_version: "content-ocr-v1",
+            engine_signature: "critical-ocr:v1",
+            normalization_signature: "content-ocr-normalizer:v1",
+            generated_at: "2026-09-08T00:00:00+00:00",
             image_width: 800,
             image_height: 1000,
             coordinate_space: "original_image_pixels",
             coordinate_unit: "pixel",
+            coordinate_origin: "top_left",
             geometry_backprojected: true,
             regions: [
               {
@@ -243,7 +276,8 @@ async function mockPdfApis(page: Page) {
               },
             ],
           },
-        });
+        };
+        await fulfillJson(route, completedOcr);
         return true;
       }
       case "/api/content/annotations":
@@ -351,7 +385,7 @@ async function mockComicApis(page: Page) {
             {
               type: "image",
               page_index: 0,
-              image_path: "pages/0.png",
+              image_path: "pages/0",
               image_width: 800,
               image_height: 1200,
               alt: "Critical Comic Page 1",
@@ -359,7 +393,7 @@ async function mockComicApis(page: Page) {
             {
               type: "image",
               page_index: 1,
-              image_path: "pages/1.png",
+              image_path: "pages/1",
               image_width: 800,
               image_height: 1200,
               alt: "Critical Comic Page 2",
@@ -367,13 +401,22 @@ async function mockComicApis(page: Page) {
             {
               type: "image",
               page_index: 2,
-              image_path: "pages/2.png",
+              image_path: "pages/2",
               image_width: 800,
               image_height: 1200,
               alt: "Critical Comic Page 3",
             },
           ],
-          metadata: { page_count: 3 },
+          metadata: {
+            page_count: 3,
+            document_revision: comicDocumentRevision,
+            page_refs: [0, 1, 2].map((index) => ({
+              index,
+              asset_path: `pages/${index}`,
+              width: 800,
+              height: 1200,
+            })),
+          },
         });
         return true;
       case "/api/content/progress":
@@ -383,12 +426,16 @@ async function mockComicApis(page: Page) {
         await fulfillJson(route, {
           source_type: "comic",
           source_id: comicSourceId,
+          document_revision: comicDocumentRevision,
           anchor: { kind: "page", index: 1 },
           updated_at: "2026-06-28T00:00:00.000Z",
           is_completed: false,
         });
         return true;
       case "/api/content/ocr":
+        expect(url.searchParams.get("document_revision")).toBe(
+          comicDocumentRevision,
+        );
         await fulfillJson(route, {
           status: "missing",
           source_id: comicSourceId,
@@ -399,6 +446,9 @@ async function mockComicApis(page: Page) {
         await fulfillJson(route, { status: "ok" });
         return true;
       case "/api/content/asset":
+        expect(url.searchParams.get("document_revision")).toBe(
+          comicDocumentRevision,
+        );
         await route.fulfill({
           status: 200,
           contentType: "image/png",
@@ -452,7 +502,7 @@ test("pdf reader restores progress, manages highlights, and scans OCR", async ({
     page.getByRole("heading", { name: "Critical PDF" }),
   ).toBeVisible();
   await expect(page.getByText("Page 2 of 3")).toBeVisible();
-  await expect(page.getByAltText("Critical PDF Page 2")).toBeVisible();
+  await expect(page.getByAltText("Page 2", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Highlights" }).click();
   await expect(
@@ -471,7 +521,7 @@ test("pdf reader restores progress, manages highlights, and scans OCR", async ({
   await page.getByRole("button", { name: "Next page", exact: true }).click();
 
   await expect(page.getByText("Page 3 of 3")).toBeVisible();
-  await expect(page.getByAltText("Critical PDF Page 3")).toBeVisible();
+  await expect(page.getByAltText("Page 3", { exact: true })).toBeVisible();
   await expect
     .poll(() =>
       progressWrites.some(
@@ -533,6 +583,7 @@ test("comic library opens a visual reader and restores page progress", async ({
         (write) =>
           write.source_type === "comic" &&
           write.source_id === comicSourceId &&
+          write.document_revision === comicDocumentRevision &&
           typeof write.anchor === "object" &&
           write.anchor !== null &&
           "index" in write.anchor &&

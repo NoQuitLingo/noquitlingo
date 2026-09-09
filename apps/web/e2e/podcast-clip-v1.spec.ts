@@ -211,18 +211,50 @@ test("downloaded Podcast Clip completes browser cut, upload, and first review", 
 
     if (url.pathname === `/api/content/player/podcast/${episodeId}`) {
       await fulfillJson(route, {
-        id: episodeId,
+        id: `podcast:${episodeId}`,
         source_type: "podcast",
         title: "Podcast Clip Browser E2E",
         audio_url: `/api/podcast/episode/${episodeId}/audio`,
         blocks: transcriptSegments,
         metadata: {
           episode_id: Number(episodeId),
+          transcript_revision: "legacy",
           feed_id: 93,
           feed_title: "Clip Verification Feed",
           duration_seconds: staleRssDurationSeconds,
           position_seconds: resumePositionSeconds,
           is_finished: false,
+        },
+      });
+      return true;
+    }
+
+    if (url.pathname === "/api/podcast/episodes/batch") {
+      await fulfillJson(route, [
+        {
+          episode: {
+            id: Number(episodeId),
+            title: "Podcast Clip Browser E2E",
+            guid: "clip-fixture",
+            transcript_status: "completed",
+            audio_url: `/api/podcast/episode/${episodeId}/audio`,
+            duration_seconds: staleRssDurationSeconds,
+          },
+          feed: { id: 93, title: "Clip Verification Feed" },
+        },
+      ]);
+      return true;
+    }
+
+    if (url.pathname === "/api/podcast/transcription-jobs/batch") {
+      expect(route.request().method()).toBe("POST");
+      expect(await readJsonBody(route)).toEqual({
+        episode_ids: [Number(episodeId)],
+      });
+      await fulfillJson(route, {
+        jobs: {},
+        transcripts: {
+          [episodeId]: { revision: "legacy", available: true },
         },
       });
       return true;

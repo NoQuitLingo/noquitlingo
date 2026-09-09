@@ -3,6 +3,7 @@
  * Enhanced with playback speed control and improved styling.
  */
 
+import CachedImage from "../CachedImage";
 import {
   usePodcast,
   usePodcastPlaybackProgress,
@@ -1284,7 +1285,7 @@ export function PlayerBarSurface({
             <div className="flex items-center gap-3 flex-1 min-w-0">
               <div className="relative flex-shrink-0">
                 {coverImage ? (
-                  <img
+                  <CachedImage
                     src={coverImage}
                     alt=""
                     referrerPolicy="no-referrer"
@@ -1544,7 +1545,7 @@ export function PlayerBarSurface({
                   <div className="flex items-center gap-3 px-3 py-2.5">
                     <div className="flex min-w-0 flex-1 items-center gap-2.5">
                       {coverImage ? (
-                        <img
+                        <CachedImage
                           src={coverImage}
                           alt=""
                           referrerPolicy="no-referrer"
@@ -1835,7 +1836,7 @@ export function PlayerBarSurface({
               ) : null}
 
               {coverImage ? (
-                <img
+                <CachedImage
                   src={coverImage}
                   alt=""
                   referrerPolicy="no-referrer"

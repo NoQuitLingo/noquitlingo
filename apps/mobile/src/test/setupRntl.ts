@@ -179,6 +179,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  const { cleanup } = await import("@testing-library/react-native/pure");
-  cleanup();
+  const { cleanupAsync } = await import("@testing-library/react-native/pure");
+  await cleanupAsync();
 });

@@ -225,6 +225,7 @@ describe("audiobook api", () => {
 
     expect(mocks.apiGet).toHaveBeenCalledWith(
       "/api/content/audiobook/The%20Corroding/progress?origin=local",
+      undefined,
     );
     expect(mocks.apiPut).toHaveBeenCalledWith(
       "/api/content/audiobook/The%20Corroding/progress?origin=remote",

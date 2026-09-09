@@ -6,14 +6,21 @@ import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import {
   contentProgressApi,
   sentenceStudyApi,
-  readingApi,
+  runWithRequestDeadline,
 } from "@lumoralingo/api";
+import type { SentenceStudyReadyContent } from "../utils/loadSentenceStudyContent";
+import {
+  createReadingProgressBinding,
+  type ReadingProgressBinding,
+} from "../utils/readingProgressBinding";
+import { createReadingProgressWriter } from "../utils/readingProgressWriter";
 import { parseJSONSSEStream } from "../utils/sseParser";
 import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableBundle,
 } from "../utils/sentenceStudyCapabilities";
 import { useWordExplainer } from "./useWordExplainer";
+import { useSentenceStudyCompletion } from "./useSentenceStudyCompletion";
 import { getPlatformAdapter } from "../platform/adapter";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import {
@@ -68,12 +75,39 @@ export interface SentenceStudyLanguageOptions {
 }
 
 export function useSentenceStudy(
-  sourceId: string,
+  content: SentenceStudyReadyContent,
   {
+    binding,
+    onPermissionDenied,
     learningLanguage: requestedLearningLanguage = DEFAULT_LEARNING_LANGUAGE,
     explanationLocale: requestedExplanationLocale = DEFAULT_EXPLANATION_LOCALE,
-  }: SentenceStudyLanguageOptions = {},
+  }: SentenceStudyLanguageOptions & {
+    binding: ReadingProgressBinding;
+    onPermissionDenied?: (status: 401 | 403 | 404) => void;
+  },
 ) {
+  // The cache boundary keys this owner by scope, canonical ID and revision.
+  // Revalidation is not a new initial cursor/counter seed for a running session.
+  const seed = useRef(content).current;
+  const sourceId = seed.core.id;
+  const sourceType = seed.core.source_type;
+  const alive = useRef(false);
+  const sessionEpoch = useRef(0);
+  const writer = useRef<ReturnType<typeof createReadingProgressWriter> | null>(
+    null,
+  );
+  const isCurrent = useCallback(
+    () =>
+      alive.current &&
+      binding.isCurrent() &&
+      content.core.id === seed.core.id &&
+      content.core.core_revision === seed.core.core_revision,
+    [binding, content.core.id, content.core.core_revision, seed],
+  );
+  const captureSessionGuard = useCallback(() => {
+    const epoch = sessionEpoch.current;
+    return () => epoch === sessionEpoch.current && isCurrent();
+  }, [isCurrent]);
   const learningLanguage = normalizeLearningLanguage(requestedLearningLanguage);
   const explanationLocale = normalizeExplanationLocale(
     requestedExplanationLocale,
@@ -103,11 +137,17 @@ export function useSentenceStudy(
   const [startTime, setStartTime] = useState(Date.now());
   const [wordClicks, setWordClicks] = useState<string[]>([]);
   const [phraseClicks, setPhraseClicks] = useState<string[]>([]);
-  const [studyHighlights, setStudyHighlights] = useState<any>(null);
+  const {
+    state: completion,
+    start: loadCompletion,
+    retry: retryCompletion,
+  } = useSentenceStudyCompletion(sentenceStudyApi.getStudyHighlights);
   const [collocationResult, setCollocationResult] = useState<{
     sentenceText: string;
     collocations: any[];
   }>({ sentenceText: "", collocations: [] });
+  // Init and advance own this cursor synchronously. A previous render's
+  // passive effect must never rewind an already-persisted answer before cleanup.
   const currentIndexRef = useRef(currentIndex);
   const flatSentenceCountRef = useRef(0);
   const startTimeRef = useRef(startTime);
@@ -121,7 +161,7 @@ export function useSentenceStudy(
 
   // Helper: Flatten Sentences
   const flatSentences = useMemo(() => {
-    if (!article?.blocks) return article?.sentences || [];
+    if (!article?.blocks?.length) return article?.sentences || [];
     const sentences: any[] = [];
     article.blocks.forEach((block: any) => {
       if (block.type === "paragraph" && block.sentences) {
@@ -139,10 +179,6 @@ export function useSentenceStudy(
         : [],
     [collocationResult, currentSentence?.text],
   );
-
-  useEffect(() => {
-    currentIndexRef.current = currentIndex;
-  }, [currentIndex]);
 
   useEffect(() => {
     flatSentenceCountRef.current = flatSentences.length;
@@ -167,43 +203,14 @@ export function useSentenceStudy(
   const init = useCallback(async () => {
     updateView("LOADING");
     setErrorDescriptor(null);
+    const current = captureSessionGuard();
     try {
-      let art, prog, contentProgress;
+      if (!current()) return;
+      const { article: art, progress: prog } = seed;
 
-      art = await readingApi.getArticleDetail(sourceId);
-
-      try {
-        prog = await sentenceStudyApi.getProgress(sourceId);
-      } catch (error) {
-        reportSharedActionFailure(error, {
-          operation: "sentence_study.progress.load",
-          severity: "warning",
-        });
-        // If progress fails, use default
-        prog = {
-          studied_count: 0,
-          current_index: 0,
-          clear_count: 0,
-          unclear_count: 0,
-        };
-      }
-
-      try {
-        contentProgress = await contentProgressApi.getProgress(
-          "epub",
-          sourceId,
-        );
-      } catch (error) {
-        reportSharedActionFailure(error, {
-          operation: "sentence_study.content_progress.load",
-          severity: "warning",
-        });
-        contentProgress = null;
-      }
-
-      const total = getSentenceStudySentenceCount(art);
+      const total = getSentenceStudySentenceCount(seed.core);
       const contentResumeIndex = getValidSentenceAnchorIndex(
-        contentProgress?.anchor,
+        art.metadata.resume_anchor,
         total,
       );
       const resumeIndex = contentResumeIndex ?? 0;
@@ -212,7 +219,7 @@ export function useSentenceStudy(
         total > 0 &&
         contentResumeIndex >= total - 1;
       const mergedProgress = { ...prog, current_index: resumeIndex };
-      if (!isSentenceStudyCapableBundle(art)) {
+      if (!isSentenceStudyCapableBundle(seed.core)) {
         setArticle(art);
         setProgress(mergedProgress);
         setErrorDescriptor(
@@ -225,15 +232,28 @@ export function useSentenceStudy(
       setErrorDescriptor(null);
       setArticle(art);
       setProgress(mergedProgress);
+      const storage = getPlatformAdapter()?.storage;
+      if (!storage) throw new Error("Study progress storage unavailable");
+      writer.current = createReadingProgressWriter({
+        storage,
+        binding: createReadingProgressBinding(binding.scope, current),
+        origin: "mobile",
+        onPermissionDenied,
+        send: (request, signal) =>
+          contentProgressApi.putProgress(request, { signal }),
+      });
+      currentIndexRef.current = resumeIndex;
+      flatSentenceCountRef.current = total;
 
       // Check if completed
       if (completedByContentProgress) {
-        const highlights = await sentenceStudyApi.getStudyHighlights(
-          sourceId,
-          total,
-        );
-        setStudyHighlights(highlights);
         updateView("COMPLETED");
+        void loadCompletion({
+          sourceId,
+          totalSentences: total,
+          isCurrent: current,
+          onDenied: onPermissionDenied,
+        });
         return;
       }
 
@@ -241,6 +261,7 @@ export function useSentenceStudy(
       resetStudyStartTime();
       updateView("STUDYING");
     } catch (error) {
+      if (!current()) return;
       reportSharedActionFailure(error, {
         operation: "sentence_study.session.load",
       });
@@ -251,20 +272,29 @@ export function useSentenceStudy(
       );
       updateView("ERROR");
     }
-  }, [resetStudyStartTime, sourceId, updateView]);
+  }, [
+    binding.scope,
+    captureSessionGuard,
+    onPermissionDenied,
+    loadCompletion,
+    resetStudyStartTime,
+    seed,
+    sourceId,
+    updateView,
+  ]);
 
   const persistContentProgress = useCallback(
     async (index: number) => {
-      if (!Number.isFinite(index) || flatSentences.length === 0) {
+      if (!Number.isFinite(index) || flatSentenceCountRef.current === 0) {
         return;
       }
       const boundedIndex = Math.max(
         0,
-        Math.min(Math.floor(index), flatSentences.length - 1),
+        Math.min(Math.floor(index), flatSentenceCountRef.current - 1),
       );
-      await contentProgressApi
-        .putProgress({
-          source_type: "epub",
+      await writer.current
+        ?.save({
+          source_type: sourceType,
           source_id: sourceId,
           anchor: { kind: "sentence", index: boundedIndex },
         })
@@ -275,7 +305,7 @@ export function useSentenceStudy(
           });
         });
     },
-    [flatSentences.length, sourceId],
+    [sourceId, sourceType],
   );
 
   const saveContentProgress = useCallback(
@@ -287,6 +317,7 @@ export function useSentenceStudy(
 
   const reportStudyActivity = useCallback(
     (dwellTimeMs: number) => {
+      if (!isCurrent()) return;
       const seconds = Math.min(
         MAX_STUDY_ACTIVITY_DELTA_SECONDS,
         Math.floor(dwellTimeMs / 1000),
@@ -294,22 +325,27 @@ export function useSentenceStudy(
       if (seconds <= 0) {
         return;
       }
-      void contentProgressApi
-        .postActivity({
-          source_type: "epub",
-          source_id: sourceId,
-          mode: "sentence_study",
-          local_date: getLocalDateString(),
-          active_seconds_delta: seconds,
-        })
-        .catch((error) => {
-          reportSharedActionFailure(error, {
-            operation: "sentence_study.activity.save",
-            severity: "warning",
-          });
+      void runWithRequestDeadline(
+        (signal) =>
+          contentProgressApi.postActivity(
+            {
+              source_type: sourceType,
+              source_id: sourceId,
+              mode: "sentence_study",
+              local_date: getLocalDateString(),
+              active_seconds_delta: seconds,
+            },
+            { signal },
+          ),
+        15_000,
+      ).catch((error) => {
+        reportSharedActionFailure(error, {
+          operation: "sentence_study.activity.save",
+          severity: "warning",
         });
+      });
     },
-    [sourceId],
+    [isCurrent, sourceId, sourceType],
   );
 
   const flushCurrentStudyState = useCallback(
@@ -342,6 +378,8 @@ export function useSentenceStudy(
   // Handlers
   const handleWordClick = useCallback(
     async (word: string, sentence?: string): Promise<boolean> => {
+      const current = captureSessionGuard();
+      if (!current()) return false;
       const clean = word.toLowerCase().trim();
       const sentenceText = sentence || currentSentence?.text || "";
       if (clean.includes(" ")) {
@@ -368,6 +406,7 @@ export function useSentenceStudy(
           return false;
         }
       }
+      if (!current()) return false;
       explainer.handleWordClick(word, sentenceText);
       return true;
     },
@@ -378,11 +417,14 @@ export function useSentenceStudy(
       explainer,
       sourceId,
       currentIndex,
+      captureSessionGuard,
     ],
   );
 
   const advance = useCallback(
     async (result: "clear" | "unclear") => {
+      const current = captureSessionGuard();
+      if (!current()) return;
       const nextIndex = currentIndex + 1;
 
       // Update local progress
@@ -397,6 +439,7 @@ export function useSentenceStudy(
       }));
 
       if (nextIndex < flatSentences.length) {
+        currentIndexRef.current = nextIndex;
         setCurrentIndex(nextIndex);
         saveContentProgress(nextIndex);
         // Reset interaction state
@@ -408,13 +451,14 @@ export function useSentenceStudy(
         resetStudyStartTime();
       } else {
         saveContentProgress(flatSentences.length - 1);
-        // Completed
-        const highlights = await sentenceStudyApi.getStudyHighlights(
-          sourceId,
-          flatSentences.length,
-        );
-        setStudyHighlights(highlights);
+        // The answer is already saved. A failed summary is a separate read.
         updateView("COMPLETED");
+        void loadCompletion({
+          sourceId,
+          totalSentences: flatSentences.length,
+          isCurrent: current,
+          onDenied: onPermissionDenied,
+        });
       }
     },
     [
@@ -424,13 +468,18 @@ export function useSentenceStudy(
       saveContentProgress,
       sourceId,
       updateView,
+      captureSessionGuard,
+      loadCompletion,
+      onPermissionDenied,
     ],
   );
 
   const handleClear = useCallback(async () => {
+    const current = captureSessionGuard();
+    if (!current()) return false;
     const dwellTime = Date.now() - startTimeRef.current;
     await sentenceStudyApi.recordLearning({
-      source_type: "epub",
+      source_type: sourceType,
       source_id: sourceId,
       sentence_index: currentIndex,
       sentence_text: currentSentence?.text,
@@ -440,8 +489,10 @@ export function useSentenceStudy(
       dwell_time_ms: dwellTime,
       word_count: currentSentence?.text?.split(" ").length || 0,
     });
+    if (!current()) return false;
     reportStudyActivity(dwellTime);
     await advance("clear");
+    return current();
   }, [
     sourceId,
     currentIndex,
@@ -450,10 +501,14 @@ export function useSentenceStudy(
     phraseClicks,
     advance,
     reportStudyActivity,
+    captureSessionGuard,
+    sourceType,
   ]);
 
   const handleSimplify = useCallback(
     async (type = "meaning", stage = 1) => {
+      const current = captureSessionGuard();
+      if (!current()) return;
       if (stage === 1 && currentSentence?.text) {
         try {
           await sentenceStudyApi.recordReviewEvidence({
@@ -464,7 +519,9 @@ export function useSentenceStudy(
             highlighted_items: [...wordClicks, ...phraseClicks],
             difficulty_type: type,
           });
+          if (!current()) return;
         } catch (error) {
+          if (!current()) return;
           reportSharedActionFailure(error, {
             operation: "sentence_study.review_evidence.save",
           });
@@ -502,10 +559,15 @@ export function useSentenceStudy(
         });
 
         await parseJSONSSEStream(res, {
-          onChunk: (c) => setSimplifiedText((p) => (p || "") + c),
-          onDone: (d) => setSimplifyStage(d.stage),
+          onChunk: (c) => {
+            if (current()) setSimplifiedText((p) => (p || "") + c);
+          },
+          onDone: (d) => {
+            if (current()) setSimplifyStage(d.stage);
+          },
         });
       } catch (error) {
+        if (!current()) return;
         reportSharedActionFailure(error, {
           operation: "sentence_study.explanation.load",
         });
@@ -516,7 +578,7 @@ export function useSentenceStudy(
           ),
         );
       } finally {
-        setIsSimplifying(false);
+        if (current()) setIsSimplifying(false);
       }
     },
     [
@@ -528,6 +590,7 @@ export function useSentenceStudy(
       phraseClicks,
       learningLanguage,
       explanationLocale,
+      captureSessionGuard,
     ],
   );
 
@@ -540,6 +603,8 @@ export function useSentenceStudy(
         continueAssistance?: boolean;
       } = {},
     ) => {
+      const current = captureSessionGuard();
+      if (!current()) return { advances: false, stage: 0 };
       const effectiveStage = Math.max(
         1,
         Math.min(4, Math.floor(options.stage ?? simplifyStage)),
@@ -548,7 +613,7 @@ export function useSentenceStudy(
         options.simplifyType || simplifyingType || "meaning";
       const dwellTime = Date.now() - startTimeRef.current;
       await sentenceStudyApi.recordLearning({
-        source_type: "epub",
+        source_type: sourceType,
         source_id: sourceId,
         sentence_index: currentIndex,
         sentence_text: currentSentence?.text,
@@ -561,7 +626,7 @@ export function useSentenceStudy(
         word_count: currentSentence?.text?.split(" ").length || 0,
         max_simplify_stage: effectiveStage,
       });
-
+      if (!current()) return { advances: false, stage: effectiveStage };
       reportStudyActivity(dwellTime);
       const advances = gotIt || effectiveStage >= 4;
       if (advances) {
@@ -582,6 +647,8 @@ export function useSentenceStudy(
       advance,
       reportStudyActivity,
       handleSimplify,
+      captureSessionGuard,
+      sourceType,
     ],
   );
 
@@ -606,13 +673,20 @@ export function useSentenceStudy(
 
     return () => {
       unsubscribe?.();
-      flushCurrentStudyState();
     };
   }, [flushCurrentStudyState, resetStudyStartTime]);
 
   useEffect(() => {
-    init();
-  }, [init]);
+    alive.current = true;
+    sessionEpoch.current += 1;
+    void init();
+    return () => {
+      flushCurrentStudyState();
+      writer.current = null;
+      alive.current = false;
+      sessionEpoch.current += 1;
+    };
+  }, [init, flushCurrentStudyState]);
 
   // Fetch collocations when current sentence changes
   useEffect(() => {
@@ -622,19 +696,20 @@ export function useSentenceStudy(
     }
 
     const sentenceText = currentSentence.text;
+    const current = captureSessionGuard();
     let cancelled = false;
     const fetchCollocations = async () => {
       try {
         // @ts-ignore - assume detectCollocations exists on API
         const data = await sentenceStudyApi.detectCollocations(sentenceText);
-        if (!cancelled) {
+        if (!cancelled && current()) {
           setCollocationResult({
             sentenceText,
             collocations: data.collocations || [],
           });
         }
       } catch (error) {
-        if (!cancelled) {
+        if (!cancelled && current()) {
           reportSharedActionFailure(error, {
             operation: "sentence_study.collocations.load",
             severity: "warning",
@@ -648,7 +723,7 @@ export function useSentenceStudy(
     return () => {
       cancelled = true;
     };
-  }, [currentSentence?.text]);
+  }, [currentSentence?.text, captureSessionGuard]);
 
   return {
     view,
@@ -672,7 +747,9 @@ export function useSentenceStudy(
     // Explainer
     explainer,
     // Completed Data
-    studyHighlights,
+    completion,
+    retryCompletion,
     collocations,
+    captureSessionGuard,
   };
 }

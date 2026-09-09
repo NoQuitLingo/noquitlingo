@@ -3,6 +3,8 @@ import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-acti
 
 const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
+  cachedOcrRead: vi.fn(async () => ({ status: "ready" })),
+  invalidateCache: vi.fn(async () => true),
   apiPost: vi.fn(async () => ({ status: "completed" })),
   contentProgressApi: {
     getProgress: vi.fn(),
@@ -16,6 +18,12 @@ const apiMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@lumoralingo/api", () => apiMocks);
+vi.mock("../../lib/mobilePageOcrCache", () => ({
+  readMobilePageOcr: apiMocks.cachedOcrRead,
+}));
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({ invalidate: apiMocks.invalidateCache }),
+}));
 
 import {
   getComicOcrItemJob,
@@ -236,11 +244,11 @@ describe("mobile comic api", () => {
       "pdf:book-one:0",
       documentRevision,
     );
-    expect(apiMocks.contentOcrApi.getStatus).toHaveBeenCalledWith(
+    expect(apiMocks.cachedOcrRead).toHaveBeenCalledWith(
       "pdf:book-one:0",
-      { kind: "page", id: "4" },
-      undefined,
-      { documentRevision },
+      4,
+      documentRevision,
+      expect.objectContaining({ onCached: expect.any(Function) }),
     );
   });
 

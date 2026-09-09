@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { apiGet, apiPost } from "./auth";
+import { apiGet, apiPost, authFetch } from "./auth";
 import {
   getComicOcrItemJob,
+  getComicOcrStatus,
+  scanComicOcrPage,
   postComicActivity,
   refreshVisualReadingIndex,
   startComicOcrItemJob,
@@ -12,9 +14,77 @@ vi.mock("./auth", () => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(async () => ({ status: "completed" })),
   apiPut: vi.fn(),
+  authFetch: vi.fn(),
 }));
+vi.mock("../lib/webClientCache", async () => {
+  const { ClientReadCache, createMemoryCacheStorage } =
+    await import("@lumoralingo/shared/client-cache");
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope("comic-api-test");
+  return { getWebClientCache: () => cache };
+});
 
 describe("comic api", () => {
+  it("binds OCR reads and scans to the document revision", async () => {
+    const revision = `sha256:${"a".repeat(64)}`;
+    const response = {
+      source_id: "comic:book:0",
+      status: "no_text",
+      target: { kind: "page", id: "2", index: 2 },
+      result: {
+        source_type: "comic",
+        source_id: "comic:book:0",
+        status: "no_text",
+        target: { kind: "page", id: "2", index: 2 },
+        document_revision: revision,
+        schema_version: "content-ocr-v1",
+        engine_signature: "fake-content-ocr:v1",
+        normalization_signature: "content-ocr-normalizer:v1",
+        generated_at: "2026-09-08T00:00:00Z",
+        image_width: 100,
+        image_height: 200,
+        coordinate_space: "original_image_pixels",
+        coordinate_unit: "pixel",
+        coordinate_origin: "top_left",
+        geometry_backprojected: true,
+        regions: [],
+      },
+    };
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(response));
+    vi.mocked(apiPost).mockResolvedValueOnce(response);
+    await getComicOcrStatus("comic:book:0", 2, undefined, revision);
+    expect(authFetch).toHaveBeenLastCalledWith(
+      `/api/content/ocr?source_id=comic%3Abook%3A0&target_kind=page&target_id=2&document_revision=${encodeURIComponent(revision)}`,
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        headers: expect.any(Headers),
+      }),
+    );
+    await scanComicOcrPage("comic:book:0", 2, undefined, revision);
+    expect(apiPost).toHaveBeenLastCalledWith(
+      "/api/content/ocr/scan",
+      expect.objectContaining({ document_revision: revision }),
+      undefined,
+    );
+  });
+  it("rejects OCR returned for a different document revision", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      Response.json({
+        source_id: "comic:book:0",
+        status: "ready",
+        target: { kind: "page", id: "0", index: 0 },
+        result: { document_revision: `sha256:${"b".repeat(64)}` },
+      }),
+    );
+    await expect(
+      getComicOcrStatus(
+        "comic:book:0",
+        0,
+        undefined,
+        `sha256:${"a".repeat(64)}`,
+      ),
+    ).rejects.toMatchObject({ status: 409 });
+  });
   it("refreshes the visual-reading index through the public endpoint", async () => {
     await refreshVisualReadingIndex();
 

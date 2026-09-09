@@ -1,0 +1,154 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createMobileMediaFiles } from "./mobileMediaFiles";
+import { MEDIA_CACHE_LIMITS } from "@lumoralingo/shared/client-cache";
+
+const fixture = vi.hoisted(() => ({
+  files: new Map<string, Uint8Array>(),
+  close: vi.fn(),
+  write: vi.fn(),
+  move: vi.fn(),
+  remove: vi.fn(),
+  sequence: 1,
+}));
+const root = "file:///cache/client-media/files/";
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => (fixture.sequence++).toString(16).padStart(32, "0"),
+}));
+vi.mock("expo-file-system", () => ({
+  FileMode: { WriteOnly: 1 },
+  File: class {
+    constructor(private uri: string) {}
+    create() {
+      if (fixture.files.has(this.uri)) throw new Error("Exists");
+      fixture.files.set(this.uri, new Uint8Array());
+    }
+    open() {
+      return {
+        close: fixture.close,
+        writeBytes: (bytes: Uint8Array) => {
+          fixture.write(bytes);
+          const old = fixture.files.get(this.uri)!;
+          const result = new Uint8Array(old.length + bytes.length);
+          result.set(old);
+          result.set(bytes, old.length);
+          fixture.files.set(this.uri, result);
+        },
+      };
+    }
+  },
+}));
+vi.mock("expo-file-system/legacy", () => ({
+  cacheDirectory: "file:///cache/",
+  makeDirectoryAsync: vi.fn(async () => undefined),
+  moveAsync: (...args: unknown[]) => fixture.move(...args),
+  deleteAsync: (...args: unknown[]) => fixture.remove(...args),
+  readDirectoryAsync: async (directory: string) =>
+    [...fixture.files.keys()]
+      .filter((key) => key.startsWith(directory))
+      .map((key) => key.slice(directory.length)),
+  getInfoAsync: async (uri: string) =>
+    fixture.files.has(uri)
+      ? {
+          exists: true,
+          isDirectory: false,
+          size: fixture.files.get(uri)!.length,
+        }
+      : { exists: false },
+}));
+const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+beforeEach(() => {
+  fixture.files.clear();
+  fixture.sequence = 1;
+  fixture.write.mockReset();
+  fixture.close.mockClear();
+  fixture.move
+    .mockReset()
+    .mockImplementation(async ({ from, to }: { from: string; to: string }) => {
+      fixture.files.set(to, fixture.files.get(from)!);
+      fixture.files.delete(from);
+    });
+  fixture.remove.mockReset().mockImplementation(async (uri: string) => {
+    fixture.files.delete(uri);
+  });
+});
+afterEach(() => vi.useRealTimers());
+
+it("writes complete native bytes, closes the handle and atomically publishes the final URI", async () => {
+  const files = await createMobileMediaFiles();
+  const id = await files.publish(png, "image/png");
+  expect(fixture.files.get(`${root}${id}`)).toEqual(png);
+  expect(fixture.close).toHaveBeenCalledOnce();
+  expect(fixture.move).toHaveBeenCalledWith({
+    from: `${root}${id}.tmp`,
+    to: `${root}${id}`,
+  });
+  expect(await files.open(id)).toMatchObject({
+    uri: `${root}${id}`,
+    bytes: png.byteLength,
+  });
+  expect(await files.list()).toEqual([id]);
+  await files.remove(id);
+  expect(await files.open(id)).toBeNull();
+});
+
+it("never reaches native file APIs for unowned paths and never removes explicit downloads", async () => {
+  const files = await createMobileMediaFiles();
+  fixture.files.set(`${root}download.mp3`, png);
+  for (const id of [
+    "../secret",
+    "file:///documents/book.epub",
+    "download.mp3",
+  ]) {
+    await expect(files.open(id)).rejects.toThrow("Media cache unavailable");
+    await expect(files.remove(id)).rejects.toThrow("Media cache unavailable");
+  }
+  expect(fixture.remove).not.toHaveBeenCalled();
+  expect(await files.list()).toEqual([]);
+  expect(fixture.files.has(`${root}download.mp3`)).toBe(true);
+});
+
+it("keeps full-page files in a distinct root and never spends or clears cover ownership", async () => {
+  vi.useFakeTimers();
+  const covers = await createMobileMediaFiles();
+  const pages = await createMobileMediaFiles("pages");
+  const coverId = await covers.publish(png, "image/png");
+  const page = new Uint8Array(MEDIA_CACHE_LIMITS.maxEntryBytes + 1);
+  page.set(png);
+  await expect(covers.publish(page, "image/png")).rejects.toThrow();
+  const pending = pages.publish(page, "image/png");
+  await vi.runAllTimersAsync();
+  const pageId = await pending;
+  expect((await pages.open(pageId))?.uri).toBe(
+    `file:///cache/client-page-images/files/${pageId}`,
+  );
+  expect(await covers.open(pageId)).toBeNull();
+  expect(await pages.open(coverId)).toBeNull();
+  await pages.remove(pageId);
+  expect(await covers.list()).toEqual([coverId]);
+  expect((await covers.open(coverId))?.bytes).toBe(png.byteLength);
+});
+
+it("closes and removes partial files when native writing fails", async () => {
+  const files = await createMobileMediaFiles();
+  fixture.write.mockImplementation(() => {
+    throw new Error("private write failure");
+  });
+  await expect(files.publish(png, "image/png")).rejects.toThrow();
+  expect(fixture.close).toHaveBeenCalledOnce();
+  expect(fixture.move).not.toHaveBeenCalled();
+  expect(fixture.files.size).toBe(0);
+});
+
+it("yields between bounded byte writes before publication", async () => {
+  vi.useFakeTimers();
+  const files = await createMobileMediaFiles();
+  const bytes = new Uint8Array(512 * 1024 + 1);
+  bytes.set(png);
+  const pending = files.publish(bytes, "image/png");
+  expect(fixture.write).toHaveBeenCalledOnce();
+  expect(fixture.move).not.toHaveBeenCalled();
+  await vi.runAllTimersAsync();
+  const id = await pending;
+  expect(fixture.write).toHaveBeenCalledTimes(3);
+  expect(fixture.files.get(`${root}${id}`)).toEqual(bytes);
+});

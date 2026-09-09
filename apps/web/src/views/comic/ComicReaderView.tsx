@@ -11,6 +11,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { runWithRequestDeadline } from "@lumoralingo/api";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import {
   message as describeMessage,
@@ -27,17 +28,17 @@ import {
   createVisualTextRegionActivityContribution,
 } from "@lumoralingo/shared/current-activity";
 
-import { ApiError } from "../../api/auth";
+import { ApiError, authFetch } from "../../api/auth";
+import { useWebComicReadModel } from "./useWebComicReadModel";
+import { getWebClientCache } from "../../lib/webClientCache";
+import { useOcrReadRefresh } from "@lumoralingo/shared";
 import { BackIconButton } from "../../components/ui";
 import { setLexicalMastery } from "../../api/client";
 import {
-  getComicBundle,
   getComicOcrStatus,
-  getComicProgress,
   postComicActivity,
   scanComicOcrPage,
   putComicProgress,
-  type ComicBundle,
   type ContentOcrResponse,
   type ContentOcrResult,
 } from "../../api/comic";
@@ -208,6 +209,7 @@ export interface ComicReaderShellProps {
   fitMode: FitMode;
   loading: boolean;
   error?: MessageDescriptor | null;
+  cacheStatusMessage?: MessageDescriptor | null;
   imageError: boolean;
   imageRetryKey?: number;
   scrollLoadedPageIndexes?: Set<number>;
@@ -672,6 +674,16 @@ const ComicScrollPages = memo(function ComicScrollPages({
 });
 
 export default function ComicReaderView() {
+  const { itemId = "" } = useParams();
+  const model = useWebComicReadModel(getComicSourceId(itemId));
+  return <ComicReaderContent key={model.data.identity} model={model} />;
+}
+
+function ComicReaderContent({
+  model,
+}: {
+  model: ReturnType<typeof useWebComicReadModel>;
+}) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { itemId = "" } = useParams();
@@ -681,22 +693,67 @@ export default function ComicReaderView() {
     [itemId],
   );
 
-  const [bundle, setBundle] = useState<ComicBundle | null>(null);
-  const [pages, setPages] = useState<ComicPage[]>([]);
+  const bundle = model.data.manifest;
+  const documentRevision = bundle?.metadata?.document_revision;
+  const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
+    getWebClientCache(),
+    documentRevision ? `${sourceId}:${documentRevision}` : null,
+  );
+  const getPageImageUrl = useCallback(
+    (page: ComicPage) =>
+      page.imageUrl ??
+      buildContentAssetUrl(sourceId, page.assetPath, { documentRevision }),
+    [sourceId, documentRevision],
+  );
+  const pages = useMemo(
+    () => (bundle ? normalizeComicPages(bundle) : []),
+    [bundle],
+  );
   const [currentPage, setCurrentPage] = useState(0);
-  const [readerMode, setReaderMode] = useState<ComicReaderMode>("paged");
+  const [readerMode, setReaderMode] = useState<ComicReaderMode>(() => {
+    let persistedMode: string | null = null;
+    try {
+      persistedMode = window.localStorage.getItem(readerModeStorageKey);
+    } catch {
+      /* optional preference */
+    }
+    return getInitialComicReaderMode({ pages, persistedMode });
+  });
   const [scrollLoadedPageIndexes, setScrollLoadedPageIndexes] = useState<
     Set<number>
   >(new Set());
   const [fitMode, setFitMode] = useState<FitMode>("page");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [loadVersion, setLoadVersion] = useState(0);
+  const loading = model.data.loading;
+  const error =
+    !bundle && model.data.error
+      ? describeMessage("content:comic.openFailed")
+      : null;
+  const [documentChanged, setDocumentChanged] = useState(false);
+  const [resumeApplied, setResumeApplied] = useState(false);
+  const imageProbe = useRef<AbortController | null>(null);
+  const canWrite = model.actions.canWrite;
+  const documentActions = useRef(model.actions);
+  documentActions.current = model.actions;
+  const handleDocumentFailure = useCallback(async (failure: unknown) => {
+    if (!(failure instanceof ApiError)) return;
+    if ([401, 403, 404, 410].includes(failure.status)) {
+      await documentActions.current.denyAccess(
+        failure.status === 401
+          ? "unauthorized"
+          : failure.status === 403
+            ? "forbidden"
+            : "not-found",
+      );
+    } else if (failure.status === 409) {
+      documentActions.current.markRevisionChanged();
+      setDocumentChanged(true);
+    }
+  }, []);
   const [imageError, setImageError] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
 
   const currentPageRef = useRef(0);
-  const readerModeRef = useRef<ComicReaderMode>("paged");
+  const readerModeRef = useRef<ComicReaderMode>(readerMode);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollPageRefs = useRef<Array<HTMLDivElement | null>>([]);
   const scrollPageMetricsRef = useRef<ComicScrollPageMetric[]>([]);
@@ -707,12 +764,12 @@ export default function ComicReaderView() {
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
-  const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
   const ttsSessionRef = useRef(new TtsPlaybackSession());
   const ocrRequestSeqRef = useRef(0);
+  const readerActiveRef = useRef(true);
 
   const pageCount = pages.length;
   const [currentOcrResult, setCurrentOcrResult] =
@@ -740,6 +797,7 @@ export default function ComicReaderView() {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation,
     isExplaining,
     explainStyle,
@@ -817,6 +875,23 @@ export default function ComicReaderView() {
 
   const applyOcrResponse = useCallback(
     (response: ContentOcrResponse, source: "status" | "scan") => {
+      if (!readerActiveRef.current) return;
+      if (
+        (response.status === "ready" || response.status === "no_text") &&
+        (!documentRevision ||
+          response.source_id !== sourceId ||
+          response.result?.source_id !== sourceId ||
+          response.result.document_revision !== documentRevision ||
+          response.result.target.kind !== "page" ||
+          response.result.target.index !== currentPage)
+      ) {
+        setCurrentOcrResult(null);
+        setOcrStatus("unavailable");
+        setOcrStatusMessage(
+          describeMessage("content:comic.ocrNotAvailablePage"),
+        );
+        return;
+      }
       if (response.status === "ready") {
         const overlay = mapContentOcrResultToComicOverlay(response.result);
         if (overlay) {
@@ -860,7 +935,7 @@ export default function ComicReaderView() {
       );
       setOcrStatusMessage(describeMessage("content:comic.ocrNotAvailablePage"));
     },
-    [],
+    [currentPage, documentRevision, sourceId],
   );
 
   useEffect(() => {
@@ -885,9 +960,25 @@ export default function ComicReaderView() {
 
     void (async () => {
       try {
-        const response = await getComicOcrStatus(sourceId, currentPage, {
-          signal: controller.signal,
-        });
+        const response = await getComicOcrStatus(
+          sourceId,
+          currentPage,
+          {
+            signal: controller.signal,
+            onExpired: () => {
+              setCurrentOcrResult(null);
+              refreshOcr();
+            },
+            onCached: (cached) => {
+              if (
+                !controller.signal.aborted &&
+                ocrRequestSeqRef.current === requestSeq
+              )
+                applyOcrResponse(cached, "status");
+            },
+          },
+          documentRevision,
+        );
         if (ocrRequestSeqRef.current !== requestSeq) return;
         applyOcrResponse(response, "status");
       } catch (error) {
@@ -901,14 +992,28 @@ export default function ComicReaderView() {
           operation: "comic.ocr.status.load",
           severity: "warning",
         });
+        await handleDocumentFailure(error);
+        if (ocrRequestSeqRef.current !== requestSeq) return;
         setCurrentOcrResult(null);
-        setOcrStatus("idle");
-        setOcrStatusMessage(null);
+        setOcrStatus("unavailable");
+        setOcrStatusMessage(
+          describeMessage("content:comic.ocrNotAvailablePage"),
+        );
       }
     })();
 
     return () => controller.abort();
-  }, [applyOcrResponse, currentPage, loading, pageCount, sourceId]);
+  }, [
+    applyOcrResponse,
+    currentPage,
+    documentRevision,
+    loading,
+    pageCount,
+    sourceId,
+    handleDocumentFailure,
+    ocrRefreshVersion,
+    refreshOcr,
+  ]);
 
   useEffect(() => {
     scrollPageRefs.current = scrollPageRefs.current.slice(0, pages.length);
@@ -928,6 +1033,7 @@ export default function ComicReaderView() {
   }, []);
 
   const flushActivity = useCallback(async () => {
+    if (!canWrite() || documentChanged) return;
     const seconds = Math.min(
       300,
       Math.floor(pendingActivityMsRef.current / 1000),
@@ -946,10 +1052,11 @@ export default function ComicReaderView() {
         severity: "warning",
       });
     }
-  }, [sourceId]);
+  }, [canWrite, documentChanged, sourceId]);
 
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current, _force = false) => {
+      if (!canWrite() || documentChanged) return;
       if (
         !shouldFlushComicProgress({
           isHydrated: progressHydratedRef.current,
@@ -974,7 +1081,12 @@ export default function ComicReaderView() {
       dirtyProgressRef.current = false;
       progressSaveInFlightRef.current = true;
       try {
-        const response = await putComicProgress(sourceId, pageIndex);
+        const response = await putComicProgress(
+          sourceId,
+          pageIndex,
+          documentRevision,
+        );
+        if (!canWrite()) return;
         if (
           !completedTrackedRef.current &&
           (response.is_completed ||
@@ -998,6 +1110,13 @@ export default function ComicReaderView() {
           origin: "web",
         });
       } catch (err) {
+        if (!canWrite()) return;
+        await handleDocumentFailure(err);
+        if (err instanceof ApiError && err.status === 409) {
+          model.actions.markRevisionChanged();
+          setDocumentChanged(true);
+          progressHydratedRef.current = false;
+        }
         dirtyProgressRef.current = true;
         reportWebActionFailure(err, {
           operation: "comic.progress.save",
@@ -1007,7 +1126,15 @@ export default function ComicReaderView() {
         progressSaveInFlightRef.current = false;
       }
     },
-    [itemId, sourceId],
+    [
+      canWrite,
+      documentChanged,
+      documentRevision,
+      itemId,
+      sourceId,
+      model.actions,
+      handleDocumentFailure,
+    ],
   );
 
   const trackImageLoadFailure = useCallback(
@@ -1280,136 +1407,123 @@ export default function ComicReaderView() {
     [recordInteraction],
   );
 
+  const finalWrites = useRef({ flushProgress, flushActivity });
+  finalWrites.current = { flushProgress, flushActivity };
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setBundle(null);
-    setPages([]);
-    setReaderMode("paged");
-    readerModeRef.current = "paged";
-    setScrollLoadedPageIndexes(new Set());
-    setImageError(false);
-    setImageRetryKey(0);
-    completedTrackedRef.current = false;
-    imageFailureTrackedRef.current = new Set();
-    scrollPageRefs.current = [];
-    scrollPageMetricsRef.current = [];
-    progressHydratedRef.current = false;
-    dirtyProgressRef.current = false;
-    currentPageRef.current = 0;
-    lastInteractionAtRef.current = null;
-    pendingActivityMsRef.current = 0;
-    ocrRequestSeqRef.current += 1;
-    setCurrentOcrResult(null);
-    setOcrStatus("idle");
-    setOcrStatusMessage(null);
-
-    void (async () => {
-      try {
-        const [bundlePayload, progressPayload] = await Promise.all([
-          getComicBundle(sourceId),
-          getComicProgress(sourceId).catch(() => null),
-        ]);
-        if (cancelled) return;
-        const normalizedPages = normalizeComicPages(bundlePayload);
-        const savedIndex =
-          progressPayload?.anchor?.kind === "page"
-            ? progressPayload.anchor.index
-            : 0;
-        const startIndex = getBoundedComicPageIndex(
-          savedIndex,
-          normalizedPages.length,
-        );
-        let persistedReaderMode: string | null = null;
-        try {
-          persistedReaderMode =
-            window.localStorage.getItem(readerModeStorageKey);
-        } catch {
-          persistedReaderMode = null;
-        }
-        const initialReaderMode = getInitialComicReaderMode({
-          pages: normalizedPages,
-          persistedMode: persistedReaderMode,
-        });
-        setBundle(bundlePayload);
-        setPages(normalizedPages);
-        setReaderMode(initialReaderMode);
-        setScrollLoadedPageIndexes(
-          new Set(
-            initialReaderMode === "scroll"
-              ? getComicPageIndexesToLoad({
-                  currentIndex: startIndex,
-                  pageCount: normalizedPages.length,
-                  before: SCROLL_IMAGE_LOAD_BEFORE,
-                  after: SCROLL_IMAGE_LOAD_AFTER,
-                  retainBefore: SCROLL_IMAGE_RETAIN_BEFORE,
-                  retainAfter: SCROLL_IMAGE_RETAIN_AFTER,
-                })
-              : [],
-          ),
-        );
-        setCurrentPage(startIndex);
-        currentPageRef.current = startIndex;
-        readerModeRef.current = initialReaderMode;
-        completedTrackedRef.current = Boolean(progressPayload?.is_completed);
-        progressHydratedRef.current = true;
-        trackEvent({
-          event_name: "visual_reading_open_comic",
-          module: "visual_reading",
-          action: "open_comic",
-          source_type: "comic",
-          content_id: itemId,
-          attributes: { restored_page_index: startIndex },
-        });
-      } catch (err: unknown) {
-        if (!cancelled) {
-          const feedback = resolveWebActionFailure(
-            err,
-            {
-              titleDescriptor: describeMessage(
-                "content:comic.readerUnavailable",
-              ),
-              messageDescriptor: describeMessage("content:comic.openFailed"),
-            },
-            { operation: "comic.reader.load" },
-          );
-          setError(feedback.messageDescriptor);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    activityTimerRef.current = setInterval(() => {
-      void flushActivity();
-    }, ACTIVITY_FLUSH_INTERVAL_MS);
-
+    readerActiveRef.current = true;
+    const unsubscribeScope = getWebClientCache().subscribe((change) => {
+      if (change.kind !== "scope") return;
+      readerActiveRef.current = false;
+      ocrRequestSeqRef.current += 1;
+      imageProbe.current?.abort();
+    });
+    const timer = setInterval(
+      () => void finalWrites.current.flushActivity(),
+      ACTIVITY_FLUSH_INTERVAL_MS,
+    );
     return () => {
-      cancelled = true;
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
-      if (activityTimerRef.current) {
-        clearInterval(activityTimerRef.current);
-        activityTimerRef.current = null;
-      }
-      if (scrollRafRef.current !== null) {
+      unsubscribeScope();
+      readerActiveRef.current = false;
+      clearInterval(timer);
+      ocrRequestSeqRef.current += 1;
+      imageProbe.current?.abort();
+      if (progressTimerRef.current) clearTimeout(progressTimerRef.current);
+      if (scrollRafRef.current !== null)
         window.cancelAnimationFrame(scrollRafRef.current);
-        scrollRafRef.current = null;
-      }
-      void flushProgress(currentPageRef.current, true);
-      void flushActivity();
+      void finalWrites.current.flushProgress(currentPageRef.current, true);
+      void finalWrites.current.flushActivity();
     };
+  }, []);
+
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!bundle || opened.current) return;
+    opened.current = true;
+    setScrollLoadedPageIndexes(getScrollLoadedPageWindow(0));
+    trackEvent({
+      event_name: "visual_reading_open_comic",
+      module: "visual_reading",
+      action: "open_comic",
+      source_type: "comic",
+      content_id: itemId,
+    });
+  }, [bundle, getScrollLoadedPageWindow, itemId]);
+
+  useEffect(() => {
+    if (!model.data.resume || !model.actions.canWrite()) {
+      progressHydratedRef.current = false;
+      return;
+    }
+    progressHydratedRef.current = true;
+    setDocumentChanged(false);
+    if (resumeApplied) return;
+    completedTrackedRef.current = model.data.completed === true;
+    if (!dirtyProgressRef.current) {
+      const index = getBoundedComicPageIndex(
+        model.data.resume.pageIndex,
+        pages.length,
+      );
+      currentPageRef.current = index;
+      setCurrentPage(index);
+      setScrollLoadedPageIndexes(getScrollLoadedPageWindow(index));
+    } else {
+      scheduleProgressSave(currentPageRef.current);
+    }
+    setResumeApplied(true);
   }, [
-    flushActivity,
-    flushProgress,
-    itemId,
-    loadVersion,
-    readerModeStorageKey,
-    sourceId,
+    model.data.resume,
+    model.data.completed,
+    model.actions,
+    resumeApplied,
+    pages.length,
+    getScrollLoadedPageWindow,
+    scheduleProgressSave,
   ]);
+
+  const inspectImageFailure = useCallback(
+    async (pageIndex: number) => {
+      setImageError(true);
+      trackImageLoadFailure(pageIndex);
+      if (imageProbe.current || !pages[pageIndex]) return;
+      const controller = new AbortController();
+      imageProbe.current = controller;
+      try {
+        const status = await runWithRequestDeadline(
+          async (signal) => {
+            const response = await authFetch(
+              getPageImageUrl(pages[pageIndex]),
+              {
+                signal,
+              },
+            );
+            await response.body?.cancel();
+            return response.status;
+          },
+          15_000,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if ([401, 403, 404, 410].includes(status)) {
+          await model.actions.denyAccess(
+            status === 401
+              ? "unauthorized"
+              : status === 403
+                ? "forbidden"
+                : "not-found",
+          );
+        } else if (status === 409) {
+          model.actions.markRevisionChanged();
+          setDocumentChanged(true);
+          progressHydratedRef.current = false;
+        }
+      } catch {
+        /* Keep the image retry action for transient transport failures. */
+      } finally {
+        if (imageProbe.current === controller) imageProbe.current = null;
+      }
+    },
+    [getPageImageUrl, model.actions, pages, trackImageLoadFailure],
+  );
 
   useEffect(() => {
     const handlePageHide = () => {
@@ -1434,6 +1548,7 @@ export default function ComicReaderView() {
     return () => window.cancelAnimationFrame(frame);
   }, [
     loading,
+    resumeApplied,
     pageCount,
     readerMode,
     refreshScrollPageMetrics,
@@ -1561,7 +1676,7 @@ export default function ComicReaderView() {
   );
 
   const handleRequestOcrScan = useCallback(async () => {
-    if (pageCountRef.current <= 0) return;
+    if (!readerActiveRef.current || pageCountRef.current <= 0) return;
     const pageIndex = currentPageRef.current;
     const requestSeq = ocrRequestSeqRef.current + 1;
     ocrRequestSeqRef.current = requestSeq;
@@ -1570,11 +1685,17 @@ export default function ComicReaderView() {
     setOcrStatusMessage(describeMessage("content:comic.ocrScanningCurrent"));
 
     try {
-      const response = await scanComicOcrPage(sourceId, pageIndex);
+      const response = await scanComicOcrPage(
+        sourceId,
+        pageIndex,
+        undefined,
+        documentRevision,
+      );
       if (ocrRequestSeqRef.current !== requestSeq) return;
       applyOcrResponse(response, "scan");
     } catch (error) {
       if (ocrRequestSeqRef.current !== requestSeq) return;
+      await handleDocumentFailure(error);
       setCurrentOcrResult(null);
       setOcrStatus(
         error instanceof ApiError && error.status === 503
@@ -1583,7 +1704,7 @@ export default function ComicReaderView() {
       );
       setOcrStatusMessage(getOcrRequestErrorMessage(error));
     }
-  }, [applyOcrResponse, sourceId]);
+  }, [applyOcrResponse, documentRevision, handleDocumentFailure, sourceId]);
 
   const playOcrTtsAudio = useCallback(async (text: string) => {
     if (!text.trim()) return;
@@ -1640,6 +1761,7 @@ export default function ComicReaderView() {
         title={bundle?.title}
         pages={pages}
         sourceId={sourceId}
+        getPageImageUrl={getPageImageUrl}
         currentPage={currentPage}
         readerMode={readerMode}
         fitMode={fitMode}
@@ -1659,20 +1781,34 @@ export default function ComicReaderView() {
           navigateBackOr(navigate, "/nav?collection=visual-reading")
         }
         onBackToLibrary={() => navigate("/comic")}
-        onRetryLoad={() => setLoadVersion((version) => version + 1)}
+        onRetryLoad={() => void model.actions.retry()}
+        cacheStatusMessage={
+          bundle &&
+          (documentChanged ||
+            model.data.revisionChanged ||
+            model.data.savedPreview ||
+            !model.data.resume ||
+            model.data.error)
+            ? describeMessage(
+                documentChanged || model.data.revisionChanged
+                  ? "content:comic.documentChanged"
+                  : !model.data.resume
+                    ? "content:comic.resumePendingPreview"
+                    : "content:comic.cachedPreview",
+              )
+            : null
+        }
         onChangeReaderMode={changeReaderMode}
         onChangeFitMode={changeFitMode}
         onGoToPage={goToPage}
         onSeekRatio={jumpToProgressRatio}
         onRetryImage={() => {
+          void model.actions.retry();
           setImageError(false);
           setImageRetryKey((value) => value + 1);
           recordInteraction();
         }}
-        onImageError={(pageIndex) => {
-          setImageError(true);
-          trackImageLoadFailure(pageIndex);
-        }}
+        onImageError={(pageIndex) => void inspectImageFailure(pageIndex)}
         scrollContainerRef={scrollContainerRef}
         onScroll={handleScroll}
         onPageElement={setScrollPageElement}
@@ -1682,6 +1818,7 @@ export default function ComicReaderView() {
         selectedWord={selectedWord}
         inspectorData={inspectorData}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         onClose={closeInspector}
         onPlayAudio={playOcrTtsAudio}
         onLookupInteraction={recordLookupInteraction}
@@ -1723,6 +1860,7 @@ export function ComicReaderShell({
   fitMode,
   loading,
   error,
+  cacheStatusMessage,
   imageError,
   imageRetryKey = 0,
   scrollLoadedPageIndexes = new Set<number>(),
@@ -2014,6 +2152,25 @@ export function ComicReaderShell({
         </div>
       </header>
 
+      {cacheStatusMessage ? (
+        <div
+          role="status"
+          className="flex shrink-0 items-center gap-3 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary"
+        >
+          <span className="min-w-0 flex-1">
+            {formatMessage(cacheStatusMessage)}
+          </span>
+          {onRetryLoad ? (
+            <button
+              type="button"
+              className="font-semibold underline"
+              onClick={onRetryLoad}
+            >
+              {t("common:actions.retry")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <main className="relative flex-1 min-h-0 overflow-hidden">
         <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
         {ocrStatusMessage ? (

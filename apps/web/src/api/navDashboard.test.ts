@@ -281,7 +281,9 @@ describe("navDashboard API adapter", () => {
   });
 
   it("merges explicitly mirrored Desktop audiobooks in the remote summary", () => {
-    const summary = {
+    const summary: Parameters<
+      typeof mergeDesktopAudiobooksIntoSourceSummary
+    >[0] = {
       schema_version: "1",
       collections: {
         reading: { count: 0, previews: [] },
@@ -369,7 +371,9 @@ describe("navDashboard API adapter", () => {
   });
 
   it("uses the local catalog once when Desktop shares the active backend", () => {
-    const summary = {
+    const summary: Parameters<
+      typeof mergeDesktopAudiobooksIntoSourceSummary
+    >[0] = {
       schema_version: "1",
       collections: {
         reading: { count: 0, previews: [] },

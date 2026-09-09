@@ -1,0 +1,144 @@
+import { expect, test } from "@playwright/test";
+import {
+  fulfillCommonAuthenticatedRoute,
+  fulfillNavBootstrapRoute,
+  installAuthenticatedSession,
+  installStrictApiMock,
+} from "./helpers/apiMock";
+
+test("the actual podcast feed restores before network, replaces paged tails and clears denied data", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await installAuthenticatedSession(page);
+  let phase: "warm" | "validating" | "updated" | "denied" = "warm";
+  let release!: () => void;
+  const barrier = new Promise<void>((done) => {
+    release = done;
+  });
+  const calls: Array<{ phase: string; offset: number; etag?: string }> = [];
+  let jobsReads = 0;
+  await installStrictApiMock(page, "podcast feed cache", async (route, url) => {
+    if (url.pathname === "/api/podcast/feed/2") {
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      calls.push({
+        phase,
+        offset,
+        etag: route.request().headers()["if-none-match"],
+      });
+      if (phase === "validating") await barrier;
+      if (phase === "denied") {
+        await route.fulfill({ status: 403, json: {} });
+        return true;
+      }
+      const label = phase === "warm" ? "Cached" : "Updated";
+      await route.fulfill({
+        headers: { ETag: phase === "warm" ? '"feed-v1"' : '"feed-v2"' },
+        json: {
+          feed: {
+            id: 2,
+            title: "Cached Fixture Feed",
+            rss_url: "https://feed.test/rss?token=private",
+          },
+          is_subscribed: true,
+          total_episodes: 72,
+          episodes: Array.from(
+            { length: Math.min(50, 72 - offset) },
+            (_, index) => ({
+              id: (phase === "warm" ? 0 : 1000) + offset + index + 1,
+              guid: `episode-${offset + index}`,
+              title: `${label} episode ${offset + index}`,
+              audio_url: "https://provider.test/audio?signature=private",
+              duration_seconds: 100,
+              file_size: 1000,
+              position_seconds: 100,
+              progress_percent: 100,
+              is_finished: true,
+              transcript_status: "missing",
+            }),
+          ),
+        },
+      });
+      return true;
+    }
+    if (url.pathname === "/api/podcast/transcription-jobs/batch") {
+      jobsReads++;
+      if (phase === "validating") await barrier;
+      await route.fulfill({ json: { jobs: {} } });
+      return true;
+    }
+    if (url.pathname === "/api/podcast/favorites/ids") {
+      await route.fulfill({ json: { episode_ids: [] } });
+      return true;
+    }
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    return fulfillNavBootstrapRoute(route, url);
+  });
+  await page.goto("/podcast/feed/2");
+  await expect(
+    page.getByRole("heading", { name: "Cached episode 0", exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => calls.length).toBe(2);
+  await expect.poll(() => jobsReads).toBe(1);
+  await page.getByRole("button", { name: /Load more/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Cached episode 50", exact: true }),
+  ).toBeAttached();
+  await page.clock.fastForward(16 * 60_000);
+  phase = "validating";
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect
+      .poll(() => calls.filter((call) => call.phase === "validating").length)
+      .toBe(2);
+    const first = page.getByRole("heading", {
+      name: "Cached episode 0",
+      exact: true,
+    });
+    await expect(first).toBeVisible();
+    await expect(first).not.toHaveClass(/line-through/);
+    await expect(
+      page.getByRole("button", { name: "Subscribe", exact: true }),
+    ).toHaveCount(0);
+    const validating = calls.filter((call) => call.phase === "validating");
+    // Expired progress is not displayed, but its retained validator may still
+    // request a 304. A validator is not permission to render before validation.
+    expect(validating.map((call) => call.etag).sort()).toEqual([
+      '"feed-v1"',
+      '"feed-v1"',
+    ]);
+  } finally {
+    phase = "updated";
+    release();
+  }
+  await expect(
+    page.getByRole("heading", { name: "Updated episode 0", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Cached episode 50", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: /Load more/i }).click();
+  await expect(
+    page.getByRole("heading", { name: "Updated episode 50", exact: true }),
+  ).toBeAttached();
+  expect(
+    calls
+      .filter((call) => call.phase === "updated" && call.offset === 50)
+      .every((call) => !call.etag),
+  ).toBe(true);
+  // Only state is stale: its denial must retire the still-fresh catalog too.
+  await page.clock.fastForward(6_000);
+  phase = "denied";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Updated episode 0", exact: true }),
+  ).toHaveCount(0);
+  const deniedReads = calls.filter((call) => call.phase === "denied").length;
+  await page.clock.fastForward(5_000);
+  expect(calls.filter((call) => call.phase === "denied")).toHaveLength(
+    deniedReads,
+  );
+});

@@ -9,10 +9,20 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 
 const activityProbe = createCurrentActivityTestProbe();
 
 import SourceLibraryView from "./SourceLibraryView";
+vi.mock(
+  "../components/CachedImage",
+  () => import("../test/uncachedImageViewMock"),
+);
 
 const sourcesApiMocks = vi.hoisted(() => ({
   getLocalSourceLibrary: vi.fn(),
@@ -24,6 +34,111 @@ const sourcesApiMocks = vi.hoisted(() => ({
 const routerMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
+const cacheFixture = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+  request: vi.fn(),
+}));
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheFixture.cache,
+  getWebClientReadQueryClient: () => cacheFixture.queries.client,
+}));
+vi.mock("../api/auth", () => ({ authFetch: cacheFixture.request }));
+
+// These presentation fixtures describe a full library state, including several
+// pre-pagination fixtures with books inside itemsLimit: 0 responses. Serve the
+// directory/state projections and first book page from that SAME fixture state.
+// Raw HTTP timing/counts and persistence are covered separately by cache tests.
+function installLibraryFixtureTransport() {
+  type Library = { sources: LocalSourceLibrarySource[] };
+  let metadata: Promise<Library> | null = null;
+  let latest: Library | null = null;
+  const servedHeads = new Set<string>();
+  const normalize = (value: Library): Library => ({
+    sources: value.sources.map((source, index) => ({
+      ...source,
+      source_db_id: source.source_db_id ?? index + 1,
+      item_count: source.item_count ?? source.items.length,
+    })),
+  });
+  cacheFixture.request.mockImplementation(async (path: string) => {
+    const params = new URL(path, "https://fixture.test").searchParams;
+    const sourceId = params.get("source_id");
+    const offset = Number(params.get("items_offset") ?? 0);
+    const limit = Number(params.get("items_limit") ?? 0);
+    const collectionKey = params.get("collection_key");
+    if (!sourceId) {
+      if (!metadata) {
+        metadata = Promise.resolve(
+          sourcesApiMocks.getLocalSourceLibrary({ itemsLimit: 0 }),
+        ).then((value: Library) => {
+          latest = normalize(value);
+          servedHeads.clear();
+          return latest;
+        });
+        const current = metadata;
+        void current
+          .finally(() =>
+            queueMicrotask(() => {
+              if (metadata === current) metadata = null;
+            }),
+          )
+          .catch(() => undefined);
+      }
+      return Response.json(await metadata);
+    }
+    if (metadata) await metadata;
+    const source = latest?.sources.find(
+      (source) => source.source_id === sourceId,
+    );
+    const headKey = `${sourceId}:${collectionKey ?? "all"}`;
+    if (
+      offset === 0 &&
+      source?.items.length &&
+      !servedHeads.has(headKey) &&
+      (!collectionKey || !source.has_more_items)
+    ) {
+      servedHeads.add(headKey);
+      const collection = source.library_collections?.find(
+        (entry) => entry.collection_key === collectionKey,
+      );
+      const items = collection
+        ? source.items.filter((item) => {
+            const rules = collection.match_rules;
+            const folder = item.library_folder?.folder_key ?? "";
+            return (
+              rules.item_ids?.includes(item.item_id) ||
+              rules.folder_keys?.includes(folder) ||
+              rules.folder_prefixes?.some(
+                (prefix) =>
+                  folder === prefix || folder.startsWith(`${prefix}/`),
+              )
+            );
+          })
+        : source.items;
+      return Response.json({
+        sources: [
+          {
+            ...source,
+            items: items.slice(0, limit),
+            items_offset: 0,
+            items_limit: limit,
+            has_more_items: source.has_more_items ?? items.length > limit,
+          },
+        ],
+      });
+    }
+    const result = normalize(
+      await sourcesApiMocks.getLocalSourceLibrary({
+        sourceId,
+        collectionKey,
+        itemsLimit: limit,
+        itemsOffset: offset,
+      }),
+    );
+    return Response.json(result);
+  });
+}
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
@@ -120,6 +235,11 @@ function LocationProbe() {
 
 describe("SourceLibraryView", () => {
   beforeEach(() => {
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
+    cacheFixture.cache.setScope("source-library-test");
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    cacheFixture.request.mockReset();
+    installLibraryFixtureTransport();
     activityProbe.clear();
     sourcesApiMocks.getLocalSourceLibrary.mockReset();
     sourcesApiMocks.getContentIndexStatus.mockReset();
@@ -213,6 +333,8 @@ describe("SourceLibraryView", () => {
   });
 
   afterEach(() => {
+    cacheFixture.queries.dispose();
+    cacheFixture.cache.dispose();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -256,7 +378,9 @@ describe("SourceLibraryView", () => {
     expect(
       await screen.findByRole("heading", { name: "Local Library" }),
     ).toBeVisible();
-    expect(screen.getAllByText("Local Book").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Local Book")).length).toBeGreaterThan(
+      0,
+    );
 
     const sourceSwitcher = screen.getByRole("group", {
       name: /source shelves/i,
@@ -390,8 +514,10 @@ describe("SourceLibraryView", () => {
     );
 
     await screen.findByRole("heading", { name: "Local Library" });
-    await user.click(screen.getByRole("button", { name: /comics/i }));
-    await user.click(screen.getByRole("button", { name: "Open Comic One" }));
+    await user.click(await screen.findByRole("button", { name: /comics/i }));
+    await user.click(
+      await screen.findByRole("button", { name: "Open Comic One" }),
+    );
 
     expect(sourcesApiMocks.openItem).not.toHaveBeenCalledWith(
       13,

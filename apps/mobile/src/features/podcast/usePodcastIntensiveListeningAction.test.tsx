@@ -112,6 +112,35 @@ const openEpisode = async (hook: ReturnType<typeof renderAction>) => {
 };
 
 describe("usePodcastIntensiveListeningAction", () => {
+  it("does not navigate or start a job after the action's account becomes inactive", async () => {
+    let active = true;
+    let finish!: (value: null) => void;
+    mocks.getCurrentTranscriptionJob.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const hook = renderHook(() =>
+      usePodcastIntensiveListeningAction({
+        feedId: 7,
+        podcastScopeKey: "scope-1",
+        isStillActive: () => active,
+      }),
+    );
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = hook.result.current.openIntensiveListening(episode);
+    });
+    active = false;
+    await act(async () => {
+      finish(null);
+      await pending;
+    });
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.fileUris.length = 0;

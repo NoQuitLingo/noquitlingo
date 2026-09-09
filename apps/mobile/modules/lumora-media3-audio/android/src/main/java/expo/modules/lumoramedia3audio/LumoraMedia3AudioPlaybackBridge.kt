@@ -25,12 +25,23 @@ internal object LumoraMedia3AudioPlaybackBridge {
   private var currentService: LumoraMedia3AudioPlaybackService? = null
   private var nextSourceGeneration = 0
   private var pendingRequest: Media3AudioPlaybackRequest? = null
+  private val cacheOwner = Media3CacheOwnerLease()
+
+  fun bindCacheOwner(context: Context, scope: String?): Int {
+    // Stop the old owner and pending starts before publishing the next lease.
+    // No cache, download, ledger, or user-data files are deleted here.
+    stop(context)
+    return cacheOwner.bind(scope)
+  }
 
   fun start(
     context: Context,
     request: Media3AudioPlaybackRequest,
     callbacks: Media3AudioPlaybackCallbacks
   ) {
+    require(cacheOwner.matches(request.cacheOwnerScope, request.cacheOwnerGeneration)) {
+      "Media3 playback owner changed."
+    }
     callbackRegistry.attach(callbacks)
     pendingRequest = request.copy(sourceGeneration = ++nextSourceGeneration)
     ensureServiceStarted(context, request.isPlaying)
@@ -58,7 +69,9 @@ internal object LumoraMedia3AudioPlaybackBridge {
   fun takePendingRequest(): Media3AudioPlaybackRequest? {
     val request = pendingRequest
     pendingRequest = null
-    return request
+    return request?.takeIf {
+      cacheOwner.matches(it.cacheOwnerScope, it.cacheOwnerGeneration)
+    }
   }
 
   fun pause() {
@@ -81,7 +94,14 @@ internal object LumoraMedia3AudioPlaybackBridge {
     currentService?.setPcmEnabled(enabled)
   }
 
-  fun appendQueue(items: List<Media3AudioQueueItem>): Map<String, Any?> {
+  fun appendQueue(
+    items: List<Media3AudioQueueItem>,
+    ownerScope: String?,
+    ownerGeneration: Int
+  ): Map<String, Any?> {
+    if (!cacheOwner.matches(ownerScope, ownerGeneration) || items.any { it.episodeId.isNullOrBlank() }) {
+      return mapOf("appended" to false, "reason" to "owner_changed")
+    }
     val service = currentService ?: return mapOf(
       "appended" to false,
       "reason" to "service_missing"

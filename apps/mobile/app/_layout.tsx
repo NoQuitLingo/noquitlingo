@@ -47,6 +47,9 @@ import {
   getMobileAuthGuardRedirectRequestKey,
 } from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
+import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
+import { getMobileClientCache } from "../src/lib/mobileClientCache";
+import { bindClientReadQueryCache } from "@lumoralingo/shared";
 import { motionTokens } from "../src/styles/tokens";
 import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
@@ -88,20 +91,21 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
 });
 
 function RootContent() {
+  useEffect(
+    () => bindClientReadQueryCache(queryClient, getMobileClientCache()),
+    [],
+  );
   useSemanticBackgroundActivitySources("mobile", "mobile");
   const { locale } = useI18n();
   const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
   const initializeAuth = useAuthStore((state) => state._initialize);
   const user = useCurrentUser();
   const notificationsEnabled = useSettingsStore(
     (state) => state.notificationsEnabled,
   );
   const reminderTime = useSettingsStore((state) => state.reminderTime);
-  const backendOverrideEnabled = useSettingsStore(
-    (state) => state.backendOverrideEnabled,
-  );
-  const backendBaseUrl = useSettingsStore((state) => state.backendBaseUrl);
   const segments = useSegments();
   const params = useGlobalSearchParams<{ mode?: string | string[] }>();
   const authMode = params.mode;
@@ -121,6 +125,7 @@ function RootContent() {
 
   // Init Auth & Services & AppState Listener
   useEffect(() => {
+    const stopQueryLifecycle = startMobileQueryLifecycle();
     void (async () => {
       await initializeAuthRuntimeFromStorage();
       await initializeAuth();
@@ -163,6 +168,7 @@ function RootContent() {
 
     return () => {
       subscription.remove();
+      stopQueryLifecycle();
     };
   }, [initializeAuth]);
 
@@ -178,40 +184,35 @@ function RootContent() {
   }, [locale, reminderTime, notificationsEnabled]);
 
   useEffect(() => {
-    if (!isInitialized) return;
+    const synchronize = () => {
+      const state = useAuthStore.getState();
+      const nextScope = `${state.sessionScope ?? "unbound"}:${state.user?.id ?? "anonymous"}`;
+      const previousScope = queryCacheScopeRef.current;
+      queryCacheScopeRef.current = nextScope;
 
-    const backendScope = backendOverrideEnabled
-      ? backendBaseUrl.trim()
-      : "default-backend";
-    const nextScope = `${user?.id ?? "anonymous"}:${user?.email ?? ""}:${backendScope}`;
-    const previousScope = queryCacheScopeRef.current;
-    queryCacheScopeRef.current = nextScope;
-
-    if (previousScope !== null && previousScope !== nextScope) {
-      usePodcastStore.getState().reset();
-      resetPodcastPlaybackContextSnapshot();
-      resetMobilePodcastActivityMetadata();
-      resetCurrentActivityRuntime();
-      resetMobileOcrRuntime();
-      queryClient.clear();
-      void audioService.unload().catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "podcast.playback.stop_for_account_change",
-          severity: "warning",
+      if (previousScope !== null && previousScope !== nextScope) {
+        usePodcastStore.getState().reset();
+        resetPodcastPlaybackContextSnapshot();
+        resetMobilePodcastActivityMetadata();
+        resetCurrentActivityRuntime();
+        resetMobileOcrRuntime();
+        queryClient.clear();
+        void audioService.unload().catch((error) => {
+          reportMobileActionFailure(error, {
+            operation: "podcast.playback.stop_for_account_change",
+            severity: "warning",
+          });
         });
-      });
-    }
-  }, [
-    backendBaseUrl,
-    backendOverrideEnabled,
-    isInitialized,
-    user?.email,
-    user?.id,
-  ]);
+      }
+    };
+    synchronize();
+    return useAuthStore.subscribe(synchronize);
+  }, []);
 
   // Auth Guard
   useEffect(() => {
     if (!isInitialized || !fontsLoaded) return;
+    if (isAuthLoading && !user) return;
 
     const redirectTarget = getMobileAuthGuardRedirect({
       hasUser: Boolean(user),
@@ -236,7 +237,15 @@ function RootContent() {
     if (redirectTarget) {
       router.replace(redirectTarget as never);
     }
-  }, [user, segments, authMode, isInitialized, fontsLoaded, router]);
+  }, [
+    user,
+    segments,
+    authMode,
+    isInitialized,
+    isAuthLoading,
+    fontsLoaded,
+    router,
+  ]);
 
   useEffect(() => {
     if (fontsLoaded && isInitialized) {

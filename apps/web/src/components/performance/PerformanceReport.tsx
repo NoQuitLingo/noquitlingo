@@ -9,10 +9,13 @@ import {
 } from "lucide-react";
 import {
   getPerformanceWindowDays,
+  usePerformanceStats,
+  useStudyTimeDetail,
+  useStatisticsCalendar,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
-import { type MessageDescriptor, type MessageKey } from "@lumoralingo/i18n";
+import { type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import Card from "./cards/Card";
 import StudyTimeChart from "./widgets/StudyTimeChart";
@@ -24,77 +27,14 @@ import {
   selectLearningActivityDailyData,
 } from "./learningActivityData";
 
-import { apiGet } from "../../api/auth";
+import { authFetch } from "../../api/auth";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../../lib/webClientCache";
 import AppTopNav from "../layout/AppTopNav";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
-import {
-  reportWebActionFailure,
-  resolveWebActionFailure,
-} from "../../utils/actionFailureReporting";
-
-interface StudyTimeSummary {
-  total_minutes: number;
-  breakdown?: {
-    youtube?: number;
-    sentence_review?: number;
-    article_review?: number;
-    review?: number;
-  };
-}
-
-interface DailyStudyEntry {
-  date: string;
-  label?: string;
-  period_start?: string;
-  period_end?: string;
-  total: number;
-  reading: number;
-  visual_reading?: number;
-  youtube?: number;
-  sentence_study: number;
-  voice: number;
-  sentence_review?: number;
-  article_review?: number;
-  review?: number;
-  podcast?: number;
-  podcast_normal?: number;
-  podcast_intensive?: number;
-}
-
-interface StudyTimeDetailData {
-  daily: DailyStudyEntry[];
-  podcast_channels: PodcastChannelEntry[];
-}
-
-interface PodcastChannelEntry {
-  feed_id: number;
-  title: string;
-  image_url?: string | null;
-  total_seconds: number;
-  total_minutes: number;
-}
-
-interface ReadingStats {
-  total_words: number;
-  articles_count: number;
-}
-
-interface SentenceProfile {
-  recommendation?: string;
-  clear_rate?: number;
-  unclear_count: number;
-  vocab_gap_count: number;
-  grammar_gap_count: number;
-  meaning_gap_count?: number;
-  collocation_gap_count: number;
-  total_sentences_studied: number;
-  clear_count: number;
-}
-
-interface PerformanceData {
-  study_time: StudyTimeSummary;
-  reading_stats: ReadingStats;
-}
+import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
   day: "learning:performance.granularity.day",
@@ -107,86 +47,57 @@ const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
  * Combines: Study Time, Reading Stats, and Sentence Study Profile
  */
 const PerformanceReport = () => {
-  const { formatMessage, formatter, t } = useI18n();
-  const [data, setData] = useState<PerformanceData | null>(null);
-  const [profile, setProfile] = useState<SentenceProfile | null>(null);
-  const [studyTimeDetail, setStudyTimeDetail] =
-    useState<StudyTimeDetailData | null>(null);
-  const [contributionDaily, setContributionDaily] = useState<DailyStudyEntry[]>(
-    [],
-  );
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<MessageDescriptor | null>(null);
-  const [reloadVersion, setReloadVersion] = useState(0);
+  const { formatter, t, locale } = useI18n();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
-  const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
+  const calendar = useStatisticsCalendar();
+  const runtime = {
+    cache: getWebClientCache(),
+    queryClient: getWebClientReadQueryClient(),
+    request: authFetch,
+    calendar,
+    locale,
+  };
+  const {
+    stats: data,
+    profile,
+    isLoading,
+    error,
+    profileError,
+    showingSavedData,
+    refetch,
+  } = usePerformanceStats(days, granularity, runtime);
+  const detailQuery = useStudyTimeDetail(days, granularity, runtime);
+  const yearQuery = useStudyTimeDetail(365, "day", runtime);
+  const studyTimeDetail = detailQuery.data;
+  const contributionDaily = yearQuery.data?.daily ?? [];
+  const hasData = Boolean(data || profile || studyTimeDetail || yearQuery.data);
+  const loading =
+    !hasData && (isLoading || detailQuery.isLoading || yearQuery.isLoading);
+  const loadError =
+    error || profileError || detailQuery.error || yearQuery.error;
+  const refresh = () =>
     Promise.all([
-      apiGet(`/api/performance?days=${days}&granularity=${granularity}`),
-      apiGet("/api/sentence-study/profile"),
-      apiGet(
-        `/api/performance/study-time?days=${days}&granularity=${granularity}&tz=${encodeURIComponent(userTimezone)}`,
-      ),
-    ])
-      .then(([performanceData, profileData, studyTimeData]) => {
-        if (cancelled) return;
-        setData(performanceData as PerformanceData);
-        setProfile(profileData as SentenceProfile);
-        setStudyTimeDetail(studyTimeData as StudyTimeDetailData);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setLoadError(
-          resolveWebActionFailure(
-            error,
-            {
-              titleDescriptor: {
-                id: "learning:performance.errors.unavailableTitle",
-              },
-              messageDescriptor: {
-                id: "learning:performance.errors.unavailableMessage",
-              },
-            },
-            { operation: "performance.insights.load" },
-          ).messageDescriptor,
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [days, granularity, reloadVersion, userTimezone]);
-
+      refetch(),
+      detailQuery.refetch({ cancelRefetch: false }),
+      yearQuery.refetch({ cancelRefetch: false }),
+    ]);
   useEffect(() => {
-    let cancelled = false;
-
-    apiGet(
-      `/api/performance/study-time?days=365&granularity=day&tz=${encodeURIComponent(userTimezone)}`,
-    )
-      .then((studyTimeData) => {
-        if (cancelled) return;
-        const payload = studyTimeData as StudyTimeDetailData;
-        setContributionDaily(payload.daily || []);
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        reportWebActionFailure(error, {
-          operation: "performance.contribution.load",
-          severity: "warning",
-        });
+    if (loadError)
+      reportWebActionFailure(loadError, {
+        operation: "performance.insights.load",
+        severity: "warning",
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [userTimezone]);
+  }, [loadError]);
+  const detailPlaceholder = (
+    <p className="py-8 text-center text-sm text-text-muted">
+      {t(
+        detailQuery.error
+          ? "learning:performance.errors.detailsMessage"
+          : "common:status.loading",
+      )}
+    </p>
+  );
 
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
@@ -240,7 +151,6 @@ const PerformanceReport = () => {
                   <button
                     key={option.value}
                     onClick={() => {
-                      setLoading(true);
                       setGranularity(option.value);
                     }}
                     className={`px-4 py-2 rounded-lg text-xs font-mono font-bold transition-all ${
@@ -255,19 +165,23 @@ const PerformanceReport = () => {
               </div>
             </div>
           </header>
-          {loadError && data ? (
+          {loadError && hasData ? (
             <div
               role="alert"
               className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
             >
-              <span>
-                {formatMessage(loadError)}{" "}
-                {t("learning:performance.errors.previousShown")}
-              </span>
+              <span>{t("learning:performance.errors.unavailableMessage")}</span>
+              {showingSavedData ||
+              (detailQuery.data && detailQuery.error) ||
+              (yearQuery.data && yearQuery.error) ? (
+                <span>{t("learning:performance.errors.previousShown")}</span>
+              ) : null}
               <button
                 type="button"
                 className="font-semibold underline underline-offset-2"
-                onClick={() => setReloadVersion((version) => version + 1)}
+                onClick={() => {
+                  void refresh();
+                }}
               >
                 {t("learning:performance.actions.retry")}
               </button>
@@ -275,7 +189,7 @@ const PerformanceReport = () => {
           ) : null}
           {loading ? (
             <PerformanceReportSkeleton />
-          ) : !data ? (
+          ) : !hasData ? (
             <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-status-error-fg">
               <div
                 role="alert"
@@ -286,14 +200,14 @@ const PerformanceReport = () => {
                   {t("learning:performance.errors.unavailableTitle")}
                 </div>
                 <div className="text-sm opacity-80">
-                  {loadError
-                    ? formatMessage(loadError)
-                    : t("learning:performance.errors.unavailableMessage")}
+                  {t("learning:performance.errors.unavailableMessage")}
                 </div>
                 <button
                   type="button"
                   className="mt-4 rounded-lg bg-action-primary-bg px-4 py-2 text-sm font-semibold text-action-primary-fg"
-                  onClick={() => setReloadVersion((version) => version + 1)}
+                  onClick={() => {
+                    void refresh();
+                  }}
                 >
                   {t("learning:performance.actions.retry")}
                 </button>
@@ -314,10 +228,12 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatDuration(
-                        (study_time?.total_minutes || 0) * 60,
-                        { maxUnits: 2, unitDisplay: "narrow" },
-                      )}
+                      {study_time
+                        ? formatter.formatDuration(
+                            study_time.total_minutes * 60,
+                            { maxUnits: 2, unitDisplay: "narrow" },
+                          )
+                        : "—"}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.totalTime")}
@@ -336,10 +252,12 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatNumber(reading_stats?.total_words || 0, {
-                        notation: "compact",
-                        maximumFractionDigits: 1,
-                      })}
+                      {reading_stats
+                        ? formatter.formatNumber(reading_stats.total_words, {
+                            notation: "compact",
+                            maximumFractionDigits: 1,
+                          })
+                        : "—"}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.wordsRead")}
@@ -358,9 +276,9 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatNumber(
-                        reading_stats?.articles_count || 0,
-                      )}
+                      {reading_stats
+                        ? formatter.formatNumber(reading_stats.articles_count)
+                        : "—"}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.articles")}
@@ -379,10 +297,12 @@ const PerformanceReport = () => {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                      {formatter.formatNumber(profile?.clear_rate || 0, {
-                        style: "percent",
-                        maximumFractionDigits: 0,
-                      })}
+                      {profile
+                        ? formatter.formatNumber(profile.clear_rate, {
+                            style: "percent",
+                            maximumFractionDigits: 0,
+                          })
+                        : "—"}
                     </div>
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       {t("learning:performance.kpis.clearRate")}
@@ -398,6 +318,7 @@ const PerformanceReport = () => {
                     <button
                       aria-label={t("learning:performance.actions.export")}
                       title={t("learning:performance.actions.export")}
+                      disabled={!studyTimeDetail}
                       onClick={() => {
                         const csv = buildLearningTrendsCsv(
                           studyTimeDetail?.daily || [],
@@ -431,27 +352,46 @@ const PerformanceReport = () => {
                   }
                 >
                   <div className="pt-2">
-                    <StudyTimeChart dailyData={studyTimeDetail?.daily || []} />
+                    {studyTimeDetail ? (
+                      <StudyTimeChart dailyData={studyTimeDetail.daily} />
+                    ) : (
+                      detailPlaceholder
+                    )}
                   </div>
                 </Card>
               </div>
 
               <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card title={t("learning:performance.sections.activity")}>
-                  <StudyContributionGraph
-                    dailyData={selectLearningActivityDailyData({
-                      contributionDaily,
-                      trendDaily: studyTimeDetail?.daily || [],
-                    })}
-                  />
+                  {yearQuery.data ? (
+                    <StudyContributionGraph
+                      key={`${runtime.cache.getScope()}:${calendar.timezone}`}
+                      dailyData={selectLearningActivityDailyData({
+                        contributionDaily,
+                        trendDaily: [],
+                      })}
+                    />
+                  ) : (
+                    <p className="py-8 text-center text-sm text-text-muted">
+                      {t(
+                        yearQuery.error
+                          ? "learning:performance.errors.detailsMessage"
+                          : "common:status.loading",
+                      )}
+                    </p>
+                  )}
                 </Card>
               </div>
 
               <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card title={t("learning:performance.sections.podcastRanking")}>
-                  <PodcastChannelRanking
-                    channels={studyTimeDetail?.podcast_channels || []}
-                  />
+                  {studyTimeDetail ? (
+                    <PodcastChannelRanking
+                      channels={studyTimeDetail.podcast_channels}
+                    />
+                  ) : (
+                    detailPlaceholder
+                  )}
                 </Card>
               </div>
             </>

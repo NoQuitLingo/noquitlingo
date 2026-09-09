@@ -56,6 +56,7 @@ vi.mock("../../api/auth", () => ({
   changePassword: vi.fn(),
   getCurrentUser: mockGetCurrentUser,
   initializeAuthBaseUrlFromStorage: vi.fn(),
+  removeAccountById: mockRemoveAccountProfile,
   uploadAvatar: vi.fn(),
 }));
 

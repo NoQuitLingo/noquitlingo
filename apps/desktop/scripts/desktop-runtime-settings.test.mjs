@@ -196,6 +196,21 @@ try {
   assert.equal(persisted.providerSettings.ai.provider, "ollama");
   assert.equal(persisted.providerSettings.voice.provider, "azure");
   assert.equal(persisted.providerSettings.transcription.configured, true);
+  const queuedBeforeFreeze = settingsStore.patchSettingsSnapshot({
+    queuedBeforeRecovery: true,
+  });
+  const frozen = settingsStore.freezeWrites();
+  await assert.rejects(
+    settingsStore.patchSettingsSnapshot({ mustNotWrite: true }),
+    /settings_busy/,
+  );
+  const release = await frozen;
+  await queuedBeforeFreeze;
+  assert.equal(settingsStore.readSettingsSnapshot().queuedBeforeRecovery, true);
+  assert.equal(settingsStore.readSettingsSnapshot().mustNotWrite, undefined);
+  release();
+  await settingsStore.patchSettingsSnapshot({ writesResumed: true });
+  assert.equal(settingsStore.readSettingsSnapshot().writesResumed, true);
 } finally {
   rmSync(tempRoot, { recursive: true, force: true });
 }

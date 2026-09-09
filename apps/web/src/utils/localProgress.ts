@@ -3,28 +3,19 @@
  * Handles high-frequency position saves and device identification.
  */
 
+import { authService, runWithRequestDeadline } from "@lumoralingo/api";
+import {
+  createPodcastPositionStorage,
+  type PodcastLocalPosition,
+} from "./podcastPositionStorage";
 import * as podcastApi from "../api/podcast";
 import { reportWebActionFailure } from "./actionFailureReporting";
 
-const DB_NAME = "podcast_progress_db";
-const DB_VERSION = 1;
-
-const STORES = {
-  POSITIONS: "positions",
-} as const;
+const positionStorage = createPodcastPositionStorage();
 
 type DeviceType = "mobile" | "tablet" | "desktop";
 
-interface LocalPositionRecord {
-  episodeId: number;
-  position: number;
-  current_position?: number;
-  isFinished: boolean;
-  timestamp: number;
-  deviceId: string;
-  deviceType: DeviceType;
-  playbackRate: number;
-}
+type LocalPositionRecord = PodcastLocalPosition;
 
 interface ServerPosition {
   position_seconds?: number;
@@ -41,6 +32,7 @@ interface LatestPositionResult {
 type LocalProgressOptions = {
   desktopLocal?: boolean;
   durationSeconds?: number | null;
+  signal?: AbortSignal;
 };
 
 export function resolveLatestPositionFromSources({
@@ -65,35 +57,8 @@ export function resolveLatestPositionFromSources({
   return { position: 0, isFinished: false };
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
 function hasIndexedDB(): boolean {
   return typeof indexedDB !== "undefined";
-}
-
-function openDB() {
-  if (dbPromise) return dbPromise;
-
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORES.POSITIONS)) {
-        db.createObjectStore(STORES.POSITIONS, { keyPath: "episodeId" });
-      }
-    };
-
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-
-    request.onerror = () => {
-      reject(request.error);
-    };
-  });
-
-  return dbPromise;
 }
 
 export function getDeviceId() {
@@ -129,34 +94,29 @@ export async function savePositionLocal(
   isFinished = false,
   options: LocalProgressOptions = {},
 ) {
+  const scope = authService.getSessionScope();
+  const isCurrent = authService.captureRuntimeGuard();
+  if (!scope) return undefined;
   let saved: LocalPositionRecord | undefined;
   try {
     if (!options.desktopLocal && hasIndexedDB()) {
-      const db = await openDB();
-      saved = await new Promise<LocalPositionRecord>((resolve, reject) => {
-        const transaction = db.transaction(STORES.POSITIONS, "readwrite");
-        const store = transaction.objectStore(STORES.POSITIONS);
-        const existingRequest = store.get(episodeId);
-
-        existingRequest.onsuccess = () => {
-          const existing = existingRequest.result as
-            LocalPositionRecord | undefined;
-          const data: LocalPositionRecord = {
-            episodeId,
-            position,
-            isFinished: Boolean(isFinished || existing?.isFinished),
-            timestamp: Date.now(),
-            deviceId: getDeviceId(),
-            deviceType: getDeviceType(),
-            playbackRate,
-          };
-
-          const request = store.put(data);
-          request.onsuccess = () => resolve(data);
-          request.onerror = () => reject(request.error);
-        };
-        existingRequest.onerror = () => reject(existingRequest.error);
-      });
+      saved = await runWithRequestDeadline(
+        (signal) =>
+          positionStorage.save(
+            scope,
+            {
+              episodeId,
+              position,
+              isFinished,
+              timestamp: Date.now(),
+              deviceId: getDeviceId(),
+              deviceType: getDeviceType(),
+              playbackRate,
+            },
+            signal,
+          ),
+        2_000,
+      );
     }
   } catch (error) {
     reportWebActionFailure(error, {
@@ -178,7 +138,7 @@ export async function savePositionLocal(
     } satisfies LocalPositionRecord);
 
   let desktopSaved = false;
-  if (options.desktopLocal) {
+  if (options.desktopLocal && isCurrent()) {
     try {
       await podcastApi.syncPosition(episodeId, {
         position: progressRecord.position,
@@ -198,32 +158,27 @@ export async function savePositionLocal(
     }
   }
 
-  return saved ?? (desktopSaved ? progressRecord : undefined);
+  return isCurrent()
+    ? (saved ?? (desktopSaved ? progressRecord : undefined))
+    : undefined;
 }
 
 export async function getLocalPosition(
   episodeId: number,
   options: LocalProgressOptions = {},
 ) {
+  const scope = authService.getSessionScope();
+  const isCurrent = authService.captureRuntimeGuard();
+  if (!scope || options.desktopLocal || !hasIndexedDB()) return null;
   try {
-    if (options.desktopLocal) {
-      return null;
-    }
-    if (!hasIndexedDB()) {
-      return null;
-    }
-
-    const db = await openDB();
-    return await new Promise<LocalPositionRecord | null>((resolve, reject) => {
-      const transaction = db.transaction(STORES.POSITIONS, "readonly");
-      const store = transaction.objectStore(STORES.POSITIONS);
-      const request = store.get(episodeId);
-
-      request.onsuccess = () =>
-        resolve((request.result as LocalPositionRecord) || null);
-      request.onerror = () => reject(request.error);
-    });
+    const position = await runWithRequestDeadline(
+      (signal) => positionStorage.get(scope, episodeId, signal),
+      2_000,
+      options.signal,
+    );
+    return isCurrent() ? position : null;
   } catch (error) {
+    if (options.signal?.aborted) throw error;
     reportWebActionFailure(error, {
       operation: "podcast.progress.local_read",
       severity: "warning",
@@ -236,23 +191,34 @@ export async function getLatestPosition(
   episodeId: number,
   options: LocalProgressOptions = {},
 ): Promise<LatestPositionResult> {
+  const scope = authService.getSessionScope();
+  const isCurrent = authService.captureRuntimeGuard();
+  if (!scope) return { position: 0, isFinished: false };
   try {
+    options.signal?.throwIfAborted();
     const local = await getLocalPosition(episodeId, options);
 
+    options.signal?.throwIfAborted();
+    if (!isCurrent()) return { position: 0, isFinished: false };
     let server: ServerPosition | null = null;
     try {
-      server = (await podcastApi.getEpisodePosition(
-        episodeId,
+      server = (await runWithRequestDeadline(
+        (signal) => podcastApi.getEpisodePosition(episodeId, { signal }),
+        15_000,
+        options.signal,
       )) as ServerPosition;
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       reportWebActionFailure(error, {
         operation: "podcast.progress.server_read",
         severity: "warning",
       });
     }
 
+    if (!isCurrent()) return { position: 0, isFinished: false };
     return resolveLatestPositionFromSources({ local, server });
   } catch (error) {
+    if (options.signal?.aborted) throw error;
     reportWebActionFailure(error, {
       operation: "podcast.progress.latest_resolve",
       severity: "warning",

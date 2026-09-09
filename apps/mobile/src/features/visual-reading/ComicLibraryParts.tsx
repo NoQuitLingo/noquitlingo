@@ -5,7 +5,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Image } from "expo-image";
+import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { ScanText } from "lucide-react-native";
 import { type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -18,8 +18,7 @@ import {
 } from "@lumoralingo/shared";
 
 import { rgbaToken } from "../../styles/tokens";
-import { resolveAssetUrl } from "../../utils/navHelpers";
-import { buildComicImageSource } from "./comicAssetUrl";
+import { isProtectedAssetUrl, resolveAssetUrl } from "../../utils/navHelpers";
 import type {
   ComicCatalogItemWithProgress,
   ContentOcrJobResponse,
@@ -93,7 +92,7 @@ export function ComicLibraryCard({
   onOpen,
   onStartOcrJob,
 }: {
-  item: ComicCatalogItemWithProgress;
+  item: ComicCatalogItemWithProgress & { progressKnown?: boolean };
   imageAuthToken: string | null;
   ocrJob?: ContentOcrJobResponse | null;
   isStartingOcrJob?: boolean;
@@ -121,7 +120,17 @@ export function ComicLibraryCard({
       })
     : null;
   const coverUrl = resolveAssetUrl(item.thumbnail_url);
-  const imageSource = buildComicImageSource(coverUrl, imageAuthToken);
+  // Durable identity must stay credential-free. The scoped cover transport
+  // resolves current auth itself; headers are only a direct-network fallback.
+  // A token refresh must not prevent an already cached cover from displaying.
+  const imageSource = coverUrl
+    ? {
+        uri: coverUrl,
+        ...(imageAuthToken && isProtectedAssetUrl(coverUrl)
+          ? { headers: { Authorization: `Bearer ${imageAuthToken}` } }
+          : {}),
+      }
+    : undefined;
   const canOpen = Boolean(itemId) && state !== "unreadable";
   const isOcrBusy = Boolean(isStartingOcrJob) || isActiveOcrJob(ocrJob);
   const ocrProgressPercent = Math.max(
@@ -155,7 +164,7 @@ export function ComicLibraryCard({
           style={themedStyles.coverFallback}
         >
           {imageSource ? (
-            <Image
+            <CachedCoverImage
               source={imageSource}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
@@ -183,18 +192,20 @@ export function ComicLibraryCard({
                       })}
               </Text>
             </View>
-            <View
-              className="rounded-full border px-2 py-1"
-              style={
-                problemText
-                  ? themedStyles.problemBadge
-                  : nativeWindFallbacks.borderDefault
-              }
-            >
-              <Text className="text-text-secondary text-[10px] font-bold uppercase">
-                {t(STATE_MESSAGE_KEYS[state])}
-              </Text>
-            </View>
+            {item.progressKnown !== false || state === "unreadable" ? (
+              <View
+                className="rounded-full border px-2 py-1"
+                style={
+                  problemText
+                    ? themedStyles.problemBadge
+                    : nativeWindFallbacks.borderDefault
+                }
+              >
+                <Text className="text-text-secondary text-[10px] font-bold uppercase">
+                  {t(STATE_MESSAGE_KEYS[state])}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <Text
@@ -239,11 +250,13 @@ export function ComicLibraryCard({
             <View className="mt-auto pt-3">
               <Text className="text-text-primary text-xs font-bold uppercase">
                 {t(
-                  state === "completed"
-                    ? "content:comic.actions.reread"
-                    : state === "continue"
-                      ? "content:comic.actions.resume"
-                      : "content:comic.actions.startReader",
+                  item.progressKnown === false
+                    ? "common:actions.continue"
+                    : state === "completed"
+                      ? "content:comic.actions.reread"
+                      : state === "continue"
+                        ? "content:comic.actions.resume"
+                        : "content:comic.actions.startReader",
                 )}
               </Text>
               <TouchableOpacity

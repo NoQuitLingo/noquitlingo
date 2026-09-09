@@ -32,7 +32,7 @@ vi.mock("../context/DesktopRuntimeContext", () => ({
 
 describe("ProtectedRoute Local-Only behavior", () => {
   beforeEach(() => {
-    mocks.auth.isAuthenticated = false;
+    mocks.auth.isAuthenticated = true;
     mocks.auth.loading = false;
     mocks.desktopRuntime.isDesktop = true;
     mocks.desktopRuntime.loading = false;
@@ -55,6 +55,19 @@ describe("ProtectedRoute Local-Only behavior", () => {
 
     expect(screen.getByText("Unified Dashboard")).toBeInTheDocument();
     expect(screen.queryByText("Local workspace")).not.toBeInTheDocument();
+  });
+
+  it("does not expose local content when central runtime binding failed or was signed out", () => {
+    mocks.auth.isAuthenticated = false;
+    render(
+      <MemoryRouter initialEntries={["/nav"]}>
+        <ProtectedRoute>
+          <main>Private local content</main>
+        </ProtectedRoute>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("Private local content")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading")).toBeInTheDocument();
   });
 
   it("renders the Stats route for a valid Local-Only profile", () => {

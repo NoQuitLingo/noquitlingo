@@ -3,6 +3,12 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 
+// Candidate selection is this component's contract; scoped cache behavior is
+// exercised with its real shared view model in CachedCoverImage.test.tsx.
+jest.mock("../../components/CachedCoverImage", () => ({
+  CachedCoverImage: require("expo-image").Image,
+}));
+
 jest.mock("lucide-react-native", () => ({
   Headphones: () => null,
 }));

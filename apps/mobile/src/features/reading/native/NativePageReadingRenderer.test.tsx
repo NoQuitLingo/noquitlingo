@@ -170,6 +170,23 @@ const pageNodes: NativeReadingNode[] = [
 ];
 
 describe("NativePageReadingRenderer", () => {
+  it("uses the same artifact revision for displayed and prefetched images", () => {
+    const revision = "a".repeat(64);
+    const result = renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book@u8:0"
+        baseUrl="https://reader.test"
+        documentRevision={revision}
+      />,
+    );
+    expect(result.getByLabelText("Page four").props.source.uri).toContain(
+      `document_revision=${revision}`,
+    );
+    expect(mockImagePrefetch).toHaveBeenCalledWith(
+      expect.stringContaining(`document_revision=${revision}`),
+    );
+  });
   it("renders ordered image pages with asset URLs and real aspect ratios", () => {
     const nodes: NativeReadingNode[] = [
       {

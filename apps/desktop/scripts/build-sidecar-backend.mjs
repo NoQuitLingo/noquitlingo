@@ -66,6 +66,14 @@ function main() {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }
   runCommand("uv", ["--version"]);
+  if (isWin) {
+    runCommand("uv", [
+      "run",
+      "python",
+      "-m",
+      "scripts.prepare_desktop_sqlite_runtime",
+    ]);
+  }
   for (const target of buildTargets) {
     const outputFileName = isWin ? `${target.name}.exe` : target.name;
     const outputPath = join(sidecarDir, outputFileName);
@@ -90,6 +98,14 @@ function main() {
           ? `${webDistDir}${dataSeparator}apps/web/dist`
           : value,
       ),
+      ...(isWin
+        ? [
+            "--add-binary",
+            `${join(repoRoot, "apps", "desktop", ".tmp", "sqlite-runtime", "sqlite3.dll")};sqlite-runtime`,
+            "--runtime-hook",
+            join(repoRoot, "scripts", "desktop_sqlite_runtime_hook.py"),
+          ]
+        : []),
       target.entryScript,
     ];
     runCommand("uv", args);
@@ -100,6 +116,10 @@ function main() {
 
     if (!isWin) {
       chmodSync(outputPath, 0o755);
+    }
+
+    if (target.name === "lumoralingo-backend") {
+      runCommand(outputPath, ["--sqlite-runtime-probe"]);
     }
 
     console.log(`[desktop] Sidecar ready: ${outputPath}`);

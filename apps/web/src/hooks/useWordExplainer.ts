@@ -1,17 +1,18 @@
 import { useCallback, useMemo } from "react";
 import {
   buildLookupObservationAnalyticsEvent,
+  createCachedDictionaryReader,
   useWordExplainer as useSharedWordExplainer,
   type ContextualLookupTelemetryEvent,
   type LookupObservation,
-  type DictionaryLookupClient,
   type LookupLoggedPayload,
   type UseWordExplainerOptions,
 } from "@lumoralingo/shared";
 
 import { useGlobalState } from "../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
-import { dictionaryApi } from "../api/dictionary";
+import { authFetch } from "../api/auth";
+import { getWebClientCache } from "../lib/webClientCache";
 import { buildContextualLookupAnalyticsPayload } from "../contextualLookup/contextualLookupAnalytics";
 import { webContextualLookupStreamClient } from "../contextualLookup/webContextualLookupStreamClient";
 import {
@@ -43,18 +44,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     Boolean(desktopRuntime?.isDesktop) &&
     desktopRuntime?.desktopRuntimeMode === "local-only";
 
-  const desktopLocalDictionaryClient = useMemo<
-    DictionaryLookupClient | undefined
-  >(
-    () =>
-      localOnlyMode
-        ? {
-            listSources: () => dictionaryApi.listSources(),
-            lookupSources: async (word, sourceIds) =>
-              dictionaryApi.lookupSources(word, sourceIds),
-          }
-        : undefined,
-    [localOnlyMode],
+  const dictionaryReader = useMemo(
+    () => createCachedDictionaryReader(getWebClientCache(), authFetch),
+    [],
   );
 
   const onContextualLookupTelemetry = useMemo(
@@ -117,8 +109,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       options.dictionarySourceIds ?? settings.enabledDictionarySourceIds,
     contextualLookupMaxTurns:
       options.contextualLookupMaxTurns ?? settings.contextualLookupMaxTurns,
-    dictionaryLookupClient:
-      options.dictionaryLookupClient ?? desktopLocalDictionaryClient,
+    dictionaryReader:
+      options.dictionaryReader ??
+      (options.dictionaryLookupClient ? undefined : dictionaryReader),
     streamExplanation: options.streamExplanation ?? streamWebExplanation,
     prefetchExplanation: options.prefetchExplanation ?? prefetchWebExplanation,
     contextualLookupStreamClient:

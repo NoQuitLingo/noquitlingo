@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReviewPreviewLaunch } from "@lumoralingo/shared";
+import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -27,6 +29,7 @@ import {
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import {
   buildReviewLaunchHref,
+  buildReadingReviewHref,
   normalizeReviewTab,
   selectReviewWorkspaceMode,
   type ReviewModeId,
@@ -281,12 +284,59 @@ function ReviewWorkspaceEmpty() {
 function ActiveModePanel({
   activeMode,
   data,
+  resolveLaunch,
+  onRefresh,
 }: {
   activeMode: ReviewModeId;
   data: ReviewWorkspaceData;
+  resolveLaunch?: (
+    mode: "reading" | "podcast",
+    signal?: AbortSignal,
+  ) => Promise<ReviewPreviewLaunch>;
+  onRefresh: () => void;
 }) {
   const navigate = useNavigate();
   const { formatter, t } = useI18n();
+  const launchRef = useRef<AbortController | null>(null);
+  const [launchBusy, setLaunchBusy] = useState(false);
+  const [launchFailed, setLaunchFailed] = useState(false);
+  useEffect(() => () => launchRef.current?.abort(), []);
+  const startReading = async () => {
+    if (!resolveLaunch || launchRef.current) return;
+    const controller = new AbortController();
+    launchRef.current = controller;
+    setLaunchBusy(true);
+    setLaunchFailed(false);
+    try {
+      const launch = await resolveLaunch("reading", controller.signal);
+      if (controller.signal.aborted) return;
+      if (launch.kind === "reading")
+        navigate(
+          buildReadingReviewHref({
+            id: launch.itemId,
+            unit_source_id: launch.unitSourceId,
+            title: "",
+          }),
+        );
+      else onRefresh();
+    } catch (error) {
+      if (
+        !controller.signal.aborted &&
+        !(error instanceof CacheReadError && error.code === "obsolete")
+      ) {
+        setLaunchFailed(true);
+        reportWebActionFailure(error, {
+          operation: "review.workspace.start",
+          severity: "warning",
+        });
+      }
+    } finally {
+      if (launchRef.current === controller) {
+        launchRef.current = null;
+        if (!controller.signal.aborted) setLaunchBusy(false);
+      }
+    }
+  };
   const [syncDetailsVisible, setSyncDetailsVisible] = useState(false);
   const [retryingSync, setRetryingSync] = useState(false);
   const [localPendingSyncCount, setLocalPendingSyncCount] = useState(0);
@@ -491,6 +541,23 @@ function ActiveModePanel({
             onStartDue={() => navigate("/review/podcast-clips?queue=due")}
             onStartNew={() => navigate("/review/podcast-clips?queue=new")}
           />
+        ) : activeMode === "reading" && resolveLaunch ? (
+          <>
+            {launchFailed ? (
+              <p role="alert" className="mt-4 text-sm text-status-warning-fg">
+                {t("learning:reviewHub.unavailableMessage")}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              disabled={launchBusy}
+              onClick={() => void startReading()}
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-text-primary px-5 py-3 text-sm font-semibold text-text-inverse transition-colors hover:bg-text-primary/90 disabled:opacity-60 sm:w-auto"
+            >
+              {launchBusy ? t("common:status.loading") : cta}
+              <ForwardArrowIcon className="h-4 w-4" />
+            </button>
+          </>
         ) : (
           <Link
             to={launchHref}
@@ -512,7 +579,17 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   const isDesktopLocalOnly =
     Boolean(desktopRuntime?.isDesktop) &&
     desktopRuntime?.desktopRuntimeMode === "local-only";
-  const { data, loading, error, retry } = useReviewWorkspaceData(initialData);
+  const {
+    data,
+    loading,
+    error,
+    retry,
+    ready,
+    complete,
+    savedPreview,
+    scope,
+    resolveLaunch,
+  } = useReviewWorkspaceData(initialData, !isDesktopLocalOnly);
   const [recentMode, setRecentMode] = useState<ReviewModeId | null>(null);
 
   const urlMode = useMemo(
@@ -523,11 +600,9 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
     isDesktopLocalOnly && urlMode === "podcast" ? null : urlMode;
   const localOnlyRecentMode =
     isDesktopLocalOnly && recentMode === "podcast" ? null : recentMode;
-  const activeMode = selectReviewWorkspaceMode(
-    data,
-    localOnlyUrlMode,
-    localOnlyRecentMode,
-  );
+  const activeMode =
+    selectReviewWorkspaceMode(data, localOnlyUrlMode, localOnlyRecentMode) ??
+    (!complete ? localOnlyUrlMode || localOnlyRecentMode || "sentence" : null);
   const nextReviewItem = activeMode ? data[activeMode].items[0] : undefined;
 
   useDetailedActivitySource({
@@ -580,22 +655,40 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
               activeMode={activeMode}
               data={data}
               statusByMode={{
-                podcast: t("learning:reviewHub.dueNew", {
-                  due: formatter.formatNumber(data.podcast.dueCount),
-                  newCount: formatter.formatNumber(data.podcast.newCount),
-                }),
+                sentence: ready.sentence ? undefined : "—",
+                reading: ready.reading ? undefined : "—",
+                podcast: ready.podcast
+                  ? t("learning:reviewHub.dueNew", {
+                      due: formatter.formatNumber(data.podcast.dueCount),
+                      newCount: formatter.formatNumber(data.podcast.newCount),
+                    })
+                  : "—",
               }}
             />
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {savedPreview ? (
+                <p className="mx-auto mt-3 text-sm text-text-muted">
+                  {t("learning:reviewHub.cachedPreview")}
+                </p>
+              ) : null}
               {loading ? <ReviewWorkspaceLoading /> : null}
-              {!loading && error ? (
+              {error ? (
                 <ReviewWorkspaceError message={error} onRetry={retry} />
               ) : null}
-              {!loading && !error && activeMode ? (
-                <ActiveModePanel activeMode={activeMode} data={data} />
+              {!loading && activeMode && ready[activeMode] ? (
+                <ActiveModePanel
+                  key={`${scope}:${activeMode}`}
+                  activeMode={activeMode}
+                  data={data}
+                  resolveLaunch={resolveLaunch}
+                  onRefresh={() => void retry()}
+                />
               ) : null}
-              {!loading && !error && !activeMode ? (
+              {!loading && activeMode && !ready[activeMode] && !error ? (
+                <ReviewWorkspaceLoading />
+              ) : null}
+              {!loading && !error && !activeMode && complete ? (
                 <ReviewWorkspaceEmpty />
               ) : null}
             </div>

@@ -145,6 +145,7 @@ interface DictionaryModalProps {
   contextExplanation: string | null;
   explanationStore?: MobileExplanationStore;
   isInspecting: boolean;
+  onRetryDictionary?: () => void;
   isExplaining: boolean;
   selectedWord: string | null;
   explainStyle: string;
@@ -898,6 +899,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
       )}
 
       {dictionaryUnavailable &&
+        dictionaryState !== "unavailable" &&
         !isInspecting &&
         effectiveTab !== "USAGES" &&
         effectiveTab !== "HISTORY" && (
@@ -1000,6 +1002,7 @@ export function DictionaryModal({
   contextExplanation,
   explanationStore,
   isInspecting,
+  onRetryDictionary,
   isExplaining,
   selectedWord,
   explainStyle,
@@ -1232,6 +1235,9 @@ export function DictionaryModal({
     setIsHistoryLoading(false);
     setIsUsagesLoading(false);
 
+    // Cached definitions are visible already; don't race the lookup log write.
+    if (isInspecting) return;
+
     const timerId = setTimeout(() => {
       if (cancelled) return;
 
@@ -1259,7 +1265,13 @@ export function DictionaryModal({
       cancelled = true;
       clearTimeout(timerId);
     };
-  }, [currentSentenceContext, lookupSourceKey, selectedWord, visible]);
+  }, [
+    currentSentenceContext,
+    lookupSourceKey,
+    selectedWord,
+    visible,
+    isInspecting,
+  ]);
 
   const groupedUsages = useMemo(
     () => groupVocabularyUsagesBySource(usages),
@@ -1416,6 +1428,32 @@ export function DictionaryModal({
             <DictionaryLoadingState
               isVisible={isInspecting && !inspectorData}
             />
+            {(inspectorData?.refreshFailed ||
+              inspectorData?.dictionaryState === "unavailable") &&
+            onRetryDictionary ? (
+              <View
+                className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-lg p-3"
+                style={{ borderWidth: 1, borderColor: colors.border.default }}
+              >
+                <Text className="flex-1 text-sm text-text-secondary">
+                  {t(
+                    inspectorData?.found
+                      ? "dictionary:cache.refreshFailed"
+                      : "dictionary:cache.readFailed",
+                  )}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("common:actions.retry")}
+                  onPress={onRetryDictionary}
+                  className="px-3 py-2"
+                >
+                  <Text className="text-action-primary-bg">
+                    {t("common:actions.retry")}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             <DictionaryTabBar
               selectedWord={selectedWord}

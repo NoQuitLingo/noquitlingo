@@ -267,6 +267,7 @@ export type DesktopSettingsStore = {
   patchSettingsSnapshot: (
     patch: DesktopSettingsPatch,
   ) => Promise<DesktopSettingsSnapshot>;
+  freezeWrites: () => Promise<() => void>;
 };
 
 export function createDesktopSettingsStore({
@@ -275,6 +276,7 @@ export function createDesktopSettingsStore({
   onDidCommit,
 }: DesktopSettingsStoreOptions): DesktopSettingsStore {
   let patchQueue: Promise<void> = Promise.resolve();
+  let writesFrozen = false;
 
   const readSettingsSnapshot = () =>
     readDesktopSettingsSnapshotFromPath(settingsPath, logDesktop);
@@ -282,6 +284,8 @@ export function createDesktopSettingsStore({
   const patchSettingsSnapshot = (
     patch: DesktopSettingsPatch,
   ): Promise<DesktopSettingsSnapshot> => {
+    if (writesFrozen)
+      return Promise.reject(new Error("recovery.settings_busy"));
     const pendingPatch = patchQueue.then(async () => {
       const previousSettings = readSettingsSnapshot();
       const nextSettings = mergeDesktopSettingsPatch(previousSettings, patch);
@@ -303,5 +307,13 @@ export function createDesktopSettingsStore({
   return {
     readSettingsSnapshot,
     patchSettingsSnapshot,
+    async freezeWrites() {
+      if (writesFrozen) throw new Error("recovery.settings_busy");
+      writesFrozen = true;
+      await patchQueue;
+      return () => {
+        writesFrozen = false;
+      };
+    },
   };
 }

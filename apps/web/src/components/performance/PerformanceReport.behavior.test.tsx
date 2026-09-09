@@ -2,6 +2,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
 
 import PerformanceReport from "./PerformanceReport";
 
@@ -15,9 +20,18 @@ function createDeferred<T>() {
 
 const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
 }));
 
-vi.mock("../../api/auth", () => apiMocks);
+vi.mock("../../api/auth", () => ({
+  authFetch: async (path: string, options: RequestInit) =>
+    Response.json(await apiMocks.apiGet(path, options)),
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => apiMocks.cache,
+  getWebClientReadQueryClient: () => apiMocks.queries.client,
+}));
 
 vi.mock("../layout/AppTopNav", () => ({
   default: () => <nav aria-label="Primary navigation" />,
@@ -44,6 +58,7 @@ const profileData = {
   unclear_count: 0,
   vocab_gap_count: 0,
   grammar_gap_count: 0,
+  meaning_gap_count: 0,
   collocation_gap_count: 0,
   total_sentences_studied: 10,
   clear_count: 8,
@@ -58,9 +73,14 @@ const studyTimeData = {
 describe("PerformanceReport loading", () => {
   beforeEach(() => {
     apiMocks.apiGet.mockReset();
+    apiMocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    apiMocks.cache.setScope("account-a");
+    apiMocks.queries = createClientReadQueryClient(apiMocks.cache);
   });
 
   afterEach(() => {
+    apiMocks.queries.dispose();
+    apiMocks.cache.dispose();
     vi.restoreAllMocks();
   });
 
@@ -125,7 +145,7 @@ describe("PerformanceReport loading", () => {
     }
   });
 
-  it("returns to the skeleton while a granularity refetch is pending", async () => {
+  it("keeps the independent annual grid mounted while a new granularity is pending", async () => {
     const user = userEvent.setup();
     const weekPerformanceRequest = createDeferred<typeof performanceData>();
     const weekProfileRequest = createDeferred<typeof profileData>();
@@ -166,11 +186,14 @@ describe("PerformanceReport loading", () => {
     await user.click(screen.getByRole("button", { name: "Week" }));
 
     expect(
-      screen.getByRole("status", { name: "Loading statistics dashboard" }),
-    ).toBeVisible();
+      screen.queryByRole("status", { name: "Loading statistics dashboard" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Study contribution graph")).toBeVisible();
+    expect(screen.queryByText("1h 30m")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(apiMocks.apiGet).toHaveBeenCalledWith(
         expect.stringContaining("granularity=week"),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       );
     });
 
@@ -178,10 +201,7 @@ describe("PerformanceReport loading", () => {
     weekProfileRequest.resolve(profileData);
     weekStudyTimeRequest.resolve(studyTimeData);
 
-    await waitFor(() => {
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("1h 30m")).toBeVisible();
+    expect(await screen.findByText("1h 30m")).toBeVisible();
   });
 
   it("replaces the skeleton with the existing fetch error state", async () => {

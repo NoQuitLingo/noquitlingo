@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -7,7 +14,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MessageDescriptor } from "@lumoralingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
+import {
+  notifyContentProgressChanged,
+  createReadingProgressBinding,
+  readReadingProgressOutbox,
+  writeReadingProgressOutbox,
+} from "@lumoralingo/shared";
+import { authService, contentProgressApi } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  CLIENT_CACHE_LIMITS,
+  createCacheScope,
+  createMemoryCacheStorage,
+  readingCoreResource,
+} from "@lumoralingo/shared/client-cache";
+import type ReadingTracker from "../../utils/ReadingTracker";
+
+const cacheFixture = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  useRealReading: false,
+  trackers: [] as ReadingTracker[],
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheFixture.cache,
+}));
 
 function createDeferred<T>() {
   let resolve: (value: T) => void = () => undefined;
@@ -50,16 +81,18 @@ const readingBundle = (
 
 interface ReadingTrackerMockInstance {
   sourceId: string;
+  getCurrentSourceId: () => string;
   start: ReturnType<typeof vi.fn>;
   end: ReturnType<typeof vi.fn>;
   setAnchor: ReturnType<typeof vi.fn>;
+  setProgressSuppressed: ReturnType<typeof vi.fn>;
 }
 
 interface MockReaderViewProps {
   article: {
     id: string;
     title: string;
-    metadata?: { toc?: unknown[] };
+    metadata?: { toc?: unknown[]; resume_anchor?: unknown };
     studyWordSet?: Set<string>;
     studyPhraseSet?: Set<string>;
     highlightSet?: Set<string>;
@@ -82,6 +115,7 @@ interface MockReaderViewProps {
   onTocOpen?: () => void;
   onInitialPositionReady?: (articleId: string) => void;
   resumeSentenceIndexOverride?: number | null;
+  onPageSectionsExpiryChange?: (expiresAt: number | null) => void;
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
   interactiveLookupScope?: "all" | "highlighted";
@@ -102,7 +136,6 @@ const readingTrackerMocks = vi.hoisted(() => ({
   start: vi.fn(),
   end: vi.fn(),
   setAnchor: vi.fn(),
-  getPendingReadingProgress: vi.fn(),
   instances: [] as ReadingTrackerMockInstance[],
 }));
 
@@ -140,6 +173,7 @@ const apiPostMock = vi.hoisted(() => vi.fn());
 const apiPutMock = vi.hoisted(() => vi.fn());
 
 const apiAuthMocks = vi.hoisted(() => ({
+  authFetch: vi.fn(),
   apiGet: vi.fn(),
   apiPost: apiPostMock,
   apiPut: apiPutMock,
@@ -256,8 +290,17 @@ vi.mock("./ReaderView", async () => {
           <div data-testid="toc-props">
             {JSON.stringify(article.metadata?.toc || [])}
           </div>
+          <div data-testid="resume-anchor">
+            {JSON.stringify(article.metadata?.resume_anchor)}
+          </div>
           <button type="button" onClick={props.onTocOpen}>
             Open TOC
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onPageSectionsExpiryChange?.(Date.now())}
+          >
+            Expire staged pages
           </button>
           <div data-testid="reader-tracker-state">
             {trackerRef?.current?.sourceId || "missing"}
@@ -299,22 +342,43 @@ vi.mock("./ReaderView", async () => {
   };
 });
 
-vi.mock("../../utils/ReadingTracker", () => ({
-  default: vi.fn().mockImplementation((article: unknown, api: unknown) => {
-    readingTrackerMocks.construct(article, api);
-    const sourceId = String((article as { id?: unknown })?.id || "");
-    const instance: ReadingTrackerMockInstance = {
-      sourceId,
-      start: vi.fn(() => readingTrackerMocks.start(sourceId)),
-      end: vi.fn(() => readingTrackerMocks.end(sourceId)),
-      setAnchor: vi.fn((anchor: unknown) =>
-        readingTrackerMocks.setAnchor(sourceId, anchor),
-      ),
-    };
-    readingTrackerMocks.instances.push(instance);
-    return instance;
-  }),
-  getPendingReadingProgress: readingTrackerMocks.getPendingReadingProgress,
+vi.mock("../../utils/ReadingTracker", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../utils/ReadingTracker")>();
+  return {
+    default: vi
+      .fn()
+      .mockImplementation((article, api, binding, onPermissionDenied) => {
+        readingTrackerMocks.construct(article, api);
+        if (cacheFixture.useRealReading) {
+          const tracker = new actual.default(
+            article,
+            api,
+            binding,
+            onPermissionDenied,
+          );
+          cacheFixture.trackers.push(tracker);
+          return tracker;
+        }
+        const sourceId = String((article as { id?: unknown })?.id || "");
+        const instance: ReadingTrackerMockInstance = {
+          sourceId,
+          getCurrentSourceId: () => sourceId,
+          start: vi.fn(() => readingTrackerMocks.start(sourceId)),
+          end: vi.fn(() => readingTrackerMocks.end(sourceId)),
+          setAnchor: vi.fn((anchor: unknown) =>
+            readingTrackerMocks.setAnchor(sourceId, anchor),
+          ),
+          setProgressSuppressed: vi.fn(),
+        };
+        readingTrackerMocks.instances.push(instance);
+        return instance;
+      }),
+  };
+});
+
+vi.mock("./ReadingVirtualizedRenderer", () => ({
+  default: ({ title }: { title: string }) => <div>{title}</div>,
 }));
 
 vi.mock("./WordInspector", () => ({
@@ -373,6 +437,25 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
   return {
     ...actual,
+    // The cache lifecycle group below uses the real adapter and tracker; older
+    // workspace tests keep their bundle fixture to isolate review behavior.
+    loadReadingContent: async (
+      options: Parameters<typeof actual.loadReadingContent>[0],
+    ) => {
+      if (cacheFixture.useRealReading)
+        return actual.loadReadingContent(options);
+      const { sourceId } = options;
+      const data = await readingApiMocks.getReadingBundle(
+        sourceId,
+        { includeSentences: false },
+        null,
+      );
+      return {
+        article: data,
+        core: data,
+        updatedAt: Date.now(),
+      };
+    },
     useCollocationLoader: () => ({
       getCollocations: vi.fn(() => []),
       loadCollocations: vi.fn(),
@@ -408,10 +491,20 @@ const getArticleReviewSidebar = () => {
 
 describe("ReadingMode behavior", () => {
   afterEach(() => {
+    cleanup();
+    cacheFixture.cache.dispose();
+    authService.setSessionScope(null);
     vi.unstubAllGlobals();
   });
 
   beforeEach(() => {
+    cacheFixture.useRealReading = false;
+    cacheFixture.trackers = [];
+    apiAuthMocks.authFetch.mockReset();
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage());
+    const scope = createCacheScope("https://reader.test", "account-a");
+    cacheFixture.cache.setScope(scope);
+    authService.setSessionScope(scope);
     globalStateMocks.activeWordbookWords = [];
     readerViewMocks.deferInitialPositionReady = false;
     readerViewMocks.completeInitialPosition = null;
@@ -440,11 +533,9 @@ describe("ReadingMode behavior", () => {
     readingTrackerMocks.start.mockReset();
     readingTrackerMocks.end.mockReset();
     readingTrackerMocks.setAnchor.mockReset();
-    readingTrackerMocks.getPendingReadingProgress.mockReset();
     readingTrackerMocks.instances.length = 0;
     readingTrackerMocks.start.mockResolvedValue(undefined);
     readingTrackerMocks.end.mockResolvedValue(undefined);
-    readingTrackerMocks.getPendingReadingProgress.mockReturnValue(null);
     sharedMocks.useWordExplainer.mockReset();
     sharedMocks.handleWordClick.mockReset();
     reviewActivityMocks.options.length = 0;
@@ -582,6 +673,576 @@ describe("ReadingMode behavior", () => {
       generateImage: vi.fn(),
       prefetchContextExplanation: vi.fn(),
     });
+  });
+
+  describe("real cache and progress lifecycle", () => {
+    const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+    const id = "epub:book-one:0";
+    const revision = "a".repeat(64);
+    const nextRevision = "b".repeat(64);
+    let serverIndex = 1;
+    const core = (version = revision, canonicalId = id) => ({
+      ...readingBundle(0, "Saved chapter"),
+      requested_source_id: id,
+      id: canonicalId,
+      core_revision: version,
+      full_text: "First. Final.",
+      metadata: {
+        ...readingBundle(0, "Saved chapter").metadata,
+        artifact_key: version,
+      },
+    });
+    const live = (index = 1, version = revision, canonicalId = id) => ({
+      requested_source_id: id,
+      id: canonicalId,
+      source_type: "epub",
+      core_revision: version,
+      study_highlights: ["opaque"],
+      unclear_sentences: [],
+      metadata: { resume_anchor: { kind: "sentence", index } },
+      reader_bootstrap: {
+        schema_version: 1,
+        navigation: { previous: null, next: null },
+        lookup: { count: 0, capped: false },
+        revisions: { core: version, study: "content:1" },
+      },
+    });
+    const seed = () =>
+      cacheFixture.cache.read(
+        readingCoreResource(apiAuthMocks.authFetch, {
+          sourceId: id,
+          locale: "en-US",
+          includeSentences: false,
+        }),
+      );
+    const open = (review = false, strict = false) => {
+      const view = (
+        <ToastProvider>
+          <MemoryRouter
+            initialEntries={[
+              `/reading?source_id=${encodeURIComponent(id)}${review ? "&review_item_id=12&review_mode=content_review" : ""}`,
+            ]}
+          >
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>
+      );
+      return render(strict ? <StrictMode>{view}</StrictMode> : view);
+    };
+    const ready = () => screen.findByTestId("reader-tracker-state");
+    const currentBinding = () =>
+      createReadingProgressBinding(cacheFixture.cache.getScope()!, () => true);
+    const request = (sourceId = id, index = 1) => ({
+      source_type: "epub",
+      source_id: sourceId,
+      anchor: { kind: "sentence" as const, index },
+    });
+
+    beforeEach(() => {
+      serverIndex = 1;
+      // jsdom has no Web Locks. Cross-tab exclusion itself is covered by the
+      // real-browser storage gate; this fixture supplies one runtime's lock.
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: {
+          request: async (
+            _name: string,
+            options: { signal?: AbortSignal },
+            work: () => Promise<unknown>,
+          ) => {
+            options.signal?.throwIfAborted();
+            return work();
+          },
+        },
+      });
+      cacheFixture.useRealReading = true;
+      readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+      apiAuthMocks.authFetch.mockImplementation(async (path: string) =>
+        Response.json(
+          path.includes("/reading/core?") ? core() : live(serverIndex),
+        ),
+      );
+      vi.spyOn(contentProgressApi, "resolveReadingProgress").mockImplementation(
+        async (value) => ({
+          ...value,
+          requested_source_id: value.source_id,
+          total: 100,
+          content_version: revision,
+          progress_version: "c".repeat(64),
+          progress: {
+            source_type: "epub",
+            source_id: value.source_id,
+            anchor: { kind: "sentence", index: serverIndex },
+            is_completed: false,
+          },
+        }),
+      );
+      vi.spyOn(contentProgressApi, "replayReadingProgress").mockImplementation(
+        async (value) => {
+          serverIndex = value.anchor.index;
+          return {
+            source_type: "epub",
+            source_id: value.source_id,
+            anchor: value.anchor,
+            updated_at: null,
+          };
+        },
+      );
+    });
+    afterEach(() => {
+      vi.mocked(contentProgressApi.resolveReadingProgress).mockRestore();
+      vi.mocked(contentProgressApi.replayReadingProgress).mockRestore();
+      if (originalLocks)
+        Object.defineProperty(navigator, "locks", originalLocks);
+      else Reflect.deleteProperty(navigator, "locks");
+    });
+
+    it("shows a saved body before held live state, without starting a writer or accepting a layout zero", async () => {
+      await seed();
+      const held = createDeferred<Response>();
+      apiAuthMocks.authFetch.mockReturnValue(held.promise);
+      open();
+      expect(
+        await screen.findByTestId("reading-cached-preview"),
+      ).toHaveTextContent("Saved chapter");
+      expect(cacheFixture.trackers).toHaveLength(0);
+      expect(apiAuthMocks.apiPut).not.toHaveBeenCalled();
+      await act(async () => held.resolve(Response.json(live())));
+      await ready();
+      expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+        '"index":1',
+      );
+      expect(cacheFixture.trackers).toHaveLength(1);
+      await cacheFixture.trackers[0].flushProgress();
+      expect(apiAuthMocks.apiPut).not.toHaveBeenCalled();
+    });
+
+    it("bootstraps the real cache read after StrictMode lifetime replay", async () => {
+      await seed();
+      open(false, true);
+      await ready();
+      expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+        '"index":1',
+      );
+    });
+
+    it("uses the wordbook that finished while the live cursor was still held", async () => {
+      await seed();
+      const held = createDeferred<Response>();
+      apiAuthMocks.authFetch.mockReturnValue(held.promise);
+      const view = open();
+      await screen.findByTestId("reading-cached-preview");
+      highlightStateMocks.wordbookWordSet = new Set(["first"]);
+      view.rerender(
+        <ToastProvider>
+          <MemoryRouter
+            initialEntries={[`/reading?source_id=${encodeURIComponent(id)}`]}
+          >
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>,
+      );
+      await act(async () => held.resolve(Response.json(live())));
+      await ready();
+      expect(screen.getByTestId("wordbook-highlights")).toHaveTextContent(
+        "first",
+      );
+    });
+
+    it("ends the display lease even if both new reads are still held", async () => {
+      let offset =
+        -CLIENT_CACHE_LIMITS.domains["reading-core"].displayMs + 1_000;
+      cacheFixture.cache.dispose();
+      cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
+        now: () => Date.now() + offset,
+      });
+      cacheFixture.cache.setScope(authService.getSessionScope());
+      await seed();
+      offset = 0;
+      apiAuthMocks.authFetch.mockImplementation(() => new Promise(() => {}));
+      open();
+      await screen.findByTestId("reading-cached-preview");
+      await waitFor(
+        () =>
+          expect(
+            screen.queryByTestId("reading-cached-preview"),
+          ).not.toBeInTheDocument(),
+        { timeout: 2_500 },
+      );
+      expect(cacheFixture.trackers).toHaveLength(0);
+      expect(screen.queryByText("Saved chapter")).not.toBeInTheDocument();
+    });
+
+    it("saves the exiting account's dirty cursor without writing through the next account", async () => {
+      open();
+      await ready();
+      const oldBinding = currentBinding(),
+        old = cacheFixture.trackers[0];
+      old.setProgressSuppressed(false);
+      old.onSentenceView(1);
+      const held = createDeferred<Response>();
+      apiAuthMocks.authFetch.mockReturnValue(held.promise);
+      const nextScope = createCacheScope("https://reader.test", "account-b");
+      await act(async () => {
+        authService.setSessionScope(nextScope);
+        cacheFixture.cache.setScope(nextScope);
+      });
+      expect(
+        screen.queryByTestId("reader-tracker-state"),
+      ).not.toBeInTheDocument();
+      expect(
+        (
+          await readReadingProgressOutbox(
+            getWebReadingProgressStorage(),
+            oldBinding,
+            "epub",
+            id,
+          )
+        )?.request.anchor.index,
+      ).toBe(1);
+      expect(
+        await readReadingProgressOutbox(
+          getWebReadingProgressStorage(),
+          currentBinding(),
+          "epub",
+          id,
+        ),
+      ).toBeNull();
+      old.onSentenceView(9);
+      await old.flushProgress();
+      expect(apiAuthMocks.apiPut).not.toHaveBeenCalled();
+      expect(
+        (
+          await readReadingProgressOutbox(
+            getWebReadingProgressStorage(),
+            oldBinding,
+            "epub",
+            id,
+          )
+        )?.request.anchor.index,
+      ).toBe(1);
+    });
+
+    it("keeps failed live state read-only and enables an explicit retry", async () => {
+      await seed();
+      apiAuthMocks.authFetch.mockResolvedValue(
+        new Response(null, { status: 503 }),
+      );
+      open();
+      await screen.findByRole("button", { name: /try again/i });
+      expect(screen.getByTestId("reading-cached-preview")).toBeInTheDocument();
+      expect(cacheFixture.trackers).toHaveLength(0);
+      apiAuthMocks.authFetch.mockImplementation(async () =>
+        Response.json(live()),
+      );
+      await userEvent.click(screen.getByRole("button", { name: /try again/i }));
+      await ready();
+      expect(cacheFixture.trackers).toHaveLength(1);
+    });
+
+    it("updates same-version live decorations without restarting the tracker or changing its restore seed", async () => {
+      open();
+      await ready();
+      const tracker = cacheFixture.trackers[0];
+      tracker.setProgressSuppressed(false);
+      tracker.onSentenceView(1);
+      apiAuthMocks.authFetch.mockImplementation(async (path: string) =>
+        Response.json(
+          path.includes("/reading/core?")
+            ? core()
+            : { ...live(0), study_highlights: ["updated"] },
+        ),
+      );
+      await act(async () =>
+        cacheFixture.cache.invalidateScope(cacheFixture.cache.getScope()!, [
+          "reading-core",
+        ]),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("study-words")).toHaveTextContent("updated"),
+      );
+      expect(cacheFixture.trackers).toHaveLength(1);
+      expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+        '"index":1',
+      );
+      await tracker.flushProgress();
+      expect(apiAuthMocks.apiPut.mock.calls[0][1].anchor.index).toBe(1);
+    });
+
+    it("reads the retiring writer's just-saved cursor before installing a changed revision", async () => {
+      open();
+      await ready();
+      const old = cacheFixture.trackers[0];
+      old.setProgressSuppressed(false);
+      old.onSentenceView(1);
+      apiAuthMocks.apiPut.mockRejectedValue({ status: 503 });
+      serverIndex = 0;
+      apiAuthMocks.authFetch.mockImplementation(async (path: string) =>
+        Response.json(
+          path.includes("/reading/core?")
+            ? core(nextRevision)
+            : live(serverIndex, nextRevision),
+        ),
+      );
+      await act(async () =>
+        cacheFixture.cache.invalidateScope(cacheFixture.cache.getScope()!, [
+          "reading-core",
+        ]),
+      );
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "Use device position: sentence 2",
+        }),
+      );
+      await waitFor(() => expect(cacheFixture.trackers).toHaveLength(2));
+      await ready();
+      expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+        '"index":1',
+      );
+      expect(
+        (
+          await readReadingProgressOutbox(
+            getWebReadingProgressStorage(),
+            currentBinding(),
+            "epub",
+            id,
+          )
+        )?.request.anchor.index,
+      ).toBeUndefined();
+      expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source_id: id,
+          anchor: { kind: "sentence", index: 1 },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it.each(["invalidation", "adjacent expiry"])(
+      "refreshes the tracker's actual continuous-reading unit after %s",
+      async (reason) => {
+        open();
+        await ready();
+        const tracker = cacheFixture.trackers[0];
+        const nextId = "epub:book-one:1";
+        tracker.setProgressSuppressed(false);
+        tracker.setContentSource(nextId);
+        tracker.onSentenceView(1);
+        apiAuthMocks.apiPut.mockRejectedValue({ status: 503 });
+        serverIndex = 0;
+        apiAuthMocks.authFetch.mockClear();
+        apiAuthMocks.authFetch.mockImplementation(async (path: string) => {
+          const url = new URL(path, "https://reader.test");
+          const sourceId = url.searchParams.get("source_id");
+          expect(sourceId).toBe(nextId);
+          return Response.json({
+            ...(path.includes("/reading/core?")
+              ? core(revision, nextId)
+              : live(serverIndex, revision, nextId)),
+            requested_source_id: nextId,
+          });
+        });
+        if (reason === "invalidation") {
+          await act(async () =>
+            cacheFixture.cache.invalidateScope(cacheFixture.cache.getScope()!, [
+              "reading-core",
+            ]),
+          );
+        } else {
+          await userEvent.click(
+            screen.getByRole("button", { name: "Expire staged pages" }),
+          );
+        }
+        await userEvent.click(
+          await screen.findByRole("button", {
+            name: "Use device position: sentence 2",
+          }),
+        );
+        await waitFor(() => expect(cacheFixture.trackers).toHaveLength(2));
+        await ready();
+        expect(cacheFixture.trackers[1].getCurrentSourceId()).toBe(nextId);
+        expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+          '"index":1',
+        );
+        expect(
+          apiAuthMocks.authFetch.mock.calls.every(
+            ([path]) =>
+              new URL(path, "https://reader.test").searchParams.get(
+                "source_id",
+              ) === nextId,
+          ),
+        ).toBe(true);
+        expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledWith(
+          expect.objectContaining({
+            source_id: nextId,
+            anchor: { kind: "sentence", index: 1 },
+          }),
+          expect.anything(),
+        );
+      },
+    );
+
+    it("resolves aliases before an explicit canonical choice without transplanting coordinates", async () => {
+      const canonical = "epub:book-new:0";
+      await writeReadingProgressOutbox(
+        window.localStorage,
+        currentBinding(),
+        request(id, 8),
+      );
+      await writeReadingProgressOutbox(
+        window.localStorage,
+        currentBinding(),
+        request(canonical, 1),
+      );
+      apiAuthMocks.apiPut.mockRejectedValue({ status: 503 });
+      serverIndex = 0;
+      vi.mocked(contentProgressApi.resolveReadingProgress).mockImplementation(
+        async (value) => ({
+          ...value,
+          requested_source_id: value.source_id,
+          source_id: canonical,
+          anchor: {
+            kind: "sentence",
+            index: value.source_id === id ? 0 : value.anchor.index,
+          },
+          total: 2,
+          content_version: revision,
+          progress_version: "c".repeat(64),
+          progress: {
+            source_type: "epub",
+            source_id: canonical,
+            anchor: { kind: "sentence", index: serverIndex },
+            is_completed: false,
+          },
+        }),
+      );
+      apiAuthMocks.authFetch.mockImplementation(async (path: string) =>
+        Response.json(
+          path.includes("/reading/core?")
+            ? core(revision, canonical)
+            : live(serverIndex, revision, canonical),
+        ),
+      );
+      open();
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: "Use device position: sentence 2",
+        }),
+      );
+      await ready();
+      expect(screen.getByTestId("resume-anchor")).toHaveTextContent(
+        '"index":1',
+      );
+      expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+        canonical,
+      );
+      expect(
+        (
+          await readReadingProgressOutbox(
+            getWebReadingProgressStorage(),
+            currentBinding(),
+            "epub",
+            id,
+          )
+        )?.request.anchor.index,
+      ).toBeUndefined();
+      expect(contentProgressApi.resolveReadingProgress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source_id: id,
+          anchor: { kind: "sentence", index: 8 },
+        }),
+        expect.anything(),
+      );
+      expect(contentProgressApi.replayReadingProgress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source_id: canonical,
+          anchor: { kind: "sentence", index: 1 },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it("keeps review preview free of trackers and sessions, then retains the session on same-version refresh", async () => {
+      await seed();
+      const held = createDeferred<Response>();
+      apiAuthMocks.authFetch.mockReturnValue(held.promise);
+      open(true);
+      await screen.findByTestId("reading-cached-preview");
+      expect(
+        apiAuthMocks.apiPost.mock.calls.some(([path]) =>
+          String(path).endsWith("/sessions"),
+        ),
+      ).toBe(false);
+      await act(async () => held.resolve(Response.json(live())));
+      await screen.findByLabelText("Article review session");
+      await waitFor(() =>
+        expect(
+          apiAuthMocks.apiPost.mock.calls.filter(([path]) =>
+            String(path).endsWith("/sessions"),
+          ),
+        ).toHaveLength(1),
+      );
+      apiAuthMocks.authFetch.mockImplementation(async (path: string) =>
+        Response.json(path.includes("/reading/core?") ? core() : live()),
+      );
+      await act(async () =>
+        cacheFixture.cache.invalidateScope(cacheFixture.cache.getScope()!, [
+          "reading-core",
+        ]),
+      );
+      await waitFor(() =>
+        expect(apiAuthMocks.authFetch).toHaveBeenCalledTimes(4),
+      );
+      expect(
+        apiAuthMocks.apiPost.mock.calls.filter(([path]) =>
+          String(path).endsWith("/sessions"),
+        ),
+      ).toHaveLength(1);
+      expect(cacheFixture.trackers).toHaveLength(0);
+    });
+
+    it.each([401, 403])(
+      "retires the visible reader after a progress write returns %s and retains its pending cursor",
+      async (status) => {
+        open();
+        await ready();
+        const tracker = cacheFixture.trackers[0];
+        tracker.setProgressSuppressed(false);
+        tracker.onSentenceView(1);
+        apiAuthMocks.apiPut.mockRejectedValue({ status });
+        await act(async () => tracker.flushProgress());
+        await waitFor(() =>
+          expect(
+            screen.queryByTestId("reader-tracker-state"),
+          ).not.toBeInTheDocument(),
+        );
+        expect(
+          screen.queryByTestId("reading-cached-preview"),
+        ).not.toBeInTheDocument();
+        expect(
+          (
+            await readReadingProgressOutbox(
+              getWebReadingProgressStorage(),
+              currentBinding(),
+              "epub",
+              id,
+            )
+          )?.request.anchor.index,
+        ).toBe(1);
+        tracker.onSentenceView(9);
+        await tracker.flushProgress();
+        expect(
+          (
+            await readReadingProgressOutbox(
+              getWebReadingProgressStorage(),
+              currentBinding(),
+              "epub",
+              id,
+            )
+          )?.request.anchor.index,
+        ).toBe(1);
+      },
+    );
   });
 
   it("keeps reading units in chapter order instead of moving in-progress units first", () => {

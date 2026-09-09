@@ -26,16 +26,21 @@ export const waitForPdfOcrTerminal = async (
     signal?: AbortSignal;
     intervalMs?: number;
     onStatus?: (response: ContentOcrResponse) => void;
+    onCached?: (response: ContentOcrResponse) => void;
+    onExpired?: () => void;
   },
 ) => {
   let response = await getPdfOcrStatus(sourceId, pageIndex, documentRevision, {
     signal: options?.signal,
+    onCached: options?.onCached,
+    onExpired: options?.onExpired,
   });
   while (response.status === "queued" || response.status === "scanning") {
     options?.onStatus?.(response);
     await waitForAbortableDelay(options?.intervalMs ?? 1500, options?.signal);
     response = await getPdfOcrStatus(sourceId, pageIndex, documentRevision, {
       signal: options?.signal,
+      onExpired: options?.onExpired,
     });
   }
   return response;

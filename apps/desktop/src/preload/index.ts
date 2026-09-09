@@ -1,4 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type {
+  CacheInvalidation,
+  MediaInvalidation,
+} from "@lumoralingo/shared/client-cache";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
 import type {
   DesktopRendererLogPayload,
@@ -30,7 +34,71 @@ import type {
 import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
 contextBridge.exposeInMainWorld("lumoraDesktop", {
+  mediaCache: {
+    read: (scope, key) =>
+      ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRead, scope, key),
+    commit: (entry, bytes, generation) =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.mediaCacheCommit,
+        entry,
+        bytes,
+        generation,
+      ),
+    revalidate: (entry, generation) =>
+      ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRevalidate, entry, generation),
+    invalidate: (scope, key, reason) =>
+      ipcRenderer.invoke(IPC_CHANNELS.mediaCacheInvalidate, scope, key, reason),
+    subscribe: (listener) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        change: MediaInvalidation,
+      ) => {
+        // Main validates this fixed payload before publishing. Sandboxed preload
+        // must not require workspace packages at runtime (only Electron is allowed).
+        if (change && typeof change.scope === "string") listener(change);
+      };
+      ipcRenderer.on(IPC_CHANNELS.mediaCacheInvalidated, handler);
+      return () => {
+        ipcRenderer.removeListener(IPC_CHANNELS.mediaCacheInvalidated, handler);
+      };
+    },
+    usage: (scope) => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheUsage, scope),
+    repair: () => ipcRenderer.invoke(IPC_CHANNELS.mediaCacheRepair),
+  },
+  clientCache: {
+    read: (scope, key) =>
+      ipcRenderer.invoke(IPC_CHANNELS.clientCacheRead, scope, key),
+    commit: (entry, generation) =>
+      ipcRenderer.invoke(IPC_CHANNELS.clientCacheCommit, entry, generation),
+    invalidate: (scope, domains, reason) =>
+      ipcRenderer.invoke(
+        IPC_CHANNELS.clientCacheInvalidate,
+        scope,
+        domains,
+        reason,
+      ),
+    usage: (scope, domains) =>
+      ipcRenderer.invoke(IPC_CHANNELS.clientCacheUsage, scope, domains),
+    subscribe: (listener) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        change: CacheInvalidation,
+      ) => {
+        if (change && typeof change.scope === "string") listener(change);
+      };
+      ipcRenderer.on(IPC_CHANNELS.clientCacheInvalidated, handler);
+      return () =>
+        ipcRenderer.removeListener(
+          IPC_CHANNELS.clientCacheInvalidated,
+          handler,
+        );
+    },
+  },
   platform: process.platform,
+  createLocalRecoveryArchive: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.createLocalRecoveryArchive),
+  restoreLocalRecoveryArchive: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.restoreLocalRecoveryArchive),
   retryLoad: () => {
     ipcRenderer.send(IPC_CHANNELS.retryLoad);
   },

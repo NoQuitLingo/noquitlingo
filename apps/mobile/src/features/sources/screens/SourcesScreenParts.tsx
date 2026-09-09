@@ -92,11 +92,13 @@ export function SourcesPageTitle({
 
 export function SourcesMessageBanner({
   message,
+  onRetry,
 }: {
   message: MessageDescriptor | string | null;
+  onRetry?: () => void;
 }) {
   const themedStyles = useThemedStyles(styles);
-  const { formatMessage } = useI18n();
+  const { formatMessage, t } = useI18n();
   if (!message) return null;
   const displayMessage = isMessageDescriptor(message)
     ? formatMessage(message)
@@ -106,6 +108,18 @@ export function SourcesMessageBanner({
       <Text className="text-sm leading-6 text-text-muted">
         {displayMessage}
       </Text>
+      {onRetry ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("common:actions.retry")}
+          onPress={onRetry}
+          className="py-2"
+        >
+          <Text className="text-sm font-semibold text-text-primary">
+            {t("common:actions.retry")}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

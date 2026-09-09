@@ -70,6 +70,12 @@ const settingsMocks = vi.hoisted(() => ({
   revalidateUserProfile: vi.fn(),
 }));
 
+// Cache lifecycle/clearing has real-owner coverage in the dedicated panel tests.
+// Keep these Settings layout/preferences cases independent of disk and IPC.
+vi.mock("./settings/ClientCacheSettingsPanel", () => ({
+  ClientCacheSettingsPanel: () => <section aria-label="Local cache" />,
+}));
+
 vi.mock("../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="App navigation" />,
 }));
@@ -1628,12 +1634,19 @@ describe("SettingsPage Storybook opener", () => {
     const localCheckbox = await screen.findByRole("checkbox", {
       name: /local collins dictionary source/i,
     });
+    expect(localCheckbox).toHaveAttribute("aria-checked", "false");
     // Bootstrap used React's real clock. Only replace the debounce timers, not
     // performance/animation scheduling, and await completion of the interaction.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     await act(async () => {
-      fireEvent.click(localCheckbox);
+      // Bootstrap can replace a row between findByRole and this interaction.
+      // Click the current accessible control, not a detached earlier element.
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /local collins dictionary source/i,
+        }),
+      );
     });
     const updatedLocalCheckbox = screen.getByRole("checkbox", {
       name: /local collins dictionary source/i,

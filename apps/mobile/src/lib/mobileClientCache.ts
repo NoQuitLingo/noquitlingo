@@ -1,0 +1,98 @@
+import {
+  type ClientReadCache,
+  createClientCacheRuntime,
+  deferMediaStorage,
+  createSqliteCacheStorage,
+  deferClientCacheStorage,
+  bindClientCacheMutations,
+  type ClientCacheStorage,
+  type CacheInvalidation,
+} from "@lumoralingo/shared/client-cache";
+import { createMobileCacheDatabase } from "./mobileCacheDatabase";
+import { subscribeContentProgressChanged } from "@lumoralingo/shared";
+
+let openedStorage: Promise<ClientCacheStorage> | undefined;
+let retryStorageAfter = 0;
+const storageListeners = new Set<(change: CacheInvalidation) => void>();
+
+/** The native PDF host shares this connection, never opens another database. */
+export function openMobileCacheStorage(): Promise<ClientCacheStorage> {
+  if (openedStorage) return openedStorage;
+  if (Date.now() < retryStorageAfter)
+    return Promise.reject(new Error("Client cache unavailable"));
+  openedStorage = createMobileCacheDatabase(
+    "client-read",
+    "client-read.sqlite",
+    createSqliteCacheStorage,
+  )
+    .then((storage) => ({
+      ...storage,
+      async invalidate(scope, domains, reason) {
+        await storage.invalidate(scope, domains, reason);
+        for (const listener of storageListeners) {
+          try {
+            listener({ scope, domains, reason });
+          } catch {
+            /* Other owners still receive invalidation. */
+          }
+        }
+      },
+    }))
+    .catch((error: unknown) => {
+      openedStorage = undefined;
+      retryStorageAfter = Date.now() + 30_000;
+      throw error;
+    });
+  return openedStorage;
+}
+
+export function subscribeMobileCacheStorage(
+  listener: (change: CacheInvalidation) => void,
+) {
+  storageListeners.add(listener);
+  return () => {
+    storageListeners.delete(listener);
+  };
+}
+
+let runtime: ReturnType<typeof createClientCacheRuntime> | undefined;
+
+export function getMobileClientCache(): ClientReadCache {
+  if (runtime) return runtime.cache;
+  runtime = createClientCacheRuntime(
+    deferClientCacheStorage(openMobileCacheStorage),
+    deferMediaStorage(async () => {
+      const { createMobileMediaStorage } = await import("./mobileMediaStorage");
+      return createMobileMediaStorage();
+    }),
+    deferMediaStorage(async () => {
+      const { createMobileMediaStorage } = await import("./mobileMediaStorage");
+      return createMobileMediaStorage("pages");
+    }),
+  );
+  const cache = runtime.cache;
+  bindClientCacheMutations(cache);
+  subscribeContentProgressChanged(() => {
+    void cache.invalidate([
+      "user-state-preview",
+      "statistics",
+      "review-preview",
+    ]);
+  });
+  return cache;
+}
+
+export function getMobileMediaCache() {
+  getMobileClientCache();
+  return runtime!.media;
+}
+
+export function getMobilePageImageCache() {
+  getMobileClientCache();
+  return runtime!.pageImages!;
+}
+
+export function getMobileClientCacheDiagnostics() {
+  getMobileClientCache();
+  return runtime!.diagnostics;
+}

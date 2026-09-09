@@ -233,6 +233,9 @@ export function usePodcastSessionLifecycle({
     if (sourceType !== "podcast" || !bundle?.id) return;
     if (podcastInitialSeekAppliedRef.current === bundle.id) return;
     if (!audioState.duration || audioState.duration <= 0) return;
+    // A restored transcript has no cursor. Do not consume the one-shot resume
+    // before the independently owned position has actually arrived.
+    if (typeof bundle.metadata?.position_seconds !== "number") return;
 
     // Intensive mode should resume from the latest mid-track position even if
     // the episode was fully completed on a previous pass.

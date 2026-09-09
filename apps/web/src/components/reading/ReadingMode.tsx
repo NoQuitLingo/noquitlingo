@@ -4,17 +4,26 @@ import React, {
   useRef,
   useCallback,
   useMemo,
+  useSyncExternalStore,
 } from "react";
 import type { RefObject } from "react";
+import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
 import {
   message as describeMessage,
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useLocation, useNavigate } from "react-router-dom";
-import ReadingTracker, {
-  getPendingReadingProgress,
-} from "../../utils/ReadingTracker";
+import ReadingTracker from "../../utils/ReadingTracker";
+import { ReadingCachedPreview } from "./ReadingCachedPreview";
+import { authFetch } from "../../api/auth";
+import { authService, subscribeApiMutations } from "@lumoralingo/api";
+import { getWebClientCache } from "../../lib/webClientCache";
+import {
+  CacheReadError,
+  CLIENT_CACHE_LIMITS,
+  type ReadingCore,
+} from "@lumoralingo/shared/client-cache";
 import { createContentProgressApiClient } from "../../utils/contentProgressAdapter";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import ArticleListView from "./ArticleListView";
@@ -56,7 +65,6 @@ import {
 import {
   getReadingCatalog,
   getReadingUnitsWithStatus,
-  getReadingBundle,
   markReadingUnitCompleted,
 } from "../../utils/readingContentAdapter";
 import {
@@ -99,6 +107,13 @@ import {
   useCollocationLoader,
   useReadingWordWise,
   ReadingWordWiseContext,
+  loadReadingContent,
+  createReadingProgressBinding,
+  createReadingProgressPreparer,
+  ReadingProgressConflict,
+  readReadingProgressOutbox,
+  type ReadingProgressBinding,
+  parseResumeAnchor,
 } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { selectLatestReadingLookupHistory } from "@lumoralingo/shared/current-activity";
@@ -256,6 +271,7 @@ interface ArticleSentence {
 
 interface ReadingArticleData {
   id: string;
+  core_revision?: string;
   title: string;
   source_type: SourceType;
   full_text?: string;
@@ -325,7 +341,38 @@ interface LightboxImage {
  * - Source Awareness (where did I learn this?)
  */
 const ReadingMode = () => {
-  const { t, formatMessage, formatter } = useI18n();
+  const cache = getWebClientCache();
+  const scope = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    () => cache.getScope(),
+    () => null,
+  );
+  return <ScopedReadingMode key={scope ?? "unbound"} />;
+};
+
+const ScopedReadingMode = () => {
+  const { t, formatMessage, formatter, locale } = useI18n();
+  const cache = getWebClientCache();
+  const readAbortRef = useRef<AbortController | null>(null);
+  const activeReadingDocumentRef = useRef<{
+    id: string;
+    revision?: string;
+    binding: ReadingProgressBinding;
+  } | null>(null);
+  const [cachedReadingPreview, setCachedReadingPreview] =
+    useState<ReadingCore | null>(null);
+  const [progressConflict, setProgressConflict] =
+    useState<ReadingProgressConflict | null>(null);
+  const [readingCacheExpiry, setReadingCacheExpiry] = useState<number | null>(
+    null,
+  );
+  const requestedReadingSourceRef = useRef<string | null>(null);
+  const [readingPageSectionsExpiry, setReadingPageSectionsExpiry] = useState<
+    number | null
+  >(null);
+  const readingRequestBusyRef = useRef(false);
+  const refreshReadingQueuedRef = useRef(false);
+  const refreshReadingRef = useRef<() => void>(() => {});
   const location = useLocation();
   const navigate = useNavigate();
   const desktopRuntime = useOptionalDesktopRuntime();
@@ -357,6 +404,8 @@ const ReadingMode = () => {
   });
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
+  const selectedArticleRef = useRef(selectedArticle);
+  selectedArticleRef.current = selectedArticle;
   const [isDirectArticleBootstrapPending, setIsDirectArticleBootstrapPending] =
     useState(() => Boolean(bootstrapTarget.sourceId));
   const [isDirectArticlePositionPending, setIsDirectArticlePositionPending] =
@@ -509,6 +558,16 @@ const ReadingMode = () => {
     },
     [collectArticleSentences, customWordbookSet],
   );
+  // The independent highlight request may finish while content/state are held.
+  // A loader must decorate with the current wordbook, not its starting closure.
+  const articleHighlightsRef = useRef({
+    build: buildCustomHighlightSetForArticle,
+    phrases: customWordbookPhraseSet,
+  });
+  articleHighlightsRef.current = {
+    build: buildCustomHighlightSetForArticle,
+    phrases: customWordbookPhraseSet,
+  };
 
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(false);
@@ -577,6 +636,7 @@ const ReadingMode = () => {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation,
     isExplaining,
     explainStyle,
@@ -1199,25 +1259,99 @@ const ReadingMode = () => {
   );
 
   const loadArticle = useCallback(
-    async (sourceId: string) => {
-      if (isContentReviewMode) {
+    async (
+      sourceId: string,
+      options: { background?: boolean } = {},
+    ): Promise<void> => {
+      readingRequestBusyRef.current = true;
+      requestedReadingSourceRef.current = sourceId;
+      if (!options.background) refreshReadingQueuedRef.current = false;
+      if (isContentReviewMode && !options.background) {
         await stopReviewActivity("route_exit");
         setReviewActivityItem(null);
       }
       const loadEpoch = ++articleLoadEpochRef.current;
+      readAbortRef.current?.abort();
+      const controller = new AbortController();
+      readAbortRef.current = controller;
       lookupLogsRequestRef.current = null;
       setLookupLogsLoading(false);
       cancelDeferredLookupLogHydration();
       setArticleLoadFailure(null);
+      setProgressConflict(null);
       setIsLoading(true);
       try {
-        const data = (await getReadingBundle(
+        const scope = cache.getScope();
+        const runtimeCurrent = authService.captureRuntimeGuard();
+        const readCurrent = () =>
+          Boolean(
+            scope &&
+            cache.getScope() === scope &&
+            authService.getSessionScope() === scope &&
+            runtimeCurrent() &&
+            !controller.signal.aborted &&
+            !isUnmountedRef.current &&
+            loadEpoch === articleLoadEpochRef.current,
+          );
+        if (!scope || !readCurrent()) throw new CacheReadError("obsolete");
+        const pendingBinding = createReadingProgressBinding(scope, readCurrent);
+        let stoppingPrevious: Promise<void> | undefined;
+        const loaded = await loadReadingContent({
+          cache,
           sourceId,
-          {
-            includeSentences: false,
+          locale,
+          signal: controller.signal,
+          request: async (path, init) => {
+            if (!readCurrent()) throw new CacheReadError("obsolete");
+            const response = await authFetch(path, init);
+            if (!readCurrent()) throw new CacheReadError("obsolete");
+            return response;
           },
-          runtimeSettings,
-        )) as ReadingArticleData;
+          onCore: (snapshot) => {
+            if (!readCurrent()) return;
+            setReadingCacheExpiry(
+              snapshot.updatedAt +
+                CLIENT_CACHE_LIMITS.domains["reading-core"].displayMs,
+            );
+            const document = activeReadingDocumentRef.current;
+            if (
+              options.background &&
+              document?.id === snapshot.data.id &&
+              document.revision === snapshot.data.core_revision &&
+              document.binding.isCurrent()
+            )
+              return;
+            // Enqueue the old dirty cursor before the new canonical pending
+            // read. The preview has no callbacks that could report a zero.
+            stoppingPrevious ??= shutdownTracker();
+            setCachedReadingPreview(snapshot.data);
+          },
+          readPendingProgress: async (source, signal) => {
+            if (!readCurrent() || signal.aborted)
+              throw new CacheReadError("obsolete");
+            if (isContentReviewMode) return null;
+            const pending = await readReadingProgressOutbox(
+              getWebReadingProgressStorage(),
+              pendingBinding,
+              source.source_type,
+              source.source_id,
+            );
+            if (!readCurrent() || signal.aborted)
+              throw new CacheReadError("obsolete");
+            return pending?.request ?? null;
+          },
+          prepareProgress: isContentReviewMode
+            ? undefined
+            : async (source, signal) => {
+                if (options.background && !stoppingPrevious) return false;
+                await stoppingPrevious;
+                return createReadingProgressPreparer({
+                  storage: getWebReadingProgressStorage(),
+                  binding: pendingBinding,
+                })(source, signal);
+              },
+        });
+        const data = loaded.article as ReadingArticleData;
 
         if (
           isUnmountedRef.current ||
@@ -1227,25 +1361,13 @@ const ReadingMode = () => {
         }
 
         // Vocabulary highlights from custom imported wordbook (Settings)
-        data.highlightSet = buildCustomHighlightSetForArticle(data);
-        data.wordbookPhraseSet = customWordbookPhraseSet;
+        data.highlightSet = articleHighlightsRef.current.build(data);
+        data.wordbookPhraseSet = articleHighlightsRef.current.phrases;
         if (isContentReviewMode) {
           data.metadata = {
             ...(data.metadata || {}),
             resume_anchor: { kind: "sentence", index: 0 },
           };
-        } else {
-          const pendingAnchor = getPendingReadingProgress({
-            id: sourceId,
-            source_id: data.id,
-            source_type: data.source_type,
-          });
-          if (pendingAnchor) {
-            data.metadata = {
-              ...(data.metadata || {}),
-              resume_anchor: pendingAnchor,
-            };
-          }
         }
         // Study highlights baseline: global unknown list from bundle.study_highlights
         // (aggregated from SentenceLearningRecord word/phrase clicks).
@@ -1275,7 +1397,33 @@ const ReadingMode = () => {
         });
         data.unclearSentenceMap = unclearSentenceMap;
 
-        await shutdownTracker();
+        if (
+          options.background &&
+          !stoppingPrevious &&
+          activeReadingDocumentRef.current?.id === data.id &&
+          activeReadingDocumentRef.current.binding.isCurrent()
+        ) {
+          setSelectedArticle((previous) =>
+            previous?.id === data.id
+              ? {
+                  ...previous,
+                  ...data,
+                  blocks: previous.blocks,
+                  sentences: previous.sentences,
+                  // A foreground/state refresh changes decorations, not the one-shot
+                  // restore seed of the already running reader or review session.
+                  metadata: {
+                    ...data.metadata,
+                    resume_anchor: previous.metadata?.resume_anchor,
+                  },
+                  knownWords: previous.knownWords,
+                }
+              : previous,
+          );
+          return;
+        }
+
+        await (stoppingPrevious ?? shutdownTracker());
 
         if (
           isUnmountedRef.current ||
@@ -1284,15 +1432,43 @@ const ReadingMode = () => {
           return;
         }
 
+        const documentOwner = {
+          id: data.id,
+          revision: data.core_revision,
+          binding: pendingBinding,
+        };
+        documentOwner.binding = createReadingProgressBinding(
+          scope,
+          () =>
+            runtimeCurrent() &&
+            cache.getScope() === scope &&
+            authService.getSessionScope() === scope &&
+            activeReadingDocumentRef.current === documentOwner,
+        );
+        activeReadingDocumentRef.current = documentOwner;
         if (!isContentReviewMode) {
           const tracker = new ReadingTracker(
             {
-              id: sourceId,
+              id: data.id || sourceId,
               source_type: data.source_type,
               title: data.title,
               sentences: collectArticleSentences(data),
             },
             readingTrackerApi,
+            documentOwner.binding,
+            (status) => {
+              void cache.invalidateScope(
+                scope,
+                ["reading-core"],
+                status === 401 ? "unauthorized" : "forbidden",
+              );
+            },
+          );
+          const resumeAnchor = parseResumeAnchor({
+            metadata: { resume_anchor: data.metadata?.resume_anchor },
+          });
+          tracker.setProgressSuppressed(
+            Boolean(resumeAnchor && resumeAnchor.index > 0),
           );
           try {
             await tracker.start();
@@ -1321,6 +1497,7 @@ const ReadingMode = () => {
         }
 
         setSelectedArticle(data);
+        setCachedReadingPreview(null);
         collocationFilterCacheRef.current.clear();
         setLookupItems([]);
         setLookupLogsLoadedSourceId("");
@@ -1455,35 +1632,171 @@ const ReadingMode = () => {
           !isUnmountedRef.current &&
           loadEpoch === articleLoadEpochRef.current
         ) {
+          if (
+            e instanceof CacheReadError &&
+            ["unauthorized", "forbidden", "not-found"].includes(e.code)
+          ) {
+            activeReadingDocumentRef.current = null;
+            setSelectedArticle(null);
+            setCachedReadingPreview(null);
+            void shutdownTracker();
+          }
           setArticleLoadFailure({
             targetId: sourceId,
             message: getArticleReaderErrorDescriptor(e),
             code: getArticleReaderErrorCode(e),
           });
+          setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
+          if (
+            options.background &&
+            selectedArticleRef.current &&
+            !(e instanceof CacheReadError && e.code === "obsolete")
+          ) {
+            addToast(
+              formatMessage(getArticleReaderErrorDescriptor(e)),
+              "warning",
+              undefined,
+              {
+                label: t("reading:actions.tryAgain"),
+                onClick: () => {
+                  void loadArticle(sourceId, { background: true });
+                },
+              },
+            );
+          }
         }
       } finally {
         if (loadEpoch === articleLoadEpochRef.current) {
+          readingRequestBusyRef.current = false;
           setIsLoading(false);
+          if (refreshReadingQueuedRef.current) {
+            refreshReadingQueuedRef.current = false;
+            queueMicrotask(() => refreshReadingRef.current());
+          }
         }
       }
     },
     [
-      buildCustomHighlightSetForArticle,
       cancelDeferredLookupLogHydration,
       collectArticleSentences,
-      customWordbookPhraseSet,
       fetchLookupLogsPageForSource,
       fetchRemainingLookupLogsForSource,
       findUniqueSentenceIndex,
-      isDesktopLocalOnly,
       isContentReviewMode,
       readingTrackerApi,
-      runtimeSettings,
+      cache,
+      locale,
+      addToast,
+      formatMessage,
+      t,
       scheduleDeferredLookupLogHydration,
       shutdownTracker,
       stopReviewActivity,
     ],
   );
+
+  refreshReadingRef.current = () => {
+    const document = activeReadingDocumentRef.current;
+    if (!document || isUnmountedRef.current) return;
+    if (readingRequestBusyRef.current) {
+      refreshReadingQueuedRef.current = true;
+      return;
+    }
+    void loadArticle(trackerRef.current?.getCurrentSourceId() ?? document.id, {
+      background: true,
+    });
+  };
+  useEffect(() => {
+    const scope = cache.getScope();
+    let lastForeground = 0;
+    const foreground = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        Date.now() - lastForeground < 30_000
+      )
+        return;
+      lastForeground = Date.now();
+      refreshReadingRef.current();
+    };
+    const unsubscribe = cache.subscribe((change) => {
+      if (
+        !scope ||
+        change.scope !== scope ||
+        change.kind === "scope" ||
+        (change.domains && !change.domains.includes("reading-core"))
+      )
+        return;
+      if (change.kind === "denied") {
+        const sourceId = requestedReadingSourceRef.current;
+        readAbortRef.current?.abort();
+        activeReadingDocumentRef.current = null;
+        articleLoadEpochRef.current++;
+        readingRequestBusyRef.current = false;
+        refreshReadingQueuedRef.current = false;
+        setReadingCacheExpiry(null);
+        setReadingPageSectionsExpiry(null);
+        setCachedReadingPreview(null);
+        setSelectedArticle(null);
+        setIsLoading(false);
+        if (sourceId) {
+          const error = new CacheReadError(change.reason ?? "unavailable");
+          setArticleLoadFailure({
+            targetId: sourceId,
+            message: getArticleReaderErrorDescriptor(error),
+            code: error.code,
+          });
+        }
+        void shutdownTracker();
+      } else refreshReadingRef.current();
+    });
+    const unsubscribeMutations = subscribeApiMutations((event) => {
+      if (
+        event.scope === scope &&
+        /^\/api\/(?:vocabulary\/(?:log|mastery)|sentence-study\/(?:record|review-evidence)|review\/(?:complete|correct))$/.test(
+          event.path,
+        )
+      )
+        refreshReadingRef.current();
+    });
+    window.addEventListener("online", foreground);
+    document.addEventListener("visibilitychange", foreground);
+    return () => {
+      unsubscribe();
+      unsubscribeMutations();
+      window.removeEventListener("online", foreground);
+      document.removeEventListener("visibilitychange", foreground);
+    };
+  }, [cache, shutdownTracker]);
+  useEffect(() => {
+    const expiry = Math.min(
+      readingCacheExpiry ?? Infinity,
+      readingPageSectionsExpiry ?? Infinity,
+    );
+    if (!Number.isFinite(expiry)) return;
+    const timer = window.setTimeout(
+      () => {
+        const sourceId =
+          trackerRef.current?.getCurrentSourceId() ??
+          requestedReadingSourceRef.current;
+        if (!sourceId || isUnmountedRef.current) return;
+        // Stop exposing the expired body even if another request is still held.
+        activeReadingDocumentRef.current = null;
+        setSelectedArticle(null);
+        setCachedReadingPreview(null);
+        setReadingCacheExpiry(null);
+        setReadingPageSectionsExpiry(null);
+        void shutdownTracker();
+        void loadArticle(sourceId, { background: true });
+      },
+      Math.max(0, expiry - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [
+    loadArticle,
+    readingCacheExpiry,
+    readingPageSectionsExpiry,
+    shutdownTracker,
+  ]);
 
   const loadLookupLogsForOpenPanel = useCallback(
     async (options: { append?: boolean; force?: boolean } = {}) => {
@@ -1560,6 +1873,27 @@ const ReadingMode = () => {
 
   // --- Effects ---
 
+  // Establish this lifetime before bootstrap can start a guarded read. React
+  // StrictMode replays setup after cleanup with the same refs.
+  useEffect(() => {
+    isUnmountedRef.current = false;
+    const ttsSession = ttsSessionRef.current;
+    return () => {
+      isUnmountedRef.current = true;
+      readAbortRef.current?.abort();
+      activeReadingDocumentRef.current = null;
+      initializedRef.current = false;
+      articleLoadEpochRef.current += 1;
+      if (jumpRetryTimerRef.current !== null) {
+        window.clearInterval(jumpRetryTimerRef.current);
+        jumpRetryTimerRef.current = null;
+      }
+      cancelDeferredLookupLogHydration();
+      ttsSession.stop();
+      void shutdownTracker();
+    };
+  }, [cancelDeferredLookupLogHydration, shutdownTracker]);
+
   useEffect(() => {
     if (!lookupSidebarOpen && !lookupSidebarMobileOpen) return;
     void loadLookupLogsForOpenPanel();
@@ -1614,23 +1948,6 @@ const ReadingMode = () => {
       };
     });
   }, [buildCustomHighlightSetForArticle, customWordbookPhraseSet]);
-
-  useEffect(() => {
-    isUnmountedRef.current = false;
-    const ttsSession = ttsSessionRef.current;
-    return () => {
-      isUnmountedRef.current = true;
-      initializedRef.current = false;
-      articleLoadEpochRef.current += 1;
-      if (jumpRetryTimerRef.current !== null) {
-        window.clearInterval(jumpRetryTimerRef.current);
-        jumpRetryTimerRef.current = null;
-      }
-      cancelDeferredLookupLogHydration();
-      ttsSession.stop();
-      void shutdownTracker();
-    };
-  }, [cancelDeferredLookupLogHydration, shutdownTracker]);
 
   useEffect(() => {
     setActiveReviewItemId(reviewItemId);
@@ -2535,10 +2852,15 @@ const ReadingMode = () => {
     }
 
     articleLoadEpochRef.current += 1;
+    readAbortRef.current?.abort();
+    requestedReadingSourceRef.current = null;
+    setReadingCacheExpiry(null);
     await shutdownTracker();
+    activeReadingDocumentRef.current = null;
     setIsLoading(false);
     setArticleLoadFailure(null);
     setSelectedArticle(null);
+    setCachedReadingPreview(null);
     setLookupItems([]);
     setReviewSignals({});
     setReviewSessionId(null);
@@ -2884,6 +3206,24 @@ const ReadingMode = () => {
   ]);
 
   // --- Views ---
+  if (cachedReadingPreview) {
+    return (
+      <ReadingCachedPreview
+        core={cachedReadingPreview}
+        error={articleLoadFailure?.message}
+        conflict={progressConflict}
+        onRetry={() => {
+          return loadArticle(
+            articleLoadFailure?.targetId ??
+              cachedReadingPreview.requested_source_id,
+          );
+        }}
+        onBack={() => {
+          void handleBackToLibrary();
+        }}
+      />
+    );
+  }
   const loadFailure = articleLoadFailure || articleListFailure;
   if (!selectedArticle && loadFailure) {
     const retryLoad = () => {
@@ -2959,6 +3299,7 @@ const ReadingMode = () => {
         >
           <ReaderView
             article={readerArticle || selectedArticle}
+            onPageSectionsExpiryChange={setReadingPageSectionsExpiry}
             visibleCount={visibleCount}
             setVisibleCount={setVisibleCount}
             showWordlistHighlights={showWordlistHighlights}
@@ -3051,6 +3392,7 @@ const ReadingMode = () => {
         selectedWord={selectedWord}
         inspectorData={inspectorData}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         onClose={closeInspector}
         onPlayAudio={(text) => playTtsAudio(text, "lookup_term", "explicit")}
         onLookupInteraction={recordLookupInteraction}

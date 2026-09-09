@@ -277,7 +277,7 @@ async function mockPodcastReviewDetailApis(page: Page) {
             source_type: "podcast",
             title: "Podcast Review Episode",
             audio_url: "/api/podcast/episode/9301/audio",
-            metadata: { episode_id: 9301 },
+            metadata: { episode_id: 9301, transcript_revision: "legacy" },
             blocks: reviewSignals.map((signal) => ({
               type: "audio_segment",
               text: signal.sentence_text,
@@ -285,6 +285,26 @@ async function mockPodcastReviewDetailApis(page: Page) {
               start_time: signal.start_time_seconds,
               end_time: signal.end_time_seconds,
             })),
+          });
+          return true;
+        case "/api/podcast/episodes/batch":
+          await fulfillJson(route, [
+            {
+              episode: {
+                id: 9301,
+                title: "Podcast Review Episode",
+                guid: "review-9301",
+                audio_url: "/api/podcast/episode/9301/audio",
+                duration_seconds: 8,
+              },
+              feed: { id: 1, title: "Review feed" },
+            },
+          ]);
+          return true;
+        case "/api/podcast/transcription-jobs/batch":
+          await fulfillJson(route, {
+            jobs: {},
+            transcripts: { 9301: { revision: "legacy", available: true } },
           });
           return true;
         case "/api/podcast/episode/9301/playback-token":

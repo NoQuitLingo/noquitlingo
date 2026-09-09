@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
 
 type DesktopAudioRecordRow = {
   episodeId: number;
@@ -8,6 +9,7 @@ type DesktopAudioRecordRow = {
     mtimeMs: number;
     updatedAt: string;
     sourceTitle?: string;
+    ownsFile?: boolean;
     repair?: { sourcePath: string };
   };
 };
@@ -84,6 +86,7 @@ vi.mock("./desktopBridge", () => ({
 }));
 
 vi.mock("./desktopAudioLibrary", () => ({
+  getDesktopAudioScopeDigest: vi.fn(async () => "a".repeat(64)),
   setDesktopExportedAudioPath: setDesktopExportedAudioPathMock,
   getValidatedDesktopExportedAudioPath:
     getValidatedDesktopExportedAudioPathMock,
@@ -92,7 +95,8 @@ vi.mock("./desktopAudioLibrary", () => ({
     [record.path, record.repair?.sourcePath].filter(Boolean),
   listDesktopExportedAudioEpisodeIdsAsync:
     listDesktopExportedAudioEpisodeIdsAsyncMock,
-  listDesktopExportedAudioRecordsAsync: listDesktopExportedAudioRecordsAsyncMock,
+  listDesktopExportedAudioRecordsAsync:
+    listDesktopExportedAudioRecordsAsyncMock,
   pruneInvalidDesktopExportedAudioRecords:
     pruneInvalidDesktopExportedAudioRecordsMock,
   restoreDesktopExportedAudioPathsFromSearchDirectories:
@@ -119,11 +123,15 @@ import {
   downloadEpisodeForRuntime,
   loadOfflineEpisodeIds,
   removeOfflineEpisodeForRuntime,
+  prepareLegacyDesktopAudioRecovery,
 } from "./podcastOfflineStorage";
 
 describe("downloadEpisodeForRuntime", () => {
+  afterEach(() => authService.setSessionScope(null));
   beforeEach(() => {
+    authService.setSessionScope("desktop-offline-storage-fixture");
     vi.clearAllMocks();
+    authFetchMock.mockReset();
     localStorage.clear();
     downloadEpisodeMock.mockResolvedValue(
       new Blob(["audio"], { type: "audio/mpeg" }),
@@ -191,13 +199,15 @@ describe("downloadEpisodeForRuntime", () => {
 
   it("restores desktop podcast file indexes when the current index is empty", async () => {
     listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([20599]);
-    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue([
-      20599,
-    ]);
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue(
+      [20599],
+    );
 
     const ids = await loadOfflineEpisodeIds(true);
 
-    expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(1);
+    expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(
+      1,
+    );
     expect(
       restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
     ).toHaveBeenCalledTimes(1);
@@ -221,7 +231,9 @@ describe("downloadEpisodeForRuntime", () => {
 
     const ids = await loadOfflineEpisodeIds(true);
 
-    expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(1);
+    expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(
+      1,
+    );
     expect(
       restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
     ).toHaveBeenCalledTimes(1);
@@ -261,7 +273,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(ids).toEqual([]);
   });
 
-  it("restores Local-Only desktop downloads with local episode metadata validation", async () => {
+  it("does not scan or request metadata when offline metadata lookup is disabled", async () => {
     listDesktopExportedAudioEpisodeIdsAsyncMock.mockReset();
     listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([20599]);
     listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
@@ -275,9 +287,9 @@ describe("downloadEpisodeForRuntime", () => {
         },
       },
     ]);
-    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue([
-      20599,
-    ]);
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue(
+      [20599],
+    );
     authFetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => [
@@ -299,21 +311,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
     expect(
       restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
-    ).toHaveBeenCalledWith({
-      resolveExpectedTitles: expect.any(Function),
-    });
-    const restoreOptions =
-      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mock.calls[0]?.[0] as {
-        resolveExpectedTitles?: (episodeIds: number[]) => Promise<Map<number, string>>;
-      };
-    await expect(restoreOptions.resolveExpectedTitles?.([20599])).resolves.toEqual(
-      new Map([[20599, "knowing when to quit"]]),
-    );
-    expect(authFetchMock).toHaveBeenCalledWith("/api/podcast/episodes/batch", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ episode_ids: [20599] }),
-    });
+    ).not.toHaveBeenCalled();
     expect(ids).toEqual([20599]);
   });
 
@@ -358,7 +356,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadEpisodeMock).not.toHaveBeenCalled();
     expect(setDesktopExportedAudioPathMock).toHaveBeenCalledWith(
       30001,
-      "D:/Downloads/podcasts/30001_Missing Index Episode.mp3",
+      `D:/Downloads/podcasts/30001_Missing Index Episode.lumora-${"a".repeat(64)}.mp3`,
       {
         size: 2048,
         mtimeMs: 88,
@@ -402,7 +400,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledWith(
       expect.objectContaining({
         directoryPath: "D:/Downloads/podcasts",
-        fileName: "30002_Streaming Episode.mp3",
+        fileName: `30002_Streaming Episode.lumora-${"a".repeat(64)}.mp3`,
         url: "https://cdn.example/streaming.mp3",
         headers: undefined,
       }),
@@ -435,6 +433,13 @@ describe("downloadEpisodeForRuntime", () => {
   });
 
   it("clears repaired downloads together with retained sources", async () => {
+    getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
+      path: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      size: 1500,
+      mtimeMs: 20,
+      updatedAt: "2026-07-27T00:00:00.000Z",
+      repair: { sourcePath: "D:/podcasts/42_episode.mp3" },
+    });
     listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
       {
         episodeId: 42,
@@ -456,7 +461,8 @@ describe("downloadEpisodeForRuntime", () => {
     expect(deleteDesktopPathMock).toHaveBeenCalledWith(
       "D:/podcasts/42_episode.mp3",
     );
-    expect(clearDesktopExportedAudioPathsMock).toHaveBeenCalledTimes(1);
+    expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(42);
+    expect(clearDesktopExportedAudioPathsMock).not.toHaveBeenCalled();
   });
 
   it("sends local profile header for desktop backend-proxy downloads without access token", async () => {
@@ -500,5 +506,115 @@ describe("downloadEpisodeForRuntime", () => {
       undefined,
       undefined,
     );
+  });
+
+  it("retires a pending legacy association confirmation after A to B to A", async () => {
+    const recover = prepareLegacyDesktopAudioRecovery()!;
+    authService.setSessionScope("another-account");
+    authService.setSessionScope("desktop-offline-storage-fixture");
+    await expect(recover()).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    expect(
+      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("requires explicit legacy recovery and reports failed live metadata as unavailable", async () => {
+    const recover = prepareLegacyDesktopAudioRecovery()!;
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockImplementationOnce(
+      async (options) => {
+        const input = options as {
+          allowLegacyRecovery: boolean;
+          resolveExpectedTitles: (
+            ids: number[],
+          ) => Promise<Map<number, string>>;
+        };
+        expect(input.allowLegacyRecovery).toBe(true);
+        await input.resolveExpectedTitles([42]);
+        return [];
+      },
+    );
+    authFetchMock.mockResolvedValueOnce({ ok: false });
+    await expect(recover()).rejects.toMatchObject({
+      code: "desktop_audio_recovery_unavailable",
+    });
+  });
+
+  it("does not index a late completed desktop download into a new account", async () => {
+    statDesktopPathMock.mockResolvedValueOnce({ exists: false });
+    let finish!: (value: unknown) => void;
+    downloadPodcastEpisodeToDesktopPathMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = downloadEpisodeForRuntime(
+      true,
+      { id: 42, title: "Episode", audio_url: "https://example/audio.mp3" },
+      "D:/podcasts",
+    );
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    await vi.waitFor(() =>
+      expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledOnce(),
+    );
+    authService.setSessionScope("another-account");
+    finish({ ok: true, savedPath: "D:/old-scope.mp3" });
+    await rejected;
+    expect(setDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+    expect(deleteDesktopPathMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves the index when file deletion fails", async () => {
+    getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
+      path: "D:/owned.mp3",
+      size: 10,
+      mtimeMs: 1,
+      updatedAt: "now",
+    });
+    deleteDesktopPathMock.mockResolvedValueOnce(false);
+    expect(
+      await removeOfflineEpisodeForRuntime(
+        true,
+        42,
+        "https://example/audio.mp3",
+      ),
+    ).toBe(false);
+    expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+  });
+
+  it("does not clear the new account after an old file deletion resolves", async () => {
+    getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
+      path: "D:/owned.mp3",
+      size: 10,
+      mtimeMs: 1,
+      updatedAt: "now",
+    });
+    let finish!: (value: boolean) => void;
+    deleteDesktopPathMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = removeOfflineEpisodeForRuntime(
+      true,
+      42,
+      "https://example/audio.mp3",
+    );
+    const rejected = expect(pending).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    await vi.waitFor(() =>
+      expect(deleteDesktopPathMock).toHaveBeenCalledOnce(),
+    );
+    authService.setSessionScope("another-account");
+    finish(true);
+    await rejected;
+    expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+    expect(clearDesktopExportedAudioPathsMock).not.toHaveBeenCalled();
   });
 });

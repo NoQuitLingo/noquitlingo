@@ -1,62 +1,47 @@
 import { useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@lumoralingo/api";
+import type { QueryClient } from "@tanstack/react-query";
+import type { ClientReadCache } from "../clientCache/clientReadCache";
+import type { NavigationRequest } from "../clientCache/resources/navigation";
+import {
+  performanceTotalsResource,
+  performanceProfileResource,
+  statisticsDetailResource,
+} from "../clientCache/resources/statistics";
 import type { PerformanceGranularity } from "../utils/performanceGranularity";
+import type { getStatisticsCalendar } from "./useStatisticsCalendar";
+import { useClientReadQuery } from "./useClientReadQuery";
+export type {
+  PerformanceData,
+  ProfileData,
+  StatisticsDetail,
+} from "../clientCache/resources/statistics";
 
-export interface PerformanceData {
-  study_time: {
-    total_seconds?: number;
-    total_minutes: number;
-    daily_avg: number;
-    history: Record<string, number>;
-    breakdown?: {
-      youtube?: number;
-      sentence_review?: number;
-      article_review?: number;
-      review?: number;
-      [key: string]: number | undefined;
-    };
-  };
-  reading_stats: {
-    total_words: number;
-    articles_count: number;
-    breakdown?: {
-      visual_reading_seconds?: number;
-      visual_reading_pages?: number;
-      visual_reading_sources?: number;
-    };
-  };
-}
-
-export interface ProfileData {
-  total_sentences_studied: number;
-  clear_count: number;
-  unclear_count: number;
-  clear_rate: number;
-  vocab_gap_count: number;
-  grammar_gap_count: number;
-  meaning_gap_count: number;
-  collocation_gap_count: number;
-  recommendation: string | null;
-  insights: string[];
+export interface PerformanceReadRuntime {
+  cache: ClientReadCache;
+  request: NavigationRequest;
+  calendar: ReturnType<typeof getStatisticsCalendar>;
+  locale: string;
+  queryClient?: QueryClient;
 }
 
 export function usePerformanceStats(
-  days: number = 30,
-  granularity: PerformanceGranularity = "day",
+  days: number,
+  granularity: PerformanceGranularity,
+  runtime: PerformanceReadRuntime,
 ) {
-  const query = useQuery({
-    queryKey: ["performance", days, granularity],
-    queryFn: async ({ signal }): Promise<PerformanceData> =>
-      (await apiGet(
-        `/api/performance?days=${days}&granularity=${granularity}`,
-        { signal },
-      )) as PerformanceData,
+  const query = useClientReadQuery({
+    ...runtime,
+    resource: performanceTotalsResource(runtime.request, {
+      days,
+      granularity,
+      dateKey: runtime.calendar.utcDateKey,
+    }),
+    queryKey: ["performance", "totals"],
   });
-  const profileQuery = useQuery({
+  const profileQuery = useClientReadQuery({
+    ...runtime,
+    resource: performanceProfileResource(runtime.request),
     queryKey: ["performance", "profile"],
-    queryFn: ({ signal }): Promise<ProfileData | null> =>
-      apiGet("/api/sentence-study/profile", { signal }).catch(() => null),
   });
   const refetchStats = query.refetch;
   const refetchProfile = profileQuery.refetch;
@@ -68,14 +53,37 @@ export function usePerformanceStats(
       ]),
     [refetchProfile, refetchStats],
   );
-
   return {
     stats: query.data,
-    profile: profileQuery.data,
-    isLoading: query.isLoading || profileQuery.isLoading,
-    error: query.error ? (query.error as Error).message : null,
+    profile: profileQuery.data ?? null,
+    // Restored totals are useful before the independent optional profile arrives.
+    isLoading: !query.data && query.isLoading,
+    isRefreshing: query.isFetching || profileQuery.isFetching,
+    error: query.error,
+    profileError: profileQuery.error,
+    showingSavedData: Boolean(
+      (query.data && query.error) || (profileQuery.data && profileQuery.error),
+    ),
     refetch,
   };
+}
+
+export function useStudyTimeDetail(
+  days: number,
+  granularity: PerformanceGranularity,
+  runtime: PerformanceReadRuntime,
+) {
+  return useClientReadQuery({
+    ...runtime,
+    resource: statisticsDetailResource(runtime.request, {
+      days,
+      granularity,
+      timezone: runtime.calendar.timezone,
+      dateKey: runtime.calendar.dateKey,
+      locale: runtime.locale,
+    }),
+    queryKey: ["performance", "study-time"],
+  });
 }
 
 // Utils

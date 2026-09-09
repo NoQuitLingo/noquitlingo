@@ -1,11 +1,22 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  playerCoreResource,
+} from "@lumoralingo/shared/client-cache";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
 
 import { ToastProvider } from "../../components/ui/Toast";
 
 const apiMocks = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+  statusRequest: vi.fn(),
+  request: vi.fn(),
+  getEpisode: vi.fn(),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   apiPut: vi.fn(),
@@ -14,9 +25,21 @@ const apiMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/auth", () => ({
+  authFetch: (path: string, init: RequestInit) =>
+    path === "/api/podcast/transcription-jobs/batch"
+      ? apiMocks.statusRequest(path, init)
+      : apiMocks.request(path, init),
   apiGet: apiMocks.apiGet,
   apiPost: apiMocks.apiPost,
   apiPut: apiMocks.apiPut,
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => apiMocks.cache,
+  getWebClientReadQueryClient: () => apiMocks.queries.client,
+}));
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  podcastApi: { getEpisode: apiMocks.getEpisode },
 }));
 
 vi.mock("../../api/contentPlayer", () => ({
@@ -51,16 +74,164 @@ const renderReview = () =>
 
 describe("PodcastEpisodeReviewView recovery", () => {
   beforeEach(() => {
+    apiMocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    apiMocks.cache.setScope("backend-a/account-a");
+    apiMocks.queries = createClientReadQueryClient(apiMocks.cache);
+    apiMocks.statusRequest.mockReset();
+    apiMocks.statusRequest.mockImplementation(async () =>
+      Response.json({
+        jobs: {},
+        transcripts: { 8: { revision: "legacy", available: true } },
+      }),
+    );
+    apiMocks.request.mockReset();
+    apiMocks.request.mockImplementation(async () =>
+      Response.json({
+        ...(await apiMocks.getContentPlayerBundle()),
+        metadata: { transcript_revision: "legacy" },
+      }),
+    );
+    apiMocks.getEpisode.mockReset();
     apiMocks.apiGet.mockReset();
     apiMocks.apiPost.mockReset();
     apiMocks.apiPut.mockReset();
+    apiMocks.apiPut.mockResolvedValue({ ok: true });
     apiMocks.getContentPlayerBundle.mockReset();
     apiMocks.resolvePodcastAudioSource.mockReset();
+    apiMocks.resolvePodcastAudioSource.mockResolvedValue({
+      audioUrl: "",
+      source: "remote",
+    });
+    apiMocks.getEpisode.mockRejectedValue(new Error("offline"));
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(
+      () => undefined,
+    );
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
+    cleanup();
+    apiMocks.queries.dispose();
+    apiMocks.cache.dispose();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("restores transcript context while remote playback is pending, retaining it on refresh failure without caching a review session", async () => {
+    const user = userEvent.setup();
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url.endsWith("/signals")
+        ? [
+            {
+              id: 7,
+              signal_key: "podcast:8:7",
+              sentence_text: "Target sentence.",
+              sentence_index: 1,
+              review_fail_count: 0,
+            },
+          ]
+        : { id: 42, title: "Review episode", metadata: { episode_id: 8 } },
+    );
+    apiMocks.apiPost.mockResolvedValue({
+      review_session_id: 12,
+      progress_state: { context_visible_signal_keys: ["podcast:8:7"] },
+    });
+    const saved = {
+      id: "podcast:8",
+      source_type: "podcast",
+      title: "Review episode",
+      blocks: [
+        {
+          type: "audio_segment",
+          text: "Saved context.",
+          sentences: ["Saved context.", "Target sentence."],
+          start_time: 0,
+          end_time: 6,
+        },
+      ],
+    };
+    apiMocks.getContentPlayerBundle.mockResolvedValue(saved);
+    await apiMocks.cache.read(
+      playerCoreResource(apiMocks.request, {
+        sourceType: "podcast",
+        contentId: "8",
+        locale: "en-US",
+      }),
+    );
+    let failPlayback!: (reason: unknown) => void;
+    apiMocks.getEpisode.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          failPlayback = reject;
+        }),
+    );
+    renderReview();
+    expect(await screen.findByText("Saved context.")).toBeVisible();
+    expect(apiMocks.request).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(apiMocks.getEpisode).toHaveBeenCalledTimes(1));
+    expect(apiMocks.apiPost).toHaveBeenCalledWith(
+      "/api/content-review/items/42/sessions",
+      {},
+    );
+    await act(async () => failPlayback(new Error("secret transport failed")));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "We couldn't load",
+    );
+    expect(screen.getByText("Saved context.")).toBeVisible();
+    apiMocks.getContentPlayerBundle.mockRejectedValue(new Error("temporary"));
+    await user.click(screen.getByRole("button", { name: "Try audio again" }));
+    expect(screen.getByText("Saved context.")).toBeVisible();
+    await waitFor(() => expect(apiMocks.request).toHaveBeenCalledTimes(2));
+    expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/secret transport/)).toBeNull();
+    const stored = await apiMocks.cache.usage();
+    expect(stored.entries).toBe(1);
+    apiMocks.apiGet.mockImplementation(() => new Promise(() => {}));
+    await act(async () => apiMocks.cache.setScope("backend-b/account-a"));
+    expect(screen.queryByText("Saved context.")).toBeNull();
+    expect(screen.queryByText("Target sentence.")).toBeNull();
+    expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses an owned audio file while the transcript is pending and releases its object URL on unmount", async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) =>
+      url.endsWith("/signals")
+        ? [
+            {
+              id: 7,
+              sentence_text: "Target sentence.",
+              sentence_index: 0,
+              review_fail_count: 0,
+            },
+          ]
+        : { id: 42, title: "Downloaded review", metadata: { episode_id: 8 } },
+    );
+    apiMocks.apiPost.mockResolvedValue({ review_session_id: 12 });
+    apiMocks.request.mockImplementation(() => new Promise(() => {}));
+    apiMocks.resolvePodcastAudioSource.mockResolvedValue({
+      audioUrl: "blob:owned-review-audio",
+      source: "cache",
+    });
+    const revoke = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static revokeObjectURL = revoke;
+      },
+    );
+    const view = renderReview();
+    await screen.findByText("Downloaded review");
+    await waitFor(() =>
+      expect(view.container.querySelector("audio")?.getAttribute("src")).toBe(
+        "blob:owned-review-audio",
+      ),
+    );
+    expect(apiMocks.getEpisode).not.toHaveBeenCalled();
+    expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(revoke).toHaveBeenCalledWith("blob:owned-review-audio");
+    vi.unstubAllGlobals();
   });
 
   it("shows a safe retryable state when the review item cannot load", async () => {

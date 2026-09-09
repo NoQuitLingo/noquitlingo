@@ -91,6 +91,7 @@ import {
 } from "../utils/desktopBridge";
 import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
+import LocalRecoveryControls from "../components/desktop/LocalRecoveryControls";
 import { ConfirmDialog } from "../components/ui";
 import {
   BackChevronIcon,
@@ -106,6 +107,7 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 import { useDictionarySourceSelection } from "./settings/useDictionarySourceSelection";
 import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
+import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import {
   Select,
   SettingsRow,
@@ -2153,6 +2155,10 @@ const SettingsPage = () => {
               </SettingsSection>
             ) : null}
 
+            {showSettingsGroup("preferences") ? (
+              <ClientCacheSettingsPanel />
+            ) : null}
+
             {showLearningSection ? (
               <SettingsSection
                 title={learningSectionTitle}
@@ -2722,6 +2728,21 @@ const SettingsPage = () => {
                             </button>
                           </div>
                         </SettingsRow>
+
+                        {isDesktopApp && desktopLocalOnlyMode ? (
+                          <SettingsRow
+                            title={t("desktop:localRecovery.archive")}
+                            description={t("desktop:localRecovery.description")}
+                            contentMode="full"
+                          >
+                            <LocalRecoveryControls
+                              disabled={
+                                !canConfigureDesktopLocalProviders ||
+                                desktopInfo?.dictionaryMode === "external"
+                              }
+                            />
+                          </SettingsRow>
+                        ) : null}
 
                         {canUseDesktopLocalBackup ? (
                           <SettingsRow

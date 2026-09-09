@@ -48,6 +48,7 @@ interface ReadingVirtualizedRendererProps {
   articleId: string;
   title: string;
   filename?: string;
+  documentRevision?: string;
   sentenceCount?: number;
   blocks: ContentBlock[];
   highlightSet?: Set<string>;
@@ -215,6 +216,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     articleId,
     title,
     filename,
+    documentRevision,
     sentenceCount,
     blocks,
     highlightSet,
@@ -519,7 +521,9 @@ const ReadingVirtualizedRenderer = forwardRef<
 
       if (node.kind === "image") {
         if (!node.imagePath) return null;
-        const imgUrl = buildContentAssetUrl(articleId, node.imagePath);
+        const imgUrl = buildContentAssetUrl(articleId, node.imagePath, {
+          documentRevision,
+        });
         return (
           <MemoizedImage
             src={imgUrl}
@@ -597,6 +601,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     },
     [
       articleId,
+      documentRevision,
       emphasizedStudyPhraseSet,
       emphasizedStudyWordSet,
       getCollocations,
@@ -648,7 +653,11 @@ const ReadingVirtualizedRenderer = forwardRef<
         defaultItemHeight={96}
         overscan={{ main: 720, reverse: 480 }}
         increaseViewportBy={{ top: 420, bottom: 640 }}
-        initialTopMostItemIndex={initialNodeIndex}
+        initialTopMostItemIndex={
+          clampSentenceIndex(initialSentenceIndex) > 0
+            ? { index: initialNodeIndex, align: "center" }
+            : 0
+        }
         rangeChanged={handleRangeChanged}
         components={components}
         itemContent={(index) => {

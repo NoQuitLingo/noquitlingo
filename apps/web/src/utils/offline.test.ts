@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
 
 const { authFetchMock, resolveApiUrlMock } = vi.hoisted(() => ({
   authFetchMock: vi.fn(),
@@ -32,11 +33,134 @@ const localStorageMock = {
   },
 } as Storage;
 
-import { downloadEpisodeForOffline } from "./offline";
+import {
+  clearPodcastCache,
+  downloadEpisodeForOffline,
+  removeOfflineEpisode,
+} from "./offline";
+import { getPodcastEpisodeOfflineKey } from "./podcastOfflineIdentity";
+import { buildScopedStorageKey } from "./podcastOfflineScope";
+import { LEGACY_ACCESS_TOKEN_KEY } from "../auth/accountProfiles";
 
 describe("downloadEpisodeForOffline", () => {
+  function bindAccount(account: string) {
+    authService.setSessionScope(account);
+    localStorage.setItem(
+      LEGACY_ACCESS_TOKEN_KEY,
+      `fixture.${btoa(JSON.stringify({ sub: account }))}.signature`,
+    );
+    return buildScopedStorageKey("offline_episodes");
+  }
+
+  it("finishes a delayed removal only in its initiating account", async () => {
+    const indexA = bindAccount("account-a");
+    localStorage.setItem(indexA, "[42,43]");
+    const keyA = getPodcastEpisodeOfflineKey(42);
+    let release!: (cache: Cache) => void;
+    vi.mocked(caches.open).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const pending = removeOfflineEpisode(42, "https://cdn.test/old-audio");
+    const indexB = bindAccount("account-b");
+    localStorage.setItem(indexB, "[42,44]");
+    release({ delete: cacheDeleteMock } as unknown as Cache);
+    expect(await pending).toBe(false);
+    expect(cacheDeleteMock).toHaveBeenCalledWith(keyA);
+    expect(cacheDeleteMock).not.toHaveBeenCalledWith(
+      getPodcastEpisodeOfflineKey(42),
+    );
+    expect(localStorage.getItem(indexA)).toBe("[43]");
+    expect(localStorage.getItem(indexB)).toBe("[42,44]");
+  });
+
+  it("does not clear the newly active account index after a delayed cache deletion", async () => {
+    const indexA = bindAccount("account-a");
+    localStorage.setItem(indexA, "[42]");
+    let release!: (deleted: boolean) => void;
+    vi.mocked(caches.delete).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const pending = clearPodcastCache();
+    const indexB = bindAccount("account-b");
+    localStorage.setItem(indexB, "[42,44]");
+    release(true);
+    expect(await pending).toBe(false);
+    expect(localStorage.getItem(indexA)).toBe(null);
+    expect(localStorage.getItem(indexB)).toBe("[42,44]");
+  });
+
+  it("stores completed audio by runtime scope and episode ID without the signed URL", async () => {
+    authFetchMock
+      .mockResolvedValueOnce(
+        new Response(null, { headers: { "content-type": "audio/mpeg" } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(new Blob(["audio"]), {
+          headers: { "content-type": "audio/mpeg" },
+        }),
+      );
+    await downloadEpisodeForOffline(
+      42,
+      "https://cdn.test/audio?signature=secret",
+      undefined,
+      null,
+      null,
+      true,
+    );
+    expect(cachePutMock.mock.calls[0][0]).toBe(getPodcastEpisodeOfflineKey(42));
+    expect(cachePutMock.mock.calls[0][0]).not.toMatch(
+      /secret|signature|cdn.test/,
+    );
+    const firstKey = getPodcastEpisodeOfflineKey(42);
+    authService.setSessionScope("offline-account-b");
+    expect(getPodcastEpisodeOfflineKey(42)).not.toBe(firstKey);
+  });
+  it("does not publish a late body into the next account or a restored A runtime", async () => {
+    let finish!: (blob: Blob) => void;
+    const body = vi.fn(
+      () =>
+        new Promise<Blob>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    authFetchMock
+      .mockResolvedValueOnce(
+        new Response(null, { headers: { "content-type": "audio/mpeg" } }),
+      )
+      .mockResolvedValueOnce({ ok: true, blob: body });
+    const pending = downloadEpisodeForOffline(
+      42,
+      "https://cdn.test/audio",
+      undefined,
+      null,
+      null,
+      true,
+    );
+    const assertion = expect(pending).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await vi.waitFor(() => expect(body).toHaveBeenCalledOnce());
+    authService.setSessionScope("offline-account-b");
+    authService.setSessionScope("offline-account-a");
+    finish(new Blob(["audio"]));
+    await assertion;
+    expect(cachePutMock).not.toHaveBeenCalled();
+    expect(
+      [...localStorageStore.keys()].some((key) =>
+        key.startsWith("offline_episodes"),
+      ),
+    ).toBe(false);
+  });
+  afterEach(() => authService.setSessionScope(null));
   beforeEach(() => {
     vi.clearAllMocks();
+    authService.setSessionScope("offline-account-a");
     localStorageStore.clear();
     vi.stubGlobal("localStorage", localStorageMock);
     vi.stubGlobal("caches", {

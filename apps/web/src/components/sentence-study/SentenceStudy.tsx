@@ -4,6 +4,7 @@
  * Refactored: Orchestrates view components and manages shared state.
  * Views are in ./views/, API calls in ./api.ts, constants in ./constants.js
  */
+import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStorage";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -15,7 +16,22 @@ import React, {
   useCallback,
   useRef,
   useMemo,
+  useSyncExternalStore,
 } from "react";
+import {
+  authService,
+  runWithRequestDeadline,
+  subscribeApiMutations,
+} from "@lumoralingo/api";
+import {
+  CacheReadError,
+  CLIENT_CACHE_LIMITS,
+  type ReadingCore,
+} from "@lumoralingo/shared/client-cache";
+import { authFetch } from "../../api/auth";
+import { getWebClientCache } from "../../lib/webClientCache";
+import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
+import { ReadingCachedPreview } from "../reading/ReadingCachedPreview";
 import type { Collocation } from "../content/types";
 import { useNavigate } from "react-router-dom";
 
@@ -31,6 +47,14 @@ import {
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
   type LookupOrigin,
+  loadSentenceStudyContent,
+  createReadingProgressBinding,
+  createReadingProgressPreparer,
+  ReadingProgressConflict,
+  createReadingProgressWriter,
+  readReadingProgressOutbox,
+  type ReadingProgressBinding,
+  useSentenceStudyCompletion,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -109,7 +133,10 @@ interface CurrentArticle {
   sentence_count?: number;
   sentences?: Array<string | SentenceObj>;
   blocks?: ArticleBlock[];
-  metadata?: { capabilities?: { supports_sentence_study?: boolean } };
+  metadata?: {
+    capabilities?: { supports_sentence_study?: boolean };
+    filename?: string;
+  };
   highlightSet?: Set<string>;
 }
 
@@ -118,14 +145,6 @@ interface ProgressState {
   clear_count: number;
   unclear_count: number;
   current_index: number;
-}
-
-interface StudyHighlights {
-  word_clicks: string[];
-  phrase_clicks: string[];
-  unclear_sentences: Array<{ sentence_index: number; unclear_choice?: string }>;
-  studied_count?: number;
-  clear_count?: number;
 }
 
 interface LastSession {
@@ -150,8 +169,35 @@ const createSentenceStudySessionId = () => {
 };
 
 const SentenceStudy = () => {
+  const cache = getWebClientCache();
+  const scope = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    () => cache.getScope(),
+    () => null,
+  );
+  return scope ? <ScopedSentenceStudy key={scope} /> : null;
+};
+
+const ScopedSentenceStudy = () => {
   const navigate = useNavigate();
-  const { t, formatMessage } = useI18n();
+  const { t, formatMessage, locale } = useI18n();
+  const cache = getWebClientCache();
+  const [cachedPreview, setCachedPreview] = useState<ReadingCore | null>(null);
+  const [progressConflict, setProgressConflict] =
+    useState<ReadingProgressConflict | null>(null);
+  const [cacheExpiry, setCacheExpiry] = useState<number | null>(null);
+  const readAbortRef = useRef<AbortController | null>(null);
+  const studyTargetRef = useRef<string | null>(null);
+  const studyReadBusyRef = useRef(false);
+  const studyRefreshQueuedRef = useRef(false);
+  const studyOwnerRef = useRef<{
+    id: string;
+    sourceType: "epub" | "plain_text";
+    revision: string;
+    index: number;
+    binding: ReadingProgressBinding;
+    writer: ReturnType<typeof createReadingProgressWriter>;
+  } | null>(null);
 
   // View state
   const [view, setView] = useState(VIEW_STATES.BOOK_SHELF);
@@ -197,16 +243,18 @@ const SentenceStudy = () => {
   );
 
   // Study highlights state (for COMPLETED view)
-  const [studyHighlights, setStudyHighlights] = useState<StudyHighlights>({
-    word_clicks: [],
-    phrase_clicks: [],
-    unclear_sentences: [],
-  });
+  const {
+    state: completion,
+    start: loadCompletion,
+    reset: resetCompletion,
+    retry: retryCompletion,
+  } = useSentenceStudyCompletion(sentenceStudyApi.getStudyHighlights);
 
   const {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation,
     isExplaining,
     explainStyle,
@@ -289,9 +337,12 @@ const SentenceStudy = () => {
   const simplifyEpochRef = useRef(0);
   const collocationEpochRef = useRef(0);
   const simplifyAbortRef = useRef<AbortController | null>(null);
-  const startStudyingRef = useRef<(sourceId: string) => Promise<void>>(
-    async () => {},
-  );
+  const startStudyingRef = useRef<
+    (
+      sourceId: string,
+      options?: { background?: boolean; initialIndex?: number },
+    ) => Promise<void>
+  >(async () => {});
   const advanceToNextRef = useRef<
     (
       result: "clear" | "unclear",
@@ -306,7 +357,14 @@ const SentenceStudy = () => {
 
   useEffect(() => {
     currentIndexRef.current = currentIndex;
-  }, [currentIndex]);
+    const owner = studyOwnerRef.current;
+    if (
+      owner &&
+      owner.id === currentArticle?.id &&
+      view === VIEW_STATES.STUDYING
+    )
+      owner.index = currentIndex;
+  }, [currentIndex, currentArticle?.id, view]);
 
   useEffect(() => {
     currentArticleIdRef.current = currentArticle?.id || null;
@@ -322,14 +380,15 @@ const SentenceStudy = () => {
       contentProgressTimerRef.current = null;
     }
 
-    const sourceId = currentArticleIdRef.current;
-    if (!sourceId) return;
+    const owner = studyOwnerRef.current;
+    if (!owner) return;
 
     try {
-      await sentenceStudyApi.putContentProgress(
-        sourceId,
-        currentIndexRef.current,
-      );
+      await owner.writer.save({
+        source_type: owner.sourceType,
+        source_id: owner.id,
+        anchor: { kind: "sentence", index: owner.index },
+      });
     } catch (error) {
       reportWebActionFailure(error, {
         operation: "sentence_study.progress.sync",
@@ -350,7 +409,7 @@ const SentenceStudy = () => {
   const recordStudyActivity = useCallback(() => {
     if (
       viewRef.current !== VIEW_STATES.STUDYING ||
-      !currentArticleIdRef.current
+      !studyOwnerRef.current?.binding.isCurrent()
     ) {
       activityLastMarkRef.current = null;
       return;
@@ -371,28 +430,52 @@ const SentenceStudy = () => {
 
   const flushStudyActivity = useCallback(async () => {
     recordStudyActivity();
-    const sourceId = currentArticleIdRef.current;
+    const owner = studyOwnerRef.current;
     const seconds = Math.floor(activityPendingMsRef.current / 1000);
-    if (!sourceId || seconds <= 0) return;
+    if (!owner?.binding.isCurrent() || seconds <= 0) return;
 
     const deltaSeconds = Math.min(seconds, 300);
+    activityPendingMsRef.current -= deltaSeconds * 1000;
     try {
-      await sentenceStudyApi.postContentActivity(
-        sourceId,
-        getLocalDateString(),
-        deltaSeconds,
-      );
-      activityPendingMsRef.current = Math.max(
-        0,
-        activityPendingMsRef.current - deltaSeconds * 1000,
+      await runWithRequestDeadline(
+        (signal) =>
+          contentProgressAdapter.postActivity(
+            {
+              source_type: owner.sourceType,
+              source_id: owner.id,
+              mode: "sentence_study",
+              local_date: getLocalDateString(),
+              active_seconds_delta: deltaSeconds,
+            },
+            null,
+            { signal },
+          ),
+        15_000,
       );
     } catch (error) {
+      if (studyOwnerRef.current === owner && owner.binding.isCurrent())
+        activityPendingMsRef.current += deltaSeconds * 1000;
       reportWebActionFailure(error, {
         operation: "sentence_study.activity.sync",
         severity: "warning",
       });
     }
   }, [recordStudyActivity]);
+
+  const retireStudyOwner = useCallback(() => {
+    resetCompletion();
+    // The outbox write is queued before any new canonical pending read. Do not
+    // wait for slow HTTP before publishing a read-only preview.
+    const flushing = flushContentProgress();
+    void flushStudyActivity();
+    studyOwnerRef.current = null;
+    activityPendingMsRef.current = 0;
+    activityLastMarkRef.current = null;
+    if (contentProgressTimerRef.current)
+      clearTimeout(contentProgressTimerRef.current);
+    contentProgressTimerRef.current = null;
+    return flushing;
+  }, [flushContentProgress, flushStudyActivity, resetCompletion]);
 
   const nextSessionEpoch = useCallback(() => {
     sessionEpochRef.current += 1;
@@ -578,6 +661,8 @@ const SentenceStudy = () => {
     },
     [activeWordbookSet, collectArticleSentences],
   );
+  const buildCurrentHighlightsRef = useRef(buildHighlightSetForArticle);
+  buildCurrentHighlightsRef.current = buildHighlightSetForArticle;
 
   // === Helper: Sort articles by recent activity (status already in API response) ===
   const sortArticlesByActivity = useCallback((articlesList: ArticleItem[]) => {
@@ -643,12 +728,30 @@ const SentenceStudy = () => {
     }
   };
 
+  // Establish lifetime before bootstrap, including StrictMode's replacement pass.
+  useEffect(() => {
+    isUnmountedRef.current = false;
+    return () => {
+      isUnmountedRef.current = true;
+      initialLoadDoneRef.current = false;
+      readAbortRef.current?.abort();
+      retireStudyOwner();
+      if (activityTimerRef.current) clearInterval(activityTimerRef.current);
+      activityTimerRef.current = null;
+      sessionEpochRef.current++;
+      simplifyEpochRef.current++;
+      collocationEpochRef.current++;
+      cancelSimplifyRequest();
+    };
+  }, [cancelSimplifyRequest, retireStudyOwner]);
+
   // === Initial Load ===
   useEffect(() => {
     if (initialLoadDoneRef.current) {
       return;
     }
     initialLoadDoneRef.current = true;
+    let cancelled = false;
 
     const load = async () => {
       setLoadError(null);
@@ -659,13 +762,59 @@ const SentenceStudy = () => {
           sentenceIndex,
         } = resolveSentenceStudyBootstrapTarget(window.location.search);
 
+        // A direct unit can display cached content before catalogs are available.
+        if (urlSourceId) {
+          if (preferredBookId) {
+            setSelectedBook({
+              id: preferredBookId,
+              title: preferredBookId,
+              size_bytes: 0,
+            });
+            void sentenceStudyApi
+              .getBooks()
+              .then((data) => {
+                if (cancelled) return;
+                const booksList = (data.items || []) as BookItem[];
+                setBooks(booksList);
+                const book = booksList.find(
+                  (item) =>
+                    item.id === preferredBookId ||
+                    item.filename === preferredBookId,
+                );
+                if (book) setSelectedBook(book);
+              })
+              .catch((error) => {
+                if (!cancelled)
+                  reportWebActionFailure(error, {
+                    operation: "sentence_study.catalog.load",
+                    severity: "warning",
+                  });
+              });
+          }
+          await startStudyingRef.current(urlSourceId, {
+            initialIndex: sentenceIndex ?? undefined,
+          });
+          return;
+        }
+
         const [booksData, lastSession] = (await Promise.all([
           sentenceStudyApi.getBooks(),
           sentenceStudyApi.getLastSession(),
         ])) as [{ items?: BookItem[] }, LastSession | null];
+        if (cancelled) return;
 
         const booksList = (booksData.items || []) as BookItem[];
         setBooks(booksList);
+
+        if (
+          !urlSourceId &&
+          !preferredBookId &&
+          lastSession?.source_id &&
+          getSentenceStudySourceType(lastSession.source_id) === "plain_text"
+        ) {
+          await startStudyingRef.current(lastSession.source_id);
+          return;
+        }
 
         if (preferredBookId && !urlSourceId) {
           const selected = booksList.find(
@@ -683,6 +832,7 @@ const SentenceStudy = () => {
             selected?.id || selected?.filename || preferredBookId;
           const selectedArticles =
             await sentenceStudyApi.getArticles(selectedBookId);
+          if (cancelled) return;
           const filtered = (
             (selectedArticles.units || []) as ArticleItem[]
           ).filter(isSentenceStudyCapableArticle);
@@ -711,39 +861,13 @@ const SentenceStudy = () => {
           const defaultBookId = defaultBook.id || defaultBook.filename || "";
           const articlesData =
             await sentenceStudyApi.getArticles(defaultBookId);
+          if (cancelled) return;
           const filtered = ((articlesData.units || []) as ArticleItem[]).filter(
             isSentenceStudyCapableArticle,
           );
           const sorted = sortArticlesByActivity(filtered);
           setArticles(sorted);
           setView(VIEW_STATES.ARTICLE_LIST);
-        }
-
-        // URL parameter navigation
-        if (urlSourceId) {
-          const itemId = getSentenceStudyItemId(urlSourceId);
-          if (itemId) {
-            const book = booksList.find(
-              (b) => b.id === itemId || b.filename === itemId,
-            );
-            setSelectedBook(
-              book || { id: itemId, title: itemId, size_bytes: 0 },
-            );
-
-            const articlesData = await sentenceStudyApi.getArticles(itemId);
-            const filtered = (
-              (articlesData.units || []) as ArticleItem[]
-            ).filter(isSentenceStudyCapableArticle);
-            const sorted = sortArticlesByActivity(filtered);
-            setArticles(sorted);
-
-            await startStudyingRef.current(urlSourceId);
-
-            if (sentenceIndex !== null) {
-              setCurrentIndex(sentenceIndex);
-            }
-            return;
-          }
         }
 
         // Restore last session
@@ -758,6 +882,7 @@ const SentenceStudy = () => {
             );
 
             const articlesData = await sentenceStudyApi.getArticles(itemId);
+            if (cancelled) return;
             const filtered = (
               (articlesData.units || []) as ArticleItem[]
             ).filter(isSentenceStudyCapableArticle);
@@ -772,6 +897,7 @@ const SentenceStudy = () => {
           }
         }
       } catch (e) {
+        if (cancelled) return;
         const feedback = resolveWebActionFailure(
           e,
           {
@@ -788,10 +914,13 @@ const SentenceStudy = () => {
         );
         setLoadError(feedback.messageDescriptor);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     void load();
+    return () => {
+      cancelled = true;
+    };
   }, [initialReloadVersion, sortArticlesByActivity, t]);
 
   // Update extra context for explain-word API when sentence changes
@@ -828,27 +957,6 @@ const SentenceStudy = () => {
   }, [buildHighlightSetForArticle]);
 
   // === Collocations Effect ===
-  useEffect(() => {
-    isUnmountedRef.current = false;
-    return () => {
-      isUnmountedRef.current = true;
-      if (contentProgressTimerRef.current) {
-        clearTimeout(contentProgressTimerRef.current);
-        contentProgressTimerRef.current = null;
-      }
-      if (activityTimerRef.current) {
-        clearInterval(activityTimerRef.current);
-        activityTimerRef.current = null;
-      }
-      void flushContentProgress();
-      void flushStudyActivity();
-      sessionEpochRef.current += 1;
-      simplifyEpochRef.current += 1;
-      collocationEpochRef.current += 1;
-      cancelSimplifyRequest();
-    };
-  }, [cancelSimplifyRequest, flushContentProgress, flushStudyActivity]);
-
   useEffect(() => {
     if (view !== VIEW_STATES.STUDYING || !currentArticle?.id) {
       activityLastMarkRef.current = null;
@@ -993,29 +1101,113 @@ const SentenceStudy = () => {
     };
   }, []);
 
-  async function startStudying(sourceId: string) {
+  async function startStudying(
+    sourceId: string,
+    options: { background?: boolean; initialIndex?: number } = {},
+  ) {
     const sessionEpoch = nextSessionEpoch();
+    readAbortRef.current?.abort();
+    const controller = new AbortController();
+    readAbortRef.current = controller;
+    studyTargetRef.current = sourceId;
+    studyReadBusyRef.current = true;
+    if (!options.background) studyRefreshQueuedRef.current = false;
+    const scope = cache.getScope();
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const readCurrent = () =>
+      Boolean(
+        scope &&
+        cache.getScope() === scope &&
+        authService.getSessionScope() === scope &&
+        runtimeCurrent() &&
+        !controller.signal.aborted &&
+        !isUnmountedRef.current &&
+        sessionEpoch === sessionEpochRef.current,
+      );
     setLoading(true);
     setLoadError(null);
     setSimplificationError(null);
+    setProgressConflict(null);
 
     try {
-      const [article, progressData, contentProgress] = (await Promise.all([
-        sentenceStudyApi.getArticle(sourceId),
-        sentenceStudyApi.getProgress(sourceId),
-        sentenceStudyApi.getContentProgress(sourceId).catch(() => null),
-      ])) as [
-        CurrentArticle,
-        ProgressState,
-        SentenceStudyContentProgress | null,
-      ];
+      if (!scope || !readCurrent()) throw new CacheReadError("obsolete");
+      const pendingBinding = createReadingProgressBinding(scope, readCurrent);
+      let retired = false;
+      let stoppingPrevious: Promise<void> | undefined;
+      const loaded = await loadSentenceStudyContent({
+        cache,
+        sourceId,
+        locale,
+        signal: controller.signal,
+        request: async (path, init) => {
+          if (!readCurrent()) throw new CacheReadError("obsolete");
+          const response = await authFetch(path, init);
+          if (!readCurrent()) throw new CacheReadError("obsolete");
+          return response;
+        },
+        onCore: (snapshot) => {
+          if (!readCurrent()) return;
+          setCacheExpiry(
+            snapshot.updatedAt +
+              CLIENT_CACHE_LIMITS.domains["reading-core"].displayMs,
+          );
+          const owner = studyOwnerRef.current;
+          if (
+            options.background &&
+            owner?.id === snapshot.data.id &&
+            owner.revision === snapshot.data.core_revision &&
+            owner.binding.isCurrent()
+          )
+            return;
+          if (!retired) {
+            stoppingPrevious = retireStudyOwner();
+            nextSimplifyEpoch();
+            collocationEpochRef.current++;
+            closeInspector();
+            retired = true;
+          }
+          setCurrentArticle(null);
+          setCachedPreview(snapshot.data);
+          setIsStudyContextVisible(false);
+        },
+        readPendingProgress: async (source, signal) => {
+          const pending = await readReadingProgressOutbox(
+            getWebReadingProgressStorage(),
+            pendingBinding,
+            source.source_type,
+            source.source_id,
+          );
+          if (!readCurrent() || signal.aborted)
+            throw new CacheReadError("obsolete");
+          return pending?.request ?? null;
+        },
+        prepareProgress: async (source, signal) => {
+          if (options.background && !retired) return false;
+          await stoppingPrevious;
+          return createReadingProgressPreparer({
+            storage: getWebReadingProgressStorage(),
+            binding: pendingBinding,
+          })(source, signal);
+        },
+      });
+      const article = loaded.article as CurrentArticle;
+      const progressData = loaded.progress;
+      const contentProgress: SentenceStudyContentProgress = {
+        source_type: loaded.core.source_type,
+        source_id: loaded.core.id,
+        anchor: loaded.article.metadata.resume_anchor ?? null,
+        updated_at: null,
+      };
 
-      if (isUnmountedRef.current || sessionEpoch !== sessionEpochRef.current) {
+      if (!readCurrent()) {
         return;
       }
 
       const totalSentences = getSentenceStudySentenceCount(article);
       if (!isSentenceStudyCapableBundle(article)) {
+        retireStudyOwner();
+        setCachedPreview(null);
+        setCacheExpiry(null);
         setCurrentArticle(null);
         setCurrentIndex(0);
         setWordClicks([]);
@@ -1027,7 +1219,22 @@ const SentenceStudy = () => {
         return;
       }
 
-      article.highlightSet = buildHighlightSetForArticle(article);
+      article.highlightSet = buildCurrentHighlightsRef.current(article);
+      if (
+        options.background &&
+        !retired &&
+        studyOwnerRef.current?.id === article.id &&
+        studyOwnerRef.current.binding.isCurrent()
+      ) {
+        setCurrentArticle((previous) =>
+          previous?.id === article.id
+            ? { ...previous, highlightSet: article.highlightSet }
+            : previous,
+        );
+        // These are the running session's counters. A background snapshot may
+        // have started before a newer answer/completion; it is not a new seed.
+        return;
+      }
       studySessionIdRef.current = createSentenceStudySessionId();
       studyObservationSequenceRef.current = 0;
       startedStudySessionRef.current = null;
@@ -1046,11 +1253,20 @@ const SentenceStudy = () => {
       setSimplifiedText(null);
       setSimplificationError(null);
 
-      const initialIndex = resolveSentenceStudyInitialIndex({
-        totalSentences,
-        learningProgressIndex: progressData.current_index ?? 0,
-        contentProgress,
-      });
+      const initialIndex =
+        options.initialIndex !== undefined
+          ? Math.max(
+              0,
+              Math.min(
+                Math.floor(options.initialIndex),
+                Math.max(0, totalSentences - 1),
+              ),
+            )
+          : resolveSentenceStudyInitialIndex({
+              totalSentences,
+              learningProgressIndex: progressData.current_index ?? 0,
+              contentProgress,
+            });
       const hasSentenceContentAnchor =
         contentProgress?.anchor?.kind === "sentence";
       const isLearningHistoryComplete =
@@ -1059,17 +1275,63 @@ const SentenceStudy = () => {
       const isContentProgressComplete =
         hasSentenceContentAnchor && initialIndex >= totalSentences - 1;
 
+      const owner = {
+        id: loaded.core.id,
+        sourceType: loaded.core.source_type,
+        revision: loaded.core.core_revision,
+        index: initialIndex,
+        binding: pendingBinding,
+        writer: null as unknown as ReturnType<
+          typeof createReadingProgressWriter
+        >,
+      };
+      owner.binding = createReadingProgressBinding(
+        scope,
+        () =>
+          runtimeCurrent() &&
+          cache.getScope() === scope &&
+          authService.getSessionScope() === scope &&
+          studyOwnerRef.current === owner,
+      );
+      owner.writer = createReadingProgressWriter({
+        storage: getWebReadingProgressStorage(),
+        binding: owner.binding,
+        origin: "web",
+        send: (request, signal) =>
+          contentProgressAdapter.putProgress(request, null, { signal }),
+        onPermissionDenied: (status) => {
+          void cache.invalidateScope(
+            scope,
+            ["reading-core"],
+            status === 401 ? "unauthorized" : "forbidden",
+          );
+        },
+      });
+      studyOwnerRef.current = owner;
+      setCachedPreview(null);
+
       if (
         (!hasSentenceContentAnchor && isLearningHistoryComplete) ||
         (isContentProgressComplete && isLearningHistoryComplete)
       ) {
-        const highlights = (await sentenceStudyApi.getStudyHighlights(
-          sourceId,
-          totalSentences,
-        )) as StudyHighlights;
-        setStudyHighlights(highlights);
         setCurrentIndex(0);
         setView(VIEW_STATES.COMPLETED);
+        void loadCompletion({
+          sourceId: article.id,
+          totalSentences,
+          isCurrent: owner.binding.isCurrent,
+          onDenied: (status) => {
+            void cache.invalidateScope(
+              scope,
+              ["reading-core"],
+              status === 401
+                ? "unauthorized"
+                : status === 403
+                  ? "forbidden"
+                  : "not-found",
+            );
+          },
+        });
         return;
       }
 
@@ -1077,11 +1339,7 @@ const SentenceStudy = () => {
       setStartTime(Date.now());
       setView(VIEW_STATES.STUDYING);
     } catch (e) {
-      if (
-        e instanceof Error &&
-        e.name === "AbortError" &&
-        sessionEpoch !== sessionEpochRef.current
-      ) {
+      if (!readCurrent()) {
         return;
       }
       const feedback = resolveWebActionFailure(
@@ -1098,17 +1356,114 @@ const SentenceStudy = () => {
         },
         { operation: "sentence_study.article.open" },
       );
-      setCurrentArticle(null);
-      setView(VIEW_STATES.ARTICLE_LIST);
-      addToast(formatMessage(feedback.messageDescriptor), "error");
+      setLoadError(feedback.messageDescriptor);
+      if (!studyOwnerRef.current) setView(VIEW_STATES.ARTICLE_LIST);
+      setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
     } finally {
       if (sessionEpoch === sessionEpochRef.current && !isUnmountedRef.current) {
+        studyReadBusyRef.current = false;
         setLoading(false);
+        if (studyRefreshQueuedRef.current) {
+          studyRefreshQueuedRef.current = false;
+          queueMicrotask(() => {
+            const owner = studyOwnerRef.current;
+            if (owner)
+              void startStudyingRef.current(owner.id, { background: true });
+          });
+        }
       }
     }
   }
 
   startStudyingRef.current = startStudying;
+
+  useEffect(() => {
+    const scope = cache.getScope();
+    const refresh = () => {
+      const owner = studyOwnerRef.current;
+      if (!owner?.binding.isCurrent()) return;
+      if (studyReadBusyRef.current) {
+        studyRefreshQueuedRef.current = true;
+        return;
+      }
+      void startStudyingRef.current(owner.id, { background: true });
+    };
+    const unsubscribe = cache.subscribe((change) => {
+      if (
+        !scope ||
+        change.scope !== scope ||
+        change.kind === "scope" ||
+        (change.domains && !change.domains.includes("reading-core"))
+      )
+        return;
+      if (change.kind === "denied") {
+        readAbortRef.current?.abort();
+        sessionEpochRef.current++;
+        retireStudyOwner();
+        nextSimplifyEpoch();
+        closeInspector();
+        studyReadBusyRef.current = false;
+        studyRefreshQueuedRef.current = false;
+        setCacheExpiry(null);
+        setCachedPreview(null);
+        setCurrentArticle(null);
+        setView(VIEW_STATES.ARTICLE_LIST);
+        setLoading(false);
+        setLoadError(
+          describeMessage(
+            "learning:sentenceStudy.errors.articleUnavailableMessage",
+          ),
+        );
+      } else refresh();
+    });
+    let lastForeground = 0;
+    const foreground = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        Date.now() - lastForeground < 30_000
+      )
+        return;
+      lastForeground = Date.now();
+      refresh();
+    };
+    const unsubscribeMutations = subscribeApiMutations((event) => {
+      if (
+        event.scope === scope &&
+        /^\/api\/(?:sentence-study\/(?:record|review-evidence)|vocabulary\/(?:log|mastery))$/.test(
+          event.path,
+        )
+      )
+        refresh();
+    });
+    window.addEventListener("online", foreground);
+    document.addEventListener("visibilitychange", foreground);
+    return () => {
+      unsubscribe();
+      unsubscribeMutations();
+      window.removeEventListener("online", foreground);
+      document.removeEventListener("visibilitychange", foreground);
+    };
+  }, [cache, closeInspector, nextSimplifyEpoch, retireStudyOwner]);
+
+  useEffect(() => {
+    if (cacheExpiry === null) return;
+    const timer = window.setTimeout(
+      () => {
+        const sourceId = studyOwnerRef.current?.id ?? studyTargetRef.current;
+        retireStudyOwner();
+        nextSimplifyEpoch();
+        closeInspector();
+        setCurrentArticle(null);
+        setCachedPreview(null);
+        setCacheExpiry(null);
+        setView(VIEW_STATES.ARTICLE_LIST);
+        if (sourceId)
+          void startStudyingRef.current(sourceId, { background: true });
+      },
+      Math.max(0, cacheExpiry - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [cacheExpiry, closeInspector, nextSimplifyEpoch, retireStudyOwner]);
 
   // Track word/phrase clicks and delegate to hook
   const handleWordClick = useCallback(
@@ -1118,7 +1473,8 @@ const SentenceStudy = () => {
       keyWord?: string,
       lookupOrigin?: LookupOrigin,
     ) => {
-      if (!word) return;
+      const owner = studyOwnerRef.current;
+      if (!word || !owner?.binding.isCurrent()) return;
       const cleanWord = word.toLowerCase().trim();
       if (cleanWord.length < 2) return;
 
@@ -1155,6 +1511,8 @@ const SentenceStudy = () => {
             highlighted_items: [cleanWord],
             difficulty_type: "vocabulary",
           });
+          if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
+            return;
         } catch (error) {
           const feedback = resolveWebActionFailure(
             error,
@@ -1231,7 +1589,8 @@ const SentenceStudy = () => {
   );
 
   const handleClear = useCallback(async () => {
-    if (!currentArticle) return;
+    const owner = studyOwnerRef.current;
+    if (!currentArticle || !owner?.binding.isCurrent()) return;
     const dwellTime = Date.now() - (startTime ?? Date.now());
     const currentSentence = flatSentences[currentIndex];
     const wordCount =
@@ -1249,6 +1608,7 @@ const SentenceStudy = () => {
       dwell_time_ms: dwellTime,
       word_count: wordCount,
     });
+    if (studyOwnerRef.current !== owner || !owner.binding.isCurrent()) return;
 
     publishSentenceStudyObservation({
       type: "response_recorded",
@@ -1379,6 +1739,8 @@ const SentenceStudy = () => {
   );
 
   const handleUnclear = useCallback(async () => {
+    const owner = studyOwnerRef.current;
+    if (!owner?.binding.isCurrent()) return;
     const sentenceText = flatSentences[currentIndex]?.text || "";
     if (currentArticle?.id && sentenceText) {
       try {
@@ -1390,6 +1752,8 @@ const SentenceStudy = () => {
           highlighted_items: [...wordClicks, ...phraseClicks],
           difficulty_type: "meaning",
         });
+        if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
+          return;
       } catch (error) {
         const feedback = resolveWebActionFailure(
           error,
@@ -1434,7 +1798,8 @@ const SentenceStudy = () => {
 
   const handleSimplifiedResponse = useCallback(
     async (gotIt: boolean) => {
-      if (!currentArticle) return;
+      const owner = studyOwnerRef.current;
+      if (!currentArticle || !owner?.binding.isCurrent()) return;
       const dwellTime = Date.now() - (startTime ?? Date.now());
       const currentSentence = flatSentences[currentIndex];
       const wordCount =
@@ -1455,6 +1820,7 @@ const SentenceStudy = () => {
         word_count: wordCount,
         max_simplify_stage: simplifyStage,
       });
+      if (studyOwnerRef.current !== owner || !owner.binding.isCurrent()) return;
 
       publishSentenceStudyObservation({
         type: "response_recorded",
@@ -1499,7 +1865,8 @@ const SentenceStudy = () => {
     result: "clear" | "unclear",
     reason: "clear" | "got_it" | "max_stage",
   ) {
-    if (!currentArticle) return;
+    const owner = studyOwnerRef.current;
+    if (!currentArticle || !owner?.binding.isCurrent()) return;
 
     const updateProgress = (prev: ProgressState): ProgressState => ({
       ...prev,
@@ -1514,6 +1881,7 @@ const SentenceStudy = () => {
     });
 
     if (currentIndex < flatSentences.length - 1) {
+      owner.index = currentIndex + 1;
       setCurrentIndex((prev) => prev + 1);
       setWordClicks([]);
       setPhraseClicks([]);
@@ -1531,20 +1899,25 @@ const SentenceStudy = () => {
         completed: false,
       });
     } else {
-      // Use backend API values for accurate progress when completing article
-      const highlights = (await sentenceStudyApi.getStudyHighlights(
-        currentArticle.id,
-        flatSentences.length,
-      )) as StudyHighlights;
-      setStudyHighlights(highlights);
-      // Use API response values to ensure accuracy (fixes clear rate display issue)
-      setProgress((prev) => ({
-        ...prev,
-        studied_count: highlights.studied_count ?? prev.studied_count,
-        clear_count: highlights.clear_count ?? prev.clear_count,
-        current_index: highlights.studied_count ?? prev.studied_count, // All sentences completed
-      }));
+      // Completion belongs to the successful answer, not to this secondary read.
+      setProgress(updateProgress);
       setView(VIEW_STATES.COMPLETED);
+      void loadCompletion({
+        sourceId: currentArticle.id,
+        totalSentences: flatSentences.length,
+        isCurrent: owner.binding.isCurrent,
+        onDenied: (status) => {
+          void cache.invalidateScope(
+            owner.binding.scope,
+            ["reading-core"],
+            status === 401
+              ? "unauthorized"
+              : status === 403
+                ? "forbidden"
+                : "not-found",
+          );
+        },
+      });
       publishSentenceStudyObservation({
         type: "item_advanced",
         reason,
@@ -1554,7 +1927,7 @@ const SentenceStudy = () => {
         completedStudySessionRef.current = studySessionIdRef.current;
         publishSentenceStudyObservation({
           type: "session_completed",
-          studiedCount: highlights.studied_count ?? progress.studied_count + 1,
+          studiedCount: progress.studied_count + 1,
         });
       }
     }
@@ -1563,7 +1936,12 @@ const SentenceStudy = () => {
   advanceToNextRef.current = advanceToNext;
 
   const handleBack = useCallback(async () => {
-    nextSessionEpoch();
+    readAbortRef.current?.abort();
+    studyTargetRef.current = null;
+    studyRefreshQueuedRef.current = false;
+    setCachedPreview(null);
+    setCacheExpiry(null);
+    const exitEpoch = nextSessionEpoch();
     nextSimplifyEpoch();
     if (view === VIEW_STATES.STUDYING || view === VIEW_STATES.COMPLETED) {
       const shouldPublishExit =
@@ -1573,8 +1951,7 @@ const SentenceStudy = () => {
       if (shouldPublishExit) {
         exitedStudySessionRef.current = studySessionIdRef.current;
       }
-      await flushContentProgress();
-      await flushStudyActivity();
+      retireStudyOwner();
       if (shouldPublishExit) {
         publishSentenceStudyObservation({
           type: "session_exited",
@@ -1585,15 +1962,12 @@ const SentenceStudy = () => {
       setView(VIEW_STATES.ARTICLE_LIST);
       setCurrentArticle(null);
       setCurrentIndex(0);
-      setStudyHighlights({
-        word_clicks: [],
-        phrase_clicks: [],
-        unclear_sentences: [],
-      });
       // Refresh article status to update completed status
       if (selectedBook?.id || selectedBook?.filename) {
         const bookId = selectedBook.id || selectedBook.filename || "";
         const sorted = await fetchStatusAndSort(bookId);
+        if (isUnmountedRef.current || sessionEpochRef.current !== exitEpoch)
+          return;
         setArticles(sorted);
       }
     } else if (view === VIEW_STATES.ARTICLE_LIST) {
@@ -1608,15 +1982,16 @@ const SentenceStudy = () => {
     fetchStatusAndSort,
     nextSessionEpoch,
     nextSimplifyEpoch,
-    flushContentProgress,
-    flushStudyActivity,
+    retireStudyOwner,
     progress.studied_count,
     publishSentenceStudyObservation,
   ]);
 
   const handleUndo = useCallback(() => {
-    if (currentIndex > 0) {
+    const owner = studyOwnerRef.current;
+    if (owner?.binding.isCurrent() && currentIndex > 0) {
       const toSentenceIndex = currentIndex - 1;
+      owner.index = toSentenceIndex;
       setCurrentIndex(toSentenceIndex);
       setWordClicks([]);
       setPhraseClicks([]);
@@ -1646,6 +2021,8 @@ const SentenceStudy = () => {
 
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
+      const owner = studyOwnerRef.current;
+      if (!owner?.binding.isCurrent()) return;
       // 1. Optimistic UI update: Remove highlight & close modal immediately
       const lowerWord = word.toLowerCase();
 
@@ -1668,6 +2045,8 @@ const SentenceStudy = () => {
       // 2. Perform API call in background
       try {
         await sentenceStudyApi.markWordAsMastered(word);
+        if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
+          return;
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: true,
@@ -1677,6 +2056,8 @@ const SentenceStudy = () => {
           "success",
         );
       } catch (e) {
+        if (studyOwnerRef.current !== owner || !owner.binding.isCurrent())
+          return;
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
           next.delete(lowerWord);
@@ -1706,6 +2087,21 @@ const SentenceStudy = () => {
 
   // === Render ===
   const renderView = () => {
+    if (cachedPreview)
+      return (
+        <ReadingCachedPreview
+          core={cachedPreview}
+          error={loadError}
+          conflict={progressConflict}
+          onRetry={() => {
+            const sourceId = studyTargetRef.current;
+            if (sourceId) return startStudying(sourceId);
+          }}
+          onBack={() => {
+            void handleBack();
+          }}
+        />
+      );
     switch (view) {
       case VIEW_STATES.BOOK_SHELF:
         return (
@@ -1728,12 +2124,42 @@ const SentenceStudy = () => {
           />
         );
       case VIEW_STATES.COMPLETED:
+        if (completion.status !== "ready")
+          return (
+            <div className="flex h-safe-viewport-titlebar flex-col items-center justify-center gap-4 bg-surface-canvas p-6 text-text-primary">
+              <h1>{t("learning:sentenceStudy.completed.headline")}</h1>
+              <p role="status">
+                {completion.status === "error"
+                  ? t("learning:sentenceStudy.errors.summaryUnavailableMessage")
+                  : t("common:status.loading")}
+              </p>
+              {completion.status === "error" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void retryCompletion();
+                  }}
+                  className="rounded bg-action-primary-bg px-4 py-2 text-action-primary-fg"
+                >
+                  {t("common:actions.retry")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  void handleBack();
+                }}
+              >
+                {t("learning:sentenceStudy.completed.back")}
+              </button>
+            </div>
+          );
         return (
           <CompletedView
             article={currentArticle}
             sentences={currentArticle?.sentences || []}
-            studyHighlights={studyHighlights}
-            progress={progress}
+            studyHighlights={completion.data}
+            progress={completion.data}
             onBack={handleBack}
             onWordClick={handleWordClick}
             onAssistanceRequested={(sentenceIndex, stage, trigger) => {
@@ -1792,7 +2218,7 @@ const SentenceStudy = () => {
     <>
       {renderView()}
 
-      {loadError ? (
+      {loadError && !cachedPreview ? (
         <div
           role="alert"
           className="fixed left-1/2 top-[calc(var(--lumoralingo-titlebar-height,0px)+1rem)] z-[70] flex w-[min(92vw,34rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-status-error-fg/25 bg-surface-card px-4 py-3 text-sm shadow-card"
@@ -1803,6 +2229,12 @@ const SentenceStudy = () => {
           <button
             type="button"
             onClick={() => {
+              if (studyTargetRef.current) {
+                void startStudying(studyTargetRef.current, {
+                  background: true,
+                });
+                return;
+              }
               initialLoadDoneRef.current = false;
               setInitialReloadVersion((version) => version + 1);
             }}
@@ -1826,6 +2258,7 @@ const SentenceStudy = () => {
           selectedWord={selectedWord}
           inspectorData={inspectorData}
           isInspecting={isInspecting}
+          onRetryDictionary={retryDictionary}
           onClose={closeInspector}
           onPlayAudio={playAudio}
           onLookupInteraction={recordLookupInteraction}

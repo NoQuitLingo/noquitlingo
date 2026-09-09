@@ -90,12 +90,14 @@ export const getContentAnnotations = async (
   sourceType: "pdf",
   sourceId: string,
   documentRevision?: string | null,
+  options?: { signal: AbortSignal },
 ) => {
   const revisionQuery = documentRevision
     ? `&document_revision=${encodeURIComponent(documentRevision)}`
     : "";
   return apiGet(
     `/api/content/annotations?source_type=${encodeURIComponent(sourceType)}&source_id=${encodeURIComponent(sourceId)}${revisionQuery}`,
+    ...(options ? ([options] as const) : ([] as const)),
   ) as Promise<ContentAnnotationListResponse>;
 };
 

@@ -1,12 +1,27 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { audiobookApi, podcastApi } from "@lumoralingo/api";
+import {
+  authFetch,
+  podcastApi,
+  runWithRequestDeadline,
+} from "@lumoralingo/api";
+import {
+  useClientReadQuery,
+  useAudiobookSubtitleUpdates,
+  usePodcastSubtitleUpdates,
+} from "@lumoralingo/shared";
+import {
+  cacheReadErrorForStatus,
+  playerCoreResource,
+} from "@lumoralingo/shared/client-cache";
+import { useI18n } from "@lumoralingo/i18n/react";
 import { useDownloadStore } from "@lumoralingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
 import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
 import { resolveUnifiedPlayerArtworkUrl } from "./unifiedPlayerArtworkUrl";
 import { resolveUnifiedPlayerPlaybackUrl } from "./unifiedPlayerPlaybackUrl";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
 
 type UseUnifiedPlayerContentOptions = {
   sourceType?: string | null;
@@ -41,31 +56,70 @@ export function useUnifiedPlayerContent({
   podcastScopeKey,
 }: UseUnifiedPlayerContentOptions) {
   const downloadMap = useDownloadStore((state) => state.downloads);
+  const cache = getMobileClientCache();
+  const scope = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    () => cache.getScope(),
+    () => null,
+  );
+  const { locale } = useI18n();
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
       ? (sourceType as UnifiedSourceType)
       : null;
 
-  const podcastQuery = useQuery({
-    queryKey: buildPodcastPlayerQueryKey(podcastScopeKey, contentId),
-    queryFn: ({ signal }) =>
-      podcastApi.getPlayerContent(Number(contentId), { signal }),
-    enabled:
-      normalizedSourceType === "podcast" &&
-      podcastScopeKey !== null &&
-      Number.isFinite(Number(contentId)) &&
-      Number(contentId) > 0,
+  const validId = Boolean(
+    contentId &&
+    (normalizedSourceType !== "podcast" ||
+      (/^[1-9]\d*$/.test(contentId) &&
+        Number.isSafeInteger(Number(contentId)))),
+  );
+  const coreQuery = useClientReadQuery({
+    cache,
+    resource: playerCoreResource(authFetch, {
+      sourceType: normalizedSourceType ?? "podcast",
+      contentId: validId ? contentId! : "1",
+      locale,
+    }),
+    queryKey: ["mobile-unified-player", normalizedSourceType, contentId],
+    enabled: Boolean(
+      normalizedSourceType &&
+      validId &&
+      (normalizedSourceType !== "podcast" || podcastScopeKey !== null),
+    ),
   });
-
-  const audiobookQuery = useQuery({
-    queryKey: ["mobile-unified-player", "audiobook", contentId],
-    queryFn: () => audiobookApi.getBook(contentId || "", 0),
-    enabled: normalizedSourceType === "audiobook" && Boolean(contentId),
+  const subtitleUpdates = useAudiobookSubtitleUpdates({
+    cache,
+    request: authFetch,
+    bookId: contentId,
+    currentRevision: coreQuery.data
+      ? (coreQuery.data.metadata.subtitle_revision ?? "unknown")
+      : undefined,
+    refreshCore: coreQuery.refetch,
+    isCoreRefreshing: coreQuery.isFetching,
+    enabled: normalizedSourceType === "audiobook" && validId,
+  });
+  const podcastUpdates = usePodcastSubtitleUpdates({
+    cache,
+    request: authFetch,
+    episodeId:
+      normalizedSourceType === "podcast" && validId
+        ? Number(contentId)
+        : undefined,
+    currentRevision: coreQuery.data
+      ? String(coreQuery.data.metadata.transcript_revision ?? "unknown")
+      : coreQuery.error
+        ? "missing"
+        : undefined,
+    refreshCore: coreQuery.refetch,
+    isCoreRefreshing: coreQuery.isFetching,
+    enabled:
+      normalizedSourceType === "podcast" && validId && podcastScopeKey !== null,
   });
 
   const segments = useMemo<SegmentItem[]>(() => {
     if (normalizedSourceType === "podcast") {
-      const items = podcastQuery.data?.blocks || [];
+      const items = coreQuery.data?.blocks || [];
       return items
         .filter(
           (block) =>
@@ -83,7 +137,7 @@ export function useUnifiedPlayerContent({
         }));
     }
 
-    const items = audiobookQuery.data?.blocks || [];
+    const items = coreQuery.data?.blocks || [];
     return items
       .filter(
         (block) =>
@@ -99,11 +153,7 @@ export function useUnifiedPlayerContent({
         segmentIndex: index,
       }))
       .filter((item) => item.text.trim().length > 0);
-  }, [
-    audiobookQuery.data?.blocks,
-    normalizedSourceType,
-    podcastQuery.data?.blocks,
-  ]);
+  }, [coreQuery.data?.blocks, normalizedSourceType]);
 
   const adjustedSegments = useMemo(() => {
     if (subtitleOffsetSeconds === 0) {
@@ -139,27 +189,73 @@ export function useUnifiedPlayerContent({
     );
   }, [contentId, downloadMap, normalizedSourceType, podcastScopeKey]);
 
+  // This Query is live-only, independently scoped and never persisted with
+  // transcripts. Explicit downloads do not wait for fresh signed media URLs.
+  const playbackQuery = useQuery({
+    queryKey: [
+      ...buildPodcastPlayerQueryKey(podcastScopeKey, contentId),
+      "playback",
+      scope,
+    ],
+    queryFn: ({ signal }) =>
+      runWithRequestDeadline(
+        (signal) => podcastApi.getEpisode(Number(contentId), { signal }),
+        15_000,
+        signal,
+      ),
+    enabled: Boolean(
+      scope &&
+      validId &&
+      normalizedSourceType === "podcast" &&
+      podcastScopeKey &&
+      !downloadedPodcastAudioPath,
+    ),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+  const playbackStatus = (playbackQuery.error as { status?: number } | null)
+    ?.status;
+  const playbackDenied = Boolean(
+    playbackStatus && [401, 403, 404, 410].includes(playbackStatus),
+  );
+  useEffect(() => {
+    if (!scope || !playbackDenied || !playbackStatus) return;
+    const reason = cacheReadErrorForStatus(playbackStatus).code as
+      "unauthorized" | "forbidden" | "not-found";
+    void cache.invalidateScope(scope, ["player-core"], reason);
+  }, [cache, scope, playbackDenied, playbackStatus]);
+
   const playbackUrl = useMemo(() => {
-    if (!normalizedSourceType || !contentId) return null;
+    if (
+      !normalizedSourceType ||
+      !contentId ||
+      !scope ||
+      !coreQuery.data ||
+      playbackDenied
+    )
+      return null;
 
     return resolveUnifiedPlayerPlaybackUrl({
       sourceType: normalizedSourceType,
       contentId,
       serverAudioUrl:
         normalizedSourceType === "podcast"
-          ? podcastQuery.data?.audio_url
-          : audiobookQuery.data?.audio_url,
+          ? playbackQuery.data?.audio_url
+          : coreQuery.data?.audio_url,
       downloadedAudioPath: downloadedPodcastAudioPath,
       podcastDownloadScopeReady:
         normalizedSourceType !== "podcast" || podcastScopeKey !== null,
     });
   }, [
-    audiobookQuery.data?.audio_url,
+    coreQuery.data,
+    scope,
+    playbackDenied,
     contentId,
     downloadedPodcastAudioPath,
     normalizedSourceType,
     podcastScopeKey,
-    podcastQuery.data?.audio_url,
+    playbackQuery.data?.audio_url,
   ]);
 
   const artworkUrl = useMemo(() => {
@@ -170,24 +266,36 @@ export function useUnifiedPlayerContent({
     });
   }, [contentId, normalizedSourceType]);
 
-  const activeQuery =
-    normalizedSourceType === "podcast"
-      ? podcastQuery
-      : normalizedSourceType === "audiobook"
-        ? audiobookQuery
-        : null;
-
   return {
     normalizedSourceType,
     loading:
       isPodcastPlayerScopePending(normalizedSourceType, podcastScopeKey) ||
-      (activeQuery?.isLoading ?? false),
-    error: activeQuery?.error ?? null,
-    retry: () => activeQuery?.refetch(),
-    title:
-      normalizedSourceType === "podcast"
-        ? podcastQuery.data?.title
-        : audiobookQuery.data?.title,
+      (coreQuery.isLoading && !playbackDenied),
+    error: playbackDenied
+      ? playbackQuery.error
+      : coreQuery.data
+        ? null
+        : coreQuery.error,
+    refreshError: coreQuery.data
+      ? (coreQuery.error ??
+        playbackQuery.error ??
+        subtitleUpdates.data.error ??
+        podcastUpdates.data.error)
+      : null,
+    retry: () =>
+      Promise.all([
+        coreQuery.refetch(),
+        ...(normalizedSourceType === "audiobook"
+          ? [subtitleUpdates.actions.retry()]
+          : []),
+        ...(normalizedSourceType === "podcast"
+          ? [podcastUpdates.actions.retry()]
+          : []),
+        ...(normalizedSourceType === "podcast" && !downloadedPodcastAudioPath
+          ? [playbackQuery.refetch()]
+          : []),
+      ]),
+    title: coreQuery.data?.title,
     segments,
     adjustedSegments,
     playbackUrl,

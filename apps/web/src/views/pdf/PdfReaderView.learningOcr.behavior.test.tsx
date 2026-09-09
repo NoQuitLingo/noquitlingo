@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -59,6 +59,7 @@ const clipboardMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
 
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
 
@@ -458,6 +459,59 @@ describe("PdfReaderView learning highlights and OCR", () => {
       }),
     );
     expect(sharedMocks.closeInspector).toHaveBeenCalled();
+  });
+
+  it("displays cached OCR before status HTTP settles, then replaces it with no_text", async () => {
+    const cached = {
+      status: "ready",
+      source_id: "pdf:sample-pdf:0",
+      result: {
+        source_id: "pdf:sample-pdf:0",
+        document_revision: PDF_DOCUMENT_REVISION,
+        target: { kind: "page", id: "0", index: 0 },
+        status: "ready",
+        image_width: 800,
+        image_height: 1000,
+        coordinate_space: "original_image_pixels",
+        coordinate_unit: "pixel",
+        geometry_backprojected: true,
+        regions: [
+          {
+            id: "cached-0",
+            text: "Cached OCR text",
+            reading_order: 0,
+            bbox: { x: 100, y: 160, width: 220, height: 40 },
+            geometry_quality: "provider",
+            geometry_source: "word_detector",
+          },
+        ],
+      },
+    };
+    let finish!: (response: unknown) => void;
+    pdfApiMocks.getPdfOcrStatus.mockImplementationOnce(
+      (_source, _page, _revision, options) => {
+        options.onCached(cached);
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    renderReader();
+    expect(
+      await screen.findByRole("button", { name: "Cached OCR text" }),
+    ).toBeVisible();
+    await act(async () => {
+      finish({
+        ...cached,
+        status: "no_text",
+        result: { ...cached.result, status: "no_text", regions: [] },
+      });
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Cached OCR text" }),
+      ).toBeNull(),
+    );
   });
 
   it("runs manual OCR for the current PDF page and renders ready regions", async () => {

@@ -47,7 +47,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     desktopRuntime.isDesktop &&
     desktopRuntime.desktopRuntimeMode === "local-only"
   ) {
-    if (!desktopRuntime.localProfile) {
+    if (!desktopRuntime.localProfile || !isAuthenticated) {
       return (
         <OfflineRequirementState
           title={t("common:desktopSetup.unavailableTitle")}

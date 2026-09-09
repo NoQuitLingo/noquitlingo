@@ -52,11 +52,10 @@ import {
   type EpubTocItem,
 } from "@lumoralingo/shared";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
-import { getReadingBundle } from "../../api/reading";
+import { useReadingPageSections } from "./useReadingPageSections";
 import type { SentenceRange } from "./readingNodes";
 import { getReaderSourceLabel } from "./readerSourceLabel";
 import { useOptionalToast } from "../ui";
-import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface SentenceItem {
   text: string;
@@ -144,6 +143,7 @@ interface ReaderViewProps {
   emphasizedStudyWordSet?: Set<string>;
   emphasizedStudyPhraseSet?: Set<string>;
   interactiveLookupScope?: "all" | "highlighted";
+  onPageSectionsExpiryChange?: (expiresAt: number | null) => void;
 }
 
 /**
@@ -188,6 +188,7 @@ const ReaderView = ({
   emphasizedStudyWordSet,
   emphasizedStudyPhraseSet,
   interactiveLookupScope = "all",
+  onPageSectionsExpiryChange,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const { t, formatMessage, formatter } = useI18n();
@@ -195,14 +196,29 @@ const ReaderView = ({
   const mainRef = useRef<HTMLElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resumedArticleIdRef = useRef<string | null>(null);
-  const [showBackToTop, setShowBackToTop] = useState(false);
+  const [showFallbackBackToTop, setShowFallbackBackToTop] = useState(false);
   const [tocOpen, setTocOpen] = useState(false);
-  const [visibleSentenceRange, setVisibleSentenceRange] =
-    useState<SentenceRange | null>(null);
+  const [visibleSentenceState, setVisibleSentenceState] = useState<{
+    articleId: string;
+    range: SentenceRange | null;
+  }>({ articleId: article.id, range: null });
+  const visibleSentenceRange =
+    visibleSentenceState.articleId === article.id
+      ? visibleSentenceState.range
+      : null;
+  if (visibleSentenceState.articleId !== article.id) {
+    // Retire before the new keyed list mounts, including A -> B -> A when B
+    // never publishes. A passive reset can overwrite a fresh layout report.
+    setVisibleSentenceState({ articleId: article.id, range: null });
+  }
 
   // Check if we have a new renderer for this content
   const renderer = rendererRegistry.getRendererForBundle(article);
   const sourceLabel = getReaderSourceLabel(article.metadata?.filename);
+  const documentRevision =
+    typeof article.metadata?.artifact_key === "string"
+      ? article.metadata.artifact_key
+      : undefined;
   const blocksForDisplay = useMemo(
     () =>
       removeLeadingDuplicateTitleHeading(article.blocks || [], article.title),
@@ -248,6 +264,9 @@ const ReaderView = ({
     ? article.highlightSet
     : undefined;
   const useVirtualRenderer = !isPageReader && blocksForDisplay.length > 0;
+  const showBackToTop = useVirtualRenderer
+    ? Boolean(visibleSentenceRange && visibleSentenceRange.start > 3)
+    : showFallbackBackToTop;
   const allSentences = useMemo(() => {
     const sentences: string[] = [];
     blocksForDisplay.forEach((block) => {
@@ -280,20 +299,29 @@ const ReaderView = ({
       sourceId: article.id,
       title: article.title,
       filename: article.metadata?.filename,
+      documentRevision,
       blocks: blocksForDisplay,
     }),
-    [article.id, article.metadata?.filename, article.title, blocksForDisplay],
+    [
+      article.id,
+      article.metadata?.filename,
+      article.title,
+      blocksForDisplay,
+      documentRevision,
+    ],
   );
-  const [pageSections, setPageSections] = useState<PageReadingLoadedSection[]>([
-    currentPageSection,
-  ]);
-  const [pageSectionCache, setPageSectionCache] = useState<
-    Record<string, PageReadingLoadedSection>
-  >(() => ({ [currentPageSection.sourceId]: currentPageSection }));
-  const pageSectionCacheRef = useRef<Record<string, PageReadingLoadedSection>>({
-    [currentPageSection.sourceId]: currentPageSection,
+  const {
+    sections: pageSections,
+    cached: pageSectionCache,
+    previous: previousCachedSection,
+    next: nextCachedSection,
+    loadAdjacent,
+  } = useReadingPageSections({
+    root: currentPageSection,
+    toc: tocItems,
+    enabled: isPageReader,
+    onExpiryChange: onPageSectionsExpiryChange,
   });
-  const pageSectionLoadingRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (hasInitialResumeTarget) {
@@ -318,17 +346,6 @@ const ReaderView = ({
       }
     };
   }, [article.id, hasInitialResumeTarget, notifyInitialPositionReady]);
-
-  useEffect(() => {
-    if (!isPageReader) {
-      return;
-    }
-    pageSectionCacheRef.current = {
-      [currentPageSection.sourceId]: currentPageSection,
-    };
-    setPageSectionCache(pageSectionCacheRef.current);
-    setPageSections([currentPageSection]);
-  }, [currentPageSection, isPageReader]);
 
   const handleNavigateToSourceId = useCallback(
     (sourceId: string, fragment?: string | null, depth?: number) => {
@@ -358,68 +375,9 @@ const ReaderView = ({
     [readerHandleRef, useVirtualRenderer],
   );
 
-  const getPageSectionNeighbor = useCallback(
-    (direction: "previous" | "next") => {
-      const edgeSourceId =
-        direction === "previous"
-          ? pageSections[0]?.sourceId
-          : pageSections[pageSections.length - 1]?.sourceId;
-      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[
-        direction
-      ];
-    },
-    [pageSections, tocItems],
-  );
-
-  const loadPageSection = useCallback(
-    async (sourceId: string): Promise<PageReadingLoadedSection | null> => {
-      const cached = pageSectionCacheRef.current[sourceId];
-      if (cached) {
-        return cached;
-      }
-      if (pageSectionLoadingRef.current.has(sourceId)) {
-        return null;
-      }
-
-      pageSectionLoadingRef.current.add(sourceId);
-      try {
-        const data = (await getReadingBundle(sourceId, "")) as ReadingArticle;
-        const section: PageReadingLoadedSection = {
-          sourceId: data.id || sourceId,
-          title: data.title,
-          filename: data.metadata?.filename,
-          blocks: removeLeadingDuplicateTitleHeading(
-            data.blocks || [],
-            data.title,
-          ),
-        };
-        pageSectionCacheRef.current = {
-          ...pageSectionCacheRef.current,
-          [section.sourceId]: section,
-          [sourceId]: section,
-        };
-        setPageSectionCache(pageSectionCacheRef.current);
-        return section;
-      } catch (error) {
-        reportWebActionFailure(error, {
-          operation: "reading.image_section.load",
-        });
-        return null;
-      } finally {
-        pageSectionLoadingRef.current.delete(sourceId);
-      }
-    },
-    [],
-  );
-
   const loadAdjacentPageSection = useCallback(
     async (direction: "previous" | "next") => {
-      const neighbor = getPageSectionNeighbor(direction);
-      if (!neighbor) {
-        return;
-      }
-      const section = await loadPageSection(neighbor.sourceId);
-      if (!section) {
+      if ((await loadAdjacent(direction)) === "unavailable") {
         toast?.addToast(
           t("reading:feedback.sectionUnavailable"),
           "error",
@@ -429,45 +387,16 @@ const ReaderView = ({
             onClick: () => void loadAdjacentPageSection(direction),
           },
         );
-        return;
       }
-
-      setPageSections((prev) => {
-        if (prev.some((item) => item.sourceId === section.sourceId)) {
-          return prev;
-        }
-        return direction === "previous"
-          ? [section, ...prev]
-          : [...prev, section];
-      });
     },
-    [getPageSectionNeighbor, loadPageSection, t, toast],
+    [loadAdjacent, t, toast],
   );
 
-  useEffect(() => {
-    if (!isPageReader || pageSections.length === 0) {
-      return;
-    }
-    const previous = getPageSectionNeighbor("previous");
-    const next = getPageSectionNeighbor("next");
-    if (previous) {
-      void loadPageSection(previous.sourceId);
-    }
-    if (next) {
-      void loadPageSection(next.sourceId);
-    }
-  }, [
-    getPageSectionNeighbor,
-    isPageReader,
-    loadPageSection,
-    pageSections.length,
-  ]);
-
   const previousPageSection = isPageReader
-    ? getPageSectionNeighbor("previous")
+    ? previousCachedSection
     : adjacentTocSections.previous;
   const nextPageSection = isPageReader
-    ? getPageSectionNeighbor("next")
+    ? nextCachedSection
     : adjacentTocSections.next;
 
   const handleScrollToTop = useCallback(() => {
@@ -555,18 +484,21 @@ const ReaderView = ({
 
   const handleVisibleSentenceRangeChange = useCallback(
     (range: SentenceRange | null) => {
-      setVisibleSentenceRange(range);
-      onVisibleSentenceRangeChange?.(range);
-      setShowBackToTop(Boolean(range && range.start > 3));
+      setVisibleSentenceState((current) =>
+        current.articleId === article.id
+          ? { articleId: article.id, range }
+          : current,
+      );
     },
-    [onVisibleSentenceRangeChange],
+    [article.id],
   );
 
   useEffect(() => {
-    setVisibleSentenceRange(null);
-    onVisibleSentenceRangeChange?.(null);
-    setShowBackToTop(false);
-  }, [article.id, onVisibleSentenceRangeChange]);
+    // The virtual list may publish its first range during layout. Resetting
+    // in this effect would erase that publication, which is deduplicated by
+    // the list until the user scrolls. Ownership above retires old ranges.
+    onVisibleSentenceRangeChange?.(visibleSentenceRange);
+  }, [onVisibleSentenceRangeChange, visibleSentenceRange]);
 
   const publishFallbackTopSentenceAnchor = useCallback(() => {
     if (useVirtualRenderer) {
@@ -826,13 +758,13 @@ const ReaderView = ({
 
     const container = mainRef.current;
     if (!container) {
-      setShowBackToTop(false);
+      setShowFallbackBackToTop(false);
       return;
     }
 
     const updateVisibility = () => {
       const next = container.scrollTop > 260;
-      setShowBackToTop((prev) => (prev === next ? prev : next));
+      setShowFallbackBackToTop((prev) => (prev === next ? prev : next));
     };
 
     updateVisibility();
@@ -1019,7 +951,9 @@ const ReaderView = ({
 
           case "image": {
             if (!block.image_path) return null;
-            const imgUrl = buildContentAssetUrl(article.id, block.image_path);
+            const imgUrl = buildContentAssetUrl(article.id, block.image_path, {
+              documentRevision,
+            });
             return (
               <MemoizedImage
                 key={`i-${blockIdx}`}
@@ -1291,6 +1225,7 @@ const ReaderView = ({
               articleId={article.id}
               title={article.title}
               filename={article.metadata?.filename}
+              documentRevision={documentRevision}
               blocks={blocksForDisplay}
               sections={pageSections}
               initialPageIndex={resumePageIndex ?? undefined}
@@ -1334,6 +1269,7 @@ const ReaderView = ({
               articleId={article.id}
               title={article.title}
               filename={article.metadata?.filename}
+              documentRevision={documentRevision}
               sentenceCount={article.sentence_count}
               blocks={blocksForDisplay}
               highlightSet={effectiveHighlightSet}

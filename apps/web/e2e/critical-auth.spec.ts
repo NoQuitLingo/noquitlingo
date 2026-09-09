@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  e2eUser,
   fulfillCommonAuthenticatedRoute,
   fulfillJson,
   fulfillNavBootstrapRoute,
@@ -9,6 +10,7 @@ import {
 
 async function mockLoginFlowApis(page: Page) {
   const loginRequests: Array<Record<string, unknown>> = [];
+  const accessToken = `header.${Buffer.from(JSON.stringify({ sub: "42", exp: 4102444800 })).toString("base64url")}.signature`;
 
   await installStrictApiMock(page, "critical login", async (route, url) => {
     if (url.pathname === "/api/auth/registration-status") {
@@ -19,10 +21,16 @@ async function mockLoginFlowApis(page: Page) {
     if (url.pathname === "/api/auth/login") {
       loginRequests.push(await readJsonBody(route));
       await fulfillJson(route, {
-        access_token: "critical-login-token",
+        access_token: accessToken,
         refresh_token: "critical-refresh-token",
         expires_in: 3600,
       });
+      return true;
+    }
+
+    if (url.pathname === "/api/auth/me") {
+      // Match the actual Python UserResponse.id integer wire contract.
+      await fulfillJson(route, { ...e2eUser, id: 42 });
       return true;
     }
 
@@ -158,6 +166,9 @@ test("login failure keeps the user on the login page with server feedback", asyn
   await page.getByRole("button", { name: /sign in/i }).click();
 
   await expect(page.getByText("Email or password is incorrect.")).toBeVisible();
+  await expect(page.getByLabel("Email Address")).toHaveValue(
+    "reader@example.com",
+  );
   await expect(page).toHaveURL(/\/login/);
   expect(loginRequests).toEqual([
     {

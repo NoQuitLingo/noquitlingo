@@ -1,7 +1,9 @@
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { audiobookApi } from "@lumoralingo/api";
+import { authFetch } from "@lumoralingo/api";
+import { useAudiobookLibraryReadModel } from "@lumoralingo/shared";
+import { useI18n } from "@lumoralingo/i18n/react";
+import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { mobileRoutes } from "../../../navigation/routes";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import {
@@ -12,11 +14,13 @@ import {
 
 export default function AudiobookTabScreen() {
   const router = useRouter();
-
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["audiobook", "library"],
-    queryFn: () => audiobookApi.list(),
+  const { locale } = useI18n();
+  const { data, actions } = useAudiobookLibraryReadModel({
+    cache: getMobileClientCache(),
+    request: authFetch,
+    locale,
   });
+  const error = data.failure;
 
   useEffect(() => {
     if (!error) return;
@@ -25,19 +29,27 @@ export default function AudiobookTabScreen() {
     });
   }, [error]);
 
-  if (isLoading) {
+  if (data.isLoading && !data.hasContent) {
     return <AudiobookLibraryLoadingState />;
   }
 
-  if (error) {
-    return <AudiobookLibraryErrorState onRetry={() => void refetch()} />;
+  if (error && !data.hasContent) {
+    return (
+      <AudiobookLibraryErrorState onRetry={() => void actions.refresh()} />
+    );
   }
-
-  const books = data || [];
 
   const openBook = (bookId: string) => {
     router.push(mobileRoutes.audiobookPlayer(bookId) as never);
   };
 
-  return <AudiobookLibraryContent books={books} onOpenBook={openBook} />;
+  return (
+    <AudiobookLibraryContent
+      books={data.books}
+      onOpenBook={openBook}
+      refreshFailed={Boolean(error)}
+      refreshing={data.isRefreshing}
+      onRefresh={() => void actions.refresh()}
+    />
+  );
 }

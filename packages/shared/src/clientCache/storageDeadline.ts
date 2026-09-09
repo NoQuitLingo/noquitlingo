@@ -1,6 +1,10 @@
 /** Native/IndexedDB operations cannot always be cancelled. Keep the UI wait and
  * the number of still-running operations bounded, even if the driver wedges. */
-export function createStorageDeadline(milliseconds = 2_000) {
+export const CACHE_STORAGE_DEADLINE_MS = 2_000;
+
+export function createStorageDeadline(
+  milliseconds = CACHE_STORAGE_DEADLINE_MS,
+) {
   let pending = 0;
   return <T>(
     operation: () => Promise<T>,

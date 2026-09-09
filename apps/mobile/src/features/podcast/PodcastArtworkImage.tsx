@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { StyleSheet, type StyleProp, type ViewStyle, View } from "react-native";
-import { Image, type ImageProps } from "expo-image";
+import { type ImageProps } from "expo-image";
+import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { Headphones } from "lucide-react-native";
 
 import {
@@ -105,7 +106,7 @@ export function PodcastArtworkImage({
       style={[themedStyles.frame, style as StyleProp<ViewStyle>]}
       testID="podcast-artwork-frame"
     >
-      <Image
+      <CachedCoverImage
         contentFit={contentFit}
         onError={() => {
           if (imageUri) {

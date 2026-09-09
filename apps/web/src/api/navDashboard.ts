@@ -6,18 +6,24 @@ import {
   type AudiobookLibraryItem,
 } from "./audiobook";
 import { desktopLocalAudiobookSharesActiveBackend } from "./audiobookLocalContent";
-import { apiGet } from "./auth";
+import { apiGet, authFetch } from "./auth";
+import {
+  navigationContinueResource,
+  navigationSummaryResource,
+  type CacheReadResult,
+  type NavigationCollection,
+  type NavigationPreview,
+} from "@lumoralingo/shared/client-cache";
+import { getWebClientCache } from "../lib/webClientCache";
+import { getWebI18nRuntime } from "../i18n/webI18n";
 import { isDesktopRuntime } from "../utils/desktopBridge";
 
 type SourceSummaryCollectionId =
-  | "reading"
-  | "podcast"
-  | "audiobook"
-  | "visual-reading";
+  "reading" | "podcast" | "audiobook" | "visual-reading";
 
 type SourceSummaryPreviewItem = {
   id: string;
-  source_type: string;
+  source_type: NavigationPreview["source_type"];
   item_id: string;
   title: string;
   subtitle?: string | null;
@@ -76,6 +82,13 @@ type ContinueItem = {
   source_card_id?: string;
 };
 
+export interface NavigationReadOptions<T> {
+  signal?: AbortSignal;
+  force?: boolean;
+  /** Called for usable local data and again after online validation. */
+  onData?: (result: CacheReadResult<T>) => void;
+}
+
 export const getEpubCatalog = async () => {
   return apiGet("/api/content/catalog/epub");
 };
@@ -110,7 +123,24 @@ function retainAudiobookContinueOrigin(item: ContinueItem): ContinueItem {
   };
 }
 
-export const getContinueItems = async () => {
+export const getContinueItems = async (
+  read?: NavigationReadOptions<{ items: ContinueItem[] }>,
+) => {
+  const cache = getWebClientCache();
+  if (read && cache.getScope()) {
+    const resource = navigationContinueResource(authFetch, {
+      includeDeviceLocal: isDesktopRuntime(),
+      locale: getWebI18nRuntime().locale,
+    });
+    const publish = (result: CacheReadResult<{ items: ContinueItem[] }>) =>
+      read.onData?.({
+        ...result,
+        data: { items: result.data.items.map(retainAudiobookContinueOrigin) },
+      });
+    const result = await cache.read(resource, { ...read, onCached: publish });
+    publish(result);
+    return { items: result.data.items.map(retainAudiobookContinueOrigin) };
+  }
   const params = new URLSearchParams({ limit: "20" });
   if (isDesktopRuntime()) {
     params.set("include_device_local", "true");
@@ -248,19 +278,37 @@ export function mergeDesktopAudiobooksIntoSourceSummary(
   };
 }
 
-export const getSourceSummary = async (options?: {
-  collection?: string;
-  previewLimit?: number;
-}) => {
+export const getSourceSummary = async (
+  options?: {
+    collection?: string;
+    previewLimit?: number;
+  },
+  read?: NavigationReadOptions<SourceSummaryResponse>,
+) => {
   const params = new URLSearchParams();
   if (options?.collection) params.set("collection", options.collection);
   if (typeof options?.previewLimit === "number") {
     params.set("preview_limit", String(options.previewLimit));
   }
   const suffix = params.toString() ? `?${params.toString()}` : "";
-  const summaryPromise = apiGet(
-    `/api/content/source-summary${suffix}`,
-  ) as Promise<SourceSummaryResponse>;
+  const cache = getWebClientCache();
+  const summaryPromise: Promise<SourceSummaryResponse> =
+    read && cache.getScope()
+      ? cache
+          .read(
+            navigationSummaryResource(authFetch, {
+              collection: options?.collection as
+                NavigationCollection | undefined,
+              previewLimit: options?.previewLimit,
+              locale: getWebI18nRuntime().locale,
+            }),
+            { ...read, onCached: read.onData },
+          )
+          .then((result) => {
+            read.onData?.(result);
+            return result.data;
+          })
+      : apiGet(`/api/content/source-summary${suffix}`);
   if (
     !isDesktopRuntime() ||
     (options?.collection && options.collection !== "audiobook")
@@ -280,6 +328,19 @@ export const getSourceSummary = async (options?: {
     }
     if (isFullAudiobookRequest) {
       return summaryPromise;
+    }
+    // Persist only the backend entity, never this device's merged overlay.
+    if (read && cache.getScope()) {
+      return cache
+        .read(
+          navigationSummaryResource(authFetch, {
+            collection: "audiobook",
+            previewLimit: 5000,
+            locale: getWebI18nRuntime().locale,
+          }),
+          { force: read.force, signal: read.signal },
+        )
+        .then((result) => result.data);
     }
     return apiGet(
       "/api/content/source-summary?collection=audiobook&preview_limit=5000",

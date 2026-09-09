@@ -384,9 +384,11 @@ export const isComicOcrGeometryInteractive = ({
 export const buildComicProgressRequest = (
   sourceId: string,
   pageIndex: number,
+  documentRevision?: string,
 ): ContentProgressRequest => ({
   source_type: "comic",
   source_id: sourceId,
+  document_revision: documentRevision,
   anchor: {
     kind: "page",
     index: getBoundedComicPageIndex(pageIndex, pageIndex + 1),

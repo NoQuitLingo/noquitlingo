@@ -9,15 +9,34 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
 import {
   usePerformanceStats,
+  getStatisticsCalendar,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 
-vi.mock("@lumoralingo/api", () => ({ apiGet: vi.fn() }));
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  apiGet: vi.fn(),
+}));
 const clients: QueryClient[] = [];
+const caches: ClientReadCache[] = [];
 const stats = {
-  study_time: { total_minutes: 1, daily_avg: 1, history: {} },
+  study_time: { total_minutes: 1 },
   reading_stats: { total_words: 100, articles_count: 1 },
+};
+const profile = {
+  total_sentences_studied: 10,
+  clear_count: 8,
+  unclear_count: 2,
+  clear_rate: 0.8,
+  vocab_gap_count: 2,
+  grammar_gap_count: 0,
+  meaning_gap_count: 0,
+  collocation_gap_count: 0,
 };
 
 function setup() {
@@ -25,6 +44,16 @@ function setup() {
     defaultOptions: { queries: { retry: false } },
   });
   clients.push(client);
+  const cache = new ClientReadCache(createMemoryCacheStorage());
+  cache.setScope("account-a");
+  caches.push(cache);
+  const runtime = {
+    cache,
+    request: async (path: string, options: RequestInit) =>
+      Response.json(await apiGet(path, options)),
+    calendar: getStatisticsCalendar(),
+    locale: "en-US",
+  };
   return renderHook(
     ({
       days,
@@ -32,7 +61,7 @@ function setup() {
     }: {
       days: number;
       granularity: PerformanceGranularity;
-    }) => usePerformanceStats(days, granularity),
+    }) => usePerformanceStats(days, granularity, runtime),
     {
       initialProps: { days: 30, granularity: "day" as PerformanceGranularity },
       wrapper: ({ children }: { children: React.ReactNode }) => (
@@ -44,12 +73,13 @@ function setup() {
 beforeEach(() => {
   vi.mocked(apiGet).mockReset();
   vi.mocked(apiGet).mockImplementation(async (url) =>
-    url === "/api/sentence-study/profile" ? { clear_rate: 0.8 } : stats,
+    url === "/api/sentence-study/profile" ? profile : stats,
   );
 });
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await cleanup();
   for (const client of clients.splice(0)) client.clear();
+  for (const cache of caches.splice(0)) cache.dispose();
 });
 
 describe("usePerformanceStats query ownership", () => {
@@ -89,9 +119,9 @@ describe("usePerformanceStats query ownership", () => {
       first = view.result.current.refetch();
       second = view.result.current.refetch();
     });
-    expect(resolvers).toHaveLength(2);
+    await waitFor(() => expect(resolvers).toHaveLength(2));
     await act(async () => {
-      resolvers.forEach((resolve) => resolve(stats));
+      resolvers.forEach((resolve, i) => resolve(i === 0 ? stats : profile));
       await Promise.all([first, second]);
     });
     expect(apiGet).toHaveBeenCalledTimes(4);

@@ -1,5 +1,4 @@
 export * from "./useArticleList";
-export * from "./useArticleReader";
 export * from "./useReadingTracker";
 export * from "./useWordExplainer";
 export * from "./useReadingWordWise";
@@ -19,8 +18,15 @@ export * from "./useSourceShelfSearch";
 export * from "./useClientReadQuery";
 export * from "./useClientReadInfiniteQuery";
 export * from "./clientReadQueryLifecycle";
+export * from "./useSourceLibraryReadModel";
+export * from "./useLibraryCatalogReadModels";
+export * from "./useSentenceStudyReadModel";
+export * from "./useSentenceStudyCompletion";
+export * from "./usePodcastFeedReadModel";
+export * from "./usePodcastFeedJobs";
 export * from "./useClientReadModel";
 export * from "./useMediaReadModel";
+export * from "./useAudiobookSubtitleUpdates";
 
 // New (Phase 1)
 export { useWordInteraction } from "./useWordInteraction";

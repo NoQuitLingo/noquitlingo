@@ -1,8 +1,15 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
 
 import {
   act,
+  cleanupAsync,
   fireEvent,
   screen,
   waitFor,
@@ -31,7 +38,18 @@ const reviewHubMocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+  authFetch: async (path: string) =>
+    Response.json(
+      await (path.startsWith("/api/review/queue")
+        ? reviewHubMocks.getSentenceQueue(4)
+        : path.startsWith("/api/reading-review/queue")
+          ? reviewHubMocks.getReadingQueue(20)
+          : path === "/api/podcast-review/inventory"
+            ? reviewHubMocks.getPodcastInventory()
+            : Promise.reject(new Error("Unexpected review request"))),
+    ),
   reviewApi: {
     getQueue: reviewHubMocks.getSentenceQueue,
   },
@@ -42,6 +60,11 @@ vi.mock("@lumoralingo/api", () => ({
     getInventory: reviewHubMocks.getPodcastInventory,
   },
 }));
+vi.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => cache,
+}));
+let cache: ClientReadCache;
+let queries: ReturnType<typeof createClientReadQueryClient>;
 
 vi.mock("../../podcast/podcastClipUploadQueue", () => ({
   flushPendingPodcastClipUploads: reviewHubMocks.flushPodcastClips,
@@ -122,7 +145,11 @@ vi.mock("../../../utils/analyticsTracker", () => ({
 
 describe("ReviewHubScreen", () => {
   const renderReviewHubAndFlushEffects = async () => {
-    const rendered = renderWithProviders(<ReviewHubScreen />);
+    const rendered = renderWithProviders(
+      <QueryClientProvider client={queries.client}>
+        <ReviewHubScreen />
+      </QueryClientProvider>,
+    );
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -131,6 +158,9 @@ describe("ReviewHubScreen", () => {
   };
 
   beforeEach(() => {
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("test-account");
+    queries = createClientReadQueryClient(cache);
     reviewHubMocks.getSentenceQueue.mockReset();
     reviewHubMocks.getReadingQueue.mockReset();
     reviewHubMocks.getPodcastInventory.mockReset();
@@ -192,6 +222,12 @@ describe("ReviewHubScreen", () => {
       pending: 0,
       uploaded: 0,
     });
+  });
+
+  afterEach(async () => {
+    await cleanupAsync();
+    queries.dispose();
+    cache.dispose();
   });
 
   it("renders a native active-mode review hub aligned with web", async () => {
@@ -333,14 +369,18 @@ describe("ReviewHubScreen", () => {
 
     fireEvent.press(screen.getByText("Article"));
     fireEvent.press(screen.getByText("Continue article review"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith(
-      "/reading/epub%3Abook%3A0?review_item_id=12&review_mode=content_review",
+    await waitFor(() =>
+      expect(reviewHubMocks.push).toHaveBeenCalledWith(
+        "/reading/epub%3Abook%3A0?review_item_id=12&review_mode=content_review",
+      ),
     );
 
     fireEvent.press(screen.getByText("Podcast"));
     fireEvent.press(screen.getByText("Review due Clips"));
-    expect(reviewHubMocks.push).toHaveBeenCalledWith(
-      "/review/podcast-clips?queue=due",
+    await waitFor(() =>
+      expect(reviewHubMocks.push).toHaveBeenCalledWith(
+        "/review/podcast-clips?queue=due",
+      ),
     );
   });
 

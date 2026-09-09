@@ -1,41 +1,47 @@
 // @vitest-environment jsdom
 
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getPodcastInventory: vi.fn(),
   getReadingReviewQueue: vi.fn(),
   getReviewQueue: vi.fn(),
-  shouldUseDesktopLocalLearning: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
-  return {
-    ...actual,
-    podcastReviewApi: {
-      ...actual.podcastReviewApi,
-      getInventory: mocks.getPodcastInventory,
-    },
-  };
-});
-
-vi.mock("../../utils/readingReviewAdapter", () => ({
-  getReadingReviewQueue: mocks.getReadingReviewQueue,
+vi.mock("../../api/auth", () => ({
+  authFetch: async (path: string) =>
+    Response.json(
+      await (path.startsWith("/api/review/queue")
+        ? mocks.getReviewQueue(4)
+        : path.startsWith("/api/reading-review/queue")
+          ? mocks.getReadingReviewQueue(20)
+          : path === "/api/podcast-review/inventory"
+            ? mocks.getPodcastInventory()
+            : Promise.reject(new Error("Unexpected review request"))),
+    ),
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => cache,
+  getWebClientReadQueryClient: () => queries.client,
 }));
 
-vi.mock("../../utils/learningStateAdapter", () => ({
-  getReviewQueue: mocks.getReviewQueue,
-  shouldUseDesktopLocalLearning: mocks.shouldUseDesktopLocalLearning,
-}));
-
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
 import { useReviewWorkspaceData } from "./useReviewWorkspaceData";
+let cache: ClientReadCache;
+let queries: ReturnType<typeof createClientReadQueryClient>;
 
 describe("useReviewWorkspaceData", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.shouldUseDesktopLocalLearning.mockResolvedValue(false);
+    Object.values(mocks).forEach((mock) => mock.mockReset());
+    cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("account-a");
+    queries = createClientReadQueryClient(cache);
     mocks.getReviewQueue.mockResolvedValue({
       count: 0,
       items: [],
@@ -43,8 +49,8 @@ describe("useReviewWorkspaceData", () => {
     mocks.getPodcastInventory.mockResolvedValue({
       due_count: 0,
       new_count: 0,
-      preparing_count: 0,
-      failed_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
       first_due_clip: null,
       first_new_clip: null,
     });
@@ -56,11 +62,14 @@ describe("useReviewWorkspaceData", () => {
   });
 
   afterEach(() => {
+    cleanup();
+    queries.dispose();
+    cache.dispose();
     vi.restoreAllMocks();
   });
 
   it("uses desktop local sentence and reading queues in Local-Only mode", async () => {
-    mocks.shouldUseDesktopLocalLearning.mockResolvedValue(true);
+    cache.setScope("local-profile-a");
     mocks.getReviewQueue.mockResolvedValue({
       count: 1,
       items: [
@@ -84,7 +93,9 @@ describe("useReviewWorkspaceData", () => {
       ],
     });
 
-    const { result } = renderHook(() => useReviewWorkspaceData());
+    const { result } = renderHook(() =>
+      useReviewWorkspaceData(undefined, false),
+    );
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
@@ -100,6 +111,7 @@ describe("useReviewWorkspaceData", () => {
     expect(result.current.data.podcast.dueCount).toBe(0);
     expect(mocks.getReviewQueue).toHaveBeenCalledWith(4);
     expect(mocks.getReadingReviewQueue).toHaveBeenCalledWith(20);
+    expect(mocks.getPodcastInventory).not.toHaveBeenCalled();
   });
 
   it("loads remote content-review queues outside Local-Only mode", async () => {
@@ -119,11 +131,11 @@ describe("useReviewWorkspaceData", () => {
         },
       ],
     });
-    mocks.getPodcastInventory.mockResolvedValueOnce({
+    mocks.getPodcastInventory.mockResolvedValue({
       due_count: 1,
       new_count: 1,
-      preparing_count: 0,
-      failed_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
       first_due_clip: {
         id: "clip-21",
         episode_id: 21,
@@ -144,7 +156,7 @@ describe("useReviewWorkspaceData", () => {
     expect(result.current.data.reading.dueCount).toBe(1);
     expect(result.current.data.podcast.dueCount).toBe(1);
     expect(mocks.getReadingReviewQueue).toHaveBeenCalledWith(20);
-    expect(mocks.getPodcastInventory).toHaveBeenCalledOnce();
+    expect(mocks.getPodcastInventory).toHaveBeenCalledTimes(2);
   });
 
   it("shows safe recovery copy and retries when every queue fails", async () => {
@@ -152,9 +164,9 @@ describe("useReviewWorkspaceData", () => {
     const privateFailure = new Error(
       "GET https://private.example/reviews?token=secret failed",
     );
-    mocks.getReviewQueue.mockRejectedValueOnce(privateFailure);
-    mocks.getReadingReviewQueue.mockRejectedValueOnce(privateFailure);
-    mocks.getPodcastInventory.mockRejectedValueOnce(privateFailure);
+    mocks.getReviewQueue.mockRejectedValue(privateFailure);
+    mocks.getReadingReviewQueue.mockRejectedValue(privateFailure);
+    mocks.getPodcastInventory.mockRejectedValue(privateFailure);
 
     const { result } = renderHook(() => useReviewWorkspaceData());
 
@@ -166,12 +178,28 @@ describe("useReviewWorkspaceData", () => {
       /private\.example|token=secret/i,
     );
 
-    act(() => result.current.retry());
+    mocks.getReviewQueue.mockResolvedValue({ count: 0, items: [] });
+    mocks.getReadingReviewQueue.mockResolvedValue({
+      due_count: 0,
+      total_count: 0,
+      items: [],
+    });
+    mocks.getPodcastInventory.mockResolvedValue({
+      due_count: 0,
+      new_count: 0,
+      pending_sync_count: 0,
+      upload_failed_count: 0,
+      first_due_clip: null,
+      first_new_clip: null,
+    });
+    act(() => {
+      void result.current.retry();
+    });
 
     await waitFor(() => expect(result.current.error).toBeNull());
     expect(mocks.getReviewQueue).toHaveBeenCalledTimes(2);
     expect(mocks.getReadingReviewQueue).toHaveBeenCalledTimes(2);
-    expect(mocks.getPodcastInventory).toHaveBeenCalledTimes(2);
+    expect(mocks.getPodcastInventory).toHaveBeenCalledTimes(4);
   });
 
   it("keeps sentence and reading data when podcast inventory fails", async () => {
@@ -194,10 +222,14 @@ describe("useReviewWorkspaceData", () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.error).toBeNull();
+    await waitFor(() =>
+      expect(result.current.error).toEqual({
+        id: "learning:reviewHub.unavailableMessage",
+      }),
+    );
     expect(result.current.data.sentence.dueCount).toBe(2);
     expect(result.current.data.reading.dueCount).toBe(1);
-    expect(result.current.data.podcast.dueCount).toBe(0);
+    expect(result.current.ready.podcast).toBe(false);
     warn.mockRestore();
   });
 });

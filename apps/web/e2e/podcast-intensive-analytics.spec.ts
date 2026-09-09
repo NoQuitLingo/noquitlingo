@@ -107,18 +107,46 @@ test("podcast intensive interactions emit normalized analytics events", async ({
       switch (url.pathname) {
         case `/api/content/player/podcast/${podcastEpisodeId}`:
           await fulfillJson(route, {
-            id: podcastEpisodeId,
+            id: `podcast:${podcastEpisodeId}`,
             source_type: "podcast",
             title: "Analytics Podcast Episode",
             audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
             blocks: podcastSegments,
             metadata: {
               episode_id: Number(podcastEpisodeId),
+              transcript_revision: "legacy",
               feed_id: 17,
               feed_title: "Analytics Feed",
               duration_seconds: 14,
               position_seconds: 6,
               is_finished: false,
+            },
+          });
+          return true;
+        case "/api/podcast/episodes/batch":
+          await fulfillJson(route, [
+            {
+              episode: {
+                id: Number(podcastEpisodeId),
+                guid: "analytics-podcast-fixture",
+                title: "Analytics Podcast Episode",
+                audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+                duration_seconds: 14,
+                transcript_status: "completed",
+              },
+              feed: { id: 17, title: "Analytics Feed" },
+            },
+          ]);
+          return true;
+        case "/api/podcast/transcription-jobs/batch":
+          expect(route.request().method()).toBe("POST");
+          expect(await readJsonBody(route)).toEqual({
+            episode_ids: [Number(podcastEpisodeId)],
+          });
+          await fulfillJson(route, {
+            jobs: {},
+            transcripts: {
+              [podcastEpisodeId]: { revision: "legacy", available: true },
             },
           });
           return true;

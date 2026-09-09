@@ -16,11 +16,20 @@ import {
   type AudioPlayer,
   type AudioStatus,
 } from "expo-audio";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useSharedValue } from "react-native-reanimated";
 import { ChevronLeft } from "lucide-react-native";
 import {
   audiobookApi,
+  authFetch,
+  runWithRequestDeadline,
   lexicalMasteryApi,
   type AudiobookBundle,
   type AudiobookProgressResponse,
@@ -31,6 +40,8 @@ import {
   filterCollocationsByLevel,
   notifyContentProgressChanged,
   useCollocationLoader,
+  useClientReadQuery,
+  useAudiobookSubtitleUpdates,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import {
@@ -61,6 +72,8 @@ import {
 import { AudiobookPlaybackControls } from "../../src/features/audiobook/AudiobookPlaybackControls";
 import { findActiveSegmentIndexByTime } from "../../src/features/player/activeSegmentLookup";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
+import { getMobileClientCache } from "../../src/lib/mobileClientCache";
+import { playerCoreResource } from "@lumoralingo/shared/client-cache";
 
 type SubtitleSegment = {
   text: string;
@@ -87,7 +100,7 @@ function resolveAudioUrl(
 }
 
 export default function AudiobookPlayerScreen() {
-  const { formatMessage, formatter, t } = useI18n();
+  const { formatMessage, formatter, t, locale } = useI18n();
   const { nativeWindFallbacks, surfaces, colors } = useMobileTheme();
   const { bookId, startAt } = useLocalSearchParams<{
     bookId: string;
@@ -107,6 +120,11 @@ export default function AudiobookPlayerScreen() {
   const [durationMillis, setDurationMillis] = useState(0);
   const livePositionMillis = useSharedValue(0);
   const soundRef = useRef<AudioPlayer | null>(null);
+  const playbackOwner = useRef<{
+    identity: string;
+    loaded: boolean;
+    initialized: boolean;
+  } | null>(null);
   const progressDataRef = useRef<AudiobookProgressResponse | null | undefined>(
     undefined,
   );
@@ -151,6 +169,7 @@ export default function AudiobookPlayerScreen() {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     isExplaining,
     contextExplanation,
     explanationStore,
@@ -169,16 +188,51 @@ export default function AudiobookPlayerScreen() {
     recordLookupInteraction,
   } = useWordExplainer();
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const cache = getMobileClientCache();
+  const scope = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    () => cache.getScope(),
+    () => null,
+  );
+  const playbackIdentity = JSON.stringify([scope, bookId, track]);
+  const coreQuery = useClientReadQuery({
+    cache,
+    resource: playerCoreResource(authFetch, {
+      sourceType: "audiobook",
+      contentId: bookId || "unknown",
+      trackIndex: track,
+      locale,
+    }),
     queryKey: ["audiobook", "detail", bookId, track],
-    queryFn: () => audiobookApi.getBook(bookId || "", track),
     enabled: !!bookId,
   });
+  const { data, isLoading, error } = coreQuery;
+  const subtitleUpdates = useAudiobookSubtitleUpdates({
+    cache,
+    request: authFetch,
+    bookId,
+    track,
+    currentRevision: data
+      ? (data.metadata.subtitle_revision ?? "unknown")
+      : undefined,
+    refreshCore: coreQuery.refetch,
+    enabled: !!bookId,
+  });
+  const refetch = () =>
+    Promise.all([coreQuery.refetch(), subtitleUpdates.actions.retry()]);
 
   const progressQuery = useQuery({
-    queryKey: ["audiobook", "content-progress", bookId],
-    queryFn: () => audiobookApi.getProgress(bookId || ""),
-    enabled: !!bookId && track === 0 && !hasExplicitStartAt,
+    queryKey: ["audiobook", "content-progress", scope, bookId],
+    queryFn: ({ signal }) =>
+      runWithRequestDeadline(
+        (signal) => audiobookApi.getProgress(bookId || "", { signal }),
+        15_000,
+        signal,
+      ),
+    enabled: !!scope && !!bookId && track === 0 && !hasExplicitStartAt,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
 
   useEffect(() => {
@@ -219,6 +273,8 @@ export default function AudiobookPlayerScreen() {
       .filter((seg) => seg.text.trim().length > 0);
   }, [data?.blocks]);
 
+  const segmentsRef = useRef(segments);
+  segmentsRef.current = segments;
   const publishPlaybackPosition = useCallback(
     (nextSeconds: number, forceReactUpdate = false) => {
       const safeSeconds = Number.isFinite(nextSeconds)
@@ -227,7 +283,7 @@ export default function AudiobookPlayerScreen() {
       const nextMillis = safeSeconds * 1000;
       const nextSecond = Math.floor(safeSeconds);
       const nextSegmentIndex = findActiveSegmentIndexByTime(
-        segments,
+        segmentsRef.current,
         safeSeconds,
         { previousIndex: lastPublishedSegmentIndexRef.current },
       );
@@ -245,7 +301,7 @@ export default function AudiobookPlayerScreen() {
         setPositionMillis(nextMillis);
       }
     },
-    [livePositionMillis, segments],
+    [livePositionMillis],
   );
 
   const currentTime = positionMillis / 1000;
@@ -476,11 +532,13 @@ export default function AudiobookPlayerScreen() {
     ],
   );
 
+  const audioUrl =
+    data && bookId && scope ? resolveAudioUrl(data, bookId, track) : null;
   useEffect(() => {
     let cancelled = false;
     let statusFailureReported = false;
     const setup = async () => {
-      if (!data || !bookId) return;
+      if (!audioUrl || !scope) return;
       if (shouldWaitForProgress) return;
 
       setPlaybackSetupFailed(false);
@@ -492,7 +550,11 @@ export default function AudiobookPlayerScreen() {
         soundRef.current = null;
       }
 
-      const audioUrl = resolveAudioUrl(data, bookId, track);
+      playbackOwner.current = {
+        identity: playbackIdentity,
+        loaded: false,
+        initialized: false,
+      };
 
       const sound = createAudioPlayer(
         { uri: audioUrl },
@@ -502,6 +564,7 @@ export default function AudiobookPlayerScreen() {
         "playbackStatusUpdate",
         (status: AudioStatus) => {
           if (cancelled) return;
+          if (playbackOwner.current?.identity !== playbackIdentity) return;
           if (!status.isLoaded) {
             const playbackState = status.playbackState?.toLowerCase?.() || "";
             const waitingReason =
@@ -524,6 +587,7 @@ export default function AudiobookPlayerScreen() {
             return;
           }
           statusFailureReported = false;
+          playbackOwner.current.loaded = true;
           setPlaybackSetupFailed(false);
           const durationSeconds =
             typeof status.duration === "number" &&
@@ -554,6 +618,8 @@ export default function AudiobookPlayerScreen() {
       }
       if (cancelled) return;
       publishPlaybackPosition(setupSeekSeconds, true);
+      if (playbackOwner.current?.identity === playbackIdentity)
+        playbackOwner.current.initialized = true;
       setPlaybackSetupFailed(false);
     };
 
@@ -594,8 +660,9 @@ export default function AudiobookPlayerScreen() {
       }
     };
   }, [
-    data,
-    bookId,
+    audioUrl,
+    scope,
+    playbackIdentity,
     hasExplicitStartAt,
     initialSeekSeconds,
     playbackSetupGeneration,
@@ -606,7 +673,16 @@ export default function AudiobookPlayerScreen() {
 
   const persistProgressAt = useCallback(
     async (positionSeconds: number) => {
-      if (!bookId || track !== 0) return;
+      if (
+        !bookId ||
+        track !== 0 ||
+        !scope ||
+        cache.getScope() !== scope ||
+        playbackOwner.current?.identity !== playbackIdentity ||
+        !playbackOwner.current.loaded ||
+        !playbackOwner.current.initialized
+      )
+        return;
       const safePositionSeconds = Math.max(0, positionSeconds);
       const durationSeconds = Math.max(0, latestDurationSecondsRef.current);
 
@@ -618,24 +694,28 @@ export default function AudiobookPlayerScreen() {
         position_seconds: safePositionSeconds,
         track_index: track,
       });
+      if (cache.getScope() !== scope) return;
       notifyContentProgressChanged({
         sourceType: "audiobook",
         contentId: bookId,
         status: "progress",
         origin: "mobile",
       });
-      queryClient.setQueryData(["audiobook", "content-progress", bookId], {
-        book_id: bookId,
-        duration_seconds: durationSeconds,
-        is_finished:
-          durationSeconds > 0 && safePositionSeconds >= durationSeconds - 1,
-        last_mode: "timeline",
-        position_seconds: safePositionSeconds,
-        track_index: track,
-        updated_at: new Date().toISOString(),
-      });
+      queryClient.setQueryData(
+        ["audiobook", "content-progress", scope, bookId],
+        {
+          book_id: bookId,
+          duration_seconds: durationSeconds,
+          is_finished:
+            durationSeconds > 0 && safePositionSeconds >= durationSeconds - 1,
+          last_mode: "timeline",
+          position_seconds: safePositionSeconds,
+          track_index: track,
+          updated_at: new Date().toISOString(),
+        },
+      );
     },
-    [bookId, queryClient, track],
+    [bookId, queryClient, track, cache, scope, playbackIdentity],
   );
 
   useEffect(() => {
@@ -722,9 +802,8 @@ export default function AudiobookPlayerScreen() {
         source_type: "audiobook",
         content_id: `${bookId}:${track}`,
       });
-      await queryClient.invalidateQueries({
-        queryKey: ["audiobook", "detail", bookId, track],
-      });
+      // The accepted command restarts live status polling; only a new subtitle
+      // revision refreshes content, not the background-task acceptance.
     } catch (error) {
       reportMobileActionFailure(error, {
         operation: "audiobook.transcription.start",
@@ -934,7 +1013,7 @@ export default function AudiobookPlayerScreen() {
     );
   }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View className="flex-1 justify-center items-center px-6">
@@ -998,6 +1077,47 @@ export default function AudiobookPlayerScreen() {
         </Text>
       </View>
 
+      {subtitleUpdates.data.status === "failed" && (
+        <View className="flex-row items-center justify-between gap-3 px-4 py-2">
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            className="flex-1 text-text-muted"
+          >
+            {t("content:audiobook.transcriptionJobFailed")}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            disabled={isTranscribing}
+            accessibilityLabel={t("common:actions.retry")}
+            onPress={() => void handleTranscribe()}
+          >
+            <Text className="font-semibold text-action-primary-bg">
+              {t("common:actions.retry")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {(error || subtitleUpdates.data.error) && (
+        <View className="flex-row items-center justify-between gap-3 px-4 py-2">
+          <Text
+            accessibilityLiveRegion="polite"
+            className="flex-1 text-text-muted"
+          >
+            {t("player:errors.openContentMessage")}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => void refetch()}
+          >
+            <Text className="font-semibold text-action-primary-bg">
+              {t("common:actions.retry")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {tracks.length > 1 && (
         <ScrollView
           horizontal
@@ -1042,7 +1162,10 @@ export default function AudiobookPlayerScreen() {
         durationMillis={durationMillis}
         isBuffering={isBuffering}
         isPlaying={isPlaying}
-        isTranscribing={isTranscribing}
+        isTranscribing={
+          isTranscribing ||
+          ["queued", "running"].includes(subtitleUpdates.data.status ?? "")
+        }
         livePositionMillis={livePositionMillis}
         onSeek={handleSeekMillis}
         onSkipBy={handleSkipBy}
@@ -1102,6 +1225,7 @@ export default function AudiobookPlayerScreen() {
         contextExplanation={contextExplanation}
         explanationStore={explanationStore}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}

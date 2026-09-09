@@ -3,6 +3,14 @@
 import React from "react";
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+const cacheMocks = vi.hoisted(() => {
+  const cache = {};
+  const reader = {};
+  return { cache, reader, create: vi.fn(() => reader) };
+});
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheMocks.cache,
+}));
 
 const sharedMocks = vi.hoisted(() => ({
   useActivitySource: vi.fn(),
@@ -38,6 +46,7 @@ const localLearningEventMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  createCachedDictionaryReader: cacheMocks.create,
   useActivitySource: sharedMocks.useActivitySource,
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
@@ -103,10 +112,7 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
     ).mock.calls.at(-1)?.[0] as {
       logLookups: boolean;
       dictionarySourceIds: string[];
-      dictionaryLookupClient: {
-        listSources: () => Promise<unknown>;
-        lookupSources: (word: string, sourceIds?: string[]) => Promise<unknown>;
-      };
+      dictionaryReader: unknown;
       onLookupLogged: (payload: {
         lookupWord: string;
         selectedText: string;
@@ -122,13 +128,11 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
     expect(call.logLookups).toBe(false);
     expect(call.dictionarySourceIds).toEqual(["local_demo"]);
 
-    await call.dictionaryLookupClient.listSources();
-    expect(dictionaryApiMocks.listSources).toHaveBeenCalled();
-
-    await call.dictionaryLookupClient.lookupSources("offline", ["local_demo"]);
-    expect(dictionaryApiMocks.lookupSources).toHaveBeenCalledWith("offline", [
-      "local_demo",
-    ]);
+    expect(call.dictionaryReader).toBe(cacheMocks.reader);
+    expect(cacheMocks.create).toHaveBeenCalledWith(
+      cacheMocks.cache,
+      expect.any(Function),
+    );
 
     call.onLookupLogged({
       lookupWord: "offline",

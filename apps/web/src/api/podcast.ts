@@ -4,6 +4,9 @@
 
 import {
   resolveClientTimezone,
+  authService,
+  AuthRuntimeChangedError,
+  publishApiMutation,
   type FeedDetailResponse,
   type PodcastCategory,
   type PodcastDiscoveryEntry,
@@ -12,7 +15,10 @@ import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
-const inFlightReadRequests = new Map<string, Promise<unknown>>();
+const inFlightReadRequests = new Map<
+  string,
+  { promise: Promise<unknown>; isCurrent: () => boolean }
+>();
 
 interface SearchPodcastsOptions {
   limit?: number;
@@ -179,6 +185,7 @@ export interface PodcastTranscriptionJob {
 
 export interface PodcastTranscriptionJobsBatchResponse {
   jobs: Record<number, PodcastTranscriptionJob>;
+  transcripts: Record<number, { revision: string; available: boolean }>;
 }
 
 export interface StartPodcastTranscriptionJobResponse {
@@ -271,13 +278,25 @@ function dedupeInFlightRead<T>(
   key: string,
   loader: () => Promise<T>,
 ): Promise<T> {
-  const existing = inFlightReadRequests.get(key);
-  if (existing) return existing as Promise<T>;
+  const scopedKey = JSON.stringify([
+    authService.getBaseUrl(),
+    authService.getSessionScope(),
+    key,
+  ]);
+  const existing = inFlightReadRequests.get(scopedKey);
+  if (existing?.isCurrent()) return existing.promise as Promise<T>;
 
-  const promise = loader().finally(() => {
-    inFlightReadRequests.delete(key);
-  });
-  inFlightReadRequests.set(key, promise);
+  const isCurrent = authService.captureRuntimeGuard();
+  const promise = loader()
+    .then((value) => {
+      if (!isCurrent()) throw new AuthRuntimeChangedError();
+      return value;
+    })
+    .finally(() => {
+      if (inFlightReadRequests.get(scopedKey)?.promise === promise)
+        inFlightReadRequests.delete(scopedKey);
+    });
+  inFlightReadRequests.set(scopedKey, { promise, isCurrent });
   return promise;
 }
 
@@ -376,8 +395,8 @@ export async function getFeedDetail(
   return apiGet(`${BASE_URL}/feed/${feedId}?${params.toString()}`);
 }
 
-export async function refreshFeed(feedId: number) {
-  return apiPost(`${BASE_URL}/feed/${feedId}/refresh`);
+export async function refreshFeed(feedId: number, options?: RequestInit) {
+  return apiPost(`${BASE_URL}/feed/${feedId}/refresh`, undefined, options);
 }
 
 export async function importOPML(file: File) {
@@ -407,6 +426,8 @@ export async function importOPMLStreaming(
   file: File,
   onProgress?: (progress: ImportOPMLProgress) => void,
 ): Promise<ImportOPMLResult> {
+  const mutationScope = authService.getSessionScope();
+  let completionPublished = false;
   const formData = new FormData();
   formData.append("file", file);
 
@@ -459,6 +480,14 @@ export async function importOPMLStreaming(
             failed: typeof data.failed === "number" ? data.failed : 0,
             total: typeof data.total === "number" ? data.total : 0,
           };
+          if (!completionPublished) {
+            completionPublished = true;
+            publishApiMutation(
+              mutationScope,
+              "POST",
+              `${BASE_URL}/opml/import/stream`,
+            );
+          }
         }
       } catch {
         throw createPodcastApiError("podcast_import_stream_invalid");
@@ -466,6 +495,9 @@ export async function importOPMLStreaming(
     }
   }
 
+  if (!completionPublished) {
+    throw createPodcastApiError("podcast_import_stream_invalid");
+  }
   podcastActivity.subscriptionsImported({
     sourceId: "web:podcast-opml",
     resource: {
@@ -527,8 +559,11 @@ export async function endListeningSessionV2(
   return apiPost(`${BASE_URL}/session/end-v2`, payload);
 }
 
-export async function getEpisodePosition(episodeId: number) {
-  return apiGet(`${BASE_URL}/episode/${episodeId}/position`);
+export async function getEpisodePosition(
+  episodeId: number,
+  options?: RequestInit,
+) {
+  return apiGet(`${BASE_URL}/episode/${episodeId}/position`, options);
 }
 
 export async function syncPosition(episodeId: number, data: PositionSyncData) {

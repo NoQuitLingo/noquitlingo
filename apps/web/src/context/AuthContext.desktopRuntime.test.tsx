@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
+import { StrictMode } from "react";
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -10,6 +12,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "./AuthContext";
+import { authService, CACHED_SESSION_LEASE_MS } from "@lumoralingo/api";
+import { getWebClientCache } from "../lib/webClientCache";
 
 const mocks = vi.hoisted(() => {
   const runtimeState = {
@@ -26,7 +30,9 @@ const mocks = vi.hoisted(() => {
     runtimeState,
     activeAccountId: "account-1" as string | null,
     authBaseUrl: "https://api.example.com",
+    localProfileId: undefined as string | null | undefined,
     getCurrentUser: vi.fn(),
+    getCachedCurrentUser: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),
   };
@@ -35,6 +41,29 @@ const mocks = vi.hoisted(() => {
 vi.mock("../api/auth", () => ({
   getAuthBaseUrl: () => mocks.authBaseUrl,
   getCurrentUser: mocks.getCurrentUser,
+  getCachedCurrentUser: mocks.getCachedCurrentUser,
+  getAuthSessionScope: () =>
+    mocks.localProfileId !== undefined
+      ? mocks.localProfileId
+        ? JSON.stringify([
+            "http://desktop.local",
+            `local:${mocks.localProfileId}`,
+          ])
+        : null
+      : mocks.activeAccountId &&
+        JSON.stringify([mocks.authBaseUrl, mocks.activeAccountId]),
+  bindDesktopLocalAuthProfile: async (profileId: string | null | undefined) => {
+    mocks.localProfileId = profileId;
+    authService.setSessionScope(
+      profileId
+        ? JSON.stringify(["http://desktop.local", `local:${profileId}`])
+        : null,
+    );
+  },
+  subscribeAuthSessionScope: () => () => {},
+  subscribeAccessToken: () => () => {},
+  initializeAuthBaseUrlFromStorage: vi.fn(),
+  getAccessToken: vi.fn(),
   login: mocks.login,
   logout: mocks.logout,
 }));
@@ -52,14 +81,23 @@ vi.mock("./DesktopRuntimeContext", () => ({
 }));
 
 function Probe() {
-  const { loading, isAuthenticated, revalidateUserProfile, setUser, user } =
-    useAuth();
+  const {
+    loading,
+    isAuthenticated,
+    revalidateUserProfile,
+    setUser,
+    user,
+    logout,
+  } = useAuth();
   return (
     <div>
       <div data-testid="loading">{String(loading)}</div>
       <div data-testid="authenticated">{String(isAuthenticated)}</div>
       <div data-testid="user-id">{String(user?.id || "")}</div>
       <div data-testid="avatar-url">{String(user?.avatar_url || "")}</div>
+      <button type="button" onClick={() => void logout()}>
+        Sign out
+      </button>
       <button type="button" onClick={() => void revalidateUserProfile()}>
         Revalidate profile
       </button>
@@ -90,10 +128,13 @@ function renderAuthProvider() {
 describe("AuthProvider desktop runtime gate", () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
+    getWebClientCache().setScope(null);
   });
 
   beforeEach(() => {
     mocks.getCurrentUser.mockReset();
+    mocks.getCachedCurrentUser.mockReset().mockResolvedValue(null);
     mocks.login.mockReset();
     mocks.logout.mockReset();
     mocks.runtimeState.isDesktop = true;
@@ -102,6 +143,7 @@ describe("AuthProvider desktop runtime gate", () => {
     mocks.runtimeState.localProfile = null;
     mocks.activeAccountId = "account-1";
     mocks.authBaseUrl = "https://api.example.com";
+    mocks.localProfileId = undefined;
   });
 
   it("does not call cloud auth before desktop runtime mode is selected", async () => {
@@ -131,6 +173,30 @@ describe("AuthProvider desktop runtime gate", () => {
       "local:local-profile-1",
     );
     expect(mocks.getCurrentUser).not.toHaveBeenCalled();
+    expect(authService.getSessionScope()).toBe(
+      JSON.stringify(["http://desktop.local", "local:local-profile-1"]),
+    );
+    expect(getWebClientCache().getScope()).toBe(authService.getSessionScope());
+  });
+
+  it("retires a local session on sign out without re-admitting it after scope notification", async () => {
+    mocks.runtimeState.desktopRuntimeMode = "local-only";
+    mocks.runtimeState.localProfile = {
+      localProfileId: "local-profile-1",
+      displayName: "Local",
+    };
+    renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("true"),
+    );
+    const current = authService.captureRuntimeGuard();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false"),
+    );
+    expect(authService.getSessionScope()).toBeNull();
+    expect(current()).toBe(false);
+    expect(mocks.logout).not.toHaveBeenCalled();
   });
 
   it("calls cloud auth in cloud mode", async () => {
@@ -147,6 +213,65 @@ describe("AuthProvider desktop runtime gate", () => {
     );
     expect(screen.getByTestId("user-id")).toHaveTextContent("7");
     expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("rebinds Local-Only after a remote round trip without publishing the remote user into its cache", async () => {
+    mocks.runtimeState.desktopRuntimeMode = "local-only";
+    mocks.runtimeState.localProfile = {
+      localProfileId: "local-profile-1",
+      displayName: "Local",
+    };
+    const view = render(
+      <StrictMode>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </StrictMode>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent(
+        "local:local-profile-1",
+      ),
+    );
+    const firstScope = getWebClientCache().getScope();
+    const current = authService.captureRuntimeGuard();
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.runtimeState.localProfile = null;
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 7,
+      email: "remote@example.test",
+    });
+    view.rerender(
+      <StrictMode>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </StrictMode>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent("7"),
+    );
+    expect(getWebClientCache().getScope()).not.toBe(firstScope);
+    expect(current()).toBe(false);
+    mocks.runtimeState.desktopRuntimeMode = "local-only";
+    mocks.runtimeState.localProfile = {
+      localProfileId: "local-profile-1",
+      displayName: "Local",
+    };
+    view.rerender(
+      <StrictMode>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </StrictMode>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent(
+        "local:local-profile-1",
+      ),
+    );
+    expect(getWebClientCache().getScope()).toBe(firstScope);
+    expect(current()).toBe(false);
   });
 
   it("revalidates the remote user profile without blanking the current user", async () => {
@@ -193,7 +318,6 @@ describe("AuthProvider desktop runtime gate", () => {
         email: "ada@example.com",
         avatar_url: "/api/auth/avatars/current-avatar",
       })
-      .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error("network unavailable"));
 
     renderAuthProvider();
@@ -211,12 +335,6 @@ describe("AuthProvider desktop runtime gate", () => {
     );
     expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Revalidate profile" }));
-    await waitFor(() => expect(mocks.getCurrentUser).toHaveBeenCalledTimes(3));
-    expect(screen.getByTestId("avatar-url")).toHaveTextContent(
-      "/api/auth/avatars/current-avatar",
-    );
-    expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
     await waitFor(() =>
       expect(warnSpy).toHaveBeenCalledWith(
         "[client.action_failure]",
@@ -248,6 +366,133 @@ describe("AuthProvider desktop runtime gate", () => {
     expect(screen.getByTestId("user-id")).toHaveTextContent(
       "local:local-profile-1",
     );
+  });
+
+  it("publishes a leased profile and enables its cache before remote verification finishes", async () => {
+    mocks.runtimeState.isDesktop = false;
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.getCachedCurrentUser.mockResolvedValue({
+      verifiedAt: Date.now() - 60_000,
+      user: { id: "cached-user", email: "cached@example.com" },
+    });
+    let finish!: (user: null) => void;
+    mocks.getCurrentUser.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent("cached-user"),
+    );
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    expect(getWebClientCache().getScope()).toBe(
+      JSON.stringify([mocks.authBaseUrl, mocks.activeAccountId]),
+    );
+    await act(async () => {
+      finish(null);
+    });
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    expect(getWebClientCache().getScope()).toBeNull();
+  });
+
+  it("does not reopen the public-route bootstrap gate when a login attempt binds another account", async () => {
+    mocks.runtimeState.isDesktop = false;
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.getCurrentUser.mockResolvedValue(null);
+    const view = renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("loading")).toHaveTextContent("false"),
+    );
+    let finish!: (value: null) => void;
+    mocks.getCachedCurrentUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    mocks.activeAccountId = "login-attempt-account";
+    view.rerender(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    expect(getWebClientCache().getScope()).toBeNull();
+    await act(async () => finish(null));
+  });
+
+  it("does not renew the display lease when verification is unavailable", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.runtimeState.isDesktop = false;
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.getCachedCurrentUser.mockResolvedValue({
+      verifiedAt: Date.now() - CACHED_SESSION_LEASE_MS + 1000,
+      user: { id: "cached-user", email: "cached@example.com" },
+    });
+    mocks.getCurrentUser.mockRejectedValue(
+      new TypeError("network unavailable"),
+    );
+    await act(async () => {
+      renderAuthProvider();
+    });
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1001);
+    });
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    expect(getWebClientCache().getScope()).toBeNull();
+    warn.mockRestore();
+  });
+
+  it("keeps bootstrap settled after cached admission while its remote verification is pending", async () => {
+    mocks.runtimeState.isDesktop = false;
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.getCachedCurrentUser.mockResolvedValueOnce({
+      verifiedAt: Date.now(),
+      user: { id: "cached-user", email: "cached@example.test" },
+    });
+    let finish!: (value: null) => void;
+    mocks.getCurrentUser
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValue(null);
+    const view = renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent("cached-user"),
+    );
+    mocks.activeAccountId = "login-attempt-account";
+    view.rerender(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    expect(getWebClientCache().getScope()).toBeNull();
+    await act(async () => finish(null));
+    expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+  });
+
+  it("clears a displayed session when profile revalidation confirms expiry", async () => {
+    mocks.runtimeState.isDesktop = false;
+    mocks.runtimeState.desktopRuntimeMode = "cloud";
+    mocks.getCurrentUser
+      .mockResolvedValueOnce({ id: "online-user", email: "online@example.com" })
+      .mockResolvedValueOnce(null);
+    renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("true"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Revalidate profile" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false"),
+    );
+    expect(getWebClientCache().getScope()).toBeNull();
   });
 
   it("discards a profile response after the active account scope changes", async () => {

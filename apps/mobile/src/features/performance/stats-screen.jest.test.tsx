@@ -9,11 +9,17 @@ import {
 } from "@testing-library/react-native";
 import { apiGet } from "@lumoralingo/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 
 const mockUsePerformanceStats = jest.fn();
 const mockRefetch = jest.fn();
 const mockRouterPush = jest.fn();
 const mockFocusEffects: Array<() => void | (() => void)> = [];
+let mockStatsCache: ClientReadCache;
+let mockStatsStorage: ReturnType<typeof createMemoryCacheStorage>;
 const mockWriteAsStringAsync = jest.fn(
   (_fileUri: string, _contents: string, _options: { encoding: string }) =>
     Promise.resolve(),
@@ -64,7 +70,15 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
   apiGet: jest.fn(() => new Promise(() => undefined)),
+  authFetch: async (path: string, options: RequestInit) =>
+    Response.json(
+      await jest.requireMock("@lumoralingo/api").apiGet(path, options),
+    ),
+}));
+jest.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockStatsCache,
 }));
 
 jest.mock("expo-file-system/legacy", () => ({
@@ -131,9 +145,18 @@ function render(element: React.ReactElement) {
 
 afterEach(() => {
   for (const client of queryClients.splice(0)) client.clear();
+  mockStatsCache.dispose();
 });
 
 beforeEach(() => {
+  mockStatsStorage = createMemoryCacheStorage();
+  // Keep the cache and Query runtime on the same controlled clock. Capturing
+  // the real Date.now before the test installs its spy makes the initial writes
+  // newer under parallel load, so a +61s advance may still be inside the 60s TTL.
+  mockStatsCache = new ClientReadCache(mockStatsStorage, {
+    now: () => Date.now(),
+  });
+  mockStatsCache.setScope("account-a");
   (globalThis as { __DEV__?: boolean }).__DEV__ = true;
   jest.clearAllMocks();
   jest
@@ -167,6 +190,115 @@ const loadedStats = {
 };
 
 describe("StatsScreen", () => {
+  it("restores the actual shared stats model and RN screen before all held requests after rebuilding storage and Query runtime", async () => {
+    mockUsePerformanceStats.mockImplementation(
+      jest.requireActual("@lumoralingo/shared").usePerformanceStats,
+    );
+    const totals = {
+      study_time: { total_minutes: 90 },
+      reading_stats: { total_words: 1250, articles_count: 3 },
+    };
+    const profile = {
+      total_sentences_studied: 10,
+      clear_count: 8,
+      unclear_count: 2,
+      clear_rate: 0.8,
+      vocab_gap_count: 2,
+      grammar_gap_count: 0,
+      meaning_gap_count: 0,
+      collocation_gap_count: 0,
+    };
+    const detail = {
+      daily: [
+        {
+          date: "2026-09-08",
+          label: "Saved period",
+          total: 600,
+          reading: 300,
+          sentence_study: 200,
+          voice: 100,
+        },
+      ],
+      podcast_channels: [],
+    };
+    const value = (path: string) =>
+      path.includes("study-time")
+        ? detail
+        : path.includes("profile")
+          ? profile
+          : totals;
+    jest
+      .mocked(apiGet)
+      .mockImplementation(async (path) => value(String(path)) as never);
+    const now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+    const persisted = jest.spyOn(mockStatsStorage, "commit");
+    let view: ReturnType<typeof render> | undefined;
+    try {
+      view = render(<StatsScreen />);
+      await screen.findByText("1h 30m");
+      await screen.findByText("Saved period");
+      await screen.findByText("80%");
+      await waitFor(async () =>
+        expect((await mockStatsStorage.usage("account-a")).entries).toBe(4),
+      );
+      expect(persisted.mock.calls.map(([entry]) => entry.validatedAt)).toEqual([
+        now,
+        now,
+        now,
+        now,
+      ]);
+      view.unmount();
+      mockStatsCache.dispose();
+      mockStatsCache = new ClientReadCache(mockStatsStorage, {
+        now: () => Date.now(),
+      });
+      mockStatsCache.setScope("account-a");
+      clock.mockReturnValue(now + 61_000);
+      const held: Array<{ path: string; resolve: (value: unknown) => void }> =
+        [];
+      jest
+        .mocked(apiGet)
+        .mockClear()
+        .mockImplementation(
+          (path) =>
+            new Promise((resolve) => {
+              held.push({ path: String(path), resolve });
+            }) as never,
+        );
+      view = render(<StatsScreen />);
+      await waitFor(() => expect(held).toHaveLength(4));
+      expect(screen.getByText("1h 30m")).toBeTruthy();
+      expect(screen.getByText("Saved period")).toBeTruthy();
+      expect(screen.getByText("80%")).toBeTruthy();
+      expect(screen.queryByTestId("stats-loading-skeleton")).toBeNull();
+      await act(async () => {
+        held
+          .find((item) => item.path.startsWith("/api/performance?"))!
+          .resolve({ ...totals, study_time: { total_minutes: 120 } });
+      });
+      await screen.findByText("2h");
+      expect(screen.getByText("80%")).toBeTruthy();
+      await act(async () => {
+        held
+          .filter((item) => !item.path.startsWith("/api/performance?"))
+          .forEach((item) => item.resolve(value(item.path)));
+      });
+      jest
+        .mocked(apiGet)
+        .mockRejectedValue(new Error("private backend diagnostic"));
+      fireEvent.press(screen.getByLabelText("Refresh learning insights"));
+      await screen.findByText("Your previous insights are still shown.");
+      expect(screen.getByText("2h")).toBeTruthy();
+      expect(screen.getByText("Saved period")).toBeTruthy();
+      expect(screen.queryByText("private backend diagnostic")).toBeNull();
+    } finally {
+      view?.unmount();
+      persisted.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
   it("renders section-by-section skeletons inside the tab safe-area shell", () => {
     const view = render(<StatsScreen />);
 
@@ -206,13 +338,25 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("90D")).toBeNull();
   });
 
-  it("preserves annual selection while masking totals for a new range", () => {
+  it("preserves annual selection while masking totals for a new range", async () => {
+    jest
+      .mocked(apiGet)
+      .mockResolvedValue({ daily: [], podcast_channels: [] } as never);
     mockUsePerformanceStats.mockImplementation((_days, granularity) =>
       granularity === "week"
         ? { ...loadedStats, stats: undefined, isLoading: true }
         : loadedStats,
     );
     const view = render(<StatsScreen />);
+    await waitFor(() =>
+      expect(
+        screen
+          .queryAllByRole("button")
+          .some((button) =>
+            button.props.accessibilityLabel?.includes("minutes studied"),
+          ),
+      ).toBe(true),
+    );
     const day = screen
       .getAllByRole("button")
       .find((button) =>
@@ -690,10 +834,10 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("Stale week result")).toBeNull();
   });
 
-  it("reuses pending detail requests when refresh is pressed repeatedly", () => {
+  it("reuses pending detail requests when refresh is pressed repeatedly", async () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
     render(<StatsScreen />);
-    expect(apiGet).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
     fireEvent.press(screen.getByLabelText("Refresh learning insights"));
     fireEvent.press(screen.getByLabelText("Refresh learning insights"));
     expect(apiGet).toHaveBeenCalledTimes(2);

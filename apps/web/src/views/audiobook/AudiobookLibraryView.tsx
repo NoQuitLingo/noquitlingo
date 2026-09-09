@@ -1,7 +1,7 @@
 /**
  * AudiobookLibraryView - List all available audiobooks
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Book,
@@ -13,19 +13,11 @@ import {
   Cloud,
   HardDrive,
 } from "lucide-react";
-import {
-  message as describeMessage,
-  type MessageDescriptor,
-} from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
-import {
-  buildAudiobookPlaybackPath,
-  listAudiobooks,
-  type AudiobookLibraryItem,
-} from "../../api/audiobook";
+import { buildAudiobookPlaybackPath } from "../../api/audiobook";
 import { navigateBackOr } from "../../utils/navigation";
-import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
+import { useAudiobookLibraryReadModel } from "./useAudiobookLibraryReadModel";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import {
   shouldShowSwipeHint,
@@ -34,12 +26,19 @@ import {
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 
 export default function AudiobookLibraryView() {
-  const { formatMessage, formatter, t } = useI18n();
+  const model = useAudiobookLibraryReadModel();
+  return <AudiobookLibraryContent key={model.data.scope} model={model} />;
+}
+
+function AudiobookLibraryContent({
+  model,
+}: {
+  model: ReturnType<typeof useAudiobookLibraryReadModel>;
+}) {
+  const { formatter, t } = useI18n();
   const navigate = useNavigate();
-  const [audiobooks, setAudiobooks] = useState<AudiobookLibraryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [reloadVersion, setReloadVersion] = useState(0);
+  const { data, actions } = model;
+  const { books: audiobooks, isLoading, failure: error } = data;
 
   // Swipe state
   const [swipedBookId, setSwipedBookId] = useState<number | string | null>(
@@ -51,37 +50,6 @@ export default function AudiobookLibraryView() {
   const [favoriteBookIds, setFavoriteBookIds] = useState<Set<string>>(
     new Set(),
   );
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchAudiobooks = async () => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const data = await listAudiobooks();
-        if (!cancelled) setAudiobooks(data);
-      } catch (err: unknown) {
-        if (cancelled) return;
-        const feedback = resolveWebActionFailure(
-          err,
-          {
-            titleDescriptor: describeMessage("content:audiobook.unavailable"),
-            messageDescriptor: describeMessage("content:audiobook.loadFailed"),
-          },
-          { operation: "audiobook.library.load" },
-        );
-        setError(feedback.messageDescriptor);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
-    void fetchAudiobooks();
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadVersion]);
 
   useDetailedActivitySource({
     ownerId: "web:audiobook-library",
@@ -126,19 +94,31 @@ export default function AudiobookLibraryView() {
 
       {/* Content */}
       <main className="max-w-4xl mx-auto w-full flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6">
+        {error && data.hasContent ? (
+          <div role="status" className="mb-4 text-sm text-text-muted">
+            <p>{t("content:audiobook.loadFailed")}</p>
+            <button
+              type="button"
+              onClick={() => void actions.refresh()}
+              className="py-2 font-semibold text-text-primary"
+            >
+              {t("common:actions.retry")}
+            </button>
+          </div>
+        ) : null}
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
           </div>
-        ) : error ? (
+        ) : error && !data.hasContent ? (
           <div className="px-4 py-20 text-center text-text-muted">
             <h2 className="mb-2 text-base font-semibold text-text-primary sm:text-lg">
               {t("content:audiobook.unavailable")}
             </h2>
-            <p className="text-sm">{formatMessage(error)}</p>
+            <p className="text-sm">{t("content:audiobook.loadFailed")}</p>
             <button
               type="button"
-              onClick={() => setReloadVersion((version) => version + 1)}
+              onClick={() => void actions.refresh()}
               className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
             >
               {t("common:actions.retry")}

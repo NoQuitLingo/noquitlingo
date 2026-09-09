@@ -1,10 +1,41 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import {
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "@lumoralingo/shared";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
 const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+const nativeSession: PdfReaderSession = {
+  version: 1,
+  id: "native-fixture-session-0001",
+  scope: '["https://native.test","account"]',
+  sourceId: "pdf:book-one:0",
+  baseUrl: "https://native.test",
+  displayUntil: 2_000_000_000_000,
+};
+const nativeMessage = (message: string) =>
+  new MessageEvent("message", {
+    data: wrapPdfReaderMessage(nativeSession, message),
+  });
+vi.mock("../../lib/nativePdfSession", () => ({
+  getNativePdfSession: () => nativeSession,
+  isNativePdfSessionActive: () => true,
+}));
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
+vi.mock("../../lib/webClientCache", async () => ({
+  getWebClientCache: (await import("./pdfReadModelTestAdapter"))
+    .getPdfReadModelTestCache,
+}));
 
 const pdfApiMocks = vi.hoisted(() => ({
   getPdfBundle: vi.fn(),
@@ -33,7 +64,7 @@ const bridgeMocks = vi.hoisted(() => ({
 }));
 
 const authMocks = vi.hoisted(() => ({
-  applyMobilePdfAuthToken: vi.fn(),
+  applyNativePdfAuthToken: vi.fn(),
 }));
 
 const runtimeMocks = vi.hoisted(() => ({
@@ -61,7 +92,7 @@ vi.mock("../../api/contentAnnotations", () => annotationMocks);
 vi.mock("./pdfDocumentLoader", () => loaderMocks);
 vi.mock("./mobilePdfBridge", () => bridgeMocks);
 vi.mock("./pdfRuntimeCapabilities", () => runtimeMocks);
-vi.mock("../../api/auth", () => ({
+vi.mock("../../lib/nativePdfRuntime", () => ({
   ...authMocks,
 }));
 vi.mock("./PdfJsPage", () => ({
@@ -242,7 +273,7 @@ describe("MobilePdfReaderView", () => {
     bridgeMocks.parseNativeToPdfReaderMessage.mockReturnValue(null);
     bridgeMocks.postPdfReaderMessage.mockClear();
     activityProbe.clear();
-    authMocks.applyMobilePdfAuthToken.mockResolvedValue("");
+    authMocks.applyNativePdfAuthToken.mockResolvedValue("");
     runtimeMocks.detectPdfRuntimeCapabilities.mockReturnValue({
       userAgent: "test-agent",
       pdfjsVersion: "test-pdfjs",
@@ -365,7 +396,11 @@ describe("MobilePdfReaderView", () => {
         image_width: 531,
         image_height: 666,
       })),
-      metadata: { page_count: 20, document_asset_path: "document" },
+      metadata: {
+        page_count: 20,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     });
     pdfApiMocks.getPdfProgress.mockResolvedValue({
       anchor: { kind: "page", index: 16 },
@@ -403,7 +438,11 @@ describe("MobilePdfReaderView", () => {
         image_width: 500,
         image_height: 700,
       })),
-      metadata: { page_count: 8, document_asset_path: "document" },
+      metadata: {
+        page_count: 8,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     });
     loaderMocks.loadPdfDocument.mockResolvedValue({
       numPages: 8,
@@ -894,22 +933,18 @@ describe("MobilePdfReaderView", () => {
       ],
       metadata: {
         page_count: 1,
-        document_asset_path: sourceId.includes("book-two")
-          ? "document-two"
-          : "document-one",
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
       },
     }));
-    loaderMocks.loadPdfDocument.mockImplementation(
-      async (_sourceId: string, documentAssetPath: string) => {
-        if (documentAssetPath === "document-two")
-          return new Promise(() => undefined);
-        return {
-          numPages: 1,
-          marker: "book-one-doc",
-          getPage: loaderMocks.documentGetPage,
-        };
-      },
-    );
+    loaderMocks.loadPdfDocument.mockImplementation(async (sourceId: string) => {
+      if (sourceId === "pdf:book-two:0") return new Promise(() => undefined);
+      return {
+        numPages: 1,
+        marker: "book-one-doc",
+        getPage: loaderMocks.documentGetPage,
+      };
+    });
 
     render(
       <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
@@ -947,25 +982,21 @@ describe("MobilePdfReaderView", () => {
       })),
       metadata: {
         page_count: 20,
-        document_asset_path: sourceId.includes("book-two")
-          ? "document-two"
-          : "document-one",
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
       },
     }));
     pdfApiMocks.getPdfProgress.mockImplementation(async (sourceId: string) => ({
       anchor: { kind: "page", index: sourceId.includes("book-two") ? 0 : 16 },
     }));
-    loaderMocks.loadPdfDocument.mockImplementation(
-      async (_sourceId: string, documentAssetPath: string) => {
-        if (documentAssetPath === "document-two")
-          return new Promise(() => undefined);
-        return {
-          numPages: 20,
-          marker: "book-one-doc",
-          getPage: loaderMocks.documentGetPage,
-        };
-      },
-    );
+    loaderMocks.loadPdfDocument.mockImplementation(async (sourceId: string) => {
+      if (sourceId === "pdf:book-two:0") return new Promise(() => undefined);
+      return {
+        numPages: 20,
+        marker: "book-one-doc",
+        getPage: loaderMocks.documentGetPage,
+      };
+    });
 
     render(
       <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
@@ -1005,9 +1036,8 @@ describe("MobilePdfReaderView", () => {
       ],
       metadata: {
         page_count: 1,
-        document_asset_path: sourceId.includes("book-two")
-          ? "document-two"
-          : "document-one",
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
       },
     }));
     loaderMocks.loadPdfDocument.mockResolvedValue({
@@ -1057,9 +1087,7 @@ describe("MobilePdfReaderView", () => {
       metadata: {
         page_count: 1,
         document_revision: PDF_DOCUMENT_REVISION,
-        document_asset_path: sourceId.includes("book-two")
-          ? "document-two"
-          : "document-one",
+        document_asset_path: "document",
       },
     }));
     annotationMocks.getContentAnnotations.mockImplementation(
@@ -1089,7 +1117,7 @@ describe("MobilePdfReaderView", () => {
     );
 
     await screen.findByText("Book One");
-    window.dispatchEvent(new MessageEvent("message", { data: "refresh" }));
+    window.dispatchEvent(nativeMessage("refresh"));
     await waitFor(() => expect(bookOneAnnotationCalls).toBe(2));
 
     fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
@@ -1132,9 +1160,7 @@ describe("MobilePdfReaderView", () => {
       metadata: {
         page_count: 1,
         document_revision: PDF_DOCUMENT_REVISION,
-        document_asset_path: sourceId.includes("book-two")
-          ? "document-two"
-          : "document-one",
+        document_asset_path: "document",
       },
     }));
     annotationMocks.getContentAnnotations.mockImplementation(
@@ -1164,7 +1190,7 @@ describe("MobilePdfReaderView", () => {
     );
 
     await screen.findByText("Book One");
-    window.dispatchEvent(new MessageEvent("message", { data: "refresh" }));
+    window.dispatchEvent(nativeMessage("refresh"));
     await waitFor(() => expect(bookOneAnnotationCalls).toBe(2));
 
     fireEvent.click(screen.getByRole("button", { name: "Open book two" }));
@@ -1206,6 +1232,7 @@ describe("MobilePdfReaderView", () => {
         textLayerMinPage: 0,
         textLayerMaxPage: 0,
         documentRevision: PDF_DOCUMENT_REVISION,
+        signal: expect.any(AbortSignal),
       }),
     );
     fireEvent.click(
@@ -1238,29 +1265,65 @@ describe("MobilePdfReaderView", () => {
     expect(loaderMocks.documentGetPage).not.toHaveBeenCalled();
   });
 
-  it("does not re-request a successfully checked text-free window", async () => {
+  it("keeps an invalid text window retryable without publishing it or automatically looping", async () => {
+    const original = pdfApiMocks.getPdfBundle.getMockImplementation()!;
+    let windows = 0;
     pdfApiMocks.getPdfBundle.mockImplementation(
-      async (
-        sourceId: string,
-        options?: { textLayerMinPage?: number; textLayerMaxPage?: number },
-      ) => ({
-        id: sourceId,
-        source_type: "pdf",
-        title: "Book One",
-        blocks: Array.from({ length: 6 }, (_, pageIndex) => ({
-          type: "image",
-          page_index: pageIndex,
-          image_path: `pages/${pageIndex}`,
-          image_width: 531,
-          image_height: 666,
-        })),
-        metadata: {
-          page_count: 6,
-          document_asset_path: "document",
-          ...(options ? {} : { document_revision: PDF_DOCUMENT_REVISION }),
-        },
-      }),
+      async (sourceId: string, options?: { includeTextLayer?: boolean }) => {
+        if (!options?.includeTextLayer) return original(sourceId);
+        windows++;
+        return {
+          id: sourceId,
+          source_type: "pdf",
+          metadata: {
+            document_revision: PDF_DOCUMENT_REVISION,
+            page_count: 1,
+            text_layer: {
+              pages: windows === 1 ? [{ page_index: 9, spans: [] }] : [],
+            },
+          },
+        };
+      },
     );
+    render(
+      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+        <Routes>
+          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText("Book One")).toBeVisible();
+    expect(windows).toBe(1);
+    fireEvent.pointerDown(retry);
+    fireEvent.touchStart(retry);
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(),
+    );
+    expect(windows).toBe(2);
+    await new Promise((resolve) => window.setTimeout(resolve, 650));
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+  });
+
+  it("does not re-request a successfully checked text-free window", async () => {
+    pdfApiMocks.getPdfBundle.mockImplementation(async (sourceId: string) => ({
+      id: sourceId,
+      source_type: "pdf",
+      title: "Book One",
+      blocks: Array.from({ length: 6 }, (_, pageIndex) => ({
+        type: "image",
+        page_index: pageIndex,
+        image_path: `pages/${pageIndex}`,
+        image_width: 531,
+        image_height: 666,
+      })),
+      metadata: {
+        page_count: 6,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
+    }));
     pdfApiMocks.getPdfProgress.mockResolvedValue({
       anchor: { kind: "page", index: 2 },
     });
@@ -1293,7 +1356,7 @@ describe("MobilePdfReaderView", () => {
       ),
     );
     await new Promise((resolve) => window.setTimeout(resolve, 0));
-    window.dispatchEvent(new MessageEvent("message", { data: "go-4" }));
+    window.dispatchEvent(nativeMessage("go-4"));
     await waitFor(() =>
       expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith(
         "pdf:book-one:0",
@@ -1304,7 +1367,7 @@ describe("MobilePdfReaderView", () => {
         }),
       ),
     );
-    window.dispatchEvent(new MessageEvent("message", { data: "go-2" }));
+    window.dispatchEvent(nativeMessage("go-2"));
 
     await waitFor(() => {
       const originalWindowCalls = pdfApiMocks.getPdfBundle.mock.calls.filter(
@@ -1343,7 +1406,11 @@ describe("MobilePdfReaderView", () => {
             image_width: 531,
             image_height: 666,
           })),
-          metadata: { page_count: 30, document_asset_path: "document" },
+          metadata: {
+            page_count: 30,
+            document_revision: PDF_DOCUMENT_REVISION,
+            document_asset_path: "document",
+          },
         });
       },
     );
@@ -1362,42 +1429,79 @@ describe("MobilePdfReaderView", () => {
       return null;
     });
 
-    render(
-      <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
-        <Routes>
-          <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    // This tests native navigation/request deduplication, not scroll geometry.
+    // JSDOM's zero rectangles otherwise make the fallback select page 0 after
+    // initial restoration's animation frame. Dedicated fallback tests below
+    // supply their own geometry and continue to exercise that production path.
+    const originalIntersectionObserver = window.IntersectionObserver;
+    Object.defineProperty(window, "IntersectionObserver", {
+      configurable: true,
+      value: class {
+        observe() {}
+        disconnect() {}
+      },
+    });
+    try {
+      render(
+        <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+          <Routes>
+            <Route
+              path="/mobile-pdf/:itemId"
+              element={<MobilePdfReaderView />}
+            />
+          </Routes>
+        </MemoryRouter>,
+      );
 
-    await screen.findByText("Page 19 of 30");
-    await waitFor(() =>
-      expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:book-one:0", {
-        includeTextLayer: true,
-        textLayerMinPage: 17,
-        textLayerMaxPage: 19,
-      }),
-    );
+      await screen.findByText("Page 19 of 30");
+      await waitFor(() =>
+        expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith(
+          "pdf:book-one:0",
+          {
+            includeTextLayer: true,
+            textLayerMinPage: 17,
+            textLayerMaxPage: 19,
+            documentRevision: PDF_DOCUMENT_REVISION,
+            signal: expect.any(AbortSignal),
+          },
+        ),
+      );
 
-    window.dispatchEvent(new MessageEvent("message", { data: "go-20" }));
-    await waitFor(() =>
-      expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith("pdf:book-one:0", {
-        includeTextLayer: true,
-        textLayerMinPage: 19,
-        textLayerMaxPage: 21,
-      }),
-    );
+      await act(async () => {
+        window.dispatchEvent(nativeMessage("go-20"));
+      });
+      await waitFor(() =>
+        expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledWith(
+          "pdf:book-one:0",
+          {
+            includeTextLayer: true,
+            textLayerMinPage: 19,
+            textLayerMaxPage: 21,
+            documentRevision: PDF_DOCUMENT_REVISION,
+            signal: expect.any(AbortSignal),
+          },
+        ),
+      );
 
-    window.dispatchEvent(new MessageEvent("message", { data: "go-18" }));
-    await screen.findByText("Page 19 of 30", {}, { timeout: 3000 });
+      await screen.findByText("Page 21 of 30");
+      await act(async () => {
+        window.dispatchEvent(nativeMessage("go-18"));
+      });
+      await screen.findByText("Page 19 of 30", {}, { timeout: 3000 });
 
-    const duplicateWindowCalls = pdfApiMocks.getPdfBundle.mock.calls.filter(
-      ([, options]) =>
-        options?.includeTextLayer === true &&
-        options.textLayerMinPage === 17 &&
-        options.textLayerMaxPage === 19,
-    );
-    expect(duplicateWindowCalls).toHaveLength(1);
+      const duplicateWindowCalls = pdfApiMocks.getPdfBundle.mock.calls.filter(
+        ([, options]) =>
+          options?.includeTextLayer === true &&
+          options.textLayerMinPage === 17 &&
+          options.textLayerMaxPage === 19,
+      );
+      expect(duplicateWindowCalls).toHaveLength(1);
+    } finally {
+      Object.defineProperty(window, "IntersectionObserver", {
+        configurable: true,
+        value: originalIntersectionObserver,
+      });
+    }
   });
 
   it("does not let stale text-layer cleanup clear a newer in-flight request after ABA navigation", async () => {
@@ -1448,9 +1552,8 @@ describe("MobilePdfReaderView", () => {
           })),
           metadata: {
             page_count: 30,
-            document_asset_path: sourceId.includes("book-two")
-              ? "document-two"
-              : "document-one",
+            document_revision: PDF_DOCUMENT_REVISION,
+            document_asset_path: "document",
           },
         });
       },
@@ -1492,9 +1595,9 @@ describe("MobilePdfReaderView", () => {
       firstBookOneWindow.resolve({ metadata: { text_layer: { pages: [] } } });
       await new Promise((resolve) => window.setTimeout(resolve, 0));
 
-      window.dispatchEvent(new MessageEvent("message", { data: "go-20" }));
+      window.dispatchEvent(nativeMessage("go-20"));
       await screen.findByText("Page 21 of 30");
-      window.dispatchEvent(new MessageEvent("message", { data: "go-18" }));
+      window.dispatchEvent(nativeMessage("go-18"));
       await screen.findByText("Page 19 of 30");
 
       expect(bookOneWindowCalls).toBe(2);
@@ -1510,7 +1613,6 @@ describe("MobilePdfReaderView", () => {
     bridgeMocks.parseNativeToPdfReaderMessage.mockReturnValue({
       type: "SET_AUTH",
       accessToken: "fresh-token",
-      baseUrl: "http://192.168.0.101:8000",
     } as never);
 
     render(
@@ -1522,14 +1624,12 @@ describe("MobilePdfReaderView", () => {
     );
 
     await screen.findByRole("button", { name: "mock page" });
-    window.dispatchEvent(new MessageEvent("message", { data: "set-auth" }));
+    window.dispatchEvent(nativeMessage("set-auth"));
 
     await waitFor(() =>
-      expect(authMocks.applyMobilePdfAuthToken).toHaveBeenCalledWith({
-        accessToken: "fresh-token",
-        baseUrl: "http://192.168.0.101:8000",
-        expiresIn: 3600,
-      }),
+      expect(authMocks.applyNativePdfAuthToken).toHaveBeenCalledWith(
+        "fresh-token",
+      ),
     );
     await waitFor(() =>
       expect(annotationMocks.getContentAnnotations).toHaveBeenCalledTimes(2),
@@ -1540,7 +1640,6 @@ describe("MobilePdfReaderView", () => {
     bridgeMocks.parseNativeToPdfReaderMessage.mockReturnValue({
       type: "SET_AUTH",
       accessToken: "refreshed-token",
-      baseUrl: "http://192.168.0.101:8000",
       retry: true,
     } as never);
 
@@ -1557,14 +1656,12 @@ describe("MobilePdfReaderView", () => {
       pdfApiMocks.getPdfBundle.mock.calls.filter(([, options]) => !options),
     ).toHaveLength(1);
 
-    window.dispatchEvent(new MessageEvent("message", { data: "retry-auth" }));
+    window.dispatchEvent(nativeMessage("retry-auth"));
 
     await waitFor(() =>
-      expect(authMocks.applyMobilePdfAuthToken).toHaveBeenCalledWith({
-        accessToken: "refreshed-token",
-        baseUrl: "http://192.168.0.101:8000",
-        expiresIn: 3600,
-      }),
+      expect(authMocks.applyNativePdfAuthToken).toHaveBeenCalledWith(
+        "refreshed-token",
+      ),
     );
     await waitFor(() =>
       expect(
@@ -1695,7 +1792,11 @@ describe("MobilePdfReaderView", () => {
         image_width: 500,
         image_height: 700,
       })),
-      metadata: { page_count: 4, document_asset_path: "document" },
+      metadata: {
+        page_count: 4,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     });
     loaderMocks.loadPdfDocument.mockResolvedValue({
       numPages: 4,
@@ -1744,7 +1845,11 @@ describe("MobilePdfReaderView", () => {
         image_width: 500,
         image_height: 700,
       })),
-      metadata: { page_count: 4, document_asset_path: "document" },
+      metadata: {
+        page_count: 4,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     });
     loaderMocks.loadPdfDocument.mockResolvedValue({
       numPages: 4,
@@ -1845,7 +1950,11 @@ describe("MobilePdfReaderView", () => {
         image_width: 500,
         image_height: 700,
       })),
-      metadata: { page_count: 4, document_asset_path: "document" },
+      metadata: {
+        page_count: 4,
+        document_revision: PDF_DOCUMENT_REVISION,
+        document_asset_path: "document",
+      },
     });
     pdfApiMocks.getPdfProgress.mockResolvedValue({
       anchor: { kind: "page", index: 2 },

@@ -109,13 +109,14 @@ for (const { width, theme } of [
       async (route, url) => {
         if (url.pathname === `/api/content/player/podcast/${episodeId}`) {
           await fulfillJson(route, {
-            id: episodeId,
+            id: `podcast:${episodeId}`,
             source_type: "podcast",
             title: "Transcript visibility fixture",
             audio_url: `/api/podcast/episode/${episodeId}/audio`,
             blocks,
             metadata: {
               episode_id: Number(episodeId),
+              transcript_revision: "legacy",
               feed_id: 17,
               feed_title: "Transcript fixture",
               duration_seconds: 180,
@@ -128,6 +129,33 @@ for (const { width, theme } of [
         if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
         if (await fulfillNavBootstrapRoute(route, url)) return true;
         switch (url.pathname) {
+          case "/api/podcast/episodes/batch":
+            await fulfillJson(route, [
+              {
+                episode: {
+                  id: Number(episodeId),
+                  title: "Transcript visibility fixture",
+                  guid: "transcript-fixture",
+                  transcript_status: "completed",
+                  audio_url: `/api/podcast/episode/${episodeId}/audio`,
+                  duration_seconds: 180,
+                },
+                feed: { id: 17, title: "Transcript fixture" },
+              },
+            ]);
+            return true;
+          case "/api/podcast/transcription-jobs/batch":
+            expect(route.request().method()).toBe("POST");
+            expect(await readJsonBody(route)).toEqual({
+              episode_ids: [Number(episodeId)],
+            });
+            await fulfillJson(route, {
+              jobs: {},
+              transcripts: {
+                [episodeId]: { revision: "legacy", available: true },
+              },
+            });
+            return true;
           case `/api/podcast/episode/${episodeId}/audio`:
             await route.fulfill({
               status: 204,

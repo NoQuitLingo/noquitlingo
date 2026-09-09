@@ -1,4 +1,9 @@
 import { isSupportedUiLocale, type SupportedUiLocale } from "@lumoralingo/i18n";
+import { wrapPdfReaderMessage } from "@lumoralingo/shared";
+import {
+  getNativePdfSession,
+  isNativePdfSessionActive,
+} from "../../lib/nativePdfSession";
 
 import type { ContentAnnotation } from "../../api/contentAnnotations";
 import type {
@@ -82,7 +87,6 @@ export type NativeToPdfReaderMessage =
   | {
       type: "SET_AUTH";
       accessToken: string | null;
-      baseUrl: string;
       retry?: boolean;
     }
   | { type: "GO_TO_PAGE"; pageIndex: number }
@@ -110,13 +114,12 @@ export const parseNativeToPdfReaderMessage = (
       if (
         (typeof parsed.accessToken === "string" ||
           parsed.accessToken === null) &&
-        typeof parsed.baseUrl === "string" &&
+        parsed.baseUrl === undefined &&
         (parsed.retry === undefined || typeof parsed.retry === "boolean")
       ) {
         return {
           type: "SET_AUTH",
           accessToken: parsed.accessToken,
-          baseUrl: parsed.baseUrl,
           retry: parsed.retry === true,
         };
       }
@@ -141,9 +144,11 @@ export const parseNativeToPdfReaderMessage = (
 };
 
 export const postPdfReaderMessage = (message: PdfReaderToNativeMessage) => {
+  const session = getNativePdfSession();
+  if (!session || !isNativePdfSessionActive()) return;
   const bridge = window.ReactNativeWebView;
   if (!bridge || typeof bridge.postMessage !== "function") return;
-  bridge.postMessage(JSON.stringify(message));
+  bridge.postMessage(wrapPdfReaderMessage(session, message));
 };
 
 const safeJsonParse = (value: string) => {

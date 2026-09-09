@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,7 +17,13 @@ import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import { authService, lexicalMasteryApi } from "@lumoralingo/api";
+import {
+  authService,
+  lexicalMasteryApi,
+  runWithRequestDeadline,
+} from "@lumoralingo/api";
+import { useAuthStore } from "@lumoralingo/store";
+import { randomUUID } from "expo-crypto";
 import {
   DEFAULT_UI_LOCALE,
   UI_LOCALE_BOOTSTRAP_STORAGE_KEY,
@@ -20,7 +33,13 @@ import {
   type SupportedUiLocale,
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { type LookupOrigin } from "@lumoralingo/shared";
+import {
+  parsePdfReaderSession,
+  notifyContentProgressChanged,
+  unwrapPdfReaderMessage,
+  type PdfReaderSession,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import {
   createVisualTextRegionActivityContribution,
   pdfActivity,
@@ -30,7 +49,16 @@ import { DictionaryModal } from "../../components/DictionaryModal";
 import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { getApiBaseUrl } from "../../lib/platform-init";
+import {
+  getMobileClientCache,
+  openMobileCacheStorage,
+  subscribeMobileCacheStorage,
+} from "../../lib/mobileClientCache";
+import {
+  createPdfReaderCacheHost,
+  cacheDomainsForMutation,
+  PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
+} from "@lumoralingo/shared/client-cache";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   getMobileActionFailureFeedback,
@@ -62,34 +90,90 @@ type WebViewPdfReaderScreenProps = {
 
 const createBootstrapScript = (
   accessToken: string | null,
-  apiBaseUrl: string,
+  session: PdfReaderSession | null,
   locale: SupportedUiLocale,
 ) => {
-  const tokenExpiry = Date.now() + 60 * 60 * 1000;
-
   return `
     (function () {
+      window.__lumoraNativePdfBootstrap = ${JSON.stringify({ session, accessToken })};
       try {
-        localStorage.removeItem('user_settings');
         localStorage.setItem(${JSON.stringify(UI_LOCALE_BOOTSTRAP_STORAGE_KEY)}, ${JSON.stringify(locale)});
-        localStorage.setItem('lumoralingo_mobile_pdf_backend_origin', ${JSON.stringify(apiBaseUrl)});
-        localStorage.setItem('token_expiry', ${JSON.stringify(String(tokenExpiry))});
-        ${accessToken ? `localStorage.setItem('access_token', ${JSON.stringify(accessToken)});` : "localStorage.removeItem('access_token');"}
       } catch (error) {}
     })();
     true;
   `;
 };
 
-export function WebViewPdfReaderScreen({
+export function WebViewPdfReaderScreen(props: WebViewPdfReaderScreenProps) {
+  const cache = getMobileClientCache();
+  const [generation, setGeneration] = useState(0);
+  // A -> B -> A in one React batch must still replace the native WebView.
+  useLayoutEffect(
+    () =>
+      cache.subscribe((change) => {
+        if (change.kind === "scope") setGeneration((value) => value + 1);
+      }),
+    [cache],
+  );
+  return (
+    <NativePdfReaderLifetime
+      key={`${generation}:${cache.getScope()}:${props.itemId}`}
+      {...props}
+      onRestart={() => setGeneration((value) => value + 1)}
+    />
+  );
+}
+
+function NativePdfReaderLifetime({
   itemId,
   onReaderUnavailable,
-}: WebViewPdfReaderScreenProps) {
+  onRestart,
+}: WebViewPdfReaderScreenProps & { onRestart: () => void }) {
   const { colors } = useMobileTheme();
   const { formatMessage, locale, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const webViewRef = useRef<WebView | null>(null);
+  const cache = getMobileClientCache();
+  const [runtimeGuard] = useState(() => authService.captureRuntimeGuard());
+  const [session] = useState(() => {
+    const auth = useAuthStore.getState();
+    const scope = cache.getScope();
+    if (
+      !scope ||
+      !auth.user ||
+      auth.sessionScope !== scope ||
+      !auth.displayUntil ||
+      auth.displayUntil <= Date.now()
+    )
+      return null;
+    return parsePdfReaderSession(
+      {
+        version: 1,
+        id: randomUUID(),
+        scope,
+        sourceId: `pdf:${itemId}:0`,
+        baseUrl: authService.getBaseUrl(),
+        displayUntil: auth.displayUntil,
+      },
+      `pdf:${itemId}:0`,
+    );
+  });
+  const aliveRef = useRef(true);
+  const cacheHostRef = useRef<ReturnType<
+    typeof createPdfReaderCacheHost
+  > | null>(null);
+  const isCurrent = useCallback(
+    () =>
+      Boolean(
+        aliveRef.current &&
+        runtimeGuard() &&
+        session &&
+        cache.getScope() === session.scope &&
+        session.displayUntil > Date.now(),
+      ),
+    [cache, runtimeGuard, session],
+  );
   const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
   const readerGenerationRef = useRef(0);
   const authRecoveryOwnerRef = useRef<object | null>(null);
@@ -111,6 +195,7 @@ export function WebViewPdfReaderScreen({
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     isExplaining,
     contextExplanation,
     explanationStore,
@@ -173,8 +258,7 @@ export function WebViewPdfReaderScreen({
       : null,
   );
 
-  const apiBaseUrl =
-    getApiBaseUrl() || authService.getBaseUrl() || "http://localhost:8000";
+  const apiBaseUrl = session?.baseUrl ?? "";
   const isDevelopmentBuild = typeof __DEV__ !== "undefined" ? __DEV__ : false;
   const webOrigin = useMemo(
     () =>
@@ -192,9 +276,51 @@ export function WebViewPdfReaderScreen({
   );
   const readerLocale = isSupportedUiLocale(locale) ? locale : DEFAULT_UI_LOCALE;
   const injectedJavaScriptBeforeContentLoaded = useMemo(
-    () => createBootstrapScript(accessToken, apiBaseUrl, readerLocale),
-    [accessToken, apiBaseUrl, readerLocale],
+    () => createBootstrapScript(accessToken, session, readerLocale),
+    [accessToken, session, readerLocale],
   );
+
+  useLayoutEffect(() => {
+    aliveRef.current = true;
+    const retire = () => {
+      aliveRef.current = false;
+      readerGenerationRef.current += 1;
+      void ttsSessionRef.current?.stop();
+    };
+    const retireScope = () => {
+      retire();
+      if (session)
+        webViewRef.current?.injectJavaScript(
+          buildNativePdfReaderScript({ type: "RETIRE" }, session),
+        );
+      webViewRef.current?.stopLoading();
+    };
+    const unsubscribe = cache.subscribe((change) => {
+      if (change.kind === "scope") retireScope();
+    });
+    return () => {
+      unsubscribe();
+      // React StrictMode probes cleanup/setup without destroying the native
+      // view. Actual unmount destroys it; only scope retirement stops it here.
+      retire();
+    };
+  }, [cache, session]);
+
+  useEffect(() => {
+    if (!session) return;
+    const timer = setTimeout(
+      () => {
+        if (
+          aliveRef.current &&
+          runtimeGuard() &&
+          cache.getScope() === session.scope
+        )
+          onRestart();
+      },
+      Math.max(0, session.displayUntil - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [cache, onRestart, runtimeGuard, session]);
 
   useEffect(() => {
     let mounted = true;
@@ -211,9 +337,19 @@ export function WebViewPdfReaderScreen({
     setPageIndex(0);
     setLoadingToken(true);
     setReaderReady(false);
-    void loadFreshPdfAccessToken(authService, true)
+    // Cached admission can display before any refresh HTTP. The host will handle
+    // a real 401 independently; an expired stored token does not delay first paint.
+    void runWithRequestDeadline(
+      () =>
+        isCurrent() ? authService.getAccessToken() : Promise.resolve(null),
+      2_000,
+    )
       .then((token) => {
-        if (!mounted || readerGenerationRef.current !== readerGeneration)
+        if (
+          !mounted ||
+          readerGenerationRef.current !== readerGeneration ||
+          (token && !isCurrent())
+        )
           return;
         setAccessToken(token);
         if (!token) {
@@ -246,7 +382,7 @@ export function WebViewPdfReaderScreen({
         authRecoveryOwnerRef.current = null;
       }
     };
-  }, [itemId]);
+  }, [isCurrent, itemId]);
 
   useEffect(() => {
     return () => {
@@ -257,9 +393,60 @@ export function WebViewPdfReaderScreen({
     };
   }, []);
 
-  const sendToReader = useCallback((message: NativePdfReaderMessage) => {
-    webViewRef.current?.injectJavaScript(buildNativePdfReaderScript(message));
-  }, []);
+  const sendToReader = useCallback(
+    (message: NativePdfReaderMessage) => {
+      if (!session || !isCurrent()) return;
+      webViewRef.current?.injectJavaScript(
+        buildNativePdfReaderScript(message, session),
+      );
+    },
+    [isCurrent, session],
+  );
+
+  useLayoutEffect(() => {
+    if (!session) return;
+    const host = createPdfReaderCacheHost({
+      session,
+      isCurrent,
+      canRestore: () => cache.canRestoreScope(session.scope),
+      getStorage: openMobileCacheStorage,
+      invalidate: (reason) =>
+        cache.invalidateScope(session.scope, ["visual-content"], reason),
+      postMessage: sendToReader,
+    });
+    cacheHostRef.current = host;
+    const unsubscribe = subscribeMobileCacheStorage((change) => {
+      if (
+        change.scope === session.scope &&
+        (!change.domains || change.domains.includes("visual-content"))
+      )
+        sendToReader({
+          type: "PDF_CACHE_INVALIDATED",
+          change: { ...change, domains: ["visual-content"] },
+        });
+    });
+    const unsubscribeDenial = cache.subscribe((change) => {
+      if (
+        change.kind === "denied" &&
+        change.scope === session.scope &&
+        (!change.domains || change.domains.includes("visual-content"))
+      )
+        sendToReader({
+          type: "PDF_CACHE_INVALIDATED",
+          change: {
+            scope: session.scope,
+            domains: ["visual-content"],
+            reason: change.reason,
+          },
+        });
+    });
+    return () => {
+      host.dispose();
+      if (cacheHostRef.current === host) cacheHostRef.current = null;
+      unsubscribe();
+      unsubscribeDenial();
+    };
+  }, [cache, isCurrent, sendToReader, session]);
 
   useEffect(() => {
     if (!readerReady) return;
@@ -276,6 +463,7 @@ export function WebViewPdfReaderScreen({
 
   const handleReaderShellFailure = useCallback(
     (failure: unknown) => {
+      if (!isCurrent()) return;
       reportMobileActionFailure(failure, {
         operation: "pdf.reader.shell.load",
       });
@@ -294,10 +482,11 @@ export function WebViewPdfReaderScreen({
       );
       setReaderReady(true);
     },
-    [isDevelopmentBuild, onReaderUnavailable, requestVisualFallback],
+    [isCurrent, isDevelopmentBuild, onReaderUnavailable, requestVisualFallback],
   );
 
   const recoverReaderAuthentication = useCallback(async () => {
+    if (!isCurrent()) return;
     if (authRecoveryOwnerRef.current) return;
     if (authRecoveryAttemptedRef.current) {
       setError(describeMessage("content:pdf.sessionExpired"));
@@ -318,6 +507,7 @@ export function WebViewPdfReaderScreen({
     try {
       const token = await loadFreshPdfAccessToken(authService, true);
       if (
+        !isCurrent() ||
         readerGenerationRef.current !== readerGeneration ||
         authRecoveryOwnerRef.current !== recoveryOwner
       )
@@ -331,11 +521,11 @@ export function WebViewPdfReaderScreen({
       sendToReader({
         type: "SET_AUTH",
         accessToken: token,
-        baseUrl: apiBaseUrl,
         retry: true,
       });
     } catch (authError) {
       if (
+        isCurrent() &&
         readerGenerationRef.current === readerGeneration &&
         authRecoveryOwnerRef.current === recoveryOwner
       ) {
@@ -350,61 +540,58 @@ export function WebViewPdfReaderScreen({
         authRecoveryOwnerRef.current = null;
       }
     }
-  }, [apiBaseUrl, sendToReader]);
-
-  const retryReaderAfterRevisionChange = useCallback(() => {
-    if (!accessToken) {
-      void recoverReaderAuthentication();
-      return;
-    }
-    setError(null);
-    setReaderReady(false);
-    sendToReader({
-      type: "SET_AUTH",
-      accessToken,
-      baseUrl: apiBaseUrl,
-      retry: true,
-    });
-  }, [accessToken, apiBaseUrl, recoverReaderAuthentication, sendToReader]);
+  }, [isCurrent, sendToReader]);
 
   const retryReader = useCallback(() => {
+    if (!session || !isCurrent()) {
+      onRestart();
+      return;
+    }
     setError(null);
     setReaderReady(false);
     if (!accessToken) {
       void recoverReaderAuthentication();
       return;
     }
-    webViewRef.current?.reload();
-  }, [accessToken, recoverReaderAuthentication]);
+    onRestart();
+  }, [accessToken, isCurrent, onRestart, recoverReaderAuthentication, session]);
 
-  const playDictionaryAudio = useCallback(async (text: string) => {
-    try {
-      await ttsSessionRef.current!.play(text);
-    } catch (audioError) {
-      if (audioError instanceof Error && audioError.name === "AbortError") {
-        return;
+  const playDictionaryAudio = useCallback(
+    async (text: string) => {
+      if (!isCurrent()) return;
+      try {
+        await ttsSessionRef.current!.play(text);
+      } catch (audioError) {
+        if (!isCurrent()) return;
+        if (audioError instanceof Error && audioError.name === "AbortError") {
+          return;
+        }
+        reportMobileActionFailure(audioError, {
+          operation: "pdf.dictionary_audio.play",
+        });
+        showNativeNotice({
+          message: describeMessage("content:pdf.pronunciationFailed"),
+          tone: "warning",
+          dedupeKey: "pdf-dictionary-audio-failed",
+        });
       }
-      reportMobileActionFailure(audioError, {
-        operation: "pdf.dictionary_audio.play",
-      });
-      showNativeNotice({
-        message: describeMessage("content:pdf.pronunciationFailed"),
-        tone: "warning",
-        dedupeKey: "pdf-dictionary-audio-failed",
-      });
-    }
-  }, []);
+    },
+    [isCurrent],
+  );
 
   const markDictionaryTermKnown = useCallback(
     async (word: string) => {
+      if (!isCurrent()) return;
       try {
         await lexicalMasteryApi.set({ text: word, mastered: true });
+        if (!isCurrent()) return;
         recordLookupInteraction({
           type: "vocabulary_mastery_changed",
           mastered: true,
         });
         closeInspector();
       } catch (masteryError) {
+        if (!isCurrent()) return;
         void showNativeAlert(
           getMobileActionFailureFeedback(
             masteryError,
@@ -419,7 +606,7 @@ export function WebViewPdfReaderScreen({
         );
       }
     },
-    [closeInspector, recordLookupInteraction],
+    [closeInspector, isCurrent, recordLookupInteraction],
   );
 
   const openPdfLookup = useCallback(
@@ -456,8 +643,17 @@ export function WebViewPdfReaderScreen({
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
+      if (
+        !session ||
+        !isCurrent() ||
+        event.nativeEvent.data.length > PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS ||
+        !isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)
+      )
+        return;
+      const payload = unwrapPdfReaderMessage(event.nativeEvent.data, session);
+      if (cacheHostRef.current?.handle(payload)) return;
       const message = parsePdfReaderBridgeMessage(
-        event.nativeEvent.data,
+        JSON.stringify(payload) ?? "null",
         sourceId,
       );
       if (!message) return;
@@ -474,6 +670,22 @@ export function WebViewPdfReaderScreen({
       }
 
       switch (message.type) {
+        case "PDF_CONTENT_CHANGED":
+          if (message.operation === "progress")
+            notifyContentProgressChanged({
+              sourceType: "pdf",
+              sourceId,
+              status: "progress",
+              origin: "mobile",
+            });
+          else
+            void cache.invalidate(
+              cacheDomainsForMutation({
+                method: "POST",
+                path: "/api/content/ocr/jobs",
+              }),
+            );
+          break;
         case "PDF_READY":
           setError(null);
           setReaderReady(true);
@@ -508,7 +720,8 @@ export function WebViewPdfReaderScreen({
             break;
           }
           if (errorAction === "retry_document") {
-            retryReaderAfterRevisionChange();
+            setError(getPdfReaderFailureMessage(message));
+            setReaderReady(true);
             break;
           }
           if (errorAction === "ignore") break;
@@ -527,8 +740,11 @@ export function WebViewPdfReaderScreen({
     [
       openPdfLookup,
       recoverReaderAuthentication,
-      retryReaderAfterRevisionChange,
       sourceId,
+      session,
+      isCurrent,
+      readerUrl,
+      cache,
     ],
   );
 
@@ -558,7 +774,7 @@ export function WebViewPdfReaderScreen({
       style={themedStyles.container}
       edges={["top", "left", "right"]}
     >
-      {!loadingToken && accessToken ? (
+      {!loadingToken && accessToken && session && isCurrent() ? (
         <WebView
           ref={webViewRef}
           source={{ uri: readerUrl }}
@@ -582,15 +798,6 @@ export function WebViewPdfReaderScreen({
               setReaderReady(true);
             }
             return allowed;
-          }}
-          onLoadEnd={(event) => {
-            if (!isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl))
-              return;
-            sendToReader({
-              type: "SET_AUTH",
-              accessToken,
-              baseUrl: apiBaseUrl,
-            });
           }}
           setSupportMultipleWindows={false}
           allowsBackForwardNavigationGestures={false}
@@ -645,6 +852,7 @@ export function WebViewPdfReaderScreen({
           <View style={themedStyles.errorActions}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t("common:actions.retry")}
               onPress={retryReader}
               style={themedStyles.primaryButton}
             >
@@ -682,6 +890,7 @@ export function WebViewPdfReaderScreen({
         contextExplanation={contextExplanation}
         explanationStore={explanationStore}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         isExplaining={isExplaining}
         selectedWord={selectedWord}
         explainStyle={explainStyle}

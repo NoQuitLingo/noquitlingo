@@ -86,6 +86,8 @@ vi.mock("@lumoralingo/api", () => ({
     recordNativeListeningCatchup: vi.fn(),
   },
   authService: {
+    getSessionScope: vi.fn(() => '["https://api.example.com","account-a"]'),
+    captureRuntimeGuard: vi.fn(() => () => true),
     authFetch: vi.fn(),
     getAccessToken: vi.fn(() => Promise.resolve(null)),
     getBaseUrl: vi.fn(() => "https://api.example.com"),
@@ -1467,6 +1469,41 @@ describe("AudioService startup and commands", () => {
       expect(store.duration).toBe(60_000);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("discards queued source work when auth runtime changes A to B to A", async () => {
+    (Platform as any).OS = "android";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    let current = true;
+    vi.mocked(authService.captureRuntimeGuard).mockReturnValueOnce(
+      () => current,
+    );
+    let completeContext!: (value: null) => void;
+    const context = vi
+      .spyOn(audioService as any, "resolvePlaybackContextForEpisode")
+      .mockImplementationOnce(
+        () =>
+          new Promise<null>((resolve) => {
+            completeContext = resolve;
+          }),
+      );
+    try {
+      const playback = audioService.playEpisode({
+        id: 42,
+        title: "Retired owner source",
+        audio_url: "https://cdn.example.com/retired.mp3",
+        duration_seconds: 60,
+      } as any);
+      await flushMicrotasksUntil(() => context.mock.calls.length > 0);
+      // The same stable scope has returned, but the initiating lifetime is gone.
+      current = false;
+      completeContext(null);
+      await playback;
+      expect(startMedia3Audio).not.toHaveBeenCalled();
+      expect(createAudioPlayer).not.toHaveBeenCalled();
+    } finally {
+      context.mockRestore();
     }
   });
 

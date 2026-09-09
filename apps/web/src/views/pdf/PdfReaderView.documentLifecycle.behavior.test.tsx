@@ -59,6 +59,7 @@ const clipboardMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/pdf", () => pdfApiMocks);
+vi.mock("./useWebPdfReadModel", () => import("./pdfReadModelTestAdapter"));
 
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
 
@@ -315,6 +316,59 @@ describe("PdfReaderView document lifecycle and progress", () => {
       ),
     );
     expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+  });
+
+  it("displays and browses a PDF while resume is held without saving a default cursor or jumping back on its late response", async () => {
+    const user = userEvent.setup();
+    let release!: (value: unknown) => void;
+    pdfApiMocks.getPdfProgress.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    renderReader();
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+    release({ anchor: { kind: "page", index: 0 } });
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          "You can browse this PDF. Page progress is not saved until your reading position is confirmed.",
+        ),
+      ).toBeNull(),
+    );
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        0,
+        PDF_DOCUMENT_REVISION,
+      ),
+    );
+  });
+
+  it("withdraws a rendered preview when its live resume read reports forbidden access", async () => {
+    let reject!: (reason: unknown) => void;
+    pdfApiMocks.getPdfProgress.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    renderReader();
+    expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    reject(
+      Object.assign(new Error("private backend details"), { status: 403 }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText("PDF page 1 canvas")).toBeNull(),
+    );
+    expect(screen.queryByText("Sample PDF")).toBeNull();
+    expect(screen.queryByText("private backend details")).toBeNull();
+    expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();
   });
 
   it("restores saved PDF page progress when opening reading mode directly", async () => {

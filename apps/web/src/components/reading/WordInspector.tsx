@@ -52,6 +52,7 @@ interface InspectorData {
   found?: boolean;
   sources?: DictionarySourcePayload[];
   dictionaryState?: "ready" | "unconfigured" | "invalid" | "unavailable";
+  refreshFailed?: boolean;
 }
 
 interface HistoryItem {
@@ -98,6 +99,7 @@ interface WordInspectorProps {
   selectedWord: string | null;
   inspectorData: InspectorData | unknown;
   isInspecting: boolean;
+  onRetryDictionary?: () => void;
   onClose: () => void;
   onPlayAudio: (word: string) => void;
   onMarkAsKnown: (word: string) => void | Promise<void>;
@@ -181,6 +183,7 @@ const WordInspector = ({
   selectedWord,
   inspectorData,
   isInspecting,
+  onRetryDictionary,
   onClose,
   onPlayAudio,
   onMarkAsKnown,
@@ -229,6 +232,7 @@ const WordInspector = ({
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const dictionaryUnavailable = Boolean(
     typedInspectorData?.dictionaryState &&
+    typedInspectorData.dictionaryState !== "unavailable" &&
     typedInspectorData.dictionaryState !== "ready",
   );
   const dictionaryTabs = useMemo(() => {
@@ -480,6 +484,8 @@ const WordInspector = ({
     return () => {
       cancelled = true;
       cancelScheduledFetch();
+      if (backgroundFetchKeyRef.current === fetchKey)
+        backgroundFetchKeyRef.current = null;
     };
   }, [selectedWord, currentSentenceContext, lookupSourceKey, isInspecting]);
 
@@ -716,7 +722,30 @@ const WordInspector = ({
 
           {/* Dictionary section - show for both single words and phrases */}
           <>
-            {isInspecting ? (
+            {(typedInspectorData?.refreshFailed ||
+              typedInspectorData?.dictionaryState === "unavailable") &&
+            onRetryDictionary ? (
+              <div
+                role="status"
+                className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary"
+              >
+                <span>
+                  {t(
+                    typedInspectorData?.found
+                      ? "dictionary:cache.refreshFailed"
+                      : "dictionary:cache.readFailed",
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={onRetryDictionary}
+                  className="shrink-0 rounded px-3 py-2 text-action-primary-bg hover:bg-surface-raised"
+                >
+                  {t("common:actions.retry")}
+                </button>
+              </div>
+            ) : null}
+            {isInspecting && !typedInspectorData ? (
               <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">
                 <div className="relative">
                   <div className="absolute inset-0 bg-action-primary-bg/20 blur-xl rounded-full animate-pulse" />
@@ -1037,6 +1066,12 @@ const WordInspector = ({
                   )}
                 </div>
               </div>
+            ) : typedInspectorData?.dictionaryState === "unavailable" ? (
+              onRetryDictionary ? null : (
+                <p className="p-4 text-sm text-text-secondary">
+                  {t("dictionary:cache.readFailed")}
+                </p>
+              )
             ) : dictionaryUnavailable ? (
               <div className="flex flex-col items-center justify-center p-12 text-center text-text-muted">
                 <div className="mb-4 rounded-full bg-surface-raised p-4">

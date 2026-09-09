@@ -80,6 +80,7 @@ interface NativePageReadingRendererProps {
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
+  documentRevision?: string;
   previousSection?: PageReadingSectionLink | null;
   nextSection?: PageReadingSectionLink | null;
   onNavigateToSection?: (sourceId: string) => void | Promise<void>;
@@ -226,6 +227,7 @@ export const NativePageReadingRenderer = forwardRef<
     sourceId,
     baseUrl = "",
     accessToken,
+    documentRevision,
     previousSection,
     nextSection,
     onNavigateToSection,
@@ -623,12 +625,20 @@ export const NativePageReadingRenderer = forwardRef<
         sourceId: page.sectionSourceId || sourceId,
         assetPath: imagePath,
         accessToken,
+        documentRevision,
       });
       if (imageUrl) {
         Image.prefetch?.(imageUrl);
       }
     });
-  }, [accessToken, baseUrl, currentDensePageIndex, imagePages, sourceId]);
+  }, [
+    accessToken,
+    baseUrl,
+    currentDensePageIndex,
+    imagePages,
+    sourceId,
+    documentRevision,
+  ]);
 
   const publishDensePageIndex = useCallback(
     (densePageIndex: number, options: { forcePublish?: boolean } = {}) => {
@@ -864,6 +874,7 @@ export const NativePageReadingRenderer = forwardRef<
         sourceId: item.sectionSourceId || sourceId,
         assetPath: item.imagePath,
         accessToken,
+        documentRevision,
       });
 
       return (
@@ -881,6 +892,7 @@ export const NativePageReadingRenderer = forwardRef<
     },
     [
       accessToken,
+      documentRevision,
       baseUrl,
       continuationStatus,
       nextSection,

@@ -1,6 +1,9 @@
 import { CacheReadError } from "./errors";
 import { createCacheKey, utf8ByteLength } from "./identity";
-import { createStorageDeadline } from "./storageDeadline";
+import {
+  CACHE_STORAGE_DEADLINE_MS,
+  createStorageDeadline,
+} from "./storageDeadline";
 import {
   CLIENT_CACHE_LIMITS,
   CLIENT_CACHE_SCHEMA,
@@ -296,12 +299,42 @@ export class ClientReadCache {
       }
     };
     try {
-      await this.invalidations.get(scope);
+      let invalidation = this.invalidations.get(scope);
+      let clearWaitExpired = false;
+      if (invalidation) {
+        // A later clear can replace the queue tail while this read awaits an
+        // earlier one. Observe the current tail until storage is eligible; a
+        // single captured promise can silently turn a valid refresh into a
+        // network-only result and leave the previous disk revision behind.
+        let timer!: ReturnType<typeof setTimeout>;
+        const deadline = new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            clearWaitExpired = true;
+            resolve();
+          }, CACHE_STORAGE_DEADLINE_MS);
+        });
+        try {
+          while (invalidation && !clearWaitExpired) {
+            await abortable(
+              Promise.race([invalidation, deadline]),
+              flight.controller.signal,
+            );
+            check();
+            invalidation = this.invalidations.get(scope);
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      }
       check();
       let generation: number | undefined;
       let entry: CacheEntry | null = null;
       let cached: T | undefined;
-      if (persistPage && !this.blockedStorageScopes.has(scope)) {
+      if (
+        persistPage &&
+        !clearWaitExpired &&
+        !this.blockedStorageScopes.has(scope)
+      ) {
         try {
           const snapshot = await abortable(
             this.storageOperation(() =>

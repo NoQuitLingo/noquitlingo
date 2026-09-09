@@ -26,7 +26,7 @@ interface ReviewWorkspaceMediaItem {
 
 export interface ReadingReviewWorkspaceItem extends ReviewWorkspaceMediaItem {
   unit_source_id: string;
-  due_at: string;
+  due_at?: string;
 }
 
 export interface ContentReviewWorkspaceItem extends ReviewWorkspaceMediaItem {

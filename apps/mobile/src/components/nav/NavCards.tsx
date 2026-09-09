@@ -6,7 +6,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 // uploads, serve covers with that MIME instead of `image/jpeg`). The rest of
 // the cover surfaces (SourceShelfGrid, PodcastArtworkImage, comic screens)
 // already use expo-image -- keep nav covers consistent with them.
-import { Image } from "expo-image";
+import { CachedCoverImage as Image } from "../CachedCoverImage";
 import { withTone } from "../../utils/navHelpers";
 import { rgbaToken } from "../../styles/tokens";
 import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverImage";

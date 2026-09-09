@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authService } from "@lumoralingo/api";
+import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 
 import {
   canUseRealtimeCaptionsForPodcastAudio,
@@ -48,6 +50,39 @@ vi.mock("../../api/auth", () => ({
 }));
 
 describe("resolvePodcastAudioUrl", () => {
+  afterEach(() => authService.setSessionScope(null));
+  it("plays a canonical offline copy even when no provider address was cached", async () => {
+    authService.setSessionScope("account-a");
+    vi.mocked(getCachedAudioUrl).mockResolvedValueOnce("blob:scoped-local");
+    const resolved = await resolvePodcastAudioSource(101, "");
+    expect(resolved.audioUrl).toBe("blob:scoped-local");
+    expect(getCachedAudioUrl).toHaveBeenCalledExactlyOnceWith(
+      getPodcastEpisodeOfflineKey(101),
+    );
+    expect(authFetch).not.toHaveBeenCalled();
+  });
+  it("revokes a late object URL after A to B to A instead of returning it to playback", async () => {
+    authService.setSessionScope("account-a");
+    let finish!: (url: string) => void;
+    vi.mocked(getCachedAudioUrl).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    const pending = resolvePodcastAudioSource(101, "https://cdn/ep1.mp3");
+    const assertion = expect(pending).rejects.toMatchObject({
+      name: "AuthRuntimeChangedError",
+    });
+    await vi.waitFor(() => expect(getCachedAudioUrl).toHaveBeenCalledOnce());
+    authService.setSessionScope("account-b");
+    authService.setSessionScope("account-a");
+    finish("blob:obsolete");
+    await assertion;
+    expect(revoke).toHaveBeenCalledWith("blob:obsolete");
+    revoke.mockRestore();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getCachedAudioUrl).mockReset();

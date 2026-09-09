@@ -10,8 +10,14 @@ import {
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 import { useAuthStore } from "@lumoralingo/store";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { QueryClientProvider, notifyManager } from "@tanstack/react-query";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
 
-import { renderWithProviders } from "../../../test/renderWithProviders";
+import { renderWithProviders as renderNativeProviders } from "../../../test/renderWithProviders";
 import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import {
@@ -23,6 +29,22 @@ import {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const activityProbe = createCurrentActivityTestProbe();
+const cacheFixture = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+  request: vi.fn(),
+  nowOffset: 0,
+}));
+vi.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => cacheFixture.cache,
+}));
+function renderWithProviders(element: React.ReactElement) {
+  return renderNativeProviders(
+    <QueryClientProvider client={cacheFixture.queries.client}>
+      {element}
+    </QueryClientProvider>,
+  );
+}
 
 const sourcesScreenMocks = vi.hoisted(() => ({
   accessTokenListener: null as ((token: string | null) => void) | null,
@@ -174,7 +196,9 @@ vi.mock("../../nav/useNavBackHandler", () => ({
   useNavBackHandler: sourcesScreenMocks.useNavBackHandler,
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+  authFetch: cacheFixture.request,
   localStorageAdapter: {
     getItem: vi.fn(async () => null),
     removeItem: vi.fn(async () => undefined),
@@ -244,6 +268,101 @@ vi.mock("lucide-react-native", () => {
     X: Icon,
   };
 });
+
+// These presentation fixtures describe a full library state, including several
+// pre-pagination fixtures with books inside itemsLimit: 0 responses. Serve the
+// directory/state projections and first book page from that SAME fixture state.
+// Raw HTTP timing/counts and persistence are covered separately by cache tests.
+function installLibraryFixtureTransport() {
+  type Library = { sources: LocalSourceLibrarySource[] };
+  let metadata: Promise<Library> | null = null;
+  let latest: Library | null = null;
+  const servedHeads = new Set<string>();
+  const normalize = (value: Library): Library => ({
+    sources: value.sources.map((source, index) => ({
+      ...source,
+      source_db_id: source.source_db_id ?? index + 1,
+      item_count: source.item_count ?? source.items.length,
+    })),
+  });
+  cacheFixture.request.mockImplementation(async (path: string) => {
+    const params = new URL(path, "https://fixture.test").searchParams;
+    const sourceId = params.get("source_id");
+    const offset = Number(params.get("items_offset") ?? 0);
+    const limit = Number(params.get("items_limit") ?? 0);
+    const collectionKey = params.get("collection_key");
+    if (!sourceId) {
+      if (!metadata) {
+        metadata = Promise.resolve(
+          sourcesScreenMocks.getLocalSourceLibrary({ itemsLimit: 0 }),
+        ).then((value: Library) => {
+          latest = normalize(value);
+          servedHeads.clear();
+          return latest;
+        });
+        const current = metadata;
+        void current
+          .finally(() =>
+            queueMicrotask(() => {
+              if (metadata === current) metadata = null;
+            }),
+          )
+          .catch(() => undefined);
+      }
+      return Response.json(await metadata);
+    }
+    if (metadata) await metadata;
+    const source = latest?.sources.find(
+      (source) => source.source_id === sourceId,
+    );
+    const headKey = `${sourceId}:${collectionKey ?? "all"}`;
+    if (
+      offset === 0 &&
+      source?.items.length &&
+      !servedHeads.has(headKey) &&
+      (!collectionKey || !source.has_more_items)
+    ) {
+      servedHeads.add(headKey);
+      const collection = source.library_collections?.find(
+        (entry) => entry.collection_key === collectionKey,
+      );
+      const items = collection
+        ? source.items.filter((item) => {
+            const rules = collection.match_rules;
+            const folder = item.library_folder?.folder_key ?? "";
+            return (
+              rules.item_ids?.includes(item.item_id) ||
+              rules.folder_keys?.includes(folder) ||
+              rules.folder_prefixes?.some(
+                (prefix) =>
+                  folder === prefix || folder.startsWith(`${prefix}/`),
+              )
+            );
+          })
+        : source.items;
+      return Response.json({
+        sources: [
+          {
+            ...source,
+            items: items.slice(0, limit),
+            items_offset: 0,
+            items_limit: limit,
+            has_more_items: source.has_more_items ?? items.length > limit,
+          },
+        ],
+      });
+    }
+    const result = normalize(
+      await sourcesScreenMocks.getLocalSourceLibrary({
+        sourceId,
+        collectionKey,
+        itemsLimit: limit,
+        itemsOffset: offset,
+      }),
+    );
+    return Response.json(result);
+  });
+}
 
 const localLibrary: {
   schema_version: string;
@@ -382,6 +501,15 @@ const getNearestAncestorBackgroundColor = (node: TestTreeNode) => {
 
 describe("SourcesScreen local library", () => {
   beforeEach(() => {
+    notifyManager.setScheduler(queueMicrotask);
+    cacheFixture.nowOffset = 0;
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
+      now: () => Date.now() + cacheFixture.nowOffset,
+    });
+    cacheFixture.cache.setScope("source-library:user-a:server-a");
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    cacheFixture.request.mockReset();
+    installLibraryFixtureTransport();
     activityProbe.clear();
     sourcesScreenMocks.accessTokenListener = null;
     sourcesScreenMocks.appStateChangeListener = null;
@@ -422,7 +550,12 @@ describe("SourcesScreen local library", () => {
     resetSourcesScreenShelfSession();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await act(async () => {
+      cacheFixture.queries.dispose();
+      cacheFixture.cache.dispose();
+    });
+    notifyManager.setScheduler((callback) => setTimeout(callback, 0));
     vi.useRealTimers();
   });
 
@@ -464,6 +597,7 @@ describe("SourcesScreen local library", () => {
 
     await act(async () => {
       useAuthStore.setState({ user: buildTestUser("user-b") });
+      cacheFixture.cache.setScope("source-library:user-b:server-a");
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
@@ -715,7 +849,7 @@ describe("SourcesScreen local library", () => {
       });
     });
 
-    expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Comic One")).length).toBeGreaterThan(0);
   });
 
   it("switches active local sources and opens shelf item modes", async () => {
@@ -747,7 +881,7 @@ describe("SourcesScreen local library", () => {
     fireEvent.press(screen.getByLabelText("Back to Library"));
 
     fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
-    expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Comic One")).length).toBeGreaterThan(0);
     fireEvent.press(screen.getByLabelText("Open Comic One"));
     expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(
       303,
@@ -758,13 +892,13 @@ describe("SourcesScreen local library", () => {
 
     fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
 
-    expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Audio One")).length).toBeGreaterThan(0);
     expect(
       screen.getByLabelText("Generated cover for Audio One, Audio"),
     ).toBeTruthy();
     expect(screen.queryByText("Open In")).toBeNull();
 
-    fireEvent.press(screen.getByLabelText("Open Audio One details"));
+    fireEvent.press(await screen.findByLabelText("Open Audio One details"));
     expect(screen.getByLabelText("Back to Library")).toBeTruthy();
     expect(screen.queryByText("Back to Library")).toBeNull();
     expect(screen.getByText("Study Modes")).toBeTruthy();
@@ -936,20 +1070,24 @@ describe("SourcesScreen local library", () => {
     await renderSourcesScreen();
 
     fireEvent.press(screen.getByLabelText("Technology, 1 item"));
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
-      collectionKey: technologyCollection.collection_key,
-      itemsLimit: 36,
-      itemsOffset: 0,
-      sourceId: "builtin:reading:local",
-    });
+    await waitFor(() =>
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
+        collectionKey: technologyCollection.collection_key,
+        itemsLimit: 36,
+        itemsOffset: 0,
+        sourceId: "builtin:reading:local",
+      }),
+    );
 
     fireEvent.press(screen.getByLabelText("Unclassified, 1 item"));
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
-      collectionKey: unclassifiedCollection.collection_key,
-      itemsLimit: 36,
-      itemsOffset: 0,
-      sourceId: "builtin:reading:local",
-    });
+    await waitFor(() =>
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
+        collectionKey: unclassifiedCollection.collection_key,
+        itemsLimit: 36,
+        itemsOffset: 0,
+        sourceId: "builtin:reading:local",
+      }),
+    );
 
     await act(async () => {
       unclassifiedPage.resolve(pageLibrary(localLibrary.sources[0].items[1]));
@@ -1676,7 +1814,7 @@ describe("SourcesScreen local library", () => {
     await renderSourcesScreen();
 
     fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
-    fireEvent.press(screen.getByLabelText("Open Audio One details"));
+    fireEvent.press(await screen.findByLabelText("Open Audio One details"));
 
     const latestBackHandlerCall =
       sourcesScreenMocks.useNavBackHandler.mock.calls.at(-1)?.[0];
@@ -1688,7 +1826,7 @@ describe("SourcesScreen local library", () => {
 
     expect(screen.queryByText("Study Modes")).toBeNull();
     expect(screen.getByTestId("source-shelf-grid")).toBeTruthy();
-    expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Audio One")).length).toBeGreaterThan(0);
     expect(sourcesScreenMocks.back).not.toHaveBeenCalled();
   });
 
@@ -1729,14 +1867,97 @@ describe("SourcesScreen local library", () => {
     ).toBe(1750);
   });
 
+  it("restores eligible books before all remote validations finish after the Query runtime restarts", async () => {
+    const first = renderWithProviders(<SourcesScreen hideBack />);
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+    first.unmount();
+    cacheFixture.queries.dispose();
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    cacheFixture.nowOffset = 61_000;
+    const pending: Array<(response: Response) => void> = [];
+    cacheFixture.request
+      .mockReset()
+      .mockImplementation(
+        () => new Promise<Response>((done) => pending.push(done)),
+      );
+
+    await renderSourcesScreen();
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(pending).toHaveLength(3);
+    expect(screen.queryByText("Loading sources…")).toBeNull();
+
+    await act(async () => {
+      pending.forEach((done) => done(new Response(null, { status: 403 })));
+    });
+    expect(screen.queryByText("Book One")).toBeNull();
+    expect(screen.getByLabelText("Try again")).toBeTruthy();
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 500));
+    });
+    expect(cacheFixture.request).toHaveBeenCalledTimes(3);
+
+    installLibraryFixtureTransport();
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Try again"));
+    });
+    expect(screen.getByText("Book One")).toBeTruthy();
+  });
+
+  it("keeps valid books on transient refresh failure and retries only when requested", async () => {
+    const first = renderWithProviders(<SourcesScreen hideBack />);
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+    first.unmount();
+    cacheFixture.queries.dispose();
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    cacheFixture.nowOffset = 61_000;
+    cacheFixture.request
+      .mockReset()
+      .mockRejectedValue(new TypeError("private-host unavailable"));
+    await renderSourcesScreen();
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(screen.queryByText(/private-host/)).toBeNull();
+    expect(screen.getByLabelText("Try again")).toBeTruthy();
+    await act(async () => {
+      fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
+      await new Promise((done) => setTimeout(done, 500));
+    });
+    expect(cacheFixture.request).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not restore another backend's books or navigation preferences for the same user ID", async () => {
+    const first = renderWithProviders(<SourcesScreen hideBack />);
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
+    });
+    expect(screen.getByLabelText("Open Audio One details")).toBeTruthy();
+    first.unmount();
+    cacheFixture.cache.setScope("source-library:user-a:server-b");
+    const pending: Array<(response: Response) => void> = [];
+    cacheFixture.request.mockImplementation(
+      () => new Promise<Response>((done) => pending.push(done)),
+    );
+    await renderSourcesScreen();
+    expect(screen.queryByText("Book One")).toBeNull();
+    expect(screen.queryByText("Audio One")).toBeNull();
+    expect(screen.getByText("Loading sources…")).toBeTruthy();
+    installLibraryFixtureTransport();
+    await act(async () => {
+      pending.forEach((done) => done(Response.json(localLibrary)));
+    });
+    expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
+    expect(screen.queryByLabelText("Open Audio One details")).toBeNull();
+  });
+
   it("restores loaded shelf state and scroll offset after route remount", async () => {
+    const first = renderWithProviders(<SourcesScreen hideBack />);
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+    first.unmount();
     setSourcesScreenShelfSessionForTest({
-      accountScopeKey: "user-a",
+      accountScopeKey: "source-library:user-a:server-a",
       activeLibraryCollectionKey: null,
       activeSourceId: "builtin:reading:local",
-      loadedLibraryCollectionKey: null,
       scrollOffset: 2200,
-      sources: localLibrary.sources,
     });
 
     sourcesScreenMocks.getLocalSourceLibrary.mockClear();
@@ -1755,3 +1976,8 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.getLocalSourceLibrary).not.toHaveBeenCalled();
   });
 });
+// Assert the screen's URI/header contracts here. CachedCoverImage.test.tsx uses
+// the real shared model for local-first rendering, scope and denial behavior.
+vi.mock("../../../components/CachedCoverImage", async () => ({
+  CachedCoverImage: (await import("expo-image")).Image,
+}));

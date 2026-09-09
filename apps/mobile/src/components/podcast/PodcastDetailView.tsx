@@ -79,6 +79,7 @@ interface Props {
   onSubscribe?: () => void;
   isSubscribing?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
+  onDownloadEpisode?: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
   favoriteEpisodeIds?: Set<number>;
   favoriteLoading?: Record<number, boolean>;
@@ -137,6 +138,7 @@ interface PodcastEpisodeRowProps {
   isFavorite?: boolean;
   isFavoriteLoading?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
+  onDownloadEpisode?: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
   onToggleFavorite?: (episodeId: number, nextFavorite: boolean) => void;
   onAddToPlaylist?: (episodeId: number) => void;
@@ -490,6 +492,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   isFavorite,
   isFavoriteLoading,
   onPlayEpisode,
+  onDownloadEpisode,
   onIntensiveEpisode,
   onToggleFavorite,
   onAddToPlaylist,
@@ -685,7 +688,8 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       }),
       icon: <Download size={15} color={colors.text.muted} />,
       onPress: () => {
-        void downloadService.downloadEpisode(playableEpisode);
+        if (onDownloadEpisode) onDownloadEpisode(playableEpisode);
+        else void downloadService.downloadEpisode(playableEpisode);
       },
     });
   }
@@ -809,6 +813,11 @@ function areEpisodeRowsEqual(
     prev.isOffline === next.isOffline &&
     prev.activeDownload === next.activeDownload &&
     prev.downloadActionOverride === next.downloadActionOverride &&
+    prev.onDownloadEpisode === next.onDownloadEpisode &&
+    prev.onPlayEpisode === next.onPlayEpisode &&
+    prev.onIntensiveEpisode === next.onIntensiveEpisode &&
+    prev.onToggleFavorite === next.onToggleFavorite &&
+    prev.onAddToPlaylist === next.onAddToPlaylist &&
     prev.isFavorite === next.isFavorite &&
     prev.isFavoriteLoading === next.isFavoriteLoading
   );
@@ -822,6 +831,7 @@ export const PodcastDetailView = ({
   onSubscribe,
   isSubscribing,
   onPlayEpisode,
+  onDownloadEpisode,
   onIntensiveEpisode,
   favoriteEpisodeIds,
   favoriteLoading,
@@ -1059,6 +1069,7 @@ export const PodcastDetailView = ({
       >
         <Search size={14} color={colors.text.muted} />
         <TextInput
+          maxLength={256}
           value={searchInput}
           underlineColorAndroid="transparent"
           style={{ paddingVertical: 0, borderWidth: 0 }}
@@ -1162,6 +1173,7 @@ export const PodcastDetailView = ({
           isFavorite={favoriteEpisodeIds?.has(item.id)}
           isFavoriteLoading={!!favoriteLoading?.[item.id]}
           onPlayEpisode={onPlayEpisode}
+          onDownloadEpisode={onDownloadEpisode}
           onIntensiveEpisode={onIntensiveEpisode}
           onToggleFavorite={onToggleFavorite}
           onAddToPlaylist={onAddToPlaylist}
@@ -1183,6 +1195,7 @@ export const PodcastDetailView = ({
       offlineEpisodeIds,
       onAddToPlaylist,
       onIntensiveEpisode,
+      onDownloadEpisode,
       onPlayEpisode,
       onToggleFavorite,
       transcriptStatus,

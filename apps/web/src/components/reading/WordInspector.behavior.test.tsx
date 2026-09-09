@@ -71,6 +71,63 @@ const getRenderedParagraph = (text: string) =>
   );
 
 describe("WordInspector behavior", () => {
+  it("renders saved definitions while lookup logging delays history, then loads the new history", async () => {
+    const inspectorData = {
+      found: true,
+      sources: makeDictionarySources(),
+    };
+    const { rerender } = render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        isInspecting
+      />,
+    );
+    expect(screen.getByText("the past")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /history/i }));
+    expect(getWordContexts).not.toHaveBeenCalled();
+    rerender(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        isInspecting={false}
+      />,
+    );
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+  });
+  it("keeps saved definitions visible during refresh and retries without another lookup action", async () => {
+    const retry = vi.fn();
+    render(
+      <WordInspector
+        {...baseProps}
+        isInspecting
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: true,
+          refreshFailed: true,
+          sources: [
+            {
+              sourceId: "free_demo",
+              displayName: "Dictionary",
+              found: true,
+              entry: {
+                headword: "tenacious",
+                senses: [{ definition: "A saved definition." }],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("A saved definition.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Couldn't refresh definitions. Showing saved definitions.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

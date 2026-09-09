@@ -17,7 +17,7 @@ vi.mock("../../api/comic", () => ({
   startComicOcrItemJob: vi.fn(),
 }));
 
-const visualReadingSummary = {
+const visualReadingSummary: Awaited<ReturnType<typeof getSourceSummary>> = {
   schema_version: "1.0",
   collections: {
     reading: { count: 0, previews: [] },
@@ -74,7 +74,9 @@ describe("VisualReadingCollectionPanel cover actions", () => {
     );
 
     await screen.findByText("Book One");
-    const triggerButton = screen.getByRole("button", { name: /comic actions/i });
+    const triggerButton = screen.getByRole("button", {
+      name: /comic actions/i,
+    });
     for (const className of coverOverlayActionMenuButtonClass.split(" ")) {
       expect(triggerButton.className).toContain(className);
     }

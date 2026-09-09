@@ -7,7 +7,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.File
-import java.security.MessageDigest
 import kotlin.math.max
 
 internal object Media3PodcastPlaybackCache {
@@ -34,14 +33,6 @@ internal object Media3PodcastPlaybackCache {
       } catch (_: Throwable) {
         null
       }
-    }
-  }
-
-  fun cacheKeyForUri(uri: String): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-      .digest(uri.toByteArray(Charsets.UTF_8))
-    return digest.joinToString("") { byte ->
-      (byte.toInt() and 0xff).toString(16).padStart(2, '0')
     }
   }
 

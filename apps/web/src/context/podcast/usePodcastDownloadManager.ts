@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -20,8 +21,9 @@ import {
   downloadEpisodeForRuntime,
   loadOfflineEpisodeIds,
   removeOfflineEpisodeForRuntime,
+  DESKTOP_AUDIO_ASSOCIATED_EVENT,
 } from "../../utils/podcastOfflineStorage";
-import { getPodcastOfflineScope } from "../../utils/podcastOfflineScope";
+import { getDesktopAudioScopeDigest } from "../../utils/desktopAudioLibrary";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 
@@ -56,8 +58,15 @@ export interface StorageInfo {
 }
 
 const PENDING_DESKTOP_DOWNLOADS_KEY =
-  "lumoralingo.podcast.pendingDesktopDownloads.v1";
+  "lumoralingo.podcast.pendingDesktopDownloads.v2";
 const DOWNLOAD_ACTIVITY_SOURCE_ID = "web:podcast-download-manager";
+
+function pendingDesktopDownloadsKey(): string | null {
+  const scope = authService.getSessionScope();
+  return scope
+    ? `${PENDING_DESKTOP_DOWNLOADS_KEY}::${encodeURIComponent(scope)}`
+    : null;
+}
 
 type PendingDesktopDownloadRecord = {
   episodeId: number;
@@ -70,7 +79,9 @@ function readPendingDesktopDownloads(): Record<
   PendingDesktopDownloadRecord
 > {
   try {
-    const raw = localStorage.getItem(PENDING_DESKTOP_DOWNLOADS_KEY);
+    const key = pendingDesktopDownloadsKey();
+    if (!key) return {};
+    const raw = localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : null;
     if (!parsed || typeof parsed !== "object") {
       return {};
@@ -111,10 +122,9 @@ function writePendingDesktopDownloads(
   records: Record<string, PendingDesktopDownloadRecord>,
 ): void {
   try {
-    localStorage.setItem(
-      PENDING_DESKTOP_DOWNLOADS_KEY,
-      JSON.stringify(records),
-    );
+    const key = pendingDesktopDownloadsKey();
+    if (!key) return;
+    localStorage.setItem(key, JSON.stringify(records));
   } catch {
     // Pending download recovery is best-effort.
   }
@@ -207,7 +217,7 @@ export const usePodcastDownloadManager = ({
     new Set(),
   );
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
-  const offlineScopeHash = getPodcastOfflineScope().scopeHash;
+  const offlineScopeHash = authService.getSessionScope();
 
   const downloadTaskTitlesRef = useRef<Record<number, string>>({});
   const downloadActivityProgressRef = useRef<Record<number, number>>({});
@@ -227,6 +237,21 @@ export const usePodcastDownloadManager = ({
     new Map(),
   );
   const abortControllersRef = useRef<Record<number, AbortController>>({});
+  const feedbackRef = useRef({ addToast, t });
+  useEffect(() => {
+    feedbackRef.current = { addToast, t };
+  }, [addToast, t]);
+  const reportIndexFailure = useCallback((error: unknown) => {
+    if (
+      error instanceof AuthRuntimeChangedError ||
+      (error instanceof Error && error.name === "AbortError")
+    )
+      return;
+    feedbackRef.current.addToast(
+      feedbackRef.current.t("podcast:player.download.failedMessage"),
+      "error",
+    );
+  }, []);
 
   useEffect(() => {
     if (!authReady) {
@@ -234,12 +259,24 @@ export const usePodcastDownloadManager = ({
     }
 
     const abortControllers = abortControllersRef.current;
+    const isRuntimeCurrent = authService.captureRuntimeGuard();
+    let cancelled = false;
+    let readGeneration = 0;
+    const isCurrent = () => !cancelled && isRuntimeCurrent();
     setDownloadState({});
+    setOfflineEpisodes(new Set());
+    downloadTaskTitlesRef.current = {};
+    downloadActivityRefs.current = {};
+    downloadActivityProgressRef.current = {};
+    desktopDownloadTaskSyncReadyRef.current = false;
+    syncedDesktopDownloadTaskSignaturesRef.current.clear();
 
     void (async () => {
+      const generation = ++readGeneration;
       const ids = await loadOfflineEpisodeIds(desktopRuntime, {
         allowBackendMetadataLookup,
       });
+      if (!isCurrent() || generation !== readGeneration) return;
       if (desktopRuntime) {
         clearCompletedPendingDesktopDownloads(ids);
         const pending = readPendingDesktopDownloads();
@@ -272,10 +309,45 @@ export const usePodcastDownloadManager = ({
         });
       }
       setOfflineEpisodes(new Set(ids));
-    })();
-    getStorageEstimate().then(setStorageInfo);
+    })().catch((error) => {
+      if (isCurrent()) reportIndexFailure(error);
+    });
+    void getStorageEstimate()
+      .then((info) => {
+        if (isCurrent()) setStorageInfo(info);
+      })
+      .catch(() => undefined);
+
+    let associationRead: Promise<void> | null = null;
+    const refreshAssociatedAudio = () => {
+      if (associationRead || !isCurrent()) return;
+      const generation = ++readGeneration;
+      associationRead = loadOfflineEpisodeIds(desktopRuntime, {
+        allowBackendMetadataLookup: false,
+      })
+        .then((ids) => {
+          if (isCurrent() && generation === readGeneration)
+            setOfflineEpisodes(new Set(ids));
+        })
+        .catch((error) => {
+          if (isCurrent()) reportIndexFailure(error);
+        })
+        .finally(() => {
+          associationRead = null;
+        });
+    };
+    if (desktopRuntime)
+      window.addEventListener(
+        DESKTOP_AUDIO_ASSOCIATED_EVENT,
+        refreshAssociatedAudio,
+      );
 
     return () => {
+      cancelled = true;
+      window.removeEventListener(
+        DESKTOP_AUDIO_ASSOCIATED_EVENT,
+        refreshAssociatedAudio,
+      );
       Object.values(abortControllers).forEach((controller) =>
         controller.abort(),
       );
@@ -287,6 +359,7 @@ export const usePodcastDownloadManager = ({
     offlineScopeHash,
     scopeRefreshKey,
     t,
+    reportIndexFailure,
   ]);
 
   useEffect(() => {
@@ -295,8 +368,12 @@ export const usePodcastDownloadManager = ({
     }
 
     let cancelled = false;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () => !cancelled && runtimeCurrent();
     const syncTimer = setTimeout(() => {
       void (async () => {
+        const taskPrefix = `podcast:dl-v2-${await getDesktopAudioScopeDigest()}-`;
+        if (!isCurrent()) return;
         const desiredTasks = new Map<
           string,
           {
@@ -318,7 +395,7 @@ export const usePodcastDownloadManager = ({
             t("podcast:labels.episodeFallback", { id: episodeId });
 
           if (state.status === "downloading") {
-            desiredTasks.set(`podcast:dl-${episodeId}`, {
+            desiredTasks.set(`${taskPrefix}${episodeId}`, {
               title,
               category: "download",
               status: "in_progress",
@@ -328,7 +405,7 @@ export const usePodcastDownloadManager = ({
           }
 
           if (state.status === "error") {
-            desiredTasks.set(`podcast:dl-err-${episodeId}`, {
+            desiredTasks.set(`${taskPrefix}err-${episodeId}`, {
               title,
               category: "download",
               status: "error",
@@ -339,24 +416,22 @@ export const usePodcastDownloadManager = ({
 
         if (!desktopDownloadTaskSyncReadyRef.current) {
           const existing = await listDesktopTasks();
-          if (cancelled) {
+          if (!isCurrent()) {
             return;
           }
 
           for (const existingTask of existing) {
-            if (
-              !existingTask.id.startsWith("podcast:dl-") &&
-              !existingTask.id.startsWith("podcast:dl-err-")
-            ) {
+            if (!existingTask.id.startsWith(taskPrefix)) {
               continue;
             }
             if (desiredTasks.has(existingTask.id)) {
               continue;
             }
             await removeDesktopTask(existingTask.id);
+            if (!isCurrent()) return;
           }
 
-          if (cancelled) {
+          if (!isCurrent()) {
             return;
           }
 
@@ -367,7 +442,7 @@ export const usePodcastDownloadManager = ({
         const nextSignatures = new Map<string, string>();
 
         for (const [taskId, task] of desiredTasks) {
-          if (cancelled) {
+          if (!isCurrent()) {
             return;
           }
 
@@ -391,7 +466,7 @@ export const usePodcastDownloadManager = ({
         }
 
         for (const taskId of syncedDesktopDownloadTaskSignaturesRef.current.keys()) {
-          if (cancelled) {
+          if (!isCurrent()) {
             return;
           }
           if (nextSignatures.has(taskId)) {
@@ -400,17 +475,19 @@ export const usePodcastDownloadManager = ({
           await removeDesktopTask(taskId);
         }
 
-        if (!cancelled) {
+        if (isCurrent()) {
           syncedDesktopDownloadTaskSignaturesRef.current = nextSignatures;
         }
-      })();
+      })().catch((error) => {
+        if (isCurrent()) reportIndexFailure(error);
+      });
     }, 220);
 
     return () => {
       cancelled = true;
       clearTimeout(syncTimer);
     };
-  }, [desktopRuntime, downloadState, t]);
+  }, [desktopRuntime, downloadState, offlineScopeHash, reportIndexFailure, t]);
 
   useEffect(() => {
     if (!desktopRuntime || !authReady) {
@@ -425,12 +502,16 @@ export const usePodcastDownloadManager = ({
     }
 
     let cancelled = false;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    let reading = false;
     const interval = window.setInterval(() => {
+      if (reading || !runtimeCurrent()) return;
+      reading = true;
       void (async () => {
         const ids = await loadOfflineEpisodeIds(desktopRuntime, {
           allowBackendMetadataLookup,
         });
-        if (cancelled) {
+        if (cancelled || !runtimeCurrent()) {
           return;
         }
         clearCompletedPendingDesktopDownloads(ids);
@@ -453,14 +534,27 @@ export const usePodcastDownloadManager = ({
           }
           return changed ? next : prev;
         });
-      })();
+      })()
+        .catch((error) => {
+          if (!cancelled && runtimeCurrent()) reportIndexFailure(error);
+        })
+        .finally(() => {
+          reading = false;
+        });
     }, 5000);
 
     return () => {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [allowBackendMetadataLookup, authReady, desktopRuntime, downloadState]);
+  }, [
+    allowBackendMetadataLookup,
+    authReady,
+    desktopRuntime,
+    downloadState,
+    offlineScopeHash,
+    reportIndexFailure,
+  ]);
 
   const resolvePodcastSubdirectory = useCallback((basePath: string): string => {
     const trimmed = basePath.trim().replace(/[\\/]+$/g, "");
@@ -513,6 +607,7 @@ export const usePodcastDownloadManager = ({
 
   const startDownload = useCallback(
     async (episode: PodcastDownloadEpisode) => {
+      const isCurrent = authService.captureRuntimeGuard();
       const episodeId = episode.id;
 
       if (offlineEpisodes.has(episodeId)) {
@@ -546,13 +641,14 @@ export const usePodcastDownloadManager = ({
         const desktopDirectoryPath = desktopRuntime
           ? await resolveDesktopDownloadDir()
           : null;
+        if (!isCurrent()) return;
 
         await downloadEpisodeForRuntime(
           desktopRuntime,
           episode,
           desktopDirectoryPath,
           (received: number, total: number) => {
-            if (total <= 0) {
+            if (!isCurrent() || controller.signal.aborted || total <= 0) {
               return;
             }
 
@@ -577,6 +673,7 @@ export const usePodcastDownloadManager = ({
           controller.signal,
           useBackendAudioProxy,
         );
+        if (!isCurrent()) return;
 
         setDownloadState((prev) => {
           const next = { ...prev };
@@ -590,7 +687,11 @@ export const usePodcastDownloadManager = ({
         if (desktopRuntime) {
           void cacheDesktopLocalPodcastEpisode(episode);
         }
-        getStorageEstimate().then(setStorageInfo);
+        void getStorageEstimate()
+          .then((info) => {
+            if (isCurrent()) setStorageInfo(info);
+          })
+          .catch(() => undefined);
         podcastTaskActivity.downloadCompleted(activityRef);
         delete downloadActivityRefs.current[episodeId];
         delete downloadActivityProgressRef.current[episodeId];
@@ -599,6 +700,7 @@ export const usePodcastDownloadManager = ({
           "success",
         );
       } catch (error) {
+        if (!isCurrent() || error instanceof AuthRuntimeChangedError) return;
         if (controller.signal.aborted) {
           setDownloadState((prev) => {
             const next = { ...prev };
@@ -651,7 +753,8 @@ export const usePodcastDownloadManager = ({
         delete downloadActivityProgressRef.current[episodeId];
         addToast(errorMsg, "error");
       } finally {
-        delete abortControllersRef.current[episodeId];
+        if (abortControllersRef.current[episodeId] === controller)
+          delete abortControllersRef.current[episodeId];
       }
     },
     [
@@ -667,11 +770,13 @@ export const usePodcastDownloadManager = ({
 
   const removeDownload = useCallback(
     async (episodeId: number, audioUrl: string) => {
+      const isCurrent = authService.captureRuntimeGuard();
       const success = await removeOfflineEpisodeForRuntime(
         desktopRuntime,
         episodeId,
         audioUrl,
       );
+      if (!isCurrent()) return false;
 
       if (success) {
         if (desktopRuntime) {
@@ -701,7 +806,11 @@ export const usePodcastDownloadManager = ({
           delete next[episodeId];
           return next;
         });
-        getStorageEstimate().then(setStorageInfo);
+        void getStorageEstimate()
+          .then((info) => {
+            if (isCurrent()) setStorageInfo(info);
+          })
+          .catch(() => undefined);
       }
       return success;
     },
@@ -709,31 +818,48 @@ export const usePodcastDownloadManager = ({
   );
 
   const clearAllDownloads = useCallback(async () => {
-    const removedCount = offlineEpisodes.size;
+    const isCurrent = authService.captureRuntimeGuard();
+    const removedIds = new Set(offlineEpisodes);
+    const removedCount = removedIds.size;
     const success = await clearOfflineForRuntime(desktopRuntime);
+    if (!isCurrent()) return false;
     if (success) {
       if (desktopRuntime) {
-        writePendingDesktopDownloads({});
+        removedIds.forEach(forgetPendingDesktopDownload);
       }
-      for (const activityRef of Object.values(downloadActivityRefs.current)) {
-        removePodcastBackgroundTask(activityRef.taskId);
+      for (const episodeId of removedIds) {
+        const activityRef = downloadActivityRefs.current[episodeId];
+        if (activityRef) removePodcastBackgroundTask(activityRef.taskId);
+        delete downloadActivityRefs.current[episodeId];
+        delete downloadActivityProgressRef.current[episodeId];
       }
-      downloadActivityRefs.current = {};
-      downloadActivityProgressRef.current = {};
       podcastActivity.downloadsCleared({
         sourceId: DOWNLOAD_ACTIVITY_SOURCE_ID,
         resource: {
           type: "podcast_download_collection",
-          id: offlineScopeHash,
+          id: offlineScopeHash || "unavailable",
         },
         removedCount,
       });
-      setOfflineEpisodes(new Set());
-      setDownloadState({});
-      getStorageEstimate().then(setStorageInfo);
+      setOfflineEpisodes(
+        (previous) =>
+          new Set([...previous].filter((id) => !removedIds.has(id))),
+      );
+      setDownloadState((previous) =>
+        Object.fromEntries(
+          Object.entries(previous).filter(
+            ([id]) => !removedIds.has(Number(id)),
+          ),
+        ),
+      );
+      void getStorageEstimate()
+        .then((info) => {
+          if (isCurrent()) setStorageInfo(info);
+        })
+        .catch(() => undefined);
     }
     return success;
-  }, [desktopRuntime, offlineEpisodes.size, offlineScopeHash]);
+  }, [desktopRuntime, offlineEpisodes, offlineScopeHash]);
 
   return {
     downloadState,

@@ -68,6 +68,7 @@ interface NativeReadingRendererProps {
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
+  documentRevision?: string;
   showHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
@@ -270,6 +271,7 @@ const NativeReadingRendererBase = forwardRef<
     sourceId,
     baseUrl = "",
     accessToken,
+    documentRevision,
     showHighlights = true,
     interactiveLookupScope = "all",
     emphasizedStudyWordSet,
@@ -1881,6 +1883,7 @@ const NativeReadingRendererBase = forwardRef<
           sourceId,
           assetPath: item.imagePath,
           accessToken,
+          documentRevision,
         });
 
         return (
@@ -1932,6 +1935,7 @@ const NativeReadingRendererBase = forwardRef<
     },
     [
       accessToken,
+      documentRevision,
       baseUrl,
       collocationStore,
       colors,

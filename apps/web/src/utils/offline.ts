@@ -3,6 +3,8 @@
  * Uses Cache API for audio storage and IndexedDB for metadata.
  */
 
+import { authService } from "@lumoralingo/api";
+import { getPodcastEpisodeOfflineKey } from "./podcastOfflineIdentity";
 import {
   buildScopedCacheKey,
   buildScopedCacheName,
@@ -68,6 +70,7 @@ export async function isEpisodeOffline(url: string) {
 }
 
 export async function getCachedAudioUrl(url: string) {
+  const isCurrent = authService.captureRuntimeGuard();
   try {
     const scopedKey = buildScopedCacheKey(url);
     if (!scopedKey) {
@@ -76,7 +79,7 @@ export async function getCachedAudioUrl(url: string) {
 
     const cache = await openScopedPodcastCache();
     const response = await cache.match(scopedKey);
-    if (!response) return null;
+    if (!isCurrent() || !response) return null;
 
     if (response.type === "opaque") {
       // Opaque responses cannot be read as Blob by JS, and serving them via
@@ -89,6 +92,7 @@ export async function getCachedAudioUrl(url: string) {
     }
 
     const blob = await response.blob();
+    if (!isCurrent()) return null;
     return URL.createObjectURL(blob);
   } catch (error) {
     reportWebActionFailure(error, {
@@ -142,6 +146,37 @@ export async function downloadEpisodeForOffline(
       "audio_source_missing",
     );
   }
+
+  const key = getPodcastEpisodeOfflineKey(episodeId);
+  const isCurrent = authService.captureRuntimeGuard();
+  if (!key)
+    throw createPodcastDownloadFailure(
+      "The download account is unavailable.",
+      "audio_source_missing",
+    );
+  const cacheName = buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE);
+  const indexKey = getScopedOfflineEpisodesStorageKey();
+  const cancelled = () =>
+    createPodcastDownloadFailure(
+      "Download cancelled.",
+      "download_cancelled",
+      "AbortError",
+    );
+  const publish = async (response: Response) => {
+    if (!isCurrent() || signal?.aborted) throw cancelled();
+    const cache = await caches.open(cacheName);
+    if (!isCurrent() || signal?.aborted) throw cancelled();
+    await cache.put(key, response);
+    // Bytes already committed belong to the initiating account even if switching
+    // interrupts publication to the visible download manager.
+    updateOfflineIndex(episodeId, indexKey);
+    if (!isCurrent() || signal?.aborted) throw cancelled();
+  };
+  const reportProgress: ProgressCallback | undefined = onProgress
+    ? (received, total) => {
+        if (isCurrent()) onProgress(received, total);
+      }
+    : undefined;
 
   if (!useBackendAudioProxy) {
     // Direct mode avoids backend bandwidth. If the CDN cannot be downloaded
@@ -201,27 +236,25 @@ export async function downloadEpisodeForOffline(
       if (corsVerified && totalSize > 0) {
         await performChunkedDownload(
           audioUrl,
-          audioUrl,
+          publish,
           totalSize,
           contentType,
-          onProgress,
+          reportProgress,
           signal,
         );
-        updateOfflineIndex(episodeId);
         corsSucceeded = true;
       } else if (corsVerified) {
         await performStreamDownload(
           audioUrl,
-          audioUrl,
+          publish,
           contentType,
-          onProgress,
+          reportProgress,
           signal,
         );
-        updateOfflineIndex(episodeId);
         corsSucceeded = true;
       }
     } catch (corsError) {
-      if (signal?.aborted) {
+      if (signal?.aborted || !isCurrent()) {
         throw createPodcastDownloadFailure(
           "Download cancelled.",
           "download_cancelled",
@@ -260,28 +293,26 @@ export async function downloadEpisodeForOffline(
     if (proxySize > 0) {
       await performChunkedDownload(
         proxyUrl,
-        audioUrl,
+        publish,
         proxySize,
         proxyContentType,
-        onProgress,
+        reportProgress,
         signal,
         authFetch,
       );
     } else {
       await performStreamDownload(
         proxyUrl,
-        audioUrl,
+        publish,
         proxyContentType,
-        onProgress,
+        reportProgress,
         signal,
         authFetch,
       );
     }
-
-    updateOfflineIndex(episodeId);
     return true;
   } catch (proxyError) {
-    if (signal?.aborted) {
+    if (signal?.aborted || !isCurrent()) {
       throw createPodcastDownloadFailure(
         "Download cancelled.",
         "download_cancelled",
@@ -300,21 +331,16 @@ export async function downloadEpisodeForOffline(
 
 /**
  * Stream download without known content-length.
- * Reads the full response body as a blob and caches under `cacheKey`.
+ * Reads a complete body before the initiating scope publishes it.
  */
 async function performStreamDownload(
   sourceUrl: string,
-  cacheKey: string,
+  publish: (response: Response) => Promise<void>,
   contentType: string,
   onProgress?: ProgressCallback,
   signal?: AbortSignal | null,
   fetcher: DownloadFetch = fetch,
 ) {
-  const scopedKey = buildScopedCacheKey(cacheKey);
-  if (!scopedKey) {
-    throw new Error("Invalid cache key");
-  }
-
   const response = await fetcher(sourceUrl, {
     signal: signal || undefined,
   });
@@ -333,25 +359,19 @@ async function performStreamDownload(
     },
   });
 
-  const cache = await openScopedPodcastCache();
-  await cache.put(scopedKey, cacheResponse);
+  await publish(cacheResponse);
   if (onProgress) onProgress(100, 100);
 }
 
 async function performChunkedDownload(
   sourceUrl: string,
-  cacheKey: string,
+  publish: (response: Response) => Promise<void>,
   totalSize: number,
   contentType: string,
   onProgress?: ProgressCallback,
   signal?: AbortSignal | null,
   fetcher: DownloadFetch = fetch,
 ) {
-  const scopedKey = buildScopedCacheKey(cacheKey);
-  if (!scopedKey) {
-    throw new Error("Invalid cache key");
-  }
-
   const CHUNK_SIZE = 3 * 1024 * 1024;
   const chunks: Blob[] = [];
   let received = 0;
@@ -409,12 +429,10 @@ async function performChunkedDownload(
     },
   });
 
-  const cache = await openScopedPodcastCache();
-  await cache.put(scopedKey, cacheResponse);
+  await publish(cacheResponse);
 }
 
-function updateOfflineIndex(episodeId: number) {
-  const storageKey = getScopedOfflineEpisodesStorageKey();
+function updateOfflineIndex(episodeId: number, storageKey: string) {
   const offlineEpisodes = JSON.parse(
     localStorage.getItem(storageKey) || "[]",
   ) as number[];
@@ -428,21 +446,29 @@ export async function removeOfflineEpisode(
   episodeId: number,
   audioUrl: string,
 ) {
+  // Resolve every destructive target before yielding. A late operation may
+  // finish for its initiating account, but must never touch the new account.
+  const isCurrentRuntime = authService.captureRuntimeGuard();
+  const cacheName = buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE);
+  const canonicalKey = getPodcastEpisodeOfflineKey(episodeId);
+  const legacyAudioKey = audioUrl ? buildScopedCacheKey(audioUrl) : null;
+  const legacyProxyKey = buildScopedCacheKey(
+    `/api/podcast/episode/${episodeId}/download`,
+  );
+  const storageKey = getScopedOfflineEpisodesStorageKey();
+  if (!canonicalKey) return false;
   try {
-    const cache = await openScopedPodcastCache();
-    await cache.delete(buildScopedCacheKey(audioUrl));
-    await cache.delete(
-      buildScopedCacheKey(`/api/podcast/episode/${episodeId}/download`),
-    );
-
-    const storageKey = getScopedOfflineEpisodesStorageKey();
+    const cache = await caches.open(cacheName);
+    await cache.delete(canonicalKey);
+    if (legacyAudioKey) await cache.delete(legacyAudioKey);
+    await cache.delete(legacyProxyKey);
     const offlineEpisodes = JSON.parse(
       localStorage.getItem(storageKey) || "[]",
     ) as number[];
     const updated = offlineEpisodes.filter((id) => id !== episodeId);
     localStorage.setItem(storageKey, JSON.stringify(updated));
 
-    return true;
+    return isCurrentRuntime();
   } catch (error) {
     reportWebActionFailure(error, {
       operation: "podcast.offline.remove",
@@ -478,10 +504,14 @@ export async function getStorageEstimate(): Promise<StorageEstimateResult> {
 }
 
 export async function clearPodcastCache() {
+  const isCurrentRuntime = authService.captureRuntimeGuard();
+  const cacheName = buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE);
+  const storageKey = getScopedOfflineEpisodesStorageKey();
+  if (!authService.getSessionScope()) return false;
   try {
-    await caches.delete(buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE));
-    localStorage.removeItem(getScopedOfflineEpisodesStorageKey());
-    return true;
+    await caches.delete(cacheName);
+    localStorage.removeItem(storageKey);
+    return isCurrentRuntime();
   } catch (error) {
     reportWebActionFailure(error, {
       operation: "podcast.offline.cache_clear",

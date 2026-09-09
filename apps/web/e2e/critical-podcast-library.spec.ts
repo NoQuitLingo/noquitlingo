@@ -21,6 +21,7 @@ const podcastFeed = {
 
 const podcastEpisode = {
   id: 701,
+  guid: "critical-episode-701",
   title: "Critical Podcast Episode",
   audio_url: "/api/podcast/episode/701/audio",
   published_at: "2026-06-28T00:00:00.000Z",
@@ -83,6 +84,16 @@ async function mockPodcastApis(page: Page) {
       case "/api/podcast/episodes/check-size":
         await fulfillJson(route, { updated: {} });
         return true;
+      case "/api/podcast/episodes/batch": {
+        const body = await readJsonBody<{ episode_ids: number[] }>(route);
+        expect(body.episode_ids).toEqual([podcastEpisode.id]);
+        // Display-only episode cores resolve current playback metadata before
+        // starting a session; they must not play a persisted signed URL.
+        await fulfillJson(route, [
+          { episode: podcastEpisode, feed: podcastFeed },
+        ]);
+        return true;
+      }
       case `/api/podcast/episode/${podcastEpisode.id}/audio`:
         await route.fulfill({
           status: 204,
@@ -170,10 +181,14 @@ async function mockPodcastSearchApis(page: Page) {
   };
   const previewEpisode = {
     id: 901,
+    guid: "preview-episode-901",
     title: "Previewed Search Episode",
     audio_url: "/api/podcast/episode/901/audio",
     published_at: "2026-06-28T00:00:00.000Z",
     duration_seconds: 120,
+    position_seconds: 0,
+    progress_percent: 0,
+    is_finished: false,
     transcript_status: "none",
     file_size: 1024,
   };

@@ -1,4 +1,6 @@
 import { getCachedAudioUrl } from "../../utils/offline";
+import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 import {
   createDesktopLocalMediaUrl,
   isDesktopRuntime,
@@ -10,10 +12,7 @@ import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { authFetch } from "../../api/auth";
 
 export type PodcastAudioUrlSource =
-  | "desktop-file"
-  | "cache"
-  | "backend-proxy"
-  | "remote";
+  "desktop-file" | "cache" | "backend-proxy" | "remote";
 
 export type ResolvedPodcastAudioSource = {
   audioUrl: string;
@@ -75,7 +74,9 @@ async function getEpisodePlaybackMediaToken(
       media_token?: unknown;
     } | null;
     const mediaToken =
-      typeof payload?.media_token === "string" ? payload.media_token.trim() : "";
+      typeof payload?.media_token === "string"
+        ? payload.media_token.trim()
+        : "";
     return mediaToken || null;
   } catch {
     return null;
@@ -117,7 +118,10 @@ async function buildEpisodeProxyPlaybackUrl(
 }
 
 function inferAudioMimeTypeFromPath(filePath: string): string | null {
-  const match = filePath.trim().toLowerCase().match(/\.([a-z0-9]+)(?:\?|$)/);
+  const match = filePath
+    .trim()
+    .toLowerCase()
+    .match(/\.([a-z0-9]+)(?:\?|$)/);
   const ext = match?.[1];
   if (!ext) {
     return null;
@@ -147,7 +151,10 @@ function inferAudioMimeTypeFromPath(filePath: string): string | null {
   }
 }
 
-function resolveDesktopAudioMimeType(filePath: string, mimeType: string): string {
+function resolveDesktopAudioMimeType(
+  filePath: string,
+  mimeType: string,
+): string {
   const normalizedMimeType = mimeType.trim().toLowerCase();
   if (
     normalizedMimeType &&
@@ -192,10 +199,26 @@ export async function resolvePodcastAudioSource(
   remoteAudioUrl: string,
   options: ResolvePodcastAudioSourceOptions = {},
 ): Promise<ResolvedPodcastAudioSource> {
-  if (!remoteAudioUrl) {
-    return { audioUrl: "", source: "remote", reason: "empty-remote-url" };
+  const isCurrent = authService.captureRuntimeGuard();
+  const resolved = await resolveAudioForRuntime(
+    episodeId,
+    remoteAudioUrl,
+    options,
+    isCurrent,
+  );
+  if (!isCurrent()) {
+    if (resolved.ownedObjectUrl) URL.revokeObjectURL(resolved.ownedObjectUrl);
+    throw new AuthRuntimeChangedError();
   }
+  return resolved;
+}
 
+async function resolveAudioForRuntime(
+  episodeId: number,
+  remoteAudioUrl: string,
+  options: ResolvePodcastAudioSourceOptions,
+  isCurrent: () => boolean,
+): Promise<ResolvedPodcastAudioSource> {
   if (isDesktopRuntime()) {
     try {
       const localPath =
@@ -242,13 +265,17 @@ export async function resolvePodcastAudioSource(
   }
 
   const cacheKeys: string[] = [];
+  if (!isCurrent()) throw new AuthRuntimeChangedError();
+  const canonicalKey = getPodcastEpisodeOfflineKey(episodeId);
+  if (canonicalKey) cacheKeys.push(canonicalKey);
   const proxyCacheKey = buildEpisodeProxyCacheKey(episodeId);
   if (proxyCacheKey) {
     cacheKeys.push(proxyCacheKey);
   }
-  cacheKeys.push(remoteAudioUrl);
+  if (remoteAudioUrl) cacheKeys.push(remoteAudioUrl);
 
   for (const cacheKey of cacheKeys) {
+    if (!isCurrent()) throw new AuthRuntimeChangedError();
     const cachedUrl = await getCachedAudioUrl(cacheKey);
     if (cachedUrl) {
       return {
@@ -261,6 +288,7 @@ export async function resolvePodcastAudioSource(
   }
 
   if (options.proxyPlaybackEnabled) {
+    if (!isCurrent()) throw new AuthRuntimeChangedError();
     const proxyPlaybackUrl = await buildEpisodeProxyPlaybackUrl(episodeId);
     if (proxyPlaybackUrl) {
       return {
@@ -272,7 +300,9 @@ export async function resolvePodcastAudioSource(
   }
 
   return {
-    audioUrl: buildEpisodePlaybackUrl(episodeId, remoteAudioUrl),
+    audioUrl: remoteAudioUrl
+      ? buildEpisodePlaybackUrl(episodeId, remoteAudioUrl)
+      : "",
     source: "remote",
     reason: "desktop-miss-and-cache-miss",
   };

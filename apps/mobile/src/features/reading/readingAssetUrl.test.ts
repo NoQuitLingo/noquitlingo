@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 import { buildReadingAssetUrl } from "./readingAssetUrl";
 
 describe("buildReadingAssetUrl", () => {
+  it("binds an EPUB package asset to its exact artifact while preserving authentication", () => {
+    const url = new URL(
+      buildReadingAssetUrl({
+        baseUrl: "https://reader.test",
+        sourceId: "epub:book@u8:0",
+        assetPath: "Images/page.png",
+        documentRevision: "a".repeat(64),
+        accessToken: "test-token",
+      }),
+    );
+    expect(url.searchParams.get("document_revision")).toBe("a".repeat(64));
+    expect(url.searchParams.get("token")).toBe("test-token");
+    expect(url.searchParams.get("path")).toBe("Images/page.png");
+  });
   it("builds a canonical content asset url from source_id", () => {
     expect(
       buildReadingAssetUrl({

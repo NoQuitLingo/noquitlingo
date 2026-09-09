@@ -1,6 +1,10 @@
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
+import type {
+  LumoraDesktopApi,
+  DesktopLocalRecoveryResult,
+} from "../../../desktop/src/shared/ipc";
 
 type DialogFilter = {
   name: string;
@@ -159,6 +163,8 @@ type NativePathName =
   "home" | "downloads" | "documents" | "desktop" | "temp" | "appData";
 
 export type DesktopApi = {
+  mediaCache?: LumoraDesktopApi["mediaCache"];
+  clientCache?: LumoraDesktopApi["clientCache"];
   platform?: string;
   retryLoad?: () => void;
   writeRendererLog?: (payload: {
@@ -196,6 +202,8 @@ export type DesktopApi = {
     logPath: string;
   }>;
   profileStoreGetStatus?: () => Promise<DesktopProfileStoreStatus>;
+  createLocalRecoveryArchive?: () => Promise<DesktopLocalRecoveryResult>;
+  restoreLocalRecoveryArchive?: () => Promise<DesktopLocalRecoveryResult>;
   getLocalProfile?: () => Promise<DesktopLocalProfile | null>;
   ensureLocalProfile?: (request?: {
     displayName?: string;
@@ -316,6 +324,16 @@ export function isDesktopRuntime(): boolean {
   return Boolean(getDesktopApi());
 }
 
+export function getDesktopClientCache():
+  LumoraDesktopApi["clientCache"] | undefined {
+  return getDesktopApi()?.clientCache;
+}
+
+export function getDesktopMediaCache():
+  LumoraDesktopApi["mediaCache"] | undefined {
+  return getDesktopApi()?.mediaCache;
+}
+
 export async function getDesktopRuntimeInfo() {
   const desktopApi = getDesktopApi();
   if (!desktopApi?.getRuntimeInfo) {
@@ -338,6 +356,20 @@ export async function getDesktopLocalProfile(): Promise<DesktopLocalProfile | nu
     return null;
   }
   return desktopApi.getLocalProfile();
+}
+
+export async function createDesktopLocalRecoveryArchive(): Promise<DesktopLocalRecoveryResult> {
+  const api = getDesktopApi();
+  return api?.createLocalRecoveryArchive
+    ? api.createLocalRecoveryArchive()
+    : { status: "failed", reason: "unavailable" };
+}
+
+export async function restoreDesktopLocalRecoveryArchive(): Promise<DesktopLocalRecoveryResult> {
+  const api = getDesktopApi();
+  return api?.restoreLocalRecoveryArchive
+    ? api.restoreLocalRecoveryArchive()
+    : { status: "failed", reason: "unavailable" };
 }
 
 export async function ensureDesktopLocalProfile(request?: {

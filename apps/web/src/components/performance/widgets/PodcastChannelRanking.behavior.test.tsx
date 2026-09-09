@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import PodcastChannelRanking from "./PodcastChannelRanking";
+vi.mock(
+  "../../CachedImage",
+  () => import("../../../test/uncachedImageViewMock"),
+);
 
 describe("PodcastChannelRanking", () => {
   it("shows sub-minute positive listening time in seconds", () => {

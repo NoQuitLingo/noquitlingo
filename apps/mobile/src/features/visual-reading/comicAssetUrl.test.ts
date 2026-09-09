@@ -11,6 +11,7 @@ vi.mock("../../utils/navHelpers", () => ({
 import {
   appendComicAssetRetryParam,
   buildComicImageSource,
+  buildCachedPageImageSource,
   buildMobileContentAssetUrl,
 } from "./comicAssetUrl";
 
@@ -57,6 +58,16 @@ describe("mobile comic asset URLs", () => {
         null,
       ),
     ).toBeUndefined();
+  });
+
+  it("allows a scoped page-cache lookup before the direct-image token is ready", () => {
+    const uri =
+      "https://api.example.test/api/content/asset?source_id=comic%3Acomic-id%3A0&path=pages%2F12";
+    expect(buildCachedPageImageSource(uri, null)).toEqual({ uri });
+    expect(buildCachedPageImageSource(undefined, null)).toBeUndefined();
+    expect(buildCachedPageImageSource(uri, "fresh-token")).toEqual(
+      buildComicImageSource(uri, "fresh-token"),
+    );
   });
 
   it("adds a retry nonce without replacing source or path params", () => {

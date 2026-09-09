@@ -11,6 +11,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
 import kotlin.math.max
 
 class LumoraMedia3AudioModule : Module() {
@@ -25,6 +26,15 @@ class LumoraMedia3AudioModule : Module() {
       true
     }
 
+    Function("bindCacheOwner") { options: ReadableArguments ->
+      runOnMainForResult {
+        LumoraMedia3AudioPlaybackBridge.bindCacheOwner(
+          resolveContext().applicationContext,
+          options.getString("scope", null)?.takeIf { it.isNotBlank() }
+        )
+      }
+    }
+
     AsyncFunction("start") { options: ReadableArguments ->
       val uri = options.getString("uri", "") ?: ""
       require(uri.isNotBlank()) { "An audio URI is required." }
@@ -35,7 +45,7 @@ class LumoraMedia3AudioModule : Module() {
       val emitPcm = options.getBoolean("emitPcm", true)
       val queueParse = parseQueue(options)
 
-      runOnMain {
+      runOnMainForResult {
         LumoraMedia3AudioPlaybackBridge.start(
           context = resolveContext().applicationContext,
           request = Media3AudioPlaybackRequest(
@@ -52,6 +62,8 @@ class LumoraMedia3AudioModule : Module() {
             emitPcm = emitPcm,
             episodeId = options.getString("episodeId", null),
             syncScopeId = options.getString("syncScopeId", null),
+            cacheOwnerScope = options.getString("cacheOwnerScope", null),
+            cacheOwnerGeneration = options.getDouble("cacheOwnerGeneration", 0.0).toInt(),
             replayRunId = options.getString("replayRunId", null),
             startedFromFinished = options.getBoolean("startedFromFinished", false),
             title = options.getString("title", null),
@@ -71,7 +83,11 @@ class LumoraMedia3AudioModule : Module() {
     AsyncFunction("appendQueue") { options: ReadableArguments ->
       val queueParse = parseQueue(options)
       runOnMainForResult {
-        LumoraMedia3AudioPlaybackBridge.appendQueue(queueParse.items)
+        LumoraMedia3AudioPlaybackBridge.appendQueue(
+          queueParse.items,
+          options.getString("cacheOwnerScope", null),
+          options.getDouble("cacheOwnerGeneration", 0.0).toInt()
+        )
       }
     }
 
@@ -301,6 +317,8 @@ internal data class Media3AudioPlaybackRequest(
   val artist: String?,
   val artworkUrl: String?,
   val durationMs: Long?,
+  val cacheOwnerScope: String? = null,
+  val cacheOwnerGeneration: Int = 0,
   val queue: List<Media3AudioQueueItem> = emptyList(),
   val suppliedQueueCount: Int = 0,
   val sourceGeneration: Int = 0
@@ -410,9 +428,33 @@ internal object Media3RecoverySessionPolicy {
 }
 
 internal object Media3PodcastCacheKey {
-  fun resolve(episodeId: String?, fallbackUriKey: String): String =
-    episodeId?.takeIf { it.isNotBlank() }?.let { "podcast_episode:$it" }
-      ?: fallbackUriKey
+  fun resolve(ownerScope: String?, episodeId: String?): String? {
+    val owner = ownerScope?.takeIf { it.isNotBlank() } ?: return null
+    val episode = episodeId?.takeIf { it.isNotBlank() } ?: return null
+    // Length-framing prevents ambiguous owner/episode concatenation. Neither
+    // transport credentials nor legacy URI-keyed entries participate.
+    val identity = "${owner.length}:$owner:${episode.length}:$episode"
+    val digest = MessageDigest.getInstance("SHA-256")
+      .digest(identity.toByteArray(Charsets.UTF_8))
+      .joinToString("") { byte -> (byte.toInt() and 0xff).toString(16).padStart(2, '0') }
+    return "podcast_episode:v2:$digest"
+  }
+}
+
+internal class Media3CacheOwnerLease {
+  var scope: String? = null
+    private set
+  var generation: Int = 0
+    private set
+
+  fun bind(nextScope: String?): Int {
+    scope = nextScope
+    generation += 1
+    return generation
+  }
+
+  fun matches(expectedScope: String?, expectedGeneration: Int): Boolean =
+    generation > 0 && expectedGeneration == generation && expectedScope == scope
 }
 
 internal object Media3NetworkPolicy {

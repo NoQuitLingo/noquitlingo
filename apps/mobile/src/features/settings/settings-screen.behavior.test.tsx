@@ -59,6 +59,12 @@ const settingsMocks = vi.hoisted(() => ({
   showNativeNotice: vi.fn(),
 }));
 
+// The cache panel has real cache-owner/confirmation coverage in its Jest suite.
+// These settings/control cases do not own SQLite or API mutation subscriptions.
+vi.mock("./ClientCacheSettingsPanel", () => ({
+  ClientCacheSettingsPanel: () => null,
+}));
+
 const focusEffects = vi.hoisted(() => ({
   callbacks: [] as Array<() => void | (() => void)>,
 }));

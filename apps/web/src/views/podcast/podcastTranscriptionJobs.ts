@@ -31,13 +31,16 @@ function readDesktopLocalTranscriptionJobMap(): Record<
     }
 
     const records: Record<string, DesktopLocalTranscriptionJobRecord> = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    for (const [key, value] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
       if (!value || typeof value !== "object") {
         continue;
       }
       const rawRecord = value as Record<string, unknown>;
       const podcastJobId =
-        typeof rawRecord.podcastJobId === "string" && rawRecord.podcastJobId.trim()
+        typeof rawRecord.podcastJobId === "string" &&
+        rawRecord.podcastJobId.trim()
           ? rawRecord.podcastJobId.trim()
           : key;
       if (!podcastJobId) {
@@ -90,7 +93,9 @@ function writeDesktopLocalTranscriptionJobMap(
 
 export function rememberDesktopLocalTranscriptionJob(
   jobId?: string | null,
-  metadata: Partial<Omit<DesktopLocalTranscriptionJobRecord, "podcastJobId" | "updatedAt">> = {},
+  metadata: Partial<
+    Omit<DesktopLocalTranscriptionJobRecord, "podcastJobId" | "updatedAt">
+  > = {},
 ): void {
   if (!jobId) {
     return;
@@ -118,7 +123,9 @@ export function rememberDesktopLocalTranscriptionJob(
   writeDesktopLocalTranscriptionJobMap(records);
 }
 
-export function forgetDesktopLocalTranscriptionJob(jobId?: string | null): void {
+export function forgetDesktopLocalTranscriptionJob(
+  jobId?: string | null,
+): void {
   if (!jobId) {
     return;
   }
@@ -135,7 +142,10 @@ export function getDesktopLocalTranscriptionJobRecords(): DesktopLocalTranscript
   return Object.values(readDesktopLocalTranscriptionJobMap());
 }
 
-function hasDesktopLocalTranscriptionJob(jobId: string, status: string): boolean {
+function hasDesktopLocalTranscriptionJob(
+  jobId: string,
+  status: string,
+): boolean {
   if (currentRendererDesktopLocalTranscriptionJobIds.has(jobId)) {
     return true;
   }
@@ -145,13 +155,11 @@ function hasDesktopLocalTranscriptionJob(jobId: string, status: string): boolean
     return true;
   }
 
-  return (
-    Boolean(record?.localAsrJobId) && Boolean(record?.runtimeOrigin)
-  );
+  return Boolean(record?.localAsrJobId) && Boolean(record?.runtimeOrigin);
 }
 
 export function mapActiveTranscriptionJobsToTranscriptStatus(
-  response: PodcastTranscriptionJobsBatchResponse,
+  response: Pick<PodcastTranscriptionJobsBatchResponse, "jobs">,
 ): Record<number, string> {
   return Object.values(response.jobs || {}).reduce<Record<number, string>>(
     (acc, job) => {
@@ -168,16 +176,17 @@ export function mapActiveTranscriptionJobsToTranscriptStatus(
   );
 }
 
-export function normalizeLocalOnlyTranscriptStatus<T extends string | null | undefined>(
-  status: T,
-): T | "failed" {
-  return isTranscriptActiveStatus(resolveTranscriptStatus(status)) ? "failed" : status;
+export function normalizeLocalOnlyTranscriptStatus<
+  T extends string | null | undefined,
+>(status: T): T | "failed" {
+  return isTranscriptActiveStatus(resolveTranscriptStatus(status))
+    ? "failed"
+    : status;
 }
 
-export function resolveLocalOnlyTranscriptStatus<T extends string | null | undefined>(
-  episodeId: number,
-  status: T,
-): T | "pending" | "processing" | "failed" {
+export function resolveLocalOnlyTranscriptStatus<
+  T extends string | null | undefined,
+>(episodeId: number, status: T): T | "pending" | "processing" | "failed" {
   const record = getDesktopLocalTranscriptionJobRecords().find(
     (item) => item.episodeId === episodeId,
   );

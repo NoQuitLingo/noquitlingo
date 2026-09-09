@@ -2,12 +2,12 @@
  * Podcast Library View - Shows subscribed podcasts with enhanced styling.
  */
 
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useMemo } from "react";
 import type { ChangeEvent } from "react";
-import {
-  message as describeMessage,
-  type MessageDescriptor,
-} from "@lumoralingo/i18n";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import { podcastSubscriptionsResource } from "@lumoralingo/shared/client-cache";
+import { authFetch } from "../../api/auth";
+import { useWebClientReadModel } from "../../hooks/useWebClientReadModel";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useNavigate, Link } from "react-router-dom";
 import {
@@ -87,10 +87,30 @@ function getPodcastAccessCounts(): Record<number, number> {
 
 export default function PodcastLibraryView() {
   const navigate = useNavigate();
-  const { formatter, formatMessage, t } = useI18n();
-  const [feeds, setFeeds] = useState<PodcastFeed[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
+  const { formatter, formatMessage, t, locale } = useI18n();
+  const subscriptions = useWebClientReadModel(
+    podcastSubscriptionsResource(authFetch, locale),
+  );
+  const { refresh: loadFeeds } = subscriptions.actions;
+  const loading = subscriptions.data.isLoading;
+  const error = subscriptions.data.error
+    ? resolveWebActionFailure(
+        subscriptions.data.error,
+        {
+          titleDescriptor: describeMessage("podcast:library.unavailableTitle"),
+          messageDescriptor: describeMessage(
+            "podcast:errors.subscriptionsLoad",
+          ),
+        },
+        { operation: "podcast.subscriptions.load" },
+      ).messageDescriptor
+    : null;
+  const feeds = useMemo(() => {
+    const accessCounts = getPodcastAccessCounts();
+    return [...(subscriptions.data.value ?? [])].sort(
+      (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
+    );
+  }, [subscriptions.data.value]);
   const [continueListening, setContinueListening] =
     useState<RecentlyPlayedContextState>({ loading: true, items: [] });
   const [selectedContinueItem, setSelectedContinueItem] =
@@ -159,42 +179,6 @@ export default function PodcastLibraryView() {
   const handleResumeEpisode = useCallback((item: RecentlyPlayedContextItem) => {
     setSelectedContinueItem(item);
   }, []);
-
-  useEffect(() => {
-    loadFeeds();
-  }, []);
-
-  async function loadFeeds() {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await podcastLibraryAdapter.getSubscriptions(
-        desktopRuntimeState?.settings,
-      );
-      const accessCounts = getPodcastAccessCounts();
-      const sortedFeeds = [...data].sort(
-        (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
-      );
-      setFeeds(sortedFeeds);
-    } catch (e: unknown) {
-      setError(
-        resolveWebActionFailure(
-          e,
-          {
-            titleDescriptor: describeMessage(
-              "podcast:library.unavailableTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "podcast:errors.subscriptionsLoad",
-            ),
-          },
-          { operation: "podcast.subscriptions.load" },
-        ).messageDescriptor,
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function importOpmlFile(file: File) {
     if (!file) {
@@ -368,9 +352,7 @@ export default function PodcastLibraryView() {
         unsubscribeTarget.id,
         desktopRuntimeState?.settings,
       );
-      setFeeds((prev) =>
-        prev.filter((feed) => feed.id !== unsubscribeTarget.id),
-      );
+      await loadFeeds();
       addToast(
         localOnlyMode
           ? t("podcast:subscription.removedLocal", {

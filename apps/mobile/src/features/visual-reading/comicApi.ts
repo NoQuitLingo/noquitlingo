@@ -17,6 +17,12 @@ import type {
   ContentProgressResponse,
 } from "@lumoralingo/api";
 import { getComicSourceId } from "./comicReaderState";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
+import {
+  readMobilePageOcr,
+  type PageOcrRequestOptions,
+} from "../../lib/mobilePageOcrCache";
 
 export interface ComicCatalogItem {
   id?: string;
@@ -99,8 +105,8 @@ export const getComicBundle = async (sourceId: string) =>
 
 export const getPdfBundle = getComicBundle;
 
-export const getComicProgress = (sourceId: string) =>
-  contentProgressApi.getProgress("comic", sourceId);
+export const getComicProgress = (sourceId: string, documentRevision?: string) =>
+  contentProgressApi.getProgress("comic", sourceId, documentRevision);
 
 export const getPdfProgress = (sourceId: string, documentRevision?: string) =>
   contentProgressApi.getProgress("pdf", sourceId, documentRevision);
@@ -214,7 +220,7 @@ function getPageOcrStatus(
   sourceId: string,
   pageIndex: number,
   documentRevision?: string,
-  options?: RequestInit,
+  options?: PageOcrRequestOptions,
 ): Promise<ContentOcrResponse> {
   const key = pageOcrKey(resourceType, sourceId, pageIndex, documentRevision);
   // Only default reads share transport. Explicit options/signals retain their
@@ -223,13 +229,27 @@ function getPageOcrStatus(
   const epoch = ocrRuntimeEpoch;
   const request = (async () => {
     const target = { kind: "page" as const, id: String(pageIndex) };
-    const response = documentRevision
-      ? await contentOcrApi.getStatus(sourceId, target, options, {
-          documentRevision,
+    let liveResponse = !isExactDocumentRevision(documentRevision);
+    const response = isExactDocumentRevision(documentRevision)
+      ? await readMobilePageOcr(sourceId, pageIndex, documentRevision, {
+          ...options,
+          onLive: (response) => {
+            assertOcrRuntime(epoch, options?.signal);
+            liveResponse = true;
+            options?.onLive?.(response);
+          },
+          onCached: (cached) => {
+            assertOcrRuntime(epoch, options?.signal);
+            options?.onCached?.(cached);
+          },
         })
-      : await contentOcrApi.getStatus(sourceId, target, options);
+      : documentRevision
+        ? await contentOcrApi.getStatus(sourceId, target, options, {
+            documentRevision,
+          })
+        : await contentOcrApi.getStatus(sourceId, target, options);
     assertOcrRuntime(epoch, options?.signal);
-    observePageOcr(key, response);
+    if (liveResponse) observePageOcr(key, response);
     return response;
   })().finally(() => {
     if (pageOcrRequests.get(key) === request) pageOcrRequests.delete(key);
@@ -271,6 +291,16 @@ async function scanPageOcr(
   observePageOcr(key, response);
   if (hasPageOcrTask(activityRef.taskId)) {
     schedulePageOcrPoll(resourceType, sourceId, pageIndex, documentRevision);
+  } else if (
+    isExactDocumentRevision(documentRevision) &&
+    (response.status === "ready" || response.status === "no_text")
+  ) {
+    void readMobilePageOcr(
+      sourceId,
+      pageIndex,
+      documentRevision,
+      options,
+    ).catch(() => {});
   }
   return response;
 }
@@ -279,14 +309,14 @@ export const getComicOcrStatus = (
   sourceId: string,
   pageIndex: number,
   documentRevision?: string,
-  options?: RequestInit,
+  options?: PageOcrRequestOptions,
 ) => getPageOcrStatus("comic", sourceId, pageIndex, documentRevision, options);
 
 export const getPdfOcrStatus = (
   sourceId: string,
   pageIndex: number,
   documentRevision?: string,
-  options?: RequestInit,
+  options?: PageOcrRequestOptions,
 ) => getPageOcrStatus("pdf", sourceId, pageIndex, documentRevision, options);
 
 export const scanComicOcrPage = (
@@ -342,6 +372,8 @@ function observeComicOcrJob(job: ContentOcrJobResponse): void {
     return;
   }
   if (!hasComicOcrTask(taskRef.taskId)) return;
+  void getMobileClientCache().invalidate(["ocr-result"]);
+  comicOcrTitles.delete(job.source_id);
   if (job.status === "completed") {
     visualActivity.ocrCompleted({
       ...taskRef,

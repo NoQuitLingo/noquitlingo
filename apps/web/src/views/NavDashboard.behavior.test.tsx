@@ -10,6 +10,16 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import NavDashboard from "./NavDashboard";
+vi.mock(
+  "../components/CachedImage",
+  () => import("../test/uncachedImageViewMock"),
+);
+import {
+  CLIENT_CACHE_LIMITS,
+  projectNavigationSummary,
+  type NavigationSummary,
+} from "@lumoralingo/shared/client-cache";
+import type { NavigationReadOptions } from "../api/navDashboard";
 
 function createDeferred<T>() {
   let resolve: (value: T) => void = () => undefined;
@@ -494,7 +504,7 @@ describe("NavDashboard behavior", () => {
     expect(cover).toHaveAttribute("fetchpriority", "high");
   });
 
-  it("reloads home data before showing stale continue covers when returning home", async () => {
+  it("keeps displayed continue covers during refresh and removes deleted entries when validation finishes", async () => {
     const user = userEvent.setup();
     const windowScrollTo = vi
       .spyOn(window, "scrollTo")
@@ -540,8 +550,14 @@ describe("NavDashboard behavior", () => {
 
     expect(navMocks.getContinueItems).toHaveBeenCalledTimes(2);
     expect(
-      screen.getByRole("status", { name: /loading home dashboard/i }),
-    ).toBeVisible();
+      screen.queryByRole("status", { name: /loading home dashboard/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      container.querySelector<HTMLImageElement>('img[src*="stale-cover"]'),
+    ).not.toBeNull();
+    await act(async () => {
+      reloadContinue.resolve({ items: [] });
+    });
     expect(
       container.querySelector<HTMLImageElement>('img[src*="stale-cover"]'),
     ).toBeNull();
@@ -1104,9 +1120,67 @@ describe("NavDashboard behavior", () => {
     );
 
     await screen.findByRole("button", { name: /open reading sources/i });
-    expect(navMocks.getSourceSummary).toHaveBeenCalledWith({
-      previewLimit: 12,
-    });
+    expect(navMocks.getSourceSummary).toHaveBeenCalledWith(
+      { previewLimit: 12 },
+      expect.objectContaining({
+        force: false,
+        onData: expect.any(Function),
+        signal: expect.any(AbortSignal),
+      }),
+    );
+  });
+
+  it("publishes cached sources while refresh is pending and removes them at their absolute display expiry", async () => {
+    vi.useFakeTimers();
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    const cached = projectNavigationSummary(sourceSummaryWithReadingPreviews());
+    const pending = createDeferred<NavigationSummary>();
+    navMocks.getSourceSummary.mockImplementation(
+      (_options: unknown, read: NavigationReadOptions<NavigationSummary>) => {
+        read.onData?.({
+          data: cached,
+          source: "disk",
+          stale: true,
+          refreshFailed: false,
+          updatedAt:
+            Date.now() -
+            CLIENT_CACHE_LIMITS.domains.navigation.displayMs +
+            1000,
+        });
+        return pending.promise.then((data) => {
+          read.onData?.({
+            data,
+            source: "network",
+            stale: false,
+            refreshFailed: false,
+            updatedAt: Date.now(),
+          });
+          return data;
+        });
+      },
+    );
+    const view = render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1001);
+      });
+      expect(screen.queryAllByText("Book One")).toHaveLength(0);
+      await act(async () => {
+        pending.resolve(cached);
+      });
+      expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it("enters a collection when a mobile strip is pulled past the right edge and released", async () => {

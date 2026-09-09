@@ -281,3 +281,7 @@ describe("LibraryFeedCard cover actions", () => {
     ).toBeNull();
   });
 });
+// Card fallback ordering is independent of the scoped image owner's own tests.
+vi.mock("../../components/CachedCoverImage", async () => ({
+  CachedCoverImage: (await import("expo-image")).Image,
+}));

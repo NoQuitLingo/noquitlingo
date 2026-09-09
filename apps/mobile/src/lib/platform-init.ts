@@ -11,7 +11,6 @@ import { resolveInitialExplanationLocale } from "@lumoralingo/i18n";
 import {
   beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
   createAccountAwareTokenStorage,
-  getActiveAccountBackendOrigin,
   buildSyncedPreferencesStorageKey,
   extractSyncableSettings,
   migrateLegacySingleAccount,
@@ -27,6 +26,7 @@ import {
 import { authService, preferencesApi } from "@lumoralingo/api";
 import {
   setStorageAdapter,
+  useAuthStore,
   useSettingsStore,
   waitForSettingsStoreHydration,
 } from "@lumoralingo/store";
@@ -44,6 +44,9 @@ import { mobileStorageAsync } from "./mmkvStorage";
 import { flushPendingPreviewDiagnostics } from "../features/diagnostics/previewDiagnostics";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { getMobileClientCache } from "./mobileClientCache";
+import { bindMedia3PlaybackCacheOwner } from "../features/podcast/media3Audio";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -54,6 +57,7 @@ let platformAdaptersInitialized = false;
 let settingsStoreUnsubscribe: (() => void) | null = null;
 let backendSettingsKey = "";
 let applyingSyncedPreferences = false;
+let runtimeBindingGeneration = 0;
 const mobilePreferencesRefreshPromises = new Map<string, Promise<void>>();
 
 const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
@@ -349,35 +353,35 @@ async function resolveLegacyBackendOriginFromStorage(
   }
 }
 
-async function resolveApiBaseUrl(
-  settings: BackendOverrideSettingsLike,
-  fallbackApiBaseUrl: string,
-): Promise<string> {
-  const activeOrigin =
-    await getActiveAccountBackendOrigin(mobileStorageAdapter);
-  if (activeOrigin) {
-    try {
-      return normalizeBackendOrigin(activeOrigin);
-    } catch {
-      return fallbackApiBaseUrl;
-    }
-  }
-
-  return resolveApiBaseUrlFromSettings(settings, fallbackApiBaseUrl);
-}
-
 async function syncApiBaseUrlFromRuntime(
   settings: BackendOverrideSettingsLike = useSettingsStore.getState(),
 ): Promise<string> {
+  const generation = ++runtimeBindingGeneration;
   const fallbackApiBaseUrl = detectApiUrl();
-  const resolvedApiBaseUrl = await resolveApiBaseUrl(
-    settings,
-    fallbackApiBaseUrl,
-  );
+  const registry = await readMobileAccountRegistry();
+  if (generation !== runtimeBindingGeneration) return currentApiBaseUrl;
+  const active = getActiveMobileAccount(registry);
+  const resolvedApiBaseUrl = active
+    ? normalizeBackendOrigin(active.backendBaseUrl)
+    : resolveApiBaseUrlFromSettings(settings, fallbackApiBaseUrl);
   if (resolvedApiBaseUrl !== currentApiBaseUrl) {
     setApiBaseUrl(resolvedApiBaseUrl);
   }
+  const scope = active ? createCacheScope(resolvedApiBaseUrl, active.id) : null;
+  authService.setSessionScope(scope);
+  bindMedia3PlaybackCacheOwner(scope);
+  useAuthStore.getState()._bindSession(scope);
   return resolvedApiBaseUrl;
+}
+
+function suspendMobileAuthRuntime() {
+  // Suspend before mutating the registry, including same-backend account changes.
+  runtimeBindingGeneration++;
+  authService.invalidateRuntime();
+  authService.setSessionScope(null);
+  bindMedia3PlaybackCacheOwner(null);
+  getMobileClientCache().setScope(null);
+  useAuthStore.getState()._bindSession(null);
 }
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
@@ -413,11 +417,13 @@ export async function readMobileAccountRegistry(): Promise<AccountRegistry> {
 export async function activateMobileAccountById(
   accountId: string,
 ): Promise<AccountRegistry> {
+  suspendMobileAuthRuntime();
   const registry = await setActiveAccount(accountId, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
-  await syncMobilePreferencesOnce();
+  await hydrateMobilePreferencesFromCache();
+  void refreshMobilePreferencesFromNetwork();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
     reportMobileActionFailure(error, {
       operation: "podcast.native_sync_scope.activate_account",
@@ -431,11 +437,22 @@ export async function activateMobileAccountById(
 export async function removeMobileAccountById(
   accountId: string,
 ): Promise<AccountRegistry> {
+  const before = await readMobileAccountRegistry();
+  const removed = before.accounts.find((account) => account.id === accountId);
+  if (before.activeAccountId === accountId) suspendMobileAuthRuntime();
   const registry = await removeAccountProfile(accountId, mobileStorageAdapter);
+  if (removed) {
+    const scope = createCacheScope(removed.backendBaseUrl, removed.id);
+    await authService
+      .forgetCachedSession(scope, mobileStorageAdapter)
+      .catch(() => undefined);
+    await getMobileClientCache().invalidateScope(scope);
+  }
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
-  await syncMobilePreferencesOnce();
+  await hydrateMobilePreferencesFromCache();
+  void refreshMobilePreferencesFromNetwork();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
     reportMobileActionFailure(error, {
       operation: "podcast.native_sync_scope.remove_account",
@@ -450,6 +467,7 @@ export async function beginMobileLoginAccountAttempt(input: {
   email: string;
   backendBaseUrl: string;
 }): Promise<LoginAccountAttempt> {
+  suspendMobileAuthRuntime();
   const attempt = await beginSharedLoginAccountAttempt(
     input,
     mobileStorageAdapter,
@@ -469,10 +487,14 @@ export async function beginMobileLoginAccountAttempt(input: {
 export async function rollbackMobileLoginAccountAttempt(
   attempt: LoginAccountAttempt,
 ): Promise<void> {
+  suspendMobileAuthRuntime();
   await rollbackSharedLoginAccountAttempt(attempt, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  // Restore the previous lease without holding the login form's error feedback
+  // behind another online request. No previous account still settles anonymous.
+  void useAuthStore.getState().refreshUser();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
     reportMobileActionFailure(error, {
       operation: "podcast.native_sync_scope.rollback_login",
@@ -497,6 +519,22 @@ export function initializePlatformAdapters() {
     "Accept-Language": getResolvedMobileUiLocale(),
   }));
   setStorageAdapter(mobileStorageAdapter);
+
+  // The session lease, not a persisted Zustand user, enables protected reads.
+  useAuthStore.subscribe((state) => {
+    bindMedia3PlaybackCacheOwner(state.user ? state.sessionScope : null);
+    getMobileClientCache().setScope(
+      state.user && state.displayUntil && state.displayUntil > Date.now()
+        ? state.sessionScope
+        : null,
+    );
+  });
+  authService.subscribeAccessToken((token) => {
+    if (token !== null) return;
+    const scope = authService.getSessionScope();
+    useAuthStore.getState()._clearSession();
+    if (scope) void getMobileClientCache().invalidateScope(scope);
+  });
 
   // 2. Set platform adapter for shared hooks
   setPlatformAdapter({

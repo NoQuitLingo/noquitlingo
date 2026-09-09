@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { CacheReadError } from "../errors";
+import { CACHE_STORAGE_DEADLINE_MS } from "../storageDeadline";
 import {
   MediaReadCache,
   type MediaResource,
@@ -103,6 +104,218 @@ function harness(limits: MediaCacheLimits = MEDIA_CACHE_LIMITS) {
     now: () => now,
   };
 }
+
+it("drains a later unrelated image invalidation before reading and replacing a durable image", async () => {
+  const h = harness();
+  const key = "c".repeat(64);
+  (
+    await h.cache.read({ key, fetch: async () => response('"first"') })
+  ).file?.release();
+  h.advance(MEDIA_CACHE_LIMITS.freshMs + 1);
+  vi.mocked(h.storage.read).mockClear();
+  const invalidate = h.storage.invalidate;
+  const firstDisk = deferred<void>(),
+    secondDisk = deferred<void>();
+  const secondStarted = deferred<void>();
+  h.storage.invalidate = vi
+    .fn()
+    .mockImplementationOnce(
+      async (...args: Parameters<MediaStorage["invalidate"]>) => {
+        await firstDisk.promise;
+        await invalidate(...args);
+      },
+    )
+    .mockImplementationOnce(
+      async (...args: Parameters<MediaStorage["invalidate"]>) => {
+        secondStarted.resolve();
+        await secondDisk.promise;
+        await invalidate(...args);
+      },
+    );
+  const first = h.cache.invalidateScope("alice", undefined, "a".repeat(64));
+  const fetch = vi.fn(async () => response('"second"'));
+  const cached: MediaReadResult[] = [];
+  const reading = h.cache.read(
+    { key, fetch },
+    { onCached: (value) => cached.push(value) },
+  );
+  // Let the read capture the first tail before appending another key's clear.
+  await Promise.resolve();
+  const second = h.cache.invalidateScope("alice", undefined, "b".repeat(64));
+  try {
+    firstDisk.resolve();
+    await first;
+    await secondStarted.promise;
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(h.storage.read).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    secondDisk.resolve();
+    expect(await second).toBe(true);
+    const result = await reading;
+    expect(cached).toHaveLength(1);
+    expect(cached[0].source).toBe("disk");
+    expect(result.file?.uri).toMatch(/^blob:/);
+    expect(h.entries.get(`alice:${key}`)?.etag).toBe('"second"');
+    expect(fetch).toHaveBeenCalledOnce();
+    for (const value of cached) value.file?.release();
+    result.file?.release();
+  } finally {
+    firstDisk.resolve();
+    secondDisk.resolve();
+    await Promise.all([first, second]);
+    (await reading).file?.release();
+    h.cache.dispose();
+  }
+});
+
+it("keeps failed later image clearing quarantined until an explicit successful recovery", async () => {
+  const h = harness();
+  const key = "c".repeat(64);
+  (
+    await h.cache.read({ key, fetch: async () => response('"first"') })
+  ).file?.release();
+  vi.mocked(h.storage.read).mockClear();
+  vi.mocked(h.storage.commit).mockClear();
+  const invalidate = h.storage.invalidate;
+  const firstDisk = deferred<void>(),
+    secondDisk = deferred<void>();
+  h.storage.invalidate = vi
+    .fn()
+    .mockImplementationOnce(
+      async (...args: Parameters<MediaStorage["invalidate"]>) => {
+        await firstDisk.promise;
+        await invalidate(...args);
+      },
+    )
+    .mockImplementationOnce(async () => {
+      await secondDisk.promise;
+      throw new Error("clear unavailable");
+    })
+    .mockImplementation(invalidate);
+  const first = h.cache.invalidateScope("alice", undefined, "a".repeat(64));
+  const fetch = vi.fn(async () => response('"second"'));
+  const reading = h.cache.read({ key, fetch });
+  await Promise.resolve();
+  const second = h.cache.invalidateScope("alice", undefined, "b".repeat(64));
+  firstDisk.resolve();
+  await first;
+  secondDisk.resolve();
+  expect(await second).toBe(false);
+  expect(await reading).toMatchObject({ source: "network", file: null });
+  expect(await h.cache.read({ key, fetch })).toMatchObject({
+    source: "network",
+    file: null,
+  });
+  expect(h.storage.read).not.toHaveBeenCalled();
+  expect(h.storage.commit).not.toHaveBeenCalled();
+  expect(h.entries.get(`alice:${key}`)?.etag).toBe('"first"');
+  expect(
+    await h.cache.invalidateScope("alice", undefined, "b".repeat(64)),
+  ).toBe(true);
+  expect(h.storage.invalidate).toHaveBeenLastCalledWith(
+    "alice",
+    undefined,
+    undefined,
+  );
+  const recovered = await h.cache.read({ key, fetch });
+  expect(recovered.file).not.toBeNull();
+  expect(h.entries.get(`alice:${key}`)?.etag).toBe('"second"');
+  recovered.file?.release();
+  h.cache.dispose();
+});
+
+it.each(["abort", "ABA"])(
+  "retires an image waiting for later clears on %s without disk or network work",
+  async (reason) => {
+    vi.useFakeTimers();
+    const h = harness();
+    const firstDisk = deferred<void>(),
+      secondDisk = deferred<void>();
+    const invalidate = h.storage.invalidate;
+    h.storage.invalidate = vi
+      .fn()
+      .mockImplementationOnce(
+        async (...args: Parameters<MediaStorage["invalidate"]>) => {
+          await firstDisk.promise;
+          await invalidate(...args);
+        },
+      )
+      .mockImplementationOnce(
+        async (...args: Parameters<MediaStorage["invalidate"]>) => {
+          await secondDisk.promise;
+          await invalidate(...args);
+        },
+      );
+    const first = h.cache.invalidateScope("alice", undefined, "a".repeat(64));
+    const fetch = vi.fn(async () => response());
+    const controller = new AbortController();
+    const reading = h.cache.read(
+      { key: "c".repeat(64), fetch },
+      { signal: controller.signal },
+    );
+    const retired = expect(reading).rejects.toMatchObject({ code: "obsolete" });
+    await Promise.resolve();
+    const second = h.cache.invalidateScope("alice", undefined, "b".repeat(64));
+    firstDisk.resolve();
+    await first;
+    if (reason === "abort") controller.abort();
+    else {
+      h.cache.setScope("bob");
+      h.cache.setScope("alice");
+    }
+    await retired;
+    secondDisk.resolve();
+    await second;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(h.storage.read).not.toHaveBeenCalled();
+    expect(h.storage.commit).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    h.cache.dispose();
+  },
+);
+
+it("bounds the whole image invalidation queue wait to one storage deadline", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const firstDisk = deferred<void>(),
+    secondDisk = deferred<void>();
+  const invalidate = h.storage.invalidate;
+  h.storage.invalidate = vi
+    .fn()
+    .mockImplementationOnce(
+      async (...args: Parameters<MediaStorage["invalidate"]>) => {
+        await firstDisk.promise;
+        await invalidate(...args);
+      },
+    )
+    .mockImplementationOnce(
+      async (...args: Parameters<MediaStorage["invalidate"]>) => {
+        await secondDisk.promise;
+        await invalidate(...args);
+      },
+    );
+  const first = h.cache.invalidateScope("alice", undefined, "a".repeat(64));
+  const fetch = vi.fn(async () => response());
+  const reading = h.cache.read({ key: "c".repeat(64), fetch });
+  await vi.advanceTimersByTimeAsync(0);
+  const second = h.cache.invalidateScope("alice", undefined, "b".repeat(64));
+  await vi.advanceTimersByTimeAsync(CACHE_STORAGE_DEADLINE_MS - 500);
+  firstDisk.resolve();
+  await first;
+  await vi.advanceTimersByTimeAsync(499);
+  expect(fetch).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await reading).toMatchObject({ source: "network", file: null });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(h.storage.read).not.toHaveBeenCalled();
+  expect(h.storage.commit).not.toHaveBeenCalled();
+  secondDisk.resolve();
+  expect(await second).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.getTimerCount()).toBe(0);
+  h.cache.dispose();
+});
 
 it("limits full-page downloads to two and cancels queued work on account retirement", async () => {
   const h = harness(PAGE_IMAGE_CACHE_LIMITS);

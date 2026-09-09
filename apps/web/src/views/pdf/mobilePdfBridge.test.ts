@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SUPPORTED_UI_LOCALES } from "@lumoralingo/i18n";
 import {
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "@lumoralingo/shared";
+import { activateNativePdfSession } from "../../lib/nativePdfSession";
+import {
   parseNativeToPdfReaderMessage,
   postPdfReaderMessage,
 } from "./mobilePdfBridge";
@@ -23,14 +28,12 @@ describe("mobile PDF bridge", () => {
         JSON.stringify({
           type: "SET_AUTH",
           accessToken: "fresh-token",
-          baseUrl: "https://api.example.test",
           retry: true,
         }),
       ),
     ).toEqual({
       type: "SET_AUTH",
       accessToken: "fresh-token",
-      baseUrl: "https://api.example.test",
       retry: true,
     });
     expect(
@@ -67,11 +70,27 @@ describe("mobile PDF bridge", () => {
       ),
     ).toBeNull();
     expect(parseNativeToPdfReaderMessage("not json")).toBeNull();
+    expect(
+      parseNativeToPdfReaderMessage({
+        type: "SET_AUTH",
+        accessToken: "token",
+        baseUrl: "https://other.test",
+      }),
+    ).toBeNull();
   });
 
   it("posts reader messages to React Native WebView when available", () => {
     const postMessage = vi.fn();
     window.ReactNativeWebView = { postMessage };
+    const session: PdfReaderSession = {
+      version: 1,
+      id: "native-test-session-0001",
+      scope: '["https://api.test","account"]',
+      sourceId: "pdf:item:0",
+      baseUrl: "https://api.test",
+      displayUntil: Date.now() + 60_000,
+    };
+    activateNativePdfSession(session);
 
     postPdfReaderMessage({
       type: "PAGE_CHANGED",
@@ -80,7 +99,7 @@ describe("mobile PDF bridge", () => {
     });
 
     expect(postMessage).toHaveBeenCalledWith(
-      JSON.stringify({
+      wrapPdfReaderMessage(session, {
         type: "PAGE_CHANGED",
         sourceId: "pdf:item:0",
         pageIndex: 2,

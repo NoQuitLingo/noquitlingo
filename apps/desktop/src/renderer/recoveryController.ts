@@ -1,9 +1,11 @@
 import type { I18nRuntime, MessageKey } from "@lumoralingo/i18n";
+import type { DesktopLocalRecoveryResult } from "../shared/ipc";
 
 interface RecoveryDesktopApi {
   retryLoad?: () => void;
   exportDiagnosticsBundle?: () => Promise<string | null>;
   openLogDir?: () => Promise<string>;
+  restoreLocalRecoveryArchive?: () => Promise<DesktopLocalRecoveryResult>;
 }
 
 interface RecoveryWindow {
@@ -18,6 +20,7 @@ export interface RecoveryControllerOptions {
   windowRef: RecoveryWindow;
   title?: string | null;
   message?: string | null;
+  canRestoreLocalData?: boolean;
 }
 
 export function initializeRecoveryController({
@@ -26,6 +29,7 @@ export function initializeRecoveryController({
   windowRef,
   title,
   message,
+  canRestoreLocalData = false,
 }: RecoveryControllerOptions): void {
   const byId = <T extends HTMLElement>(id: string): T => {
     const element = documentRef.getElementById(id);
@@ -37,6 +41,7 @@ export function initializeRecoveryController({
   const retryButton = byId<HTMLButtonElement>("retry");
   const exportButton = byId<HTMLButtonElement>("exportDiagnostics");
   const openLogsButton = byId<HTMLButtonElement>("openLogs");
+  const restoreButton = byId<HTMLButtonElement>("restoreLocalData");
   const status = byId<HTMLElement>("status");
 
   documentRef.documentElement.lang = runtime.locale;
@@ -54,6 +59,9 @@ export function initializeRecoveryController({
   retryButton.textContent = t("desktop:recovery.retry");
   exportButton.textContent = t("desktop:recovery.export");
   openLogsButton.textContent = t("desktop:recovery.openLogs");
+  restoreButton.textContent = t("desktop:localRecovery.restore");
+  restoreButton.hidden =
+    !canRestoreLocalData || !desktopApi.restoreLocalRecoveryArchive;
   byId("close").textContent = t("desktop:recovery.close");
   byId("privacy").textContent = t("desktop:recovery.privacy");
 
@@ -128,6 +136,23 @@ export function initializeRecoveryController({
   });
 
   byId("close").addEventListener("click", () => windowRef.close());
+  restoreButton.addEventListener("click", async () => {
+    if (!canRestoreLocalData || !desktopApi.restoreLocalRecoveryArchive) return;
+    restoreButton.disabled = true;
+    retryButton.disabled = true;
+    setStatus(t("desktop:localRecovery.working"));
+    try {
+      const result = await desktopApi.restoreLocalRecoveryArchive();
+      if (result.status === "failed")
+        setStatus(t("desktop:localRecovery.failed"), "warning");
+      else if (result.status === "cancelled") status.hidden = true;
+    } catch {
+      setStatus(t("desktop:localRecovery.failed"), "warning");
+    } finally {
+      restoreButton.disabled = false;
+      retryButton.disabled = false;
+    }
+  });
   documentRef.documentElement.dataset.i18nReady = "true";
   retryButton.focus();
 }

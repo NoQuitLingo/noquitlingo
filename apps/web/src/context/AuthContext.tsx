@@ -6,9 +6,16 @@ import {
   useContext,
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
+  useSyncExternalStore,
 } from "react";
+import {
+  CACHED_SESSION_LEASE_MS,
+  AuthRuntimeChangedError,
+} from "@lumoralingo/api";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
 import {
   message as describeMessage,
   type MessageDescriptor,
@@ -17,10 +24,18 @@ import type { ReactNode } from "react";
 import {
   getCurrentUser,
   getAuthBaseUrl,
+  getCachedCurrentUser,
+  getAuthSessionScope,
+  bindDesktopLocalAuthProfile,
+  subscribeAuthSessionScope,
+  subscribeAccessToken,
+  initializeAuthBaseUrlFromStorage,
+  getAccessToken,
   logout as apiLogout,
   login as apiLogin,
 } from "../api/auth";
 import { readAccountRegistry } from "../auth/accountProfiles";
+import { getWebClientCache } from "../lib/webClientCache";
 import { useDesktopRuntime } from "./DesktopRuntimeContext";
 import {
   reportWebActionFailure,
@@ -56,14 +71,104 @@ const getActiveAuthScope = () => ({
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const desktopRuntime = useDesktopRuntime();
-  const [user, setUserState] = useState<AuthUser | null>(null);
+  const runtimeScope = useSyncExternalStore(
+    subscribeAuthSessionScope,
+    getAuthSessionScope,
+    () => null,
+  );
+  // A sidecar port may change on restart; the installed local profile is its identity.
+  const localScope =
+    desktopRuntime.isDesktop &&
+    desktopRuntime.desktopRuntimeMode === "local-only" &&
+    desktopRuntime.localProfile
+      ? createCacheScope(
+          "http://desktop.local",
+          `local:${desktopRuntime.localProfile.localProfileId}`,
+        )
+      : null;
+  const localRuntimeSelected =
+    desktopRuntime.isDesktop &&
+    desktopRuntime.desktopRuntimeMode === "local-only";
+  const [boundLocalScope, setBoundLocalScope] = useState<string | null>(null);
+  const authCheckScope = localRuntimeSelected ? localScope : runtimeScope;
+  const activeScope =
+    desktopRuntime.loading ||
+    (desktopRuntime.isDesktop && desktopRuntime.desktopRuntimeMode === "unset")
+      ? null
+      : localRuntimeSelected
+        ? boundLocalScope === localScope && runtimeScope === localScope
+          ? localScope
+          : null
+        : runtimeScope;
+  const [session, setSession] = useState<{
+    user: AuthUser;
+    scope: string | null;
+  } | null>(null);
+  const sessionRef = useRef(session);
+  const user = session?.scope === activeScope ? session.user : null;
+  const [leaseExpiresAt, setLeaseExpiresAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<MessageDescriptor | null>(null);
+  const remoteBootstrapCompleted = useRef(false);
   const userStateVersionRef = useRef(0);
-  const setUser = useCallback((nextUser: AuthUser | null) => {
-    userStateVersionRef.current += 1;
-    setUserState(nextUser);
-  }, []);
+  const publishUser = useCallback(
+    (nextUser: AuthUser | null, verifiedAt = Date.now()) => {
+      userStateVersionRef.current += 1;
+      const scope = getAuthSessionScope();
+      getWebClientCache().setScope(nextUser ? scope : null);
+      sessionRef.current = nextUser ? { user: nextUser, scope } : null;
+      setSession(sessionRef.current);
+      setLeaseExpiresAt(
+        nextUser && !nextUser.isLocalProfile
+          ? verifiedAt + CACHED_SESSION_LEASE_MS
+          : null,
+      );
+    },
+    [],
+  );
+  const setUser = useCallback(
+    (nextUser: AuthUser | null) => publishUser(nextUser),
+    [publishUser],
+  );
+
+  const localProfileId = desktopRuntime.localProfile?.localProfileId;
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const ownsLocalRuntime =
+      desktopRuntime.isDesktop &&
+      (desktopRuntime.loading ||
+        desktopRuntime.desktopRuntimeMode === "unset" ||
+        localRuntimeSelected);
+    setBoundLocalScope(null);
+    const profileId = ownsLocalRuntime
+      ? !desktopRuntime.loading && localRuntimeSelected
+        ? (localProfileId ?? null)
+        : null
+      : undefined;
+    void bindDesktopLocalAuthProfile(profileId)
+      .then(() => {
+        if (!cancelled && profileId) setBoundLocalScope(getAuthSessionScope());
+      })
+      .catch((error: unknown) => {
+        if (cancelled || error instanceof AuthRuntimeChangedError) return;
+        setError(describeMessage("auth:session.checkUnavailableMessage"));
+        setLoading(false);
+        reportWebActionFailure(error, {
+          operation: "auth.local-profile.bind",
+          severity: "warning",
+        });
+      });
+    return () => {
+      cancelled = true;
+      if (ownsLocalRuntime) void bindDesktopLocalAuthProfile(null);
+    };
+  }, [
+    desktopRuntime.isDesktop,
+    desktopRuntime.loading,
+    desktopRuntime.desktopRuntimeMode,
+    localRuntimeSelected,
+    localProfileId,
+  ]);
 
   // Check authentication on mount
   useEffect(() => {
@@ -85,6 +190,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (desktopRuntime.desktopRuntimeMode === "local-only") {
           const profile = desktopRuntime.localProfile;
+          if (profile && boundLocalScope !== localScope) {
+            setLoading(true);
+            return;
+          }
           setUser(
             profile
               ? {
@@ -101,15 +210,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setLoading(true);
+      // An explicit successful account switch may publish before this effect runs.
+      if (
+        sessionRef.current &&
+        sessionRef.current.scope === getAuthSessionScope() &&
+        !sessionRef.current.user.isLocalProfile
+      ) {
+        remoteBootstrapCompleted.current = true;
+        setLoading(false);
+        return;
+      }
+      // Scope changes immediately hide the previous user, but must not reopen
+      // PublicRoute's app-bootstrap gate and unmount a submitted login form.
+      setLoading(!remoteBootstrapCompleted.current);
+      setUser(null);
+      setError(null);
+      let requestVersion = userStateVersionRef.current;
+      const requestScope = getAuthSessionScope();
+      const current = () =>
+        !cancelled &&
+        requestVersion === userStateVersionRef.current &&
+        requestScope === getAuthSessionScope();
       try {
+        const cached = await getCachedCurrentUser();
+        if (!current()) return;
+        if (cached) {
+          publishUser(cached.user, cached.verifiedAt);
+          requestVersion = userStateVersionRef.current;
+          remoteBootstrapCompleted.current = true;
+          setLoading(false);
+        }
         const userData = await getCurrentUser();
-        if (cancelled) {
+        if (!current()) {
           return;
         }
         setUser(userData as AuthUser | null);
+        setError(null);
       } catch (err: unknown) {
-        if (cancelled) {
+        if (!current() || err instanceof AuthRuntimeChangedError) {
           return;
         }
         const feedback = resolveWebActionFailure(
@@ -127,6 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(feedback.messageDescriptor);
       } finally {
         if (!cancelled) {
+          remoteBootstrapCompleted.current = true;
           setLoading(false);
         }
       }
@@ -140,6 +279,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     desktopRuntime.isDesktop,
     desktopRuntime.loading,
     desktopRuntime.localProfile,
+    authCheckScope,
+    boundLocalScope,
+    localScope,
+    publishUser,
     setUser,
   ]);
 
@@ -161,7 +304,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const requestScope = getActiveAuthScope();
       const nextUser = await getCurrentUser();
-      if (!nextUser || userStateVersionRef.current !== requestVersion) {
+      if (userStateVersionRef.current !== requestVersion) {
         return;
       }
 
@@ -173,9 +316,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      setUserState(nextUser);
-      setError(null);
+      setUser(nextUser);
+      setError(nextUser ? null : describeMessage("auth:session.expired"));
     } catch (err: unknown) {
+      if (
+        userStateVersionRef.current !== requestVersion ||
+        err instanceof AuthRuntimeChangedError
+      )
+        return;
       reportWebActionFailure(err, {
         operation: "auth.profile.revalidate",
         severity: "warning",
@@ -185,20 +333,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     desktopRuntime.desktopRuntimeMode,
     desktopRuntime.isDesktop,
     desktopRuntime.loading,
+    setUser,
   ]);
 
   // Listen for session expiration events from axios client
   useEffect(() => {
     const handleSessionExpired = () => {
+      const scope = getWebClientCache().getScope();
+      if (scope) void getWebClientCache().invalidateScope(scope);
       setUser(null);
       setError(describeMessage("auth:session.expired"));
     };
 
     window.addEventListener("auth:session-expired", handleSessionExpired);
-    return () => {
-      window.removeEventListener("auth:session-expired", handleSessionExpired);
+    const unsubscribe = subscribeAccessToken((token) => {
+      if (token === null && !localScope) handleSessionExpired();
+    });
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== "auth_account_registry_v1" && event.key !== null)
+        return;
+      initializeAuthBaseUrlFromStorage();
+      const scope = getAuthSessionScope();
+      void getAccessToken().then((token) => {
+        if (scope === getAuthSessionScope() && !token && !localScope)
+          handleSessionExpired();
+      });
     };
-  }, [setUser]);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("auth:session-expired", handleSessionExpired);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [localScope, setUser]);
+
+  useEffect(() => {
+    if (leaseExpiresAt === null) return;
+    const timer = window.setTimeout(
+      () => {
+        setUser(null);
+        void revalidateUserProfile();
+      },
+      Math.max(0, leaseExpiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [leaseExpiresAt, revalidateUserProfile, setUser]);
+
+  useEffect(() => {
+    let lastAttemptAt = Date.now();
+    const refresh = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        Date.now() - lastAttemptAt < 60_000
+      )
+        return;
+      lastAttemptAt = Date.now();
+      void revalidateUserProfile();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [revalidateUserProfile]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<void> => {
@@ -217,10 +415,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    const scope = getWebClientCache().getScope();
+    setUser(null);
+    if (scope) void getWebClientCache().invalidateScope(scope);
     if (
       desktopRuntime.isDesktop &&
       desktopRuntime.desktopRuntimeMode === "local-only"
     ) {
+      await bindDesktopLocalAuthProfile(null);
       setUser(null);
       return;
     }
@@ -232,8 +434,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         operation: "auth.logout.remote",
         severity: "warning",
       });
-    } finally {
-      setUser(null);
     }
   }, [desktopRuntime.desktopRuntimeMode, desktopRuntime.isDesktop, setUser]);
 

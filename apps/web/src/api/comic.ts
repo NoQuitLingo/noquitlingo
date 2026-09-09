@@ -6,6 +6,13 @@ import {
 
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut } from "./auth";
+import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
+import {
+  readWebPageOcr,
+  captureWebOcrRuntime,
+  invalidateWebOcrResults,
+  type PageOcrRequestOptions,
+} from "./pageOcrCache";
 
 export interface ContentOcrBBox {
   x: number;
@@ -68,6 +75,7 @@ export interface ContentOcrJobResponse {
   schema_version?: string;
   job_id: number;
   source_id: string;
+  document_revision?: string | null;
   source_type: "comic";
   scope: "item";
   trigger: "manual_item_batch";
@@ -123,6 +131,7 @@ export interface ComicBundle {
   title: string;
   blocks?: ComicPageBlock[];
   metadata?: {
+    document_revision?: string;
     page_count?: number;
     page_refs?: Array<{
       index?: number;
@@ -162,16 +171,24 @@ export const getComicBundle = async (sourceId: string) => {
   ) as Promise<ComicBundle>;
 };
 
-export const getComicProgress = async (sourceId: string) => {
+export const getComicProgress = async (
+  sourceId: string,
+  documentRevision?: string,
+) => {
   return apiGet(
-    `/api/content/progress?source_type=comic&source_id=${encodeURIComponent(sourceId)}`,
+    `/api/content/progress?source_type=comic&source_id=${encodeURIComponent(sourceId)}${documentRevision ? `&document_revision=${encodeURIComponent(documentRevision)}` : ""}`,
   ) as Promise<ComicProgressResponse>;
 };
 
-export const putComicProgress = async (sourceId: string, pageIndex: number) => {
+export const putComicProgress = async (
+  sourceId: string,
+  pageIndex: number,
+  documentRevision?: string,
+) => {
   return apiPut("/api/content/progress", {
     source_type: "comic",
     source_id: sourceId,
+    document_revision: documentRevision,
     anchor: { kind: "page", index: pageIndex },
   }) as Promise<ComicProgressResponse>;
 };
@@ -205,20 +222,66 @@ type ComicPageOcrActivityRef = {
 
 const comicPageOcrRefs = new Map<string, ComicPageOcrActivityRef>();
 const comicPageOcrPollTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const comicPageOcrKey = (sourceId: string, pageIndex: number) =>
-  `${sourceId}:${pageIndex}`;
+let comicOcrRuntime = captureWebOcrRuntime();
+function currentComicOcrRuntime() {
+  if (!comicOcrRuntime.isCurrent()) {
+    for (const timer of comicPageOcrPollTimers.values()) clearTimeout(timer);
+    for (const timer of comicOcrPollTimers.values()) clearTimeout(timer);
+    comicPageOcrPollTimers.clear();
+    comicOcrPollTimers.clear();
+    comicPageOcrRefs.clear();
+    comicOcrTitles.clear();
+    comicOcrRuntime = captureWebOcrRuntime();
+  }
+  return comicOcrRuntime;
+}
+const comicPageOcrKey = (
+  sourceId: string,
+  pageIndex: number,
+  documentRevision?: string,
+) => `${sourceId}:${pageIndex}:${documentRevision || "unversioned"}`;
 
 async function fetchComicOcrStatus(
   sourceId: string,
   pageIndex: number,
-  options?: RequestInit,
+  options?: PageOcrRequestOptions,
+  documentRevision?: string,
 ): Promise<ContentOcrResponse> {
-  return apiGet(
+  if (isExactDocumentRevision(documentRevision))
+    return readWebPageOcr(sourceId, pageIndex, documentRevision, {
+      ...options,
+      onLive: (response) => {
+        options?.onLive?.(response);
+        observeComicPageOcr(
+          comicPageOcrKey(sourceId, pageIndex, documentRevision),
+          response,
+        );
+      },
+    });
+  const response = (await apiGet(
     `/api/content/ocr?source_id=${encodeURIComponent(
       sourceId,
-    )}&target_kind=page&target_id=${encodeURIComponent(String(pageIndex))}`,
+    )}&target_kind=page&target_id=${encodeURIComponent(String(pageIndex))}${documentRevision ? `&document_revision=${encodeURIComponent(documentRevision)}` : ""}`,
     options,
-  ) as Promise<ContentOcrResponse>;
+  )) as ContentOcrResponse;
+  requireComicOcrIdentity(response, sourceId, documentRevision);
+  return response;
+}
+
+function requireComicOcrIdentity(
+  response: ContentOcrResponse,
+  sourceId: string,
+  documentRevision?: string,
+) {
+  if (
+    response.source_id !== sourceId ||
+    (documentRevision &&
+      response.result &&
+      response.result.document_revision !== documentRevision)
+  )
+    throw new Error(
+      "Comic OCR response does not match the requested document.",
+    );
 }
 
 function observeComicPageOcr(key: string, response: ContentOcrResponse): void {
@@ -242,22 +305,49 @@ function observeComicPageOcr(key: string, response: ContentOcrResponse): void {
   }
 }
 
-function scheduleComicPageOcrPoll(sourceId: string, pageIndex: number): void {
-  const key = comicPageOcrKey(sourceId, pageIndex);
+function scheduleComicPageOcrPoll(
+  sourceId: string,
+  pageIndex: number,
+  documentRevision?: string,
+): void {
+  const key = comicPageOcrKey(sourceId, pageIndex, documentRevision);
+  const runtime = currentComicOcrRuntime();
   if (comicPageOcrPollTimers.has(key)) return;
   const poll = async () => {
-    comicPageOcrPollTimers.delete(key);
     const activityRef = comicPageOcrRefs.get(key);
-    if (!activityRef || !hasComicOcrTask(activityRef.taskId)) return;
+    if (
+      !runtime.isCurrent() ||
+      !activityRef ||
+      !hasComicOcrTask(activityRef.taskId)
+    ) {
+      if (!runtime.isCurrent()) return;
+      comicPageOcrPollTimers.delete(key);
+      comicPageOcrRefs.delete(key);
+      return;
+    }
+    let nextDelay: number | null = null;
     try {
-      const response = await fetchComicOcrStatus(sourceId, pageIndex);
-      observeComicPageOcr(key, response);
+      const response = await fetchComicOcrStatus(
+        sourceId,
+        pageIndex,
+        undefined,
+        documentRevision,
+      );
+      runtime.assert();
+      if (!isExactDocumentRevision(documentRevision))
+        observeComicPageOcr(key, response);
       if (hasComicOcrTask(activityRef.taskId)) {
-        comicPageOcrPollTimers.set(key, setTimeout(poll, 1500));
+        nextDelay = 1500;
       }
     } catch {
-      if (hasComicOcrTask(activityRef.taskId)) {
-        comicPageOcrPollTimers.set(key, setTimeout(poll, 5000));
+      if (runtime.isCurrent() && hasComicOcrTask(activityRef.taskId))
+        nextDelay = 5000;
+    } finally {
+      if (runtime.isCurrent()) {
+        comicPageOcrPollTimers.delete(key);
+        if (nextDelay !== null)
+          comicPageOcrPollTimers.set(key, setTimeout(poll, nextDelay));
+        else comicPageOcrRefs.delete(key);
       }
     }
   };
@@ -267,10 +357,22 @@ function scheduleComicPageOcrPoll(sourceId: string, pageIndex: number): void {
 export const getComicOcrStatus = async (
   sourceId: string,
   pageIndex: number,
-  options?: RequestInit,
+  options?: PageOcrRequestOptions,
+  documentRevision?: string,
 ) => {
-  const response = await fetchComicOcrStatus(sourceId, pageIndex, options);
-  observeComicPageOcr(comicPageOcrKey(sourceId, pageIndex), response);
+  const runtime = currentComicOcrRuntime();
+  const response = await fetchComicOcrStatus(
+    sourceId,
+    pageIndex,
+    options,
+    documentRevision,
+  );
+  runtime.assert(options?.signal);
+  if (!isExactDocumentRevision(documentRevision))
+    observeComicPageOcr(
+      comicPageOcrKey(sourceId, pageIndex, documentRevision),
+      response,
+    );
   return response;
 };
 
@@ -278,7 +380,9 @@ export const scanComicOcrPage = async (
   sourceId: string,
   pageIndex: number,
   options?: RequestInit,
+  documentRevision?: string,
 ) => {
+  const runtime = currentComicOcrRuntime();
   const response = (await apiPost(
     "/api/content/ocr/scan",
     {
@@ -286,10 +390,13 @@ export const scanComicOcrPage = async (
       target: { kind: "page", id: String(pageIndex), index: pageIndex },
       trigger: "manual_current_target",
       force: true,
+      ...(documentRevision ? { document_revision: documentRevision } : {}),
     },
     options,
   )) as ContentOcrResponse;
-  const key = comicPageOcrKey(sourceId, pageIndex);
+  runtime.assert(options?.signal);
+  requireComicOcrIdentity(response, sourceId, documentRevision);
+  const key = comicPageOcrKey(sourceId, pageIndex, documentRevision);
   const activityRef: ComicPageOcrActivityRef = {
     taskId: `visual-ocr-page:${sourceId}:${pageIndex}:${Date.now()}`,
     platform: getActivityPlatform(),
@@ -303,7 +410,14 @@ export const scanComicOcrPage = async (
   });
   observeComicPageOcr(key, response);
   if (hasComicOcrTask(activityRef.taskId)) {
-    scheduleComicPageOcrPoll(sourceId, pageIndex);
+    scheduleComicPageOcrPoll(sourceId, pageIndex, documentRevision);
+  } else if (
+    isExactDocumentRevision(documentRevision) &&
+    (response.status === "ready" || response.status === "no_text")
+  ) {
+    void readWebPageOcr(sourceId, pageIndex, documentRevision, options).catch(
+      () => {},
+    );
   }
   return response;
 };
@@ -345,6 +459,8 @@ function observeComicOcrJob(job: ContentOcrJobResponse): void {
     return;
   }
   if (!hasComicOcrTask(taskRef.taskId)) return;
+  invalidateWebOcrResults();
+  comicOcrTitles.delete(job.source_id);
   if (job.status === "completed") {
     visualActivity.ocrCompleted({
       ...taskRef,
@@ -370,11 +486,14 @@ async function fetchComicOcrItemJob(
 }
 
 function scheduleComicOcrPoll(sourceId: string): void {
+  const runtime = currentComicOcrRuntime();
   if (comicOcrPollTimers.has(sourceId)) return;
   const poll = async () => {
-    comicOcrPollTimers.delete(sourceId);
+    let nextDelay: number | null = null;
     try {
+      runtime.assert();
       const response = await fetchComicOcrItemJob(sourceId);
+      runtime.assert();
       if (response.job) observeComicOcrJob(response.job);
       if (
         response.job &&
@@ -382,14 +501,19 @@ function scheduleComicOcrPoll(sourceId: string): void {
           response.job.status === "processing") &&
         hasComicOcrTask(`visual-ocr:${response.job.job_id}`)
       ) {
-        comicOcrPollTimers.set(sourceId, setTimeout(poll, 2000));
+        nextDelay = 2000;
       }
     } catch {
       const hasTrackedSource = getSemanticBackgroundTasks().some(
         (task) => task.domain === "visual" && task.resource.id === sourceId,
       );
-      if (hasTrackedSource) {
-        comicOcrPollTimers.set(sourceId, setTimeout(poll, 5000));
+      if (runtime.isCurrent() && hasTrackedSource) nextDelay = 5000;
+    } finally {
+      if (runtime.isCurrent()) {
+        comicOcrPollTimers.delete(sourceId);
+        if (nextDelay !== null)
+          comicOcrPollTimers.set(sourceId, setTimeout(poll, nextDelay));
+        else comicOcrTitles.delete(sourceId);
       }
     }
   };
@@ -400,12 +524,14 @@ export const startComicOcrItemJob = async (
   sourceId: string,
   title?: string,
 ) => {
+  const runtime = currentComicOcrRuntime();
   const job = (await apiPost("/api/content/ocr/jobs", {
     source_id: sourceId,
     scope: "item",
     trigger: "manual_item_batch",
     force: true,
   })) as ContentOcrJobResponse;
+  runtime.assert();
   if (title?.trim()) comicOcrTitles.set(sourceId, title.trim());
   observeComicOcrJob(job);
   if (job.status === "queued" || job.status === "processing") {
@@ -418,7 +544,9 @@ export const getComicOcrItemJob = async (
   sourceId: string,
   options?: RequestInit,
 ) => {
+  const runtime = currentComicOcrRuntime();
   const response = await fetchComicOcrItemJob(sourceId, options);
+  runtime.assert(options?.signal);
   if (response.job) {
     observeComicOcrJob(response.job);
     if (

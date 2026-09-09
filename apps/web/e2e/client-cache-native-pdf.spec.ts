@@ -1,0 +1,353 @@
+import { createHash } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { e2eAccessToken, installStrictApiMock } from "./helpers/apiMock";
+import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
+import { createPdfReaderCacheHost } from "../../../packages/shared/src/clientCache/pdfReaderCacheBridge";
+import { createMemoryCacheStorage } from "../../../packages/shared/src/clientCache/memoryStorage";
+import {
+  unwrapPdfReaderMessage,
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "../../../packages/shared/src/utils/pdfReaderSession";
+
+test("native-hosted PDF restores its scoped directory without browser auth, fences live progress, and retires the bridge", async ({
+  page,
+}) => {
+  const sourceId = "pdf:native-cache:0";
+  // Native transport is simulated, but the production host validator/handler is
+  // real. This storage survives WebView reloads outside the browser context.
+  const nativeDisk = createMemoryCacheStorage();
+  const nativeHosts = new Map<
+    string,
+    ReturnType<typeof createPdfReaderCacheHost>
+  >();
+  const bridgeFailures: string[] = [];
+  let nativeClock = Date.now();
+  let activeNativeSession = "";
+  await page.exposeFunction(
+    "__nativePdfCacheRequest",
+    (packet: string, session: PdfReaderSession) => {
+      activeNativeSession = session.id;
+      const payload = unwrapPdfReaderMessage(packet, session) as {
+        expiresAt: number;
+      };
+      nativeClock = payload.expiresAt - 1_500; // Match Playwright's controlled device clock.
+      let host = nativeHosts.get(session.id);
+      if (!host) {
+        host = createPdfReaderCacheHost({
+          session,
+          now: () => nativeClock,
+          isCurrent: () => activeNativeSession === session.id,
+          canRestore: () => true,
+          getStorage: async () => nativeDisk,
+          invalidate: async () => {
+            await nativeDisk.invalidate(session.scope, ["visual-content"]);
+            return true;
+          },
+          postMessage: (message) => {
+            void page
+              .evaluate(
+                (data) =>
+                  window.dispatchEvent(new MessageEvent("message", { data })),
+                wrapPdfReaderMessage(session, message),
+              )
+              .catch((error: unknown) => bridgeFailures.push(String(error)));
+          },
+        });
+        nativeHosts.set(session.id, host);
+      }
+      host.handle(payload);
+    },
+  );
+  await page.clock.install();
+  page.on("pageerror", (error) =>
+    console.error("Native PDF fixture runtime error:", error.message),
+  );
+  const bytes = createTwoPagePdfBytes();
+  const revision = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+  await page.addInitScript(
+    ({ token, sourceId }) => {
+      const session = {
+        version: 1,
+        id: crypto.randomUUID(),
+        sourceId,
+        baseUrl: location.origin,
+        scope: JSON.stringify([
+          location.origin,
+          localStorage.getItem("native-fixture-account") ?? "account-a",
+        ]),
+        displayUntil: Date.now() + 23 * 60 * 60 * 1000,
+      };
+      Object.assign(window, {
+        __nativeFixtureSession: session,
+        __nativePackets: [],
+        __lumoraNativePdfBootstrap: { session, accessToken: token },
+        ReactNativeWebView: {
+          postMessage: (value: string) => {
+            const packet = JSON.parse(value);
+            (window as any).__nativePackets.push(packet);
+            if (packet.message?.type === "PDF_CACHE_REQUEST")
+              void (window as any).__nativePdfCacheRequest(value, session);
+          },
+        },
+      });
+      localStorage.setItem("access_token", "unrelated-browser-token");
+      localStorage.setItem("refresh_token", "unrelated-browser-refresh");
+      localStorage.setItem("token_expiry", "1");
+      localStorage.setItem("ui_locale", "en-US");
+    },
+    { token: e2eAccessToken, sourceId },
+  );
+  let phase = "cold";
+  let release!: () => void;
+  let barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const reads: Array<{ phase: string; path: string }> = [];
+  const writes: Array<{
+    anchor: { index: number };
+    document_revision: string;
+  }> = [];
+  const authRequests: string[] = [];
+  let deniedAssetReads = 0;
+  let textWindowRequests = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/auth/"))
+      authRequests.push(request.url());
+  });
+  await installStrictApiMock(page, "native PDF cache", async (route, url) => {
+    if (url.pathname === "/api/logs") {
+      await route.fulfill({ status: 204 });
+      return true;
+    }
+    expect(
+      route.request().headers().authorization,
+      `Native credential on ${url.pathname}`,
+    ).toBe(`Bearer ${e2eAccessToken}`);
+    if (
+      url.pathname === "/api/content/bundle" ||
+      url.pathname === "/api/content/progress"
+    ) {
+      if (route.request().method() !== "GET") {
+        const body = route.request().postDataJSON();
+        writes.push(body);
+        await route.fulfill({ json: { ...body, updated_at: null } });
+        return true;
+      }
+      const requestedPhase = phase;
+      const isDirectoryRead =
+        url.pathname.endsWith("bundle") &&
+        !url.searchParams.has("include_text_layer");
+      const isResumeRead = url.pathname.endsWith("progress");
+      const isTextWindow =
+        url.pathname.endsWith("bundle") &&
+        url.searchParams.has("include_text_layer");
+      if (isTextWindow) textWindowRequests++;
+      if (isDirectoryRead || isResumeRead) {
+        reads.push({ phase: requestedPhase, path: url.pathname });
+        if (requestedPhase === "held" || requestedPhase === "other-account")
+          await barrier;
+      }
+      if (url.pathname.endsWith("bundle"))
+        await route.fulfill({
+          headers: { ETag: '"native-pdf-v1"' },
+          json: {
+            id: sourceId,
+            source_type: "pdf",
+            title: "Native cached PDF",
+            metadata: {
+              document_revision: revision,
+              document_asset_path: "document",
+              page_count: 2,
+              page_refs: [0, 1].map((index) => ({
+                index,
+                asset_path: `pages/${index}`,
+                width: 400,
+                height: 600,
+              })),
+              pdf_load_policy: {
+                version: 1,
+                mode: "verified_flat_direct",
+                page_count: 2,
+              },
+              text_layer: {
+                pages:
+                  isTextWindow && textWindowRequests === 1
+                    ? [
+                        {
+                          page_index: 0,
+                          status: "unavailable",
+                          error_code: "pdf_text_extraction_failed",
+                        },
+                      ]
+                    : [],
+              },
+            },
+          },
+        });
+      else
+        await route.fulfill({
+          json: {
+            source_id: sourceId,
+            source_type: "pdf",
+            document_revision: revision,
+            anchor: { kind: "page", index: requestedPhase === "cold" ? 1 : 0 },
+            updated_at: null,
+          },
+        });
+      return true;
+    }
+    if (url.pathname === "/api/content/asset") {
+      expect(url.searchParams.get("document_revision")).toBe(revision);
+      expect(url.searchParams.has("access_token")).toBe(false);
+      if (phase === "asset-denied") {
+        deniedAssetReads++;
+        await route.fulfill({
+          status: 403,
+          json: { detail: "private PDF asset failure" },
+        });
+        return true;
+      }
+      await route.fulfill({ contentType: "application/pdf", body: bytes });
+      return true;
+    }
+    if (url.pathname === "/api/content/annotations") {
+      await route.fulfill({ json: { items: [] } });
+      return true;
+    }
+    return false;
+  });
+  const send = async (message: unknown) =>
+    page.evaluate((payload) => {
+      const session = (window as any).__nativeFixtureSession;
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            version: 1,
+            sessionId: session.id,
+            scope: session.scope,
+            sourceId: session.sourceId,
+            message: payload,
+          }),
+        }),
+      );
+    }, message);
+
+  await page.goto("/mobile-pdf/native-cache");
+  await expect(
+    page.getByRole("heading", { name: "Native cached PDF" }),
+  ).toBeVisible();
+  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
+  expect(authRequests).toEqual([]);
+  expect(writes).toEqual([]);
+  expect(
+    await page.evaluate(() =>
+      (window as any).__nativePackets.filter(
+        (packet: any) => packet.message?.type === "PDF_CONTENT_CHANGED",
+      ),
+    ),
+  ).toEqual([]);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(textWindowRequests).toBe(1);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  expect(textWindowRequests).toBe(2);
+  await page.clock.fastForward(1_000);
+  expect(writes).toEqual([]);
+  await expect.poll(async () => (await nativeDisk.usage()).entries).toBe(1);
+  expect(
+    await page.evaluate(async () =>
+      (await indexedDB.databases()).map((database) => database.name),
+    ),
+  ).not.toContain("lumoralingo-client-read-cache");
+  expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBe(
+    "unrelated-browser-token",
+  );
+
+  await page.clock.fastForward(3_600_001);
+  phase = "held";
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { name: "Native cached PDF" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "You can browse this PDF. Page progress is not saved until your reading position is confirmed.",
+      ),
+    ).toBeVisible();
+    await expect
+      .poll(() => reads.filter((read) => read.phase === "held").length)
+      .toBe(2);
+    await send({ type: "GO_TO_PAGE", pageIndex: 1 });
+    await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+    await page.waitForTimeout(650);
+    expect(writes).toEqual([]);
+  } finally {
+    phase = "ready";
+    release();
+  }
+  await expect.poll(() => writes.length).toBeGreaterThan(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as any).__nativePackets.filter(
+            (packet: any) =>
+              packet.message?.type === "PDF_CONTENT_CHANGED" &&
+              packet.message.operation === "progress",
+          ).length,
+      ),
+    )
+    .toBeGreaterThan(0);
+  for (const write of writes)
+    expect(write).toMatchObject({
+      anchor: { index: 1 },
+      document_revision: revision,
+    });
+  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+  await send({ type: "RETIRE" });
+  await expect(
+    page.getByText(
+      "Your session expired. Sign in again, then reopen this PDF.",
+    ),
+  ).toBeVisible();
+  await send({ type: "SET_AUTH", accessToken: "late-token", retry: true });
+  await expect(
+    page.getByRole("heading", { name: "Native cached PDF" }),
+  ).toHaveCount(0);
+  expect(authRequests).toEqual([]);
+
+  phase = "other-account";
+  barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.evaluate(() =>
+    localStorage.setItem("native-fixture-account", "account-b"),
+  );
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect
+      .poll(() => reads.filter((read) => read.phase === "other-account").length)
+      .toBeGreaterThan(0);
+    await expect(
+      page.getByRole("heading", { name: "Native cached PDF" }),
+    ).toHaveCount(0);
+  } finally {
+    phase = "ready";
+    release();
+  }
+  await expect(
+    page.getByRole("heading", { name: "Native cached PDF" }),
+  ).toBeVisible();
+  phase = "asset-denied";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect.poll(() => deniedAssetReads).toBeGreaterThan(0);
+  await expect(
+    page.getByRole("heading", { name: "Native cached PDF" }),
+  ).toHaveCount(0);
+  await expect(page.getByText("private PDF asset failure")).toHaveCount(0);
+  expect(bridgeFailures).toEqual([]);
+  nativeHosts.forEach((host) => host.dispose());
+});

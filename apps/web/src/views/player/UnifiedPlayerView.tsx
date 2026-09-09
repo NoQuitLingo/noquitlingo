@@ -368,6 +368,7 @@ export default function UnifiedPlayerView() {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation,
     isExplaining,
     explainStyle,
@@ -487,6 +488,8 @@ export default function UnifiedPlayerView() {
     bundle,
     loading,
     error,
+    refreshError,
+    refreshFailed,
     audioUrl,
     audioSourcePending,
     podcastAudioSource,
@@ -2486,6 +2489,7 @@ export default function UnifiedPlayerView() {
     if (audiobookInitialSeekAppliedRef.current === bundleIdentity) return;
     if (!audioState.duration || audioState.duration <= 0) return;
 
+    if (typeof bundle.metadata?.current_position !== "number") return;
     const currentPosition = Number(bundle.metadata?.current_position || 0);
     if (currentPosition > 1 && currentPosition < audioState.duration - 1) {
       audioActions.seekTo(currentPosition);
@@ -2847,6 +2851,21 @@ export default function UnifiedPlayerView() {
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
+      {(refreshError || refreshFailed) && (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default px-4 py-2 text-sm text-text-muted"
+        >
+          <span>{refreshError || t("player:errors.openContentMessage")}</span>
+          <button
+            type="button"
+            onClick={retryBundleLoad}
+            className="shrink-0 text-action-primary-bg underline"
+          >
+            {t("player:actions.tryAgain")}
+          </button>
+        </div>
+      )}
       {sourceType === "podcast" ? (
         <PodcastIntensiveHeader
           title={bundle?.title || t("player:status.audioPlayer")}
@@ -3049,6 +3068,7 @@ export default function UnifiedPlayerView() {
           <WordInspector
             selectedWord={selectedWord}
             isInspecting={isInspecting}
+            onRetryDictionary={retryDictionary}
             inspectorData={inspectorData}
             onPlayAudio={handlePlayInspectorAudio}
             onLookupInteraction={recordLookupInteraction}

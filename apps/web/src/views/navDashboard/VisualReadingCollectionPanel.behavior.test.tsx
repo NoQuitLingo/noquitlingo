@@ -15,7 +15,7 @@ vi.mock("../../api/comic", () => ({
   startComicOcrItemJob: vi.fn(),
 }));
 
-const visualReadingSummary = {
+const visualReadingSummary: Awaited<ReturnType<typeof getSourceSummary>> = {
   schema_version: "1.0",
   collections: {
     reading: { count: 0, previews: [] },

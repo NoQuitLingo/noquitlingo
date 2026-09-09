@@ -2,12 +2,16 @@ import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import {
-  usePodcastFeedDetailQuery,
+  usePodcastFeedReadModel,
+  usePodcastFeedJobs,
   usePodcastMutations,
   useFavoriteEpisodeIds,
 } from "@lumoralingo/shared";
 import {
   podcastApi,
+  authFetch,
+  runWithRequestDeadline,
+  type FeedDetailResponse,
   type PodcastEpisodeProgressFilter,
 } from "@lumoralingo/api";
 import {
@@ -18,7 +22,14 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import { PodcastDetailView } from "../../src/components/podcast/PodcastDetailView";
 import { audioService } from "../../src/services/AudioService";
 import { ChevronLeft } from "lucide-react-native";
-import { useMemo, useState, useEffect, useRef, useCallback } from "react";
+import {
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useSyncExternalStore,
+} from "react";
 import {
   usePodcastStore,
   selectCurrentEpisode,
@@ -42,12 +53,38 @@ import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../src/utils/mobileActionFailure";
+import { getMobileClientCache } from "../../src/lib/mobileClientCache";
+import { resolvePodcastReadAction } from "../../src/features/podcast/resolvePodcastReadAction";
+import { downloadService } from "../../src/services/DownloadService";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 export default function PodcastDetailScreen() {
   const { STYLE_BORDER_DEFAULT } = usePodcastStyles();
   const { colors, surfaces } = useMobileTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const cache = getMobileClientCache();
+  const cacheScope = useSyncExternalStore(
+    useCallback((listener) => cache.subscribe(listener), [cache]),
+    useCallback(() => cache.getScope(), [cache]),
+  );
+  const pendingActions = useRef(new Set<AbortController>());
+  const playIntent = useRef(0);
+  const scopeEpoch = useRef(0);
+  const renderEpoch = scopeEpoch.current;
+  useEffect(() => {
+    const cancel = () => {
+      scopeEpoch.current += 1;
+      for (const controller of pendingActions.current) controller.abort();
+      pendingActions.current.clear();
+    };
+    const unsubscribe = cache.subscribe((change) => {
+      if (change.kind === "scope" || change.kind === "denied") cancel();
+    });
+    return () => {
+      unsubscribe();
+      cancel();
+    };
+  }, [cache]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const feedId = parseInt(id, 10);
@@ -59,14 +96,13 @@ export default function PodcastDetailScreen() {
   );
   const [progressFilter, setProgressFilter] =
     useState<PodcastEpisodeProgressFilter>("all");
-  const podcastDetailQueryOptions = useMemo(
-    () => ({ ...podcastQueryOptions, progressFilter }),
-    [podcastQueryOptions, progressFilter],
-  );
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [refreshBusy, setRefreshBusy] = useState(false);
+  const [resolvingEpisodeId, setResolvingEpisodeId] = useState<number | null>(
+    null,
+  );
   const [transcriptStatus, setTranscriptStatus] = useState<
     Record<number, string>
   >({});
@@ -111,20 +147,107 @@ export default function PodcastDetailScreen() {
     };
   }, [debouncedQuery, progressFilter]);
 
-  const {
-    data,
-    isLoading,
-    isFetchingNextPage,
-    hasNextPage,
-    hasError: error,
-    failure,
-    refetch,
-    fetchNextPage,
-  } = usePodcastFeedDetailQuery(
+  const feedModel = usePodcastFeedReadModel({
+    cache,
+    request: authFetch,
     feedId,
-    debouncedQuery,
-    PAGE_SIZE,
-    podcastDetailQueryOptions,
+    locale,
+    query: debouncedQuery,
+    pageSize: PAGE_SIZE,
+    progressFilter,
+    enabled: Boolean(cacheScope && podcastScopeKey),
+    scopeKey: podcastScopeKey,
+  });
+  const { isLoadingMore: isFetchingNextPage, hasNextPage } = feedModel.data;
+  const liveJobs = usePodcastFeedJobs({
+    cache,
+    request: authFetch,
+    episodeIds: feedModel.data.episodes.map((episode) => episode.id),
+  });
+  const failure =
+    feedModel.data.failure ??
+    feedModel.data.stateFailure ??
+    liveJobs.data.failure;
+  const error = Boolean(failure);
+  const {
+    refresh: refetch,
+    loadMore: fetchNextPage,
+    retry: retryFeed,
+  } = feedModel.actions;
+  const retry = useCallback(async () => {
+    await Promise.all([
+      ...(feedModel.data.failure || feedModel.data.stateFailure
+        ? [retryFeed()]
+        : []),
+      ...(liveJobs.data.failure ? [liveJobs.actions.retry()] : []),
+    ]);
+  }, [
+    feedModel.data.failure,
+    feedModel.data.stateFailure,
+    retryFeed,
+    liveJobs.data.failure,
+    liveJobs.actions.retry,
+  ]);
+  // Only the presentational list consumes these defaults. An unknown preview
+  // draws no progress badge and offers no subscription action. Never seed
+  // playback/download owners or their queues with this compatibility shape.
+  const data = useMemo<FeedDetailResponse | undefined>(() => {
+    if (!feedModel.data.feed) return undefined;
+    return {
+      feed: feedModel.data.feed,
+      total_episodes: feedModel.data.totalEpisodes,
+      is_subscribed: feedModel.data.isSubscribed ?? false,
+      episodes: feedModel.data.episodes.map(
+        ({ preview, transcript_available, ...core }) => ({
+          ...core,
+          position_seconds: preview?.position_seconds ?? 0,
+          is_finished: preview?.is_finished ?? false,
+          progress_percent: preview?.progress_percent,
+          transcript_status: transcript_available ? "completed" : "none",
+        }),
+      ),
+    };
+  }, [
+    feedModel.data.feed,
+    feedModel.data.totalEpisodes,
+    feedModel.data.isSubscribed,
+    feedModel.data.episodes,
+  ]);
+
+  const runCurrentAction = useCallback(
+    async (operation: string, work: (signal: AbortSignal) => Promise<void>) => {
+      if (
+        !cacheScope ||
+        cache.getScope() !== cacheScope ||
+        renderEpoch !== scopeEpoch.current
+      )
+        return;
+      const controller = new AbortController();
+      pendingActions.current.add(controller);
+      try {
+        await work(controller.signal);
+      } catch (actionError) {
+        if (!controller.signal.aborted) {
+          void showNativeAlert(
+            getMobileActionFailureFeedback(
+              actionError,
+              {
+                titleDescriptor: describeMessage(
+                  "podcast:feed.unavailableTitle",
+                ),
+                messageDescriptor: describeMessage(
+                  "podcast:feed.unavailableMessage",
+                ),
+              },
+              { operation },
+            ),
+          );
+        }
+      } finally {
+        pendingActions.current.delete(controller);
+      }
+    },
+    [cache, cacheScope, renderEpoch],
   );
 
   const totalEpisodes = data?.total_episodes || 0;
@@ -142,10 +265,19 @@ export default function PodcastDetailScreen() {
 
     refreshInFlightRef.current = true;
     setRefreshBusy(true);
+    const epoch = scopeEpoch.current;
+    const stillActive = () =>
+      isMountedRef.current &&
+      activeFeedIdRef.current === feedId &&
+      epoch === scopeEpoch.current;
     let refreshFailureShown = false;
     try {
-      await podcastApi.refreshFeed(feedId);
+      await runWithRequestDeadline(
+        (signal) => podcastApi.refreshFeed(feedId, { signal }),
+        15_000,
+      );
     } catch (error) {
+      if (!stillActive()) return;
       refreshFailureShown = true;
       void showNativeAlert(
         getMobileActionFailureFeedback(
@@ -160,6 +292,7 @@ export default function PodcastDetailScreen() {
         ),
       );
     } finally {
+      if (!stillActive()) return;
       try {
         await refetch();
       } catch (error) {
@@ -174,8 +307,10 @@ export default function PodcastDetailScreen() {
           });
         }
       } finally {
-        refreshInFlightRef.current = false;
-        setRefreshBusy(false);
+        if (stillActive()) {
+          refreshInFlightRef.current = false;
+          setRefreshBusy(false);
+        }
       }
     }
   }, [feedId, refetch]);
@@ -194,8 +329,11 @@ export default function PodcastDetailScreen() {
   }, [router]);
 
   const isActiveTranscriptPoll = useCallback(
-    () => isMountedRef.current && activeFeedIdRef.current === feedId,
-    [feedId],
+    () =>
+      isMountedRef.current &&
+      activeFeedIdRef.current === feedId &&
+      renderEpoch === scopeEpoch.current,
+    [feedId, renderEpoch],
   );
 
   const { openIntensiveListening } = usePodcastIntensiveListeningAction({
@@ -211,7 +349,15 @@ export default function PodcastDetailScreen() {
     setQuery("");
     setDebouncedQuery("");
     setTranscriptStatus({});
-  }, [feedId]);
+    setProgressFilter("all");
+    refreshInFlightRef.current = false;
+    setRefreshBusy(false);
+    setResolvingEpisodeId(null);
+    setPlaylistModalOpen(false);
+    setPlaylistTargetEpisodeId(null);
+    setPlaylists([]);
+    setFavoriteLoading({});
+  }, [feedId, cacheScope]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -249,7 +395,7 @@ export default function PodcastDetailScreen() {
     });
   }, [failure]);
 
-  if (error) {
+  if (error && !data) {
     return (
       <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View
@@ -284,7 +430,7 @@ export default function PodcastDetailScreen() {
           <View className="flex-row gap-3">
             <TouchableOpacity
               accessibilityRole="button"
-              onPress={() => void refetch()}
+              onPress={() => void retry()}
               className="bg-action-primary-bg px-4 py-3 rounded-xl"
             >
               <Text className="text-action-primary-fg font-semibold">
@@ -306,7 +452,7 @@ export default function PodcastDetailScreen() {
     );
   }
 
-  if (isLoading || !data) {
+  if (!data) {
     return (
       <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
         <View
@@ -344,10 +490,23 @@ export default function PodcastDetailScreen() {
   }
 
   const handleSubscribe = async () => {
+    const epoch = scopeEpoch.current;
+    const stillActive = () =>
+      epoch === scopeEpoch.current &&
+      isMountedRef.current &&
+      activeFeedIdRef.current === feedId;
     try {
-      await subscribe(data.feed.rss_url);
+      // Private RSS credentials were deliberately removed from the read cache.
+      const current = await runWithRequestDeadline(
+        (signal) => podcastApi.getFeed(feedId, 1, 0, "", "all", { signal }),
+        15_000,
+      );
+      if (!stillActive()) return;
+      if (!current.is_subscribed) await subscribe(current.feed.rss_url);
+      if (!stillActive()) return;
       await refetch();
     } catch (error) {
+      if (!stillActive()) return;
       reportMobileActionFailure(error, {
         operation: "podcast.subscription.subscribe",
       });
@@ -509,7 +668,7 @@ export default function PodcastDetailScreen() {
     }
   };
 
-  const currentEpisodeId = currentEpisode?.id ?? null;
+  const currentEpisodeId = resolvingEpisodeId ?? currentEpisode?.id ?? null;
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -535,6 +694,21 @@ export default function PodcastDetailScreen() {
         </Text>
       </View>
 
+      {failure ? (
+        <View className="px-4 py-2">
+          <Text className="text-text-secondary">
+            {t("podcast:feed.unavailableMessage")}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => void retry()}
+          >
+            <Text className="text-action-primary-bg">
+              {t("podcast:actions.tryAgain")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
       <PodcastDetailView
         data={data}
         isRefreshing={refreshBusy}
@@ -542,7 +716,9 @@ export default function PodcastDetailScreen() {
         onRefresh={() => {
           void handleRefreshFeed();
         }}
-        onSubscribe={handleSubscribe}
+        onSubscribe={
+          feedModel.data.isSubscribed === false ? handleSubscribe : undefined
+        }
         isSubscribing={isSubscribing}
         query={query}
         onQueryChange={setQuery}
@@ -554,29 +730,59 @@ export default function PodcastDetailScreen() {
         onLoadMore={() => {
           void loadMore();
         }}
-        transcriptStatus={transcriptStatus}
+        transcriptStatus={{ ...liveJobs.data.statuses, ...transcriptStatus }}
         currentEpisodeId={currentEpisodeId}
-        isCurrentEpisodePlaying={isPlaying}
-        isCurrentEpisodeBuffering={isBuffering}
-        onPlayEpisode={(episode) => {
-          // Queue navigation before playback publishes its first store burst.
-          router.push(
-            mobileRoutes.podcastPlayer(
-              episode.id,
-              mobileRoutes.podcastFeed(feedId),
-            ) as never,
-          );
-          void audioService.playEpisode(episode, undefined, "normal", {
-            mode: "channel",
-            feedId,
-            feedTitle: data.feed.title,
-            sourceOrder: playbackSourceOrder,
-            sourceName: data.feed.title,
-            queue: data.episodes,
+        isCurrentEpisodePlaying={resolvingEpisodeId == null && isPlaying}
+        isCurrentEpisodeBuffering={resolvingEpisodeId != null || isBuffering}
+        onPlayEpisode={(preview) => {
+          const intent = ++playIntent.current;
+          setResolvingEpisodeId(preview.id);
+          void runCurrentAction("podcast.feed.play", async (signal) => {
+            const episode = await resolvePodcastReadAction(preview.id, {
+              expectedScope: cacheScope,
+              allowDownloadedAudio: true,
+              signal,
+            });
+            if (signal.aborted || intent !== playIntent.current) return;
+            router.push(
+              mobileRoutes.podcastPlayer(
+                episode.id,
+                mobileRoutes.podcastFeed(feedId),
+              ) as never,
+            );
+            // Current-list ownership fetches the rest. Never seed autoplay with
+            // read-preview progress or credential-stripped audio addresses.
+            await audioService.playEpisode(episode, undefined, "normal", {
+              mode: "channel",
+              feedId,
+              feedTitle: data.feed.title,
+              sourceOrder: playbackSourceOrder,
+              sourceName: data.feed.title,
+            });
+          }).finally(() => {
+            if (intent === playIntent.current && isMountedRef.current)
+              setResolvingEpisodeId(null);
           });
         }}
-        onIntensiveEpisode={(episode) => {
-          void openIntensiveListening(episode);
+        onDownloadEpisode={(preview) => {
+          void runCurrentAction("podcast.feed.download", async (signal) => {
+            const episode = await resolvePodcastReadAction(preview.id, {
+              expectedScope: cacheScope,
+              allowDownloadedAudio: false,
+              signal,
+            });
+            if (!signal.aborted) await downloadService.downloadEpisode(episode);
+          });
+        }}
+        onIntensiveEpisode={(preview) => {
+          void runCurrentAction("podcast.feed.intensive", async (signal) => {
+            const episode = await resolvePodcastReadAction(preview.id, {
+              expectedScope: cacheScope,
+              allowDownloadedAudio: true,
+              signal,
+            });
+            if (!signal.aborted) await openIntensiveListening(episode);
+          });
         }}
         favoriteEpisodeIds={favoriteIdSet}
         favoriteLoading={favoriteLoading}

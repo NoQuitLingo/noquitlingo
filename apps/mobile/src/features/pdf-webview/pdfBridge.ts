@@ -3,6 +3,11 @@ import {
   type MessageDescriptor,
   type SupportedUiLocale,
 } from "@lumoralingo/i18n";
+import {
+  wrapPdfReaderMessage,
+  type PdfReaderSession,
+} from "@lumoralingo/shared";
+import type { PdfCacheHostMessage } from "@lumoralingo/shared/client-cache";
 
 export type PdfBridgeRect = {
   left: number;
@@ -33,6 +38,11 @@ export type PdfReaderErrorOperation =
   | "progress";
 
 export type PdfReaderBridgeMessage =
+  | {
+      type: "PDF_CONTENT_CHANGED";
+      sourceId: string;
+      operation: "progress" | "ocr";
+    }
   | {
       type: "PDF_READY";
       sourceId: string;
@@ -83,12 +93,13 @@ export type PdfReaderErrorAction =
 export type PdfReaderShellFailureAction = "fallback_visual" | "show_error";
 
 export type NativePdfReaderMessage =
+  | PdfCacheHostMessage
   | {
       type: "SET_AUTH";
       accessToken: string | null;
-      baseUrl: string;
       retry?: boolean;
     }
+  | { type: "RETIRE" }
   | { type: "GO_TO_PAGE"; pageIndex: number }
   | { type: "REFRESH_ANNOTATIONS" }
   | { type: "SET_THEME"; colorScheme: "light" | "dark" }
@@ -190,6 +201,17 @@ export const parsePdfReaderBridgeMessage = (
         annotationCount: isFiniteNumber(parsed.annotationCount)
           ? parsed.annotationCount
           : undefined,
+      };
+    case "PDF_CONTENT_CHANGED":
+      if (
+        parsed.sourceId !== expectedSourceId ||
+        (parsed.operation !== "progress" && parsed.operation !== "ocr")
+      )
+        return null;
+      return {
+        type: "PDF_CONTENT_CHANGED",
+        sourceId: expectedSourceId,
+        operation: parsed.operation,
       };
     case "PAGE_CHANGED":
       if (
@@ -313,9 +335,12 @@ export const parsePdfReaderBridgeMessage = (
   }
 };
 
-export const buildNativePdfReaderScript = (message: NativePdfReaderMessage) => `
+export const buildNativePdfReaderScript = (
+  message: NativePdfReaderMessage,
+  session: PdfReaderSession,
+) => `
   (function () {
-    window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(JSON.stringify(message))} }));
+    window.dispatchEvent(new MessageEvent('message', { data: ${JSON.stringify(wrapPdfReaderMessage(session, message))} }));
   })();
   true;
 `;

@@ -11,6 +11,7 @@ import { CheckCircle, BookMarked, Trophy } from "lucide-react";
 import SentenceInspector from "../../reading/SentenceInspector";
 import { getGapTypeInfo, DIFFICULTY_CHOICES } from "../constants";
 import { usePodcast } from "../../../context/PodcastContext";
+import type { SentenceStudyHighlights } from "@lumoralingo/shared";
 
 interface Progress {
   studied_count: number;
@@ -19,13 +20,7 @@ interface Progress {
 
 interface UnclearSentenceInfo {
   sentence_index: number;
-  unclear_choice?: string;
-}
-
-interface StudyHighlights {
-  word_clicks: string[];
-  phrase_clicks: string[];
-  unclear_sentences: UnclearSentenceInfo[];
+  unclear_choice?: string | null;
 }
 
 interface ArticleData {
@@ -40,8 +35,8 @@ interface SentenceItem {
 interface CompletedViewProps {
   article: ArticleData | null;
   sentences?: Array<string | SentenceItem>;
-  studyHighlights?: StudyHighlights;
-  progress?: Progress;
+  studyHighlights: SentenceStudyHighlights;
+  progress: Progress;
   onBack: () => void;
   onWordClick?: (word: string, sentence: string) => void;
   onAssistanceRequested?: (
@@ -52,7 +47,7 @@ interface CompletedViewProps {
 }
 
 // Get border/bg class based on unclear type
-const getUnclearSentenceStyle = (unclearChoice?: string) => {
+const getUnclearSentenceStyle = (unclearChoice?: string | null) => {
   const gapInfo = getGapTypeInfo(unclearChoice || "both");
   // Use slightly more vibrant/visible styles for the dark theme
   return `border-s-2 ${gapInfo.cssClasses.border} bg-surface-card ps-4`;
@@ -106,12 +101,8 @@ const HighlightedText = ({
 const CompletedView = ({
   article,
   sentences = [],
-  studyHighlights = {
-    word_clicks: [],
-    phrase_clicks: [],
-    unclear_sentences: [],
-  },
-  progress = { studied_count: 0, clear_count: 0 },
+  studyHighlights,
+  progress,
   onBack,
   onWordClick,
   onAssistanceRequested,
@@ -330,7 +321,15 @@ const CompletedView = ({
       {/* Sentence Inspector */}
       <SentenceInspector
         sentence={selectedSentence}
-        unclearInfo={selectedSentenceInfo}
+        unclearInfo={
+          selectedSentenceInfo
+            ? {
+                ...selectedSentenceInfo,
+                unclear_choice:
+                  selectedSentenceInfo.unclear_choice ?? undefined,
+              }
+            : null
+        }
         isOpen={!!selectedSentence}
         onClose={closeSentenceInspector}
         onAssistanceRequested={(stage, trigger) => {

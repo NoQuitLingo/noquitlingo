@@ -105,7 +105,12 @@ export async function createIndexedDbClientCache(
         return;
       if (
         (data.reason !== undefined &&
-          !["unauthorized", "forbidden", "not-found"].includes(data.reason)) ||
+          ![
+            "unauthorized",
+            "forbidden",
+            "not-found",
+            "revision-changed",
+          ].includes(data.reason)) ||
         (data.domains !== undefined &&
           (!Array.isArray(data.domains) ||
             data.domains.length >
@@ -299,7 +304,7 @@ export async function createIndexedDbClientCache(
       });
       channel?.postMessage({ scope, domains, reason });
     },
-    usage: (scope) =>
+    usage: (scope, domains) =>
       transaction(async (tx) => {
         const index = tx.objectStore("metadata");
         const rows = (await request(
@@ -307,9 +312,12 @@ export async function createIndexedDbClientCache(
             ? index.getAll()
             : index.index("scope").getAll(scope),
         )) as CacheMetadata[];
+        const selected = domains
+          ? rows.filter((row) => domains.includes(row.domain))
+          : rows;
         return {
-          entries: rows.length,
-          bytes: rows.reduce((total, row) => total + row.bytes, 0),
+          entries: selected.length,
+          bytes: selected.reduce((total, row) => total + row.bytes, 0),
         };
       }),
     subscribe(listener) {

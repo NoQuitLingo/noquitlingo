@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PodcastDownloadedButton } from "./PodcastDownloadedButton";
 import { PodcastDownloadTaskRow } from "./PodcastDownloadTaskRow";
+vi.mock("../CachedImage", () => import("../../test/uncachedImageViewMock"));
 
 describe("podcast download presentation", () => {
   it("uses the double check and keeps the remove-confirmation callback isolated from row playback", () => {

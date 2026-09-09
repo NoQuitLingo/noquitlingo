@@ -4,22 +4,28 @@
  * IMPORTANT: You must call setPlatformAdapter() before using this hook.
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   contentProgressApi,
+  runWithRequestDeadline,
   type ContentActivityRequest,
   type ContentAnchor,
   type ContentProgressRequest,
 } from "@lumoralingo/api";
-import { getPlatformAdapter } from "../platform/adapter";
-import { readAccountRegistry } from "../utils/accountRegistry";
+import { getPlatformAdapter, type StorageAdapter } from "../platform/adapter";
 import { notifyContentProgressChanged } from "../utils/contentProgressEvents";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
+import type { ReadingProgressBinding } from "../utils/readingProgressBinding";
+import {
+  acknowledgeReadingProgressOutbox,
+  readReadingProgressOutbox,
+  writeReadingProgressOutbox,
+  type ReadingProgressSnapshot,
+} from "../utils/readingProgressOutbox";
 
 const IDLE_THRESHOLD_MS = 30000;
 const PROGRESS_DEBOUNCE_MS = 1000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30000;
-const PENDING_PROGRESS_KEY_PREFIX = "lumoralingo:content-progress-pending:v1";
 
 export interface UseReadingTrackerProps {
   articleId: string;
@@ -28,6 +34,9 @@ export interface UseReadingTrackerProps {
   sourceType?: string;
   initialProgressSuppressed?: boolean;
   enabled?: boolean;
+  binding: ReadingProgressBinding | undefined;
+  ownerKey?: string;
+  onPermissionDenied?: (status: 401 | 403) => void;
 }
 
 export interface ReadingAnchorReportOptions {
@@ -43,17 +52,6 @@ export interface ReadingTrackerState {
   progressDirty: boolean;
   progressSuppressed: boolean;
   wordClickCount: number;
-}
-
-type PendingContentProgress = ContentProgressRequest & {
-  saved_at: string;
-  attempt_count: number;
-};
-
-interface PendingReadingArticle {
-  id?: string;
-  source_id?: string;
-  source_type?: string;
 }
 
 function getLocalDateString(date = new Date()): string {
@@ -79,8 +77,22 @@ function createInitialTrackerState(
   };
 }
 
-function encodeKeyPart(value: string): string {
-  return encodeURIComponent(value || "-");
+function createTrackerOwner(articleId: string, sourceType: string) {
+  const ref = <T>(current: T) => ({ current });
+  return {
+    sourceIdRef: ref(articleId),
+    sourceTypeRef: ref(sourceType),
+    activeArticleIdRef: ref(articleId),
+    suppressionSeededArticleIdRef: ref(""),
+    trackingEnabledRef: ref(false),
+    stateRef: ref(createInitialTrackerState(false, false)),
+    progressWriteChainRef: ref<Promise<void>>(Promise.resolve()),
+    timerRef: ref<{
+      idle: ReturnType<typeof setTimeout> | null;
+      progress: ReturnType<typeof setTimeout> | null;
+      activity: ReturnType<typeof setInterval> | null;
+    }>({ idle: null, progress: null, activity: null }),
+  };
 }
 
 function normalizeAnchor(anchor: ContentAnchor): ContentAnchor | null {
@@ -104,79 +116,6 @@ function getErrorStatus(error: unknown): number | null {
   return typeof responseStatus === "number" ? responseStatus : null;
 }
 
-async function getPendingProgressKeyForSource(
-  sourceType: string,
-  sourceId: string,
-): Promise<string> {
-  const storage = getPlatformAdapter()?.storage;
-  let accountId = "anonymous";
-  let backendOrigin = "default";
-
-  if (storage) {
-    try {
-      const registry = await readAccountRegistry(storage);
-      accountId = registry.activeAccountId || accountId;
-      backendOrigin =
-        registry.accounts.find(
-          (account) => account.id === registry.activeAccountId,
-        )?.backendBaseUrl || backendOrigin;
-    } catch {
-      accountId = "anonymous";
-      backendOrigin = "default";
-    }
-  }
-
-  return [
-    PENDING_PROGRESS_KEY_PREFIX,
-    encodeKeyPart(accountId),
-    encodeKeyPart(backendOrigin),
-    encodeKeyPart(sourceType),
-    encodeKeyPart(sourceId),
-  ].join(":");
-}
-
-export async function getPendingReadingProgress(
-  article: PendingReadingArticle,
-): Promise<ContentAnchor | null> {
-  const storage = getPlatformAdapter()?.storage;
-  const sourceType = article.source_type || "epub";
-  const sourceIds = Array.from(
-    new Set(
-      [article.id, article.source_id]
-        .map((value) => String(value || "").trim())
-        .filter(Boolean),
-    ),
-  );
-  if (!storage || sourceIds.length === 0) {
-    return null;
-  }
-
-  for (const sourceId of sourceIds) {
-    try {
-      const pending = JSON.parse(
-        (await storage.getItem(
-          await getPendingProgressKeyForSource(sourceType, sourceId),
-        )) || "null",
-      ) as PendingContentProgress | null;
-      if (
-        !pending ||
-        pending.source_type !== sourceType ||
-        pending.source_id !== sourceId
-      ) {
-        continue;
-      }
-      const anchor = normalizeAnchor(pending.anchor);
-      if (anchor) {
-        return anchor;
-      }
-    } catch {
-      continue;
-    }
-  }
-
-  return null;
-}
-
 export function useReadingTracker({
   articleId,
   articleTitle: _articleTitle,
@@ -184,19 +123,37 @@ export function useReadingTracker({
   sourceType = "epub",
   initialProgressSuppressed = false,
   enabled = true,
+  binding,
+  ownerKey,
+  onPermissionDenied,
 }: UseReadingTrackerProps) {
-  const sourceIdRef = useRef(articleId);
-  const sourceTypeRef = useRef(sourceType);
-  const activeArticleIdRef = useRef(articleId);
-  const suppressionSeededArticleIdRef = useRef(
-    initialProgressSuppressed ? articleId : "",
+  if (enabled && !binding)
+    throw new Error("Reading tracking requires an explicit account binding");
+  // Old callbacks and cleanup retain their own mutable state after an account
+  // or route change; they cannot read the next owner's source/anchor refs.
+  const owner = useMemo(
+    () => ({ ...createTrackerOwner(articleId, sourceType), binding }),
+    [articleId, sourceType, binding, ownerKey],
   );
-  const trackingEnabledRef = useRef(enabled);
+  const {
+    sourceIdRef,
+    sourceTypeRef,
+    activeArticleIdRef,
+    suppressionSeededArticleIdRef,
+    trackingEnabledRef,
+    stateRef,
+    progressWriteChainRef,
+    timerRef,
+  } = owner;
   trackingEnabledRef.current = enabled;
-  const stateRef = useRef<ReadingTrackerState>(
-    createInitialTrackerState(initialProgressSuppressed, enabled),
+  const reportPermissionDenied = useCallback(
+    (error: unknown) => {
+      const status = getErrorStatus(error);
+      if (binding?.isCurrent() && (status === 401 || status === 403))
+        onPermissionDenied?.(status);
+    },
+    [binding, onPermissionDenied],
   );
-  const progressWriteChainRef = useRef<Promise<void>>(Promise.resolve());
 
   if (activeArticleIdRef.current !== articleId) {
     activeArticleIdRef.current = articleId;
@@ -217,20 +174,10 @@ export function useReadingTracker({
     suppressionSeededArticleIdRef.current = articleId;
   }
 
-  const timerRef = useRef<{
-    idle: ReturnType<typeof setTimeout> | null;
-    progress: ReturnType<typeof setTimeout> | null;
-    activity: ReturnType<typeof setInterval> | null;
-  }>({
-    idle: null,
-    progress: null,
-    activity: null,
-  });
-
   useEffect(() => {
     sourceIdRef.current = articleId;
     sourceTypeRef.current = sourceType;
-  }, [articleId, sourceType]);
+  }, [articleId, sourceType, owner]);
 
   const recordActiveTime = useCallback(() => {
     if (!stateRef.current.isActive) {
@@ -244,7 +191,7 @@ export function useReadingTracker({
       stateRef.current.pendingActivityMs += elapsed;
     }
     stateRef.current.activeStartTime = now;
-  }, []);
+  }, [owner]);
 
   const resetIdleTimer = useCallback(() => {
     if (!trackingEnabledRef.current) {
@@ -262,38 +209,7 @@ export function useReadingTracker({
     timerRef.current.idle = setTimeout(() => {
       stateRef.current.isActive = false;
     }, IDLE_THRESHOLD_MS);
-  }, [recordActiveTime]);
-
-  const storePendingProgress = useCallback(
-    async (request: ContentProgressRequest) => {
-      const storage = getPlatformAdapter()?.storage;
-      if (!storage) {
-        return;
-      }
-
-      const pendingKey = await getPendingProgressKeyForSource(
-        request.source_type,
-        request.source_id,
-      );
-      let previousAttempts = 0;
-      try {
-        const previous = JSON.parse(
-          (await storage.getItem(pendingKey)) || "null",
-        ) as PendingContentProgress | null;
-        previousAttempts = previous?.attempt_count || 0;
-      } catch {
-        previousAttempts = 0;
-      }
-
-      const pending: PendingContentProgress = {
-        ...request,
-        saved_at: new Date().toISOString(),
-        attempt_count: previousAttempts + 1,
-      };
-      await storage.setItem(pendingKey, JSON.stringify(pending));
-    },
-    [],
-  );
+  }, [owner, recordActiveTime]);
 
   const enqueueProgressWrite = useCallback(
     (operation: () => Promise<void>): Promise<void> => {
@@ -309,69 +225,73 @@ export function useReadingTracker({
       );
       return queued;
     },
-    [],
+    [owner],
+  );
+
+  const sendBoundReceipt = useCallback(
+    async (
+      storage: StorageAdapter,
+      receipt: ReadingProgressSnapshot,
+    ): Promise<void> => {
+      // A frozen receipt belongs exclusively to conditional restoration, not to
+      // an ordinary tracker startup retry. Never silently refresh its basis.
+      if (!binding?.isCurrent() || receipt.replayBasis) return;
+      try {
+        const latest = await readReadingProgressOutbox(
+          storage,
+          binding,
+          receipt.request.source_type,
+          receipt.request.source_id,
+        );
+        if (!binding.isCurrent() || latest?.raw !== receipt.raw) return;
+        const response = await runWithRequestDeadline(
+          (signal) =>
+            contentProgressApi.putProgress(receipt.request, { signal }),
+          15_000,
+        );
+        if (!binding.isCurrent()) return;
+        if (
+          !response ||
+          response.source_type !== receipt.request.source_type ||
+          response.source_id !== receipt.request.source_id
+        )
+          throw new Error("Progress identity changed");
+        await acknowledgeReadingProgressOutbox(storage, receipt);
+        if (!binding.isCurrent()) return;
+        notifyContentProgressChanged({
+          sourceType: receipt.request.source_type as
+            "epub" | "plain_text" | "comic" | "pdf",
+          sourceId: receipt.request.source_id,
+          status: response.is_completed ? "finished" : "progress",
+          origin: "mobile",
+        });
+      } catch (error) {
+        // Auth, conflicts, storage failures and mismatched ACKs all retain data.
+        reportPermissionDenied(error);
+      }
+    },
+    [binding, reportPermissionDenied],
   );
 
   const retryPendingProgress = useCallback((): Promise<void> => {
     const storage = getPlatformAdapter()?.storage;
     const retrySourceType = sourceTypeRef.current;
     const retrySourceId = sourceIdRef.current;
-    if (!storage || !retrySourceId) {
+    if (!storage || !retrySourceId || !binding?.isCurrent())
       return Promise.resolve();
-    }
-
     return enqueueProgressWrite(async () => {
-      const pendingKey = await getPendingProgressKeyForSource(
+      const receipt = await readReadingProgressOutbox(
+        storage,
+        binding,
         retrySourceType,
         retrySourceId,
       );
-      let pending: PendingContentProgress | null = null;
-      try {
-        pending = JSON.parse(
-          (await storage.getItem(pendingKey)) || "null",
-        ) as PendingContentProgress | null;
-      } catch {
-        pending = null;
-      }
-
-      const normalizedAnchor = pending ? normalizeAnchor(pending.anchor) : null;
-      if (
-        !pending ||
-        pending.source_type !== retrySourceType ||
-        pending.source_id !== retrySourceId ||
-        !normalizedAnchor
-      ) {
-        return;
-      }
-
-      const request: ContentProgressRequest = {
-        source_type: pending.source_type,
-        source_id: pending.source_id,
-        anchor: normalizedAnchor,
-      };
-
-      try {
-        const response = await contentProgressApi.putProgress(request);
-        if (response?.source_id && sourceIdRef.current === request.source_id) {
-          sourceIdRef.current = response.source_id;
-        }
-        notifyContentProgressChanged({
-          sourceType: request.source_type as "epub" | "comic",
-          sourceId: response?.source_id || request.source_id,
-          status: response?.is_completed ? "finished" : "progress",
-          origin: "mobile",
-        });
-        await storage.removeItem(pendingKey);
-      } catch (error) {
-        const status = getErrorStatus(error);
-        if (status !== null && status >= 400 && status < 500) {
-          await storage.removeItem(pendingKey);
-        }
-      }
+      if (receipt) await sendBoundReceipt(storage, receipt);
     });
-  }, [enqueueProgressWrite]);
+  }, [binding, enqueueProgressWrite, owner, sendBoundReceipt]);
 
   const flushProgress = useCallback((): Promise<void> => {
+    if (!binding) return progressWriteChainRef.current;
     const anchor = stateRef.current.currentAnchor;
     if (
       !anchor ||
@@ -379,7 +299,7 @@ export function useReadingTracker({
       stateRef.current.progressSuppressed ||
       !sourceIdRef.current
     ) {
-      return Promise.resolve();
+      return progressWriteChainRef.current;
     }
 
     if (timerRef.current.progress) {
@@ -394,40 +314,32 @@ export function useReadingTracker({
     };
     stateRef.current.progressDirty = false;
 
+    const storage = getPlatformAdapter()?.storage;
+    if (!storage) {
+      stateRef.current.progressDirty = true;
+      return Promise.resolve();
+    }
+    // Enqueue the local write now, not behind a previous HTTP request. Every
+    // acknowledgement compares its receipt so late replies cannot delete a
+    // newer pending cursor, including a rapid switch away and back.
+    const saved = writeReadingProgressOutbox(storage, binding, request);
+    void saved.catch(() => undefined);
     return enqueueProgressWrite(async () => {
-      const pendingKey = await getPendingProgressKeyForSource(
-        request.source_type,
-        request.source_id,
-      );
-
+      let receipt;
       try {
-        const response = await contentProgressApi.putProgress(request);
-        if (response?.source_id && sourceIdRef.current === request.source_id) {
-          sourceIdRef.current = response.source_id;
-        }
-        notifyContentProgressChanged({
-          sourceType: request.source_type as "epub" | "comic",
-          sourceId: response?.source_id || request.source_id,
-          status: response?.is_completed ? "finished" : "progress",
-          origin: "mobile",
-        });
-        const storage = getPlatformAdapter()?.storage;
-        if (storage) {
-          await storage.removeItem(pendingKey);
-        }
+        receipt = await saved;
       } catch (error) {
-        const status = getErrorStatus(error);
-        const storage = getPlatformAdapter()?.storage;
-        if (status !== null && status >= 400 && status < 500) {
-          if (storage) {
-            await storage.removeItem(pendingKey);
-          }
-          return;
-        }
-        await storePendingProgress(request);
+        if (stateRef.current.currentAnchor === anchor)
+          stateRef.current.progressDirty = true;
+        reportSharedActionFailure(error, {
+          operation: "reading.progress.pending_write",
+          severity: "warning",
+        });
+        return;
       }
+      await sendBoundReceipt(storage, receipt);
     });
-  }, [enqueueProgressWrite, storePendingProgress]);
+  }, [binding, enqueueProgressWrite, owner, sendBoundReceipt]);
 
   const scheduleProgressFlush = useCallback(() => {
     if (timerRef.current.progress) {
@@ -436,10 +348,10 @@ export function useReadingTracker({
     timerRef.current.progress = setTimeout(() => {
       void flushProgress();
     }, PROGRESS_DEBOUNCE_MS);
-  }, [flushProgress]);
+  }, [flushProgress, owner]);
 
   const flushActivity = useCallback(async () => {
-    if (!sourceIdRef.current) {
+    if (!sourceIdRef.current || !binding?.isCurrent()) {
       return;
     }
 
@@ -469,27 +381,32 @@ export function useReadingTracker({
     );
 
     try {
-      await contentProgressApi.postActivity(request);
+      await runWithRequestDeadline(
+        (signal) => contentProgressApi.postActivity(request, { signal }),
+        15_000,
+      );
     } catch (error) {
+      if (!binding?.isCurrent()) return;
+      reportPermissionDenied(error);
       stateRef.current.pendingActivityMs += seconds * 1000;
       reportSharedActionFailure(error, {
         operation: "reading.activity.flush",
         severity: "warning",
       });
     }
-  }, [recordActiveTime]);
+  }, [binding, owner, recordActiveTime, reportPermissionDenied]);
 
   const onInteraction = useCallback(() => {
-    if (!trackingEnabledRef.current) {
+    if (!trackingEnabledRef.current || !binding?.isCurrent()) {
       return;
     }
     recordActiveTime();
     resetIdleTimer();
-  }, [recordActiveTime, resetIdleTimer]);
+  }, [binding, owner, recordActiveTime, resetIdleTimer]);
 
   const setAnchor = useCallback(
     (anchor: ContentAnchor, options: ReadingAnchorReportOptions = {}) => {
-      if (!trackingEnabledRef.current) {
+      if (!trackingEnabledRef.current || !binding?.isCurrent()) {
         return;
       }
       const normalized = normalizeAnchor(anchor);
@@ -512,11 +429,12 @@ export function useReadingTracker({
       }
       scheduleProgressFlush();
     },
-    [flushProgress, onInteraction, scheduleProgressFlush],
+    [binding, flushProgress, onInteraction, owner, scheduleProgressFlush],
   );
 
   const setProgressSuppressed = useCallback(
     (suppressed: boolean) => {
+      if (!binding?.isCurrent()) return;
       stateRef.current.progressSuppressed = suppressed;
       if (!trackingEnabledRef.current) {
         return;
@@ -525,11 +443,12 @@ export function useReadingTracker({
         void flushProgress();
       }
     },
-    [flushProgress],
+    [binding, flushProgress, owner],
   );
 
   const setContentSource = useCallback(
     (sourceId: string, sourceType = sourceTypeRef.current) => {
+      if (!binding?.isCurrent()) return;
       const nextSourceId = sourceId.trim();
       if (!nextSourceId || nextSourceId === sourceIdRef.current) {
         return;
@@ -549,7 +468,7 @@ export function useReadingTracker({
       stateRef.current.currentAnchor = null;
       stateRef.current.progressDirty = false;
     },
-    [flushActivity, flushProgress],
+    [binding, flushActivity, flushProgress, owner],
   );
 
   const onSentenceView = useCallback(
@@ -577,24 +496,24 @@ export function useReadingTracker({
   );
 
   const onWordClick = useCallback(() => {
-    if (!trackingEnabledRef.current) {
+    if (!trackingEnabledRef.current || !binding?.isCurrent()) {
       return;
     }
     stateRef.current.wordClickCount += 1;
     onInteraction();
-  }, [onInteraction]);
+  }, [binding, onInteraction, owner]);
 
   useEffect(() => {
-    if (!articleId || !enabled) {
+    if (!articleId || !enabled || !binding?.isCurrent()) {
       stateRef.current = createInitialTrackerState(
-        initialProgressSuppressed,
+        stateRef.current.progressSuppressed,
         false,
       );
       return undefined;
     }
 
     stateRef.current = createInitialTrackerState(
-      initialProgressSuppressed,
+      stateRef.current.progressSuppressed,
       true,
     );
     resetIdleTimer();
@@ -605,6 +524,7 @@ export function useReadingTracker({
 
     const cleanupVisibility =
       getPlatformAdapter()?.visibility?.onVisibilityChange((isVisible) => {
+        if (!binding?.isCurrent()) return;
         if (isVisible) {
           stateRef.current.isActive = true;
           stateRef.current.activeStartTime = Date.now();
@@ -642,10 +562,11 @@ export function useReadingTracker({
     };
   }, [
     articleId,
+    binding,
     enabled,
     flushActivity,
     flushProgress,
-    initialProgressSuppressed,
+    owner,
     recordActiveTime,
     resetIdleTimer,
     retryPendingProgress,

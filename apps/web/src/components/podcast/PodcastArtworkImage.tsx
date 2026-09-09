@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ImgHTMLAttributes, SyntheticEvent } from "react";
+import CachedImage from "../CachedImage";
 
 const MAX_CONCURRENT_PODCAST_ARTWORK_REQUESTS = 3;
 
@@ -100,11 +101,12 @@ export default function PodcastArtworkImage({
   };
 
   return (
-    <img
+    <CachedImage
       {...props}
       src={src}
       loading="eager"
       fetchPriority={fetchPriority}
+      onSettled={() => completeRef.current()}
       onLoad={(event) => complete(event, false)}
       onError={(event) => complete(event, true)}
     />

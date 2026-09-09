@@ -1222,8 +1222,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     if (isRemoteUri(candidateUri)) {
       fallbackItemBuilder.setCustomCacheKey(
         Media3PodcastCacheKey.resolve(
-          currentItem.mediaId,
-          Media3PodcastPlaybackCache.cacheKeyForUri(candidateUri)
+          request.cacheOwnerScope,
+          currentItem.mediaId
         )
       )
     } else {
@@ -1377,7 +1377,11 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       .setConnectTimeoutMs(Media3NetworkPolicy.CONNECT_TIMEOUT_MS)
       .setReadTimeoutMs(Media3NetworkPolicy.READ_TIMEOUT_MS)
     val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
-    if (!isRemoteUri(request.uri)) {
+    if (
+      !isRemoteUri(request.uri) ||
+      Media3PodcastCacheKey.resolve(request.cacheOwnerScope, request.episodeId) == null ||
+      request.queue.any { it.episodeId.isNullOrBlank() }
+    ) {
       callbacks?.emitProbeEvent?.invoke(
         "cache_bypassed",
         mapOf("sourceGeneration" to request.sourceGeneration)
@@ -1426,8 +1430,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     if (isRemoteUri(item.uri)) {
       mediaItemBuilder.setCustomCacheKey(
         Media3PodcastCacheKey.resolve(
-          item.episodeId,
-          Media3PodcastPlaybackCache.cacheKeyForUri(item.uri)
+          activeRequest?.cacheOwnerScope,
+          item.episodeId
         )
       )
     }

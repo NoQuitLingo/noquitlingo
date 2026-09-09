@@ -1,6 +1,19 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react-native";
+import {
+  act,
+  cleanupAsync,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
 
 import ReviewHubScreen from "./ReviewHubScreen";
 
@@ -11,9 +24,23 @@ const mockReviewHub = {
   imageAuthToken: null as string | null,
   setLastReviewMode: jest.fn(),
   syncImageAuthToken: jest.fn(),
+  flushClips: jest.fn(),
+  scopeKey: null as string | null,
+  push: jest.fn(),
 };
 
 jest.mock("@lumoralingo/api", () => ({
+  ...jest.requireActual("@lumoralingo/api"),
+  authFetch: async (path: string) =>
+    Response.json(
+      await (path.startsWith("/api/review/queue")
+        ? mockReviewHub.getSentenceQueue(4)
+        : path.startsWith("/api/reading-review/queue")
+          ? mockReviewHub.getReadingQueue(20)
+          : path === "/api/podcast-review/inventory"
+            ? mockReviewHub.getPodcastInventory()
+            : Promise.reject(new Error("Unexpected review request"))),
+    ),
   podcastReviewApi: {
     getInventory: (...args: unknown[]) =>
       mockReviewHub.getPodcastInventory(...args),
@@ -25,9 +52,19 @@ jest.mock("@lumoralingo/api", () => ({
     getQueue: (...args: unknown[]) => mockReviewHub.getSentenceQueue(...args),
   },
 }));
+let mockReviewCache: ClientReadCache;
+let mockReviewStorage: ReturnType<typeof createMemoryCacheStorage>;
+let mockReviewQueries: ReturnType<typeof createClientReadQueryClient>;
+jest.mock("../../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => mockReviewCache,
+}));
 
 jest.mock("../../../lib/useActiveMobilePersistenceScopeKey", () => ({
-  useActiveMobilePersistenceScopeKey: () => null,
+  useActiveMobilePersistenceScopeKey: () => mockReviewHub.scopeKey,
+}));
+jest.mock("../../podcast/podcastClipUploadQueue", () => ({
+  flushPendingPodcastClipUploads: (...args: unknown[]) =>
+    mockReviewHub.flushClips(...args),
 }));
 
 jest.mock("@lumoralingo/store", () => ({
@@ -45,7 +82,7 @@ jest.mock("expo-router", () => {
       useEffect(callback, [callback]);
     },
     useLocalSearchParams: () => ({ tab: "reading" }),
-    useRouter: () => ({ push: jest.fn() }),
+    useRouter: () => ({ push: mockReviewHub.push }),
   };
 });
 
@@ -103,7 +140,15 @@ const initialMetrics = {
 
 describe("ReviewHubScreen protected covers", () => {
   beforeEach(() => {
+    mockReviewStorage = createMemoryCacheStorage();
+    mockReviewCache = new ClientReadCache(mockReviewStorage);
+    mockReviewCache.setScope("test-account");
+    mockReviewQueries = createClientReadQueryClient(mockReviewCache);
     mockReviewHub.imageAuthToken = null;
+    mockReviewHub.scopeKey = null;
+    mockReviewHub.push.mockReset();
+    mockReviewHub.flushClips.mockReset();
+    mockReviewHub.flushClips.mockResolvedValue({ uploaded: 0, pending: 0 });
     mockReviewHub.getSentenceQueue.mockReset();
     mockReviewHub.getSentenceQueue.mockResolvedValue({ count: 0, items: [] });
     mockReviewHub.getReadingQueue.mockReset();
@@ -139,12 +184,20 @@ describe("ReviewHubScreen protected covers", () => {
     mockReviewHub.syncImageAuthToken.mockResolvedValue(null);
   });
 
+  afterEach(async () => {
+    await cleanupAsync();
+    mockReviewQueries.dispose();
+    mockReviewCache.dispose();
+  });
+
   it("shows a cover fallback until current-account auth is ready", async () => {
     const getCoverImages = () =>
       screen.UNSAFE_queryAllByType("ReviewCoverImage" as never);
     const renderScreen = () => (
       <SafeAreaProvider initialMetrics={initialMetrics}>
-        <ReviewHubScreen />
+        <QueryClientProvider client={mockReviewQueries.client}>
+          <ReviewHubScreen />
+        </QueryClientProvider>
       </SafeAreaProvider>
     );
     const rendered = render(renderScreen());
@@ -168,4 +221,88 @@ describe("ReviewHubScreen protected covers", () => {
     expect(uri.searchParams.get("token")).toBe("current-account-token");
     expect(source.headers.Authorization).toBe("Bearer current-account-token");
   });
+
+  it("restores the actual RN preview before held HTTP and upload work, retains it on failure, and rechecks the launch queue", async () => {
+    const startedAt = Date.now();
+    const clock = jest.spyOn(Date, "now").mockReturnValue(startedAt);
+    const renderScreen = () => (
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <QueryClientProvider client={mockReviewQueries.client}>
+          <ReviewHubScreen />
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    );
+    let view: ReturnType<typeof render> | undefined;
+    try {
+      view = render(renderScreen());
+      expect(await screen.findByText("Continue article review")).toBeTruthy();
+      await waitFor(async () =>
+        expect((await mockReviewStorage.usage("test-account")).entries).toBe(3),
+      );
+      await view.unmount();
+      view = undefined;
+      mockReviewQueries.dispose();
+      mockReviewCache.dispose();
+      mockReviewCache = new ClientReadCache(mockReviewStorage);
+      mockReviewCache.setScope("test-account");
+      mockReviewQueries = createClientReadQueryClient(mockReviewCache);
+      clock.mockReturnValue(startedAt + 6_000);
+      mockReviewHub.scopeKey = "test-account";
+      mockReviewHub.flushClips.mockImplementation(() => new Promise(() => {}));
+      const fail: Array<() => void> = [];
+      for (const mock of [
+        mockReviewHub.getSentenceQueue,
+        mockReviewHub.getReadingQueue,
+        mockReviewHub.getPodcastInventory,
+      ])
+        mock.mockImplementation(
+          () =>
+            new Promise((_, reject) =>
+              fail.push(() => reject(new Error("private server error"))),
+            ),
+        );
+      view = render(renderScreen());
+      expect(await screen.findByText("Continue article review")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Showing a saved preview. Available reviews are checked when you start.",
+        ),
+      ).toBeTruthy();
+      await waitFor(() => expect(fail).toHaveLength(4));
+      expect(mockReviewHub.flushClips).toHaveBeenCalled();
+      expect(screen.getAllByText("Chapter 1").length).toBeGreaterThan(0);
+      await act(async () => fail.forEach((reject) => reject()));
+      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+      expect(screen.queryByText("private server error")).toBeNull();
+      expect(screen.getByText("Continue article review")).toBeTruthy();
+      mockReviewHub.getReadingQueue.mockResolvedValue({
+        due_count: 1,
+        total_count: 1,
+        items: [
+          {
+            id: 99,
+            unit_source_id: "epub:new-book:0",
+            title: "Current item",
+            metadata: {},
+          },
+        ],
+      });
+      fireEvent.press(screen.getByText("Continue article review"));
+      await waitFor(() =>
+        expect(mockReviewHub.push).toHaveBeenCalledWith(
+          "/reading/epub%3Anew-book%3A0?review_item_id=99&review_mode=content_review",
+        ),
+      );
+      expect(mockReviewHub.push).not.toHaveBeenCalledWith(
+        expect.stringContaining("review_item_id=12"),
+      );
+    } finally {
+      await view?.unmount();
+      clock.mockRestore();
+    }
+  });
 });
+// The screen owns token readiness; the scoped image model has dedicated tests.
+jest.mock("../../../components/CachedCoverImage", () => ({
+  CachedCoverImage: require("expo-image").Image,
+}));

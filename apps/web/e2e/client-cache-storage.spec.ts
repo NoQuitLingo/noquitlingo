@@ -10,6 +10,89 @@ type StorageWindow = typeof window & {
   cacheTestInvalidations: CacheInvalidation[];
 };
 
+test("IndexedDB usage selects exact account and domain sets, including empty selections", async ({
+  page,
+}) => {
+  await initialize(page, "lumora-cache-usage-domain-selection");
+  const result = await page.evaluate(async () => {
+    const path = "/src/lib/indexedDbClientCache.ts";
+    const { createIndexedDbClientCache } = (await import(
+      /* @vite-ignore */ path
+    )) as typeof import("../src/lib/indexedDbClientCache");
+    let storage = (window as StorageWindow).cacheTestStorage;
+    const policy = {
+      freshMs: 100,
+      displayMs: 1000,
+      retainMs: 10_000,
+      maxEntries: 10,
+      maxBytes: 1000,
+      maxEntryBytes: 100,
+    };
+    const limits = {
+      maxEntries: 20,
+      maxBytes: 2000,
+      domains: { navigation: policy, "ocr-result": policy },
+    } as Parameters<ClientCacheStorage["commit"]>[2];
+    const base: CacheEntry = {
+      scope: "account-a",
+      key: "home",
+      domain: "navigation",
+      representation: "v1",
+      schema: 1,
+      payload: '"中🙂"',
+      bytes: new TextEncoder().encode('"中🙂"').byteLength,
+      validatedAt: 100,
+      accessedAt: 100,
+      retainUntil: 10_000,
+    };
+    for (const row of [
+      base,
+      { ...base, key: "ocr", domain: "ocr-result" as const },
+      { ...base, scope: "account-b" },
+    ]) {
+      if ((await storage.commit(row, 0, limits, 100)).status !== "stored")
+        throw new Error("Fixture commit failed");
+    }
+    storage.close();
+    storage = await createIndexedDbClientCache({
+      databaseName: "lumora-cache-usage-domain-selection",
+    });
+    (window as StorageWindow).cacheTestStorage = storage;
+    const before = {
+      all: await storage.usage(),
+      account: await storage.usage("account-a"),
+      domain: await storage.usage(undefined, ["navigation"]),
+      combined: await storage.usage("account-a", ["navigation", "ocr-result"]),
+      duplicate: await storage.usage("account-a", ["ocr-result", "ocr-result"]),
+      missing: await storage.usage("account-a", ["dictionary"]),
+      empty: await storage.usage(undefined, []),
+      emptyAccount: await storage.usage("account-a", []),
+      otherAccount: await storage.usage("account-a' OR 1=1 --"),
+    };
+    await storage.invalidate("account-a", ["ocr-result"]);
+    return {
+      bytes: base.bytes,
+      before,
+      remaining: await storage.usage(undefined, ["navigation"]),
+      cleared: await storage.usage("account-a", ["ocr-result"]),
+    };
+  });
+  const { bytes } = result;
+  expect(result.before).toEqual({
+    all: { entries: 3, bytes: 3 * bytes },
+    account: { entries: 2, bytes: 2 * bytes },
+    domain: { entries: 2, bytes: 2 * bytes },
+    combined: { entries: 2, bytes: 2 * bytes },
+    duplicate: { entries: 1, bytes },
+    missing: { entries: 0, bytes: 0 },
+    empty: { entries: 0, bytes: 0 },
+    emptyAccount: { entries: 0, bytes: 0 },
+    otherAccount: { entries: 0, bytes: 0 },
+  });
+  expect(result.remaining).toEqual({ entries: 2, bytes: 2 * bytes });
+  expect(result.cleared).toEqual({ entries: 0, bytes: 0 });
+});
+
 test("IndexedDB domain fences preserve unrelated writers but reject selected-domain and full clears", async ({
   page,
 }) => {

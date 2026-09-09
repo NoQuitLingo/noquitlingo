@@ -1,8 +1,10 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
+  e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
   fulfillDictionaryRoute,
   fulfillJson,
+  fulfillReadingResponse,
   installAuthenticatedSession,
   installStrictApiMock,
   readJsonBody,
@@ -192,7 +194,11 @@ function buildSentenceStudyBundle() {
   };
 }
 
-async function fulfillReadingRuntimeRoute(route: Route, url: URL) {
+async function fulfillReadingRuntimeRoute(
+  route: Route,
+  url: URL,
+  progress: { index: number },
+) {
   const request = route.request();
 
   switch (url.pathname) {
@@ -225,7 +231,18 @@ async function fulfillReadingRuntimeRoute(route: Route, url: URL) {
       });
       return true;
     case "/api/content/bundle":
-      await fulfillJson(route, buildReadingBundle());
+    case "/api/content/reading/core":
+    case "/api/content/reading/state":
+      {
+        const bundle = buildReadingBundle();
+        await fulfillReadingResponse(route, url, {
+          ...bundle,
+          metadata: {
+            ...bundle.metadata,
+            resume_anchor: { kind: "sentence", index: progress.index },
+          },
+        });
+      }
       return true;
     case "/api/vocabulary/logs":
       await fulfillJson(route, []);
@@ -247,11 +264,37 @@ async function fulfillReadingRuntimeRoute(route: Route, url: URL) {
         status: "created",
       });
       return true;
+    case "/api/content/progress/resolve":
+      await fulfillJson(route, {
+        requested_source_id: readingSourceId,
+        source_type: "epub",
+        source_id: readingSourceId,
+        anchor: {
+          kind: "sentence",
+          index: Number(url.searchParams.get("anchor_index")),
+        },
+        total: 2,
+        content_version: "a".repeat(64),
+        progress_version: "b".repeat(64),
+        progress: {
+          source_type: "epub",
+          source_id: readingSourceId,
+          anchor: { kind: "sentence", index: progress.index },
+          is_completed: false,
+        },
+      });
+      return true;
+    case "/api/content/progress/replay":
     case "/api/content/progress":
+      if (request.method() !== "GET") {
+        const body = await readJsonBody<{ anchor: { index: number } }>(route);
+        progress.index = body.anchor.index;
+      }
       await fulfillJson(route, {
         source_type: "epub",
         source_id: readingSourceId,
-        anchor: { kind: "sentence", index: 0 },
+        anchor: { kind: "sentence", index: progress.index },
+        is_completed: false,
       });
       return true;
     default:
@@ -267,6 +310,7 @@ async function mockSourceToReadingApis(page: Page, override?: ApiRouteHandler) {
   const lookupTerms: string[] = [];
   const openedModes: Array<Record<string, unknown>> = [];
   const activityRequests: Array<Record<string, unknown>> = [];
+  const progress = { index: 0 };
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(
@@ -310,7 +354,8 @@ async function mockSourceToReadingApis(page: Page, override?: ApiRouteHandler) {
           await fulfillJson(route, {});
           return true;
         default:
-          if (await fulfillReadingRuntimeRoute(route, url)) return true;
+          if (await fulfillReadingRuntimeRoute(route, url, progress))
+            return true;
           return false;
       }
     },
@@ -374,7 +419,8 @@ async function mockBlockedSourceLibraryApis(page: Page) {
   return { openRequests, refreshRequests };
 }
 
-async function mockSentenceStudyApis(page: Page) {
+async function mockSentenceStudyApis(page: Page, summaryFailsOnce = false) {
+  const summaryReads: string[] = [];
   const progressWrites: Array<Record<string, unknown>> = [];
   const records: Array<Record<string, unknown>> = [];
   const reviewEvidenceRequests: Array<Record<string, unknown>> = [];
@@ -426,13 +472,20 @@ async function mockSentenceStudyApis(page: Page) {
           });
           return true;
         case "/api/content/bundle":
+        case "/api/content/reading/core":
+        case "/api/content/reading/state":
           expect(url.searchParams.get("source_id")).toBe(sentenceStudySourceId);
-          await fulfillJson(route, buildSentenceStudyBundle());
+          await fulfillReadingResponse(route, url, buildSentenceStudyBundle());
           return true;
         case "/api/content/progress":
           if (route.request().method() === "PUT") {
-            progressWrites.push(await readJsonBody(route));
-            await fulfillJson(route, { ok: true });
+            const body = await readJsonBody(route);
+            progressWrites.push(body);
+            await fulfillJson(route, {
+              ...body,
+              updated_at: null,
+              is_completed: false,
+            });
             return true;
           }
 
@@ -491,6 +544,7 @@ async function mockSentenceStudyApis(page: Page) {
             decodeURIComponent(progressMatch[1]) === sentenceStudySourceId
           ) {
             await fulfillJson(route, {
+              source_id: sentenceStudySourceId,
               studied_count: 0,
               clear_count: 0,
               unclear_count: 0,
@@ -507,11 +561,24 @@ async function mockSentenceStudyApis(page: Page) {
             decodeURIComponent(highlightsMatch[1]) === sentenceStudySourceId
           ) {
             expect(url.searchParams.get("total_sentences")).toBe("2");
+            summaryReads.push(url.pathname);
+            if (summaryFailsOnce && summaryReads.length === 1) {
+              await route.fulfill({
+                status: 503,
+                json: { detail: "unavailable" },
+              });
+              return true;
+            }
             await fulfillJson(route, {
+              source_id: sentenceStudySourceId,
               word_clicks: [],
               phrase_clicks: [],
               unclear_sentences: [
-                { sentence_index: 0, unclear_choice: "meaning" },
+                {
+                  sentence_index: 0,
+                  unclear_choice: "meaning",
+                  max_simplify_stage: 1,
+                },
               ],
               studied_count: 2,
               clear_count: 1,
@@ -528,6 +595,7 @@ async function mockSentenceStudyApis(page: Page) {
 
   return {
     collocationRequests,
+    summaryReads,
     progressWrites,
     records,
     reviewEvidenceRequests,
@@ -588,6 +656,202 @@ test("source library opens a local book into reading and performs lookup", async
   )?.anchor as { kind?: string; index?: number } | undefined;
   expect(activityAnchor?.index).toBeGreaterThanOrEqual(0);
   expect(activityAnchor?.index).toBeLessThan(2);
+});
+
+test("dictionary restores persisted definitions before held source and term validation, updates, and retries without duplicate logs", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-09-08T12:00:00Z") });
+  let phase = "cold";
+  let logCount = 0;
+  const reads: string[] = [];
+  let releaseSources!: () => void, releaseTerm!: () => void;
+  const sourcesHeld = new Promise<void>((done) => {
+    releaseSources = done;
+  });
+  const termHeld = new Promise<void>((done) => {
+    releaseTerm = done;
+  });
+  let progressIndex = 0;
+  await mockSourceToReadingApis(page, async (route, url) => {
+    if (url.pathname === "/api/auth/refresh") {
+      await fulfillJson(route, {
+        access_token: e2eAccessToken,
+        refresh_token: "e2e-refresh",
+        token_type: "bearer",
+        expires_in: 3600,
+      });
+      return true;
+    }
+    if (url.pathname === "/api/vocabulary/log") {
+      logCount++;
+      await fulfillJson(route, { id: 2000 + logCount });
+      return true;
+    }
+    if (url.pathname === "/api/dictionary/sources") {
+      reads.push(`${phase}:sources`);
+      if (phase === "held") await sourcesHeld;
+      return fulfillDictionaryRoute(route, url);
+    }
+    if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
+      const requestedPhase = phase;
+      reads.push(`${phase}:term`);
+      if (phase === "held") await termHeld;
+      if (requestedPhase === "error" || requestedPhase === "denied") {
+        await fulfillJson(route, {}, requestedPhase === "error" ? 503 : 403);
+      } else {
+        await fulfillJson(route, {
+          word: "precise",
+          found: true,
+          results: [
+            {
+              source_id: "free_ecdict",
+              word: "precise",
+              found: true,
+              entry: {
+                source_id: "free_ecdict",
+                word: "precise",
+                headword: "precise",
+                definitions: [
+                  {
+                    text:
+                      requestedPhase === "cold"
+                        ? "Saved precise definition"
+                        : "Updated precise definition",
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      return true;
+    }
+    if (url.pathname === "/api/content/reading/state") {
+      const bundle = buildReadingBundle();
+      await fulfillReadingResponse(route, url, {
+        ...bundle,
+        metadata: {
+          ...bundle.metadata,
+          resume_anchor: { kind: "sentence", index: progressIndex },
+        },
+      });
+      return true;
+    }
+    if (url.pathname === "/api/content/progress/resolve") {
+      await fulfillJson(route, {
+        requested_source_id: readingSourceId,
+        source_type: "epub",
+        source_id: readingSourceId,
+        anchor: {
+          kind: "sentence",
+          index: Number(url.searchParams.get("anchor_index")),
+        },
+        total: 2,
+        content_version: "a".repeat(64),
+        progress_version: "b".repeat(64),
+        progress: {
+          source_type: "epub",
+          source_id: readingSourceId,
+          anchor: { kind: "sentence", index: progressIndex },
+          is_completed: false,
+        },
+      });
+      return true;
+    }
+    if (
+      url.pathname === "/api/content/progress" ||
+      url.pathname === "/api/content/progress/replay"
+    ) {
+      const body = await readJsonBody<{
+        anchor: { kind: "sentence"; index: number };
+      }>(route);
+      progressIndex = body.anchor.index;
+      await fulfillJson(route, {
+        source_type: "epub",
+        source_id: readingSourceId,
+        anchor: body.anchor,
+        is_completed: false,
+      });
+      return true;
+    }
+    return false;
+  });
+  const open = async () => {
+    const ready = page.getByRole("button", { name: "Show WordWise hints" });
+    const chooseServer = page.getByRole("button", {
+      name: "Keep server position",
+      exact: true,
+    });
+    // Reload may stage the last visible cursor before its network ACK. Resolve
+    // that legitimate interleaving through the real Reading controls, not by
+    // deleting pending storage or opening a writer behind the boundary.
+    await expect(ready.or(chooseServer).first()).toBeVisible();
+    if (await chooseServer.isVisible()) await chooseServer.click();
+    await expect(ready).toBeVisible();
+    await page.locator('[data-word="precise"]').first().click();
+  };
+  await page.goto(`/reading?source_id=${encodeURIComponent(readingSourceId)}`);
+  await open();
+  await expect(
+    page.getByText("Saved precise definition", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => logCount).toBe(1);
+  await page.getByRole("button", { name: "Close dictionary" }).click();
+  await page.clock.setSystemTime(new Date("2026-09-09T12:05:00Z"));
+  // Dictionary staleness crosses the independent 24-hour cached-session lease.
+  // Reverify the account through its real auth owner before testing an eligible
+  // restarted dictionary view; do not synthesize cache/auth storage records.
+  await page.evaluate(async () => {
+    const modulePath = "/src/api/auth.ts";
+    await (await import(/* @vite-ignore */ modulePath)).getCurrentUser();
+  });
+  phase = "held";
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await open();
+    await expect(
+      page.getByText("Saved precise definition", { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => reads.filter((read) => read.startsWith("held:")))
+      .toEqual(["held:sources", "held:term"]);
+    await expect.poll(() => logCount).toBe(2);
+    releaseTerm();
+    await expect(
+      page.getByText("Updated precise definition", { exact: true }),
+    ).toBeVisible();
+    expect(logCount).toBe(2);
+    releaseSources();
+    await page.getByRole("button", { name: "Close dictionary" }).click();
+    await page.clock.setSystemTime(new Date("2026-09-10T13:00:00Z"));
+    phase = "error";
+    await open();
+    await expect(
+      page.getByText(
+        "Couldn't refresh definitions. Showing saved definitions.",
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Updated precise definition", { exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => logCount).toBe(3);
+    phase = "denied";
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(
+      page.getByText("Updated precise definition", { exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Couldn't load definitions.")).toBeVisible();
+    phase = "recovered";
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(
+      page.getByText("Updated precise definition", { exact: true }),
+    ).toBeVisible();
+    expect(logCount).toBe(3);
+  } finally {
+    releaseSources();
+    releaseTerm();
+  }
 });
 
 test("Reading WordWise persists its shortcut preference and marks words and collocations without opening lookup", async ({
@@ -722,7 +986,19 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
     hints.flatMap((batch) => batch.map((item) => item.term)),
   ).not.toContain("every clue");
   await expect(page.locator('[data-wordwise-tip="every clue"]')).toHaveCount(0);
-  await page.reload();
+  const restoreWordWise = async () => {
+    await page.reload();
+    const chooseServer = page.getByRole("button", {
+      name: "Keep server position",
+      exact: true,
+    });
+    // Exiting may persist the last viewport cursor before its HTTP ACK.
+    // Exercise the explicit business decision instead of erasing the outbox.
+    await expect(toggle.or(chooseServer).first()).toBeVisible();
+    if (await chooseServer.isVisible()) await chooseServer.click();
+    await expect(toggle).toBeVisible();
+  };
+  await restoreWordWise();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(
     page
@@ -733,12 +1009,12 @@ test("Reading WordWise persists its shortcut preference and marks words and coll
   // A remote Learning preference change is consumed by the real Reading owner.
   preferences.readingWordWiseIncludeUnhighlightedCollocations = true;
   revision++;
-  await page.reload();
+  await restoreWordWise();
   await expect(page.locator('[data-wordwise-tip="every clue"]')).toBeVisible();
   expect(marks).toEqual([]);
   preferences.readingWordWiseIncludeUnhighlightedCollocations = false;
   revision++;
-  await page.reload();
+  await restoreWordWise();
   await expect(page.locator('[data-wordwise-tip="precise"]')).toBeVisible();
   await expect(page.locator('[data-wordwise-tip="every clue"]')).toHaveCount(0);
 
@@ -829,8 +1105,14 @@ test("Reading WordWise centers actual gloss text at both reading edges", async (
   const sentences = Object.keys(meanings).map((term) => `${term}.`);
   await page.setViewportSize({ width: 390, height: 844 });
   await mockSourceToReadingApis(page, async (route, url) => {
-    if (url.pathname === "/api/content/bundle") {
-      await fulfillJson(route, {
+    if (
+      [
+        "/api/content/bundle",
+        "/api/content/reading/core",
+        "/api/content/reading/state",
+      ].includes(url.pathname)
+    ) {
+      await fulfillReadingResponse(route, url, {
         ...buildReadingBundle(),
         full_text: sentences.join(" "),
         blocks: sentences.map((text) => ({
@@ -946,93 +1228,115 @@ test("source library blocks failed indexed books and refreshes the reading shelf
   expect(openRequests).toHaveLength(0);
 });
 
-test("sentence study completes an article through unclear scaffolding", async ({
-  page,
-}) => {
-  const {
-    collocationRequests,
-    records,
-    reviewEvidenceRequests,
-    simplifyRequests,
-  } = await mockSentenceStudyApis(page);
+for (const summaryFailsOnce of [false, true]) {
+  test(`sentence study completes an article through unclear scaffolding${summaryFailsOnce ? " and retries only the failed summary" : ""}`, async ({
+    page,
+  }) => {
+    const {
+      collocationRequests,
+      records,
+      reviewEvidenceRequests,
+      simplifyRequests,
+      summaryReads,
+    } = await mockSentenceStudyApis(page, summaryFailsOnce);
 
-  await page.goto(
-    `/sentence-study?source_id=${encodeURIComponent(sentenceStudySourceId)}`,
-  );
+    await page.goto(
+      `/sentence-study?source_id=${encodeURIComponent(sentenceStudySourceId)}`,
+    );
 
-  await expect(page.getByText("1 / 2")).toBeVisible();
-  await expect(page.getByText(sentenceStudySentences[0])).toBeVisible();
-  await expect
-    .poll(() =>
-      collocationRequests.some(
-        (request) => request.sentence === sentenceStudySentences[0],
-      ),
-    )
-    .toBe(true);
+    await expect(page.getByText("1 / 2")).toBeVisible();
+    await expect(page.getByText(sentenceStudySentences[0])).toBeVisible();
+    await expect
+      .poll(() =>
+        collocationRequests.some(
+          (request) => request.sentence === sentenceStudySentences[0],
+        ),
+      )
+      .toBe(true);
 
-  await page.getByRole("button", { name: "Unclear" }).click();
+    await page.getByRole("button", { name: "Unclear" }).click();
 
-  await expect
-    .poll(() => reviewEvidenceRequests)
-    .toEqual([
-      {
-        source_id: sentenceStudySourceId,
-        sentence_index: 0,
-        sentence_text: sentenceStudySentences[0],
-        reason: "sentence_unclear",
-        highlighted_items: [],
-        difficulty_type: "meaning",
-      },
-    ]);
-  await expect(page.getByText(/Vocabulary clue: context means/)).toBeVisible();
-  await expect
-    .poll(() => simplifyRequests)
-    .toEqual([
-      {
-        sentence: sentenceStudySentences[0],
-        simplify_type: "meaning",
-        workflow: "sentence_study",
-        stage: 1,
-        learning_language: "en",
-        explanation_locale: "en-US",
-        prev_sentence: null,
-        next_sentence: sentenceStudySentences[1],
-      },
-    ]);
+    await expect
+      .poll(() => reviewEvidenceRequests)
+      .toEqual([
+        {
+          source_id: sentenceStudySourceId,
+          sentence_index: 0,
+          sentence_text: sentenceStudySentences[0],
+          reason: "sentence_unclear",
+          highlighted_items: [],
+          difficulty_type: "meaning",
+        },
+      ]);
+    await expect(
+      page.getByText(/Vocabulary clue: context means/),
+    ).toBeVisible();
+    await expect
+      .poll(() => simplifyRequests)
+      .toEqual([
+        {
+          sentence: sentenceStudySentences[0],
+          simplify_type: "meaning",
+          workflow: "sentence_study",
+          stage: 1,
+          learning_language: "en",
+          explanation_locale: "en-US",
+          prev_sentence: null,
+          next_sentence: sentenceStudySentences[1],
+        },
+      ]);
 
-  await page.getByRole("button", { name: "Got it" }).click();
+    await page.getByRole("button", { name: "Got it" }).click();
 
-  await expect(page.getByText("2 / 2")).toBeVisible();
-  await expect(page.getByText(sentenceStudySentences[1])).toBeVisible();
-  await expect
-    .poll(() =>
-      records.some(
-        (record) =>
-          record.initial_response === "unclear" &&
-          record.unclear_choice === "meaning" &&
-          record.sentence_index === 0 &&
-          record.sentence_text === sentenceStudySentences[0] &&
-          record.simplified_response === "got_it",
-      ),
-    )
-    .toBe(true);
+    await expect(page.getByText("2 / 2")).toBeVisible();
+    await expect(page.getByText(sentenceStudySentences[1])).toBeVisible();
+    await expect
+      .poll(() =>
+        records.some(
+          (record) =>
+            record.initial_response === "unclear" &&
+            record.unclear_choice === "meaning" &&
+            record.sentence_index === 0 &&
+            record.sentence_text === sentenceStudySentences[0] &&
+            record.simplified_response === "got_it",
+        ),
+      )
+      .toBe(true);
 
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
 
-  await expect(page.getByText("Session Complete")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Critical Sentence Study Article" }),
-  ).toBeVisible();
-  await expect(page.getByText("50%")).toBeVisible();
-  await expect(page.getByText("Review Content")).toBeVisible();
-  await expect
-    .poll(() =>
-      records.some(
-        (record) =>
-          record.initial_response === "clear" &&
-          record.sentence_index === 1 &&
-          record.sentence_text === sentenceStudySentences[1],
-      ),
-    )
-    .toBe(true);
-});
+    if (summaryFailsOnce) {
+      await expect(
+        page.getByText(
+          "The study summary couldn't be loaded. Please try again.",
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Clear", exact: true }),
+      ).toHaveCount(0);
+      await expect(page.getByText("50%", { exact: true })).toHaveCount(0);
+      expect(records).toHaveLength(2);
+      await page
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+    }
+    await expect(page.getByText("Session Complete")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Critical Sentence Study Article" }),
+    ).toBeVisible();
+    await expect(page.getByText("50%")).toBeVisible();
+    await expect(page.getByText("Review Content")).toBeVisible();
+    expect(summaryReads).toHaveLength(summaryFailsOnce ? 2 : 1);
+    expect(records).toHaveLength(2);
+    await expect
+      .poll(() =>
+        records.some(
+          (record) =>
+            record.initial_response === "clear" &&
+            record.sentence_index === 1 &&
+            record.sentence_text === sentenceStudySentences[1],
+        ),
+      )
+      .toBe(true);
+  });
+}

@@ -10,7 +10,7 @@ import {
   type MessageDescriptor,
 } from "@lumoralingo/i18n";
 
-import type { ContentOcrResult } from "../../api/comic";
+import type { ContentOcrResult, ContentOcrResponse } from "../../api/comic";
 import { scanPdfOcrPage } from "../../api/pdf";
 import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
 import type {
@@ -97,64 +97,69 @@ export function usePdfPageOcr({
       setStatus("missing");
       return;
     }
-    if (!available) {
-      setStatus("unavailable");
-      setMessage(describeMessage("content:pdf.ocrUnavailableMessage"));
-      return;
-    }
-
     const requestTargetKey = targetKey;
     const requestGeneration = ++requestGenerationRef.current;
     const abortController = new AbortController();
     setStatus("checking");
+    const applyResponse = (response: ContentOcrResponse) => {
+      if (
+        abortController.signal.aborted ||
+        requestGenerationRef.current !== requestGeneration ||
+        targetKeyRef.current !== requestTargetKey
+      )
+        return;
+      if (
+        (response.status === "ready" || response.status === "no_text") &&
+        response.result?.document_revision !== documentRevision
+      ) {
+        const details = reportError(revisionMismatchError, {
+          operation: "ocr_status",
+          fallbackMessageDescriptor: describeMessage(
+            "content:pdf.ocrResultChanged",
+          ),
+          fatal: false,
+        });
+        setStatus("failed");
+        setMessage(details.messageDescriptor);
+        return;
+      }
+      const nextStatus: PdfPageOcrStatus =
+        response.status === "ready" || response.status === "no_text"
+          ? response.status
+          : response.status === "queued" || response.status === "scanning"
+            ? "scanning"
+            : response.status === "failed"
+              ? "failed"
+              : response.status === "unavailable" || !available
+                ? "unavailable"
+                : "missing";
+      setStatus(nextStatus);
+      setResult(response.result ?? null);
+      setMessage(
+        nextStatus === "no_text"
+          ? describeMessage("content:pdf.ocrNoTextMessage")
+          : nextStatus === "failed"
+            ? describeMessage("content:pdf.ocrPageFailed")
+            : nextStatus === "unavailable"
+              ? describeMessage("content:pdf.ocrUnavailableMessage")
+              : null,
+      );
+    };
     void waitForPdfOcrTerminal(sourceId, pageIndex, documentRevision, {
       signal: abortController.signal,
-      onStatus: () => setStatus("scanning"),
-    })
-      .then((response) => {
+      onCached: applyResponse,
+      onStatus: () => {
         if (
           abortController.signal.aborted ||
           requestGenerationRef.current !== requestGeneration ||
           targetKeyRef.current !== requestTargetKey
         )
           return;
-        if (
-          (response.status === "ready" || response.status === "no_text") &&
-          response.result?.document_revision !== documentRevision
-        ) {
-          const details = reportError(revisionMismatchError, {
-            operation: "ocr_status",
-            fallbackMessageDescriptor: describeMessage(
-              "content:pdf.ocrResultChanged",
-            ),
-            fatal: false,
-          });
-          setStatus("failed");
-          setMessage(details.messageDescriptor);
-          return;
-        }
-        const nextStatus: PdfPageOcrStatus =
-          response.status === "ready" || response.status === "no_text"
-            ? response.status
-            : response.status === "queued" || response.status === "scanning"
-              ? "scanning"
-              : response.status === "failed"
-                ? "failed"
-                : response.status === "unavailable"
-                  ? "unavailable"
-                  : "missing";
-        setStatus(nextStatus);
-        setResult(response.result ?? null);
-        setMessage(
-          nextStatus === "no_text"
-            ? describeMessage("content:pdf.ocrNoTextMessage")
-            : nextStatus === "failed"
-              ? describeMessage("content:pdf.ocrPageFailed")
-              : nextStatus === "unavailable"
-                ? describeMessage("content:pdf.ocrUnavailableMessage")
-                : null,
-        );
-      })
+        setResult(null);
+        setStatus("scanning");
+      },
+    })
+      .then(applyResponse)
       .catch((statusError) => {
         if (
           abortController.signal.aborted ||
@@ -162,6 +167,7 @@ export function usePdfPageOcr({
           targetKeyRef.current !== requestTargetKey
         )
           return;
+        setResult(null);
         const details = reportError(statusError, {
           operation: "ocr_status",
           fallbackMessageDescriptor: describeMessage(

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
+import { stopOwnedProcess } from "./ownedProcess";
 
 const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/readyz";
 
@@ -225,11 +226,15 @@ export function createManagedBackendController({
     });
     attachManagedBackendLogging(managedBackendProcess);
 
-    managedBackendProcess.on("exit", (code, signal) => {
+    const startedProcess = managedBackendProcess;
+    startedProcess.on("exit", (code, signal) => {
       logDesktop(
         `Managed backend exited code=${code ?? "null"} signal=${signal ?? "null"}`,
       );
-      managedBackendProcess = null;
+    });
+    startedProcess.once("close", () => {
+      if (managedBackendProcess === startedProcess)
+        managedBackendProcess = null;
     });
 
     managedBackendProcess.on("error", (error) => {
@@ -293,12 +298,20 @@ export function createManagedBackendController({
 
   const isActive = (): boolean => Boolean(managedBackendProcess);
 
+  const stopForRecovery = async (): Promise<void> => {
+    const processRef = managedBackendProcess;
+    if (!processRef) return;
+    await stopOwnedProcess(processRef);
+    if (managedBackendProcess === processRef) managedBackendProcess = null;
+  };
+
   return {
     getBackendHealthUrl,
     getBackendMode,
     getBackendBaseUrl,
     startIfNeeded,
     stop,
+    stopForRecovery,
     isActive,
   };
 }

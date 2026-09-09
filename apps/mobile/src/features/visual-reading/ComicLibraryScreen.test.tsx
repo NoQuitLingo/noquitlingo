@@ -13,14 +13,13 @@ const mocks = vi.hoisted(() => {
   const listeners = new Set<(event: ComicOcrJobEvent) => void>();
   return {
     listeners,
-    catalog: vi.fn(),
+    library: vi.fn(),
     getJob: vi.fn(),
     startJob: vi.fn(),
     syncToken: vi.fn(),
   };
 });
 vi.mock("./comicApi", () => ({
-  fetchComicCatalogWithProgress: mocks.catalog,
   getComicOcrItemJob: mocks.getJob,
   startComicOcrItemJob: mocks.startJob,
   refreshVisualReadingIndex: vi.fn(),
@@ -30,6 +29,13 @@ vi.mock("./comicApi", () => ({
       mocks.listeners.delete(listener);
     };
   },
+}));
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+  useComicLibraryReadModel: mocks.library,
+}));
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({}),
 }));
 vi.mock("./useComicImageAuthToken", () => ({
   useComicImageAuthToken: () => ({
@@ -85,10 +91,20 @@ describe("ComicLibraryScreen OCR ownership", () => {
       created_at: "2026-09-05T00:00:00Z",
       updated_at: "2026-09-05T00:00:00Z",
     };
-    mocks.catalog.mockResolvedValue([
-      { id: "one", source_id: "comic:one:0", title: "One", page_count: 4 },
-      { id: "two", source_id: "comic:two:0", title: "Two", page_count: 4 },
-    ]);
+    mocks.library.mockReturnValue({
+      data: {
+        items: [
+          { id: "one", source_id: "comic:one:0", title: "One", page_count: 4 },
+          { id: "two", source_id: "comic:two:0", title: "Two", page_count: 4 },
+        ],
+        hasContent: true,
+        hasState: true,
+        isLoading: false,
+        isRefreshing: false,
+        failure: null,
+      },
+      actions: { refresh: vi.fn() },
+    });
     mocks.getJob.mockImplementation(async (source: string) => ({
       job: source === job.source_id ? job : null,
     }));

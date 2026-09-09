@@ -61,6 +61,7 @@ interface NativePinnedReadingRendererProps {
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
+  documentRevision?: string;
   showHighlights?: boolean;
   interactiveLookupScope?: NativeInteractiveLookupScope;
   emphasizedStudyWordSet?: Set<string>;
@@ -279,6 +280,7 @@ const NativePinnedReadingRendererBase = forwardRef<
     sourceId,
     baseUrl = "",
     accessToken,
+    documentRevision,
     showHighlights = true,
     interactiveLookupScope = "all",
     emphasizedStudyWordSet,
@@ -1305,6 +1307,7 @@ const NativePinnedReadingRendererBase = forwardRef<
         sourceId,
         assetPath: node.imagePath,
         accessToken,
+        documentRevision,
       });
       return (
         <NativeImageBlock

@@ -1,6 +1,17 @@
 import type { SupportedUiLocale, UiLocalePreference } from "@lumoralingo/i18n";
 import type { ThemePreference } from "@lumoralingo/shared/theme";
 import type {
+  CacheEntry,
+  CacheDomain,
+  CacheDenialReason,
+  CacheInvalidation,
+  CacheStorageSnapshot,
+  CacheCommitResult,
+  CacheUsage,
+  MediaEntry,
+  MediaInvalidation,
+} from "@lumoralingo/shared/client-cache";
+import type {
   ActivityHubSnapshotV1,
   ActivityNarrationItemV1,
   ActivityProducerFrameV1,
@@ -127,6 +138,10 @@ export type RuntimeInfo = {
 
 export type LocalProfileBindingState =
   "local_only" | "cloud_login_no_merge" | "merge_pending" | "merged";
+
+export type DesktopLocalRecoveryResult =
+  | { status: "completed" | "cancelled" }
+  | { status: "failed"; reason: "busy" | "unavailable" | "failed" };
 
 export type DesktopLocalProfile = {
   localProfileId: string;
@@ -278,12 +293,58 @@ export type DesktopDirectoryEntry = {
 };
 
 export type LumoraDesktopApi = {
+  mediaCache: {
+    read(
+      scope: string,
+      key: string,
+    ): Promise<{
+      generation: number;
+      entry: MediaEntry | null;
+      file: { uri: string; bytes: number } | null;
+    }>;
+    commit(
+      entry: Omit<MediaEntry, "fileId">,
+      bytes: Uint8Array,
+      generation: number,
+    ): Promise<"stored" | "obsolete" | "rejected">;
+    revalidate(
+      entry: MediaEntry,
+      generation: number,
+    ): Promise<"stored" | "obsolete" | "rejected">;
+    invalidate(
+      scope: string,
+      key?: string,
+      reason?: CacheDenialReason,
+    ): Promise<void>;
+    subscribe(listener: (change: MediaInvalidation) => void): () => void;
+    usage(scope?: string): Promise<CacheUsage>;
+    repair(): Promise<void>;
+  };
+  clientCache: {
+    read: (scope: string, key: string) => Promise<CacheStorageSnapshot>;
+    commit: (
+      entry: CacheEntry,
+      generation: number,
+    ) => Promise<CacheCommitResult>;
+    invalidate: (
+      scope: string,
+      domains?: readonly CacheDomain[],
+      reason?: CacheDenialReason,
+    ) => Promise<void>;
+    usage: (
+      scope?: string,
+      domains?: readonly CacheDomain[],
+    ) => Promise<CacheUsage>;
+    subscribe: (listener: (change: CacheInvalidation) => void) => () => void;
+  };
   platform: NodeJS.Platform;
   retryLoad: () => void;
   writeRendererLog: (payload: DesktopRendererLogPayload) => Promise<boolean>;
   openLogDir: () => Promise<string>;
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
+  createLocalRecoveryArchive: () => Promise<DesktopLocalRecoveryResult>;
+  restoreLocalRecoveryArchive: () => Promise<DesktopLocalRecoveryResult>;
   profileStoreGetStatus: () => Promise<DesktopProfileStoreStatus>;
   getLocalProfile: () => Promise<DesktopLocalProfile | null>;
   ensureLocalProfile: (

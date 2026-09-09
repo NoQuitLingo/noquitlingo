@@ -3,6 +3,17 @@ import { describe, expect, it } from "vitest";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 
 describe("resolveSentenceStudyBootstrapTarget", () => {
+  it("keeps a plain-text unit as a direct target without inventing an EPUB book", () => {
+    expect(
+      resolveSentenceStudyBootstrapTarget(
+        "?source_id=plain_text%3Amy-text%3A0&sentence=1",
+      ),
+    ).toEqual({
+      sourceId: "plain_text:my-text:0",
+      preferredBookId: null,
+      sentenceIndex: 1,
+    });
+  });
   it("prefers source_id and derives book id from epub source", () => {
     expect(
       resolveSentenceStudyBootstrapTarget(

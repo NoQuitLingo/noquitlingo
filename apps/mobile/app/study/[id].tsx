@@ -15,7 +15,14 @@ import {
 import { lexicalMasteryApi, sentenceStudyApi } from "@lumoralingo/api";
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
-import { useSentenceStudy, type LookupOrigin } from "@lumoralingo/shared";
+import {
+  useSentenceStudy,
+  type LookupOrigin,
+  type SentenceStudyReadyContent,
+  type ReadingProgressBinding,
+} from "@lumoralingo/shared";
+import { SentenceStudyCacheBoundary } from "../../src/features/reading/SentenceStudyCacheBoundary";
+import { SentenceStudyCompletedView } from "../../src/features/reading/SentenceStudyCompletedView";
 import {
   buildSentenceStudyObservationAnalyticsEvent,
   createFocusedSentenceActivityContribution,
@@ -40,20 +47,14 @@ import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot"
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
-import EventSource from "react-native-sse";
-import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
-import { buildAuthenticatedSseOptions } from "../../src/lib/authenticatedSse";
+import { useSentenceStudySimplify } from "../../src/features/reading/useSentenceStudySimplify";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { rgbaToken, type ColorTokens } from "../../src/styles/tokens";
 import { useFocusedActivitySource } from "../../src/currentActivity/useFocusedActivitySource";
-import {
-  getMobileActionFailureFeedback,
-  reportMobileActionFailure,
-} from "../../src/utils/mobileActionFailure";
+import { getMobileActionFailureFeedback } from "../../src/utils/mobileActionFailure";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
 
 const createSentenceStudySessionId = () => {
@@ -419,218 +420,12 @@ const StudyingView = ({
   );
 };
 
-const CompletedView = ({ stats, onFinish }: any) => {
-  const { colors, nativeWindFallbacks } = useMobileTheme();
-  const { t, formatter } = useI18n();
-  return (
-    <View className="flex-1 p-6 items-center justify-center">
-      <CheckCircle size={64} color={colors.text.primary} />
-      <Text className="text-2xl font-serif font-bold text-text-primary mt-6 mb-2">
-        {t("learning:sentenceStudy.completed.headline")}
-      </Text>
-
-      <View className="flex-row gap-4 mt-8 w-full">
-        <View
-          className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-3xl font-mono font-bold text-action-primary-bg">
-            {formatter.formatNumber(stats?.clear_count || 0)}
-          </Text>
-          <Text className="text-text-muted text-xs uppercase mt-1">
-            {t("learning:sentenceStudy.completed.clear")}
-          </Text>
-        </View>
-        <View
-          className="flex-1 bg-surface-card p-4 rounded-xl items-center border border-border-default"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-3xl font-mono font-bold text-status-warning-fg">
-            {formatter.formatNumber(stats?.unclear_count || 0)}
-          </Text>
-          <Text className="text-text-muted text-xs uppercase mt-1">
-            {t("learning:sentenceStudy.completed.unclear")}
-          </Text>
-        </View>
-      </View>
-
-      <TouchableOpacity
-        className="bg-surface-raised w-full py-4 rounded-full mt-12 items-center border border-border-default"
-        style={nativeWindFallbacks.borderDefault}
-        onPress={onFinish}
-      >
-        <Text className="text-text-primary font-bold">
-          {t("learning:sentenceStudy.completed.returnToSources")}
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-};
-
-function useStreamingSimplify() {
-  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
-  const explanationLocale = useSettingsStore(
-    (state) => state.explanationLocale,
-  );
-  const [simplifiedText, setSimplifiedText] = useState("");
-  const [simplifyStage, setSimplifyStage] = useState(0); // 0 = no simplification yet
-  const [isSimplifying, setIsSimplifying] = useState(false);
-  const eventSourceRef = useRef<EventSource | null>(null);
-  const simplifiedTextRef = useRef("");
-
-  const simplify = useCallback(
-    async (
-      params: {
-        sentence: string;
-        simplify_type: string;
-        stage: number;
-        prev_sentence?: string;
-        next_sentence?: string;
-      },
-      onUpdate: (text: string, stage: number, done: boolean) => void,
-    ) => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.removeAllEventListeners();
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
-
-      setIsSimplifying(true);
-      simplifiedTextRef.current = "";
-      setSimplifiedText("");
-      setSimplifyStage(params.stage);
-
-      const url = `${getApiBaseUrl()}/api/sentence-study/simplify`;
-
-      const es = new EventSource(
-        url,
-        await buildAuthenticatedSseOptions({
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-          },
-          body: JSON.stringify({
-            ...params,
-            workflow: "sentence_study",
-            learning_language: learningLanguage,
-            explanation_locale: explanationLocale ?? "en-US",
-          }),
-          pollingInterval: 0,
-        }),
-      );
-
-      eventSourceRef.current = es;
-
-      es.addEventListener("message", (event) => {
-        const data = event.data;
-        if (!data) return;
-
-        try {
-          const parsed = JSON.parse(data);
-          if (parsed.type === "chunk") {
-            const newText = (simplifiedTextRef.current || "") + parsed.content;
-            simplifiedTextRef.current = newText;
-            setSimplifiedText(newText);
-            onUpdate(newText, params.stage, false);
-          } else if (parsed.type === "done") {
-            const finalStage = parsed.stage || params.stage;
-            setSimplifyStage(finalStage);
-            setIsSimplifying(false);
-            onUpdate(simplifiedTextRef.current || "", finalStage, true);
-          }
-        } catch (error) {
-          reportMobileActionFailure(error, {
-            operation: "sentence_study.simplification.parse",
-            severity: "warning",
-          });
-          showNativeNotice({
-            message: describeMessage(
-              "learning:sentenceStudy.errors.invalidHelpResponse",
-            ),
-            tone: "warning",
-            dedupeKey: "sentence-study-simplify-failed",
-          });
-        }
-      });
-
-      es.addEventListener("error", (event: any) => {
-        reportMobileActionFailure(
-          { code: event?.type || "sentence_help_stream_error" },
-          { operation: "sentence_study.simplification.stream" },
-        );
-        setIsSimplifying(false);
-        showNativeNotice({
-          message: describeMessage(
-            "learning:sentenceStudy.errors.helpUnavailable",
-          ),
-          tone: "warning",
-          dedupeKey: "sentence-study-simplify-failed",
-        });
-      });
-
-      es.addEventListener("close" as any, () => {
-        setIsSimplifying(false);
-      });
-    },
-    [explanationLocale, learningLanguage],
-  );
-
-  const reset = useCallback(() => {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.removeAllEventListeners();
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
-    simplifiedTextRef.current = "";
-    setSimplifiedText("");
-    setSimplifyStage(0); // Reset to 0 = no simplification
-    setIsSimplifying(false);
-  }, []);
-
-  return {
-    simplifiedText,
-    simplifyStage,
-    isSimplifying,
-    simplify,
-    reset,
-  };
-}
-
 export default function StudyScreen() {
-  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
-  const { t, formatMessage, locale } = useI18n();
-  const showSentenceStudyFailure = useCallback(
-    async (
-      failure: unknown,
-      titleId: MessageKey,
-      messageId: MessageKey,
-      operation: string,
-    ) => {
-      const feedback = getMobileActionFailureFeedback(
-        failure,
-        {
-          title: t(titleId),
-          message: t(messageId),
-          titleDescriptor: describeMessage(titleId),
-          messageDescriptor: describeMessage(messageId),
-        },
-        { operation },
-      );
-      await showNativeAlert({
-        title: feedback.titleDescriptor,
-        message: feedback.messageDescriptor,
-      });
-    },
-    [t],
-  );
+  const { surfaces, nativeWindFallbacks } = useMobileTheme();
+  const { t } = useI18n();
   const params = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const pathname = usePathname();
-  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
-  const explanationLocale = useSettingsStore(
-    (state) => state.explanationLocale,
-  );
 
   let sourceId: string | undefined;
 
@@ -676,6 +471,67 @@ export default function StudyScreen() {
     );
   }
 
+  return (
+    <SentenceStudyCacheBoundary
+      sourceId={sourceId}
+      onBack={() => {
+        if (router.canGoBack()) router.back();
+        else
+          router.replace(mobileRoutes.tabSources({ tab: "library" }) as never);
+      }}
+    >
+      {(content, binding, onDenied) => (
+        <ReadyStudyScreen
+          content={content}
+          binding={binding}
+          onDenied={onDenied}
+        />
+      )}
+    </SentenceStudyCacheBoundary>
+  );
+}
+
+function ReadyStudyScreen({
+  content,
+  binding,
+  onDenied,
+}: {
+  content: SentenceStudyReadyContent;
+  binding: ReadingProgressBinding;
+  onDenied: (status: 401 | 403 | 404) => void;
+}) {
+  const sourceId = content.core.id;
+  const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
+  const { t, formatMessage, locale } = useI18n();
+  const router = useRouter();
+  const learningLanguage = useSettingsStore((state) => state.learningLanguage);
+  const explanationLocale = useSettingsStore(
+    (state) => state.explanationLocale,
+  );
+  const showSentenceStudyFailure = useCallback(
+    async (
+      failure: unknown,
+      titleId: MessageKey,
+      messageId: MessageKey,
+      operation: string,
+    ) => {
+      const feedback = getMobileActionFailureFeedback(
+        failure,
+        {
+          title: t(titleId),
+          message: t(messageId),
+          titleDescriptor: describeMessage(titleId),
+          messageDescriptor: describeMessage(messageId),
+        },
+        { operation },
+      );
+      await showNativeAlert({
+        title: feedback.titleDescriptor,
+        message: feedback.messageDescriptor,
+      });
+    },
+    [t],
+  );
   const {
     view,
     article,
@@ -685,10 +541,14 @@ export default function StudyScreen() {
     totalSentences,
     handleClear,
     recordAssistedResponse,
-    studyHighlights,
+    completion,
+    retryCompletion,
     collocations,
     errorDescriptor,
-  } = useSentenceStudy(sourceId, {
+    captureSessionGuard,
+  } = useSentenceStudy(content, {
+    binding,
+    onPermissionDenied: onDenied,
     learningLanguage,
     explanationLocale: explanationLocale ?? "en-US",
   });
@@ -753,7 +613,7 @@ export default function StudyScreen() {
     isSimplifying,
     simplify: streamSimplify,
     reset: resetSimplify,
-  } = useStreamingSimplify();
+  } = useSentenceStudySimplify(captureSessionGuard);
   const studySessionIdRef = useRef(createSentenceStudySessionId());
   const studyObservationSequenceRef = useRef(0);
   const startedStudySessionRef = useRef(false);
@@ -761,11 +621,12 @@ export default function StudyScreen() {
   const exitedStudySessionRef = useRef(false);
   const publishSentenceStudyObservation = useCallback(
     (detail: SentenceStudyObservationDetail, sentenceIndex = currentIndex) => {
+      if (!captureSessionGuard()()) return;
       const observation = {
         studySessionId: studySessionIdRef.current,
         sequence: ++studyObservationSequenceRef.current,
         observedAt: new Date().toISOString(),
-        sourceType: "epub",
+        sourceType: content.core.source_type,
         resourceId: sourceId,
         resourceTitle: article?.title,
         sentenceIndex,
@@ -780,7 +641,14 @@ export default function StudyScreen() {
         buildSentenceStudyObservationAnalyticsEvent(observation, "mobile"),
       );
     },
-    [article?.title, currentIndex, sourceId, totalSentences],
+    [
+      article?.title,
+      captureSessionGuard,
+      content.core.source_type,
+      currentIndex,
+      sourceId,
+      totalSentences,
+    ],
   );
   const sentenceStudyActivityContribution = useMemo(
     () =>
@@ -876,6 +744,8 @@ export default function StudyScreen() {
 
   const openStudyLookup = useCallback(
     async (word: string, keyWord?: string, lookupOrigin?: LookupOrigin) => {
+      const current = captureSessionGuard();
+      if (!current()) return;
       const sentence = currentSentence?.text || "";
       const cleanWord = word.toLowerCase().trim();
       if (sourceId && sentence && cleanWord) {
@@ -889,6 +759,7 @@ export default function StudyScreen() {
             difficulty_type: "vocabulary",
           });
         } catch (error) {
+          if (!current()) return;
           await showSentenceStudyFailure(
             error,
             "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
@@ -898,6 +769,7 @@ export default function StudyScreen() {
           return;
         }
       }
+      if (!current()) return;
       const contextStart = Math.max(0, currentIndex - 1);
       explainer.setExtraContext({
         prevSentence:
@@ -945,6 +817,7 @@ export default function StudyScreen() {
     },
     [
       article?.title,
+      captureSessionGuard,
       currentIndex,
       currentSentence?.text,
       explainer,
@@ -958,18 +831,21 @@ export default function StudyScreen() {
     openStudyLookup(word, keyWord);
   };
 
-  const handleCloseModal = () => {
+  const handleCloseModal = useCallback(() => {
     setModalVisible(false);
     explainer.closeInspector();
-  };
+  }, [explainer.closeInspector]);
 
   const handleMarkAsKnown = useCallback(
     async (word: string) => {
+      const current = captureSessionGuard();
+      if (!current()) return;
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
           mastered: true,
         });
+        if (!current()) return;
         const canonicalText = mastery.canonical_text;
         explainer.recordLookupInteraction({
           type: "vocabulary_mastery_changed",
@@ -985,6 +861,7 @@ export default function StudyScreen() {
         );
         handleCloseModal();
       } catch (error) {
+        if (!current()) return;
         void showSentenceStudyFailure(
           error,
           "learning:sentenceStudy.errors.wordNotUpdatedTitle",
@@ -993,16 +870,24 @@ export default function StudyScreen() {
         );
       }
     },
-    [explainer.recordLookupInteraction, showSentenceStudyFailure],
+    [
+      captureSessionGuard,
+      explainer.recordLookupInteraction,
+      handleCloseModal,
+      showSentenceStudyFailure,
+    ],
   );
 
   const handleAddToReview = useCallback(
     async (word: string) => {
+      const current = captureSessionGuard();
+      if (!current()) return;
       try {
         const mastery = await lexicalMasteryApi.set({
           text: word,
           mastered: false,
         });
+        if (!current()) return;
         const canonicalText = mastery.canonical_text;
         explainer.recordLookupInteraction({
           type: "vocabulary_review_enrolled",
@@ -1017,6 +902,7 @@ export default function StudyScreen() {
         );
         handleCloseModal();
       } catch (error) {
+        if (!current()) return;
         void showSentenceStudyFailure(
           error,
           "learning:sentenceStudy.errors.wordNotAddedTitle",
@@ -1025,11 +911,16 @@ export default function StudyScreen() {
         );
       }
     },
-    [explainer.recordLookupInteraction, showSentenceStudyFailure],
+    [
+      captureSessionGuard,
+      explainer.recordLookupInteraction,
+      showSentenceStudyFailure,
+    ],
   );
 
   const handleUnclear = useCallback(async () => {
-    if (!currentSentence) return;
+    const current = captureSessionGuard();
+    if (!currentSentence || !current()) return;
 
     const isInitialRequest = simplifyStage === 0;
     if (isInitialRequest) {
@@ -1043,6 +934,7 @@ export default function StudyScreen() {
           difficulty_type: "meaning",
         });
       } catch (error) {
+        if (!current()) return;
         await showSentenceStudyFailure(
           error,
           "learning:sentenceStudy.errors.reviewItemNotSavedTitle",
@@ -1052,6 +944,7 @@ export default function StudyScreen() {
         return;
       }
     }
+    if (!current()) return;
 
     // If no simplification yet (stage 0), start at stage 1
     // Otherwise, go to next stage
@@ -1087,14 +980,17 @@ export default function StudyScreen() {
     showSentenceStudyFailure,
     sourceId,
     streamSimplify,
+    captureSessionGuard,
   ]);
 
   // Wrapped handleClear to reset simplification state
   const handleClearWithReset = useCallback(async () => {
+    const current = captureSessionGuard();
+    if (!current()) return;
     try {
       const fromSentenceIndex = currentIndex;
       const completed = fromSentenceIndex >= totalSentences - 1;
-      await handleClear();
+      if (!(await handleClear()) || !current()) return;
       publishSentenceStudyObservation(
         {
           type: "response_recorded",
@@ -1128,6 +1024,7 @@ export default function StudyScreen() {
         content_id: sourceId,
       });
     } catch (error) {
+      if (!current()) return;
       void showSentenceStudyFailure(
         error,
         "learning:sentenceStudy.errors.responseNotSavedTitle",
@@ -1143,10 +1040,13 @@ export default function StudyScreen() {
     showSentenceStudyFailure,
     sourceId,
     totalSentences,
+    captureSessionGuard,
   ]);
 
   const handleUnclearResponse = useCallback(
     async (gotIt: boolean) => {
+      const current = captureSessionGuard();
+      if (!current()) return;
       const fromSentenceIndex = currentIndex;
       try {
         const result = await recordAssistedResponse(gotIt, {
@@ -1154,6 +1054,7 @@ export default function StudyScreen() {
           simplifyType: "meaning",
           continueAssistance: false,
         });
+        if (!current()) return;
         publishSentenceStudyObservation(
           {
             type: "response_recorded",
@@ -1186,6 +1087,7 @@ export default function StudyScreen() {
           await handleUnclear();
         }
       } catch (error) {
+        if (!current()) return;
         void showSentenceStudyFailure(
           error,
           "learning:sentenceStudy.errors.responseNotSavedTitle",
@@ -1203,6 +1105,7 @@ export default function StudyScreen() {
       showSentenceStudyFailure,
       simplifyStage,
       totalSentences,
+      captureSessionGuard,
     ],
   );
 
@@ -1302,8 +1205,11 @@ export default function StudyScreen() {
         )}
 
         {view === "COMPLETED" && (
-          <CompletedView
-            stats={studyHighlights}
+          <SentenceStudyCompletedView
+            completion={completion}
+            onRetry={() => {
+              void retryCompletion();
+            }}
             onFinish={() =>
               router.replace(
                 mobileRoutes.tabSources({ tab: "library" }) as never,
@@ -1320,6 +1226,7 @@ export default function StudyScreen() {
         contextExplanation={explainer.contextExplanation}
         explanationStore={explainer.explanationStore}
         isInspecting={explainer.isInspecting}
+        onRetryDictionary={explainer.retryDictionary}
         isExplaining={explainer.isExplaining}
         selectedWord={explainer.selectedWord}
         explainStyle={explainer.explainStyle}

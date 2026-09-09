@@ -19,12 +19,11 @@ import {
   activateAccountById,
   changePassword,
   getCurrentUser,
-  initializeAuthBaseUrlFromStorage,
+  removeAccountById,
   uploadAvatar,
 } from "../../api/auth";
 import {
   readAccountRegistry,
-  removeAccountProfile,
   type AccountProfile,
 } from "../../auth/accountProfiles";
 import { useAuth } from "../../context/AuthContext";
@@ -223,8 +222,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         }
       }
 
-      const registry = removeAccountProfile(account.id);
-      initializeAuthBaseUrlFromStorage();
+      const registry = removeAccountById(account.id);
       refreshAccounts();
 
       if (!deletingActive) {

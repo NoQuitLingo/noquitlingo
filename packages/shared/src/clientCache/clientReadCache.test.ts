@@ -4,6 +4,7 @@ import { CacheReadError, cacheReadErrorForStatus } from "./errors";
 import { createCacheKey, createCacheScope, utf8ByteLength } from "./identity";
 import { createMemoryCacheStorage } from "./memoryStorage";
 import { CLIENT_CACHE_LIMITS } from "./policies";
+import { CACHE_STORAGE_DEADLINE_MS } from "./storageDeadline";
 import type {
   CacheFetchResult,
   CacheResource,
@@ -60,6 +61,249 @@ function harness(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 }
 
 describe("client read cache", () => {
+  it.each(["after a prior clear", "after an initially empty queue"])(
+    "persists a player refresh when another domain clear starts %s",
+    async (timing) => {
+      const base = createMemoryCacheStorage();
+      const firstEntered = deferred<void>();
+      const secondEntered = deferred<void>();
+      const firstRelease = deferred<void>();
+      const secondRelease = deferred<void>();
+      let clears = 0;
+      const storage: ClientCacheStorage = {
+        ...base,
+        invalidate: async (...args) => {
+          if (++clears === 1 && timing === "after a prior clear") {
+            firstEntered.resolve();
+            await firstRelease.promise;
+          } else {
+            secondEntered.resolve();
+            await secondRelease.promise;
+          }
+          return base.invalidate(...args);
+        },
+      };
+      const { cache } = harness(storage);
+      const core: CacheResource<Data> = {
+        ...resource(),
+        domain: "player-core",
+      };
+      await cache.read(core);
+      let firstClear: Promise<boolean> | undefined;
+      if (timing === "after a prior clear") {
+        firstClear = cache.invalidate(["navigation"]);
+        await firstEntered.promise;
+      }
+      const fetch = vi.fn(async () => changed("updated subtitles", '"v2"'));
+      const read = cache.read({ ...core, fetch }, { force: true });
+      // Enter run() and suspend at its initial queue observation, before adding
+      // the next clear. Neither storage barrier depends on a network/UI result.
+      await Promise.resolve();
+      const secondClear = cache.invalidate(["statistics"]);
+      firstRelease.resolve();
+      await secondEntered.promise;
+      secondRelease.resolve();
+      await Promise.all([firstClear, secondClear]);
+      await expect(read).resolves.toMatchObject({
+        data: { title: "updated subtitles" },
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(
+        JSON.parse(
+          (await base.read(scopeA, createCacheKey(core), 1_000_000)).entry!
+            .payload,
+        ),
+      ).toEqual({ title: "updated subtitles" });
+      cache.dispose();
+      const restarted = harness(storage).cache;
+      const unexpected = vi.fn(async () => changed("unexpected"));
+      await expect(
+        restarted.read({ ...core, fetch: unexpected }),
+      ).resolves.toMatchObject({
+        source: "disk",
+        data: { title: "updated subtitles" },
+      });
+      expect(unexpected).not.toHaveBeenCalled();
+      restarted.dispose();
+    },
+  );
+  it("keeps a failed queue tail quarantined instead of restoring or persisting", async () => {
+    const base = createMemoryCacheStorage();
+    const firstEntered = deferred<void>();
+    const firstRelease = deferred<void>();
+    const secondEntered = deferred<void>();
+    const secondRelease = deferred<void>();
+    let clears = 0;
+    const storage: ClientCacheStorage = {
+      ...base,
+      read: vi.fn(base.read),
+      commit: vi.fn(base.commit),
+      invalidate: vi.fn(
+        async (...args: Parameters<ClientCacheStorage["invalidate"]>) => {
+          if (++clears === 1) {
+            firstEntered.resolve();
+            await firstRelease.promise;
+          } else if (clears === 2) {
+            secondEntered.resolve();
+            await secondRelease.promise;
+            throw new Error("storage unavailable");
+          }
+          return base.invalidate(...args);
+        },
+      ),
+    };
+    const { cache } = harness(storage);
+    const core: CacheResource<Data> = {
+      ...resource(),
+      domain: "player-core",
+    };
+    await cache.read(core);
+    const first = cache.invalidate(["navigation"]);
+    await firstEntered.promise;
+    const onCached = vi.fn();
+    const read = cache.read(
+      { ...core, fetch: async () => changed("updated subtitles") },
+      { force: true, onCached },
+    );
+    await Promise.resolve();
+    const second = cache.invalidate(["statistics"]);
+    firstRelease.resolve();
+    await secondEntered.promise;
+    secondRelease.resolve();
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(false);
+    await expect(read).resolves.toMatchObject({
+      source: "network",
+      data: { title: "updated subtitles" },
+    });
+    expect(onCached).not.toHaveBeenCalled();
+    expect(storage.read).toHaveBeenCalledOnce();
+    expect(storage.commit).toHaveBeenCalledOnce();
+    expect(cache.canRestoreScope(scopeA)).toBe(false);
+    await expect(cache.invalidate(["statistics"])).resolves.toBe(true);
+    expect(storage.invalidate).toHaveBeenLastCalledWith(
+      scopeA,
+      undefined,
+      undefined,
+    );
+    expect(cache.canRestoreScope(scopeA)).toBe(true);
+    expect(
+      (await base.read(scopeA, createCacheKey(core), 1_000_000)).entry,
+    ).toBeNull();
+    cache.dispose();
+  });
+
+  it.each(["abort", "ABA", "dispose"])(
+    "retires a read waiting on a clear after %s without disk or network work",
+    async (retirement) => {
+      const base = createMemoryCacheStorage();
+      const entered = deferred<void>();
+      const release = deferred<void>();
+      const storage: ClientCacheStorage = {
+        ...base,
+        read: vi.fn(base.read),
+        invalidate: async (...args) => {
+          entered.resolve();
+          await release.promise;
+          return base.invalidate(...args);
+        },
+      };
+      const { cache } = harness(storage);
+      const clear = cache.invalidate(["statistics"]);
+      await entered.promise;
+      const fetch = vi.fn(async () => changed("unexpected"));
+      const controller = new AbortController();
+      const read = cache.read(
+        { ...resource(fetch), domain: "player-core" },
+        { signal: controller.signal },
+      );
+      await Promise.resolve();
+      if (retirement === "abort") controller.abort();
+      else if (retirement === "dispose") cache.dispose();
+      else {
+        cache.setScope(scopeB);
+        cache.setScope(scopeA);
+      }
+      await expect(read).rejects.toMatchObject({ code: "obsolete" });
+      release.resolve();
+      await clear;
+      expect(storage.read).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      cache.dispose();
+    },
+  );
+
+  it("bounds the whole clear queue wait without following it after network-only fallback", async () => {
+    vi.useFakeTimers();
+    const base = createMemoryCacheStorage();
+    const firstEntered = deferred<void>();
+    const firstRelease = deferred<void>();
+    const secondEntered = deferred<void>();
+    const secondRelease = deferred<void>();
+    let clears = 0;
+    const storage: ClientCacheStorage = {
+      ...base,
+      read: vi.fn(base.read),
+      commit: vi.fn(base.commit),
+      invalidate: async (...args) => {
+        if (++clears === 1) {
+          firstEntered.resolve();
+          await firstRelease.promise;
+        } else {
+          secondEntered.resolve();
+          await secondRelease.promise;
+        }
+        return base.invalidate(...args);
+      },
+    };
+    const { cache } = harness(storage);
+    try {
+      const core: CacheResource<Data> = {
+        ...resource(),
+        domain: "player-core",
+      };
+      await cache.read(core);
+      const first = cache.invalidate(["navigation"]);
+      await firstEntered.promise;
+      const fetch = vi.fn(async () => changed("updated subtitles"));
+      const read = cache.read({ ...core, fetch }, { force: true });
+      await Promise.resolve();
+      const second = cache.invalidate(["statistics"]);
+      await vi.advanceTimersByTimeAsync(CACHE_STORAGE_DEADLINE_MS / 2);
+      firstRelease.resolve();
+      await secondEntered.promise;
+      await vi.advanceTimersByTimeAsync(CACHE_STORAGE_DEADLINE_MS / 2);
+      await expect(read).resolves.toMatchObject({
+        source: "network",
+        data: { title: "updated subtitles" },
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(storage.read).toHaveBeenCalledOnce();
+      expect(storage.commit).toHaveBeenCalledOnce();
+      expect(cache.canRestoreScope(scopeA)).toBe(false);
+      // Only the still-pending native clear has a timer: the read owns no
+      // background queue-drain task and cannot commit later when it unblocks.
+      expect(vi.getTimerCount()).toBe(1);
+      secondRelease.resolve();
+      await Promise.all([first, second]);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(storage.read).toHaveBeenCalledOnce();
+      expect(storage.commit).toHaveBeenCalledOnce();
+      expect(cache.canRestoreScope(scopeA)).toBe(true);
+      expect(
+        JSON.parse(
+          (await base.read(scopeA, createCacheKey(core), 1_000_000)).entry!
+            .payload,
+        ),
+      ).toEqual({ title: "first" });
+    } finally {
+      firstRelease.resolve();
+      secondRelease.resolve();
+      cache.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["owner", "peer-without-notification"])(
     "a %s statistics invalidation does not abort or obsolete a player read",
     async (origin) => {

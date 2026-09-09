@@ -1,0 +1,216 @@
+import React from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native/pure";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { CachedCoverImage } from "./CachedCoverImage";
+import type {
+  MediaCacheChange,
+  MediaReadCache,
+  MediaReadResult,
+  MediaResource,
+} from "@lumoralingo/shared/client-cache";
+
+const fixture = vi.hoisted(() => ({
+  scope: "alice" as string | null,
+  listeners: new Set<(event: MediaCacheChange) => void>(),
+  read: vi.fn<MediaReadCache["read"]>(),
+  authFetch: vi.fn(),
+  fetch: vi.fn(),
+  hash: vi.fn(async () => "a".repeat(64)),
+}));
+vi.mock("../lib/mobileClientCache", () => {
+  const cache = {
+    getScope: () => fixture.scope,
+    subscribe: (listener: (event: MediaCacheChange) => void) => {
+      fixture.listeners.add(listener);
+      return () => fixture.listeners.delete(listener);
+    },
+    read: fixture.read,
+  };
+  return { getMobileMediaCache: () => cache };
+});
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: fixture.hash,
+}));
+vi.mock("expo/fetch", () => ({ fetch: fixture.fetch }));
+vi.mock("@lumoralingo/api", async (load) => ({
+  ...(await load<typeof import("@lumoralingo/api")>()),
+  authService: {
+    getBaseUrl: () => "https://backend.test",
+    authFetch: fixture.authFetch,
+  },
+}));
+
+const uri =
+  "https://backend.test/api/content/asset?source_id=epub%3Abook&path=cover.png&token=old";
+const release = vi.fn();
+const cached = (): MediaReadResult => ({
+  file: {
+    uri: "file:///cache/client-media/files/cover.image",
+    bytes: 12,
+    release,
+  },
+  updatedAt: Date.now(),
+  source: "disk",
+  refreshFailed: false,
+});
+const emit = (change: MediaCacheChange) =>
+  fixture.listeners.forEach((listener) => listener(change));
+beforeEach(() => {
+  fixture.scope = "alice";
+  fixture.listeners.clear();
+  fixture.read.mockReset();
+  fixture.authFetch.mockReset();
+  fixture.fetch.mockReset();
+  fixture.hash.mockClear();
+  release.mockClear();
+});
+afterEach(() => vi.restoreAllMocks());
+
+it("displays a scoped local file before refresh and never forwards credentials to local files", async () => {
+  let finish!: (result: MediaReadResult) => void;
+  fixture.read.mockImplementation((_resource, options) => {
+    options?.onCached?.(cached());
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  const view = render(
+    <CachedCoverImage
+      testID="cover"
+      source={{ uri, headers: { Authorization: "Bearer old" } }}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  const image = screen.getByTestId("cover");
+  expect(image.props.source.headers).toBeUndefined();
+  expect(image.props.cachePolicy).toBe("memory");
+  expect(image.props.recyclingKey).toContain("alice");
+  expect(fixture.hash).toHaveBeenCalledWith(
+    "SHA-256",
+    expect.not.stringContaining("old"),
+  );
+  await act(async () => {
+    finish({ ...cached(), file: null, source: "network" });
+  });
+  expect(screen.getByTestId("cover").props.source.headers).toEqual({
+    Authorization: "Bearer old",
+  });
+  expect(release).toHaveBeenCalledOnce();
+  view.unmount();
+});
+
+it("clears images synchronously on scope change and ignores late old-account files", async () => {
+  const lateRelease = vi.fn();
+  let finish!: (result: MediaReadResult) => void;
+  fixture.read.mockImplementation((_resource, options) => {
+    options?.onCached?.(cached());
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  render(<CachedCoverImage testID="cover" source={uri} />);
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  await act(async () => {
+    fixture.scope = null;
+    emit({ kind: "scope", scope: null });
+  });
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  await act(async () => {
+    finish({
+      ...cached(),
+      file: { uri: "file:///old", bytes: 12, release: lateRelease },
+    });
+  });
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  expect(lateRelease).toHaveBeenCalledOnce();
+});
+
+it("does not fall through authorization denial to a provider URL", async () => {
+  const onError = vi.fn();
+  fixture.read.mockResolvedValue(cached());
+  render(<CachedCoverImage testID="cover" source={uri} onError={onError} />);
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  await act(async () => {
+    emit({
+      kind: "denied",
+      scope: "alice",
+      key: "a".repeat(64),
+      reason: "forbidden",
+    });
+  });
+  expect(screen.getByTestId("cover").props.source).toBeNull();
+  expect(onError).not.toHaveBeenCalled();
+  expect(fixture.read).toHaveBeenCalledOnce();
+});
+
+it("requests a corrupt local file again, falls back live, then reports one final failure", async () => {
+  const onError = vi.fn();
+  fixture.read.mockResolvedValue(cached());
+  render(<CachedCoverImage testID="cover" source={uri} onError={onError} />);
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  fireEvent(screen.getByTestId("cover"), "error", { error: "decode" });
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  fireEvent(screen.getByTestId("cover"), "error", { error: "decode" });
+  expect(screen.getByTestId("cover").props.source.uri).toBe(uri);
+  fireEvent(screen.getByTestId("cover"), "error", { error: "raw backend URL" });
+  await waitFor(() =>
+    expect(onError).toHaveBeenCalledExactlyOnceWith({
+      error: "cover_unavailable",
+    }),
+  );
+});
+
+it("keeps explicit local downloads outside the cover cache", () => {
+  render(
+    <CachedCoverImage
+      testID="cover"
+      source={{ uri: "file:///downloads/cover.jpg" }}
+    />,
+  );
+  expect(screen.getByTestId("cover").props.source.uri).toBe(
+    "file:///downloads/cover.jpg",
+  );
+  expect(fixture.read).not.toHaveBeenCalled();
+});
+
+it("uses fresh authenticated streaming fetch with validators, without URL credentials", async () => {
+  let resource!: MediaResource;
+  fixture.read.mockImplementation(async (input) => {
+    resource = input;
+    return cached();
+  });
+  fixture.authFetch.mockResolvedValue(new Response(null, { status: 304 }));
+  render(<CachedCoverImage testID="cover" source={uri} />);
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledOnce());
+  const result = await resource.fetch({
+    signal: new AbortController().signal,
+    validators: { etag: '"v1"' },
+  });
+  expect(result.status).toBe("not-modified");
+  const [url, init, transport] = fixture.authFetch.mock.calls[0];
+  expect(url).toBe(
+    "https://backend.test/api/content/asset?source_id=epub%3Abook&path=cover.png",
+  );
+  expect(new Headers(init.headers).get("If-None-Match")).toBe('"v1"');
+  fixture.fetch.mockResolvedValue(new Response(null, { status: 304 }));
+  await transport(url, init);
+  expect(fixture.fetch).toHaveBeenCalledWith(url, init);
+});

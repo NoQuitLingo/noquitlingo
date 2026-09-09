@@ -15,6 +15,8 @@ export interface User {
 export interface AuthState {
   // State
   user: User | null;
+  sessionScope: string | null;
+  displayUntil: number | null;
   isLoading: boolean;
   isInitialized: boolean;
   error: string | null;
@@ -34,4 +36,6 @@ export interface AuthState {
 
   // Internal
   _initialize: () => Promise<void>;
+  _bindSession: (scope: string | null) => void;
+  _clearSession: () => void;
 }

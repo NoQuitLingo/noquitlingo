@@ -1,5 +1,12 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src", "*.ts", "e2e/**/*.ts", ".storybook/**/*"],
+  "include": [
+    "src",
+    "*.ts",
+    "e2e/**/*.ts",
+    "e2e-pwa/**/*.ts",
+    "benchmarks/**/*.ts",
+    ".storybook/**/*"
+  ],
   "exclude": ["node_modules", "dist", "storybook-static"]
 }

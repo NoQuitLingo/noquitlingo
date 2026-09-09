@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PodcastChannelDiscovery from "./PodcastChannelDiscovery";
+vi.mock("../CachedImage", () => import("../../test/uncachedImageViewMock"));
 
 const SEARCH_PLACEHOLDER = "Search podcasts or paste a feed link…";
 

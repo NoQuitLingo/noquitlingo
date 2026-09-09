@@ -1,4 +1,6 @@
 import { resolveApiUrl } from "./backendEndpoint";
+import { getNativePdfSession } from "../lib/nativePdfSession";
+import { getDesktopLocalAuthRuntime } from "./desktopLocalAuthRuntime";
 
 type AccessTokenFallbackMode = "auto" | "never" | "always";
 
@@ -26,6 +28,8 @@ const isAbsoluteUrl = (value: string): boolean =>
   /^[a-z][a-z\d+.-]*:\/\//i.test(value);
 
 const getStoredAccessToken = (): string => {
+  if (getDesktopLocalAuthRuntime() !== undefined) return "";
+  if (getNativePdfSession()) return ""; // PDF.js receives the host token as a header.
   const storageCandidate =
     typeof window !== "undefined"
       ? window.localStorage
@@ -74,6 +78,9 @@ export const rememberDesktopLocalProfileForResourceUrls = (
 };
 
 const getStoredDesktopLocalProfileId = (): string => {
+  const localRuntime = getDesktopLocalAuthRuntime();
+  if (localRuntime !== undefined) return localRuntime?.profileId ?? "";
+  if (getNativePdfSession()) return "";
   const storageCandidate = getStorageCandidate();
   if (!storageCandidate) {
     return "";
@@ -169,6 +176,9 @@ const appendAssetAuthFallbacksIfNeeded = (
 ): string => {
   try {
     const parsed = new URL(url);
+    const localRuntime = getDesktopLocalAuthRuntime();
+    if (localRuntime && parsed.origin !== localRuntime.backendBaseUrl)
+      return url;
     if (!shouldAppendAssetToken(parsed.pathname, mode)) {
       return url;
     }

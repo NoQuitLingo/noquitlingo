@@ -61,6 +61,7 @@ interface PodcastEpisodeListItemProps {
   isCurrentEpisode: boolean;
   isPlaying: boolean;
   isLoading: boolean;
+  isResolving?: boolean;
   isFinished: boolean;
   isOffline: boolean;
   position: number;
@@ -92,6 +93,7 @@ export default function PodcastEpisodeListItem({
   isCurrentEpisode,
   isPlaying,
   isLoading,
+  isResolving = false,
   isFinished,
   isOffline,
   position,
@@ -157,7 +159,7 @@ export default function PodcastEpisodeListItem({
             imageUrl={imageUrl}
             isCurrent={isCurrentEpisode}
             isPlaying={isCurrentEpisode && isPlaying}
-            isLoading={isCurrentEpisode && isLoading}
+            isLoading={isResolving || (isCurrentEpisode && isLoading)}
             isFinished={isFinished}
             onClick={onPlay}
             sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}

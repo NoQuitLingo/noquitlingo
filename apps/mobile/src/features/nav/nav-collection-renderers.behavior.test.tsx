@@ -29,9 +29,13 @@ const navScreenMocks = vi.hoisted(() => ({
   readingCollectionDataEnabled: false,
   readingHasNextPage: false,
   readingIsFetchingNextPage: false,
+  readingRefreshError: null as Error | null,
+  readingIsNextPageError: false,
   fetchNextReadingPage: vi.fn(),
   visualReadingDataEnabled: false,
   sourceSummaryOverride: undefined as undefined | typeof sourceSummary,
+  continueUnavailable: false,
+  continueLoading: false,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
 }));
@@ -193,14 +197,14 @@ vi.mock("@tanstack/react-query", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async () => ({
+  ...(await import("../../../../../packages/shared/src/utils/actionFailureFeedback")),
   canOpenSentenceStudySourceMode: () => false,
   hasSentenceStudyCapableUnits: () => false,
   groupEpubContinueItems: <T extends object>(_records: unknown[], items: T[]) =>
     items,
   pickRandomPreviewSources: <T,>(items: T[], count: number) =>
     items.slice(0, count),
-  releaseQueuedProtectedCovers: vi.fn(),
   selectSentenceStudyResumeSourceId: () => null,
   subscribeContentProgressChanged: () => () => undefined,
 }));
@@ -216,18 +220,17 @@ vi.mock("../../utils/analyticsTracker", () => ({
   trackScreenView: navScreenMocks.trackScreenView,
 }));
 
-vi.mock("./navCoverCache", () => ({
-  cacheProtectedCover: vi.fn().mockResolvedValue(null),
-}));
-
 vi.mock("./queries", () => ({
   mobileNavQueryKeys: {
     base: (scopeKey: string) => ["mobile-nav", scopeKey],
   },
   useMobileNavContinueQuery: () => ({
-    data: [],
-    error: null,
-    isLoading: false,
+    data:
+      navScreenMocks.continueUnavailable || navScreenMocks.continueLoading
+        ? undefined
+        : [],
+    error: navScreenMocks.continueUnavailable ? new Error("Unavailable") : null,
+    isLoading: navScreenMocks.continueLoading,
     refetch: navScreenMocks.refetch,
   }),
   useMobileNavSourceSummaryQuery: () => ({
@@ -270,7 +273,8 @@ vi.mock("./queries", () => ({
             ],
           }
         : undefined,
-    error: null,
+    error: navScreenMocks.readingRefreshError,
+    isFetchNextPageError: navScreenMocks.readingIsNextPageError,
     isLoading: Boolean(enabled && !navScreenMocks.readingCollectionDataEnabled),
     hasNextPage: navScreenMocks.readingHasNextPage,
     isFetchingNextPage: navScreenMocks.readingIsFetchingNextPage,
@@ -330,11 +334,15 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.refetch.mockReset();
     navScreenMocks.readingCollectionDataEnabled = false;
     navScreenMocks.readingHasNextPage = false;
+    navScreenMocks.readingRefreshError = null;
+    navScreenMocks.readingIsNextPageError = false;
     navScreenMocks.readingIsFetchingNextPage = false;
     navScreenMocks.fetchNextReadingPage.mockReset();
     navScreenMocks.fetchNextReadingPage.mockResolvedValue(undefined);
     navScreenMocks.visualReadingDataEnabled = false;
     navScreenMocks.sourceSummaryOverride = undefined;
+    navScreenMocks.continueUnavailable = false;
+    navScreenMocks.continueLoading = false;
     navScreenMocks.ocrListeners.clear();
     navScreenMocks.getComicOcrItemJob.mockReset();
     navScreenMocks.getComicOcrItemJob.mockResolvedValue({ job: null });
@@ -522,6 +530,30 @@ describe("mobile nav collection renderers", () => {
     expect(navScreenMocks.fetchNextReadingPage).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps cached books and offers a direct next-page retry without automatic failure loops", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.readingHasNextPage = true;
+    navScreenMocks.readingIsNextPageError = true;
+    navScreenMocks.readingRefreshError = new Error(
+      "private backend path and provider failure",
+    );
+    navScreenMocks.searchParams = { collection: "reading" };
+    await renderNavScreen();
+    expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+    expect(
+      screen.queryByText("private backend path and provider failure"),
+    ).toBeNull();
+    await act(async () => {
+      screen.UNSAFE_getByType(FlatList).props.onEndReached();
+    });
+    expect(navScreenMocks.fetchNextReadingPage).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("nav-reading-cache-retry"));
+    });
+    expect(navScreenMocks.fetchNextReadingPage).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+  });
+
   it("guards rapid duplicate Reading page fetches", async () => {
     navScreenMocks.readingCollectionDataEnabled = true;
     navScreenMocks.readingHasNextPage = true;
@@ -580,6 +612,23 @@ describe("mobile nav collection renderers", () => {
       screen.queryByLabelText("Loading visual reading sources"),
     ).toBeNull();
     expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+  });
+
+  it("keeps usable source cards when the continue snapshot expires and offers retry", async () => {
+    navScreenMocks.continueUnavailable = true;
+    await renderNavScreen();
+    expect(screen.getByTestId("mobile-home-collections")).toBeTruthy();
+    expect(screen.getByTestId("mobile-home-continue-error")).toBeTruthy();
+    fireEvent.press(screen.getByText("Try again"));
+    expect(navScreenMocks.refetch).toHaveBeenCalled();
+  });
+
+  it("shows sources before continue finishes without treating missing progress as an empty history", async () => {
+    navScreenMocks.continueLoading = true;
+    await renderNavScreen();
+    expect(screen.getByTestId("mobile-home-collections")).toBeTruthy();
+    expect(screen.queryByTestId("mobile-home-continue-error")).toBeNull();
+    expect(screen.queryByTestId("nav-home-loading-skeleton")).toBeNull();
   });
 
   it("renders home collection strips with preview source cards", async () => {

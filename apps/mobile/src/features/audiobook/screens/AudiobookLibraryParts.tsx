@@ -22,6 +22,9 @@ import { createThemedStyles } from "../../../theme/mobileTheme";
 type AudiobookLibraryContentProps = {
   books: AudiobookLibraryItem[];
   onOpenBook: (bookId: string) => void;
+  refreshing?: boolean;
+  refreshFailed?: boolean;
+  onRefresh?: () => void;
 };
 
 export function AudiobookLibraryLoadingState() {
@@ -72,6 +75,9 @@ export function AudiobookLibraryErrorState({
 export function AudiobookLibraryContent({
   books,
   onOpenBook,
+  refreshing = false,
+  refreshFailed = false,
+  onRefresh,
 }: AudiobookLibraryContentProps) {
   const { t } = useI18n();
   const { surfaces } = useMobileTheme();
@@ -85,6 +91,26 @@ export function AudiobookLibraryContent({
 
         <FlatList
           data={books}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          ListHeaderComponent={
+            refreshFailed ? (
+              <View className="mb-4">
+                <Text className="text-text-muted">
+                  {t("content:audiobook.checkConnection")}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={onRefresh}
+                  className="py-3"
+                >
+                  <Text className="text-text-primary font-semibold">
+                    {t("common:actions.retry")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null
+          }
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={themedAudiobookLibraryStyles.listContent}

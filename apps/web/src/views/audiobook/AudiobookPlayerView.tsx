@@ -34,7 +34,6 @@ import {
 import { useToast } from "../../components/ui/Toast";
 import {
   buildAudiobookSourceId,
-  getAudiobook,
   getAudiobookProgress,
   normalizeAudiobookContentOrigin,
   saveAudiobookProgress,
@@ -56,6 +55,8 @@ import type {
   AudioRendererPlaybackContext,
   AudioRendererReplayContext,
 } from "../../components/content/renderers/AudioContentRenderer";
+import { useUnifiedPlayerCore } from "../player/useUnifiedPlayerCore";
+import { getWebClientCache } from "../../lib/webClientCache";
 
 export interface AudiobookTrack {
   index: number;
@@ -148,6 +149,10 @@ export interface AudiobookPlayerShellProps {
   showTrackList: boolean;
   isLoading: boolean;
   error?: MessageDescriptor | null;
+  refreshFailed?: boolean;
+  transcriptionFailed?: boolean;
+  transcriptionPending?: boolean;
+  onRetryTranscription?: () => void;
   content?: ReactNode;
   inspector?: ReactNode;
   onBack: () => void;
@@ -172,10 +177,19 @@ export default function AudiobookPlayerView() {
     [searchParams],
   );
 
-  const [bundle, setBundle] = useState<AudiobookBundle | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<MessageDescriptor | null>(null);
-  const [reloadVersion, setReloadVersion] = useState(0);
+  const core = useUnifiedPlayerCore({
+    sourceType: "audiobook",
+    contentId: bookId,
+    audiobookTrackIndex: currentTrack,
+    audiobookOrigin: contentOrigin,
+    reloadVersion: 0,
+  });
+  const bundle = core.bundle as AudiobookBundle | undefined;
+  const isLoading = core.loading;
+  const error =
+    !bundle && core.error
+      ? describeMessage("content:audiobook.openFailed")
+      : null;
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
   const highlightState = useHighlightState();
@@ -203,6 +217,7 @@ export default function AudiobookPlayerView() {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation,
     isExplaining,
     explainStyle,
@@ -356,41 +371,6 @@ export default function AudiobookPlayerView() {
         }
       : null,
   );
-
-  // Fetch audiobook content
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchAudiobook = async () => {
-      if (!bookId) return;
-      setIsLoading(true);
-      setError(null);
-      try {
-        const data = await getAudiobook(bookId, currentTrack, contentOrigin);
-        if (!cancelled) setBundle(data);
-      } catch (err: unknown) {
-        if (cancelled) return;
-        const feedback = resolveWebActionFailure(
-          err,
-          {
-            titleDescriptor: describeMessage(
-              "content:audiobook.readerUnavailable",
-            ),
-            messageDescriptor: describeMessage("content:audiobook.openFailed"),
-          },
-          { operation: "audiobook.player.load" },
-        );
-        setError(feedback.messageDescriptor);
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
-    void fetchAudiobook();
-    return () => {
-      cancelled = true;
-    };
-  }, [bookId, contentOrigin, currentTrack, reloadVersion]);
 
   useEffect(() => {
     setSessionKnownWords(new Set());
@@ -636,25 +616,30 @@ export default function AudiobookPlayerView() {
   ]);
 
   useEffect(() => {
-    if (!bookId) return;
+    if (!bookId || !core.scope) return;
 
-    let cancelled = false;
+    const scope = core.scope;
+    const controller = new AbortController();
     const markCasualMode = async () => {
       try {
-        const progress = (await getAudiobookProgress(
-          bookId,
-          contentOrigin,
-        )) as {
+        const progress = (await getAudiobookProgress(bookId, contentOrigin, {
+          signal: controller.signal,
+        })) as {
           position_seconds?: number;
           duration_seconds?: number;
           is_finished?: boolean;
+          track_index?: number;
         };
-        if (cancelled) return;
+        if (
+          controller.signal.aborted ||
+          getWebClientCache().getScope() !== scope
+        )
+          return;
 
         await saveAudiobookProgress(
           bookId,
           {
-            track_index: currentTrack,
+            track_index: progress.track_index ?? currentTrack,
             position_seconds: Math.max(
               0,
               Number(progress.position_seconds || 0),
@@ -669,6 +654,7 @@ export default function AudiobookPlayerView() {
           contentOrigin,
         );
       } catch (error) {
+        if (controller.signal.aborted) return;
         reportWebActionFailure(error, {
           operation: "audiobook.progress.mark_casual",
           severity: "warning",
@@ -679,9 +665,9 @@ export default function AudiobookPlayerView() {
     void markCasualMode();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [bookId, contentOrigin, currentTrack]);
+  }, [bookId, contentOrigin, currentTrack, core.scope]);
 
   // Get renderer for the bundle
   const renderer = bundle
@@ -711,7 +697,9 @@ export default function AudiobookPlayerView() {
         knownWords: sessionKnownWords,
         onWordClick: handleWordClick,
         onTranscribe: handleTranscribe,
-        isTranscribing: isTranscribing,
+        isTranscribing:
+          isTranscribing ||
+          ["queued", "running"].includes(core.transcriptionStatus ?? ""),
         onAudioPlaybackContextChange: handleAudioPlaybackContextChange,
         onAudioSegmentReplay: handleAudioSegmentReplay,
       })
@@ -721,6 +709,7 @@ export default function AudiobookPlayerView() {
     <WordInspector
       selectedWord={selectedWord}
       isInspecting={isInspecting}
+      onRetryDictionary={retryDictionary}
       inspectorData={inspectorData}
       onPlayAudio={handlePlayInspectorAudio}
       onLookupInteraction={recordLookupInteraction}
@@ -758,10 +747,14 @@ export default function AudiobookPlayerView() {
       showTrackList={showTrackList}
       isLoading={showLoader}
       error={error}
+      transcriptionFailed={core.transcriptionStatus === "failed"}
+      transcriptionPending={isTranscribing}
+      onRetryTranscription={() => void handleTranscribe()}
+      refreshFailed={Boolean(bundle && (core.refreshFailed || core.error))}
       content={renderedContent}
       inspector={inspectorContent}
       onBack={() => navigateToAudiobookLibrary(navigate)}
-      onRetry={() => setReloadVersion((version) => version + 1)}
+      onRetry={() => void core.refresh()}
       onToggleTrackList={() => setShowTrackList(!showTrackList)}
       onCloseTrackList={() => setShowTrackList(false)}
       onTrackChange={handleTrackChange}
@@ -777,6 +770,10 @@ export function AudiobookPlayerShell({
   showTrackList,
   isLoading,
   error,
+  refreshFailed,
+  transcriptionFailed,
+  transcriptionPending,
+  onRetryTranscription,
   content,
   inspector,
   onBack,
@@ -827,7 +824,40 @@ export function AudiobookPlayerShell({
         )}
       </header>
 
+      {refreshFailed && content ? (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface-raised px-4 py-2 text-sm text-text-secondary"
+        >
+          <span>{t("player:errors.openContentMessage")}</span>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="font-semibold text-action-primary-bg"
+          >
+            {t("common:actions.retry")}
+          </button>
+        </div>
+      ) : null}
+
       {/* Content */}
+      {transcriptionFailed && content ? (
+        <div
+          role="alert"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-4 py-2 text-sm text-text-secondary"
+        >
+          <span>{t("content:audiobook.transcriptionJobFailed")}</span>
+          <button
+            type="button"
+            disabled={transcriptionPending}
+            onClick={onRetryTranscription}
+            className="font-semibold text-action-primary-bg disabled:opacity-50"
+          >
+            {t("common:actions.retry")}
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex-1 flex overflow-hidden relative">
         {/* Main content area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">

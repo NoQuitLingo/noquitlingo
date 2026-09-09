@@ -20,6 +20,7 @@ interface PageReadingRendererProps {
   articleId: string;
   title: string;
   filename?: string;
+  documentRevision?: string;
   blocks: ContentBlock[];
   sections?: PageReadingLoadedSection[];
   initialPageIndex?: number;
@@ -44,11 +45,13 @@ export interface PageReadingLoadedSection {
   sourceId: string;
   title: string;
   filename?: string;
+  documentRevision?: string;
   blocks: ContentBlock[];
 }
 
 export interface PageReadingPreloadSection {
   sourceId: string;
+  documentRevision?: string;
   blocks: ContentBlock[];
 }
 
@@ -187,6 +190,7 @@ export function getAdjacentPageAssetUrls(
   blocks: ContentBlock[],
   densePageIndex: number,
   options: {
+    documentRevision?: string;
     previousSection?: PageReadingPreloadSection | null;
     nextSection?: PageReadingPreloadSection | null;
   } = {},
@@ -196,7 +200,11 @@ export function getAdjacentPageAssetUrls(
     .filter((index) => index >= 0 && index < imageBlocks.length)
     .map((index) => imageBlocks[index]?.image_path || "")
     .filter((path) => path.length > 0)
-    .map((path) => buildContentAssetUrl(articleId, path));
+    .map((path) =>
+      buildContentAssetUrl(articleId, path, {
+        documentRevision: options.documentRevision,
+      }),
+    );
 
   const previousImageBlocks = options.previousSection
     ? getImageBlocks(options.previousSection.blocks)
@@ -211,10 +219,13 @@ export function getAdjacentPageAssetUrls(
       ? buildContentAssetUrl(
           options.previousSection.sourceId,
           previousBoundaryPath,
+          { documentRevision: options.previousSection.documentRevision },
         )
       : null,
     nextBoundaryPath && options.nextSection
-      ? buildContentAssetUrl(options.nextSection.sourceId, nextBoundaryPath)
+      ? buildContentAssetUrl(options.nextSection.sourceId, nextBoundaryPath, {
+          documentRevision: options.nextSection.documentRevision,
+        })
       : null,
   ].filter((url): url is string => Boolean(url));
 
@@ -301,6 +312,7 @@ const PageReadingRenderer = forwardRef<
     articleId,
     title,
     filename,
+    documentRevision,
     blocks,
     sections,
     initialPageIndex,
@@ -328,12 +340,13 @@ const PageReadingRenderer = forwardRef<
   const restoreActiveRef = useRef(
     Number.isFinite(initialPageIndex) && (initialPageIndex ?? 0) > 0,
   );
+  const restoredPositionRef = useRef<string | null>(null);
   const readingSections = useMemo<PageReadingLoadedSection[]>(
     () =>
       sections && sections.length > 0
         ? sections
-        : [{ sourceId: articleId, title, filename, blocks }],
-    [articleId, blocks, filename, sections, title],
+        : [{ sourceId: articleId, title, filename, blocks, documentRevision }],
+    [articleId, blocks, filename, sections, title, documentRevision],
   );
   const imageEntries = useMemo<PageImageEntry[]>(() => {
     let globalDenseIndex = 0;
@@ -435,6 +448,8 @@ const PageReadingRenderer = forwardRef<
       activeEntry?.sectionDenseIndex ?? currentDensePageIndex,
       {
         previousSection: previousLoadedSection,
+        documentRevision:
+          activeEntry?.section.documentRevision ?? documentRevision,
         nextSection: nextLoadedSection,
       },
     );
@@ -453,6 +468,7 @@ const PageReadingRenderer = forwardRef<
     blocks,
     currentDensePageIndex,
     imageEntries,
+    documentRevision,
     nextLoadedSection,
     previousLoadedSection,
   ]);
@@ -472,6 +488,12 @@ const PageReadingRenderer = forwardRef<
     if (!Number.isFinite(initialPageIndex) || (initialPageIndex ?? 0) <= 0) {
       return;
     }
+    const restorationKey = JSON.stringify([
+      articleId,
+      documentRevision,
+      initialPageIndex,
+    ]);
+    if (restoredPositionRef.current === restorationKey) return;
 
     trackerRef?.current?.setProgressSuppressed(true);
     restoreActiveRef.current = true;
@@ -493,6 +515,7 @@ const PageReadingRenderer = forwardRef<
       () => {
         restoreActiveRef.current = false;
         if (!cancelled) {
+          restoredPositionRef.current = restorationKey;
           onInitialPositionReady?.();
         }
       },
@@ -505,6 +528,7 @@ const PageReadingRenderer = forwardRef<
     };
   }, [
     articleId,
+    documentRevision,
     imageBlocks,
     initialPageIndex,
     onInitialPositionReady,
@@ -640,6 +664,9 @@ const PageReadingRenderer = forwardRef<
     const handleWheel = (event: WheelEvent) => {
       if (event.deltaY > 0) {
         markForwardIntent();
+        // At the scroll limit a real wheel need not emit another scroll event.
+        // Evaluate the already-visible resistance zone on the intent itself.
+        updateProgress();
       }
     };
     const handleTouchStart = (event: TouchEvent) => {
@@ -654,6 +681,7 @@ const PageReadingRenderer = forwardRef<
         lastY - nextY > 0
       ) {
         markForwardIntent();
+        updateProgress();
       }
       lastTouchYRef.current = nextY ?? null;
     };
@@ -763,6 +791,7 @@ const PageReadingRenderer = forwardRef<
                     const src = buildContentAssetUrl(
                       section.sourceId,
                       block.image_path || "",
+                      { documentRevision: section.documentRevision },
                     );
                     const pageIndex =
                       block.page_index ?? entry.sectionDenseIndex;

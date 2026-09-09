@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { getWebClientCache } from "../lib/webClientCache";
+import { createOrUpdateAccountProfile } from "../auth/accountProfiles";
 
 import {
   activateAccountById,
@@ -7,7 +11,15 @@ import {
   persistStoredBackendOverrideSettings,
   readStoredBackendOverrideSettings,
   removeAccountById,
+  getAuthSessionScope,
+  initializeAuthBaseUrlFromStorage,
 } from "./auth";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  authService.setSessionScope(null);
+  getWebClientCache().setScope(null);
+});
 
 describe("api/auth multi-account routing", () => {
   it("prefers active account backend over global override settings", () => {
@@ -196,5 +208,134 @@ describe("api/auth multi-account routing", () => {
     expect(registry.accounts.map((item) => item.id)).toEqual(["acct-b"]);
     expect(storageMap.get("access_token")).toBeUndefined();
     expect(getResolvedBackendOriginFromStorage(storage)).toBe("");
+  });
+
+  it("cancels old auth before switching accounts on one supported backend origin", async () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    };
+    const first = createOrUpdateAccountProfile(
+      { email: "a@test.com", backendBaseUrl: "https://same.test" },
+      storage,
+    );
+    const second = createOrUpdateAccountProfile(
+      { email: "b@test.com", backendBaseUrl: "https://same.test" },
+      storage,
+    );
+    activateAccountById(first.id, storage);
+    const firstScope = createCacheScope("https://same.test", first.id);
+    expect(getAuthSessionScope()).toBe(firstScope);
+    getWebClientCache().setScope(firstScope);
+    let finish!: (response: Response) => void;
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        entered();
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      }),
+    );
+    const pending = expect(
+      authService.login("a@test.com", "test-only"),
+    ).rejects.toBeInstanceOf(AuthRuntimeChangedError);
+    await started;
+    activateAccountById(second.id, storage);
+    expect(getWebClientCache().getScope()).toBeNull();
+    expect(getAuthSessionScope()).toBe(
+      createCacheScope("https://same.test", second.id),
+    );
+    finish(
+      new Response(
+        JSON.stringify({ access_token: "stale-token", expires_in: 900 }),
+        { status: 200 },
+      ),
+    );
+    await pending;
+    expect(await authService.getAccessToken()).toBeNull();
+  });
+
+  it("does not cancel an in-flight session check when identical routing is initialized again", async () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    };
+    const account = createOrUpdateAccountProfile(
+      { email: "a@test.com", backendBaseUrl: "https://same.test" },
+      storage,
+    );
+    activateAccountById(account.id, storage);
+    let finish!: (response: Response) => void;
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        entered();
+        return new Promise<Response>((resolve) => {
+          finish = resolve;
+        });
+      }),
+    );
+    const pending = authService.authFetch("/api/content/continue");
+    await started;
+    initializeAuthBaseUrlFromStorage(storage);
+    finish(new Response(null, { status: 204 }));
+    expect((await pending).status).toBe(204);
+  });
+
+  it("removes only the selected account's session snapshot and preserves explicit downloads/outboxes", async () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
+      },
+    };
+    const first = createOrUpdateAccountProfile(
+      { email: "a@test.com", backendBaseUrl: "https://same.test" },
+      storage,
+    );
+    const second = createOrUpdateAccountProfile(
+      { email: "b@test.com", backendBaseUrl: "https://same.test" },
+      storage,
+    );
+    activateAccountById(second.id, storage);
+    const firstKey = `auth_session_snapshot_v1:${encodeURIComponent(createCacheScope("https://same.test", first.id))}`;
+    const secondKey = `auth_session_snapshot_v1:${encodeURIComponent(createCacheScope("https://same.test", second.id))}`;
+    values.set(firstKey, "first-session");
+    values.set(secondKey, "second-session");
+    values.set("podcast_downloads", "explicit-download");
+    values.set("analytics_outbox", "pending-events");
+    removeAccountById(first.id, storage);
+    expect(values.has(firstKey)).toBe(false);
+    expect(values.get(secondKey)).toBe("second-session");
+    expect(values.get("podcast_downloads")).toBe("explicit-download");
+    expect(values.get("analytics_outbox")).toBe("pending-events");
+    expect(getAuthSessionScope()).toBe(
+      createCacheScope("https://same.test", second.id),
+    );
   });
 });

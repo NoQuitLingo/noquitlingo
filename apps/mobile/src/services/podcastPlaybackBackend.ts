@@ -72,6 +72,7 @@ export type PodcastPlaybackQueueItem = {
 };
 
 export type StartPodcastPlaybackOptions = {
+  cacheOwnerScope?: string | null;
   episode: PodcastEpisode;
   initialFallbackUri?: string;
   onAudioPlayerCreated?: (player: AudioPlayer) => void;
@@ -356,6 +357,7 @@ export class Media3PodcastBackend {
   readonly id = "media3" as const;
 
   async start({
+    cacheOwnerScope,
     episode,
     initialFallbackUri,
     onEvent,
@@ -372,6 +374,7 @@ export class Media3PodcastBackend {
     const session = await startMedia3Audio(
       {
         ...buildMedia3PodcastMetadata(episode),
+        cacheOwnerScope,
         emitPcm: false,
         episodeId: String(episode.id),
         initialFallbackUri,

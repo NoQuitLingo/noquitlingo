@@ -1,3 +1,4 @@
+import CachedImage from "../components/CachedImage";
 import {
   message as describeMessage,
   type I18nRuntime,
@@ -28,7 +29,16 @@ import {
   type LocalSourceLibrarySource,
   type SourceShelfItem,
 } from "@lumoralingo/api";
-import { useSourceShelfSearch } from "@lumoralingo/shared";
+import {
+  getActionFailureFeedback,
+  useSourceLibraryReadModel,
+  useSourceShelfSearch,
+} from "@lumoralingo/shared";
+import { authFetch } from "../api/auth";
+import {
+  getWebClientCache,
+  getWebClientReadQueryClient,
+} from "../lib/webClientCache";
 
 import AppTopNav from "../components/layout/AppTopNav";
 import { BackIconButton } from "../components/ui";
@@ -106,28 +116,7 @@ const getSourceIcon = (sourceType: LocalSourceLibrarySource["source_type"]) => {
 
 const BUILTIN_LOCAL_READING_SOURCE_ID = "builtin:reading:local";
 
-const BUILTIN_LOCAL_SOURCE_IDS = new Set([
-  BUILTIN_LOCAL_READING_SOURCE_ID,
-  "builtin:podcast:local",
-  "builtin:visual-reading:local",
-  "builtin:audiobook:local",
-]);
-
 const LOCAL_LIBRARY_PAGE_SIZE = 36;
-
-const isBuiltinLocalSource = (source: LocalSourceLibrarySource) =>
-  BUILTIN_LOCAL_SOURCE_IDS.has(source.source_id);
-
-const mergeLocalSourceItems = (
-  existing: SourceShelfItem[],
-  incoming: SourceShelfItem[],
-) => {
-  const seen = new Set(existing.map((item) => item.item_db_id));
-  return [
-    ...existing,
-    ...incoming.filter((item) => !seen.has(item.item_db_id)),
-  ];
-};
 
 type LibraryCollectionOption = {
   count: number;
@@ -798,7 +787,7 @@ export function LocalShelfGrid({
               )}`}
             >
               {coverImageUrl ? (
-                <img
+                <CachedImage
                   src={coverImageUrl}
                   alt={item.title}
                   loading={index === 0 ? "eager" : "lazy"}
@@ -858,20 +847,14 @@ export default function SourceLibraryView() {
   const { formatMessage, formatter, locale, t } = useI18n();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [sources, setSources] = useState<LocalSourceLibrarySource[]>([]);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(() =>
     getSearchParamValue(searchParams, "source_id"),
   );
   const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<
     string | null
   >(() => getSearchParamValue(searchParams, "collection"));
-  const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<
-    string | null
-  >(null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadingMoreShelf, setLoadingMoreShelf] = useState(false);
   const [refreshingShelf, setRefreshingShelf] = useState(false);
   const [shelfIndexingActive, setShelfIndexingActive] = useState(false);
   const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<
@@ -885,12 +868,42 @@ export default function SourceLibraryView() {
     null,
   );
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
-  const shelfPageRequestInFlightRef = useRef(false);
   const lastReadingIndexGenerationRef = useRef<number | null>(null);
   const hasPendingReadingIndexesRef = useRef(false);
   const shelfIndexingActiveRef = useRef(false);
   const lastReadingIndexStatusActiveRef = useRef(false);
   const lastPendingIdleReloadGenerationRef = useRef<number | null>(null);
+  const shelf = useSourceLibraryReadModel({
+    cache: getWebClientCache(),
+    queryClient: getWebClientReadQueryClient(),
+    request: authFetch,
+    locale,
+    sourceId: activeSourceId,
+    collectionKey: activeLibraryCollectionKey,
+    pageSize: LOCAL_LIBRARY_PAGE_SIZE,
+  });
+  const {
+    sources,
+    isLoading: loading,
+    isLoadingMore: loadingMoreShelf,
+  } = shelf.data;
+  const refreshLibrary = shelf.actions.refresh;
+  const cacheFailureMessage = shelf.data.failure
+    ? formatMessage(
+        getActionFailureFeedback(shelf.data.failure, {
+          titleDescriptor: describeMessage(
+            "sources:library.errors.sourcesTitle",
+          ),
+          messageDescriptor: describeMessage(
+            "sources:library.errors.sourcesMessage",
+          ),
+        }).messageDescriptor,
+      )
+    : null;
+  useEffect(() => {
+    if (shelf.data.hasDirectory && activeSourceId !== shelf.data.sourceId)
+      setActiveSourceId(shelf.data.sourceId);
+  }, [activeSourceId, shelf.data.hasDirectory, shelf.data.sourceId]);
 
   const clearIndexPollTimeout = useCallback(() => {
     if (indexPollTimeoutRef.current) {
@@ -917,131 +930,22 @@ export default function SourceLibraryView() {
 
   const loadData = useCallback(
     async (options?: { showLoading?: boolean }) => {
-      const showLoading = options?.showLoading !== false;
-      if (showLoading) setLoading(true);
+      void options;
       setMessage(null);
-      try {
-        const library = await sourceLibraryAdapter.getLocalSourceLibrary({
-          itemsLimit: 0,
-        });
-        const nextSources = Array.isArray(library.sources)
-          ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
-              ...source,
-              items: source.items,
-            }))
-          : [];
-        const nextHasPendingReadingIndexes =
-          sourcesHavePendingReadingIndexes(nextSources);
-        hasPendingReadingIndexesRef.current = nextHasPendingReadingIndexes;
-        if (nextHasPendingReadingIndexes) {
-          setShelfIndexingActiveValue(true);
-          setReadingIndexProgressLabel(
-            (current) => current ?? t("sources:library.index.indexingShelf"),
-          );
-        }
-        setSources(nextSources);
-        setLoadedLibraryCollectionKey(null);
-        setActiveSourceId((current) =>
-          current && nextSources.some((source) => source.source_id === current)
-            ? current
-            : (nextSources[0]?.source_id ?? null),
-        );
-      } catch (error) {
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "sources:library.errors.sourcesTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "sources:library.errors.sourcesMessage",
-            ),
-          },
-          { operation: "source_library.load" },
-        );
-        setMessage(formatMessage(feedback.messageDescriptor));
-      } finally {
-        if (showLoading) setLoading(false);
-      }
+      await refreshLibrary();
     },
-    [formatMessage, setShelfIndexingActiveValue, t],
+    [refreshLibrary],
   );
-
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  const loadSourcePage = useCallback(
-    async ({
-      collectionKey,
-      offset,
-      replace,
-      sourceId,
-    }: {
-      collectionKey: string | null;
-      offset: number;
-      replace: boolean;
-      sourceId: string;
-    }) => {
-      if (shelfPageRequestInFlightRef.current) return;
-      shelfPageRequestInFlightRef.current = true;
-      setLoadingMoreShelf(true);
-      setMessage(null);
-      try {
-        const library = await sourceLibraryAdapter.getLocalSourceLibrary({
-          collectionKey,
-          itemsLimit: LOCAL_LIBRARY_PAGE_SIZE,
-          itemsOffset: offset,
-          sourceId,
-        });
-        const nextSource = Array.isArray(library.sources)
-          ? library.sources.find((source) => source.source_id === sourceId)
-          : null;
-        if (!nextSource || !isBuiltinLocalSource(nextSource)) return;
-        const nextSourceItems = nextSource.items;
-        setSources((current) => {
-          const nextSources = current.map((source) => {
-            if (source.source_id !== sourceId) return source;
-            return {
-              ...source,
-              ...nextSource,
-              item_count:
-                collectionKey == null
-                  ? nextSource.item_count
-                  : (source.item_count ?? nextSource.item_count),
-              items: replace
-                ? nextSourceItems
-                : mergeLocalSourceItems(source.items, nextSourceItems),
-            };
-          });
-          return nextSources.some((source) => source.source_id === sourceId)
-            ? nextSources
-            : [...nextSources, { ...nextSource, items: nextSourceItems }];
-        });
-        if (replace) {
-          setLoadedLibraryCollectionKey(collectionKey);
-        }
-      } catch (error) {
-        const feedback = resolveWebActionFailure(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "sources:library.errors.itemsTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "sources:library.errors.itemsMessage",
-            ),
-          },
-          { operation: "source_library.page.load" },
-        );
-        setMessage(formatMessage(feedback.messageDescriptor));
-      } finally {
-        shelfPageRequestInFlightRef.current = false;
-        setLoadingMoreShelf(false);
-      }
-    },
-    [formatMessage],
-  );
+    const pending = sourcesHavePendingReadingIndexes(sources);
+    hasPendingReadingIndexesRef.current = pending;
+    if (pending) {
+      setShelfIndexingActiveValue(true);
+      setReadingIndexProgressLabel(
+        (current) => current ?? t("sources:library.index.indexingShelf"),
+      );
+    }
+  }, [setShelfIndexingActiveValue, sources, t]);
 
   useEffect(() => clearIndexPollTimeout, [clearIndexPollTimeout]);
 
@@ -1079,6 +983,7 @@ export default function SourceLibraryView() {
       : items;
   }, [activeCollection, activeSource]);
   const shelfSearch = useSourceShelfSearch({
+    cache: getWebClientCache(),
     collectionKey: activeLibraryCollectionKey,
     pageSize: LOCAL_LIBRARY_PAGE_SIZE,
     query: shelfSearchQuery,
@@ -1184,7 +1089,6 @@ export default function SourceLibraryView() {
     (sourceId: string) => {
       setActiveSourceId(sourceId);
       setActiveLibraryCollectionKey(null);
-      setLoadedLibraryCollectionKey(null);
       setSelectedItemId(null);
       setShelfSearchQuery("");
       setCollectionConfirmation(null);
@@ -1195,44 +1099,11 @@ export default function SourceLibraryView() {
 
   const handleSelectLibraryCollection = useCallback(
     (collectionKey: string | null) => {
-      const nextCollection = collectionKey
-        ? (libraryCollectionOptions.find(
-            (option) => option.key === collectionKey,
-          ) ?? null)
-        : null;
-      const loadedCollectionCount = nextCollection
-        ? (activeSource?.items.filter((item) =>
-            libraryCollectionMatchesItem(item, nextCollection),
-          ).length ?? 0)
-        : (activeSource?.items.length ?? 0);
-      const shouldReloadPage =
-        collectionKey == null
-          ? loadedLibraryCollectionKey != null
-          : Boolean(
-              activeSource?.has_more_items ||
-              (nextCollection && loadedCollectionCount < nextCollection.count),
-            );
       setActiveLibraryCollectionKey(collectionKey);
       setSelectedItemId(null);
       updateLibrarySearchParams(activeSourceId, collectionKey);
-      if (activeSourceId && shouldReloadPage) {
-        void loadSourcePage({
-          collectionKey,
-          offset: 0,
-          replace: true,
-          sourceId: activeSourceId,
-        });
-      }
     },
-    [
-      activeLibraryCollectionKey,
-      activeSource,
-      activeSourceId,
-      libraryCollectionOptions,
-      loadedLibraryCollectionKey,
-      loadSourcePage,
-      updateLibrarySearchParams,
-    ],
+    [activeSourceId, updateLibrarySearchParams],
   );
 
   const handleLoadMoreShelfItems = useCallback(() => {
@@ -1240,54 +1111,8 @@ export default function SourceLibraryView() {
       void shelfSearch.actions.loadMore();
       return;
     }
-    if (
-      !activeSourceId ||
-      !activeSource ||
-      loadingMoreShelf ||
-      !activeSource.has_more_items
-    )
-      return;
-    void loadSourcePage({
-      collectionKey: activeLibraryCollectionKey,
-      offset: activeSource.items.length,
-      replace: false,
-      sourceId: activeSourceId,
-    });
-  }, [
-    activeLibraryCollectionKey,
-    activeSource,
-    activeSourceId,
-    loadingMoreShelf,
-    loadSourcePage,
-    shelfSearch.actions,
-    shelfSearch.data.isActive,
-  ]);
-
-  useEffect(() => {
-    if (shelfSearch.data.isActive) return;
-    if (
-      !activeSourceId ||
-      !activeSource ||
-      activeSource.items.length > 0 ||
-      loadingMoreShelf
-    )
-      return;
-    if (!activeSource.has_more_items && (activeSource.item_count ?? 0) <= 0)
-      return;
-    void loadSourcePage({
-      collectionKey: activeLibraryCollectionKey,
-      offset: 0,
-      replace: true,
-      sourceId: activeSourceId,
-    });
-  }, [
-    activeLibraryCollectionKey,
-    activeSource,
-    activeSourceId,
-    loadingMoreShelf,
-    loadSourcePage,
-    shelfSearch.data.isActive,
-  ]);
+    void shelf.actions.loadMore();
+  }, [shelf.actions.loadMore, shelfSearch.actions, shelfSearch.data.isActive]);
 
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;
@@ -1475,7 +1300,6 @@ export default function SourceLibraryView() {
   const handleLibraryCollectionsApplied = useCallback(
     async (successMessage: string) => {
       setActiveLibraryCollectionKey(null);
-      setLoadedLibraryCollectionKey(null);
       setSelectedItemId(null);
       setShelfSearchQuery("");
       setMessage(null);
@@ -1641,34 +1465,45 @@ export default function SourceLibraryView() {
               </div>
             </header>
 
-            {collectionConfirmation || message ? (
+            {collectionConfirmation || message || cacheFailureMessage ? (
               <div
                 className="mb-4 flex items-start gap-3 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
-                role={message ? "alert" : "status"}
+                role={message || cacheFailureMessage ? "alert" : "status"}
               >
                 <span className="min-w-0 flex-1">
-                  {message ?? collectionConfirmation}
+                  {message ?? cacheFailureMessage ?? collectionConfirmation}
                 </span>
-                {message && sources.length === 0 ? (
+                {shelfSearch.data.error ||
+                cacheFailureMessage ||
+                (message && sources.length === 0) ? (
                   <button
                     type="button"
-                    onClick={() => void loadData()}
+                    onClick={() => {
+                      setMessage(null);
+                      void (shelfSearch.data.error
+                        ? shelfSearch.actions.retry()
+                        : cacheFailureMessage
+                          ? shelf.actions.retry()
+                          : loadData());
+                    }}
                     className="shrink-0 font-semibold text-action-primary-bg hover:underline"
                   >
                     {t("sources:library.actions.tryAgain")}
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMessage(null);
-                    setCollectionConfirmation(null);
-                  }}
-                  className="shrink-0 text-text-muted hover:text-text-primary"
-                  aria-label={t("sources:library.actions.dismissMessage")}
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
+                {message || collectionConfirmation ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMessage(null);
+                      setCollectionConfirmation(null);
+                    }}
+                    className="shrink-0 text-text-muted hover:text-text-primary"
+                    aria-label={t("sources:library.actions.dismissMessage")}
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
             ) : null}
 

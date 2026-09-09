@@ -73,3 +73,12 @@ export const buildComicImageSource = (
     },
   };
 };
+
+/** A cache-eligible page can be resolved locally while token refresh is pending.
+ * CachedPageImage separately gates direct protected-network fallback; its scoped
+ * cache transport obtains current credentials through AuthService. */
+export const buildCachedPageImageSource = (
+  uri?: string,
+  accessToken?: string | null,
+): ComicImageSource | undefined =>
+  uri ? (buildComicImageSource(uri, accessToken) ?? { uri }) : undefined;

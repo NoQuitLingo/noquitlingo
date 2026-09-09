@@ -11,7 +11,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
-  InteractionManager,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,7 +27,6 @@ import {
   selectReadingResumeSourceId,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
-  releaseQueuedProtectedCovers,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
 import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
@@ -50,10 +48,8 @@ import { useComicOcrItemJobs } from "../useComicOcrItemJobs";
 import {
   getNoHistoryPrimaryPath,
   isNavFullyEmpty,
-  isProtectedAssetUrl,
   PODCAST_SOURCE_ENTRY_PATH,
   resolveAssetUrl,
-  withAuthNonce,
 } from "../../../utils/navHelpers";
 import {
   CoverCard,
@@ -82,7 +78,6 @@ import {
   NavHomeLoadingSkeleton,
 } from "../components/NavHomeSkeleton";
 import { HomeCollectionRail } from "../components/HomeCollectionRail";
-import { cacheProtectedCovers } from "../navCoverCache";
 import {
   type CollectionId,
   type ContinueItem,
@@ -381,11 +376,6 @@ export default function NavScreen() {
     string | null
   >(null);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
-  const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
-    Record<string, string>
-  >({});
-  const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
-  const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
   const collectionScrollOffsetsRef = useRef<
     Partial<Record<CollectionId, number>>
   >({});
@@ -435,10 +425,7 @@ export default function NavScreen() {
     setActiveCollectionId(routeCollectionId);
     setActiveSourceId(null);
     setEpubDetails({});
-    setProtectedCoverUriMap({});
     collectionScrollOffsetsRef.current = {};
-    failedProtectedCoverUrlsRef.current.clear();
-    protectedCoverQueuedRef.current.clear();
   }, [accountCacheScopeKey, routeCollectionId]);
 
   const refreshImageAuthToken = useCallback(async (): Promise<
@@ -480,12 +467,8 @@ export default function NavScreen() {
     });
   }, [accountCacheScopeKey]);
 
-  // Re-validate the cached image-auth token every time the nav screen regains
-  // focus. Without this, returning from a long podcast playback session leaves
-  // `imageAuthToken` holding an expired access token, which (a) makes the
-  // inline `<Image>` fallback render 401s and (b) used to poison the prefetch
-  // cache before navCoverCache became self-sourcing. Focus-driven refresh keeps
-  // both render paths aligned with the rest of the API client.
+  // Keep the live image fallback's headers current after long playback sessions.
+  // Persisted covers use the shared cache's own freshly authenticated transport.
   useFocusEffect(
     useCallback(() => {
       if (!accountCacheScopeKey) return;
@@ -500,11 +483,6 @@ export default function NavScreen() {
       };
     }, [accountCacheScopeKey, refreshImageAuthToken]),
   );
-
-  useEffect(() => {
-    failedProtectedCoverUrlsRef.current.clear();
-    protectedCoverQueuedRef.current.clear();
-  }, [imageAuthToken]);
 
   const continueQuery = useMobileNavContinueQuery(accountCacheScopeKey);
   const sourceSummaryQuery =
@@ -808,103 +786,7 @@ export default function NavScreen() {
       collectionCounts,
     });
 
-  const protectedCoverUrls = useMemo(() => {
-    const urls = new Set<string>();
-
-    for (const item of continueItems) {
-      if (item.coverImage && isProtectedAssetUrl(item.coverImage)) {
-        urls.add(withAuthNonce(item.coverImage));
-      }
-    }
-
-    const protectedSourceGroups = hasFullSourceData
-      ? collectionSources
-      : sourceSummaryPreviewSources;
-    for (const group of Object.values(protectedSourceGroups)) {
-      for (const source of group) {
-        if (source.coverImage && isProtectedAssetUrl(source.coverImage)) {
-          urls.add(withAuthNonce(source.coverImage));
-        }
-      }
-    }
-
-    return Array.from(urls);
-  }, [
-    collectionSources,
-    continueItems,
-    hasFullSourceData,
-    sourceSummaryPreviewSources,
-  ]);
-
-  useEffect(() => {
-    if (!accountCacheScopeKey || protectedCoverUrls.length === 0) {
-      return;
-    }
-
-    const pending = protectedCoverUrls.filter(
-      (url) =>
-        !protectedCoverQueuedRef.current.has(url) &&
-        !failedProtectedCoverUrlsRef.current.has(url),
-    );
-    if (pending.length === 0) return;
-
-    // Mark as queued immediately so subsequent renders don't re-trigger
-    for (const url of pending) {
-      protectedCoverQueuedRef.current.add(url);
-    }
-
-    let cancelled = false;
-    const completed = new Set<string>();
-
-    // Defer downloads until after any ongoing navigation/animation finishes
-    const interactionHandle = InteractionManager.runAfterInteractions(() => {
-      void (async () => {
-        const { localUris } = await cacheProtectedCovers({
-          urls: pending,
-          cacheScopeKey: accountCacheScopeKey,
-          isCancelled: () => cancelled,
-          onCompleted: (url) => {
-            completed.add(url);
-          },
-          onFailed: (url) => {
-            failedProtectedCoverUrlsRef.current.add(url);
-          },
-        });
-        if (cancelled || Object.keys(localUris).length === 0) return;
-        // Single batched state update instead of N individual updates
-        setProtectedCoverUriMap((prev) => {
-          const next = { ...prev, ...localUris };
-          // Skip update if nothing actually changed
-          if (Object.keys(next).length === Object.keys(prev).length) {
-            const allSame = Object.entries(localUris).every(
-              ([k, v]) => prev[k] === v,
-            );
-            if (allSame) return prev;
-          }
-          return next;
-        });
-      })();
-    });
-
-    return () => {
-      cancelled = true;
-      interactionHandle.cancel();
-      releaseQueuedProtectedCovers(
-        protectedCoverQueuedRef.current,
-        pending,
-        completed,
-      );
-    };
-  }, [accountCacheScopeKey, imageAuthToken, protectedCoverUrls]);
-
-  const resolveRenderCoverUri = useCallback(
-    (uri?: string) => {
-      if (!uri) return undefined;
-      if (!isProtectedAssetUrl(uri)) return uri;
-      return protectedCoverUriMap[withAuthNonce(uri)] || uri;
-    },
-    [protectedCoverUriMap],
-  );
+  const resolveRenderCoverUri = useCallback((uri?: string) => uri, []);
 
   const openPath = useCallback(
     (path: string, origin?: string) => {
@@ -1264,9 +1146,10 @@ export default function NavScreen() {
     [activeSource, openPath],
   );
 
-  const loading =
-    !accountCacheScopeKey || (continueQuery.isLoading && !continueQuery.data);
-  const error = !continueQuery.data ? continueQuery.error : null;
+  const continueLoading = continueQuery.isLoading && !continueQuery.data;
+  const continueError = !continueQuery.data ? continueQuery.error : null;
+  const loading = !accountCacheScopeKey || (continueLoading && !sourceSummary);
+  const error = !sourceSummary ? continueError : null;
   const homeSourcesLoading =
     Boolean(accountCacheScopeKey) &&
     sourceSummaryQuery.isLoading &&
@@ -1283,6 +1166,10 @@ export default function NavScreen() {
       : null
     : !sourcesQuery.data
       ? sourcesQuery.error
+      : null;
+  const readingRefreshError =
+    isReadingCollection && readingSourcesQuery.data
+      ? readingSourcesQuery.error
       : null;
   const sourceViewLoading = shouldShowSourceLoadingState({
     activeSource,
@@ -1310,6 +1197,7 @@ export default function NavScreen() {
     if (
       !isReadingCollection ||
       !readingSourcesQuery.hasNextPage ||
+      readingSourcesQuery.error ||
       readingSourcesQuery.isFetchingNextPage ||
       readingPageFetchInFlightRef.current
     ) {
@@ -1329,6 +1217,7 @@ export default function NavScreen() {
     isReadingCollection,
     readingSourcesQuery.fetchNextPage,
     readingSourcesQuery.hasNextPage,
+    readingSourcesQuery.error,
     readingSourcesQuery.isFetchingNextPage,
   ]);
   const refetchCollectionSources = useCallback(() => {
@@ -1409,6 +1298,33 @@ export default function NavScreen() {
           renderCoverActions={renderVisualReadingCoverActions}
           renderCoverStatus={renderVisualReadingCoverStatus}
           ListHeaderComponent={collectionHeader}
+          ListFooterComponent={
+            readingRefreshError ? (
+              <View
+                className="border border-border-default rounded-2xl p-4 mt-4"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <Text className="text-text-muted text-xs leading-5">
+                  {formatSourcesFailureMessage(readingRefreshError)}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  testID="nav-reading-cache-retry"
+                  className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() => {
+                    if (readingSourcesQuery.isFetchNextPageError)
+                      void readingSourcesQuery.fetchNextPage();
+                    else void readingSourcesQuery.refetch();
+                  }}
+                >
+                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                    {t("navigation:dashboard.actions.retrySources")}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null
+          }
           contentContainerStyle={themedNavScreenStyles.collectionListContent}
           style={surfaces.pageBackground}
         />
@@ -1445,7 +1361,8 @@ export default function NavScreen() {
                 className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"
                 style={nativeWindFallbacks.borderDefault}
                 onPress={() => {
-                  refetchDashboardData();
+                  void refetchContinue();
+                  void sourceSummaryQuery.refetch();
                 }}
               >
                 <Text className="text-text-secondary text-[11px] font-bold uppercase">
@@ -1464,7 +1381,24 @@ export default function NavScreen() {
                   </Text>
                 </View>
 
-                {continueItems.length === 0 ? (
+                {continueError ? (
+                  <View testID="mobile-home-continue-error">
+                    <Text className="text-text-muted text-xs mt-1 leading-5">
+                      {t("navigation:dashboard.errors.homeMessage")}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => {
+                        void refetchContinue();
+                      }}
+                    >
+                      <Text className="text-text-secondary text-xs py-3">
+                        {t("common:actions.retry")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : continueLoading ? (
+                  <ActivityIndicator color={colors.text.primary} />
+                ) : continueItems.length === 0 ? (
                   <NoHistoryTaskHero
                     title={noHistoryHeroProps.title}
                     description={noHistoryHeroProps.description}

@@ -10,7 +10,10 @@ const shouldAppendAssetToken = (value: string): boolean => {
   }
 };
 
-const appendAssetToken = (value: string, accessToken?: string | null): string => {
+const appendAssetToken = (
+  value: string,
+  accessToken?: string | null,
+): string => {
   if (!accessToken || !shouldAppendAssetToken(value)) {
     return value;
   }
@@ -35,11 +38,13 @@ export const buildReadingAssetUrl = ({
   sourceId,
   assetPath,
   accessToken,
+  documentRevision,
 }: {
   baseUrl: string;
   sourceId?: string | null;
   assetPath?: string | null;
   accessToken?: string | null;
+  documentRevision?: string | null;
 }): string => {
   const trimmedPath = (assetPath || "").trim();
   if (!trimmedPath) {
@@ -52,7 +57,8 @@ export const buildReadingAssetUrl = ({
 
   const normalizedBase = baseUrl.trim().replace(/\/$/, "");
   const normalizedSourceId = (sourceId || "").trim();
-  const rawPath = `/api/content/asset?source_id=${encodeURIComponent(normalizedSourceId)}&path=${encodeURIComponent(trimmedPath)}`;
+  const revision = documentRevision?.trim();
+  const rawPath = `/api/content/asset?source_id=${encodeURIComponent(normalizedSourceId)}&path=${encodeURIComponent(trimmedPath)}${revision ? `&document_revision=${encodeURIComponent(revision)}` : ""}`;
   const resolved = normalizedBase ? `${normalizedBase}${rawPath}` : rawPath;
   return appendAssetToken(resolved, accessToken);
 };

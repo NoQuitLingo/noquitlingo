@@ -129,6 +129,7 @@ const ReviewQueue = () => {
     selectedWord: inspectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation: wordExplanation,
     isExplaining: isExplainingWord,
     explainStyle,
@@ -433,6 +434,7 @@ const ReviewQueue = () => {
           selectedWord={inspectedWord}
           inspectorData={inspectorData}
           isInspecting={isInspecting}
+          onRetryDictionary={retryDictionary}
           onClose={closeInspector}
           onPlayAudio={(text) => playAudio(text, "lookup_term", "explicit")}
           onLookupInteraction={recordLookupInteraction}

@@ -4,6 +4,7 @@ import { createReadStream } from "node:fs";
 import { stat as statAsync } from "node:fs/promises";
 import { basename } from "node:path";
 import { Readable } from "node:stream";
+import { CACHED_COVER_PROTOCOL_SCHEME } from "./mediaCacheProtocol";
 
 export const LOCAL_MEDIA_PROTOCOL_SCHEME = "lumoralingo-media";
 
@@ -80,7 +81,10 @@ function pruneLocalMediaRecords(): void {
   const entries = Array.from(localMediaRecords.entries()).sort(
     (left, right) => left[1].createdAt - right[1].createdAt,
   );
-  for (const [token] of entries.slice(0, entries.length - MAX_MEDIA_TOKENS + 1)) {
+  for (const [token] of entries.slice(
+    0,
+    entries.length - MAX_MEDIA_TOKENS + 1,
+  )) {
     localMediaRecords.delete(token);
   }
 }
@@ -200,7 +204,9 @@ function getTokenFromUrl(rawUrl: string): string | null {
       return null;
     }
 
-    return decodeURIComponent(parsed.pathname.split("/").filter(Boolean)[0] || "");
+    return decodeURIComponent(
+      parsed.pathname.split("/").filter(Boolean)[0] || "",
+    );
   } catch {
     return null;
   }
@@ -212,6 +218,15 @@ export function registerLocalMediaProtocolScheme(): void {
   }
   schemeRegistered = true;
   protocol.registerSchemesAsPrivileged([
+    {
+      scheme: CACHED_COVER_PROTOCOL_SCHEME,
+      privileges: {
+        standard: true,
+        secure: true,
+        corsEnabled: true,
+        supportFetchAPI: true,
+      },
+    },
     {
       scheme: LOCAL_MEDIA_PROTOCOL_SCHEME,
       privileges: {
@@ -240,7 +255,10 @@ export function registerLocalMediaProtocolHandler({
       return new Response(null, { status: 404 });
     }
 
-    if (!isDesktopPathAllowed(record.filePath) || !isSupportedAudioPath(record.filePath)) {
+    if (
+      !isDesktopPathAllowed(record.filePath) ||
+      !isSupportedAudioPath(record.filePath)
+    ) {
       localMediaRecords.delete(token as string);
       return new Response(null, { status: 404 });
     }

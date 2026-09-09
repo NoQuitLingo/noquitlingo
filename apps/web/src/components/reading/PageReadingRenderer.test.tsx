@@ -28,6 +28,7 @@ describe("PageReadingRenderer", () => {
         articleId="epub:book:0"
         title="Illustrated Chapter"
         filename="demo.epub"
+        documentRevision={"a".repeat(64)}
         blocks={[
           { type: "heading", text: "Ignored heading" },
           {
@@ -52,6 +53,7 @@ describe("PageReadingRenderer", () => {
     expect(html).toContain('data-anchor-id="epub:book:0#b4"');
     expect(html).toContain("source_id=epub%3Abook%3A0");
     expect(html).toContain("path=images%2Fpage%204.png");
+    expect(html).toContain(`document_revision=${"a".repeat(64)}`);
     expect(html).toContain("Caption four");
   });
 
@@ -94,7 +96,9 @@ describe("PageReadingRenderer", () => {
       <PageReadingRenderer
         articleId="epub:book:1"
         title="Illustrated Chapter"
-        blocks={[{ type: "image", image_path: "images/page-1.png", alt: "One" }]}
+        blocks={[
+          { type: "image", image_path: "images/page-1.png", alt: "One" },
+        ]}
         previousSection={{ title: "Previous Chapter", sourceId: "epub:book:0" }}
         nextSection={{ title: "Next Chapter", sourceId: "epub:book:2" }}
         onNavigateToSection={() => {}}
@@ -121,14 +125,20 @@ describe("PageReadingRenderer", () => {
             title: "Current Chapter",
             filename: "demo.epub",
             blocks: [
-              { type: "image", image_path: "images/current.png", alt: "Current" },
+              {
+                type: "image",
+                image_path: "images/current.png",
+                alt: "Current",
+              },
             ],
           },
           {
             sourceId: "epub:book:2",
             title: "Next Chapter",
             filename: "demo.epub",
-            blocks: [{ type: "image", image_path: "images/next.png", alt: "Next" }],
+            blocks: [
+              { type: "image", image_path: "images/next.png", alt: "Next" },
+            ],
           },
         ]}
         onImageClick={() => {}}
@@ -169,27 +179,39 @@ describe("PageReadingRenderer", () => {
       ],
       1,
       {
+        documentRevision: "a".repeat(64),
         previousSection: {
           sourceId: "epub:book:0",
+          documentRevision: "b".repeat(64),
           blocks: [{ type: "image", image_path: "images/previous.png" }],
         },
         nextSection: {
           sourceId: "epub:book:2",
+          documentRevision: "c".repeat(64),
           blocks: [{ type: "image", image_path: "images/next.png" }],
         },
       },
     );
 
-    expect(urls.map((url) => new URL(url, "https://app.test").searchParams.get("source_id"))).toEqual([
-      "epub:book:1",
-      "epub:book:0",
-      "epub:book:2",
-    ]);
-    expect(urls.map((url) => new URL(url, "https://app.test").searchParams.get("path"))).toEqual([
+    expect(
+      urls.map((url) =>
+        new URL(url, "https://app.test").searchParams.get("source_id"),
+      ),
+    ).toEqual(["epub:book:1", "epub:book:0", "epub:book:2"]);
+    expect(
+      urls.map((url) =>
+        new URL(url, "https://app.test").searchParams.get("path"),
+      ),
+    ).toEqual([
       "images/current-1.png",
       "images/previous.png",
       "images/next.png",
     ]);
+    expect(
+      urls.map((url) =>
+        new URL(url, "https://app.test").searchParams.get("document_revision"),
+      ),
+    ).toEqual(["a".repeat(64), "b".repeat(64), "c".repeat(64)]);
   });
 
   it("finds the first dense page anchor at or below the viewport top", () => {

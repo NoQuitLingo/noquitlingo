@@ -1,9 +1,11 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { fulfillReadingResponse } from "./helpers/apiMock";
 
 const smokeUser = {
   id: "smoke-user",
   email: "smoke@example.com",
   username: "smoke",
+  avatar_url: null,
   role: "user",
   is_active: true,
   created_at: "2026-05-09T00:00:00.000Z",
@@ -78,6 +80,7 @@ async function mockAuthenticatedNavApis(page: Page) {
         return;
       case "/api/content/source-summary":
         await fulfillJson(route, {
+          schema_version: "1",
           collections: {
             reading: { count: 0, previews: [] },
             podcast: { count: 0, previews: [] },
@@ -180,12 +183,14 @@ async function mockAuthenticatedReadingApis(page: Page) {
         });
         return;
       case "/api/content/bundle":
+      case "/api/content/reading/core":
+      case "/api/content/reading/state":
         if (url.searchParams.get("source_id") !== sourceId) {
           throw new Error(
             `Unhandled reading bundle source_id: ${url.searchParams.get("source_id")}`,
           );
         }
-        await fulfillJson(route, {
+        await fulfillReadingResponse(route, url, {
           id: sourceId,
           source_type: "epub",
           title: "The Time Machine",
@@ -230,7 +235,9 @@ async function mockAuthenticatedReadingApis(page: Page) {
           body = {};
         }
         await fulfillJson(route, {
-          results: Object.fromEntries((body.sentences || []).map((s) => [s, []])),
+          results: Object.fromEntries(
+            (body.sentences || []).map((s) => [s, []]),
+          ),
         });
         return;
       }

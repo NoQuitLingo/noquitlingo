@@ -1,9 +1,19 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { authService, contentProgressApi } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  type MediaCacheChange,
+  type MediaReadCache,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
 import {
   act,
+  cleanupAsync,
   fireEvent,
   screen,
   waitFor,
@@ -55,6 +65,8 @@ vi.hoisted(() => {
 
 vi.mock("expo-crypto", () => ({
   randomUUID: vi.fn(() => "test-uuid"),
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: vi.fn(async () => "a".repeat(64)),
 }));
 
 vi.mock("react-native-worklets", () => ({
@@ -79,6 +91,7 @@ const comicReaderMocks = vi.hoisted(() => ({
   getPdfOcrStatus: vi.fn(),
   scanPdfOcrPage: vi.fn(),
   apiGet: vi.fn(),
+  authFetch: vi.fn(),
   accessToken: "image-token",
   refreshAccessToken: vi.fn(),
   openLookup: vi.fn(),
@@ -113,8 +126,10 @@ vi.mock("lucide-react-native", () => {
   };
 });
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   apiGet: comicReaderMocks.apiGet,
+  authFetch: comicReaderMocks.authFetch,
   contentProgressApi: {
     postActivity: vi.fn().mockResolvedValue({ status: "ok" }),
     putProgress: vi.fn().mockResolvedValue({
@@ -129,6 +144,24 @@ vi.mock("@lumoralingo/api", () => ({
     setItem: vi.fn(),
     removeItem: vi.fn(),
   },
+}));
+
+let cache: ClientReadCache;
+let storage: ReturnType<typeof createMemoryCacheStorage>;
+let queries: ReturnType<typeof createClientReadQueryClient>;
+const pageImageRead = vi.fn<MediaReadCache["read"]>();
+const pageImageReader = {
+  getScope: () => cache.getScope(),
+  subscribe: (listener: (event: MediaCacheChange) => void) =>
+    cache.subscribe((event) => {
+      if (event.kind === "scope")
+        listener({ kind: "scope", scope: event.scope });
+    }),
+  read: pageImageRead,
+};
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => cache,
+  getMobilePageImageCache: () => pageImageReader,
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => ({
@@ -198,6 +231,32 @@ vi.mock("./comicApi", () => ({
 }));
 
 const PDF_DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
+const COMIC_DOCUMENT_REVISION = `sha256:${"b".repeat(64)}`;
+
+// HTTP fixtures use the current dense manifest protocol; blocks remain convenient
+// page fixtures for the geometry/OCR cases below, not a second production loader.
+function manifestFixture(
+  payload: typeof comicBundle & { metadata?: Record<string, unknown> },
+  sourceId: string,
+) {
+  const pageRefs = payload.blocks.map((page) => ({
+    index: page.page_index,
+    asset_path: page.image_path,
+    width: page.image_width,
+    height: page.image_height,
+  }));
+  return {
+    ...payload,
+    id: sourceId,
+    metadata: {
+      ...payload.metadata,
+      document_revision:
+        payload.metadata?.document_revision ?? COMIC_DOCUMENT_REVISION,
+      page_count: pageRefs.length,
+      page_refs: pageRefs,
+    },
+  };
+}
 
 const comicBundle = {
   id: "book-one",
@@ -215,6 +274,19 @@ const comicBundle = {
   ],
 };
 
+const threePageComic = () => ({
+  ...comicBundle,
+  blocks: Array.from({ length: 3 }, (_, index) => ({
+    ...comicBundle.blocks[0],
+    page_index: index,
+    image_path: `pages/${index}`,
+  })),
+});
+
+async function settleSaveTimer() {
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 1_050)));
+}
+
 const readyOcrResponse = {
   status: "ready" as const,
   source_id: "comic:book-one:0",
@@ -222,6 +294,7 @@ const readyOcrResponse = {
   result: {
     source_type: "comic",
     source_id: "comic:book-one:0",
+    document_revision: COMIC_DOCUMENT_REVISION,
     target: { kind: "page" as const, id: "0", index: 0 },
     status: "ready" as const,
     image_width: 1200,
@@ -271,15 +344,40 @@ const multilineOcrResponse = {
 
 describe("ComicReaderScreen OCR", () => {
   const renderReaderAndFlushEffects = async (element: React.ReactElement) => {
-    const rendered = renderWithProviders(element);
+    const rendered = renderWithProviders(
+      <QueryClientProvider client={queries.client}>
+        {element}
+      </QueryClientProvider>,
+    );
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    await waitFor(() => {
+      expect(screen.queryByText("Loading comics…")).toBeNull();
+      expect(screen.queryByText("Loading PDF…")).toBeNull();
+    });
     return rendered;
   };
 
+  afterEach(async () => {
+    await cleanupAsync();
+    queries.dispose();
+    cache.dispose();
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
+    pageImageRead.mockReset().mockImplementation(async () => ({
+      file: null,
+      updatedAt: Date.now(),
+      source: "network",
+      refreshFailed: false,
+    }));
+    storage = createMemoryCacheStorage();
+    cache = new ClientReadCache(storage);
+    cache.setScope("reader-account");
+    queries = createClientReadQueryClient(cache);
     activityProbe.clear();
     highlightStateMocks.studyWordSet = new Set();
     highlightStateMocks.studyPhraseSet = new Set();
@@ -331,6 +429,39 @@ describe("ComicReaderScreen OCR", () => {
     comicReaderMocks.apiGet.mockImplementation(
       () => new Promise(() => undefined),
     );
+    comicReaderMocks.authFetch.mockImplementation(async (path: string) => {
+      const url = new URL(path, "https://test");
+      const sourceId = url.searchParams.get("source_id")!;
+      if (url.pathname === "/api/content/bundle") {
+        const payload = await (
+          sourceId.startsWith("pdf:")
+            ? comicReaderMocks.getPdfBundle
+            : comicReaderMocks.getComicBundle
+        )(sourceId);
+        return Response.json(manifestFixture(payload, sourceId));
+      }
+      if (url.pathname === "/api/content/progress") {
+        const revision = url.searchParams.get("document_revision");
+        const payload = await (
+          sourceId.startsWith("pdf:")
+            ? comicReaderMocks.getPdfProgress
+            : comicReaderMocks.getComicProgress
+        )(sourceId, revision);
+        return Response.json({ ...payload, document_revision: revision });
+      }
+      return new Response(null, { status: 503 });
+    });
+    vi.mocked(contentProgressApi.putProgress)
+      .mockReset()
+      .mockImplementation(async (request) => ({
+        ...request,
+        anchor: request.anchor ?? null,
+        document_revision: request.document_revision ?? null,
+        updated_at: null,
+        is_completed: false,
+        completed_at: null,
+      }));
+    vi.mocked(contentProgressApi.postActivity).mockClear();
     comicReaderMocks.accessToken = "image-token";
     mobileStorageAsync.getItem.mockReset();
     mobileStorageAsync.setItem.mockReset();
@@ -340,6 +471,37 @@ describe("ComicReaderScreen OCR", () => {
     comicAnimationMocks.withTiming.mockClear();
     comicWorkletMocks.scheduleOnRN.mockClear();
   });
+
+  it.each(["ready", "refresh-pending"])(
+    "renders an owned local page through the actual reader when the image token is %s",
+    async (tokenState) => {
+      vi.spyOn(authService, "getBaseUrl").mockReturnValue("https://test");
+      comicReaderMocks.accessToken =
+        tokenState === "ready" ? "image-token" : "";
+      const { default: Reader } = await import("./ComicReaderScreen");
+      pageImageRead.mockResolvedValue({
+        file: {
+          uri: "file:///cache/client-page-images/files/owned.image",
+          bytes: 12,
+          release() {},
+        },
+        updatedAt: Date.now(),
+        source: "disk",
+        refreshFailed: false,
+      });
+      await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("visual-page-image").props.source?.uri,
+        ).toMatch(/^file:/),
+      );
+      expect(pageImageRead).toHaveBeenCalled();
+      const image = screen.getByTestId("visual-page-image");
+      expect(image.props.source.headers).toBeUndefined();
+      expect(image.props.cachePolicy).toBe("memory");
+      expect(image.props.source.cacheKey).not.toContain("image-token");
+    },
+  );
 
   it("keeps the visual reader canvas and loading overlay on exact generated tokens", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
@@ -381,6 +543,31 @@ describe("ComicReaderScreen OCR", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("visual-page-loading-backdrop")).toBeNull();
     });
+  });
+
+  it("uses the same comic document revision for page images and OCR", async () => {
+    const revision = `sha256:${"c".repeat(64)}`;
+    comicReaderMocks.getComicBundle.mockResolvedValue({
+      ...comicBundle,
+      metadata: { document_revision: revision },
+    });
+    comicReaderMocks.getComicOcrStatus.mockResolvedValue({
+      ...readyOcrResponse,
+      result: { ...readyOcrResponse.result, document_revision: revision },
+    });
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
+    await waitFor(() => {
+      expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledWith(
+        "comic:book-one:0",
+        0,
+        revision,
+        expect.objectContaining({ onCached: expect.any(Function) }),
+      );
+    });
+    expect(screen.getByTestId("visual-page-image").props.source.uri).toContain(
+      `document_revision=${encodeURIComponent(revision)}`,
+    );
   });
 
   it("commits exactly one navigation in each swipe direction", async () => {
@@ -546,6 +733,38 @@ describe("ComicReaderScreen OCR", () => {
     COMIC_READER_OCR_FLOW_TIMEOUT_MS,
   );
 
+  it("exposes cached OCR interactions before a held status request and withdraws them on no_text", async () => {
+    let finish!: (response: unknown) => void;
+    comicReaderMocks.getComicOcrStatus.mockImplementationOnce(
+      (_source, _page, _revision, options) => {
+        options.onCached(readyOcrResponse);
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
+    await waitFor(() =>
+      expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy(),
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("OCR region Hello from OCR"));
+    });
+    expect(screen.getByTestId("comic-ocr-text-panel")).toBeTruthy();
+    await act(async () => {
+      finish({
+        ...readyOcrResponse,
+        status: "no_text",
+        result: { ...readyOcrResponse.result, status: "no_text", regions: [] },
+      });
+    });
+    await waitFor(() =>
+      expect(screen.queryByLabelText("OCR region Hello from OCR")).toBeNull(),
+    );
+    expect(screen.queryByTestId("comic-ocr-text-panel")).toBeNull();
+  });
+
   it("closes the OCR text panel on outside press while keeping overlay regions active", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
@@ -694,16 +913,19 @@ describe("ComicReaderScreen OCR", () => {
   it("uses backend page indexes when loading OCR status", async () => {
     comicReaderMocks.getComicBundle.mockResolvedValueOnce({
       ...comicBundle,
-      blocks: [
-        {
-          type: "image",
-          page_index: 10,
-          image_path: "pages/10",
-          image_width: 1200,
-          image_height: 1800,
-          alt: "Page 11",
-        },
-      ],
+      blocks: Array.from({ length: 11 }, (_, index) => ({
+        type: "image",
+        page_index: index,
+        image_path: `pages/${index}`,
+        image_width: 1200,
+        image_height: 1800,
+        alt: `Page ${index + 1}`,
+      })),
+    });
+    comicReaderMocks.getComicProgress.mockResolvedValueOnce({
+      source_type: "comic",
+      source_id: "comic:book-one:0",
+      anchor: { kind: "page", index: 10 },
     });
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
@@ -713,6 +935,8 @@ describe("ComicReaderScreen OCR", () => {
       expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledWith(
         "comic:book-one:0",
         10,
+        COMIC_DOCUMENT_REVISION,
+        expect.objectContaining({ onCached: expect.any(Function) }),
       );
     });
   });
@@ -838,5 +1062,364 @@ describe("ComicReaderScreen OCR", () => {
     expect(style.top).toBeLessThan(188);
     expect(style.width).toBeGreaterThan(117);
     expect(style.height).toBeGreaterThan(29.25);
+  });
+
+  it("restores a saved directory before two held reads, retaining manual navigation when resume arrives", async () => {
+    const { default: Reader } = await import("./ComicReaderScreen");
+    comicReaderMocks.getComicBundle.mockResolvedValue(threePageComic());
+    await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+    await waitFor(async () =>
+      expect((await storage.usage("reader-account")).entries).toBe(1),
+    );
+    await cleanupAsync();
+    queries.dispose();
+    cache.dispose();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
+    cache = new ClientReadCache(storage);
+    cache.setScope("reader-account");
+    queries = createClientReadQueryClient(cache);
+    let releaseBundle!: (value: unknown) => void;
+    let releaseProgress!: (value: unknown) => void;
+    comicReaderMocks.getComicBundle.mockReturnValue(
+      new Promise((resolve) => {
+        releaseBundle = resolve;
+      }),
+    );
+    comicReaderMocks.getComicProgress.mockReturnValue(
+      new Promise((resolve) => {
+        releaseProgress = resolve;
+      }),
+    );
+    try {
+      await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+      expect(screen.getByTestId("visual-page-image")).toBeTruthy();
+      expect(screen.getByText(/Page progress is not saved/)).toBeTruthy();
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+      fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+      expect(
+        screen.getByLabelText("Jump to comic page. Page 2/3"),
+      ).toBeTruthy();
+      await settleSaveTimer();
+      expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+      await act(async () =>
+        releaseProgress({
+          source_type: "comic",
+          source_id: "comic:book-one:0",
+          anchor: { kind: "page", index: 2 },
+          is_completed: false,
+        }),
+      );
+      await waitFor(
+        () =>
+          expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
+            expect.objectContaining({
+              source_id: "comic:book-one:0",
+              document_revision: COMIC_DOCUMENT_REVISION,
+              anchor: { kind: "page", index: 1 },
+            }),
+          ),
+        { timeout: 2_000 },
+      );
+      expect(
+        screen.getByLabelText("Jump to comic page. Page 2/3"),
+      ).toBeTruthy();
+      expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseBundle(threePageComic());
+      releaseProgress({
+        source_type: "comic",
+        source_id: "comic:book-one:0",
+        anchor: null,
+      });
+    }
+  });
+
+  it.each(["comic", "pdf"] as const)(
+    "keeps a %s preview on resume failure and permits saving only after explicit confirmation",
+    async (kind) => {
+      const { default: ComicReader, PdfReaderScreen } =
+        await import("./ComicReaderScreen");
+      const original = comicReaderMocks.authFetch.getMockImplementation()!;
+      let unavailable = true;
+      comicReaderMocks.authFetch.mockImplementation(async (path, init) =>
+        unavailable && String(path).startsWith("/api/content/progress")
+          ? new Response(null, { status: 503 })
+          : original(path, init),
+      );
+      const fixture = {
+        ...threePageComic(),
+        source_type: kind,
+        metadata: {
+          document_revision:
+            kind === "pdf" ? PDF_DOCUMENT_REVISION : COMIC_DOCUMENT_REVISION,
+        },
+      };
+      (kind === "comic"
+        ? comicReaderMocks.getComicBundle
+        : comicReaderMocks.getPdfBundle
+      ).mockResolvedValue(fixture);
+      await renderReaderAndFlushEffects(
+        kind === "comic" ? (
+          <ComicReader itemId="book-one" />
+        ) : (
+          <PdfReaderScreen itemId="pdf-one" />
+        ),
+      );
+      expect(screen.getByText(/Page progress is not saved/)).toBeTruthy();
+      fireEvent.press(
+        screen.getByLabelText(
+          `Show ${kind === "comic" ? "comic" : "PDF"} controls`,
+        ),
+      );
+      fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+      await settleSaveTimer();
+      expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+      unavailable = false;
+      fireEvent.press(screen.getByTestId("visual-reader-retry"));
+      await waitFor(
+        () =>
+          expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
+            expect.objectContaining({
+              source_type: kind,
+              anchor: { kind: "page", index: 1 },
+              document_revision:
+                kind === "pdf"
+                  ? PDF_DOCUMENT_REVISION
+                  : COMIC_DOCUMENT_REVISION,
+            }),
+          ),
+        { timeout: 2_000 },
+      );
+    },
+  );
+
+  it("withdraws denied content without retry loops or late OCR publication", async () => {
+    const { default: Reader } = await import("./ComicReaderScreen");
+    let releaseOcr!: (value: unknown) => void;
+    comicReaderMocks.getComicOcrStatus.mockReturnValue(
+      new Promise((resolve) => {
+        releaseOcr = resolve;
+      }),
+    );
+    const original = comicReaderMocks.authFetch.getMockImplementation()!;
+    comicReaderMocks.authFetch.mockImplementation(async (path, init) =>
+      String(path).startsWith("/api/content/progress")
+        ? new Response("private denied detail", { status: 403 })
+        : original(path, init),
+    );
+    try {
+      await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+      await waitFor(() =>
+        expect(screen.queryByTestId("visual-page-image")).toBeNull(),
+      );
+      const reads = comicReaderMocks.authFetch.mock.calls.length;
+      await act(async () => releaseOcr(readyOcrResponse));
+      await settleSaveTimer();
+      expect(comicReaderMocks.authFetch).toHaveBeenCalledTimes(reads);
+      expect(screen.queryByLabelText("OCR region Hello from OCR")).toBeNull();
+      expect(screen.queryByText("private denied detail")).toBeNull();
+      expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+    } finally {
+      releaseOcr?.(readyOcrResponse);
+    }
+  });
+
+  it.each([403, 409])(
+    "inspects image-only %s without saving through a denied or changed document",
+    async (status) => {
+      const { default: Reader } = await import("./ComicReaderScreen");
+      comicReaderMocks.getComicBundle.mockResolvedValue(threePageComic());
+      const original = comicReaderMocks.authFetch.getMockImplementation()!;
+      comicReaderMocks.authFetch.mockImplementation(async (path, init) =>
+        String(path).includes("/api/content/asset")
+          ? new Response("private asset failure", { status })
+          : original(path, init),
+      );
+      await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+      await waitFor(() =>
+        expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
+      );
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+      await act(async () => {
+        screen.getByTestId("visual-page-image").props.onError();
+      });
+      if (status === 403) {
+        await waitFor(() =>
+          expect(screen.queryByTestId("visual-page-image")).toBeNull(),
+        );
+        expect(
+          screen.queryByLabelText("Jump to comic page. Page 1/3"),
+        ).toBeNull();
+      } else {
+        await waitFor(() =>
+          expect(
+            screen.getByText(
+              "This comic changed. Reload it before saving progress.",
+            ),
+          ).toBeTruthy(),
+        );
+        fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+        await settleSaveTimer();
+        expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+        const revisionB = `sha256:${"d".repeat(64)}`;
+        comicReaderMocks.getComicBundle.mockResolvedValue({
+          ...threePageComic(),
+          metadata: { document_revision: revisionB },
+        });
+        comicReaderMocks.authFetch.mockImplementation(original);
+        fireEvent.press(screen.getByTestId("visual-reader-retry"));
+        await waitFor(() =>
+          expect(
+            screen.getByTestId("visual-page-image").props.source.uri,
+          ).toContain(encodeURIComponent(revisionB)),
+        );
+        await waitFor(() =>
+          expect(screen.queryByText(/Reload it before saving/)).toBeNull(),
+        );
+      }
+      expect(screen.queryByText("private asset failure")).toBeNull();
+      expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["source", "page", "revision"])(
+    "rejects completed OCR for the wrong %s without a background retry loop",
+    async (field) => {
+      const { default: Reader } = await import("./ComicReaderScreen");
+      const wrong = {
+        ...readyOcrResponse.result,
+        ...(field === "source" ? { source_id: "comic:other:0" } : {}),
+        ...(field === "page"
+          ? { target: { kind: "page", id: "1", index: 1 } }
+          : {}),
+        ...(field === "revision"
+          ? { document_revision: PDF_DOCUMENT_REVISION }
+          : {}),
+      };
+      comicReaderMocks.getComicOcrStatus.mockResolvedValue({
+        ...readyOcrResponse,
+        result: wrong,
+      });
+      await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+      await waitFor(() =>
+        expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledTimes(1),
+      );
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+      expect(screen.queryByLabelText("OCR region Hello from OCR")).toBeNull();
+      expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledTimes(1);
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+      fireEvent.press(
+        screen.getByLabelText("Scan current comic page with OCR"),
+      );
+      await waitFor(() =>
+        expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy(),
+      );
+      expect(comicReaderMocks.scanComicOcrPage).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("retires an explicit OCR scan synchronously during batched account ABA", async () => {
+    const { default: Reader } = await import("./ComicReaderScreen");
+    comicReaderMocks.getComicOcrStatus.mockResolvedValue({
+      status: "missing",
+      source_id: "comic:book-one:0",
+      result: null,
+    });
+    let release!: (value: unknown) => void;
+    comicReaderMocks.scanComicOcrPage.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+    fireEvent.press(screen.getByLabelText("Show comic controls"));
+    fireEvent.press(screen.getByLabelText("Scan current comic page with OCR"));
+    await waitFor(() =>
+      expect(comicReaderMocks.scanComicOcrPage).toHaveBeenCalledTimes(1),
+    );
+    comicReaderMocks.trackEvent.mockClear();
+    await act(async () => {
+      cache.setScope("other-account");
+      cache.setScope("reader-account");
+      release(readyOcrResponse);
+      await Promise.resolve();
+    });
+    expect(comicReaderMocks.trackEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: "scan_ocr_page" }),
+    );
+  });
+
+  it("does not publish an old account's write or OCR after switching away and back", async () => {
+    const { default: Reader } = await import("./ComicReaderScreen");
+    const { notifyContentProgressChanged } =
+      await import("@lumoralingo/shared");
+    vi.mocked(notifyContentProgressChanged).mockClear();
+    comicReaderMocks.getComicBundle.mockResolvedValue(threePageComic());
+    let releaseWrite!: (value: any) => void;
+    let releaseOcr!: (value: unknown) => void;
+    vi.mocked(contentProgressApi.putProgress).mockReturnValueOnce(
+      new Promise((resolve) => {
+        releaseWrite = resolve;
+      }),
+    );
+    comicReaderMocks.getComicOcrStatus.mockReturnValueOnce(
+      new Promise((resolve) => {
+        releaseOcr = resolve;
+      }),
+    );
+    try {
+      await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
+      await waitFor(() =>
+        expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
+      );
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+      fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+      await waitFor(
+        () => expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1),
+        { timeout: 2_000 },
+      );
+      await act(async () => {
+        cache.setScope("other-account");
+        cache.setScope("reader-account");
+      });
+      await waitFor(() =>
+        expect(
+          new URL(
+            screen.getByTestId("visual-page-image").props.source.uri,
+            "https://test",
+          ).searchParams.get("path"),
+        ).toBe("pages/0"),
+      );
+      await act(async () => {
+        releaseWrite({
+          source_type: "comic",
+          source_id: "comic:book-one:0",
+          document_revision: COMIC_DOCUMENT_REVISION,
+          anchor: { kind: "page", index: 1 },
+          is_completed: true,
+        });
+        releaseOcr({
+          ...readyOcrResponse,
+          result: {
+            ...readyOcrResponse.result,
+            regions: [
+              {
+                ...readyOcrResponse.result.regions[0],
+                text: "Retired account OCR",
+              },
+            ],
+          },
+        });
+      });
+      await settleSaveTimer();
+      expect(notifyContentProgressChanged).not.toHaveBeenCalled();
+      expect(
+        screen.queryByLabelText("OCR region Retired account OCR"),
+      ).toBeNull();
+      expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+    } finally {
+      releaseWrite?.({});
+      releaseOcr?.(readyOcrResponse);
+    }
   });
 });

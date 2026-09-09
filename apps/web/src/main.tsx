@@ -3,16 +3,13 @@ import { createRoot } from "react-dom/client";
 import { I18nProvider } from "@lumoralingo/i18n/react";
 import "@lumoralingo/ui-tokens/generated/css";
 import "./index.css";
-import App from "./App";
 import { initLogBridge } from "./utils/logBridge";
 import { ToastProvider } from "./components/ui";
 import LogErrorBoundary from "./components/LogErrorBoundary";
 import { initializeRenderers } from "./components/content";
 import { initAnalyticsTracker } from "./utils/analyticsTracker";
-import {
-  initializeAuthBaseUrlFromStorage,
-  initializeMobilePdfAuthFromStorage,
-} from "./api/auth";
+import { initializeAuthBaseUrlFromStorage } from "./api/auth";
+import { initializeNativePdfRuntime } from "./lib/nativePdfRuntime";
 import { installCurrentActivityProbeForE2E } from "./test/installCurrentActivityProbe";
 import { initializeDesktopActivityPublisher } from "./currentActivity/desktopActivityPublisher";
 import { initializeWebThemeFromStorage } from "./theme";
@@ -43,19 +40,17 @@ async function bootstrapWebApp() {
 
   initializeRenderers();
 
-  const isMobilePdfRoute =
-    typeof window !== "undefined" &&
-    window.location.pathname.startsWith("/mobile-pdf/");
-
-  if (isMobilePdfRoute) {
-    initializeMobilePdfAuthFromStorage();
-  } else {
+  const nativePdfMode = initializeNativePdfRuntime();
+  if (nativePdfMode === "browser") {
     initializeAuthBaseUrlFromStorage();
+    initAnalyticsTracker();
+    installCurrentActivityProbeForE2E();
+    initializeDesktopActivityPublisher();
   }
-
-  initAnalyticsTracker();
-  installCurrentActivityProbeForE2E();
-  initializeDesktopActivityPublisher();
+  const { default: App } =
+    nativePdfMode === "browser"
+      ? await import("./App")
+      : await import("./views/pdf/NativePdfReaderApp");
 
   const rootElement = document.getElementById("root");
   if (!rootElement) {

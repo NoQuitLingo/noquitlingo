@@ -4,6 +4,14 @@ import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-acti
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
+const cacheMocks = vi.hoisted(() => {
+  const cache = {};
+  const reader = {};
+  return { cache, reader, create: vi.fn(() => reader) };
+});
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheMocks.cache,
+}));
 
 const sharedMocks = vi.hoisted(() => ({
   buildLookupAnalytics: vi.fn(() => null as Record<string, unknown> | null),
@@ -46,6 +54,7 @@ const analyticsMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
+  createCachedDictionaryReader: cacheMocks.create,
   buildLookupObservationAnalyticsEvent: sharedMocks.buildLookupAnalytics,
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
@@ -268,7 +277,7 @@ describe("web useWordExplainer", () => {
     });
   });
 
-  it("injects desktop local dictionary client and disables remote lookup logging in Local-Only mode", async () => {
+  it("injects the cache reader and retains local lookup logging in Local-Only mode", async () => {
     desktopRuntimeMocks.runtime = {
       isDesktop: true,
       desktopRuntimeMode: "local-only",
@@ -304,10 +313,7 @@ describe("web useWordExplainer", () => {
     ).mock.calls.at(-1)?.[0];
     expect(call).toBeTruthy();
     const passedOptions = call as NonNullable<typeof call> & {
-      dictionaryLookupClient: {
-        listSources: () => Promise<unknown>;
-        lookupSources: (word: string, sourceIds?: string[]) => Promise<unknown>;
-      };
+      dictionaryReader: unknown;
       onLookupLogged: (payload: {
         lookupWord: string;
         selectedText: string;
@@ -320,29 +326,15 @@ describe("web useWordExplainer", () => {
       expect.objectContaining({
         logLookups: false,
         dictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
-        dictionaryLookupClient: expect.any(Object),
+        dictionaryReader: cacheMocks.reader,
         onLookupLogged: expect.any(Function),
       }),
     );
 
-    await expect(
-      passedOptions.dictionaryLookupClient.listSources(),
-    ).resolves.toEqual({
-      items: [
-        expect.objectContaining({
-          source_id: "local_demo",
-        }),
-      ],
-    });
-    await expect(
-      passedOptions.dictionaryLookupClient.lookupSources("offline", [
-        "local_demo",
-      ]),
-    ).resolves.toEqual({
-      word: "offline",
-      found: true,
-      results: [],
-    });
+    expect(cacheMocks.create).toHaveBeenCalledWith(
+      cacheMocks.cache,
+      expect.any(Function),
+    );
 
     passedOptions.onLookupLogged({
       lookupWord: "offline",

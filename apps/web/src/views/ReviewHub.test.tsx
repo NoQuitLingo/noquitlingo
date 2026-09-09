@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { renderToString } from "react-dom/server";
 
 import ReviewHub from "./ReviewHub";
+vi.mock(
+  "../components/CachedImage",
+  () => import("../test/uncachedImageViewMock"),
+);
 
 const classForCoverBadge = (html: string, badge: string) => {
   const match = html.match(

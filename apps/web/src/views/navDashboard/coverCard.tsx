@@ -1,6 +1,7 @@
 import { useI18n } from "@lumoralingo/i18n/react";
 
 import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
+import CachedImage from "../../components/CachedImage";
 
 interface CoverCardItem {
   id?: string;
@@ -100,7 +101,7 @@ export const CoverArtwork = ({
   return queued ? (
     <PodcastArtworkImage {...imageProps} />
   ) : (
-    <img {...imageProps} />
+    <CachedImage {...imageProps} />
   );
 };
 

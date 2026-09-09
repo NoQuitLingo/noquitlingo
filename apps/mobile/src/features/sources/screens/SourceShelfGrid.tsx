@@ -19,7 +19,7 @@ import {
 } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
-import { Image } from "expo-image";
+import { CachedCoverImage as Image } from "../../../components/CachedCoverImage";
 import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 

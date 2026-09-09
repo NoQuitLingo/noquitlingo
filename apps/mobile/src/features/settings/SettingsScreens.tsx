@@ -93,6 +93,7 @@ import {
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
+import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 import {
   ExpoSettingsCheckbox,
   ExpoSettingsPicker,
@@ -1614,6 +1615,7 @@ function SettingsScreen({
           onSwitch={toggleNotifications}
         />
       </UntitledSection>
+      <ClientCacheSettingsPanel />
     </>
   );
 

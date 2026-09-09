@@ -86,6 +86,8 @@ vi.mock("@lumoralingo/api", () => ({
     recordNativeListeningCatchup: vi.fn(),
   },
   authService: {
+    getSessionScope: vi.fn(() => '["https://api.example.com","account-a"]'),
+    captureRuntimeGuard: vi.fn(() => () => true),
     authFetch: vi.fn(),
     getAccessToken: vi.fn(() => Promise.resolve(null)),
     getBaseUrl: vi.fn(() => "https://api.example.com"),
@@ -428,6 +430,32 @@ describe("AudioService Live captions", () => {
       "audioSampleUpdate",
       expect.any(Function),
     );
+  });
+
+  it("does not start an old-account PCM source after its previous tap cleanup", async () => {
+    (Platform as any).OS = "android";
+    vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+    let current = true;
+    vi.mocked(authService.captureRuntimeGuard).mockReturnValueOnce(
+      () => current,
+    );
+    let finishCleanup!: () => void;
+    const remove = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishCleanup = resolve;
+        }),
+    );
+    (audioService as any).media3TapLiveCaptionControls = { remove };
+    const starting = audioService.startLiveCaptionSampleStream(
+      vi.fn(),
+      "https://cdn.example.test/old.mp3",
+    );
+    await flushMicrotasksUntil(() => remove.mock.calls.length > 0);
+    current = false;
+    finishCleanup();
+    expect(await starting).toBeNull();
+    expect(startMedia3Audio).not.toHaveBeenCalled();
   });
 
   it("prefers the Media3 PCM tap for Live CC during Media3 playback", async () => {

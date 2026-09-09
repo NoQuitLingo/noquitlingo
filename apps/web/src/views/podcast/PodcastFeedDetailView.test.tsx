@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -12,6 +13,34 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PodcastFeedDetailView from "./PodcastFeedDetailView";
+import { authService } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  podcastFeedPageResource,
+  podcastFeedStatePageResource,
+} from "@lumoralingo/shared/client-cache";
+import { createClientReadQueryClient } from "@lumoralingo/shared";
+import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
+
+const cacheFixture = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  queries: null as unknown as ReturnType<typeof createClientReadQueryClient>,
+  request: vi.fn(),
+  nowOffset: 0,
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => cacheFixture.cache,
+  getWebClientReadQueryClient: () => cacheFixture.queries.client,
+}));
+vi.mock("../../api/auth", () => ({ authFetch: cacheFixture.request }));
+vi.mock(
+  "../../components/CachedImage",
+  () => import("../../test/uncachedImageViewMock"),
+);
+vi.mock("./resolvePodcastReadAction", () => ({
+  resolvePodcastReadAction: vi.fn(),
+}));
 
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -37,6 +66,7 @@ const feedDetailResponse = {
   episodes: [
     {
       id: 101,
+      guid: "episode-101",
       title: "Episode 101",
       audio_url: "https://cdn.example.com/101.mp3",
       image_url: "https://cdn.example.com/feed.jpg",
@@ -127,20 +157,59 @@ vi.mock("./runPodcastLocalTranscriptionFlow", () => ({
 }));
 
 vi.mock("./PodcastEpisodeListItem", () => ({
-  default: ({ episode }: { episode: { title: string } }) => (
-    <div data-testid="episode-row">{episode.title}</div>
+  default: ({
+    episode,
+    onPlay,
+    position,
+    downloadButton,
+  }: {
+    episode: { title: string };
+    onPlay: () => void;
+    position: number;
+    downloadButton: ReactNode;
+  }) => (
+    <div data-testid="episode-row">
+      {episode.title}
+      <span data-testid="episode-position">{position}</span>
+      <button onClick={onPlay}>Play episode</button>
+      {downloadButton}
+    </div>
   ),
 }));
 
 describe("PodcastFeedDetailView", () => {
   afterEach(() => {
     cleanup();
+    cacheFixture.queries.dispose();
+    cacheFixture.cache.dispose();
+    authService.setSessionScope(null);
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     window.scrollTo = vi.fn();
+    authService.setSessionScope("web-feed-fixture");
+    cacheFixture.nowOffset = 0;
+    cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
+      now: () => Date.now() + cacheFixture.nowOffset,
+    });
+    cacheFixture.cache.setScope("web-feed-fixture");
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    cacheFixture.request.mockImplementation(async (path: string) => {
+      if (path.includes("transcription-jobs/batch"))
+        return Response.json({ jobs: {} });
+      const params = new URL(path, "https://fixture.test").searchParams;
+      return Response.json(
+        await mocks.getFeedDetail(
+          2,
+          Number(params.get("limit")),
+          Number(params.get("offset")),
+          params.get("q") ?? "",
+          params.get("progress_filter") ?? "all",
+        ),
+      );
+    });
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
     mocks.getFeedDetail.mockResolvedValue(feedDetailResponse);
     mocks.usePodcastPlaybackProgress.mockReturnValue({
@@ -164,7 +233,7 @@ describe("PodcastFeedDetailView", () => {
     });
   });
 
-  it("loads the first feed page once on initial mount", async () => {
+  it("loads independent content and user-state reads without waiting for live jobs", async () => {
     render(
       <MemoryRouter initialEntries={["/podcast/feed/2"]}>
         <Routes>
@@ -198,16 +267,28 @@ describe("PodcastFeedDetailView", () => {
       expect(mocks.getFavoriteEpisodeIds).toHaveBeenCalledTimes(1),
     );
 
-    expect(mocks.getFeedDetail).toHaveBeenCalledTimes(1);
+    expect(mocks.getFeedDetail).toHaveBeenCalledTimes(2);
     expect(mocks.getFeedDetail).toHaveBeenCalledWith(2, 50, 0, "", "all");
   });
 
-  it("keeps the current detail view visible while a progress filter reload is in flight", async () => {
+  it("shows the cached filtered detail while its remote refresh is in flight", async () => {
     const pendingFilteredLoad =
       createDeferred<typeof finishedFeedDetailResponse>();
-    mocks.getFeedDetail
-      .mockResolvedValueOnce(finishedFeedDetailResponse)
-      .mockReturnValueOnce(pendingFilteredLoad.promise);
+    mocks.getFeedDetail.mockResolvedValue(finishedFeedDetailResponse);
+    const options = {
+      feedId: 2,
+      pageSize: 50,
+      offset: 0,
+      index: 0,
+      locale: "en-US",
+      progressFilter: "finished" as const,
+    };
+    await cacheFixture.cache.read(
+      podcastFeedPageResource(cacheFixture.request, options),
+    );
+    await cacheFixture.cache.read(
+      podcastFeedStatePageResource(cacheFixture.request, options),
+    );
 
     render(
       <MemoryRouter initialEntries={["/podcast/feed/2"]}>
@@ -222,13 +303,117 @@ describe("PodcastFeedDetailView", () => {
 
     expect(await screen.findByText("Episode 101")).toBeTruthy();
 
+    mocks.getFeedDetail.mockImplementation(
+      (_id, _limit, _offset, _query, filter) =>
+        filter === "finished"
+          ? pendingFilteredLoad.promise
+          : Promise.resolve(finishedFeedDetailResponse),
+    );
     fireEvent.click(screen.getAllByRole("button", { name: "Finished" })[0]!);
 
-    await waitFor(() => expect(mocks.getFeedDetail).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText("Episode 101")).toBeTruthy());
+    await waitFor(() =>
+      expect(mocks.getFeedDetail).toHaveBeenCalledWith(
+        2,
+        50,
+        0,
+        "",
+        "finished",
+      ),
+    );
 
     expect(screen.getByText("Episode 101")).toBeTruthy();
     expect(screen.queryByText(/Loading podcast/i)).toBeNull();
 
-    pendingFilteredLoad.resolve(finishedFeedDetailResponse);
+    await act(async () =>
+      pendingFilteredLoad.resolve(finishedFeedDetailResponse),
+    );
+  });
+
+  function renderDetail() {
+    return render(
+      <MemoryRouter initialEntries={["/podcast/feed/2"]}>
+        <Routes>
+          <Route
+            path="/podcast/feed/:feedId"
+            element={<PodcastFeedDetailView />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("restores content with unknown expired progress while all remote reads remain pending", async () => {
+    mocks.getFeedDetail.mockResolvedValue(finishedFeedDetailResponse);
+    const view = renderDetail();
+    expect(await screen.findByText("Episode 101")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId("episode-position").textContent).toBe("360"),
+    );
+    view.unmount();
+    cacheFixture.queries.dispose();
+    cacheFixture.nowOffset = 16 * 60_000;
+    cacheFixture.queries = createClientReadQueryClient(cacheFixture.cache);
+    const pending = createDeferred<Response>();
+    cacheFixture.request.mockImplementation(() => pending.promise);
+    renderDetail();
+    expect(await screen.findByText("Episode 101")).toBeTruthy();
+    expect(screen.getByTestId("episode-position").textContent).toBe("0");
+    expect(screen.queryByRole("button", { name: "Subscribe" })).toBeNull();
+    expect(screen.queryByText(/Loading podcast/i)).toBeNull();
+    // The row's zero only suppresses unknown preview decoration. Actions must
+    // resolve their business-owned episode and do not receive this cursor.
+  });
+
+  it("passes authoritative playback metadata without a queue built from cached previews", async () => {
+    const live = {
+      ...feedDetailResponse.episodes[0]!,
+      title: "Live metadata",
+      audio_url: "https://cdn.test/audio?signature=fresh",
+      position_seconds: 12,
+      is_finished: false,
+    };
+    vi.mocked(resolvePodcastReadAction).mockResolvedValue({
+      episode: live,
+      startPosition: null,
+    });
+    renderDetail();
+    await screen.findByText("Episode 101");
+    fireEvent.click(screen.getByRole("button", { name: "Play episode" }));
+    await waitFor(() =>
+      expect(mocks.usePodcast().playEpisode).toHaveBeenCalledWith(
+        live,
+        expect.objectContaining({ id: 2 }),
+        null,
+        null,
+        expect.objectContaining({ mode: "channel", feedId: 2 }),
+      ),
+    );
+  });
+
+  it("does not play after access denial arrives during action preflight", async () => {
+    const pending =
+      createDeferred<Awaited<ReturnType<typeof resolvePodcastReadAction>>>();
+    vi.mocked(resolvePodcastReadAction).mockReturnValue(pending.promise);
+    renderDetail();
+    await screen.findByText("Episode 101");
+    fireEvent.click(screen.getByRole("button", { name: "Play episode" }));
+    await waitFor(() =>
+      expect(resolvePodcastReadAction).toHaveBeenCalledOnce(),
+    );
+    cacheFixture.request.mockResolvedValue(new Response(null, { status: 403 }));
+    await act(async () => {
+      await cacheFixture.cache.invalidateScope("web-feed-fixture", [
+        "podcast-catalog",
+      ]);
+    });
+    await waitFor(() => expect(screen.queryByText("Episode 101")).toBeNull());
+    await act(async () =>
+      pending.resolve({
+        episode: feedDetailResponse.episodes[0]!,
+        startPosition: null,
+      }),
+    );
+    expect(mocks.usePodcast().playEpisode).not.toHaveBeenCalled();
   });
 });

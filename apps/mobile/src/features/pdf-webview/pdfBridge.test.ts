@@ -88,12 +88,21 @@ describe("pdfBridge", () => {
   });
 
   it("builds injectable native-to-reader message scripts", () => {
-    const script = buildNativePdfReaderScript({
-      type: "SET_AUTH",
-      accessToken: "fresh-token",
-      baseUrl: "https://api.example.test",
-      retry: true,
-    });
+    const script = buildNativePdfReaderScript(
+      {
+        type: "SET_AUTH",
+        accessToken: "fresh-token",
+        retry: true,
+      },
+      {
+        version: 1,
+        id: "native-test-session-0001",
+        scope: '["https://api.example.test","account"]',
+        sourceId: "pdf:item:0",
+        baseUrl: "https://api.example.test",
+        displayUntil: 2_000_000_000_000,
+      },
+    );
 
     expect(script).toContain("window.dispatchEvent");
     expect(script).toContain('\\"SET_AUTH\\"');

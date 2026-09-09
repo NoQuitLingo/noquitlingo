@@ -9,16 +9,35 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { QueryClient } from "@tanstack/react-query";
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
+  localCatalog: vi.fn(),
+  cache: null as unknown as ClientReadCache,
+  client: null as unknown as QueryClient,
+}));
+vi.mock("../../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+  getWebClientReadQueryClient: () => mocks.client,
+}));
+vi.mock("../../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/auth")>()),
+  authFetch: async () => Response.json(await mocks.listAudiobooks()),
+}));
+vi.mock("../../api/audiobookLocalContent", () => ({
+  desktopLocalAudiobookSharesActiveBackend: async () => false,
 }));
 
 vi.mock("../../api/audiobook", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/audiobook")>();
   return {
     ...actual,
-    listAudiobooks: mocks.listAudiobooks,
+    listDesktopLocalAudiobooks: mocks.localCatalog,
   };
 });
 
@@ -34,12 +53,20 @@ function LocationProbe() {
 describe("AudiobookLibraryView card actions", () => {
   afterEach(() => {
     cleanup();
+    mocks.client.clear();
+    mocks.cache.dispose();
     vi.restoreAllMocks();
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    mocks.cache.setScope("alice");
+    mocks.client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    mocks.localCatalog.mockResolvedValue(null);
     mocks.listAudiobooks.mockResolvedValue([
       {
         id: "alice",
@@ -116,14 +143,19 @@ describe("AudiobookLibraryView card actions", () => {
   });
 
   it("shows colliding local and remote books and retains the selected origin", async () => {
+    mocks.localCatalog.mockResolvedValue({
+      sharesActiveBackend: false,
+      items: [
+        {
+          id: "same-id",
+          title: "Device edition",
+          catalog_key: "local:same-id",
+          availability: ["local"],
+          origin: "local",
+        },
+      ],
+    });
     mocks.listAudiobooks.mockResolvedValue([
-      {
-        id: "same-id",
-        title: "Device edition",
-        catalog_key: "local:same-id",
-        availability: ["local"],
-        origin: "local",
-      },
       {
         id: "same-id",
         title: "Cloud edition",

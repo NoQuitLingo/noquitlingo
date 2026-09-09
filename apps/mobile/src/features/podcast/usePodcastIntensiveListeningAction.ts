@@ -217,9 +217,12 @@ export function usePodcastIntensiveListeningAction({
             const items = await podcastApi.getEpisodesBatch([episodeId]);
             return items?.[0]?.episode?.transcript_status;
           },
-          upsertEpisodeTranscriptStatus,
+          upsertEpisodeTranscriptStatus: (id, status) => {
+            if (isStillActive(id)) upsertEpisodeTranscriptStatus?.(id, status);
+          },
         });
       } catch (statusError) {
+        if (!isStillActive(actionEpisodeId)) return;
         reportMobileActionFailure(statusError, {
           operation: "podcast.transcription.resolve_action",
         });
@@ -228,6 +231,8 @@ export function usePodcastIntensiveListeningAction({
         );
         return;
       }
+
+      if (!isStillActive(actionEpisodeId)) return;
 
       if (action.kind === "open") {
         router.push(

@@ -180,6 +180,10 @@ export type LumoraMedia3CurrentMetadataUpdateResult = {
 };
 
 export type LumoraMedia3AudioStartOptions = {
+  /** Full credential-free backend/basepath/account scope; never a token/URI. */
+  cacheOwnerScope?: string | null;
+  /** Native-issued, process-local fence. Not part of persistent cache identity. */
+  cacheOwnerGeneration?: number;
   artist?: string;
   artworkUrl?: string;
   durationSeconds?: number;
@@ -221,7 +225,10 @@ export type LumoraMedia3AudioNativeModuleContract = {
   ackPlaybackLedgerEvents: (maxSeq: number) => Promise<void>;
   appendQueue: (options: {
     queue: LumoraMedia3AudioQueueItem[];
+    cacheOwnerScope?: string | null;
+    cacheOwnerGeneration?: number;
   }) => Promise<LumoraMedia3AudioAppendQueueResult>;
+  bindCacheOwner: (options: { scope: string | null }) => number;
   clearPlaybackCache: () => Promise<LumoraMedia3AudioPlaybackCacheInfo>;
   getPendingMedia3PodcastProgressSnapshots: () => Promise<
     LumoraMedia3PodcastProgressSnapshot[]

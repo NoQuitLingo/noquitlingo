@@ -4,6 +4,9 @@ import {
 } from "@lumoralingo/shared";
 import { getActiveAccountBackendOrigin } from "../auth/accountProfiles";
 import { getRuntimeOrigin } from "./runtimeOrigin";
+import { getNativePdfSession } from "../lib/nativePdfSession";
+import { AuthRuntimeChangedError } from "@lumoralingo/api";
+import { getDesktopLocalAuthRuntime } from "./desktopLocalAuthRuntime";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 
@@ -36,6 +39,11 @@ function readBackendSettings(
 export function resolveBackendOrigin(
   storage?: Pick<Storage, "getItem">,
 ): string {
+  const nativeSession = getNativePdfSession();
+  if (!storage && nativeSession) return nativeSession.baseUrl;
+  const localRuntime = getDesktopLocalAuthRuntime();
+  if (localRuntime === null) throw new AuthRuntimeChangedError();
+  if (localRuntime) return localRuntime.backendBaseUrl;
   const defaultOrigin = getRuntimeOrigin();
 
   const storageWithGet =
@@ -77,6 +85,13 @@ export function resolveApiUrl(
   path: string,
   storage?: Pick<Storage, "getItem">,
 ): string {
+  const nativeSession = getNativePdfSession();
+  if (!storage && nativeSession) {
+    const normalized = path.trim();
+    return /^https?:\/\//i.test(normalized)
+      ? normalized
+      : `${nativeSession.baseUrl}${normalized.startsWith("/") ? normalized : `/${normalized}`}`;
+  }
   const resolver = createBackendResolver(resolveBackendOrigin(storage));
   return resolver.resolveApiUrl(path);
 }

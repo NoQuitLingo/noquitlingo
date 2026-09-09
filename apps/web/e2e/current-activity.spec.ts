@@ -1,9 +1,11 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { fulfillReadingResponse } from "./helpers/apiMock";
 
 const smokeUser = {
   id: "current-activity-user",
   email: "context@example.com",
   username: "context",
+  avatar_url: null,
   role: "user",
   is_active: true,
   created_at: "2026-06-28T00:00:00.000Z",
@@ -414,7 +416,9 @@ async function mockAuthenticatedReadingApis(
         });
         return;
       case "/api/content/bundle":
-        await fulfillJson(route, {
+      case "/api/content/reading/core":
+      case "/api/content/reading/state":
+        await fulfillReadingResponse(route, url, {
           id: readingSourceId,
           source_type: "epub",
           title: "Context Demo",
@@ -510,13 +514,14 @@ async function mockAuthenticatedPlayerApis(
     switch (url.pathname) {
       case `/api/content/player/podcast/${podcastEpisodeId}`:
         await fulfillJson(route, {
-          id: podcastEpisodeId,
+          id: `podcast:${podcastEpisodeId}`,
           source_type: "podcast",
           title: "Context Podcast Episode",
           audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
           blocks: podcastSegments,
           metadata: {
             episode_id: Number(podcastEpisodeId),
+            transcript_revision: "a".repeat(64),
             feed_id: 7,
             feed_title: "Context Feed",
             duration_seconds: 12,
@@ -527,15 +532,16 @@ async function mockAuthenticatedPlayerApis(
         return;
       case `/api/content/player/audiobook/${audiobookId}`:
         await fulfillJson(route, {
-          id: audiobookId,
+          id: `audiobook:${audiobookId}:0`,
           source_type: "audiobook",
           title: "Context Audiobook Chapter",
-          audio_url: `/api/content/audiobook/${audiobookId}/audio`,
+          audio_url: `/api/content/audiobook/${audiobookId}/audio?track=0`,
           blocks: audiobookSegments,
           metadata: {
             duration_seconds: 11,
             current_position: 0,
             track_index: 0,
+            subtitle_revision: "missing",
           },
         });
         return;
@@ -559,8 +565,33 @@ async function mockAuthenticatedPlayerApis(
           is_finished: false,
         });
         return;
+      case "/api/podcast/transcription-jobs/batch":
+        await fulfillJson(route, {
+          jobs: {},
+          transcripts: {
+            [podcastEpisodeId]: { revision: "a".repeat(64), available: true },
+          },
+        });
+        return;
+      case "/api/podcast/episodes/batch":
+        await fulfillJson(route, [
+          {
+            episode: {
+              id: Number(podcastEpisodeId),
+              title: "Context Podcast Episode",
+              guid: "context-fixture",
+              audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+              duration_seconds: 12,
+            },
+            feed: { id: 7, title: "Context Feed" },
+          },
+        ]);
+        return;
       case `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`:
         await fulfillJson(route, []);
+        return;
+      case `/api/content/audiobook/${audiobookId}/transcription`:
+        await fulfillJson(route, { subtitle_revision: "missing", job: null });
         return;
       case `/api/content/audiobook/${audiobookId}/progress`:
         await fulfillJson(route, {

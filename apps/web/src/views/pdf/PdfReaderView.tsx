@@ -25,6 +25,7 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { type LookupOrigin } from "@lumoralingo/shared";
+import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import {
   createVisualTextRegionActivityContribution,
   pdfActivity,
@@ -32,12 +33,7 @@ import {
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
-import {
-  getPdfBundle,
-  getPdfProgress,
-  scanPdfOcrPage,
-  type PdfBundle,
-} from "../../api/pdf";
+import { scanPdfOcrPage, type PdfBundle } from "../../api/pdf";
 import { setLexicalMastery } from "../../api/client";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
@@ -58,6 +54,8 @@ import {
 } from "./usePdfContinuousNavigation";
 import { usePdfDocumentResource } from "./usePdfDocumentResource";
 import { waitForPdfOcrTerminal } from "./pdfOcrPolling";
+import { useOcrReadRefresh } from "@lumoralingo/shared";
+import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,
@@ -83,10 +81,18 @@ export default function PdfReaderView() {
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
-  const [bundle, setBundle] = useState<PdfBundle | null>(null);
+  const reader = useWebPdfReadModel(sourceId ?? "");
+  const bundle: PdfBundle | null = reader.data.manifest ?? null;
+  const restoredIdentityRef = useRef<string | null>(null);
+  const [appliedResumeIdentity, setAppliedResumeIdentity] = useState<
+    string | null
+  >(null);
+  const navigationIntentRef = useRef<string | null>(null);
   const { pdfDocument, pdfLoadError, reportPdfRenderError } =
     usePdfDocumentResource({
       sourceId,
+      scopeKey: reader.data.scope,
+      onAccessDenied: reader.actions.denyAccess,
       documentAssetPath: bundle?.metadata?.document_asset_path,
       documentRevision: bundle?.metadata?.document_revision,
       loadPolicy: bundle?.metadata?.pdf_load_policy,
@@ -116,9 +122,14 @@ export default function PdfReaderView() {
   const ocrRequestGenerationRef = useRef(0);
   const manualOcrAbortControllerRef = useRef<AbortController | null>(null);
   const ocrTargetKeyRef = useRef<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadVersion, setReloadVersion] = useState(0);
+  const loading = Boolean(
+    sourceId && !bundle && (reader.data.loading || !reader.data.scope),
+  );
+  const error = !sourceId
+    ? t("content:pdf.incompleteLink")
+    : !bundle && reader.data.error
+      ? t("content:pdf.openFailed")
+      : null;
   const [readerNotice, setReaderNotice] = useState<string | null>(null);
   const [readerViewportWidth, setReaderViewportWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
@@ -157,6 +168,10 @@ export default function PdfReaderView() {
       ? `${sourceId}:${activeDocumentRevision}:${currentPageIndex}`
       : null;
   ocrTargetKeyRef.current = ocrTargetKey;
+  const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
+    getWebClientCache(),
+    ocrTargetKey,
+  );
 
   const {
     data: {
@@ -212,10 +227,14 @@ export default function PdfReaderView() {
     readerViewportWidth > 0 &&
     !basePageWidth,
   );
-  const handleNavigationPageChange = useCallback((nextPageIndex: number) => {
-    setPageIndex(nextPageIndex);
-    setShowPageJump(false);
-  }, []);
+  const handleNavigationPageChange = useCallback(
+    (nextPageIndex: number) => {
+      navigationIntentRef.current = reader.data.identity;
+      setPageIndex(nextPageIndex);
+      setShowPageJump(false);
+    },
+    [reader.data.identity],
+  );
   const {
     data: { readerMode, savingProgress, scrollPageIndexes, canUsePageGutters },
     refs: { readerViewportRef },
@@ -235,12 +254,23 @@ export default function PdfReaderView() {
     },
   } = usePdfContinuousNavigation({
     sourceId,
+    progressReady: Boolean(
+      reader.data.resume && appliedResumeIdentity === reader.data.identity,
+    ),
     documentRevision: bundle?.metadata?.document_revision ?? null,
     pageCount,
     pageIndex,
     onPageIndexChange: handleNavigationPageChange,
     scrollLayoutReady:
-      !loading && !error && !shouldWaitForPdfDocument && !shouldWaitForFitZoom,
+      Boolean(
+        (reader.data.resume &&
+          appliedResumeIdentity === reader.data.identity) ||
+        navigationIntentRef.current === reader.data.identity,
+      ) &&
+      !loading &&
+      !error &&
+      !shouldWaitForPdfDocument &&
+      !shouldWaitForFitZoom,
     readerViewportWidth,
     renderedPageWidth,
     hasActiveSelection: Boolean(textSelection || highlightSelection),
@@ -258,6 +288,7 @@ export default function PdfReaderView() {
     selectedWord,
     inspectorData,
     isInspecting,
+    retryDictionary,
     contextExplanation,
     isExplaining,
     explainStyle,
@@ -326,64 +357,31 @@ export default function PdfReaderView() {
   );
 
   useEffect(() => {
-    if (!sourceId) {
-      setError(t("content:pdf.incompleteLink"));
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    getPdfBundle(sourceId)
-      .then(async (nextBundle) => {
-        const documentRevision = nextBundle.metadata?.document_revision;
-        const progress = await getPdfProgress(sourceId, documentRevision).catch(
-          (progressError) => {
-            reportWebActionFailure(progressError, {
-              operation: "pdf.progress.load",
-              severity: "warning",
-            });
-            return null;
-          },
-        );
-        return [nextBundle, progress] as const;
-      })
-      .then(([nextBundle, progress]) => {
-        if (cancelled) return;
-        const nextPages = normalizePdfPages(nextBundle);
-        const progressIndex =
-          progress?.anchor?.kind === "page" ? progress.anchor.index : 0;
-        setBundle(nextBundle);
-        setPageIndex(
-          clampPageIndex(
-            progressIndex,
-            nextPages.length || nextBundle.metadata?.page_count || 0,
-          ),
-        );
-      })
-      .catch((nextError) => {
-        if (cancelled) return;
-        const feedback = resolveWebActionFailure(
-          nextError,
-          {
-            titleDescriptor: describeMessage("content:pdf.unavailable"),
-            messageDescriptor: describeMessage("content:pdf.openFailed"),
-          },
-          { operation: "pdf.reader.load" },
-        );
-        setError(feedback.message);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+    if (reader.data.error)
+      reportWebActionFailure(reader.data.error, {
+        operation: "pdf.reader.load",
+        severity: "warning",
       });
+    if (reader.data.progressError)
+      reportWebActionFailure(reader.data.progressError, {
+        operation: "pdf.progress.load",
+        severity: "warning",
+      });
+  }, [reader.data.error, reader.data.progressError]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadVersion, sourceId, t]);
-
+  useEffect(() => {
+    if (!bundle) return;
+    if (restoredIdentityRef.current !== reader.data.identity) {
+      setPageIndex(0);
+      restoredIdentityRef.current = reader.data.identity;
+      setAppliedResumeIdentity(null);
+    }
+    if (reader.data.resume && appliedResumeIdentity !== reader.data.identity) {
+      setAppliedResumeIdentity(reader.data.identity);
+      if (navigationIntentRef.current !== reader.data.identity)
+        setPageIndex(reader.data.resume.pageIndex);
+    }
+  }, [bundle, reader.data.identity, reader.data.resume, appliedResumeIdentity]);
   useEffect(() => {
     setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
   }, [pageCount, pageIndex]);
@@ -407,11 +405,28 @@ export default function PdfReaderView() {
       activeDocumentRevision,
       {
         signal: abortController.signal,
+        onExpired: () => {
+          setOcrResult(null);
+          refreshOcr();
+        },
+        onCached: (response) => {
+          if (
+            abortController.signal.aborted ||
+            ocrRequestGenerationRef.current !== requestGeneration ||
+            ocrTargetKeyRef.current !== requestKey ||
+            (response.status !== "ready" && response.status !== "no_text") ||
+            response.result?.document_revision !== activeDocumentRevision
+          )
+            return;
+          setOcrStatus(response.status);
+          setOcrResult(response.result);
+        },
         onStatus: () => {
           if (
             ocrRequestGenerationRef.current === requestGeneration &&
             ocrTargetKeyRef.current === requestKey
           ) {
+            setOcrResult(null);
             setOcrStatus("scanning");
           }
         },
@@ -449,11 +464,19 @@ export default function PdfReaderView() {
           ocrRequestGenerationRef.current === requestGeneration &&
           ocrTargetKeyRef.current === requestKey
         ) {
+          setOcrResult(null);
           setOcrStatus("unavailable");
         }
       });
     return () => abortController.abort();
-  }, [activeDocumentRevision, currentPageIndex, ocrTargetKey, sourceId]);
+  }, [
+    activeDocumentRevision,
+    currentPageIndex,
+    ocrTargetKey,
+    sourceId,
+    ocrRefreshVersion,
+    refreshOcr,
+  ]);
 
   useEffect(() => {
     manualOcrAbortControllerRef.current?.abort();
@@ -943,6 +966,36 @@ export default function PdfReaderView() {
           </div>
         </header>
 
+        {bundle &&
+        (reader.data.savedPreview ||
+          !reader.data.resume ||
+          reader.data.error) ? (
+          <div
+            role={
+              reader.data.progressError || reader.data.error
+                ? "alert"
+                : "status"
+            }
+            className="flex shrink-0 items-center gap-3 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary"
+          >
+            <span className="min-w-0 flex-1">
+              {t(
+                !reader.data.resume
+                  ? "content:pdf.resumePendingPreview"
+                  : "content:pdf.cachedPreview",
+              )}
+            </span>
+            {reader.data.progressError || reader.data.error ? (
+              <button
+                type="button"
+                className="font-semibold underline"
+                onClick={() => void reader.actions.retry()}
+              >
+                {t("common:actions.retry")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {readerNotice ? (
           <div
             role="alert"
@@ -1201,7 +1254,7 @@ export default function PdfReaderView() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setReloadVersion((version) => version + 1)}
+                    onClick={() => void reader.actions.retry()}
                     className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                   >
                     {t("common:actions.retry")}
@@ -1337,7 +1390,7 @@ export default function PdfReaderView() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setReloadVersion((version) => version + 1)}
+                    onClick={() => void reader.actions.retry()}
                     className="mt-4 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
                   >
                     {t("common:actions.retry")}
@@ -1600,6 +1653,7 @@ export default function PdfReaderView() {
         selectedWord={selectedWord}
         inspectorData={inspectorData}
         isInspecting={isInspecting}
+        onRetryDictionary={retryDictionary}
         onClose={closeInspector}
         onPlayAudio={() => undefined}
         onLookupInteraction={recordLookupInteraction}

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -8,10 +8,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { authFetch, authService } from "@lumoralingo/api";
 import {
   deriveVisualReadingCardState,
   sortVisualReadingItems,
+  useComicLibraryReadModel,
 } from "@lumoralingo/shared";
 import { AlertTriangle, RefreshCw } from "lucide-react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
@@ -19,12 +20,16 @@ import { useI18n } from "@lumoralingo/i18n/react";
 
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
+import { showNativeAlert } from "../../components/ui/nativeDialog";
 import { mobileRoutes } from "../../navigation/routes";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
-import { getMobileActionFailureFeedback } from "../../utils/mobileActionFailure";
+import {
+  getMobileActionFailureFeedback,
+  reportMobileActionFailure,
+} from "../../utils/mobileActionFailure";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { getComicSourceId } from "./comicReaderState";
 import {
-  fetchComicCatalogWithProgress,
   refreshVisualReadingIndex,
   type ComicCatalogItemWithProgress,
 } from "./comicApi";
@@ -44,20 +49,22 @@ const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
 };
 
 export default function ComicLibraryScreen() {
-  const { formatter, t } = useI18n();
+  const { formatter, t, locale } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const router = useRouter();
   const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
     useComicImageAuthToken();
-  const comicsQuery = useQuery({
-    queryKey: ["mobile-visual-reading", "comic-catalog"],
-    queryFn: fetchComicCatalogWithProgress,
-    staleTime: 30_000,
+  const library = useComicLibraryReadModel({
+    cache: getMobileClientCache(),
+    request: authFetch,
+    locale,
   });
+  const { refresh } = library.actions;
+  const hasFocused = useRef(false);
 
   const items = useMemo(
-    () => sortVisualReadingItems(comicsQuery.data || [], formatter.compare),
-    [comicsQuery.data, formatter],
+    () => sortVisualReadingItems(library.data.items, formatter.compare),
+    [library.data.items, formatter],
   );
   const sourceIds = useMemo(
     () =>
@@ -80,8 +87,11 @@ export default function ComicLibraryScreen() {
     useCallback(() => {
       trackScreenView("visual_reading_library");
       void syncImageAuthToken();
-      void comicsQuery.refetch();
-    }, [comicsQuery.refetch, syncImageAuthToken]),
+      // The cache-backed query owns initial restore; do not force a second cold
+      // read here. Returning focus and pull-to-refresh share its scoped refresh.
+      if (hasFocused.current) void refresh();
+      hasFocused.current = true;
+    }, [refresh, syncImageAuthToken]),
   );
 
   const openComic = useCallback(
@@ -137,7 +147,7 @@ export default function ComicLibraryScreen() {
     (item) => deriveVisualReadingCardState(item) === "unreadable",
   ).length;
 
-  const retryCatalogLoad = useCallback(() => {
+  const refreshCatalogIndex = useCallback(() => {
     trackEvent({
       event_name: "visual_reading_retry_catalog_load",
       module: "visual_reading",
@@ -146,13 +156,27 @@ export default function ComicLibraryScreen() {
       content_id: "visual-reading",
     });
     void (async () => {
+      const isCurrent = authService.captureRuntimeGuard();
       try {
         await refreshVisualReadingIndex();
+      } catch (error) {
+        if (isCurrent())
+          reportMobileActionFailure(error, {
+            operation: "comic.library.refresh-index",
+          });
+        if (isCurrent())
+          void showNativeAlert({
+            title: describeMessage("content:comic.catalogUnavailable"),
+            message: describeMessage("content:comic.mobileLibraryFailed"),
+          });
       } finally {
-        await comicsQuery.refetch();
+        if (isCurrent()) await refresh();
       }
     })();
-  }, [comicsQuery.refetch]);
+  }, [refresh]);
+  const retryCatalogLoad = useCallback(() => {
+    void refresh();
+  }, [refresh]);
 
   return (
     <SafeAreaView
@@ -186,7 +210,7 @@ export default function ComicLibraryScreen() {
             <TouchableOpacity
               className="flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-1.5"
               style={nativeWindFallbacks.borderDefault}
-              onPress={retryCatalogLoad}
+              onPress={refreshCatalogIndex}
             >
               <RefreshCw size={13} color={colors.text.secondary} />
               <Text className="text-text-secondary ml-1.5 text-[10px] font-bold uppercase">
@@ -202,7 +226,23 @@ export default function ComicLibraryScreen() {
           </Text>
         </View>
 
-        {comicsQuery.isLoading && !comicsQuery.data ? (
+        {library.data.failure && library.data.hasContent ? (
+          <View className="mb-3">
+            <Text className="text-text-muted">
+              {t("content:comic.mobileLibraryFailed")}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={retryCatalogLoad}
+              className="py-3"
+            >
+              <Text className="text-text-primary font-semibold">
+                {t("common:actions.retry")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+        {library.data.isLoading && !library.data.hasContent ? (
           <View
             className="rounded-2xl border border-border-default bg-surface-card p-5"
             style={nativeWindFallbacks.borderDefault}
@@ -212,7 +252,7 @@ export default function ComicLibraryScreen() {
               {t("content:comic.loadingLocal")}
             </Text>
           </View>
-        ) : comicsQuery.error ? (
+        ) : library.data.failure && !library.data.hasContent ? (
           <View
             className="rounded-2xl border border-border-default bg-surface-card p-5"
             style={nativeWindFallbacks.borderDefault}
@@ -222,7 +262,7 @@ export default function ComicLibraryScreen() {
             </Text>
             <Text className="text-text-muted mt-2 text-xs leading-5">
               {
-                getMobileActionFailureFeedback(comicsQuery.error, {
+                getMobileActionFailureFeedback(library.data.failure, {
                   titleDescriptor: describeMessage(
                     "content:comic.visualReadingUnavailable",
                   ),
@@ -258,6 +298,8 @@ export default function ComicLibraryScreen() {
         ) : (
           <FlatList
             data={items}
+            refreshing={library.data.isRefreshing}
+            onRefresh={retryCatalogLoad}
             keyExtractor={(item, index) =>
               getComicItemId(item) || `comic-${index}`
             }
@@ -280,11 +322,16 @@ export default function ComicLibraryScreen() {
             contentContainerStyle={{ paddingBottom: 120 }}
             ListHeaderComponent={
               <Text className="text-text-muted mb-3 text-xs font-semibold">
-                {t("content:comic.mobileSummary", {
-                  continueCount: formatter.formatNumber(continueCount),
-                  completed: formatter.formatNumber(completedCount),
-                  attention: formatter.formatNumber(problemCount),
-                })}
+                {library.data.hasState
+                  ? t("content:comic.mobileSummary", {
+                      continueCount: formatter.formatNumber(continueCount),
+                      completed: formatter.formatNumber(completedCount),
+                      attention: formatter.formatNumber(problemCount),
+                    })
+                  : t("content:comic.itemCount", {
+                      count: items.length,
+                      formattedCount: formatter.formatNumber(items.length),
+                    })}
               </Text>
             }
             ListFooterComponent={

@@ -17,6 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@lumoralingo/api";
 import { useGlobalState } from "./GlobalContext";
 import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import * as podcastApi from "../api/podcast";
@@ -1606,8 +1607,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       playbackContext?: PodcastPlaybackContext,
       options: PlayEpisodeOptions = {},
     ) => {
-      if (!episode?.audio_url) return;
+      if (!episode || !Number.isSafeInteger(episode.id) || episode.id <= 0)
+        return;
       const audioSourceRequestId = ++audioSourceRequestIdRef.current;
+      const runtimeIsCurrent = authService.captureRuntimeGuard();
+      const isCurrentRequest = () =>
+        runtimeIsCurrent() &&
+        audioSourceRequestId === audioSourceRequestIdRef.current;
 
       const activeAudio = audioRef.current;
       if (activeAudio && !activeAudio.paused) {
@@ -1629,6 +1635,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         };
 
       await prepareLiveCaptionsForEpisode(episode.id);
+      if (!isCurrentRequest()) return;
 
       setIsLoading(true);
       setPlaybackErrorEpisodeId(null);
@@ -1656,6 +1663,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
 
       // Set new episode
+      if (!isCurrentRequest()) return;
       setCurrentEpisode(episode);
       setCurrentFeed(feed);
       if (!options.preserveRecoveryAttempt) {
@@ -1702,6 +1710,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       }
       const audio = audioRef.current;
+      if (!isCurrentRequest()) return;
       if (!audio) {
         intendedPlayingRef.current = false;
         automaticRecoveryInFlightRef.current = false;
@@ -1723,7 +1732,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       // Define handler for when audio metadata is loaded
       const handleLoaded = async () => {
-        if (audioSourceRequestId !== audioSourceRequestIdRef.current) return;
+        if (!isCurrentRequest()) return;
         pendingLoadedMetadataHandlerRef.current = null;
         // RSS duration can be stale; use media metadata to distinguish an
         // end-position replay from a completed episode replayed mid-track.
@@ -1748,6 +1757,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           publishCurrentTimeImmediate(audio.currentTime || 0);
         }
 
+        if (!isCurrentRequest()) return;
         // Start server session only when a remote backend is the authority.
         if (
           !localOnlyMode &&
@@ -1832,6 +1842,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         );
         const fallbackSrc = episode.audio_url;
         const audioSrc = resolvedSource.audioUrl || fallbackSrc;
+        if (!audioSrc) throw new Error("Podcast audio source is unavailable");
         const ownedObjectUrl =
           resolvedSource.ownedObjectUrl ??
           ((resolvedSource.source === "cache" ||
@@ -1839,7 +1850,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           audioSrc.startsWith("blob:")
             ? audioSrc
             : null);
-        if (audioSourceRequestId !== audioSourceRequestIdRef.current) {
+        if (!isCurrentRequest()) {
           revokeOwnedAudioObjectUrl(ownedObjectUrl);
           return;
         }
@@ -1866,7 +1877,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         audio.src = audioSrc;
         audio.load();
       } catch (error) {
-        if (audioSourceRequestId !== audioSourceRequestIdRef.current) return;
+        if (!isCurrentRequest()) return;
         if (pendingLoadedMetadataHandlerRef.current) {
           audio.removeEventListener(
             "loadedmetadata",

@@ -1,0 +1,264 @@
+// @vitest-environment jsdom
+import React from "react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { authService } from "@lumoralingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+  type ClientCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+const mocks = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  client: null as unknown as QueryClient,
+  request: vi.fn(),
+  local: vi.fn(),
+  shared: false,
+  runtime: 0,
+  now: 0,
+}));
+vi.mock("../lib/webClientCache", () => ({
+  getWebClientCache: () => mocks.cache,
+  getWebClientReadQueryClient: () => mocks.client,
+}));
+vi.mock("../api/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/auth")>()),
+  authFetch: mocks.request,
+}));
+vi.mock("../api/audiobookLocalContent", () => ({
+  desktopLocalAudiobookSharesActiveBackend: async () => mocks.shared,
+}));
+vi.mock("../api/audiobook", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/audiobook")>()),
+  listDesktopLocalAudiobooks: mocks.local,
+}));
+vi.mock("../components/layout/AppTopNav", () => ({ default: () => null }));
+vi.mock("../currentActivity/useDetailedActivitySource", () => ({
+  useDetailedActivitySource: () => {},
+}));
+vi.mock("../utils/analyticsTracker", () => ({ trackEvent: vi.fn() }));
+vi.mock("./navDashboard/coverCard", () => ({
+  CoverArtwork: () => null,
+  backButtonClass: "",
+  elevatedCardClass: "",
+  withTone: () => "",
+}));
+import AudiobookLibraryView from "./audiobook/AudiobookLibraryView";
+import ComicLibraryView from "./comic/ComicLibraryView";
+
+const books = [
+  {
+    id: "one",
+    title: "Cached audiobook",
+    author: "Author",
+    track_count: 3,
+    canonical_id: "edition-one",
+    transcript_status: "completed",
+  },
+];
+const comics = {
+  items: [
+    {
+      id: "one",
+      source_id: "comic:one:0",
+      title: "Cached comic",
+      page_count: 8,
+      metadata: {},
+      progress: null,
+    },
+  ],
+};
+function runtime(storage: ClientCacheStorage = createMemoryCacheStorage()) {
+  mocks.cache = new ClientReadCache(storage, { now: () => mocks.now });
+  mocks.cache.setScope("https://backend.test|alice");
+  mocks.client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+}
+const mount = (Screen: React.ComponentType) =>
+  render(
+    <MemoryRouter>
+      <Screen />
+    </MemoryRouter>,
+  );
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+beforeEach(() => {
+  vi.spyOn(authService, "captureRuntimeGuard").mockImplementation(() => {
+    const version = mocks.runtime;
+    return () => version === mocks.runtime;
+  });
+  mocks.runtime++;
+  mocks.now = Date.now();
+  mocks.shared = false;
+  runtime();
+  mocks.local.mockResolvedValue(null);
+  mocks.request.mockImplementation(async (path: string) =>
+    Response.json(path.includes("catalog/comic") ? comics : books),
+  );
+});
+afterEach(() => {
+  cleanup();
+  mocks.client.clear();
+  mocks.cache.dispose();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+
+describe.each([
+  ["audiobook", AudiobookLibraryView, "Cached audiobook"],
+  ["comic", ComicLibraryView, "Cached comic"],
+] as const)("Web %s library", (_kind, Screen, title) => {
+  it("restores cached cards before held network/local discovery, keeps them after failure and retries", async () => {
+    const storage = createMemoryCacheStorage();
+    mocks.cache.dispose();
+    mocks.client.clear();
+    runtime(storage);
+    const view = mount(Screen);
+    await screen.findByText(title);
+    await waitFor(() =>
+      expect(mocks.local.mock.calls.length > 0 || _kind === "comic").toBe(true),
+    );
+    view.unmount();
+    mocks.client.clear();
+    mocks.cache.dispose();
+    mocks.now += 61_000;
+    runtime(storage);
+    const remote = deferred<Response>();
+    const local = deferred<null>();
+    mocks.request.mockImplementation(() => remote.promise);
+    mocks.local.mockImplementation(() => local.promise);
+    mount(Screen);
+    expect(await screen.findByText(title)).toBeTruthy();
+    await act(async () => {
+      remote.resolve(new Response(null, { status: 503 }));
+      local.resolve(null);
+    });
+    expect(
+      await screen.findByRole("button", { name: "Try again" }),
+    ).toBeTruthy();
+    expect(screen.getByText(title)).toBeTruthy();
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(path.includes("catalog/comic") ? comics : books),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(),
+    );
+  });
+  it("withdraws old cards on exact backend/account scope change and confirmed denial", async () => {
+    mount(Screen);
+    await screen.findByText(title);
+    mocks.request.mockRejectedValue(new Error("offline"));
+    act(() => {
+      mocks.runtime++;
+      mocks.cache.setScope("https://other.test|alice");
+    });
+    expect(screen.queryByText(title)).toBeNull();
+    await screen.findByRole("button", { name: "Try again" });
+    mocks.request.mockImplementation(async (path: string) =>
+      Response.json(path.includes("catalog/comic") ? comics : books),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(title);
+    await act(async () => {
+      await mocks.cache.invalidateScope(
+        "https://other.test|alice",
+        ["navigation", "user-state-preview"],
+        "forbidden",
+      );
+    });
+    expect(screen.queryByText(title)).toBeNull();
+  });
+});
+
+it("merges explicit audiobook mirrors only after live device discovery and never persists its paths", async () => {
+  const local = deferred<{ items: object[]; sharesActiveBackend: boolean }>();
+  mocks.local.mockReturnValue(local.promise);
+  mount(AudiobookLibraryView);
+  await screen.findByText("Cached audiobook");
+  expect(
+    screen.getByRole("button", {
+      name: "Open Remote server audiobook Cached audiobook",
+    }),
+  ).toBeTruthy();
+  await act(async () => {
+    local.resolve({
+      sharesActiveBackend: false,
+      items: [
+        {
+          ...books[0],
+          title: "Local edition",
+          file_path: "C:/private/local-book",
+          origin: "local",
+        },
+      ],
+    });
+  });
+  expect(
+    await screen.findByRole("button", {
+      name: "Open This computer + remote server audiobook Local edition",
+    }),
+  ).toBeTruthy();
+  const stored = await mocks.cache.usage();
+  expect(stored.entries).toBe(1);
+});
+
+it("discards a late Desktop union after an account ABA transition", async () => {
+  const oldLocal = deferred<{
+    items: object[];
+    sharesActiveBackend: boolean;
+  }>();
+  mocks.local.mockReturnValueOnce(oldLocal.promise).mockResolvedValue(null);
+  mount(AudiobookLibraryView);
+  await screen.findByText("Cached audiobook");
+  act(() => {
+    mocks.runtime++;
+    mocks.cache.setScope("bob");
+  });
+  await waitFor(() => expect(mocks.local).toHaveBeenCalledTimes(2));
+  act(() => {
+    mocks.runtime++;
+    mocks.cache.setScope("https://backend.test|alice");
+  });
+  await act(async () => {
+    oldLocal.resolve({
+      sharesActiveBackend: false,
+      items: [{ id: "private", title: "Old private device book" }],
+    });
+  });
+  expect(screen.queryByText("Old private device book")).toBeNull();
+});
+
+it("keeps shared-sidecar audiobook origin auto but never resurrects it after an active-backend denial", async () => {
+  mocks.shared = true;
+  mocks.local.mockResolvedValue({ sharesActiveBackend: true, items: books });
+  mount(AudiobookLibraryView);
+  expect(
+    await screen.findByRole("button", {
+      name: "Open This computer audiobook Cached audiobook",
+    }),
+  ).toBeTruthy();
+  await act(async () => {
+    await mocks.cache.invalidateScope(
+      "https://backend.test|alice",
+      ["navigation"],
+      "forbidden",
+    );
+  });
+  expect(screen.queryByText("Cached audiobook")).toBeNull();
+});

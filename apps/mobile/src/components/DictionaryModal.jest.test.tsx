@@ -120,6 +120,39 @@ const expectMemoComponent = (component: unknown) => {
 };
 
 describe("DictionaryModal memo sections", () => {
+  it("keeps saved definitions visible during refresh and offers a direct retry", () => {
+    const retry = jest.fn();
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        isInspecting
+        onRetryDictionary={retry}
+        inspectorData={{
+          found: true,
+          refreshFailed: true,
+          sources: [
+            {
+              sourceId: "free_demo",
+              displayName: "Dictionary",
+              found: true,
+              entry: {
+                headword: "tenacious",
+                senses: [{ definition: "A saved definition." }],
+              },
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText("A saved definition.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Couldn't refresh definitions. Showing saved definitions.",
+      ),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
   it("keeps heavy modal sections memoized", () => {
     expectMemoComponent(DictionaryModalHeader);
     expectMemoComponent(DictionaryExplanationSection);
@@ -1067,6 +1100,56 @@ describe("DictionaryModal usages", () => {
     jest.clearAllMocks();
     jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
     jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+  });
+
+  it("shows saved definitions while logging is pending and reads history only after it settles", async () => {
+    jest.useFakeTimers();
+    const inspectorData = {
+      found: true,
+      sources: [
+        {
+          sourceId: "free_ecdict",
+          displayName: "Dictionary",
+          found: true,
+          entries: [
+            {
+              headword: "tenacious",
+              senses: [{ definition: "Saved meaning" }],
+            },
+          ],
+        },
+      ],
+    };
+    try {
+      const { rerender } = render(
+        <DictionaryModal
+          {...contextualModalProps}
+          inspectorData={inspectorData}
+          isInspecting
+        />,
+      );
+      expect(screen.getByText("Saved meaning")).toBeTruthy();
+      await act(async () => {
+        jest.advanceTimersByTime(1_000);
+      });
+      expect(vocabularyApi.getContexts).not.toHaveBeenCalled();
+      rerender(
+        <DictionaryModal
+          {...contextualModalProps}
+          inspectorData={inspectorData}
+          isInspecting={false}
+        />,
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(450);
+      });
+      expect(vocabularyApi.getContexts).toHaveBeenCalledTimes(1);
+      expect(vocabularyApi.getContexts).toHaveBeenCalledWith("tenacious", {
+        limit: 30,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("loads usages only after opening the usages tab with current-book scope", async () => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
+  authFetch: vi.fn(),
   podcastApi: {
     getSubscriptions: vi.fn(),
   },
@@ -11,13 +12,24 @@ const apiMocks = vi.hoisted(() => ({
   },
 }));
 
-const reactQueryMocks = vi.hoisted(() => ({
-  useInfiniteQuery: vi.fn((options: unknown) => options),
-  useQuery: vi.fn((options: unknown) => options),
+const cacheMocks = vi.hoisted(() => ({
+  useClientReadInfiniteQuery: vi.fn((options: unknown) => options),
 }));
 
-vi.mock("@lumoralingo/api", () => apiMocks);
-vi.mock("@tanstack/react-query", () => reactQueryMocks);
+vi.mock("@lumoralingo/api", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/api")>()),
+  ...apiMocks,
+}));
+vi.mock("@lumoralingo/shared", async (original) => ({
+  ...(await original<typeof import("@lumoralingo/shared")>()),
+  useClientReadInfiniteQuery: cacheMocks.useClientReadInfiniteQuery,
+}));
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => ({}),
+}));
+vi.mock("@lumoralingo/i18n/react", () => ({
+  useI18n: () => ({ locale: "en-US" }),
+}));
 
 vi.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value || undefined,
@@ -159,7 +171,7 @@ describe("mobile nav query keys", () => {
       },
     });
 
-    expect(reactQueryMocks.useInfiniteQuery).toHaveBeenCalledWith(
+    expect(cacheMocks.useClientReadInfiniteQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         initialPageParam: 0,
         queryKey: mobileNavQueryKeys.readingSourcePages("account-a"),
@@ -193,24 +205,42 @@ describe("mobile nav query keys", () => {
       items_offset: 36,
       has_more_items: true,
     };
-    apiMocks.sourcesApi.getLocalSourceLibrary.mockResolvedValue({
-      schema_version: "1.0",
-      sources: [source],
-    });
+    apiMocks.authFetch.mockResolvedValue(
+      Response.json({
+        schema_version: "1.0",
+        sources: [source],
+      }),
+    );
+    const query = navQueries.useMobileNavReadingSourcesQuery(
+      "account-a",
+    ) as unknown as {
+      resource: (page: {
+        pageParam: number;
+        index: number;
+        revision: number;
+      }) => import("@lumoralingo/shared/client-cache").CacheResource<navQueries.MobileNavReadingSourcePage>;
+    };
+    const resource = query.resource({ pageParam: 36, index: 1, revision: 1 });
 
     await expect(
-      navQueries.fetchMobileNavReadingSourcePage(36),
-    ).resolves.toEqual({
-      offset: 36,
-      source,
+      resource.fetch({ signal: new AbortController().signal, validators: {} }),
+    ).resolves.toMatchObject({
+      status: "modified",
+      data: { offset: 36, source },
     });
 
-    expect(apiMocks.sourcesApi.getLocalSourceLibrary).toHaveBeenCalledWith({
-      sourceId: "builtin:reading:local",
-      itemsLimit: 36,
-      itemsOffset: 36,
-      includeCollections: false,
+    const url = new URL(
+      apiMocks.authFetch.mock.calls[0][0],
+      "https://backend.test",
+    );
+    expect(url.pathname).toBe("/api/content/local-source-library");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      source_id: "builtin:reading:local",
+      items_limit: "36",
+      items_offset: "36",
+      include_collections: "false",
     });
+    expect(resource.page).toEqual({ index: 1, revision: 1 });
     expect(apiMocks.sourcesApi.getSourceSummary).not.toHaveBeenCalled();
     expect(apiMocks.apiGet).not.toHaveBeenCalledWith(
       "/api/content/catalog/epub",

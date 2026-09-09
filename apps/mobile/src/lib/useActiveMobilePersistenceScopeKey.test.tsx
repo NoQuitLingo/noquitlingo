@@ -1,0 +1,98 @@
+import { act, renderHook, waitFor } from "@testing-library/react-native/pure";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@lumoralingo/shared/client-cache";
+import { useActiveMobilePersistenceScopeKey } from "./useActiveMobilePersistenceScopeKey";
+const fixture = vi.hoisted(() => ({
+  cache: null as unknown as ClientReadCache,
+  resolve: vi.fn(),
+}));
+vi.mock("./mobileClientCache", () => ({
+  getMobileClientCache: () => fixture.cache,
+}));
+vi.mock("./persistenceScope", () => ({
+  getActiveMobilePersistenceScope: fixture.resolve,
+}));
+vi.mock("expo-router", () => ({ useSegments: () => ["podcast", "7"] }));
+vi.mock("@lumoralingo/store", () => ({
+  useCurrentUser: () => ({ id: 1, email: "same@example.test" }),
+}));
+const a = JSON.stringify(["https://a.test", "a"]);
+const b = JSON.stringify(["https://b.test", "b"]);
+beforeEach(() => {
+  vi.clearAllMocks();
+  fixture.cache = new ClientReadCache(createMemoryCacheStorage());
+  fixture.cache.setScope(a);
+});
+afterEach(() => fixture.cache.dispose());
+describe("active mobile persistence scope", () => {
+  it("hides old download scope while the same user ID on another backend resolves", async () => {
+    fixture.resolve.mockResolvedValueOnce({
+      scopeId: "download-a",
+      accountId: "a",
+      backendBaseUrl: "https://a.test",
+    });
+    const hook = renderHook(() => useActiveMobilePersistenceScopeKey());
+    await waitFor(() => expect(hook.result.current).toBe("download-a"));
+    let finish!: (value: {
+      scopeId: string;
+      accountId: string;
+      backendBaseUrl: string;
+    }) => void;
+    fixture.resolve.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await act(async () => {
+      fixture.cache.setScope(b);
+    });
+    expect(hook.result.current).toBeNull();
+    await act(async () => {
+      finish({
+        scopeId: "download-b",
+        accountId: "b",
+        backendBaseUrl: "https://b.test",
+      });
+    });
+    expect(hook.result.current).toBe("download-b");
+    await act(async () => {
+      fixture.cache.setScope(null);
+    });
+    expect(hook.result.current).toBeNull();
+  });
+  it("rejects an old resolver result after a backend switch", async () => {
+    let finishA!: (value: {
+      scopeId: string;
+      accountId: string;
+      backendBaseUrl: string;
+    }) => void;
+    fixture.resolve.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishA = resolve;
+        }),
+    );
+    const hook = renderHook(() => useActiveMobilePersistenceScopeKey());
+    fixture.resolve.mockResolvedValueOnce({
+      scopeId: "download-b",
+      accountId: "b",
+      backendBaseUrl: "https://b.test",
+    });
+    await act(async () => {
+      fixture.cache.setScope(b);
+    });
+    await waitFor(() => expect(hook.result.current).toBe("download-b"));
+    await act(async () => {
+      finishA({
+        scopeId: "download-a",
+        accountId: "a",
+        backendBaseUrl: "https://a.test",
+      });
+    });
+    expect(hook.result.current).toBe("download-b");
+  });
+});

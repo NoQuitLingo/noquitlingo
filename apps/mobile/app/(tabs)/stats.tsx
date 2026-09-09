@@ -9,12 +9,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   usePerformanceStats,
+  useStudyTimeDetail,
+  useStatisticsCalendar,
   getPerformanceWindowDays,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
-import { apiGet } from "@lumoralingo/api";
-import { useQuery } from "@tanstack/react-query";
+import { authFetch } from "@lumoralingo/api";
+import { getMobileClientCache } from "../../src/lib/mobileClientCache";
 import { message, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -25,7 +27,7 @@ import {
   RefreshCw,
   Target,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   cacheDirectory,
@@ -68,30 +70,6 @@ const EMPTY_STUDY_DETAIL: StudyTimeDetailData = {
   daily: [],
   podcast_channels: [],
 };
-
-function useStudyTimeDetail(
-  days: number,
-  granularity: PerformanceGranularity,
-  timezone: string,
-) {
-  return useQuery({
-    queryKey: ["performance", "study-time", days, granularity, timezone],
-    queryFn: async ({ signal }): Promise<StudyTimeDetailData> => {
-      const detail = (await apiGet(
-        `/api/performance/study-time?days=${days}&granularity=${granularity}&tz=${encodeURIComponent(timezone)}`,
-        { signal },
-      )) as Partial<StudyTimeDetailData>;
-      return {
-        daily: Array.isArray(detail.daily) ? detail.daily : [],
-        podcast_channels: Array.isArray(detail.podcast_channels)
-          ? detail.podcast_channels
-          : [],
-      };
-    },
-    staleTime: 60_000,
-    retry: false,
-  });
-}
 
 const styles = createThemedStyles(({ colors, shadows }) => ({
   surfaceStrong: {
@@ -172,16 +150,29 @@ const buildLearningTrendsCsv = (
 };
 
 export default function StatsScreen() {
-  const { formatter, t } = useI18n();
+  const { formatter, t, locale } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedStyles = useThemedStyles(styles);
   const router = useRouter();
   const [granularity, setGranularity] = useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
-  const { stats, profile, isLoading, error, refetch } = usePerformanceStats(
-    days,
-    granularity,
-  );
+  const calendar = useStatisticsCalendar();
+  const runtime = {
+    cache: getMobileClientCache(),
+    request: authFetch,
+    calendar,
+    locale,
+  };
+  const {
+    stats,
+    profile,
+    isLoading,
+    error: statsError,
+    profileError,
+    showingSavedData,
+    refetch,
+  } = usePerformanceStats(days, granularity, runtime);
+  const error = statsError || profileError;
   const hasLoadedStatsRef = useRef(false);
   useEffect(() => {
     if (stats && !isLoading) hasLoadedStatsRef.current = true;
@@ -191,13 +182,8 @@ export default function StatsScreen() {
     useLargestMeasuredHeight();
   const hasHandledInitialFocusRef = useRef(false);
 
-  const userTimezone = useMemo(
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    [],
-  );
-
-  const detailQuery = useStudyTimeDetail(days, granularity, userTimezone);
-  const yearQuery = useStudyTimeDetail(365, "day", userTimezone);
+  const detailQuery = useStudyTimeDetail(days, granularity, runtime);
+  const yearQuery = useStudyTimeDetail(365, "day", runtime);
   const refetchDetail = detailQuery.refetch;
   const refetchYear = yearQuery.refetch;
   const fetchStudyDetails = useCallback(
@@ -237,7 +223,13 @@ export default function StatsScreen() {
 
   // Only the first load owns the whole-screen skeleton. A new range must not
   // unmount the independent annual grid or discard its selected date/scroll.
-  if (isLoading && !hasLoadedStatsRef.current) {
+  if (
+    isLoading &&
+    !hasLoadedStatsRef.current &&
+    !profile &&
+    !detailQuery.data &&
+    !yearQuery.data
+  ) {
     return (
       <SafeAreaView
         edges={["top", "left", "right"]}
@@ -252,7 +244,7 @@ export default function StatsScreen() {
   const study_time = stats?.study_time;
   const reading_stats = stats?.reading_stats;
   const studyTimeDetail = detailQuery.data ?? EMPTY_STUDY_DETAIL;
-  const isStudyTimeDetailLoading = detailQuery.isPending;
+  const isStudyTimeDetailLoading = !detailQuery.data && detailQuery.isLoading;
   const dayData = studyTimeDetail.daily;
   const yearlyDayData = yearQuery.data?.daily ?? EMPTY_STUDY_DETAIL.daily;
   const podcastChannels = studyTimeDetail.podcast_channels;
@@ -412,6 +404,13 @@ export default function StatsScreen() {
                   : "learning:performance.errors.detailsMessage",
               )}
             </Text>
+            {showingSavedData ||
+            (detailQuery.data && detailQuery.error) ||
+            (yearQuery.data && yearQuery.error) ? (
+              <Text className="mt-1 text-sm text-text-muted">
+                {t("learning:performance.errors.previousShown")}
+              </Text>
+            ) : null}
             <TouchableOpacity
               accessibilityRole="button"
               className="mt-3 self-start rounded-lg bg-action-primary-bg px-4 py-2"
@@ -542,10 +541,12 @@ export default function StatsScreen() {
                   numberOfLines={1}
                   className="text-sm font-mono font-bold leading-tight text-text-primary"
                 >
-                  {formatter.formatNumber(profile?.clear_rate || 0, {
-                    style: "percent",
-                    maximumFractionDigits: 0,
-                  })}
+                  {profile
+                    ? formatter.formatNumber(profile.clear_rate, {
+                        style: "percent",
+                        maximumFractionDigits: 0,
+                      })
+                    : "—"}
                 </Text>
                 <Text
                   numberOfLines={1}
@@ -574,7 +575,7 @@ export default function StatsScreen() {
             <TouchableOpacity
               testID="stats-learning-trends-export"
               onPress={handleExportLearningTrends}
-              disabled={exportingTrends || isStudyTimeDetailLoading}
+              disabled={exportingTrends || !detailQuery.data}
               className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
               accessibilityLabel={t("learning:performance.actions.export")}
@@ -601,22 +602,49 @@ export default function StatsScreen() {
                 {t("learning:performance.loading.trends")}
               </Text>
             </View>
-          ) : (
+          ) : detailQuery.data ? (
             <View
               testID="stats-learning-trends-content"
               onLayout={handleTrendContentLayout}
             >
               <DailyTrendChart key={granularity} dailyData={dayData} />
             </View>
+          ) : (
+            <Text className="p-4 text-text-muted">
+              {t("learning:performance.errors.detailsMessage")}
+            </Text>
           )}
         </SectionCard>
 
         <SectionCard title={t("learning:performance.sections.activity")}>
-          <LearningActivityHeatmap dailyData={yearlyDayData} />
+          {yearQuery.data ? (
+            <LearningActivityHeatmap
+              key={`${runtime.cache.getScope()}:${calendar.timezone}`}
+              dailyData={yearlyDayData}
+            />
+          ) : (
+            <Text className="p-4 text-text-muted">
+              {t(
+                yearQuery.error
+                  ? "learning:performance.errors.detailsMessage"
+                  : "common:status.loading",
+              )}
+            </Text>
+          )}
         </SectionCard>
 
         <SectionCard title={t("learning:performance.sections.podcastRanking")}>
-          <PodcastRanking channels={podcastChannels} />
+          {detailQuery.data ? (
+            <PodcastRanking channels={podcastChannels} />
+          ) : (
+            <Text className="p-4 text-text-muted">
+              {t(
+                detailQuery.error
+                  ? "learning:performance.errors.detailsMessage"
+                  : "common:status.loading",
+              )}
+            </Text>
+          )}
         </SectionCard>
       </ScrollView>
     </SafeAreaView>

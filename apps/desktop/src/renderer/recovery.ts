@@ -16,6 +16,7 @@ async function initializeRecoveryPage(): Promise<void> {
     windowRef: window,
     title: params.get("title"),
     message: params.get("message"),
+    canRestoreLocalData: params.get("localRecoveryAllowed") === "1",
   });
 }
 

@@ -19,9 +19,9 @@ import {
   classifyPodcastSearchInput,
   usePodcastCategories,
   usePodcastSearch,
-  useSubscriptions,
   useTrendingPodcasts,
 } from "@lumoralingo/shared";
+import { useMobilePodcastSubscriptions } from "../subscriptionQueries";
 import { podcastActivity } from "@lumoralingo/shared/current-activity";
 import {
   podcastApi,
@@ -339,7 +339,7 @@ export function PodcastHomeScreen() {
     hasError: subscriptionsError,
     failure: subscriptionsFailure,
     refetch,
-  } = useSubscriptions(podcastQueryOptions);
+  } = useMobilePodcastSubscriptions(podcastQueryOptions);
   const { categories: podcastCategories, failure: podcastCategoriesFailure } =
     usePodcastCategories(podcastDiscoveryQueryOptions);
   const {
