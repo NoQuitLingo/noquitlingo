@@ -115,6 +115,7 @@ async def _resolve_note_source(
     source_type: str,
     source_id: str,
     anchor_index: int | None,
+    prepared_epub: content_progress_service.PreparedEpubProgressMetadata | None = None,
 ) -> tuple[content_progress_service.ContentUnitProgressMetadata, int | None, str]:
     if source_type not in SUPPORTED_NOTE_SOURCE_TYPES:
         raise HTTPException(
@@ -127,6 +128,7 @@ async def _resolve_note_source(
         source_type=source_type,
         source_id=source_id,
         anchor_index=anchor_index,
+        **({"prepared_epub": prepared_epub} if prepared_epub is not None else {}),
     )
     if metadata.progress_unit != "sentence":
         raise HTTPException(
@@ -248,6 +250,7 @@ async def list_notes(
     scope: ContentNoteScope,
     limit: int,
     offset: int,
+    prepared_epub: content_progress_service.PreparedEpubProgressMetadata | None = None,
 ) -> ContentNoteListResult:
     metadata, _, item_id = await _resolve_note_source(
         db,
@@ -255,6 +258,7 @@ async def list_notes(
         source_type=source_type,
         source_id=source_id,
         anchor_index=None,
+        prepared_epub=prepared_epub,
     )
     filters = [
         ContentNote.user_id == user_id,
@@ -312,6 +316,7 @@ async def create_note(
     *,
     user_id: str,
     req: ContentNoteCreateRequest,
+    prepared_epub: content_progress_service.PreparedEpubProgressMetadata | None = None,
 ) -> ContentNote:
     requested_anchor_index = (
         req.anchor.sentence_index if req.anchor.kind != "chapter" else None
@@ -322,6 +327,7 @@ async def create_note(
         source_type=req.source_type,
         source_id=req.source_id,
         anchor_index=requested_anchor_index,
+        prepared_epub=prepared_epub,
     )
     locator, quote = _build_locator(
         anchor=req.anchor,

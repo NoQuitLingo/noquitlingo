@@ -1,11 +1,14 @@
 from dataclasses import dataclass
 from datetime import date
+import json
 from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
+from app.core.db import AsyncSessionFactory, open_async_session
 from app.core.datetime_utils import utc_now
 from app.db.upsert import (
     insert_for_session,
@@ -67,6 +70,26 @@ class ContentUnitProgressMetadata:
     canonical_anchor_index: int | None = None
     locator_context: dict[str, object] | None = None
     unit_id: int | None = None
+
+
+@dataclass(frozen=True)
+class _OversizedEpubIdentity:
+    item_db_id: int
+    item_id: str
+    filename: str
+    chapter_index: int
+    detail: str
+    checksum: str | None
+    size_bytes: int | None
+    title: str
+
+
+@dataclass(frozen=True)
+class PreparedEpubProgressMetadata:
+    """Plain file-work result; the consuming transaction must recheck identity."""
+
+    identity: _OversizedEpubIdentity
+    metadata: ContentUnitProgressMetadata | None
 
 
 IndexedUnitStatus = Literal["found", "not_found", "inaccessible", "unit_missing"]
@@ -401,37 +424,93 @@ async def _resolve_indexed_epub_unit(
     )
 
 
-async def _resolve_too_large_local_epub_provider_unit_metadata(
+async def _resolve_oversized_epub_identity(
     db: AsyncSession,
     *,
     user_id: str,
     item_reference: str,
     chapter_index: int,
-) -> ContentUnitProgressMetadata | None:
-    filename = await source_subscription_service.resolve_user_accessible_epub_filename(
-        db,
-        user_id=user_id,
-        item_reference=item_reference,
-    )
-    if not filename:
-        return None
-
+) -> _OversizedEpubIdentity | None:
+    del user_id  # Scanner-managed files are instance-shared, not per-user copies.
     item_rows = await _find_indexed_epub_item_rows(db, item_reference=item_reference)
-    if not item_rows and filename != item_reference:
-        item_rows = await _find_indexed_epub_item_rows(db, item_reference=filename)
-    if not any(
-        source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
-        and _detail_dict(item).get("index_status") == "too_many_units"
-        and isinstance(_detail_dict(item).get("local_book_id"), str)
-        for item, source in item_rows
+    for item, source in item_rows:
+        if (
+            is_instance_library_reading_book(source, item)
+            and _detail_dict(item).get("index_status") == "too_many_units"
+        ):
+            return _OversizedEpubIdentity(
+                item_db_id=item.id,
+                item_id=item.item_id,
+                filename=_indexed_epub_filename(item),
+                chapter_index=chapter_index,
+                detail=json.dumps(_detail_dict(item), sort_keys=True),
+                checksum=item.checksum,
+                size_bytes=item.size_bytes,
+                title=item.title,
+            )
+    return None
+
+
+async def prepare_epub_progress_metadata(
+    session_factory: AsyncSessionFactory,
+    *,
+    user_id: str,
+    source_type: str,
+    source_id: str,
+) -> PreparedEpubProgressMetadata | None:
+    """Perform exceptional EPUB file work before a request starts its transaction."""
+    if source_type != SourceType.EPUB.value:
+        return None
+    parsed = parse_source_id(source_id)
+    if (
+        parsed is None
+        or parsed.source_type != SourceType.EPUB.value
+        or int(parsed.unit_model_version or 1) != EPUB_UNIT_MODEL_VERSION
     ):
         return None
+    async with open_async_session(session_factory) as db:
+        identity = await _resolve_oversized_epub_identity(
+            db,
+            user_id=user_id,
+            item_reference=parsed.item_id,
+            chapter_index=parsed.unit_index,
+        )
+    if identity is None:
+        return None
+    metadata = await run_in_threadpool(_parse_oversized_epub_metadata, identity)
+    return PreparedEpubProgressMetadata(identity=identity, metadata=metadata)
+
+
+def _parse_oversized_epub_metadata(
+    identity: _OversizedEpubIdentity,
+) -> ContentUnitProgressMetadata | None:
 
     from app.services.content.core import content_catalog_service
     from app.services.content_providers.epub_provider import EpubProvider
 
     provider = EpubProvider()
+    filename, chapter_index = identity.filename, identity.chapter_index
+    # Materialization may copy/convert a source or regenerate an evicted cache.
+    # Use only copied metadata here, never the DB-accepting materialization helper.
+    detail = json.loads(identity.detail)
+    try:
+        record = source_subscription_service.local_book_record_from_metadata(
+            detail=detail, title=identity.title, size_bytes=identity.size_bytes
+        )
+        filename = source_subscription_service.ensure_local_book_epub(
+            record,
+            converted_epub_dir=source_subscription_service.content_paths.converted_epub_cache,
+            converter_binary=source_subscription_service.settings.EBOOK_CONVERT_BINARY,
+            timeout_seconds=source_subscription_service.settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
+        )
+    except (ValueError, source_subscription_service.BookConversionError):
+        return None
+    if filename != identity.filename:
+        raise HTTPException(status_code=409, detail="EPUB changed; retry the request")
+    source_item_id = provider.get_book_id(filename) or filename
     articles = provider.get_articles(filename)
+    if source_item_id != (provider.get_book_id(filename) or filename):
+        raise HTTPException(status_code=409, detail="EPUB changed; retry the request")
     if chapter_index < 0 or chapter_index >= len(articles):
         return None
     article = articles[chapter_index]
@@ -457,7 +536,6 @@ async def _resolve_too_large_local_epub_provider_unit_metadata(
         sentence_count,
         progress_unit,
     )
-    source_item_id = provider.get_book_id(filename) or filename
     canonical_source_id = content_catalog_service.build_epub_source_id(
         source_item_id,
         chapter_index,
@@ -471,6 +549,51 @@ async def _resolve_too_large_local_epub_provider_unit_metadata(
     )
 
 
+async def _resolve_too_large_local_epub_provider_unit_metadata(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item_reference: str,
+    chapter_index: int,
+    prepared_epub: PreparedEpubProgressMetadata | None,
+) -> ContentUnitProgressMetadata | None:
+    identity = await _resolve_oversized_epub_identity(
+        db,
+        user_id=user_id,
+        item_reference=item_reference,
+        chapter_index=chapter_index,
+    )
+    if identity is None:
+        return None
+    if prepared_epub is None or prepared_epub.identity != identity:
+        raise HTTPException(status_code=409, detail="EPUB changed; retry the request")
+    # Keep publication serialized with an index replacement on PostgreSQL too.
+    # The provider phase above never held this lock or a live ORM object.
+    stmt = (
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(SourceItem.id == identity.item_db_id)
+        .execution_options(populate_existing=True)
+    )
+    row = (await db.execute(with_for_update_if_supported(stmt, db))).first()
+    if (
+        row is None
+        or row.SourceItem.status != "active"
+        or row.ContentSource.status != "active"
+        or not is_instance_library_reading_book(row.ContentSource, row.SourceItem)
+    ):
+        raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
+    if (
+        json.dumps(_detail_dict(row.SourceItem), sort_keys=True) != identity.detail
+        or row.SourceItem.checksum != identity.checksum
+        or row.SourceItem.size_bytes != identity.size_bytes
+        or row.SourceItem.item_id != identity.item_id
+        or row.SourceItem.title != identity.title
+    ):
+        raise HTTPException(status_code=409, detail="EPUB changed; retry the request")
+    return prepared_epub.metadata
+
+
 async def resolve_content_unit_progress_metadata(
     db: AsyncSession,
     *,
@@ -479,6 +602,7 @@ async def resolve_content_unit_progress_metadata(
     source_id: str,
     anchor_index: int | None = None,
     indexed_only: bool = False,
+    prepared_epub: PreparedEpubProgressMetadata | None = None,
 ) -> ContentUnitProgressMetadata:
     if source_type == SourceType.COMIC.value:
         return await _resolve_comic_unit_progress_metadata(
@@ -530,6 +654,7 @@ async def resolve_content_unit_progress_metadata(
                     user_id=user_id,
                     item_reference=item_id,
                     chapter_index=chapter_index,
+                    prepared_epub=prepared_epub,
                 )
             )
             if fallback_metadata is not None:
@@ -547,6 +672,7 @@ async def resolve_content_unit_progress_metadata(
                     user_id=user_id,
                     item_reference=item_id,
                     chapter_index=chapter_index,
+                    prepared_epub=prepared_epub,
                 )
             )
         if fallback_metadata is not None:
@@ -731,6 +857,7 @@ async def save_content_progress(
     source_id: str,
     anchor: ContentAnchor,
     document_revision: str | None = None,
+    prepared_epub: PreparedEpubProgressMetadata | None = None,
 ) -> ContentProgress:
     _validate_source_type(source_type)
     metadata = await resolve_content_unit_progress_metadata(
@@ -739,6 +866,7 @@ async def save_content_progress(
         source_type=source_type,
         source_id=source_id,
         anchor_index=anchor.index,
+        **({"prepared_epub": prepared_epub} if prepared_epub is not None else {}),
     )
     canonical_anchor_index = (
         metadata.canonical_anchor_index
@@ -937,6 +1065,7 @@ async def record_content_activity(
     local_date: date,
     active_seconds_delta: int,
     anchor: ContentAnchor | None = None,
+    prepared_epub: PreparedEpubProgressMetadata | None = None,
 ) -> ContentActivityDaily:
     _validate_activity_source_type(source_type)
     _validate_activity_mode_for_source(source_type, mode)
@@ -956,6 +1085,7 @@ async def record_content_activity(
             source_type=source_type,
             source_id=source_id,
             anchor_index=anchor.index if anchor is not None else None,
+            **({"prepared_epub": prepared_epub} if prepared_epub is not None else {}),
         )
         canonical_anchor_index = (
             metadata.canonical_anchor_index

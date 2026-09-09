@@ -147,6 +147,16 @@ async def _note_client(
         yield db_session
 
     app.dependency_overrides[router.get_db] = override_get_db
+
+    # These behavior tests share a rollback-owned transaction. The file-backed
+    # session-boundary suite separately exercises independently owned sessions.
+    @asynccontextmanager
+    async def metadata_session():
+        yield db_session
+
+    app.dependency_overrides[router.get_async_session_factory] = lambda: (
+        metadata_session
+    )
     app.dependency_overrides[router.get_current_user_id] = lambda: user_id
     async with AsyncClient(
         transport=ASGITransport(app=app),

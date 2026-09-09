@@ -647,6 +647,15 @@ def is_local_epub_source_item(item: SourceItem) -> bool:
 
 def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    return local_book_record_from_metadata(
+        detail=detail, title=item.title, size_bytes=item.size_bytes
+    )
+
+
+def local_book_record_from_metadata(
+    *, detail: dict[str, Any], title: str, size_bytes: int | None
+) -> LocalBookRecord:
+    """Resolve a local file record from plain metadata, suitable for a worker thread."""
     source_format = detail.get("source_format")
     local_book_id = detail.get("local_book_id")
     if not isinstance(local_book_id, str) or not local_book_id.strip():
@@ -660,13 +669,13 @@ def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
     root = _local_book_root_from_detail(detail, source_path)
     folder = source_path.parent
     size_bytes = (
-        source_path.stat().st_size if source_path.is_file() else item.size_bytes or 0
+        source_path.stat().st_size if source_path.is_file() else size_bytes or 0
     )
     return LocalBookRecord(
         id=local_book_id,
         root=root,
         folder=folder,
-        title=item.title,
+        title=title,
         author=detail.get("author") if isinstance(detail.get("author"), str) else None,
         language=detail.get("lang") if isinstance(detail.get("lang"), str) else None,
         formats=(

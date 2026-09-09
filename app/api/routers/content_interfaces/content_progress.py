@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
-from app.core.db import get_db
+from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.content_schemas import (
     ContentActivityRequest,
     ContentAnchor,
@@ -127,12 +127,17 @@ async def get_content_progress(
     document_revision: str | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> ContentProgressResponse:
+    prepared_epub = await content_progress_service.prepare_epub_progress_metadata(
+        session_factory, user_id=user_id, source_type=source_type, source_id=source_id
+    )
     metadata = await content_progress_service.resolve_content_unit_progress_metadata(
         db,
         user_id=user_id,
         source_type=source_type,
         source_id=source_id,
+        **({"prepared_epub": prepared_epub} if prepared_epub is not None else {}),
     )
     active_document_revision = await _resolve_visual_progress_revision(
         db,
@@ -166,7 +171,14 @@ async def put_content_progress(
     req: ContentProgressRequest,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> ContentProgressResponse:
+    prepared_epub = await content_progress_service.prepare_epub_progress_metadata(
+        session_factory,
+        user_id=user_id,
+        source_type=req.source_type,
+        source_id=req.source_id,
+    )
     active_document_revision = await _resolve_visual_progress_revision(
         db,
         user_id=user_id,
@@ -184,6 +196,8 @@ async def put_content_progress(
     }
     if active_document_revision is not None:
         progress_kwargs["document_revision"] = active_document_revision
+    if prepared_epub is not None:
+        progress_kwargs["prepared_epub"] = prepared_epub
     progress = await content_progress_service.save_content_progress(
         db,
         **progress_kwargs,
@@ -212,7 +226,14 @@ async def post_content_activity(
     req: ContentActivityRequest,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> dict[str, str]:
+    prepared_epub = await content_progress_service.prepare_epub_progress_metadata(
+        session_factory,
+        user_id=user_id,
+        source_type=req.source_type,
+        source_id=req.source_id,
+    )
     activity_kwargs = {
         "user_id": user_id,
         "source_type": req.source_type,
@@ -223,6 +244,8 @@ async def post_content_activity(
     }
     if req.anchor is not None:
         activity_kwargs["anchor"] = req.anchor
+    if prepared_epub is not None:
+        activity_kwargs["prepared_epub"] = prepared_epub
     activity = await content_progress_service.record_content_activity(
         db,
         **activity_kwargs,

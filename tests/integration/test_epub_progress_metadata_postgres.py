@@ -1,0 +1,172 @@
+"""Real PostgreSQL publication guard for oversized EPUB provider metadata."""
+
+import asyncio
+import os
+import threading
+import uuid
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import select, text, update
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.services.content.core import content_progress_service as service
+
+pytestmark = [pytest.mark.integration, pytest.mark.external]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replace_during_parse", [True, False])
+async def test_postgres_oversized_epub_preparation_and_publication_guard(
+    monkeypatch, replace_during_parse
+):
+    raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "")
+    if not raw:
+        pytest.fail("Explicit LUMORA_TEST_POSTGRES_URL is required for this rehearsal")
+    url = make_url(raw)
+    assert url.get_backend_name() == "postgresql"
+    assert url.host in {"127.0.0.1", "localhost", "::1"}
+    assert any(word in (url.database or "").lower() for word in ("test", "rehearsal"))
+    schema = "lumora_epub_metadata_" + uuid.uuid4().hex
+    admin = create_async_engine(url.set(drivername="postgresql+asyncpg"))
+    engine = create_async_engine(
+        url.set(drivername="postgresql+asyncpg"),
+        pool_size=3,
+        max_overflow=0,
+        connect_args={
+            "server_settings": {"search_path": schema, "statement_timeout": "5000"}
+        },
+    )
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    entered = asyncio.Event()
+    release = threading.Event()
+    loop = asyncio.get_running_loop()
+    prepare_task = None
+    writer_task = None
+    created = False
+
+    def parse(identity):
+        loop.call_soon_threadsafe(entered.set)
+        assert release.wait(5)
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:book@u8:0", progress_unit="sentence", total=3
+        )
+
+    monkeypatch.setattr(service, "_parse_oversized_epub_metadata", parse)
+    identity = {
+        "user_id": "owner",
+        "source_type": "epub",
+        "source_id": "epub:book@u8:0",
+    }
+    try:
+        async with admin.begin() as connection:
+            await connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+            created = True
+        async with engine.begin() as connection:
+            for model in (ContentSource, SourceItem, SourceItemUnit):
+                await connection.run_sync(model.__table__.create)
+        async with sessions() as seed:
+            source = ContentSource(
+                source_id="builtin:reading:local",
+                source_type="reading",
+                title="Library",
+                status="active",
+            )
+            seed.add(source)
+            await seed.flush()
+            item = SourceItem(
+                source_db_id=source.id,
+                item_id="book",
+                title="Book",
+                item_type="book",
+                status="active",
+                detail_json={
+                    "local_book_id": "book",
+                    "source_format": "epub",
+                    "index_status": "too_many_units",
+                    "epub_filename": "local-cache/book.epub",
+                },
+            )
+            seed.add(item)
+            await seed.commit()
+            item_id = item.id
+        prepare_task = asyncio.create_task(
+            service.prepare_epub_progress_metadata(sessions, **identity)
+        )
+        await asyncio.wait_for(entered.wait(), 3)
+        assert engine.pool.checkedout() == 0
+        async with sessions() as concurrent:
+            assert await asyncio.wait_for(concurrent.scalar(text("SELECT 1")), 1) == 1
+            if replace_during_parse:
+                await concurrent.execute(
+                    update(SourceItem)
+                    .where(SourceItem.id == item_id)
+                    .values(checksum="replacement")
+                )
+                await concurrent.commit()
+        release.set()
+        prepared = await prepare_task
+        async with sessions() as publication:
+            if replace_during_parse:
+                with pytest.raises(HTTPException) as error:
+                    await service.resolve_content_unit_progress_metadata(
+                        publication, **identity, prepared_epub=prepared
+                    )
+                assert error.value.status_code == 409
+            else:
+                metadata = await service.resolve_content_unit_progress_metadata(
+                    publication, **identity, prepared_epub=prepared
+                )
+                assert metadata.total == 3
+                writer_pid = loop.create_future()
+
+                async def replace():
+                    async with sessions() as writer:
+                        writer_pid.set_result(
+                            await writer.scalar(text("SELECT pg_backend_pid()"))
+                        )
+                        await writer.execute(
+                            update(SourceItem)
+                            .where(SourceItem.id == item_id)
+                            .values(checksum="replacement")
+                        )
+                        await writer.commit()
+
+                writer_task = asyncio.create_task(replace())
+                pid = await asyncio.wait_for(writer_pid, 2)
+                async with asyncio.timeout(3):
+                    while True:
+                        async with sessions() as observer:
+                            waiting = await observer.scalar(
+                                text(
+                                    "SELECT wait_event_type FROM pg_stat_activity WHERE pid=:pid"
+                                ),
+                                {"pid": pid},
+                            )
+                        if waiting == "Lock":
+                            break
+                        if writer_task.done():
+                            await writer_task
+                            pytest.fail(
+                                "Index replacement was not fenced by publication"
+                            )
+                        await asyncio.sleep(0.01)
+                await publication.commit()
+                await asyncio.wait_for(writer_task, 2)
+        async with sessions() as verification:
+            assert (
+                await verification.scalar(select(SourceItem.checksum)) == "replacement"
+            )
+    finally:
+        release.set()
+        for task in (prepare_task, writer_task):
+            if task and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        await engine.dispose()
+        if created:
+            async with admin.begin() as connection:
+                await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+        await admin.dispose()

@@ -33,6 +33,8 @@ Run password hashing, image processing, large file reads, parsing, and similar C
 
 Comic and Audiobook index runs prepare plain catalog/track metadata before the owning content-index service opens its publication session. Their database indexers require that prepared input and perform no provider scans. Do not move scanning into an indexer accepting a caller-owned session or commit that caller's transaction to make room for file work. Keep generation-checked stale-item cleanup in the publication phase. The single-connection regression is `tests/test_content_index_scan_session_boundary.py`.
 
+Oversized EPUB progress/activity and note list/create requests prepare provider metadata through an injected session factory before their lazy request session performs any query. Preparation closes its identity-read session before parsing in a worker thread; the operation rechecks the active indexed identity before consuming that plain result. Never parse inside the caller-owned progress/note transaction or commit it to release the pool. Indexed-only position resolution/replay must not invoke this fallback. The single-connection and replacement-race regression is `tests/test_content_progress_metadata_session_boundary.py`.
+
 ## Concurrency And Cache Races
 
 - Admission happens after the cache-read session closes.

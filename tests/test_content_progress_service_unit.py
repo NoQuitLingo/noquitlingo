@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any, cast
@@ -642,9 +643,6 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
     )
     await db_session.flush()
 
-    async def _resolve_user_accessible_epub_filename(*_args, **_kwargs):
-        return "local-cache/huge-book.epub"
-
     async def _trigger_content_index_refresh(*_args, **_kwargs):
         raise AssertionError("too-large Reading progress must not request reindex")
 
@@ -671,19 +669,35 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
 
     monkeypatch.setattr(
         service.source_subscription_service,
-        "resolve_user_accessible_epub_filename",
-        _resolve_user_accessible_epub_filename,
+        "local_book_record_from_metadata",
+        lambda **kwargs: object(),
+    )
+    monkeypatch.setattr(
+        service.source_subscription_service,
+        "ensure_local_book_epub",
+        lambda *args, **kwargs: "local-cache/huge-book.epub",
     )
     monkeypatch.setattr(
         service, "_trigger_content_index_refresh", _trigger_content_index_refresh
     )
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
 
+    @asynccontextmanager
+    async def metadata_session():
+        yield db_session
+
+    prepared_epub = await service.prepare_epub_progress_metadata(
+        metadata_session,
+        user_id="u_huge",
+        source_type="epub",
+        source_id="epub:huge-book@u8:0",
+    )
     metadata = await service.resolve_content_unit_progress_metadata(
         db_session,
         user_id="u_huge",
         source_type="epub",
         source_id="epub:huge-book@u8:0",
+        prepared_epub=prepared_epub,
     )
 
     assert metadata.canonical_source_id == "epub:huge-book@u8:0"
