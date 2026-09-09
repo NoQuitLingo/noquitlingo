@@ -102,12 +102,31 @@ async function stop() {
       new Promise((_, reject) => {
         timer = setTimeout(
           () => reject(new Error("App cleanup timed out")),
-          15_000,
+          // Production allows 15 seconds to confirm owned-process shutdown;
+          // cache handles and the automation connection close afterwards.
+          30_000,
         );
       }),
     ]);
   } catch (error) {
-    await stopOwnedProcess(processRef);
+    console.error("Recovery gate cleanup diagnostic", {
+      name: error?.name,
+      message: error?.message,
+      exitCode: processRef.exitCode,
+      signalCode: processRef.signalCode,
+      stdoutEnded: processRef.stdout?.readableEnded,
+      stdoutDestroyed: processRef.stdout?.destroyed,
+      stderrEnded: processRef.stderr?.readableEnded,
+      stderrDestroyed: processRef.stderr?.destroyed,
+    });
+    try {
+      await stopOwnedProcess(processRef);
+    } catch (cleanupError) {
+      console.error(
+        "Recovery gate forced cleanup failed",
+        cleanupError?.message,
+      );
+    }
     throw error; // A forced cleanup is not a passing normal-exit acceptance.
   } finally {
     clearTimeout(timer);
@@ -482,7 +501,14 @@ try {
   console.error(error);
   console.error(`Isolated recovery diagnostics retained at ${directory}`);
   if (page && !page.isClosed())
-    console.error((await page.locator("body").innerText()).slice(0, 3000));
+    console.error(
+      (
+        await page
+          .locator("body")
+          .innerText({ timeout: 1_000 })
+          .catch(() => "Page unavailable during cleanup")
+      ).slice(0, 3000),
+    );
   throw error;
 } finally {
   await stop();

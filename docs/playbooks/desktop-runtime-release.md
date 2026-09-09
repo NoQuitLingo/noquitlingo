@@ -45,6 +45,11 @@ clearing are separate operations.
   does not await an async `before-quit` listener. An unconfirmed stop keeps the
   app alive with retry/cancel feedback; fire-and-forget termination can leave a
   frozen Python child holding the old database or executable after app exit.
+- Packaged recovery E2E allows 30 seconds for normal app close: the production
+  child shutdown fence already allows 15 seconds, followed by cache-handle and
+  automation-connection cleanup. A forced test cleanup remains a failed normal
+  exit; preserve its original error and bounded process/pipe diagnostics instead
+  of replacing it with a secondary cleanup or dead-page inspection error.
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
 - Windows sidecars bundle the official SQLite 3.53.4 DLL, verified against the
