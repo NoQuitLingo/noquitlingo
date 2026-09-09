@@ -26,6 +26,7 @@ import {
 } from "../../lib/webClientCache";
 import { authFetch } from "../../api/auth";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
+import { podcastDescriptionText } from "./podcastDescription";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -321,7 +322,10 @@ export default function PodcastFeedDetailView() {
       typeof state?.feedTitle === "string" ? state.feedTitle.trim() : "";
     return title || t("podcast:title");
   }, [locale, location.state, t]);
-  const feedDescription = feed?.description?.trim() || "";
+  const feedDescription = useMemo(
+    () => podcastDescriptionText(feed?.description),
+    [feed?.description],
+  );
   const canExpandFeedDescription = feedDescription.length > 220;
 
   // Refs to capture latest values for effect cleanup

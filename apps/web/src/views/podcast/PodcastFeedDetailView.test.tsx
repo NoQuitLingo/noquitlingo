@@ -271,6 +271,32 @@ describe("PodcastFeedDetailView", () => {
     expect(mocks.getFeedDetail).toHaveBeenCalledWith(2, 50, 0, "", "all");
   });
 
+  it("renders publisher RSS descriptions as plain text instead of literal HTML", async () => {
+    mocks.getFeedDetail.mockResolvedValue({
+      ...feedDetailResponse,
+      feed: {
+        ...feedDetailResponse.feed,
+        description:
+          '<p>Learn &amp; practise English.</p><p>Listen <a href="javascript:throw 1">again</a>.</p><script>publisherScript()</script>',
+      },
+    });
+    render(
+      <MemoryRouter initialEntries={["/podcast/feed/2"]}>
+        <Routes>
+          <Route
+            path="/podcast/feed/:feedId"
+            element={<PodcastFeedDetailView />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText("Learn & practise English. Listen again."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/publisherScript/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "again" })).toBeNull();
+  });
+
   it("shows the cached filtered detail while its remote refresh is in flight", async () => {
     const pendingFilteredLoad =
       createDeferred<typeof finishedFeedDetailResponse>();
