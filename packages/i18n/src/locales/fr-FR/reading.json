@@ -1,4 +1,13 @@
 {
+  "progressConflict": {
+    "title": "Choisir une position de lecture",
+    "description": "Choisissez la position à conserver pour ce chapitre. Seuls ces enregistrements de position non synchronisés sont traités ; les réponses et l’historique d’apprentissage sont conservés.",
+    "keepRemote": "Conserver la position du serveur",
+    "useLocal": "Utiliser la position de l’appareil : phrase {{number}}",
+    "busy": "Résolution de la position de lecture…",
+    "failed": "La position a changé ou la synchronisation a échoué. La progression restante sur l’appareil est conservée. Actualisez avant de choisir à nouveau.",
+    "refresh": "Actualiser les choix"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise pour toutes les collocations",
     "includeUnhighlightedCollocationsDescription": "Afficher aussi des indications pour les collocations détectées non surlignées. Si désactivé, seuls les mots et expressions surlignés sont concernés.",
@@ -140,6 +149,8 @@
     "restoring": "Restauration de votre position enregistrée…"
   },
   "loadState": {
+    "previewWaiting": "Affichage du texte enregistré. Vérification de votre position de lecture…",
+    "previewFailed": "Le texte enregistré est disponible, mais votre position de lecture n’a pas pu être vérifiée. Réessayez pour continuer.",
     "loadingBook": "Chargement du livre",
     "loadError": "Erreur de chargement du livre",
     "migration": "Migration de l’apprentissage",

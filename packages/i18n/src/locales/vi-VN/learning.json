@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Chúng tôi không thể tải các bài viết của sách này. Hãy thử lại.",
       "unavailableTitle": "Học Câu không khả dụng",
       "unavailableMessage": "Chúng tôi không thể tải Học Câu. Hãy thử lại.",
+      "summaryUnavailableMessage": "Không thể tải tổng kết học tập. Vui lòng thử lại.",
       "sessionUnavailableMessage": "Chúng tôi không thể tải buổi Học Câu này. Hãy thử lại.",
       "contentUnavailableMessage": "Không thể mở nội dung này trong Học Câu.",
       "notSupportedMessage": "Nội dung này không khả dụng cho Học Câu. Hãy mở trong chế độ Đọc thay thế.",
@@ -415,6 +416,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "Đang hiển thị bản xem trước đã lưu. Nội dung ôn tập có sẵn sẽ được kiểm tra khi bắt đầu.",
     "activityTitle": "Ôn tập",
     "reviewModes": "Chế độ ôn tập",
     "loading": "Đang tải hàng đợi ôn tập…",

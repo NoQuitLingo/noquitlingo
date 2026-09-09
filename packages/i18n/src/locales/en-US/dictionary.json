@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "Couldn't load definitions.",
+    "refreshFailed": "Couldn't refresh definitions. Showing saved definitions."
+  },
   "embeddedContentTitle": "Dictionary content",
   "actions": {
     "lookUp": "Look up {{term}}",

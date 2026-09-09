@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Impossible de charger les articles de ce livre. Réessayez.",
       "unavailableTitle": "Étude de phrases indisponible",
       "unavailableMessage": "Impossible de charger l’Étude de phrases. Réessayez.",
+      "summaryUnavailableMessage": "Impossible de charger le bilan d’étude. Veuillez réessayer.",
       "sessionUnavailableMessage": "Impossible de charger cette session d’Étude de phrases. Réessayez.",
       "contentUnavailableMessage": "Ce contenu ne peut pas être ouvert dans l’Étude de phrases.",
       "notSupportedMessage": "Ce contenu n’est pas disponible pour l’Étude de phrases. Ouvrez-le plutôt dans Lecture.",
@@ -421,6 +422,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "Aperçu enregistré affiché. Les révisions disponibles seront vérifiées au démarrage.",
     "activityTitle": "Révision",
     "reviewModes": "Modes de révision",
     "loading": "Chargement des files de révision…",

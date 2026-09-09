@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "We couldn't load this book's articles. Try again.",
       "unavailableTitle": "Sentence Study unavailable",
       "unavailableMessage": "We couldn't load Sentence Study. Try again.",
+      "summaryUnavailableMessage": "The study summary couldn't be loaded. Please try again.",
       "sessionUnavailableMessage": "We couldn't load this Sentence Study session. Try again.",
       "contentUnavailableMessage": "This content cannot be opened in Sentence Study.",
       "notSupportedMessage": "This content is not available for Sentence Study. Open it in Reading instead.",
@@ -418,6 +419,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "Showing a saved preview. Available reviews are checked when you start.",
     "activityTitle": "Review",
     "reviewModes": "Review modes",
     "loading": "Loading review queues…",

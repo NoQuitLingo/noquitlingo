@@ -1,4 +1,46 @@
 {
+  "legacyAudioRecovery": {
+    "title": "Descargas de audio existentes",
+    "description": "Vincula archivos de audio anteriores por separado de la caché temporal. No se vincula nada automáticamente.",
+    "action": "Vincular audio existente",
+    "confirmTitle": "¿Vincular el audio existente a esta cuenta?",
+    "confirm": "Se buscará en las carpetas de podcasts configuradas y predeterminadas. Solo se vincularán archivos cuyo ID de episodio y título exacto del nombre coincidan con el servicio actual de esta cuenta. No se copiarán, subirán ni borrarán los archivos ni el índice anterior. Los vínculos pertenecen solo a esta cuenta; al quitarlos se conserva el archivo anterior. Cancelar no cambia nada.",
+    "success": "Descargas vinculadas: {{total}}",
+    "noMatches": "No se vincularon descargas coincidentes. Los archivos y vínculos existentes no cambiaron.",
+    "failure": "No se pudieron restaurar todos los vínculos de audio. Los archivos existentes y el índice anterior se conservan. Revisa tu conexión e intenta vincularlos de nuevo."
+  },
+  "clientCache": {
+    "title": "Caché local",
+    "description": "Contenido temporal de la cuenta actual. Al borrarlo se conservan las descargas, los registros de aprendizaje sin sincronizar y la base de datos local de aprendizaje.",
+    "budgetDescription": "Los tamaños estiman el contenido en caché, no el espacio de la base de datos ni del WAL. Todas las cuentas comparten los límites del dispositivo, sujetos también a un límite total.",
+    "usage": "{{used}} · límite del dispositivo {{limit}}",
+    "unknown": "No disponible",
+    "clearAll": "Borrar toda la caché temporal",
+    "clearTitle": "¿Borrar {{category}}?",
+    "confirm": "Se borrará solo {{category}} de esta cuenta en este dispositivo. Se conservarán las descargas, los registros de aprendizaje sin sincronizar y la base de datos local de aprendizaje.",
+    "confirmImages": "Se borrarán {{category}} y las imágenes temporales de esta cuenta en este dispositivo. Se conservarán las descargas, los registros de aprendizaje sin sincronizar y la base de datos local de aprendizaje.",
+    "cleared": "Se borró la caché temporal seleccionada. El contenido se volverá a cargar cuando sea necesario.",
+    "failure": "No se pudo terminar de borrar. Tus descargas y registros de aprendizaje se conservan. Intenta borrarla de nuevo.",
+    "unavailable": "No se pudieron leer algunos tamaños de caché. Tus datos no cambiaron. Selecciona Actualizar para reintentar.",
+    "advanced": "Diagnóstico avanzado de caché",
+    "diagnosticsDescription": "Los contadores abarcan todas las cuentas durante esta sesión de la app. El tiempo de lectura incluye la espera de actualización, no el primer renderizado. No se incluyen contenido ni identificadores de cuenta.",
+    "diagnostics": "Aciertos {{hits}} · fallos {{misses}} · actualizaciones {{refreshes}} · errores de almacenamiento {{failures}} · lectura media {{duration}} ms",
+    "categories": {
+      "all": "Toda la caché temporal",
+      "navigation": "Inicio y biblioteca",
+      "podcast": "Listas de podcasts",
+      "player": "Contenido del reproductor",
+      "reading": "Contenido de lectura",
+      "dictionary": "Consultas al diccionario",
+      "statistics": "Estadísticas",
+      "visual": "Índices de PDF y cómics",
+      "ocr": "Reconocimiento de texto de páginas completado",
+      "review": "Vistas previas de repaso",
+      "progress": "Vistas previas de progreso",
+      "covers": "Imágenes de portada",
+      "pages": "Imágenes de páginas"
+    }
+  },
   "notifications": {
     "dailyReminder": "Recordatorio diario",
     "channelName": "Recordatorio diario",

@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "无法加载这本书的文章，请重试。",
       "unavailableTitle": "暂时无法使用逐句学习",
       "unavailableMessage": "无法加载逐句学习，请重试。",
+      "summaryUnavailableMessage": "暂时无法加载学习总结，请重试。",
       "sessionUnavailableMessage": "无法加载本次逐句学习，请重试。",
       "contentUnavailableMessage": "此内容无法在逐句学习中打开。",
       "notSupportedMessage": "此内容不支持逐句学习，请改用阅读模式打开。",
@@ -418,6 +419,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "正在显示已保存的预览。开始时会确认当前可复习的内容。",
     "activityTitle": "复习",
     "reviewModes": "复习模式",
     "loading": "正在加载复习队列…",

@@ -1,4 +1,13 @@
 {
+  "progressConflict": {
+    "title": "Escolha uma posição de leitura",
+    "description": "Escolha a posição a manter neste capítulo. Apenas estes registros de posição não sincronizados serão resolvidos; as respostas e o histórico de aprendizado serão mantidos.",
+    "keepRemote": "Manter posição do servidor",
+    "useLocal": "Usar posição do dispositivo: frase {{number}}",
+    "busy": "Resolvendo posição de leitura…",
+    "failed": "A posição mudou ou não pôde ser sincronizada. O progresso restante no dispositivo foi mantido. Atualize antes de escolher novamente.",
+    "refresh": "Atualizar opções"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise para todas as colocações",
     "includeUnhighlightedCollocationsDescription": "Mostra dicas também para colocações detectadas sem destaque. Quando desativado, mostra apenas para palavras e expressões destacadas.",
@@ -140,6 +149,8 @@
     "restoring": "Restaurando o ponto salvo…"
   },
   "loadState": {
+    "previewWaiting": "Exibindo o texto salvo. Verificando onde você parou…",
+    "previewFailed": "O texto salvo está disponível, mas não foi possível verificar onde você parou. Tente novamente para continuar.",
     "loadingBook": "Carregando livro",
     "loadError": "Erro ao carregar o livro",
     "migration": "Migração da aprendizagem",

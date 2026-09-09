@@ -1,4 +1,46 @@
 {
+  "legacyAudioRecovery": {
+    "title": "已有音频下载",
+    "description": "关联旧音频文件，与临时缓存清理相互独立。不会自动关联任何文件。",
+    "action": "关联已有音频",
+    "confirmTitle": "将已有音频关联到当前账号？",
+    "confirm": "扫描已配置及默认播客目录，仅在单集 ID 与文件名中的标题精确匹配当前账号所连服务时关联。不会复制、上传或删除文件及旧索引。关联只属于当前账号，以后移除关联也会保留旧文件。取消不会改变任何内容。",
+    "success": "已关联下载：{{total}}",
+    "noMatches": "没有关联到匹配的下载，已有文件和关联保持不变。",
+    "failure": "未能完整恢复音频关联。已有文件及旧索引仍会保留，请检查连接后再次关联。"
+  },
+  "clientCache": {
+    "title": "本地缓存",
+    "description": "当前账号的临时内容。清理会保留下载、未同步的学习记录和本地业务数据库。",
+    "budgetDescription": "容量为缓存内容的估算值，不等于数据库或 WAL 的磁盘占用。设备预算由所有账号共享，并受总容量上限约束。",
+    "usage": "{{used}} · 设备预算 {{limit}}",
+    "unknown": "暂不可用",
+    "clearAll": "清理全部临时缓存",
+    "clearTitle": "清理{{category}}？",
+    "confirm": "仅清理此设备上当前账号的{{category}}。下载、未同步的学习记录和本地业务数据库均会保留。",
+    "confirmImages": "清理此设备上当前账号的{{category}}及临时图片。下载、未同步的学习记录和本地业务数据库均会保留。",
+    "cleared": "所选临时缓存已清理，需要时会重新加载内容。",
+    "failure": "未能完成清理。下载和学习记录仍会保留，请再次清理重试。",
+    "unavailable": "部分缓存容量暂时无法读取，数据没有改变。选择“刷新”重试。",
+    "advanced": "高级缓存诊断",
+    "diagnosticsDescription": "计数覆盖本次应用运行期间的所有账号。读取耗时包含等待刷新的时间，不代表首屏展示时间。不包含内容或账号标识。",
+    "diagnostics": "命中 {{hits}} · 未命中 {{misses}} · 刷新 {{refreshes}} · 存储失败 {{failures}} · 平均读取 {{duration}} 毫秒",
+    "categories": {
+      "all": "全部临时缓存",
+      "navigation": "首页与内容库",
+      "podcast": "播客列表",
+      "player": "播放器内容",
+      "reading": "阅读内容",
+      "dictionary": "词典查询",
+      "statistics": "统计数据",
+      "visual": "PDF 与漫画索引",
+      "ocr": "已完成的页面文字识别",
+      "review": "复习预览",
+      "progress": "进度预览",
+      "covers": "封面图片",
+      "pages": "页面图片"
+    }
+  },
   "notifications": {
     "dailyReminder": "每日提醒",
     "channelName": "每日学习提醒",

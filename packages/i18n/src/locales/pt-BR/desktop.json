@@ -1,4 +1,25 @@
 {
+  "shutdown": {
+    "title": "Não foi possível fechar com segurança",
+    "message": "Um serviço local ainda não parou. Tente fechar novamente ou cancele para manter o aplicativo aberto.",
+    "retry": "Tentar fechar novamente"
+  },
+  "localRecovery": {
+    "archive": "Arquivo de recuperação completo",
+    "create": "Criar arquivo de recuperação",
+    "restore": "Restaurar de um arquivo",
+    "confirmTitle": "Substituir os dados locais?",
+    "confirm": "Restaurar “{{incoming}}” e substituir o perfil local atual “{{current}}” e todos os dados locais do aplicativo? Uma cópia de segurança dos dados atuais, os arquivos de conteúdo originais e as contas remotas serão mantidos. O aplicativo será reiniciado.",
+    "currentData": "Dados locais atuais",
+    "cancel": "Cancelar",
+    "description": "Inclui identidade local, dados de aprendizado, conteúdo e dicionários. O arquivo não é criptografado; mantenha-o privado.",
+    "working": "Processando…",
+    "created": "Arquivo de recuperação salvo.",
+    "failed": "Não foi possível concluir a operação. Verifique o arquivo selecionado, aguarde o término das importações ativas e tente novamente.",
+    "unavailable": "A recuperação completa exige o modo somente local gerenciado pelo aplicativo.",
+    "title": "A restauração local precisa de atenção",
+    "blocked": "Os dados locais não foram abertos porque a restauração não pôde ser concluída com segurança. Feche e reinicie o aplicativo para tentar novamente. Os arquivos existentes e as cópias de recuperação foram mantidos."
+  },
   "menu": {
     "file": "Arquivo",
     "view": "Exibir",

@@ -30,6 +30,8 @@
     "playFailed": "이 오디오를 재생하지 못했습니다. 다시 시도하세요."
   },
   "pdf": {
+    "cachedPreview": "저장된 문서 미리보기를 표시하고 있어요.",
+    "resumePendingPreview": "이 PDF를 볼 수 있어요. 읽던 위치가 확인될 때까지 페이지 진행 상황은 저장되지 않아요.",
     "title": "PDF",
     "readerTitle": "PDF 리더",
     "readerHeader": "PDF 리더 머리글",
@@ -161,6 +163,9 @@
     }
   },
   "comic": {
+    "cachedPreview": "저장된 문서 미리보기를 표시하고 있어요.",
+    "resumePendingPreview": "이 만화를 둘러볼 수 있습니다. 읽던 위치가 확인될 때까지 페이지 진행 상황은 저장되지 않습니다.",
+    "documentChanged": "이 만화가 변경되었습니다. 진행 상황을 저장하려면 다시 불러오세요.",
     "title": "만화",
     "visualReading": "시각 읽기",
     "localComics": "로컬 만화",
@@ -272,6 +277,7 @@
     "pronunciationFailed": "발음 음성을 재생하지 못했습니다."
   },
   "audiobook": {
+    "transcriptionJobFailed": "자막을 생성하지 못했습니다. 다시 시도해 주세요.",
     "title": "오디오북",
     "singular": "오디오북",
     "unavailable": "오디오북을 사용할 수 없음",

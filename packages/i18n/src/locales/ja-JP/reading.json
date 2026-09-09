@@ -1,4 +1,13 @@
 {
+  "progressConflict": {
+    "title": "読む位置を選択",
+    "description": "この章で保持する位置を選んでください。対象は未同期の位置記録のみです。学習の回答や履歴は保持されます。",
+    "keepRemote": "サーバーの位置を保持",
+    "useLocal": "端末の位置を使用：{{number}} 文目",
+    "busy": "読む位置を処理中…",
+    "failed": "位置が変わったか、同期できませんでした。端末の残りの進捗は保持されています。更新してから再度選んでください。",
+    "refresh": "選択肢を更新"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "すべての連語に WordWise を表示",
     "includeUnhighlightedCollocationsDescription": "検出された連語には、ハイライトされていなくてもヒントを表示します。オフの場合、ハイライトされた単語とフレーズにのみ表示します。",
@@ -129,6 +138,8 @@
     "restoring": "保存した位置を復元しています…"
   },
   "loadState": {
+    "previewWaiting": "保存済みの本文を表示しています。読書位置を確認中…",
+    "previewFailed": "保存済みの本文は表示できますが、読書位置を確認できませんでした。再試行して続けてください。",
     "loadingBook": "本を読み込み中",
     "loadError": "本の読み込みエラー",
     "migration": "学習データの移行",

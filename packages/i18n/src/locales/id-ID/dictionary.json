@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "Definisi tidak dapat dimuat.",
+    "refreshFailed": "Definisi tidak dapat diperbarui. Menampilkan definisi yang tersimpan."
+  },
   "embeddedContentTitle": "Konten kamus",
   "actions": {
     "lookUp": "Cari {{term}}",

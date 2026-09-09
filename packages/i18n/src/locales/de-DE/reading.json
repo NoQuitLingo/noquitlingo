@@ -1,4 +1,13 @@
 {
+  "progressConflict": {
+    "title": "Leseposition auswählen",
+    "description": "Wähle die Position, die für dieses Kapitel beibehalten werden soll. Nur diese nicht synchronisierten Positionsdaten werden verarbeitet. Lernantworten und Verlauf bleiben erhalten.",
+    "keepRemote": "Serverposition beibehalten",
+    "useLocal": "Geräteposition verwenden: Satz {{number}}",
+    "busy": "Leseposition wird abgeglichen…",
+    "failed": "Die Position hat sich geändert oder konnte nicht synchronisiert werden. Der verbleibende Fortschritt auf dem Gerät bleibt erhalten. Aktualisiere vor einer neuen Auswahl.",
+    "refresh": "Auswahl aktualisieren"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise für alle Kollokationen",
     "includeUnhighlightedCollocationsDescription": "Auch Hinweise für erkannte, nicht hervorgehobene Kollokationen anzeigen. Wenn deaktiviert, nur für hervorgehobene Wörter und Wendungen.",
@@ -136,6 +145,8 @@
     "restoring": "Ihre gespeicherte Position wird wiederhergestellt…"
   },
   "loadState": {
+    "previewWaiting": "Gespeicherter Text wird angezeigt. Leseposition wird geprüft…",
+    "previewFailed": "Der gespeicherte Text ist verfügbar, aber deine Leseposition konnte nicht geprüft werden. Versuche es erneut, um fortzufahren.",
     "loadingBook": "Buch wird geladen",
     "loadError": "Fehler beim Laden des Buchs",
     "migration": "Lernmigration",

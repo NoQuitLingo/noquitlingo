@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "Die Definitionen konnten nicht geladen werden.",
+    "refreshFailed": "Die Definitionen konnten nicht aktualisiert werden. Gespeicherte Definitionen werden angezeigt."
+  },
   "embeddedContentTitle": "Wörterbuchinhalt",
   "actions": {
     "lookUp": "{{term}} nachschlagen",

@@ -30,6 +30,8 @@
     "playFailed": "Kami tidak dapat memutar audio ini. Coba lagi."
   },
   "pdf": {
+    "cachedPreview": "Menampilkan pratinjau dokumen yang tersimpan.",
+    "resumePendingPreview": "Kamu dapat menjelajahi PDF ini. Kemajuan halaman tidak disimpan sampai posisi bacamu dikonfirmasi.",
     "title": "PDF",
     "readerTitle": "Pembaca PDF",
     "readerHeader": "Header pembaca PDF",
@@ -161,6 +163,9 @@
     }
   },
   "comic": {
+    "cachedPreview": "Menampilkan pratinjau dokumen yang tersimpan.",
+    "resumePendingPreview": "Anda dapat menjelajahi komik ini. Progres halaman tidak disimpan sampai posisi membaca Anda dikonfirmasi.",
+    "documentChanged": "Komik ini telah berubah. Muat ulang sebelum menyimpan progres.",
     "title": "Komik",
     "visualReading": "Bacaan Visual",
     "localComics": "Komik lokal",
@@ -270,6 +275,7 @@
     "pronunciationFailed": "Audio pelafalan tidak dapat diputar."
   },
   "audiobook": {
+    "transcriptionJobFailed": "Subtitel tidak dapat dibuat. Coba lagi.",
     "title": "Buku Audio",
     "singular": "Buku Audio",
     "unavailable": "Buku audio tidak tersedia",

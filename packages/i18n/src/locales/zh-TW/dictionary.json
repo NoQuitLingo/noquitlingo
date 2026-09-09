@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "暫時無法載入釋義。",
+    "refreshFailed": "暫時無法更新釋義，正在顯示已儲存的內容。"
+  },
   "embeddedContentTitle": "字典內容",
   "actions": {
     "lookUp": "查詢“{{term}}”",

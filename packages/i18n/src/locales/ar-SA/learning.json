@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "تعذّر تحميل مقالات هذا الكتاب. حاول مرة أخرى.",
       "unavailableTitle": "دراسة الجمل غير متاحة",
       "unavailableMessage": "تعذّر تحميل دراسة الجمل. حاول مرة أخرى.",
+      "summaryUnavailableMessage": "تعذّر تحميل ملخص الدراسة. يُرجى المحاولة مرة أخرى.",
       "sessionUnavailableMessage": "تعذّر تحميل جلسة دراسة الجمل هذه. حاول مرة أخرى.",
       "contentUnavailableMessage": "لا يمكن فتح هذا المحتوى في دراسة الجمل.",
       "notSupportedMessage": "هذا المحتوى غير متاح لدراسة الجمل. افتحه في القراءة بدلًا من ذلك.",
@@ -430,6 +431,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "تُعرض معاينة محفوظة. سيتم التحقق من المراجعات المتاحة عند البدء.",
     "activityTitle": "المراجعة",
     "reviewModes": "أوضاع المراجعة",
     "loading": "جارٍ تحميل قوائم انتظار المراجعة…",

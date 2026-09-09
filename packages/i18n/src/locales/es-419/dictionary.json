@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "No se pudieron cargar las definiciones.",
+    "refreshFailed": "No se pudieron actualizar las definiciones. Se muestran las guardadas."
+  },
   "embeddedContentTitle": "Contenido del diccionario",
   "actions": {
     "lookUp": "Consultar {{term}}",

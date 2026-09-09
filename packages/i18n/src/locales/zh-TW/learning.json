@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "無法載入這本書的文章，請重試。",
       "unavailableTitle": "暫時無法使用逐句學習",
       "unavailableMessage": "無法載入逐句學習，請重試。",
+      "summaryUnavailableMessage": "暫時無法載入學習總結，請重試。",
       "sessionUnavailableMessage": "無法載入本次逐句學習，請重試。",
       "contentUnavailableMessage": "此內容無法在逐句學習中開啟。",
       "notSupportedMessage": "此內容不支援逐句學習，請改用閱讀模式開啟。",
@@ -418,6 +419,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "目前顯示已儲存的預覽。開始時會確認目前可複習的內容。",
     "activityTitle": "複習",
     "reviewModes": "複習模式",
     "loading": "正在載入複習佇列…",

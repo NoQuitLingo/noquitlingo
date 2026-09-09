@@ -30,6 +30,8 @@
     "playFailed": "无法播放此音频，请重试。"
   },
   "pdf": {
+    "cachedPreview": "正在显示已保存的文档预览。",
+    "resumePendingPreview": "可以浏览此 PDF。确认阅读位置之前，不会保存翻页进度。",
     "title": "PDF",
     "readerTitle": "PDF 阅读器",
     "readerHeader": "PDF 阅读器标题栏",
@@ -161,6 +163,9 @@
     }
   },
   "comic": {
+    "cachedPreview": "正在显示已保存的文档预览。",
+    "resumePendingPreview": "可以先浏览这本漫画。阅读位置确认前，不会保存页码进度。",
+    "documentChanged": "漫画内容已更新，请重新加载后再保存进度。",
     "title": "漫画",
     "visualReading": "视觉阅读",
     "localComics": "本地漫画",
@@ -272,6 +277,7 @@
     "pronunciationFailed": "无法播放发音音频。"
   },
   "audiobook": {
+    "transcriptionJobFailed": "字幕生成失败，请重试。",
     "title": "有声书",
     "singular": "有声书",
     "unavailable": "有声书不可用",

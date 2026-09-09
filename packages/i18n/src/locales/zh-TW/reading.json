@@ -1,4 +1,13 @@
 {
+  "progressConflict": {
+    "title": "選擇閱讀位置",
+    "description": "請選擇本章要保留的位置。僅處理這些待同步的位置紀錄，不刪除學習答案或歷史。",
+    "keepRemote": "保留伺服器位置",
+    "useLocal": "使用本機位置：第 {{number}} 句",
+    "busy": "正在處理閱讀位置…",
+    "failed": "位置已變更或暫時無法同步。本機剩餘進度已保留，請重新整理後再選擇。",
+    "refresh": "重新整理選項"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "為所有搭配顯示 WordWise 提示",
     "includeUnhighlightedCollocationsDescription": "也為偵測到但未標亮的搭配顯示提示。關閉時，僅為標亮的單字和片語顯示提示。",
@@ -132,6 +141,8 @@
     "restoring": "正在恢復上次閱讀位置…"
   },
   "loadState": {
+    "previewWaiting": "已顯示本機儲存的正文，正在確認閱讀位置…",
+    "previewFailed": "已顯示儲存的正文，但暫時無法確認閱讀位置。請重試後繼續閱讀。",
     "loadingBook": "正在載入書籍",
     "loadError": "書籍載入失敗",
     "migration": "學習資料遷移",

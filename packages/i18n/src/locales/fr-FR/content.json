@@ -30,6 +30,8 @@
     "playFailed": "Impossible de lire cet audio. Réessayez."
   },
   "pdf": {
+    "cachedPreview": "Affichage d’un aperçu enregistré du document.",
+    "resumePendingPreview": "Vous pouvez parcourir ce PDF. La progression des pages n’est pas enregistrée tant que votre position de lecture n’est pas confirmée.",
     "title": "PDF",
     "readerTitle": "Lecteur de PDF",
     "readerHeader": "En-tête du lecteur de PDF",
@@ -161,6 +163,9 @@
     }
   },
   "comic": {
+    "cachedPreview": "Affichage d’un aperçu enregistré du document.",
+    "resumePendingPreview": "Vous pouvez parcourir cette BD. La progression ne sera pas enregistrée avant la confirmation de votre position de lecture.",
+    "documentChanged": "Cette BD a changé. Rechargez-la avant d’enregistrer votre progression.",
     "title": "Bandes dessinées",
     "visualReading": "Lecture visuelle",
     "localComics": "Bandes dessinées locales",
@@ -274,6 +279,7 @@
     "pronunciationFailed": "Impossible de lire l’audio de prononciation."
   },
   "audiobook": {
+    "transcriptionJobFailed": "Impossible de générer les sous-titres. Réessayez.",
     "title": "Livres audio",
     "singular": "Livre audio",
     "unavailable": "Livres audio indisponibles",

@@ -1,4 +1,13 @@
 {
+  "progressConflict": {
+    "title": "Chọn vị trí đọc",
+    "description": "Chọn vị trí cần giữ cho chương này. Chỉ xử lý các bản ghi vị trí chưa đồng bộ này; câu trả lời và lịch sử học vẫn được giữ.",
+    "keepRemote": "Giữ vị trí trên máy chủ",
+    "useLocal": "Dùng vị trí trên thiết bị: câu {{number}}",
+    "busy": "Đang xử lý vị trí đọc…",
+    "failed": "Vị trí đã thay đổi hoặc không thể đồng bộ. Tiến độ còn lại trên thiết bị được giữ nguyên. Hãy làm mới trước khi chọn lại.",
+    "refresh": "Làm mới lựa chọn"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise cho mọi cụm từ kết hợp",
     "includeUnhighlightedCollocationsDescription": "Hiển thị gợi ý cả cho các cụm từ kết hợp được phát hiện nhưng chưa tô sáng. Khi tắt, chỉ hiển thị cho từ và cụm từ được tô sáng.",
@@ -132,6 +141,8 @@
     "restoring": "Đang khôi phục vị trí đã lưu…"
   },
   "loadState": {
+    "previewWaiting": "Đang hiển thị văn bản đã lưu. Đang kiểm tra vị trí đọc của bạn…",
+    "previewFailed": "Văn bản đã lưu vẫn có sẵn nhưng không thể kiểm tra vị trí đọc của bạn. Hãy thử lại để tiếp tục.",
     "loadingBook": "Đang tải sách",
     "loadError": "Lỗi tải sách",
     "migration": "Di chuyển dữ liệu học tập",

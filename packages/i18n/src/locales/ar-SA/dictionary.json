@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "تعذّر تحميل التعريفات.",
+    "refreshFailed": "تعذّر تحديث التعريفات. يتم عرض التعريفات المحفوظة."
+  },
   "embeddedContentTitle": "محتوى القاموس",
   "actions": {
     "lookUp": "البحث عن {{term}}",

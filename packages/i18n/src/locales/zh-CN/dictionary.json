@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "暂时无法加载释义。",
+    "refreshFailed": "暂时无法更新释义，正在显示已保存的内容。"
+  },
   "embeddedContentTitle": "词典内容",
   "actions": {
     "lookUp": "查询“{{term}}”",

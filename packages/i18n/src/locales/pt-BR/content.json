@@ -30,6 +30,8 @@
     "playFailed": "Não foi possível reproduzir este áudio. Tente novamente."
   },
   "pdf": {
+    "cachedPreview": "Exibindo uma prévia salva do documento.",
+    "resumePendingPreview": "Você pode navegar neste PDF. O progresso das páginas não será salvo até que sua posição de leitura seja confirmada.",
     "title": "PDF",
     "readerTitle": "Leitor de PDF",
     "readerHeader": "Cabeçalho do leitor de PDF",
@@ -161,6 +163,9 @@
     }
   },
   "comic": {
+    "cachedPreview": "Exibindo uma prévia salva do documento.",
+    "resumePendingPreview": "Você pode explorar este quadrinho. O progresso só será salvo após confirmar sua posição de leitura.",
+    "documentChanged": "Este quadrinho mudou. Recarregue-o antes de salvar o progresso.",
     "title": "Quadrinhos",
     "visualReading": "Leitura visual",
     "localComics": "Quadrinhos locais",
@@ -274,6 +279,7 @@
     "pronunciationFailed": "Não foi possível reproduzir o áudio da pronúncia."
   },
   "audiobook": {
+    "transcriptionJobFailed": "Não foi possível gerar as legendas. Tente novamente.",
     "title": "Audiolivros",
     "singular": "Audiolivro",
     "unavailable": "Audiolivros indisponíveis",

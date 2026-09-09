@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "Không thể tải định nghĩa.",
+    "refreshFailed": "Không thể cập nhật định nghĩa. Đang hiển thị các định nghĩa đã lưu."
+  },
   "embeddedContentTitle": "Nội dung từ điển",
   "actions": {
     "lookUp": "Tra cứu {{term}}",

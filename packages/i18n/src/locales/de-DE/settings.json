@@ -1,4 +1,46 @@
 {
+  "legacyAudioRecovery": {
+    "title": "Vorhandene Audio-Downloads",
+    "description": "Alte Audiodateien getrennt vom temporären Cache verknüpfen. Nichts wird automatisch verknüpft.",
+    "action": "Vorhandenes Audio verknüpfen",
+    "confirmTitle": "Vorhandenes Audio mit diesem Konto verknüpfen?",
+    "confirm": "Konfigurierte und standardmäßige Podcast-Ordner durchsuchen. Dateien nur verknüpfen, wenn Episoden-ID und exakter Titel im Dateinamen zum aktuellen Dienst dieses Kontos passen. Dateien und alter Index werden weder kopiert, hochgeladen noch gelöscht. Verknüpfungen gehören nur diesem Konto; beim späteren Entfernen bleibt die alte Datei erhalten. Abbrechen ändert nichts.",
+    "success": "Verknüpfte Downloads: {{total}}",
+    "noMatches": "Keine passenden Downloads wurden verknüpft. Vorhandene Dateien und Verknüpfungen sind unverändert.",
+    "failure": "Audio-Verknüpfungen konnten nicht vollständig wiederhergestellt werden. Vorhandene Dateien und der alte Index bleiben erhalten. Prüfe die Verbindung und versuche die Verknüpfung erneut."
+  },
+  "clientCache": {
+    "title": "Lokaler Cache",
+    "description": "Temporäre Inhalte des aktuellen Kontos. Beim Leeren bleiben Downloads, nicht synchronisierte Lerndaten und die lokale Lerndatenbank erhalten.",
+    "budgetDescription": "Die Größen schätzen Cache-Inhalte, nicht den Speicherplatz der Datenbank oder des WAL. Gerätebudgets werden von allen Konten geteilt; zusätzlich gilt eine Gesamtgrenze.",
+    "usage": "{{used}} · Gerätebudget {{limit}}",
+    "unknown": "Nicht verfügbar",
+    "clearAll": "Gesamten temporären Cache leeren",
+    "clearTitle": "{{category}} leeren?",
+    "confirm": "Nur {{category}} dieses Kontos auf diesem Gerät leeren. Downloads, nicht synchronisierte Lerndaten und die lokale Lerndatenbank bleiben erhalten.",
+    "confirmImages": "{{category}} und temporäre Bilder dieses Kontos auf diesem Gerät leeren. Downloads, nicht synchronisierte Lerndaten und die lokale Lerndatenbank bleiben erhalten.",
+    "cleared": "Der ausgewählte temporäre Cache wurde geleert. Inhalte werden bei Bedarf erneut geladen.",
+    "failure": "Das Leeren konnte nicht abgeschlossen werden. Downloads und Lerndaten bleiben erhalten. Versuche es erneut.",
+    "unavailable": "Einige Cache-Größen konnten nicht gelesen werden. Deine Daten sind unverändert. Wähle Aktualisieren, um es erneut zu versuchen.",
+    "advanced": "Erweiterte Cache-Diagnose",
+    "diagnosticsDescription": "Zähler umfassen alle Konten dieser App-Sitzung. Die Lesezeit enthält die Wartezeit auf Aktualisierungen, nicht die erste Anzeige. Inhalte und Kontokennungen sind nicht enthalten.",
+    "diagnostics": "Treffer {{hits}} · Fehltreffer {{misses}} · Aktualisierungen {{refreshes}} · Speicherfehler {{failures}} · mittlere Lesezeit {{duration}} ms",
+    "categories": {
+      "all": "Gesamter temporärer Cache",
+      "navigation": "Startseite und Bibliothek",
+      "podcast": "Podcast-Listen",
+      "player": "Player-Inhalte",
+      "reading": "Leseinhalte",
+      "dictionary": "Wörterbuchabfragen",
+      "statistics": "Statistikdaten",
+      "visual": "PDF- und Comic-Indizes",
+      "ocr": "Abgeschlossene Seitentexterkennung",
+      "review": "Wiederholungsvorschauen",
+      "progress": "Fortschrittsvorschauen",
+      "covers": "Titelbilder",
+      "pages": "Seitenbilder"
+    }
+  },
   "notifications": {
     "dailyReminder": "Tägliche Erinnerung",
     "channelName": "Tägliche Erinnerung",

@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "語義を読み込めませんでした。",
+    "refreshFailed": "語義を更新できませんでした。保存済みの内容を表示しています。"
+  },
   "embeddedContentTitle": "辞書コンテンツ",
   "actions": {
     "lookUp": "{{term}} を検索",

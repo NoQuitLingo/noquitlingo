@@ -30,6 +30,8 @@
     "playFailed": "Dieses Audio konnte nicht wiedergegeben werden. Versuchen Sie es erneut."
   },
   "pdf": {
+    "cachedPreview": "Eine gespeicherte Dokumentvorschau wird angezeigt.",
+    "resumePendingPreview": "Du kannst dieses PDF durchblättern. Der Seitenfortschritt wird erst gespeichert, wenn deine Leseposition bestätigt ist.",
     "title": "PDF",
     "readerTitle": "PDF-Reader",
     "readerHeader": "Kopfzeile des PDF-Readers",
@@ -161,6 +163,9 @@
     }
   },
   "comic": {
+    "cachedPreview": "Eine gespeicherte Dokumentvorschau wird angezeigt.",
+    "resumePendingPreview": "Du kannst diesen Comic durchblättern. Der Seitenfortschritt wird erst gespeichert, wenn deine Leseposition bestätigt ist.",
+    "documentChanged": "Dieser Comic wurde geändert. Lade ihn neu, bevor du den Fortschritt speicherst.",
     "title": "Comics",
     "visualReading": "Visuelles Lesen",
     "localComics": "Lokale Comics",
@@ -272,6 +277,7 @@
     "pronunciationFailed": "Das Ausspracheaudio konnte nicht wiedergegeben werden."
   },
   "audiobook": {
+    "transcriptionJobFailed": "Die Untertitel konnten nicht erstellt werden. Versuche es erneut.",
     "title": "Hörbücher",
     "singular": "Hörbuch",
     "unavailable": "Hörbücher nicht verfügbar",

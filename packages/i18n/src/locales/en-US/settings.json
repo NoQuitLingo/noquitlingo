@@ -1,4 +1,46 @@
 {
+  "legacyAudioRecovery": {
+    "title": "Existing audio downloads",
+    "description": "Link older audio files separately from temporary cache. Nothing is linked automatically.",
+    "action": "Link existing audio",
+    "confirmTitle": "Link existing audio to this account?",
+    "confirm": "Scan the configured and default podcast folders. Link files only when the episode ID and exact filename title match this account’s current service. Files and the old index will not be copied, uploaded or deleted. Links belong only to this account; removing a link later keeps the old file. Cancel leaves everything unchanged.",
+    "success": "Downloads linked: {{total}}",
+    "noMatches": "No matching downloads were linked. Existing files and links are unchanged.",
+    "failure": "Audio links could not be fully restored. Existing files and the old index are kept. Check your connection and try linking again."
+  },
+  "clientCache": {
+    "title": "Local cache",
+    "description": "Temporary content for the current account. Downloads, unsynced learning records and the local learning database are kept when clearing.",
+    "budgetDescription": "Sizes estimate cached content, not database or WAL disk space. Device budgets are shared across accounts and also subject to an overall limit.",
+    "usage": "{{used}} · device budget {{limit}}",
+    "unknown": "Unavailable",
+    "clearAll": "Clear all temporary cache",
+    "clearTitle": "Clear {{category}}?",
+    "confirm": "Clear only {{category}} for this account on this device. Downloads, unsynced learning records and the local learning database are kept.",
+    "confirmImages": "Clear {{category}} and this account’s temporary images on this device. Downloads, unsynced learning records and the local learning database are kept.",
+    "cleared": "The selected temporary cache was cleared. Content will load again as needed.",
+    "failure": "Clearing could not finish. Your downloads and learning records are kept. Try clearing again.",
+    "unavailable": "Some cache sizes could not be read. Your data is unchanged. Select Refresh to try again.",
+    "advanced": "Advanced cache diagnostics",
+    "diagnosticsDescription": "Counters cover this app session across accounts. Read time includes any awaited refresh; it is not first-paint time. No content or account identifiers are included.",
+    "diagnostics": "Hits {{hits}} · misses {{misses}} · refreshes {{refreshes}} · storage failures {{failures}} · average read {{duration}} ms",
+    "categories": {
+      "all": "All temporary cache",
+      "navigation": "Home and library",
+      "podcast": "Podcast lists",
+      "player": "Player content",
+      "reading": "Reading content",
+      "dictionary": "Dictionary lookups",
+      "statistics": "Statistics",
+      "visual": "PDF and comic indexes",
+      "ocr": "Completed page OCR",
+      "review": "Review previews",
+      "progress": "Progress previews",
+      "covers": "Cover images",
+      "pages": "Page images"
+    }
+  },
   "notifications": {
     "dailyReminder": "Daily reminder",
     "channelName": "Daily reminder",

@@ -30,6 +30,8 @@
     "playFailed": "Chúng tôi không thể phát âm thanh này. Hãy thử lại."
   },
   "pdf": {
+    "cachedPreview": "Đang hiển thị bản xem trước tài liệu đã lưu.",
+    "resumePendingPreview": "Bạn có thể duyệt PDF này. Tiến độ trang chưa được lưu cho đến khi vị trí đọc của bạn được xác nhận.",
     "title": "PDF",
     "readerTitle": "Trình đọc PDF",
     "readerHeader": "Đầu trang trình đọc PDF",
@@ -161,6 +163,9 @@
     }
   },
   "comic": {
+    "cachedPreview": "Đang hiển thị bản xem trước tài liệu đã lưu.",
+    "resumePendingPreview": "Bạn có thể xem truyện tranh này. Tiến độ trang sẽ không được lưu cho đến khi vị trí đọc được xác nhận.",
+    "documentChanged": "Truyện tranh này đã thay đổi. Hãy tải lại trước khi lưu tiến độ.",
     "title": "Truyện tranh",
     "visualReading": "Đọc Hình ảnh",
     "localComics": "Truyện tranh cục bộ",
@@ -270,6 +275,7 @@
     "pronunciationFailed": "Không thể phát âm thanh phát âm."
   },
   "audiobook": {
+    "transcriptionJobFailed": "Không thể tạo phụ đề. Vui lòng thử lại.",
     "title": "Sách nói",
     "singular": "Sách nói",
     "unavailable": "Sách nói không khả dụng",

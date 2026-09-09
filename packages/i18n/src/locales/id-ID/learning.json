@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Kami tidak dapat memuat artikel buku ini. Coba lagi.",
       "unavailableTitle": "Studi Kalimat tidak tersedia",
       "unavailableMessage": "Kami tidak dapat memuat Studi Kalimat. Coba lagi.",
+      "summaryUnavailableMessage": "Ringkasan belajar tidak dapat dimuat. Silakan coba lagi.",
       "sessionUnavailableMessage": "Kami tidak dapat memuat sesi Studi Kalimat ini. Coba lagi.",
       "contentUnavailableMessage": "Konten ini tidak dapat dibuka dalam Studi Kalimat.",
       "notSupportedMessage": "Konten ini tidak tersedia untuk Studi Kalimat. Buka dalam Membaca sebagai gantinya.",
@@ -415,6 +416,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "Menampilkan pratinjau tersimpan. Materi ulasan yang tersedia akan diperiksa saat dimulai.",
     "activityTitle": "Ulasan",
     "reviewModes": "Mode ulasan",
     "loading": "Memuat antrean ulasan…",

@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "Impossible de charger les définitions.",
+    "refreshFailed": "Impossible d’actualiser les définitions. Les définitions enregistrées sont affichées."
+  },
   "embeddedContentTitle": "Contenu du dictionnaire",
   "actions": {
     "lookUp": "Rechercher {{term}}",

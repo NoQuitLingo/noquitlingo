@@ -96,6 +96,7 @@
       "articlesUnavailableMessage": "이 책의 글을 불러오지 못했습니다. 다시 시도하세요.",
       "unavailableTitle": "문장 학습을 사용할 수 없음",
       "unavailableMessage": "문장 학습을 불러오지 못했습니다. 다시 시도하세요.",
+      "summaryUnavailableMessage": "학습 요약을 불러오지 못했어요. 다시 시도해 주세요.",
       "sessionUnavailableMessage": "이 문장 학습 세션을 불러오지 못했습니다. 다시 시도하세요.",
       "contentUnavailableMessage": "이 콘텐츠는 문장 학습에서 열 수 없습니다.",
       "notSupportedMessage": "이 콘텐츠는 문장 학습에서 사용할 수 없습니다. 대신 읽기에서 여세요.",
@@ -409,6 +410,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "저장된 미리보기를 표시하고 있습니다. 시작할 때 복습 가능한 내용을 확인합니다.",
     "activityTitle": "복습",
     "reviewModes": "복습 모드",
     "loading": "복습 대기열 불러오는 중…",

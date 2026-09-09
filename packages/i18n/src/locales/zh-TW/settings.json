@@ -1,4 +1,46 @@
 {
+  "legacyAudioRecovery": {
+    "title": "既有音訊下載",
+    "description": "關聯舊音訊檔案，與暫存快取清除互相獨立。不會自動關聯任何檔案。",
+    "action": "關聯既有音訊",
+    "confirmTitle": "將既有音訊關聯至目前帳號？",
+    "confirm": "掃描已設定及預設 Podcast 資料夾，僅在單集 ID 與檔名中的標題精確符合目前帳號連線的服務時關聯。不會複製、上傳或刪除檔案及舊索引。關聯僅屬於目前帳號，日後移除關聯也會保留舊檔案。取消不會改變任何內容。",
+    "success": "已關聯下載：{{total}}",
+    "noMatches": "沒有關聯到符合的下載，既有檔案和關聯保持不變。",
+    "failure": "未能完整恢復音訊關聯。既有檔案及舊索引仍會保留，請檢查連線後再次關聯。"
+  },
+  "clientCache": {
+    "title": "本機快取",
+    "description": "目前帳號的暫存內容。清除會保留下載、尚未同步的學習紀錄和本機業務資料庫。",
+    "budgetDescription": "容量為快取內容的估算值，不等於資料庫或 WAL 的磁碟用量。裝置預算由所有帳號共用，並受總容量上限約束。",
+    "usage": "{{used}} · 裝置預算 {{limit}}",
+    "unknown": "暫時無法取得",
+    "clearAll": "清除全部暫存快取",
+    "clearTitle": "清除{{category}}？",
+    "confirm": "僅清除此裝置上目前帳號的{{category}}。下載、尚未同步的學習紀錄和本機業務資料庫都會保留。",
+    "confirmImages": "清除此裝置上目前帳號的{{category}}及暫存圖片。下載、尚未同步的學習紀錄和本機業務資料庫都會保留。",
+    "cleared": "所選暫存快取已清除，需要時會重新載入內容。",
+    "failure": "未能完成清除。下載和學習紀錄仍會保留，請再次清除重試。",
+    "unavailable": "部分快取容量暫時無法讀取，資料沒有改變。選擇「重新整理」重試。",
+    "advanced": "進階快取診斷",
+    "diagnosticsDescription": "計數涵蓋本次應用程式執行期間的所有帳號。讀取耗時包含等待更新的時間，不代表首次顯示時間。不含內容或帳號識別碼。",
+    "diagnostics": "命中 {{hits}} · 未命中 {{misses}} · 更新 {{refreshes}} · 儲存失敗 {{failures}} · 平均讀取 {{duration}} 毫秒",
+    "categories": {
+      "all": "全部暫存快取",
+      "navigation": "首頁與內容庫",
+      "podcast": "Podcast 清單",
+      "player": "播放器內容",
+      "reading": "閱讀內容",
+      "dictionary": "字典查詢",
+      "statistics": "統計資料",
+      "visual": "PDF 與漫畫索引",
+      "ocr": "已完成的頁面文字辨識",
+      "review": "複習預覽",
+      "progress": "進度預覽",
+      "covers": "封面圖片",
+      "pages": "頁面圖片"
+    }
+  },
   "notifications": {
     "dailyReminder": "每日提醒",
     "channelName": "每日學習提醒",

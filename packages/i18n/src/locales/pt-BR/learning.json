@@ -98,6 +98,7 @@
       "articlesUnavailableMessage": "Não foi possível carregar os artigos deste livro. Tente novamente.",
       "unavailableTitle": "Estudo de frases indisponível",
       "unavailableMessage": "Não foi possível carregar o Estudo de frases. Tente novamente.",
+      "summaryUnavailableMessage": "Não foi possível carregar o resumo do estudo. Tente novamente.",
       "sessionUnavailableMessage": "Não foi possível carregar esta sessão do Estudo de frases. Tente novamente.",
       "contentUnavailableMessage": "Este conteúdo não pode ser aberto no Estudo de frases.",
       "notSupportedMessage": "Este conteúdo não está disponível para o Estudo de frases. Abra-o na Leitura.",
@@ -421,6 +422,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "Exibindo uma prévia salva. As revisões disponíveis serão verificadas ao começar.",
     "activityTitle": "Revisão",
     "reviewModes": "Modos de revisão",
     "loading": "Carregando filas de revisão…",

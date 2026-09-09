@@ -96,6 +96,7 @@
       "articlesUnavailableMessage": "No pudimos cargar los artículos de este libro. Inténtalo de nuevo.",
       "unavailableTitle": "Estudio de oraciones no disponible",
       "unavailableMessage": "No pudimos cargar Estudio de oraciones. Inténtalo de nuevo.",
+      "summaryUnavailableMessage": "No se pudo cargar el resumen de estudio. Inténtalo de nuevo.",
       "sessionUnavailableMessage": "No pudimos cargar esta sesión de Estudio de oraciones. Inténtalo de nuevo.",
       "contentUnavailableMessage": "Este contenido no se puede abrir en Estudio de oraciones.",
       "notSupportedMessage": "Este contenido no está disponible para Estudio de oraciones. Ábrelo en Lectura.",
@@ -412,6 +413,7 @@
     }
   },
   "reviewHub": {
+    "cachedPreview": "Se muestra una vista previa guardada. Los repasos disponibles se comprobarán al comenzar.",
     "activityTitle": "Repaso",
     "reviewModes": "Modos de repaso",
     "loading": "Cargando colas de repaso…",

@@ -1,4 +1,8 @@
 {
+  "cache": {
+    "readFailed": "뜻을 불러오지 못했어요.",
+    "refreshFailed": "뜻을 업데이트하지 못했어요. 저장된 내용을 표시합니다."
+  },
   "embeddedContentTitle": "사전 콘텐츠",
   "actions": {
     "lookUp": "{{term}} 검색",

@@ -1,4 +1,46 @@
 {
+  "legacyAudioRecovery": {
+    "title": "Unduhan audio yang ada",
+    "description": "Tautkan berkas audio lama secara terpisah dari cache sementara. Tidak ada yang ditautkan otomatis.",
+    "action": "Tautkan audio yang ada",
+    "confirmTitle": "Tautkan audio yang ada ke akun ini?",
+    "confirm": "Pindai folder podcast yang dikonfigurasi dan bawaan. Tautkan hanya berkas dengan ID episode dan judul persis pada nama berkas yang cocok dengan layanan saat ini untuk akun ini. Berkas dan indeks lama tidak akan disalin, diunggah, atau dihapus. Tautan hanya milik akun ini; menghapus tautan nanti tetap menyimpan berkas lama. Membatalkan tidak mengubah apa pun.",
+    "success": "Unduhan tertaut: {{total}}",
+    "noMatches": "Tidak ada unduhan yang cocok ditautkan. Berkas dan tautan yang ada tidak berubah.",
+    "failure": "Tautan audio tidak dapat dipulihkan sepenuhnya. Berkas yang ada dan indeks lama tetap disimpan. Periksa koneksi lalu coba tautkan lagi."
+  },
+  "clientCache": {
+    "title": "Cache lokal",
+    "description": "Konten sementara akun saat ini. Pembersihan tetap menyimpan unduhan, catatan belajar yang belum disinkronkan, dan basis data belajar lokal.",
+    "budgetDescription": "Ukuran memperkirakan konten cache, bukan ruang disk basis data atau WAL. Batas perangkat dibagi oleh semua akun dan juga tunduk pada batas keseluruhan.",
+    "usage": "{{used}} · batas perangkat {{limit}}",
+    "unknown": "Tidak tersedia",
+    "clearAll": "Bersihkan semua cache sementara",
+    "clearTitle": "Bersihkan {{category}}?",
+    "confirm": "Bersihkan hanya {{category}} akun ini di perangkat ini. Unduhan, catatan belajar yang belum disinkronkan, dan basis data belajar lokal tetap disimpan.",
+    "confirmImages": "Bersihkan {{category}} dan gambar sementara akun ini di perangkat ini. Unduhan, catatan belajar yang belum disinkronkan, dan basis data belajar lokal tetap disimpan.",
+    "cleared": "Cache sementara yang dipilih telah dibersihkan. Konten akan dimuat kembali saat diperlukan.",
+    "failure": "Pembersihan tidak dapat diselesaikan. Unduhan dan catatan belajar Anda tetap disimpan. Coba bersihkan lagi.",
+    "unavailable": "Beberapa ukuran cache tidak dapat dibaca. Data Anda tidak berubah. Pilih Segarkan untuk mencoba lagi.",
+    "advanced": "Diagnostik cache lanjutan",
+    "diagnosticsDescription": "Penghitung mencakup semua akun selama sesi aplikasi ini. Waktu baca termasuk menunggu penyegaran, bukan waktu tampilan pertama. Tidak menyertakan konten atau identitas akun.",
+    "diagnostics": "Kena {{hits}} · tidak kena {{misses}} · penyegaran {{refreshes}} · kegagalan penyimpanan {{failures}} · rata-rata baca {{duration}} md",
+    "categories": {
+      "all": "Semua cache sementara",
+      "navigation": "Beranda dan pustaka",
+      "podcast": "Daftar podcast",
+      "player": "Konten pemutar",
+      "reading": "Konten bacaan",
+      "dictionary": "Pencarian kamus",
+      "statistics": "Statistik",
+      "visual": "Indeks PDF dan komik",
+      "ocr": "Pengenalan teks halaman selesai",
+      "review": "Pratinjau ulasan",
+      "progress": "Pratinjau progres",
+      "covers": "Gambar sampul",
+      "pages": "Gambar halaman"
+    }
+  },
   "notifications": {
     "dailyReminder": "Pengingat harian",
     "channelName": "Pengingat harian",

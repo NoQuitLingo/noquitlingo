@@ -1,4 +1,13 @@
 {
+  "progressConflict": {
+    "title": "Choose a reading position",
+    "description": "Choose which position to keep for this chapter. Only these unsynced position records are resolved; learning answers and history are kept.",
+    "keepRemote": "Keep server position",
+    "useLocal": "Use device position: sentence {{number}}",
+    "busy": "Resolving reading position…",
+    "failed": "The position changed or could not be synced. Your remaining device progress is kept. Refresh before choosing again.",
+    "refresh": "Refresh choices"
+  },
   "wordWise": {
     "includeUnhighlightedCollocations": "WordWise for all collocations",
     "includeUnhighlightedCollocationsDescription": "Also show tips for unhighlighted detected collocations. Off: highlighted words and phrases only.",
@@ -136,6 +145,8 @@
     "restoring": "Restoring your saved place…"
   },
   "loadState": {
+    "previewWaiting": "Showing saved text. Checking your reading position…",
+    "previewFailed": "Saved text is available, but your reading position could not be checked. Retry to continue.",
     "loadingBook": "Loading book",
     "loadError": "Book load error",
     "migration": "Learning migration",

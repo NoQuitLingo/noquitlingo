@@ -1,4 +1,25 @@
 {
+  "shutdown": {
+    "title": "Không thể đóng an toàn",
+    "message": "Một dịch vụ cục bộ chưa dừng. Hãy thử đóng ứng dụng lần nữa hoặc hủy để giữ ứng dụng mở.",
+    "retry": "Thử đóng lại"
+  },
+  "localRecovery": {
+    "archive": "Tệp sao lưu khôi phục đầy đủ",
+    "create": "Tạo tệp sao lưu khôi phục",
+    "restore": "Khôi phục từ tệp sao lưu",
+    "confirmTitle": "Thay thế dữ liệu cục bộ?",
+    "confirm": "Khôi phục “{{incoming}}” và thay thế hồ sơ cục bộ hiện tại “{{current}}” cùng toàn bộ dữ liệu ứng dụng cục bộ? Bản sao an toàn của dữ liệu hiện tại, các tệp nội dung gốc và tài khoản từ xa sẽ được giữ lại. Ứng dụng sẽ khởi động lại.",
+    "currentData": "Dữ liệu cục bộ hiện tại",
+    "cancel": "Hủy",
+    "description": "Bao gồm danh tính cục bộ, dữ liệu học tập, nội dung và từ điển. Tệp này không được mã hóa; hãy giữ riêng tư.",
+    "working": "Đang xử lý…",
+    "created": "Đã lưu tệp sao lưu khôi phục.",
+    "failed": "Không thể hoàn tất thao tác. Hãy kiểm tra tệp đã chọn, chờ quá trình nhập đang chạy hoàn tất rồi thử lại.",
+    "unavailable": "Khôi phục đầy đủ yêu cầu chế độ chỉ cục bộ do ứng dụng quản lý.",
+    "title": "Cần kiểm tra việc khôi phục cục bộ",
+    "blocked": "Dữ liệu cục bộ chưa được mở vì không thể hoàn tất khôi phục an toàn. Hãy thoát rồi khởi động lại ứng dụng để thử lại. Các tệp hiện có và bản sao khôi phục vẫn được giữ lại."
+  },
   "menu": {
     "file": "Tệp",
     "view": "Xem",

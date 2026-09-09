@@ -1,4 +1,46 @@
 {
+  "legacyAudioRecovery": {
+    "title": "Downloads de áudio existentes",
+    "description": "Vincule arquivos de áudio antigos separadamente do cache temporário. Nada é vinculado automaticamente.",
+    "action": "Vincular áudio existente",
+    "confirmTitle": "Vincular o áudio existente a esta conta?",
+    "confirm": "Procure nas pastas de podcasts configuradas e padrão. Vincule apenas arquivos cujo ID do episódio e título exato no nome correspondam ao serviço atual desta conta. Os arquivos e o índice antigo não serão copiados, enviados nem apagados. Os vínculos pertencem apenas a esta conta; removê-los depois mantém o arquivo antigo. Cancelar não altera nada.",
+    "success": "Downloads vinculados: {{total}}",
+    "noMatches": "Nenhum download correspondente foi vinculado. Os arquivos e vínculos existentes não mudaram.",
+    "failure": "Não foi possível restaurar todos os vínculos de áudio. Os arquivos existentes e o índice antigo foram preservados. Verifique a conexão e tente vincular novamente."
+  },
+  "clientCache": {
+    "title": "Cache local",
+    "description": "Conteúdo temporário da conta atual. A limpeza preserva downloads, registros de aprendizado não sincronizados e o banco de dados local de aprendizado.",
+    "budgetDescription": "Os tamanhos estimam o conteúdo em cache, não o espaço em disco do banco de dados ou do WAL. Os limites do dispositivo são compartilhados entre contas e também estão sujeitos a um limite total.",
+    "usage": "{{used}} · limite do dispositivo {{limit}}",
+    "unknown": "Indisponível",
+    "clearAll": "Limpar todo o cache temporário",
+    "clearTitle": "Limpar {{category}}?",
+    "confirm": "Limpar apenas {{category}} desta conta neste dispositivo. Downloads, registros de aprendizado não sincronizados e o banco de dados local de aprendizado serão preservados.",
+    "confirmImages": "Limpar {{category}} e as imagens temporárias desta conta neste dispositivo. Downloads, registros de aprendizado não sincronizados e o banco de dados local de aprendizado serão preservados.",
+    "cleared": "O cache temporário selecionado foi limpo. O conteúdo será carregado novamente quando necessário.",
+    "failure": "Não foi possível concluir a limpeza. Seus downloads e registros de aprendizado foram preservados. Tente limpar novamente.",
+    "unavailable": "Não foi possível ler alguns tamanhos de cache. Seus dados não mudaram. Selecione Atualizar para tentar novamente.",
+    "advanced": "Diagnóstico avançado de cache",
+    "diagnosticsDescription": "Os contadores abrangem todas as contas nesta sessão do app. O tempo de leitura inclui a espera pela atualização, não a primeira exibição. Não inclui conteúdo ou identificadores de conta.",
+    "diagnostics": "Acertos {{hits}} · ausências {{misses}} · atualizações {{refreshes}} · falhas de armazenamento {{failures}} · leitura média {{duration}} ms",
+    "categories": {
+      "all": "Todo o cache temporário",
+      "navigation": "Início e biblioteca",
+      "podcast": "Listas de podcasts",
+      "player": "Conteúdo do player",
+      "reading": "Conteúdo de leitura",
+      "dictionary": "Consultas ao dicionário",
+      "statistics": "Estatísticas",
+      "visual": "Índices de PDF e quadrinhos",
+      "ocr": "Reconhecimento de texto de páginas concluído",
+      "review": "Prévias de revisão",
+      "progress": "Prévias de progresso",
+      "covers": "Imagens de capa",
+      "pages": "Imagens de páginas"
+    }
+  },
   "notifications": {
     "dailyReminder": "Lembrete diário",
     "channelName": "Lembrete diário",
