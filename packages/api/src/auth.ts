@@ -178,6 +178,7 @@ export class AuthService {
   private accessTokenListeners = new Set<AccessTokenListener>();
   private runtimeGeneration = 0;
   private sessionScope: string | null = null;
+  private tokenRefreshOwner: "client" | "host" = "client";
 
   constructor(storage: TokenStorage = localStorageAdapter) {
     this.storage = storage;
@@ -206,6 +207,14 @@ export class AuthService {
 
   getSessionScope() {
     return this.sessionScope;
+  }
+
+  /** Embedded readers receive access tokens from their native host. They must
+   * never refresh using a WebView's unrelated cookies or refresh credentials. */
+  setTokenRefreshOwner(owner: "client" | "host") {
+    if (this.tokenRefreshOwner === owner) return;
+    this.invalidateRuntime();
+    this.tokenRefreshOwner = owner;
   }
 
   /** A scope can change A -> B -> A while a domain operation awaits storage or
@@ -552,6 +561,7 @@ export class AuthService {
    * Refresh the access token
    */
   async refreshAccessToken() {
+    if (this.tokenRefreshOwner === "host") throw new AuthSessionExpiredError();
     if (this.refreshPromise) {
       return this.refreshPromise;
     }
@@ -771,6 +781,7 @@ export class AuthService {
     fetchImplementation: FetchImplementation = globalThis.fetch,
   ) {
     const generation = this.runtimeGeneration;
+    const hostOwnsToken = this.tokenRefreshOwner === "host";
     const mutationScope = this.sessionScope;
     const notifyMutation = (response: Response) => {
       if (!/^(POST|PUT|PATCH|DELETE)$/i.test(options.method ?? "GET")) return;
@@ -786,7 +797,7 @@ export class AuthService {
     // Try to refresh if expired
     const expired = await this.isTokenExpired();
     this.assertRuntime(generation);
-    if (expired && token) {
+    if (expired && token && !hostOwnsToken) {
       await this.refreshAccessToken();
       token = await this.getAccessToken();
     }
@@ -808,6 +819,7 @@ export class AuthService {
       {
         ...options,
         headers,
+        ...(hostOwnsToken ? { credentials: "omit" as const } : {}),
       },
       0,
     );
@@ -817,7 +829,7 @@ export class AuthService {
     this.assertRuntime(generation);
 
     // If 401 and we have a token, try refresh once
-    if (response.status === 401 && token) {
+    if (response.status === 401 && token && !hostOwnsToken) {
       // A failed refresh throws its transient error, not the original 401.
       await this.refreshAccessToken();
       token = await this.getAccessToken();

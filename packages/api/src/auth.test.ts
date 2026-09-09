@@ -80,6 +80,41 @@ describe("AuthService API errors", () => {
 });
 
 describe("AuthService access token subscriptions", () => {
+  it.each([401, 200])(
+    "leaves host-owned token refresh to native even for expired tokens and HTTP %s",
+    async (status) => {
+      const storage = {
+        ...memoryStorage,
+        getItem: vi.fn((key: string) =>
+          key === "access_token"
+            ? "native-access"
+            : key === "refresh_token"
+              ? "unrelated-refresh"
+              : "1",
+        ),
+      };
+      const service = new AuthService(storage);
+      service.setBaseUrl("https://native.example.test");
+      service.setTokenRefreshOwner("host");
+      const fetch = vi.fn().mockResolvedValue(new Response(null, { status }));
+      vi.stubGlobal("fetch", fetch);
+      const response = await service.authFetch("/api/content/bundle", {
+        credentials: "include",
+      });
+      expect(response.status).toBe(status);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [url, options] = fetch.mock.calls[0];
+      expect(url).toBe("https://native.example.test/api/content/bundle");
+      expect(options.credentials).toBe("omit");
+      expect(options.headers.get("authorization")).toBe("Bearer native-access");
+      await expect(service.refreshAccessToken()).rejects.toMatchObject({
+        name: "AuthSessionExpiredError",
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(storage.removeItem).not.toHaveBeenCalled();
+    },
+  );
+
   it("publishes persisted token changes and stops after unsubscribe", async () => {
     const service = new AuthService(memoryStorage);
     const listener = vi.fn();
