@@ -247,6 +247,44 @@ def test_existing_canonical_artifact_backfills_access_without_mutation(
     assert artifact_path.stat().st_mtime_ns == canonical_mtime_ns
 
 
+@pytest.mark.parametrize("failure", ["native-unavailable", "build", "validation"])
+def test_access_repair_failure_retains_previous_sidecar_and_canonical(
+    tmp_path: Path, monkeypatch, failure: str
+) -> None:
+    artifact = _build(_write_book(tmp_path / "repair.epub"))
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+    store.save(artifact)
+    canonical = _artifact_path(store, artifact.artifact_key)
+    access = _access_path(store, artifact.artifact_key)
+    _rewrite_access_zip(
+        access, mutate_manifest=lambda value: value.update(schema_version=1)
+    )
+    old_access = access.read_bytes()
+    canonical_bytes = canonical.read_bytes()
+
+    def fail(*_args, **_kwargs):
+        # Never remove the old derived file before a replacement is ready.
+        assert access.read_bytes() == old_access
+        raise EpubArtifactAccessCorruptError("controlled repair failure")
+
+    if failure == "native-unavailable":
+        monkeypatch.setattr(store, "can_publish_access_sidecars", lambda: False)
+    elif failure == "build":
+        monkeypatch.setattr(access_module, "_build_seek_index", fail)
+    else:
+        monkeypatch.setattr(store.access_store, "_validate_sampled_fragments", fail)
+
+    result = store.backfill_access_sidecar(artifact.artifact_key)
+
+    assert result.status == (
+        "unavailable" if failure == "native-unavailable" else "failed"
+    )
+    assert access.read_bytes() == old_access
+    assert canonical.read_bytes() == canonical_bytes
+    assert not list(access.parent.glob("*.access.tmp"))
+    assert store.load(artifact.artifact_key) is not None
+
+
 def test_access_backfill_reports_missing_canonical(tmp_path: Path) -> None:
     store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
 

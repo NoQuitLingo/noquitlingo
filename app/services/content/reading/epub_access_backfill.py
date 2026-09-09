@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
@@ -82,7 +83,7 @@ async def backfill_missing_epub_access_sidecars(
     *,
     on_progress: EpubAccessBackfillProgressCallback | None = None,
 ) -> EpubAccessSidecarBackfillSummary:
-    """Backfill active sidecars sequentially without mutating content state."""
+    """Repair active sidecars sequentially without mutating content state."""
 
     keys = tuple(sorted(set(artifact_keys)))
     counters = {
@@ -106,7 +107,9 @@ async def backfill_missing_epub_access_sidecars(
     missing: list[str] = []
     for artifact_key in keys:
         try:
-            exists = store.access_sidecar_exists(artifact_key)
+            exists = await asyncio.to_thread(
+                store.access_sidecar_is_current, artifact_key
+            )
         except ValueError:
             counters["failed"] += 1
             logger.warning(

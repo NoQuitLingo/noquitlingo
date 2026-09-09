@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import threading
+from zipfile import ZIP_DEFLATED, ZipFile
+
 import pytest
 
 from app.services.content.reading import epub_access_backfill
@@ -13,6 +18,7 @@ from app.services.content_providers.epub.artifact_store import (
     FilesystemEpubArtifactStore,
 )
 from app.services.content_providers.epub.package_reader import read_epub_package
+from app.services.content_providers.epub.artifact_codec import canonical_json_bytes
 from tests.helpers.epub_fixtures import (
     EpubDocument,
     EpubFixtureSpec,
@@ -26,7 +32,7 @@ class _FakeStore:
         self.existing = set(existing)
         self.publication_available = publication_available
 
-    def access_sidecar_exists(self, artifact_key: str) -> bool:
+    def access_sidecar_is_current(self, artifact_key: str) -> bool:
         return artifact_key in self.existing
 
     def can_publish_access_sidecars(self) -> bool:
@@ -34,7 +40,12 @@ class _FakeStore:
 
 
 @pytest.mark.asyncio
-async def test_backfill_creates_sidecar_in_a_fresh_process(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "initial_state", ["missing", "old-schema", "bad-index", "invalid-json", "wrong-key"]
+)
+async def test_backfill_creates_sidecar_in_a_fresh_process(
+    tmp_path, monkeypatch, initial_state
+):
     source = write_epub_fixture(
         tmp_path / "book.epub",
         EpubFixtureSpec(
@@ -63,6 +74,27 @@ async def test_backfill_creates_sidecar_in_a_fresh_process(tmp_path, monkeypatch
         store.root / artifact.artifact_key[:2] / f"{artifact.artifact_key}.json.gz"
     )
     canonical_bytes = canonical_path.read_bytes()
+    if initial_state != "missing":
+        assert store.backfill_access_sidecar(artifact.artifact_key).status == "created"
+        access_path = store.access_store.access_path(artifact.artifact_key)
+        with ZipFile(access_path) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            index_bytes = archive.read("seek.gzidx")
+        if initial_state == "old-schema":
+            manifest["schema_version"] = 1
+            manifest.pop("seek_index_sha256")
+        elif initial_state == "bad-index":
+            index_bytes = bytes([index_bytes[0] ^ 1]) + index_bytes[1:]
+        elif initial_state == "wrong-key":
+            manifest["artifact_key"] = "f" * 64
+        with ZipFile(access_path, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr(
+                "manifest.json",
+                b"{"
+                if initial_state == "invalid-json"
+                else canonical_json_bytes(manifest),
+            )
+            archive.writestr("seek.gzidx", index_bytes)
     monkeypatch.setattr(
         epub_access_backfill,
         "get_default_epub_artifact_store",
@@ -80,7 +112,43 @@ async def test_backfill_creates_sidecar_in_a_fresh_process(tmp_path, monkeypatch
     )
     assert summary.created_bytes > 0
     assert canonical_path.read_bytes() == canonical_bytes
-    assert store.access_sidecar_exists(artifact.artifact_key)
+    assert store.access_sidecar_is_current(artifact.artifact_key)
+    # A repaired sidecar is reusable; neither pass changes canonical content.
+    repeated = await epub_access_backfill.backfill_missing_epub_access_sidecars(
+        [artifact.artifact_key]
+    )
+    assert repeated.existing == 1
+    assert repeated.created == 0
+    assert canonical_path.read_bytes() == canonical_bytes
+
+
+@pytest.mark.asyncio
+async def test_backfill_preflight_does_not_block_the_event_loop(monkeypatch):
+    loop = asyncio.get_running_loop()
+    loop_thread = threading.get_ident()
+    entered = asyncio.Event()
+    release = threading.Event()
+
+    class Store(_FakeStore):
+        def access_sidecar_is_current(self, artifact_key):
+            assert threading.get_ident() != loop_thread
+            loop.call_soon_threadsafe(entered.set)
+            assert release.wait(3)
+            return True
+
+    monkeypatch.setattr(epub_access_backfill, "get_default_epub_artifact_store", Store)
+    task = asyncio.create_task(
+        epub_access_backfill.backfill_missing_epub_access_sidecars(["a" * 64])
+    )
+    try:
+        await asyncio.wait_for(entered.wait(), 1)
+        assert not task.done()
+        release.set()
+        summary = await asyncio.wait_for(task, 2)
+        assert summary.existing == 1
+    finally:
+        release.set()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @pytest.mark.asyncio

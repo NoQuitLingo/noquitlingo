@@ -462,6 +462,27 @@ class EpubArtifactAccessStore:
         _validate_artifact_key(artifact_key)
         return self.root / artifact_key[:2] / f"{artifact_key}.access.zip"
 
+    def has_current_data(self, artifact_key: str) -> bool:
+        """Bounded backfill preflight, without reading the canonical gzip body.
+
+        Normal reads still validate canonical identity, import the native index
+        and verify fragments. This only decides whether access data needs repair.
+        """
+        access_path = self.access_path(artifact_key)
+        artifact_path = self.root / artifact_key[:2] / f"{artifact_key}.json.gz"
+        try:
+            manifest_bytes, index_bytes = _read_access_zip(access_path)
+            manifest = EpubArtifactAccessManifest.model_validate_json(manifest_bytes)
+            return (
+                canonical_json_bytes(manifest.model_dump(mode="json")) == manifest_bytes
+                and manifest.artifact_key == artifact_key
+                and hashlib.sha256(index_bytes).hexdigest()
+                == manifest.seek_index_sha256
+                and artifact_path.stat().st_size == manifest.gzip_size
+            )
+        except (EpubArtifactAccessError, OSError, ValueError, TypeError):
+            return False
+
     def publish(
         self,
         artifact: ParsedEpubArtifact,
@@ -489,7 +510,6 @@ class EpubArtifactAccessStore:
             )
         except EpubArtifactAccessError:
             self.invalidate(artifact.artifact_key)
-            access_path.unlink(missing_ok=True)
             existing = None
         if existing is not None:
             self._validate_sampled_fragments(existing.descriptor)

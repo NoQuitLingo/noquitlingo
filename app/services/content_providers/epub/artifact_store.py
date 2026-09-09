@@ -103,8 +103,8 @@ class FilesystemEpubArtifactStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.access_store = EpubArtifactAccessStore(self.root)
 
-    def access_sidecar_exists(self, artifact_key: str) -> bool:
-        return self.access_store.access_path(artifact_key).is_file()
+    def access_sidecar_is_current(self, artifact_key: str) -> bool:
+        return self.access_store.has_current_data(artifact_key)
 
     @staticmethod
     def can_publish_access_sidecars() -> bool:
@@ -121,16 +121,17 @@ class FilesystemEpubArtifactStore:
         """Publish optional access data without replacing canonical bytes."""
 
         access_path = self.access_store.access_path(artifact_key)
-        try:
-            access_bytes = access_path.stat().st_size
-        except FileNotFoundError:
-            pass
-        else:
-            return EpubArtifactAccessBackfillResult(
-                artifact_key=artifact_key,
-                status="already_present",
-                access_bytes=access_bytes,
-            )
+        if self.access_sidecar_is_current(artifact_key):
+            try:
+                access_bytes = access_path.stat().st_size
+            except FileNotFoundError:
+                pass
+            else:
+                return EpubArtifactAccessBackfillResult(
+                    artifact_key=artifact_key,
+                    status="already_present",
+                    access_bytes=access_bytes,
+                )
 
         if not self.can_publish_access_sidecars():
             return EpubArtifactAccessBackfillResult(
