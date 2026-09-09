@@ -15,11 +15,10 @@ import { MAIN_IPC_CHANNELS } from "../shared/mainIpcChannels";
 import type { createDesktopMediaCacheStore } from "./mediaCacheStore";
 
 type Store = Awaited<ReturnType<typeof createDesktopMediaCacheStore>>;
-function metadata(value: unknown, withFileId = false): MediaEntry {
+function metadata(value: unknown, now: number, withFileId = false): MediaEntry {
   if (!value || typeof value !== "object")
     throw new Error("Media cache unavailable");
   const row = value as MediaEntry;
-  const now = Date.now();
   const entry: MediaEntry = {
     scope: validateClientCacheScope(row.scope),
     key: row.key,
@@ -38,7 +37,14 @@ function metadata(value: unknown, withFileId = false): MediaEntry {
     entry.retainUntil > entry.validatedAt + MEDIA_CACHE_LIMITS.retainMs
   )
     throw new Error("Media cache unavailable");
-  return entry;
+  // Validate the renderer's lifetime first, then use the main-process clock
+  // without extending that lifetime or making an older response fresh again.
+  const positiveSkew = Math.max(0, entry.validatedAt - now);
+  return {
+    ...entry,
+    validatedAt: entry.validatedAt - positiveSkew,
+    retainUntil: entry.retainUntil - positiveSkew,
+  };
 }
 
 export function registerMediaCacheIpcHandlers(options: {
@@ -81,7 +87,8 @@ export function registerMediaCacheIpcHandlers(options: {
   register(
     MAIN_IPC_CHANNELS.mediaCacheCommit,
     async (input, bytes, expected) => {
-      const entry = metadata(input);
+      const now = Date.now();
+      const entry = metadata(input, now);
       const generation = validateClientCacheGeneration(expected);
       if (
         !(bytes instanceof Uint8Array) ||
@@ -89,18 +96,14 @@ export function registerMediaCacheIpcHandlers(options: {
         bytes.byteLength > MEDIA_CACHE_LIMITS.maxEntryBytes
       )
         throw new Error("Media cache unavailable");
-      return (await options.getStore()).commit(
-        entry,
-        bytes,
-        generation,
-        Date.now(),
-      );
+      return (await options.getStore()).commit(entry, bytes, generation, now);
     },
   );
   register(MAIN_IPC_CHANNELS.mediaCacheRevalidate, async (input, expected) => {
-    const entry = metadata(input, true);
+    const now = Date.now();
+    const entry = metadata(input, now, true);
     const generation = validateClientCacheGeneration(expected);
-    return (await options.getStore()).revalidate(entry, generation, Date.now());
+    return (await options.getStore()).revalidate(entry, generation, now);
   });
   options.handle(
     MAIN_IPC_CHANNELS.mediaCacheInvalidate,

@@ -57,7 +57,7 @@ function domains(value: unknown): CacheDomain[] | undefined {
     throw new Error("Invalid client cache domains");
   return value as CacheDomain[];
 }
-function cacheEntry(value: unknown): CacheEntry {
+function cacheEntry(value: unknown, now: number): CacheEntry {
   if (!value || typeof value !== "object")
     throw new Error("Invalid client cache entry");
   const row = value as CacheEntry;
@@ -65,7 +65,6 @@ function cacheEntry(value: unknown): CacheEntry {
   const policy = CLIENT_CACHE_LIMITS.domains[domain];
   const payload = boundedString(row.payload, policy.maxEntryBytes);
   const bytes = utf8ByteLength(payload);
-  const now = Date.now();
   if (
     row.schema !== CLIENT_CACHE_SCHEMA ||
     !isCachePageMetadataValid(row) ||
@@ -87,9 +86,9 @@ function cacheEntry(value: unknown): CacheEntry {
     schema: CLIENT_CACHE_SCHEMA,
     payload,
     bytes,
-    validatedAt: row.validatedAt,
+    validatedAt: Math.min(row.validatedAt, now),
     accessedAt: now,
-    retainUntil: row.retainUntil,
+    retainUntil: row.retainUntil - Math.max(0, row.validatedAt - now),
     ...(row.pageFamily
       ? {
           pageFamily: boundedString(row.pageFamily, 4096),
@@ -140,13 +139,14 @@ export function registerClientCacheIpcHandlers(options: {
   register(
     MAIN_IPC_CHANNELS.clientCacheCommit,
     async (_event, input, version) => {
-      const entry = cacheEntry(input);
+      const now = Date.now();
+      const entry = cacheEntry(input, now);
       const expected = generation(version);
       return (await options.getStore()).commit(
         entry,
         expected,
         CLIENT_CACHE_LIMITS,
-        Date.now(),
+        now,
       );
     },
   );

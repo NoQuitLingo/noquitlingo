@@ -134,6 +134,14 @@ clearing are separate operations.
   SQLite connection with serialized short transactions; the Local-Only business
   and profile databases remain separate. See [Client Read Cache](client-read-cache.md).
 
+- Renderer and main-process clocks can differ slightly even on one machine.
+  JSON/media IPC accepts at most 5 seconds of positive timestamp skew, then
+  clamps validation time to the captured main-process time and shifts expiry by
+  the same amount before publication or media revalidation. This preserves the
+  original retention lifetime and never freshens older entries. Do not relax the
+  SQLite index's future-timestamp guard. `test:client-cache` and desktop smoke
+  exercise these boundaries through real IPC handlers and SQLite stores.
+
 - Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
 - Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`.
