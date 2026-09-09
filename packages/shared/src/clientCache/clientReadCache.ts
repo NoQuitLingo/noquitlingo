@@ -113,6 +113,12 @@ export class ClientReadCache {
     return this.scope;
   }
 
+  /** Secondary renderers sharing this owner's storage must not bypass a pending
+   * or failed clear. This is storage eligibility, not authentication admission. */
+  canRestoreScope(scope: string): boolean {
+    return !this.blockedStorageScopes.has(scope);
+  }
+
   subscribe(listener: (change: CacheChange) => void): () => void {
     this.changes.add(listener);
     return () => this.changes.delete(listener);

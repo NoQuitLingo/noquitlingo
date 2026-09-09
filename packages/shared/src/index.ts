@@ -70,6 +70,7 @@ export * from "./hooks/usePodcastReview";
 export * from "./hooks/usePodcastClipPlan";
 export * from "./hooks/useVoicePracticeSession";
 export * from "./hooks/useSentenceStudy";
+export * from "./utils/pdfReaderSession";
 export * from "./hooks/useArticleReader";
 export * from "./hooks/useSentenceExplainer";
 export * from "./hooks/useAudioPlayer";
