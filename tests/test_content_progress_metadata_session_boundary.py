@@ -23,7 +23,7 @@ from app.models.orm import (
 )
 from app.services.content.core import content_progress_service
 from app.services.content_providers import epub_provider
-from app.services.core.source_id import build_epub_source_id
+from app.services.core.source_id import build_epub_source_id, parse_source_id
 from tests.helpers.epub_fixtures import (
     EpubDocument,
     EpubFixtureSpec,
@@ -277,15 +277,19 @@ async def test_oversized_epub_real_provider_regenerates_cache_and_serves_notes(
     from app.services.content.reading.local_book_cache_names import (
         build_local_book_cache_filename,
     )
+    from app.services.content.reading import local_book_cover_service
     from app.services.content_providers.epub import artifact_store
 
     paths = SimpleNamespace(
         library=tmp_path / "library",
         converted_epub_cache=tmp_path / "converted",
+        cover_cache=tmp_path / "covers",
+        local_books=tmp_path / "library",
     )
     subscriptions = content_progress_service.source_subscription_service
     monkeypatch.setattr(subscriptions, "content_paths", paths)
     monkeypatch.setattr(epub_provider, "content_paths", paths)
+    monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
     store = artifact_store.FilesystemEpubArtifactStore(tmp_path / "artifacts")
     monkeypatch.setattr(epub_provider, "get_default_epub_artifact_store", lambda: store)
     source_file = write_epub_fixture(
@@ -368,6 +372,29 @@ async def test_oversized_epub_real_provider_regenerates_cache_and_serves_notes(
             assert written.status_code == 200, written.text
             canonical = written.json()["source_id"]
             assert canonical != source_id
+            bumps = []
+
+            async def bump(domain, user_id):
+                bumps.append((domain, user_id))
+                return len(bumps)
+
+            with monkeypatch.context() as owned_cache_spy:
+                owned_cache_spy.setattr(
+                    subscriptions.cache_service, "bump_version", bump
+                )
+                canonical_identity = parse_source_id(canonical)
+                assert canonical_identity is not None
+                for _ in range(2):
+                    resolved = (
+                        await subscriptions.resolve_user_accessible_epub_filename(
+                            sessions,
+                            "fixture-reader",
+                            canonical_identity.item_id,
+                            source_id=canonical,
+                        )
+                    )
+                    assert resolved == detail["epub_filename"]
+                assert bumps == [("content", "fixture-reader")]
             # Units returned by the real provider use byte-derived IDs, not the
             # scanner's local-book ID; oversized items may have no indexed alias.
             identity = {"source_type": "epub", "source_id": canonical}

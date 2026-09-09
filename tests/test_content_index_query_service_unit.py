@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.index import content_index_query_service
 from app.services.content.subscription import source_subscription_service
+from tests.helpers.session_factories import borrowed_session_factory
 
 
 @pytest.mark.asyncio
@@ -209,7 +210,7 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
 
     monkeypatch.setattr(
         source_subscription_service,
-        "materialize_local_book_epub",
+        "materialize_local_book_epub_in_sessions",
         _materialize,
     )
 
@@ -227,7 +228,7 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
 
     assert (
         await content_index_query_service.resolve_indexed_epub_filename(
-            db_session,
+            borrowed_session_factory(db_session),
             user_id="user-a",
             item_reference="local-book",
         )
@@ -243,7 +244,7 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
     ):
         assert (
             await source_subscription_service.resolve_user_accessible_epub_filename(
-                db_session,
+                borrowed_session_factory(db_session),
                 user_id="user-a",
                 item_reference=item_reference,
             )
@@ -252,7 +253,7 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
 
     assert (
         await source_subscription_service.resolve_user_accessible_epub_filename(
-            db_session,
+            borrowed_session_factory(db_session),
             user_id="user-a",
             item_reference="unmatched-book-alias",
             source_id="epub:stable-book@u7:0",
@@ -294,7 +295,7 @@ async def test_resolve_indexed_epub_filename_blocks_failed_local_book_with_cache
 
     with pytest.raises(HTTPException) as exc_info:
         await content_index_query_service.resolve_indexed_epub_filename(
-            db_session,
+            borrowed_session_factory(db_session),
             user_id="user-a",
             item_reference="drm-book",
         )
@@ -335,7 +336,7 @@ async def test_resolve_indexed_epub_filename_blocks_failed_local_book_without_er
 
     with pytest.raises(HTTPException) as exc_info:
         await content_index_query_service.resolve_indexed_epub_filename(
-            db_session,
+            borrowed_session_factory(db_session),
             user_id="user-a",
             item_reference="failed-book",
         )
@@ -427,7 +428,7 @@ async def test_resolve_indexed_epub_filename_rejects_unverifiable_local_cache(
     await db_session.flush()
 
     resolved = await content_index_query_service.resolve_indexed_epub_filename(
-        db_session,
+        borrowed_session_factory(db_session),
         user_id="user-a",
         item_reference="legacy-book",
     )

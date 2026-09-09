@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import base64
 import hashlib
 import json
 import logging
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -13,6 +16,8 @@ from sqlalchemy import case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.db import AsyncSessionFactory, open_async_session
+from app.db.upsert import with_for_update_if_supported
 from app.core.datetime_utils import (
     normalize_instant_for_ordering,
     parse_datetime_string,
@@ -32,6 +37,7 @@ from app.services.content.reading.book_conversion_service import (
     ensure_local_book_epub,
 )
 from app.services.content.reading.local_book_cover_service import (
+    LocalBookCoverResult,
     prepare_local_book_cover,
 )
 from app.services.content.reading.local_book_library import (
@@ -46,6 +52,7 @@ from app.services.content_providers.epub.artifact import current_epub_schema_ide
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
+from app.services.core.observability import ApplicationError
 
 
 logger = logging.getLogger(__name__)
@@ -516,101 +523,49 @@ async def _find_accessible_local_book_by_source_id(
     return (item, source) if is_instance_library_reading_book(source, item) else None
 
 
-async def _materialize_accessible_local_book(
-    db: AsyncSession,
-    item: SourceItem,
-    *,
-    user_id: str,
-) -> str | None:
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    if _local_book_index_blocks_reading(
-        detail,
-        has_active_artifact=bool(item.active_epub_artifact_key),
-    ):
-        return None
-    if not isinstance(detail.get("local_book_id"), str):
-        return None
-    try:
-        return await materialize_local_book_epub(db, item, user_id=user_id)
-    except ValueError:
-        return None
-
-
 async def resolve_user_accessible_epub_filename(
-    db: AsyncSession,
+    session_factory: AsyncSessionFactory,
     user_id: str,
     item_reference: str,
     *,
     source_id: str | None = None,
 ) -> Optional[str]:
-    if source_id:
-        source_row = await _find_accessible_local_book_by_source_id(db, source_id)
-        if source_row is not None:
-            item, _source = source_row
-            return await _materialize_accessible_local_book(
-                db,
-                item,
-                user_id=user_id,
+    async def read_plan(reference: str):
+        async with open_async_session(session_factory) as db:
+            row = (
+                await _find_accessible_local_book_by_source_id(db, source_id)
+                if source_id
+                else None
             )
+            if row is None:
+                row = await _find_accessible_local_book_by_identity(db, reference)
+            if row is None:
+                return False, None
+            item, _source = row
+            detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+            if _local_book_index_blocks_reading(
+                detail, has_active_artifact=bool(item.active_epub_artifact_key)
+            ):
+                return True, None
+            return True, local_book_epub_materialization(item)
 
-    if is_local_epub_filename(item_reference):
-        return await _resolve_accessible_local_cache_epub(
-            db,
-            item_reference,
-            user_id=user_id,
-        )
+    matched, plan = await read_plan(item_reference)
+    if not matched and not is_local_epub_filename(item_reference):
 
-    local_filename = await _resolve_user_accessible_local_book_epub_filename(
-        db,
-        user_id=user_id,
-        item_reference=item_reference,
-    )
-    if local_filename:
-        return local_filename
+        def resolve_filename():
+            return EpubProvider().resolve_filename(item_reference)
 
-    provider = EpubProvider()
-    filename = await run_in_threadpool(provider.resolve_filename, item_reference)
-    if filename and is_local_epub_filename(filename):
-        return await _resolve_accessible_local_cache_epub(
-            db,
-            filename,
-            user_id=user_id,
-        )
-    return None
-
-
-async def _resolve_user_accessible_local_book_epub_filename(
-    db: AsyncSession,
-    *,
-    user_id: str,
-    item_reference: str,
-) -> Optional[str]:
-    row = await _find_accessible_local_book_by_identity(db, item_reference)
-    if row is None:
+        filename = await run_in_threadpool(resolve_filename)
+        if filename and is_local_epub_filename(filename):
+            _, plan = await read_plan(filename)
+    if plan is None:
         return None
-    item, _source = row
-    return await _materialize_accessible_local_book(
-        db,
-        item,
-        user_id=user_id,
-    )
-
-
-async def _resolve_accessible_local_cache_epub(
-    db: AsyncSession,
-    filename: str,
-    *,
-    user_id: str,
-) -> str | None:
-    row = await _find_accessible_local_book_by_identity(db, filename)
-    if row is None:
+    try:
+        return await materialize_local_book_epub_in_sessions(
+            session_factory, plan, user_id=user_id
+        )
+    except ValueError:
         return None
-    item, _source = row
-    return await _materialize_accessible_local_book(
-        db,
-        item,
-        user_id=user_id,
-    )
 
 
 def _local_book_index_blocks_reading(
@@ -774,25 +729,71 @@ def _local_materialization_fingerprint(item: SourceItem, detail: dict[str, Any])
     return hashlib.sha256(encoded).hexdigest()
 
 
-async def materialize_local_book_epub(
-    db: AsyncSession,
-    item: SourceItem,
-    *,
-    commit: bool = True,
-    user_id: str | None = None,
-) -> str:
-    detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
-    record = _local_book_record_from_source_item(item)
+@dataclass(frozen=True)
+class LocalBookEpubMaterialization:
+    item_db_id: int
+    item_id: str
+    title: str
+    size_bytes: int | None
+    checksum: str | None
+    detail: str
+
+
+@dataclass(frozen=True)
+class PreparedLocalBookEpub:
+    filename: str | None = None
+    cover: LocalBookCoverResult | None = None
+    error: str | None = None
+
+
+def local_book_epub_materialization(item: SourceItem) -> LocalBookEpubMaterialization:
+    return LocalBookEpubMaterialization(
+        item_db_id=item.id,
+        item_id=item.item_id,
+        title=item.title,
+        size_bytes=item.size_bytes,
+        checksum=item.checksum,
+        detail=json.dumps(item.detail_json or {}, sort_keys=True),
+    )
+
+
+def prepare_local_book_epub(
+    plan: LocalBookEpubMaterialization,
+) -> PreparedLocalBookEpub:
+    """File-only phase: no ORM values or database session may enter this worker."""
+    detail = json.loads(plan.detail)
+    record = local_book_record_from_metadata(
+        detail=detail, title=plan.title, size_bytes=plan.size_bytes
+    )
     try:
-        filename = await run_in_threadpool(
-            ensure_local_book_epub,
+        filename = ensure_local_book_epub(
             record,
             converted_epub_dir=content_paths.converted_epub_cache,
             converter_binary=settings.EBOOK_CONVERT_BINARY,
             timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
         )
     except BookConversionError as exc:
-        message = str(exc)
+        return PreparedLocalBookEpub(error=str(exc))
+
+    existing_cover_metadata = (
+        detail.get("cover") if isinstance(detail.get("cover"), dict) else None
+    )
+    try:
+        cover = prepare_local_book_cover(
+            record, existing_metadata=existing_cover_metadata
+        )
+    except Exception:
+        logger.warning(
+            "Local book cover preparation failed after materialization", exc_info=True
+        )
+        cover = None
+    return PreparedLocalBookEpub(filename=filename, cover=cover)
+
+
+def _apply_local_book_epub(item: SourceItem, prepared: PreparedLocalBookEpub) -> None:
+    detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
+    if prepared.error is not None:
+        message = prepared.error
         now = utc_now()
         detail["index_status"] = "failed"
         detail["index_error"] = message
@@ -802,37 +803,15 @@ async def materialize_local_book_epub(
         detail["indexed_at"] = now.isoformat()
         item.detail_json = detail
         item.updated_at = now
-        if commit:
-            await db.commit()
-            if user_id:
-                await cache_service.bump_version("content", user_id)
-        else:
-            await db.flush()
-        raise ValueError(str(exc)) from exc
-
-    existing_cover_metadata = (
-        detail.get("cover") if isinstance(detail.get("cover"), dict) else None
-    )
-    try:
-        prepared_cover = await run_in_threadpool(
-            prepare_local_book_cover,
-            record,
-            existing_metadata=existing_cover_metadata,
-        )
-    except Exception:
-        logger.warning(
-            "Local book cover preparation failed after materialization: item_id=%s",
-            record.id,
-            exc_info=True,
-        )
-    else:
-        item.cover_url = prepared_cover.cover_url
-        if prepared_cover.metadata:
-            detail["cover"] = dict(prepared_cover.metadata)
+        return
+    if prepared.cover is not None:
+        item.cover_url = prepared.cover.cover_url
+        if prepared.cover.metadata:
+            detail["cover"] = dict(prepared.cover.metadata)
         else:
             detail.pop("cover", None)
 
-    detail["epub_filename"] = filename
+    detail["epub_filename"] = prepared.filename
     detail["metadata_status"] = "ready"
     detail["metadata_message"] = None
     item.detail_json = detail
@@ -842,13 +821,75 @@ async def materialize_local_book_epub(
     capabilities[LearningMode.READING.value] = ModeCapabilityState.NATIVE.value
     capabilities[LearningMode.SENTENCE_STUDY.value] = ModeCapabilityState.NATIVE.value
     item.capabilities_json = capabilities
+
+
+async def materialize_local_book_epub(
+    db: AsyncSession,
+    item: SourceItem,
+    *,
+    commit: bool = True,
+    user_id: str | None = None,
+) -> str:
+    """Index-owner adapter; caller must release prior reads before file work."""
+    prepared = await run_in_threadpool(
+        prepare_local_book_epub, local_book_epub_materialization(item)
+    )
+    _apply_local_book_epub(item, prepared)
     if commit:
         await db.commit()
         if user_id:
             await cache_service.bump_version("content", user_id)
     else:
         await db.flush()
-    return filename
+    if prepared.error is not None:
+        raise ValueError(prepared.error)
+    assert prepared.filename is not None
+    return prepared.filename
+
+
+async def materialize_local_book_epub_in_sessions(
+    session_factory: AsyncSessionFactory,
+    plan: LocalBookEpubMaterialization,
+    *,
+    user_id: str,
+) -> str:
+    prepared = await run_in_threadpool(prepare_local_book_epub, plan)
+    changed = False
+    async with open_async_session(session_factory) as db:
+        statement = (
+            select(SourceItem, ContentSource)
+            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+            .where(SourceItem.id == plan.item_db_id)
+        )
+        row = (await db.execute(with_for_update_if_supported(statement, db))).first()
+        if (
+            row is None
+            or row.SourceItem.status != "active"
+            or row.ContentSource.status != "active"
+            or not is_instance_library_reading_book(row.ContentSource, row.SourceItem)
+        ):
+            raise ApplicationError(
+                code="content.local_book_unavailable",
+                status_code=404,
+                safe_message="The local book is unavailable.",
+            )
+        item = row.SourceItem
+        if local_book_epub_materialization(item) != plan:
+            raise ApplicationError(
+                code="content.local_book_changed",
+                status_code=409,
+                safe_message="The local book changed. Reopen it and try again.",
+            )
+        _apply_local_book_epub(item, prepared)
+        changed = db.is_modified(item, include_collections=False)
+        if changed:
+            await db.commit()
+    if changed:
+        await cache_service.bump_version("content", user_id)
+    if prepared.error is not None:
+        raise ValueError(prepared.error)
+    assert prepared.filename is not None
+    return prepared.filename
 
 
 def build_open_payload(item: SourceItem, mode: LearningMode) -> OpenItemResponse:

@@ -2,6 +2,7 @@ import pytest
 
 from app.models.orm import ContentSource, SourceItem
 from app.services.content.subscription import source_subscription_service
+from tests.helpers.session_factories import borrowed_session_factory
 
 
 def _instance_book_detail(item_id: str) -> dict[str, str]:
@@ -564,12 +565,12 @@ async def test_instance_library_book_resolvers_ignore_legacy_owner(
     await db_session.flush()
 
     async def _materialize(_db, materialized_item, **_kwargs):
-        assert materialized_item.id == item.id
+        assert materialized_item.item_db_id == item.id
         return "local-cache/shared-book.epub"
 
     monkeypatch.setattr(
         source_subscription_service,
-        "materialize_local_book_epub",
+        "materialize_local_book_epub_in_sessions",
         _materialize,
     )
 
@@ -581,7 +582,7 @@ async def test_instance_library_book_resolvers_ignore_legacy_owner(
     )
     other_filename = (
         await source_subscription_service.resolve_user_accessible_epub_filename(
-            db_session,
+            borrowed_session_factory(db_session),
             "other-user",
             item.item_id,
         )

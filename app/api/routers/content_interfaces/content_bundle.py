@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
-from app.core.db import get_db
+from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.content_schemas import ContentBundleResponse, SourceType
 from app.models.content.reading_cache_schemas import (
     ReadingCoreResponse,
@@ -590,6 +590,7 @@ async def get_content_bundle(
     max_sequence: Optional[int] = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Return normalized content bundle with learning overlays."""
     parsed = parse_source_id(source_id)
@@ -704,6 +705,8 @@ async def get_content_bundle(
         max_sequence=max_sequence,
         user_id=user_id,
         db=db,
+        session_factory=session_factory,
+        release_read_session=True,
     )
 
 
@@ -713,6 +716,7 @@ async def _read_reading_projection_source(
     user_id: str,
     db: AsyncSession,
     state: bool,
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
     include_sentences: bool = True,
     include_collocation_bootstrap: bool = False,
     collocation_anchor_index: int | None = None,
@@ -731,6 +735,7 @@ async def _read_reading_projection_source(
             include_learning_state=state,
             strict_state=state,
             release_read_session=True,
+            session_factory=session_factory,
         )
     payload = await get_plain_text_bundle(
         db, user_id=user_id, source_id=source_id, include_sentences=include_sentences
@@ -786,6 +791,7 @@ async def get_reading_core(
     if_none_match: Annotated[str | None, Header(max_length=8192)] = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     payload = await _read_reading_projection_source(
         source_id=source_id,
@@ -793,6 +799,7 @@ async def get_reading_core(
         db=db,
         state=False,
         include_sentences=include_sentences,
+        session_factory=session_factory,
     )
     await _close_content_db_session_before_file_work(db)
 
@@ -833,6 +840,7 @@ async def get_reading_state(
     collocation_anchor_index: int | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     response.headers["Cache-Control"] = "no-store"
     payload = await _read_reading_projection_source(
@@ -843,6 +851,7 @@ async def get_reading_state(
         include_sentences=False,
         include_collocation_bootstrap=include_collocation_bootstrap,
         collocation_anchor_index=collocation_anchor_index,
+        session_factory=session_factory,
     )
     await _close_content_db_session_before_file_work(db)
     return await run_in_threadpool(project_reading_state, payload, source_id)
@@ -856,6 +865,7 @@ async def get_content_asset(
     range_header: str | None = Header(default=None, alias="Range"),
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
     is_head: bool = False,
 ):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
@@ -1053,8 +1063,9 @@ async def get_content_asset(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    await _close_content_db_session_before_file_work(db)
     resolved = await source_subscription_service.resolve_user_accessible_epub_filename(
-        db,
+        session_factory,
         user_id=user_id,
         item_reference=parsed.item_id,
         source_id=source_id,
@@ -1090,6 +1101,7 @@ async def head_content_asset(
     range_header: str | None = Header(default=None, alias="Range"),
     user_id: str = Depends(get_current_user_id_with_access_or_refresh),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     return await get_content_asset(
         source_id,
@@ -1099,6 +1111,7 @@ async def head_content_asset(
         user_id=user_id,
         db=db,
         is_head=True,
+        session_factory=session_factory,
     )
 
 
@@ -1115,6 +1128,7 @@ async def get_article_content(
     include_learning_state: bool = True,
     strict_state: bool = False,
     release_read_session: bool = False,
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Get full article content by source_id."""
     try:
@@ -1143,9 +1157,10 @@ async def get_article_content(
 
         filename, chapter_index = parsed
 
+        await _close_content_db_session_before_file_work(db)
         resolved = (
             await source_subscription_service.resolve_user_accessible_epub_filename(
-                db,
+                session_factory,
                 user_id=user_id,
                 item_reference=filename,
                 source_id=source_id,

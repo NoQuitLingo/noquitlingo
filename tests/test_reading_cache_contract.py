@@ -297,9 +297,10 @@ async def test_reading_core_releases_pool_one_connection_before_artifact_work(
     factory = async_sessionmaker(engine, expire_on_commit=False)
     started, release = asyncio.Event(), asyncio.Event()
 
-    async def resolve(db, **_kwargs):
-        await db.execute(text("SELECT 1"))
-        assert engine.pool.checkedout() == 1
+    async def resolve(session_factory, **_kwargs):
+        async with session_factory() as db:
+            await db.execute(text("SELECT 1"))
+            assert engine.pool.checkedout() == 1
         return "book.epub"
 
     async def artifact(**_kwargs):
@@ -316,7 +317,9 @@ async def test_reading_core_releases_pool_one_connection_before_artifact_work(
 
     async def read():
         async with factory() as db:
-            return await router.get_reading_core("epub:book@u8:0", user_id="u1", db=db)
+            return await router.get_reading_core(
+                "epub:book@u8:0", user_id="u1", db=db, session_factory=factory
+            )
 
     task = asyncio.create_task(read())
     try:

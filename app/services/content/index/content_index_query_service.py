@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.db import AsyncSessionFactory, open_async_session
 
 from app.models.orm import (
     ContentProgress,
@@ -290,12 +291,42 @@ async def resolve_indexed_epub_migration_blocker(
 
 
 async def resolve_indexed_epub_filename(
-    db: AsyncSession,
+    session_factory: AsyncSessionFactory,
     user_id: str,
     item_reference: str,
     *,
     allow_too_many_units: bool = False,
 ) -> str | None:
+    from app.services.content.subscription import source_subscription_service
+
+    async with open_async_session(session_factory) as db:
+        plan = await _resolve_indexed_epub_materialization(
+            db, user_id, item_reference, allow_too_many_units=allow_too_many_units
+        )
+    if plan is None or isinstance(plan, str):
+        return plan
+    try:
+        return (
+            await source_subscription_service.materialize_local_book_epub_in_sessions(
+                session_factory, plan, user_id=user_id
+            )
+        )
+    except ValueError as exc:
+        raise ApplicationError(
+            code="content.local_book_conversion_failed",
+            status_code=422,
+            safe_message="The local book could not be converted.",
+            safe_params={"item_id": plan.item_id},
+        ) from exc
+
+
+async def _resolve_indexed_epub_materialization(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+    *,
+    allow_too_many_units: bool = False,
+):
     rows = await _indexed_epub_items(db, user_id)
     row = next(
         (
@@ -327,18 +358,10 @@ async def resolve_indexed_epub_filename(
             return None
         if isinstance(detail.get("local_book_id"), str):
             from app.services.content.subscription.source_subscription_service import (
-                materialize_local_book_epub,
+                local_book_epub_materialization,
             )
 
-            try:
-                return await materialize_local_book_epub(db, item, user_id=user_id)
-            except ValueError as exc:
-                raise ApplicationError(
-                    code="content.local_book_conversion_failed",
-                    status_code=422,
-                    safe_message="The local book could not be converted.",
-                    safe_params={"item_id": item.item_id},
-                ) from exc
+            return local_book_epub_materialization(item)
         return None
     return _filename(item)
 

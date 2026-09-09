@@ -39,6 +39,8 @@ An oversized EPUB can have provider byte-derived source IDs without a persisted 
 
 The content asset endpoint must also close its owned read session after copying accessible Comic/local-book cover metadata and before reading cached thumbnail files. Missing files still follow the existing not-found/fallback contract. `tests/test_comic_cover_session_boundary.py` covers both source types with the actual SQLite writer bound.
 
+EPUB filename resolution for read routes owns short sessions through an injected factory: copy accessible local-book identity, release the session for materialization/cover preparation, then revalidate before publishing changed metadata. Read-route owners release any earlier alias/units read before entering this workflow. Preserve the conversion-failure contract and avoid publishing a stale success/failure over an index replacement. The indexer's lower-level materialization adapter retains its explicit caller-owned publication phase; it must enter file work only after its owning index run releases its prior read transaction.
+
 ## Concurrency And Cache Races
 
 - Admission happens after the cache-read session closes.

@@ -2,6 +2,7 @@ from typing import Optional
 import re
 
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -297,31 +298,32 @@ def _build_valid_epub_articles(
     return valid_articles
 
 
+def _prepare_epub_articles(filename: str | None):
+    from app.services.content_providers.epub_provider import EpubProvider
+
+    provider = EpubProvider()
+    if not filename:
+        books = provider.list_books()
+        if not books:
+            return None, [], []
+        filename = books[0].get("id") or books[0]["filename"]
+    return (
+        filename,
+        _build_valid_epub_articles(provider, filename),
+        provider.get_toc(filename),
+    )
+
+
 async def list_epub_articles_with_status(
     filename: Optional[str],
     user_id: str,
     db: AsyncSession,
 ) -> dict:
+    """Read-route adapter; the caller releases earlier DB reads before file work."""
     try:
-        from app.services.content_providers.epub_provider import EpubProvider
-
-        provider = EpubProvider()
-
-        if not filename:
-            books = provider.list_books()
-            if books:
-                filename = books[0].get("id") or books[0]["filename"]
-            else:
-                return {
-                    "filename": None,
-                    "total_articles": 0,
-                    "articles": [],
-                    "toc": [],
-                }
-        assert filename is not None
-
-        valid_articles = _build_valid_epub_articles(provider, filename)
-        toc = provider.get_toc(filename)
+        filename, valid_articles, toc = await run_in_threadpool(
+            _prepare_epub_articles, filename
+        )
         if not valid_articles:
             return {
                 "filename": filename,

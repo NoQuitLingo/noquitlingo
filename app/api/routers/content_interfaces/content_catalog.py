@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
-from app.core.db import get_db
+from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
 from app.models.content.content_schemas import SourceType
 from app.services.core.cache_service import cache_service
 from app.services.content.core import content_catalog_service
@@ -136,6 +136,7 @@ async def _list_content_units_with_status_response(
     offset: int = 0,
     user_id: str,
     db: AsyncSession,
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     if source_type in {
         SourceType.COMIC.value,
@@ -177,9 +178,7 @@ async def _list_content_units_with_status_response(
     )
     cached = await cache_service.get(cache_key)
     if cached is not None:
-        return (
-            _normalize_units_response(cached) if isinstance(cached, dict) else cached
-        )
+        return _normalize_units_response(cached) if isinstance(cached, dict) else cached
 
     try:
         response = await content_index_query_service.list_indexed_units(
@@ -195,9 +194,10 @@ async def _list_content_units_with_status_response(
     except HTTPException as exc:
         if exc.status_code != 404 or exc.detail != "Indexed content units not ready":
             raise
+        await db.close()
         fallback_filename = (
             await content_index_query_service.resolve_indexed_epub_filename(
-                db=db,
+                session_factory=session_factory,
                 user_id=user_id,
                 item_reference=item_id,
                 allow_too_many_units=mode == "reading",
@@ -273,6 +273,7 @@ async def get_content_units_query(
     db: AsyncSession = Depends(get_db),
     limit: Annotated[int | None, Query(ge=1, le=500)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Return units for arbitrary item ids through query parameters."""
     if include_status:
@@ -284,6 +285,7 @@ async def get_content_units_query(
             offset=offset,
             user_id=user_id,
             db=db,
+            session_factory=session_factory,
         )
     return await _list_content_units_response(
         source_type=source_type,
@@ -317,12 +319,14 @@ async def get_content_units_with_status(
     item_id: str,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Return units plus reading/study status for a catalog item."""
     return await _list_content_units_with_status_response(
         source_type=source_type,
         item_id=item_id,
         mode=None,
+        session_factory=session_factory,
         user_id=user_id,
         db=db,
     )

@@ -133,7 +133,9 @@ async def test_asset_checks_access_and_revision_before_file_work_and_releases_co
     calls = []
 
     def image(**kwargs):
-        db.close.assert_awaited_once()
+        # Earlier alias reads and the later active-artifact read are separate
+        # owned phases, each released before its respective file work.
+        assert db.close.await_count == 2
         calls.append(kwargs)
         return router.Response(content=b"verified-image")
 

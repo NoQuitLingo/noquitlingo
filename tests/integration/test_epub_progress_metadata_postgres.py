@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select, text, update
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core import content_progress_service as service
@@ -186,3 +186,132 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
             async with admin.begin() as connection:
                 await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         await admin.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replace_during_prepare", [True, False])
+async def test_postgres_materialization_rechecks_and_fences_publication(
+    monkeypatch, replace_during_prepare
+):
+    from app.services.content.subscription import (
+        source_subscription_service as subscriptions,
+    )
+    from app.services.core.observability import ApplicationError
+
+    # Reuse the existing owned Reading schema/identity fixture, not its mocked
+    # behavior: all lock observation and competing updates below use PostgreSQL.
+    from tests.integration.test_reading_progress_replay_postgres import rehearsal
+
+    entered = asyncio.Event()
+    release_prepare = threading.Event()
+    publication_ready = asyncio.Event()
+    release_commit = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    task = None
+    writer_task = None
+    bumps = []
+
+    def prepare(plan):
+        loop.call_soon_threadsafe(entered.set)
+        assert release_prepare.wait(5)
+        return subscriptions.PreparedLocalBookEpub(filename="local-cache/book.epub")
+
+    async def bump(*args):
+        bumps.append(args)
+        return len(bumps)
+
+    class PublicationSession(AsyncSession):
+        async def commit(self):
+            publication_ready.set()
+            await release_commit.wait()
+            await super().commit()
+
+    monkeypatch.setattr(subscriptions, "prepare_local_book_epub", prepare)
+    monkeypatch.setattr(subscriptions.cache_service, "bump_version", bump)
+    async with rehearsal() as (sessions, item_id):
+        async with sessions() as db:
+            plan = subscriptions.local_book_epub_materialization(
+                await db.get(SourceItem, item_id)
+            )
+            engine = db.bind
+        publication_sessions = async_sessionmaker(
+            engine, class_=PublicationSession, expire_on_commit=False
+        )
+        try:
+            task = asyncio.create_task(
+                subscriptions.materialize_local_book_epub_in_sessions(
+                    publication_sessions, plan, user_id="owner"
+                )
+            )
+            await asyncio.wait_for(entered.wait(), 3)
+            assert engine.pool.checkedout() == 0
+            async with sessions() as concurrent:
+                assert (
+                    await asyncio.wait_for(concurrent.scalar(text("SELECT 1")), 1) == 1
+                )
+                if replace_during_prepare:
+                    await concurrent.execute(
+                        update(SourceItem)
+                        .where(SourceItem.id == item_id)
+                        .values(checksum="replacement")
+                    )
+                    await concurrent.commit()
+            release_prepare.set()
+            if replace_during_prepare:
+                with pytest.raises(ApplicationError) as error:
+                    await task
+                assert error.value.status_code == 409
+                assert not publication_ready.is_set()
+                assert bumps == []
+            else:
+                await asyncio.wait_for(publication_ready.wait(), 3)
+                writer_pid = loop.create_future()
+
+                async def replace():
+                    async with sessions() as writer:
+                        writer_pid.set_result(
+                            await writer.scalar(text("SELECT pg_backend_pid()"))
+                        )
+                        await writer.execute(
+                            update(SourceItem)
+                            .where(SourceItem.id == item_id)
+                            .values(checksum="replacement")
+                        )
+                        await writer.commit()
+
+                writer_task = asyncio.create_task(replace())
+                pid = await asyncio.wait_for(writer_pid, 2)
+                async with asyncio.timeout(3):
+                    while True:
+                        async with sessions() as observer:
+                            waiting = await observer.scalar(
+                                text(
+                                    "SELECT wait_event_type FROM pg_stat_activity WHERE pid=:pid"
+                                ),
+                                {"pid": pid},
+                            )
+                        if waiting == "Lock":
+                            break
+                        if writer_task.done():
+                            await writer_task
+                            pytest.fail(
+                                "Materialization publication did not fence the index writer"
+                            )
+                        await asyncio.sleep(0.01)
+                release_commit.set()
+                assert await task == "local-cache/book.epub"
+                await asyncio.wait_for(writer_task, 2)
+                assert bumps == [("content", "owner")]
+            async with sessions() as verification:
+                item = await verification.get(SourceItem, item_id)
+                assert item.checksum == "replacement"
+                assert item.detail_json.get("metadata_status") == (
+                    None if replace_during_prepare else "ready"
+                )
+        finally:
+            release_prepare.set()
+            release_commit.set()
+            for running in (task, writer_task):
+                if running and not running.done():
+                    running.cancel()
+                    await asyncio.gather(running, return_exceptions=True)

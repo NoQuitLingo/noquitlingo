@@ -1,4 +1,5 @@
 from datetime import datetime
+import json
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -13,6 +14,7 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.content_providers.comic import provider as comic_provider
+from tests.helpers.session_factories import borrowed_session_factory
 
 
 class _ExecResult:
@@ -52,12 +54,14 @@ def _stub_instance_book_materialization(monkeypatch):
     import app.services.content.subscription.source_subscription_service as service
 
     async def _materialize(_db, item, **_kwargs):
-        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        detail = json.loads(item.detail)
         return str(
             detail.get("epub_filename") or detail.get("filename") or item.item_id
         )
 
-    monkeypatch.setattr(service, "materialize_local_book_epub", _materialize)
+    monkeypatch.setattr(
+        service, "materialize_local_book_epub_in_sessions", _materialize
+    )
 
 
 async def _seed_indexed_epub(db_session, *, user_id="u1", include_unit=True):
@@ -171,6 +175,9 @@ async def _request_catalog_router(db_session, *, user_id: str, path: str, params
         return user_id
 
     app.dependency_overrides[router.get_db] = override_get_db
+    app.dependency_overrides[router.get_async_session_factory] = lambda: (
+        borrowed_session_factory(db_session)
+    )
     app.dependency_overrides[router.get_current_user_id] = override_get_current_user_id
 
     async with AsyncClient(
@@ -875,6 +882,7 @@ async def test_get_content_units_with_status_normalizes_legacy_articles_when_ind
         "book-1.epub",
         "u_fallback",
         db_session,
+        session_factory=borrowed_session_factory(db_session),
     )
 
     assert payload["units"][0]["title"] == "Legacy Unit A"
@@ -932,6 +940,7 @@ async def test_get_content_units_with_status_falls_back_without_blocking_full_in
         "book-1.epub",
         "u_no_blocking_refresh",
         db_session,
+        session_factory=borrowed_session_factory(db_session),
     )
 
     assert payload["articles"][0]["title"] == "Legacy Unit A"
@@ -979,12 +988,8 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
         return {"status": "completed", "stats": {"indexed_units": 0}}
 
     async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
-        assert db is db_session
+        assert callable(db)
         assert materialized_item.item_id == "local-book-7455be1153417bc4"
-        detail = dict(materialized_item.detail_json)
-        detail["epub_filename"] = "local-cache/dragon-ball-7455be1153417bc4.epub"
-        materialized_item.detail_json = detail
-        await db.flush()
         return "local-cache/dragon-ball-7455be1153417bc4.epub"
 
     async def _legacy_articles_with_status(*, filename: str, user_id: str, db):
@@ -1013,7 +1018,7 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
     )
     monkeypatch.setattr(
         source_subscription_service,
-        "materialize_local_book_epub",
+        "materialize_local_book_epub_in_sessions",
         _materialize_local_book_epub,
     )
     monkeypatch.setattr(
@@ -1027,6 +1032,7 @@ async def test_get_content_units_with_status_resolves_local_book_before_legacy_f
         "local-book-7455be1153417bc4",
         "u_local_fallback",
         db_session,
+        session_factory=borrowed_session_factory(db_session),
     )
 
     assert payload["articles"][0]["title"] == "Legacy Unit A"
@@ -1073,7 +1079,7 @@ async def test_get_content_units_with_status_reading_mode_falls_back_for_too_lar
     fallback_calls = []
 
     async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
-        assert db is db_session
+        assert callable(db)
         assert materialized_item.item_id == "huge-book"
         return "local-cache/huge-book.epub"
 
@@ -1097,7 +1103,7 @@ async def test_get_content_units_with_status_reading_mode_falls_back_for_too_lar
 
     monkeypatch.setattr(
         source_subscription_service,
-        "materialize_local_book_epub",
+        "materialize_local_book_epub_in_sessions",
         _materialize_local_book_epub,
     )
     monkeypatch.setattr(
@@ -1114,6 +1120,7 @@ async def test_get_content_units_with_status_reading_mode_falls_back_for_too_lar
             None,
             "u_huge",
             db_session,
+            session_factory=borrowed_session_factory(db_session),
         )
     assert blocked.value.status_code == 404
     assert fallback_calls == []
@@ -1125,6 +1132,7 @@ async def test_get_content_units_with_status_reading_mode_falls_back_for_too_lar
         "reading",
         "u_huge",
         db_session,
+        session_factory=borrowed_session_factory(db_session),
     )
 
     assert payload["units"][0]["title"] == "Huge Chapter"
@@ -1145,6 +1153,7 @@ async def test_get_content_units_with_status_reading_mode_falls_back_for_too_lar
             None,
             "u_huge",
             db_session,
+            session_factory=borrowed_session_factory(db_session),
         )
     assert blocked_after_cache.value.status_code == 404
 
@@ -1182,7 +1191,7 @@ async def test_units_query_endpoint_paginates_lightweight_legacy_reading_fallbac
     await db_session.flush()
 
     async def _materialize_local_book_epub(db, materialized_item, **_kwargs):
-        assert db is db_session
+        assert callable(db)
         assert materialized_item.item_id == "huge-book-page"
         return "local-cache/huge-book-page.epub"
 
@@ -1214,7 +1223,7 @@ async def test_units_query_endpoint_paginates_lightweight_legacy_reading_fallbac
 
     monkeypatch.setattr(
         source_subscription_service,
-        "materialize_local_book_epub",
+        "materialize_local_book_epub_in_sessions",
         _materialize_local_book_epub,
     )
     monkeypatch.setattr(
