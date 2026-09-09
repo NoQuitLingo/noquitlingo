@@ -100,7 +100,7 @@ export function useClientReadInfiniteQuery<T, P>({
   const query = useInfiniteQuery<Page<T>, Error, Pages, QueryKey, PageParam<P>>(
     {
       queryKey: key,
-      meta: clientReadQueryMeta(scope, domain),
+      meta: clientReadQueryMeta(scope, domain, "infinite"),
       enabled:
         enabled &&
         Boolean(scope) &&
@@ -139,7 +139,8 @@ export function useClientReadInfiniteQuery<T, P>({
           epoch === lifecycle.current &&
           cache.getScope() === scope;
         const publish = (result: CacheReadResult<T>): Page<T> => {
-          if (!canPublish()) throw new CacheReadError("obsolete");
+          if (!canPublish())
+            throw new CacheReadError("obsolete", "page-publish");
           const previous = client.getQueryData<Pages>(key)?.pages[0];
           const lineage =
             param.index === 0

@@ -9,7 +9,12 @@ export type CacheReadErrorCode =
 
 /** Fixed technical codes; UI maps these to localized product copy. */
 export class CacheReadError extends Error {
-  constructor(public readonly code: CacheReadErrorCode) {
+  constructor(
+    public readonly code: CacheReadErrorCode,
+    /** Optional bounded evidence; never changes error/retry semantics. */
+    public readonly stage?:
+      "cancelled" | "runtime-fence" | "storage-fence" | "page-publish",
+  ) {
     super(`Client read: ${code}`);
     this.name = "CacheReadError";
   }

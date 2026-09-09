@@ -50,6 +50,8 @@ import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { startMobileQueryLifecycle } from "../src/lib/queryLifecycle";
 import { getMobileClientCache } from "../src/lib/mobileClientCache";
 import { bindClientReadQueryCache } from "@lumoralingo/shared";
+import { bindMobileClientReadDiagnostics } from "../src/features/diagnostics/clientReadDiagnostics";
+import { bindMobileClientReadStorageProbe } from "../src/features/diagnostics/clientReadStorageProbe";
 import { motionTokens } from "../src/styles/tokens";
 import { MobileAppThemeScope, useMobileTheme } from "../src/theme";
 import { reportMobileActionFailure } from "../src/utils/mobileActionFailure";
@@ -91,8 +93,21 @@ void SplashScreen.preventAutoHideAsync().catch((error) => {
 });
 
 function RootContent() {
+  const clientReadStorageProbeStarted = useRef(false);
   useEffect(
     () => bindClientReadQueryCache(queryClient, getMobileClientCache()),
+    [],
+  );
+  useEffect(
+    () => bindMobileClientReadDiagnostics(queryClient, getMobileClientCache()),
+    [],
+  );
+  useEffect(
+    () =>
+      bindMobileClientReadStorageProbe(
+        getMobileClientCache(),
+        clientReadStorageProbeStarted,
+      ),
     [],
   );
   useSemanticBackgroundActivitySources("mobile", "mobile");

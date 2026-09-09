@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { createClientCacheRuntime } from "./clientCacheRuntime";
 import { createMemoryCacheStorage } from "./memoryStorage";
-import type { CacheDomain, CacheInvalidation } from "./types";
+import type { CacheDomain, CacheInvalidation, CacheResource } from "./types";
 import type { MediaStorage } from "./media/types";
 import { publishApiMutation } from "@lumoralingo/api";
 import {
@@ -63,6 +63,79 @@ it("preserves both books and media when a route-only open completes in either ac
     expect(covers.invalidate).not.toHaveBeenCalled();
     expect(pages.invalidate).not.toHaveBeenCalled();
   } finally {
+    unbind();
+    runtime.dispose();
+  }
+});
+
+it("lets held cold content reads complete and persist once after a route-only open", async () => {
+  const covers = mediaStore();
+  const pages = mediaStore();
+  const json = createMemoryCacheStorage();
+  const commit = vi.spyOn(json, "commit");
+  const invalidate = vi.spyOn(json, "invalidate");
+  const runtime = createClientCacheRuntime(json, covers, pages);
+  runtime.cache.setScope("alice");
+  const unbind = bindClientCacheMutations(runtime.cache);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const resources = (["reading-core", "visual-content"] as const).map(
+    (domain) => ({
+      domain,
+      id: "cold-book",
+      representation: "open-retention-v1",
+      validate: (value: unknown): value is string => typeof value === "string",
+      fetch: vi.fn<CacheResource<string>["fetch"]>(async () => {
+        await held;
+        return { status: "modified", data: domain };
+      }),
+    }),
+  );
+  const completed = vi.fn();
+  const reads = resources.map((resource) =>
+    runtime.cache.read(resource).then((result) => {
+      completed(resource.domain);
+      return result;
+    }),
+  );
+  // Observe rejection immediately too, so a regression that cancels a flight
+  // remains an assertion failure rather than an unhandled promise rejection.
+  const settled = Promise.allSettled(reads);
+  try {
+    await vi.waitFor(() => {
+      for (const resource of resources)
+        expect(resource.fetch).toHaveBeenCalledOnce();
+    });
+    expect((await json.usage("alice")).entries).toBe(0);
+    publishApiMutation("alice", "POST", "/api/shelf/items/1/open");
+    for (const resource of resources)
+      expect(resource.fetch.mock.calls[0][0].signal.aborted).toBe(false);
+    expect(completed).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(covers.invalidate).not.toHaveBeenCalled();
+    expect(pages.invalidate).not.toHaveBeenCalled();
+    release();
+    await expect(Promise.all(reads)).resolves.toEqual(
+      resources.map(({ domain }) =>
+        expect.objectContaining({ data: domain, source: "network" }),
+      ),
+    );
+    expect(completed).toHaveBeenCalledTimes(2);
+    expect(commit).toHaveBeenCalledTimes(2);
+    for (const resource of resources) {
+      expect(completed).toHaveBeenCalledWith(resource.domain);
+      await expect(runtime.cache.read(resource)).resolves.toMatchObject({
+        data: resource.domain,
+        source: "disk",
+      });
+      expect(resource.fetch).toHaveBeenCalledOnce();
+    }
+    expect(commit).toHaveBeenCalledTimes(2);
+  } finally {
+    release();
+    await settled;
     unbind();
     runtime.dispose();
   }

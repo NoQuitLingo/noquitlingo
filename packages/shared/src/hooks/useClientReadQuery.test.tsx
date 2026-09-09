@@ -17,6 +17,7 @@ import type {
   CacheFetchResult,
   CacheResource,
   CacheInvalidation,
+  ClientCacheStorage,
 } from "../clientCache/types";
 
 (
@@ -98,6 +99,85 @@ afterEach(async () => {
 });
 
 describe("cache-backed live queries", () => {
+  it.each(["settled", "pending"])(
+    "retires and refreshes a retained navigation owner when a %s failed clear widens recovery to its scope",
+    async (timing) => {
+      const base = createMemoryCacheStorage();
+      const invalidate = vi
+        .fn<ClientCacheStorage["invalidate"]>(base.invalidate)
+        .mockRejectedValueOnce(new Error("native clear failed"));
+      cache.dispose();
+      cache = new ClientReadCache({ ...base, invalidate });
+      cache.setScope("account-a");
+      const notified = vi.fn();
+      cache.subscribe(notified);
+      resource = { ...resource, domain: "navigation" };
+      await cache.read(resource);
+      await vi.advanceTimersByTimeAsync(61_000);
+      const oldResponse = deferred<CacheFetchResult<Data>>();
+      fetcher.mockReturnValueOnce(oldResponse.promise);
+      await mount();
+      expect(hook.data?.title).toBe("cached");
+      expect(hook.isFetching).toBe(true);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+
+      fetcher.mockResolvedValue(changed("recovered navigation"));
+      await act(async () => {
+        const failed = cache.invalidate(["statistics"]);
+        if (timing === "settled") expect(await failed).toBe(false);
+        expect(cache.canRestoreScope("account-a")).toBe(false);
+        const recovery = cache.invalidate(["user-state-preview"]);
+        expect(await failed).toBe(false);
+        expect(await recovery).toBe(true);
+      });
+      expect(invalidate).toHaveBeenLastCalledWith(
+        "account-a",
+        undefined,
+        undefined,
+      );
+      oldResponse.resolve(changed("late obsolete navigation"));
+      await flush();
+
+      expect(hook.error).toBeNull();
+      expect(hook.data?.title).toBe("recovered navigation");
+      expect(hook.isFetching).toBe(false);
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(
+        notified.mock.calls.filter(
+          ([change]) =>
+            change.kind === "invalidate" &&
+            change.scope === "account-a" &&
+            change.domains === undefined,
+        ),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("keeps an in-flight retained navigation refresh when an ordinary unrelated clear succeeds", async () => {
+    resource = { ...resource, domain: "navigation" };
+    await cache.read(resource);
+    await vi.advanceTimersByTimeAsync(61_000);
+    const pending = deferred<CacheFetchResult<Data>>();
+    fetcher.mockReturnValueOnce(pending.promise);
+    await mount();
+    expect(hook.data?.title).toBe("cached");
+    expect(hook.isFetching).toBe(true);
+    await act(async () => {
+      expect(
+        await cache.invalidate([
+          "user-state-preview",
+          "statistics",
+          "review-preview",
+        ]),
+      ).toBe(true);
+    });
+    pending.resolve(changed("fresh navigation"));
+    await flush();
+    expect(hook.error).toBeNull();
+    expect(hook.data?.title).toBe("fresh navigation");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("does not resurrect a fresh query snapshot when a mutation happened while its view was unmounted", async () => {
     const stop = bindClientReadQueryCache(client, cache);
     await mount();
@@ -242,6 +322,92 @@ describe("cache-backed live queries", () => {
     });
     await flush();
     expect(hook.data?.title).toBe("peer mutation");
+  });
+
+  it("keeps a recovery clear's peer denial scoped while unrelated navigation refreshes", async () => {
+    const base = createMemoryCacheStorage();
+    let emitPeer!: (change: CacheInvalidation) => void;
+    const published: CacheInvalidation[] = [];
+    const invalidate = vi
+      .fn<ClientCacheStorage["invalidate"]>(async (scope, domains, reason) => {
+        await base.invalidate(scope, domains, reason);
+        const event = { scope, domains, reason };
+        published.push(event);
+        emitPeer(event);
+      })
+      .mockRejectedValueOnce(new Error("native clear failed"));
+    const origin = new ClientReadCache({ ...base, invalidate });
+    origin.setScope("account-a");
+    cache.dispose();
+    cache = new ClientReadCache({
+      ...base,
+      subscribe(listener) {
+        emitPeer = listener;
+        return () => undefined;
+      },
+    });
+    cache.setScope("account-a");
+    resource = { ...resource, domain: "navigation" };
+    const visualFetch = vi.fn(async () => changed("visual content"));
+    const visualResource: CacheResource<Data> = {
+      ...resource,
+      domain: "visual-content",
+      fetch: visualFetch,
+    };
+    let visual!: ReturnType<typeof useClientReadQuery<Data>>;
+    function Peer() {
+      hook = useClientReadQuery({
+        cache,
+        resource,
+        queryKey: ["peer-navigation"],
+      });
+      visual = useClientReadQuery({
+        cache,
+        resource: visualResource,
+        queryKey: ["peer-visual"],
+      });
+      return null;
+    }
+    try {
+      await act(async () => {
+        renderer = create(
+          <QueryClientProvider client={client}>
+            <Peer />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+      expect(hook.data?.title).toBe("cached");
+      expect(visual.data?.title).toBe("visual content");
+      expect(await origin.invalidate(["statistics"])).toBe(false);
+      fetcher.mockResolvedValue(changed("refreshed navigation"));
+      await act(async () => {
+        expect(
+          await origin.invalidateScope(
+            "account-a",
+            ["visual-content"],
+            "forbidden",
+          ),
+        ).toBe(true);
+      });
+      await flush();
+      expect(hook.error).toBeNull();
+      expect(hook.data?.title).toBe("refreshed navigation");
+      expect(visual.error).toMatchObject({ code: "forbidden" });
+      expect(visual.data).toBeUndefined();
+      expect(visualFetch).toHaveBeenCalledOnce();
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(published).toEqual([
+        {
+          scope: "account-a",
+          domains: ["visual-content"],
+          reason: "forbidden",
+        },
+        { scope: "account-a", domains: undefined, reason: undefined },
+      ]);
+    } finally {
+      origin.dispose();
+    }
   });
 
   it("does not expose another account's in-memory query data", async () => {

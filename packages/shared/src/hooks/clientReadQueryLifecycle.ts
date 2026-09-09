@@ -5,8 +5,9 @@ import type { CacheDomain } from "../clientCache/types";
 export const clientReadQueryMeta = (
   scope: string | null,
   domain: CacheDomain,
+  shape: "live" | "single" | "infinite" = "live",
 ) => ({
-  lumoraClientRead: { scope, domain },
+  lumoraClientRead: { scope, domain, shape },
 });
 
 /** Mounted hooks coordinate their own visible reset/denial. This app-level

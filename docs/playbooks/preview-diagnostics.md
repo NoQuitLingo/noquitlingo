@@ -13,6 +13,35 @@ This is the single authenticated diagnostic channel for internal Preview builds.
 
 Mobile callers use `beginPreviewDiagnostics(...)` from `apps/mobile/src/features/diagnostics/previewDiagnostics.ts`. That deep module owns hashing, sanitization, account-scoped retry, app/device context, upload timing, and persistence. Feature wrappers should only record domain state and counters.
 
+Cache-backed Mobile queries have a Preview-only, read-only observer at the root
+lifetime. A failure starts a `client_read_cache` snapshot with at most 16 preceding
+query/invalidations states, fixed error categories, domain names and numeric query
+sequence IDs. Recovery, query removal and scope changes close the snapshot; at
+most three failure snapshots start per scope lifetime. Neither query keys nor
+source/account identities, payloads or exception messages enter these events.
+This observer does not retry requests, clear caches or change Query options.
+Query metadata explicitly distinguishes single cache results, infinite cache
+pages and live results. Cache recovery requires a retained result with no failed
+pages, not merely Query `success` or an empty page list. Live-query recovery uses
+successful, idle Query state with data other than `undefined` (`null` is valid),
+without inspecting live payload fields. Hook-local denial/expiry state is outside
+this observer; query recovery and invalidation events do not assert that a screen
+is ready.
+For obsolete reads, `trigger` admits only fixed failure stages (`cancelled`,
+`runtime-fence`, `storage-fence`, `page-publish`); unclassified values become
+`UNKNOWN`. These identify the failing boundary, not a unique cause or an HTTP
+status. No arbitrary error properties or messages are uploaded.
+
+The Preview root also runs one synthetic `client_cache_storage` contract probe
+after an account cache scope is admitted. It opens only an independent Expo SQLite
+`:memory:` connection (`useNewConnection: true`), never the application cache
+database. It measures the legacy leading-NUL binding collision and exercises the
+current adapter's domain/account isolation and obsolete-writer rejection. Events
+contain only fixed booleans, counters and outcomes, without SQL, keys or payloads.
+The observer ends after 15 seconds or on scope change/unmount; late native work
+cannot publish another result and closes its owned connection when it settles.
+This probe neither changes real cache state nor blocks application startup.
+
 ## API
 
 All routes require a valid access token.

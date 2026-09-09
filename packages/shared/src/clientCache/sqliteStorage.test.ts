@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createSqliteCacheStorage,
+  type CacheSqlConnection,
   type CacheSqlDatabase,
 } from "./sqliteStorage";
 import { CLIENT_CACHE_LIMITS, CLIENT_CACHE_STORAGE_VERSION } from "./policies";
-import { createCacheKey, utf8ByteLength } from "./identity";
+import { createCacheKey, createCacheScope, utf8ByteLength } from "./identity";
 import type { CacheDomain, CacheEntry } from "./types";
 
 const databases: DatabaseSync[] = [];
@@ -51,6 +52,33 @@ function open(path = ":memory:") {
   };
   return { driver, sqlite };
 }
+
+/** Model a native string boundary while retaining real SQLite transactions. */
+function mapStringBindings(
+  driver: CacheSqlDatabase,
+  convert: (value: string) => string,
+): CacheSqlDatabase {
+  const connection = (tx: CacheSqlConnection): CacheSqlConnection => ({
+    run: (sql, values = []) =>
+      tx.run(
+        sql,
+        values.map((value) =>
+          typeof value === "string" ? convert(value) : value,
+        ),
+      ),
+    all: (sql, values = []) =>
+      tx.all(
+        sql,
+        values.map((value) =>
+          typeof value === "string" ? convert(value) : value,
+        ),
+      ),
+  });
+  return {
+    ...connection(driver),
+    transaction: (work) => driver.transaction((tx) => work(connection(tx))),
+  };
+}
 function entry(overrides: Partial<CacheEntry> = {}): CacheEntry {
   const payload = JSON.stringify({ title: "cached 中🙂" });
   return {
@@ -78,6 +106,128 @@ afterEach(() => {
 });
 
 describe("real SQLite client cache storage", () => {
+  it("isolates domains and accounts through the Expo C-string argument boundary", async () => {
+    const { driver } = open();
+    // Expo's pinned JSI StringFrontendConverter calls NewStringUTF(c_str()).
+    // The SQL binding's later explicit length cannot restore a truncated NUL.
+    const storage = await createSqliteCacheStorage(
+      mapStringBindings(driver, (value) => value.split("\0", 1)[0]),
+    );
+    const scope = createCacheScope(
+      "https://example.test/deploy",
+      '学习者😀\0"\\',
+    );
+    const otherScope = createCacheScope(
+      "https://example.test/deploy",
+      '学习者😀\0"\\other',
+    );
+    const key = createCacheKey({
+      domain: "navigation",
+      id: "directory",
+      representation: "directory-v1",
+    });
+    const row = entry({ scope, key });
+    const other = { ...row, scope: otherScope };
+    const first = await storage.read(scope, key, 100);
+    const another = await storage.read(otherScope, key, 100);
+    await storage.invalidate(scope, ["statistics"]);
+    expect((await storage.read(scope, key, 100)).generation).toBe(
+      first.generation,
+    );
+    expect(
+      await storage.commit(row, first.generation, CLIENT_CACHE_LIMITS, 100),
+    ).toMatchObject({ status: "stored" });
+    await storage.invalidate(scope, ["navigation"]);
+    expect(
+      await storage.commit(row, first.generation, CLIENT_CACHE_LIMITS, 100),
+    ).toMatchObject({ status: "obsolete" });
+    expect((await storage.read(otherScope, key, 100)).generation).toBe(
+      another.generation,
+    );
+    expect(
+      await storage.commit(other, another.generation, CLIENT_CACHE_LIMITS, 100),
+    ).toMatchObject({ status: "stored" });
+    const refreshed = await storage.read(scope, key, 100);
+    await storage.invalidate(scope);
+    expect(
+      await storage.commit(row, refreshed.generation, CLIENT_CACHE_LIMITS, 100),
+    ).toMatchObject({ status: "obsolete" });
+    expect((await storage.read(otherScope, key, 100)).entry).not.toBeNull();
+  });
+
+  it.each(["literal NUL", "native-truncated"])(
+    "rebuilds v3 JSON rows while retaining and fencing %s legacy tombstones and writers",
+    async (boundary) => {
+      const { driver, sqlite } = open();
+      const scope = createCacheScope("https://example.test", "alice");
+      const key = createCacheKey({
+        domain: "navigation",
+        id: "directory",
+        representation: "directory-v1",
+      });
+      // Keep this old-owner binding immutable across the upgrade. Merely using
+      // the new helper with an old number would not test an actual v3 writer.
+      const oldDriver = mapStringBindings(driver, (value) => {
+        let legacy = value;
+        try {
+          const parsed: unknown = JSON.parse(value);
+          if (Array.isArray(parsed) && parsed[0] === "client-cache-domain-v2")
+            legacy = `\0${JSON.stringify([parsed[1], parsed[2]])}`;
+        } catch {
+          /* Opaque keys and legacy NUL prefixes are already v3 values. */
+        }
+        return boundary === "native-truncated"
+          ? legacy.split("\0", 1)[0]
+          : legacy;
+      });
+      const oldOwner = await createSqliteCacheStorage(oldDriver);
+      const before = await oldOwner.read(scope, key, 100);
+      const row = entry({ scope, key });
+      expect(
+        await oldOwner.commit(row, before.generation, CLIENT_CACHE_LIMITS, 100),
+      ).toMatchObject({ status: "stored" });
+      sqlite
+        .prepare(
+          "INSERT INTO cache_scopes (scope, generation, pageRevision) VALUES (?, ?, ?)",
+        )
+        .run("removed-account", 7, 12);
+      sqlite.exec("PRAGMA user_version = 3");
+      const upgraded = await createSqliteCacheStorage(driver);
+      expect(await upgraded.usage()).toEqual({ entries: 0, bytes: 0 });
+      const legacyKey =
+        boundary === "native-truncated"
+          ? ""
+          : `\0${JSON.stringify([scope, "navigation"])}`;
+      expect(
+        sqlite
+          .prepare("SELECT generation FROM cache_scopes WHERE scope = ?")
+          .get(legacyKey),
+      ).toEqual({ generation: before.generation + 1 });
+      expect(
+        sqlite
+          .prepare(
+            "SELECT generation, pageRevision FROM cache_scopes WHERE scope = ?",
+          )
+          .get("removed-account"),
+      ).toEqual({ generation: 8, pageRevision: 12 });
+      expect(
+        await oldOwner.commit(row, before.generation, CLIENT_CACHE_LIMITS, 100),
+      ).toMatchObject({ status: "obsolete" });
+      const fresh = await upgraded.read(scope, key, 100);
+      expect(
+        await upgraded.commit(row, fresh.generation, CLIENT_CACHE_LIMITS, 100),
+      ).toMatchObject({ status: "stored" });
+      await createSqliteCacheStorage(driver);
+      expect((await upgraded.read(scope, key, 100)).entry).not.toBeNull();
+      expect(sqlite.prepare("PRAGMA user_version").get()).toEqual({
+        user_version: CLIENT_CACHE_STORAGE_VERSION,
+      });
+      expect(sqlite.prepare("PRAGMA integrity_check").get()).toEqual({
+        integrity_check: "ok",
+      });
+    },
+  );
+
   it("filters usage by exact scope and domain sets without changing stored data", async () => {
     const { driver } = open();
     const storage = await createSqliteCacheStorage(driver);

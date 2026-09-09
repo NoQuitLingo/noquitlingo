@@ -20,7 +20,15 @@ export function cacheKeyDomain(key: string): CacheDomain | null {
   }
 }
 function domainScope(scope: string, domain: CacheDomain) {
-  return `\0${JSON.stringify([scope, domain])}`;
+  // Expo's Android JSI bridge passes strings through NewStringUTF(c_str()).
+  // A NUL prefix collapses every domain/account to the empty string before
+  // SQLite receives it. Printable ASCII also avoids modified-UTF-8 ambiguity
+  // for supplementary Unicode while preserving the exact canonical identity.
+  return JSON.stringify(["client-cache-domain-v2", scope, domain]).replace(
+    /[\u007f-\uffff]/g,
+    (character) =>
+      `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 }
 export function cacheGenerationScope(scope: string, key: string) {
   const domain = cacheKeyDomain(key);

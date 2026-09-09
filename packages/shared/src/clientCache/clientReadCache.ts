@@ -52,7 +52,7 @@ function validators(entry?: CacheValidators | null): CacheValidators {
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const abort = () => reject(new CacheReadError("obsolete"));
+    const abort = () => reject(new CacheReadError("obsolete", "cancelled"));
     signal.addEventListener("abort", abort, { once: true });
     promise
       .then(resolve, reject)
@@ -149,33 +149,51 @@ export class ClientReadCache {
     domains?: readonly CacheDomain[],
     reason?: CacheDenialReason,
   ): Promise<boolean> {
+    const previous = this.invalidations.get(scope);
+    const recoveringFailedClear =
+      this.blockedStorageScopes.has(scope) && !previous;
+    let effectiveDomains = recoveringFailedClear ? undefined : domains;
     if (scope === this.scope) {
       // A separate live owner can deny access before cached content revalidates.
       // Fence display even when the adapter has no peer notifications.
       if (reason) this.emit({ kind: "denied", scope, domains, reason });
-      this.cancelFlights(domains);
-      this.emit({ kind: "invalidate", scope, domains });
+      this.cancelFlights(effectiveDomains);
+      this.emit({ kind: "invalidate", scope, domains: effectiveDomains });
     }
-    const previous = this.invalidations.get(scope);
-    const recoveringFailedClear =
-      this.blockedStorageScopes.has(scope) && !previous;
     this.blockedStorageScopes.add(scope);
     const operation = (async () => {
       const previousSucceeded = await previous;
+      let mayContinueCleanup = true;
       try {
+        if (previous && !previousSucceeded && effectiveDomains) {
+          // Recovery clears every domain's durable generation. Mounted owners
+          // must retire and restart before that fence advances, including reads
+          // outside the originally requested domains that were left running.
+          effectiveDomains = undefined;
+          if (scope === this.scope) {
+            this.cancelFlights();
+            this.emit({ kind: "invalidate", scope });
+          }
+        }
         // After any failed clear, clear the whole scope before trusting disk again.
-        await this.storageOperation(() =>
-          this.storage.invalidate(
-            scope,
-            recoveringFailedClear || (previous && !previousSucceeded)
-              ? undefined
-              : domains,
-            reason,
-          ),
-        );
+        await this.storageOperation(async () => {
+          if (reason && domains && !effectiveDomains) {
+            // The recovery's physical cleanup is wider than its denial. Peers
+            // must latch only the authoritative domains, then refresh the rest.
+            await this.storage.invalidate(scope, domains, reason);
+            // A timed-out native first step may settle later; never admit a
+            // second write after the shared operation's deadline has expired.
+            if (!mayContinueCleanup) return;
+            await this.storage.invalidate(scope, undefined, undefined);
+          } else {
+            await this.storage.invalidate(scope, effectiveDomains, reason);
+          }
+        });
         return true;
       } catch {
         return false;
+      } finally {
+        mayContinueCleanup = false;
       }
     })();
     this.invalidations.set(scope, operation);
@@ -192,7 +210,7 @@ export class ClientReadCache {
     options: CacheReadOptions<T> = {},
   ): Promise<CacheReadResult<T>> {
     if (!this.scope || options.signal?.aborted) {
-      return Promise.reject(new CacheReadError("obsolete"));
+      return Promise.reject(new CacheReadError("obsolete", "runtime-fence"));
     }
     const scope = this.scope;
     const epoch = this.epoch;
@@ -252,7 +270,7 @@ export class ClientReadCache {
       const abort = () => {
         if (settled) return;
         cleanup();
-        reject(flight.failure ?? new CacheReadError("obsolete"));
+        reject(flight.failure ?? new CacheReadError("obsolete", "cancelled"));
       };
       flight.listeners.add(onCached);
       options.signal?.addEventListener("abort", abort, { once: true });
@@ -296,7 +314,7 @@ export class ClientReadCache {
         flight.controller.signal.aborted
       ) {
         this.record(resource.domain, "obsolete");
-        throw new CacheReadError("obsolete");
+        throw new CacheReadError("obsolete", "runtime-fence");
       }
     };
     try {
@@ -538,7 +556,7 @@ export class ClientReadCache {
           );
           check();
           if (committed.status === "obsolete")
-            throw new CacheReadError("obsolete");
+            throw new CacheReadError("obsolete", "storage-fence");
           pageRevision =
             committed.status === "stored" ? committed.pageRevision : undefined;
           if (committed.evicted)
@@ -585,14 +603,14 @@ export class ClientReadCache {
         };
         const abort = () => {
           this.fetchWaiters.delete(done);
-          reject(new CacheReadError("obsolete"));
+          reject(new CacheReadError("obsolete", "cancelled"));
         };
         this.fetchWaiters.add(done);
         signal.addEventListener("abort", abort, { once: true });
         if (signal.aborted) abort();
       });
     }
-    if (signal.aborted) throw new CacheReadError("obsolete");
+    if (signal.aborted) throw new CacheReadError("obsolete", "cancelled");
     this.activeFetches++;
     return () => {
       this.activeFetches--;

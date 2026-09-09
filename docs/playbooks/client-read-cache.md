@@ -441,8 +441,16 @@ Selected-domain invalidation cancels and durably fences only those domains: a
 progress/statistics mutation must not abort or obsolete a subtitle refresh. Whole
 scope clear increments every admitted domain's tombstone. Canonical keys supply
 the domain even for cold misses; legacy opaque storage keys retain conservative
-whole-scope fencing. Storage version 3 preserves tombstones, including cold read
-tombstones, when rebuilding disposable payloads. Keep generations for empty
+whole-scope fencing. Domain tombstone identities use canonical printable-ASCII
+JSON, never a leading NUL: the pinned Android Expo JNI string converter uses
+`NewStringUTF(...c_str())` before SQLite binding, which truncates NUL-prefixed
+identities to the same empty string. A successful unrelated-domain clear can
+then obsolete an active navigation write. SQLite's own length-aware bind cannot
+repair strings already truncated by the bridge.
+Storage version 4 rebuilds only disposable JSON entries and advances retained
+tombstones, including legacy/empty and cold-read tombstones, to fence old writers.
+Media files/indexes, explicit downloads and business stores are unaffected.
+Keep generations for empty
 scopes so late writes cannot recreate removed-account data. Multi-tab/window
 adapters notify peers, which cancel only affected requests and refresh consumers.
 Peer notifications include the affected domains and confirmed denial reason.
@@ -484,6 +492,18 @@ eligible again only after the owner's successful recovery clear. Cancellation,
 scope change and ABA retire the waiting read. Every exit clears its timer and
 leaves no background read task following the queue or persisting a late result;
 the clear operations themselves remain owned by the invalidation owner.
+
+If recovery widens a selected-domain clear to the full scope, cancellation and
+consumer invalidation must widen with the actual durable generation change.
+This also applies when an earlier queued clear fails after the next clear was
+requested. Otherwise an unrelated retained navigation refresh can receive HTTP
+200 but fail its old-generation commit without its live owner restarting.
+Ordinary successful selected-domain clears remain narrow.
+When the recovery also carries a narrow denial, first publish/persist that denial
+for its original domains, then perform the wider cleanup without a denial reason.
+Peers must not latch unrelated resources as forbidden. Both steps share the
+existing storage deadline; a timed-out first step cannot later launch the second,
+and either step's failure retains persistence quarantine.
 
 The same latest-tail contract applies to media reads. Key-specific image clears
 cancel only matching flights, so an unrelated image read can remain active while

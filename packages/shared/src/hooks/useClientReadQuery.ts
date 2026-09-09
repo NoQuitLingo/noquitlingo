@@ -73,7 +73,7 @@ export function useClientReadQuery<T>({
   const query = useQuery<Snapshot<T>, Error>(
     {
       queryKey: key,
-      meta: clientReadQueryMeta(scope, resource.domain),
+      meta: clientReadQueryMeta(scope, resource.domain, "single"),
       enabled: enabled && Boolean(scope) && deniedIdentity !== identity,
       // Disk restoration must run even when native connectivity says offline.
       // Only these explicitly cache-backed reads opt out of network pausing.

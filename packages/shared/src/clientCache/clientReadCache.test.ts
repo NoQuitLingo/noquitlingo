@@ -61,6 +61,178 @@ function harness(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 }
 
 describe("client read cache", () => {
+  it.each(["denial", "cleanup"])(
+    "keeps recovery quarantined when its %s step fails without widening the denial",
+    async (failedStep) => {
+      const base = createMemoryCacheStorage();
+      const invalidate = vi
+        .fn<ClientCacheStorage["invalidate"]>(async (...args) => {
+          const isDenial = args[2] === "forbidden";
+          if (isDenial === (failedStep === "denial"))
+            throw new Error("native clear failed");
+          return base.invalidate(...args);
+        })
+        .mockRejectedValueOnce(new Error("initial clear failed"));
+      const { cache } = harness({ ...base, invalidate });
+      try {
+        expect(await cache.invalidate(["statistics"])).toBe(false);
+        expect(
+          await cache.invalidateScope(scopeA, ["visual-content"], "forbidden"),
+        ).toBe(false);
+        expect(cache.canRestoreScope(scopeA)).toBe(false);
+        expect(invalidate.mock.calls.slice(1)).toEqual(
+          failedStep === "denial"
+            ? [[scopeA, ["visual-content"], "forbidden"]]
+            : [
+                [scopeA, ["visual-content"], "forbidden"],
+                [scopeA, undefined, undefined],
+              ],
+        );
+      } finally {
+        cache.dispose();
+      }
+    },
+  );
+
+  it("does not start a recovery cleanup after its denial step settles beyond the shared deadline", async () => {
+    vi.useFakeTimers();
+    const base = createMemoryCacheStorage();
+    const entered = deferred<void>();
+    const release = deferred<void>();
+    const invalidate = vi
+      .fn<ClientCacheStorage["invalidate"]>(async (...args) => {
+        entered.resolve();
+        await release.promise;
+        return base.invalidate(...args);
+      })
+      .mockRejectedValueOnce(new Error("initial clear failed"));
+    const { cache } = harness({ ...base, invalidate });
+    try {
+      expect(await cache.invalidate(["statistics"])).toBe(false);
+      const recovery = cache.invalidateScope(
+        scopeA,
+        ["visual-content"],
+        "forbidden",
+      );
+      await entered.promise;
+      await vi.advanceTimersByTimeAsync(CACHE_STORAGE_DEADLINE_MS);
+      expect(await recovery).toBe(false);
+      expect(cache.canRestoreScope(scopeA)).toBe(false);
+      release.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(invalidate.mock.calls.slice(1)).toEqual([
+        [scopeA, ["visual-content"], "forbidden"],
+      ]);
+      expect(cache.canRestoreScope(scopeA)).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      release.resolve();
+      cache.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("shares one deadline between a recovery denial and full cleanup, without trusting late success", async () => {
+    vi.useFakeTimers();
+    const base = createMemoryCacheStorage();
+    const denialEntered = deferred<void>();
+    const denialRelease = deferred<void>();
+    const cleanupEntered = deferred<void>();
+    const cleanupRelease = deferred<void>();
+    const invalidate = vi
+      .fn<ClientCacheStorage["invalidate"]>(async (...args) => {
+        if (args[2]) {
+          denialEntered.resolve();
+          await denialRelease.promise;
+        } else {
+          cleanupEntered.resolve();
+          await cleanupRelease.promise;
+        }
+        return base.invalidate(...args);
+      })
+      .mockRejectedValueOnce(new Error("initial clear failed"));
+    const { cache } = harness({ ...base, invalidate });
+    try {
+      expect(await cache.invalidate(["statistics"])).toBe(false);
+      const settled = vi.fn();
+      const recovery = cache
+        .invalidateScope(scopeA, ["visual-content"], "forbidden")
+        .then((value) => {
+          settled(value);
+          return value;
+        });
+      await denialEntered.promise;
+      await vi.advanceTimersByTimeAsync(CACHE_STORAGE_DEADLINE_MS - 500);
+      denialRelease.resolve();
+      await cleanupEntered.promise;
+      await vi.advanceTimersByTimeAsync(499);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await recovery).toBe(false);
+      cleanupRelease.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cache.canRestoreScope(scopeA)).toBe(false);
+      expect(invalidate.mock.calls.slice(1)).toEqual([
+        [scopeA, ["visual-content"], "forbidden"],
+        [scopeA, undefined, undefined],
+      ]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      denialRelease.resolve();
+      cleanupRelease.resolve();
+      cache.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not release a succeeding recovery's quarantine while a later clear still owns its tail", async () => {
+    const base = createMemoryCacheStorage();
+    const recoveryEntered = deferred<void>();
+    const recoveryRelease = deferred<void>();
+    const tailEntered = deferred<void>();
+    const tailRelease = deferred<void>();
+    const invalidate = vi
+      .fn<ClientCacheStorage["invalidate"]>(async (...args) => {
+        if (!args[1]) {
+          recoveryEntered.resolve();
+          await recoveryRelease.promise;
+        } else if (args[1][0] === "review-preview") {
+          tailEntered.resolve();
+          await tailRelease.promise;
+          throw new Error("tail clear failed");
+        }
+        return base.invalidate(...args);
+      })
+      .mockRejectedValueOnce(new Error("initial clear failed"));
+    const { cache } = harness({ ...base, invalidate });
+    try {
+      expect(await cache.invalidate(["statistics"])).toBe(false);
+      const recovery = cache.invalidateScope(
+        scopeA,
+        ["visual-content"],
+        "forbidden",
+      );
+      await recoveryEntered.promise;
+      const tail = cache.invalidate(["review-preview"]);
+      recoveryRelease.resolve();
+      expect(await recovery).toBe(true);
+      await tailEntered.promise;
+      expect(cache.canRestoreScope(scopeA)).toBe(false);
+      tailRelease.resolve();
+      expect(await tail).toBe(false);
+      expect(cache.canRestoreScope(scopeA)).toBe(false);
+      expect(invalidate.mock.calls.slice(1)).toEqual([
+        [scopeA, ["visual-content"], "forbidden"],
+        [scopeA, undefined, undefined],
+        [scopeA, ["review-preview"], undefined],
+      ]);
+    } finally {
+      recoveryRelease.resolve();
+      tailRelease.resolve();
+      cache.dispose();
+    }
+  });
+
   it.each(["after a prior clear", "after an initially empty queue"])(
     "persists a player refresh when another domain clear starts %s",
     async (timing) => {
@@ -529,7 +701,10 @@ describe("client read cache", () => {
     const pending = deferred<CacheFetchResult<Data>>();
     const fetch = vi.fn(() => pending.promise);
     const read = cache.read(resource(fetch));
-    const rejected = expect(read).rejects.toMatchObject({ code: "obsolete" });
+    const rejected = expect(read).rejects.toMatchObject({
+      code: "obsolete",
+      stage: "storage-fence",
+    });
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     await storage.invalidate(scopeA);
     pending.resolve(changed("obsolete"));
@@ -642,7 +817,10 @@ describe("client read cache", () => {
     const fetch = vi.fn(() => pending.promise);
     const controller = new AbortController();
     const first = cache.read(resource(fetch), { signal: controller.signal });
-    const rejected = expect(first).rejects.toMatchObject({ code: "obsolete" });
+    const rejected = expect(first).rejects.toMatchObject({
+      code: "obsolete",
+      stage: "cancelled",
+    });
     const second = cache.read(resource(fetch));
     controller.abort();
     await rejected;
@@ -651,6 +829,17 @@ describe("client read cache", () => {
       data: { title: "second reader" },
     });
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("labels a read without an active scope as a runtime fence without starting work", async () => {
+    const { cache } = harness();
+    cache.setScope(null);
+    const fetch = vi.fn(async () => changed("unused"));
+    await expect(cache.read(resource(fetch))).rejects.toMatchObject({
+      code: "obsolete",
+      stage: "runtime-fence",
+    });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("bounds network concurrency and releases aborted old-scope work", async () => {

@@ -57,4 +57,6 @@ export const CLIENT_CACHE_LIMITS: CacheLimits = Object.freeze({
 
 export const CLIENT_CACHE_MAX_PAGES = 3;
 export const CLIENT_CACHE_SCHEMA = 1 as const;
-export const CLIENT_CACHE_STORAGE_VERSION = 3;
+// v4 rebuilds disposable JSON rows when replacing native-unsafe NUL tombstones.
+// Existing adapter upgrades preserve/increment old tombstones to fence writers.
+export const CLIENT_CACHE_STORAGE_VERSION = 4;
