@@ -227,3 +227,132 @@ async def test_distinct_practice_steps_preserve_order_and_every_payload(
         assert {step.user_input for step in steps} == {
             f"Fixture message {index}" for index in range(4)
         }
+
+
+@pytest.mark.asyncio
+async def test_duplicate_vocabulary_lookups_increment_once_per_window(
+    competing_databases,
+):
+    from app.models.orm import VocabLearningLog
+    from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
+
+    factories = competing_databases
+    first_at = datetime.now(UTC) - timedelta(minutes=2)
+
+    async def lookup(session, _index, *, now=first_at):
+        return await record_vocabulary_lookup(
+            db=session,
+            user_id="fixture-user",
+            word="concurrent",
+            source_type="epub",
+            source_id="epub:fixture:0",
+            context_sentence="A concurrent lookup is counted once.",
+            now=now,
+        )
+
+    first = await _compete(factories, lookup)
+    assert sum(result.status == "logged" for result in first) == 1
+
+    async def repeat(session, index):
+        return await lookup(session, index, now=first_at + timedelta(minutes=1))
+
+    repeated = await _compete(factories, repeat)
+    assert sum(result.status == "repeat_recorded" for result in repeated) == 1
+    assert {result.record_id for result in first + repeated} == {first[0].record_id}
+    async with factories[0]() as session:
+        row = await session.scalar(select(VocabLearningLog))
+        assert row.lookup_count == 2
+        assert row.first_looked_up_at == first_at
+        assert row.last_looked_up_at == first_at + timedelta(minutes=1)
+
+
+@pytest.mark.asyncio
+async def test_reading_evidence_session_signals_and_completion_converge(
+    competing_databases,
+):
+    from app.models.orm import ReadingReviewEvidence, ReadingReviewSessionSignal
+    from app.services.learning.reading_review_service import (
+        complete_reading_review_session,
+        record_ordinary_reading_query,
+        record_reading_session_signal,
+        start_reading_review_session,
+    )
+    from tests.test_reading_review_service import _add_reading_unit
+
+    factories = competing_databases
+    now = datetime.now(UTC)
+    async with factories[0]() as session:
+        await _add_reading_unit(session)
+        await session.commit()
+
+    async def enroll(session, _index):
+        return await record_ordinary_reading_query(
+            db=session,
+            user_id="fixture-user",
+            source_type="epub",
+            unit_source_id="epub:book:0",
+            sentence_index=1,
+            sentence_text="A difficult sentence.",
+            query="difficult",
+            observed_at=now - timedelta(days=2),
+        )
+
+    enrolled = await _compete(factories, enroll)
+    assert sum(result.created for result in enrolled) == 1
+    assert len({result.item.id for result in enrolled}) == 1
+    assert len({result.schedule.id for result in enrolled}) == 1
+
+    async def start(session, _index):
+        return await start_reading_review_session(
+            db=session,
+            user_id="fixture-user",
+            item_id=enrolled[0].item.id,
+            started_at=now,
+        )
+
+    started = await _compete(factories, start)
+    assert sum(not result.resumed for result in started) == 1
+    assert len({result.session.id for result in started}) == 1
+    session_id = started[0].session.id
+
+    async def signal(session, _index):
+        return await record_reading_session_signal(
+            db=session,
+            user_id="fixture-user",
+            session_id=session_id,
+            unit_source_id="epub:book:0",
+            sentence_index=1,
+            sentence_text="A difficult sentence.",
+            query="difficult",
+            observed_at=now,
+        )
+
+    await _compete(factories, signal)
+
+    async def complete(session, _index):
+        return await complete_reading_review_session(
+            db=session,
+            user_id="fixture-user",
+            session_id=session_id,
+            answered_at=now,
+        )
+
+    completed = await _compete(factories, complete)
+    assert all(result == completed[0] for result in completed)
+    assert completed[0].signal_count == 1
+    assert completed[0].rating == "Hard"
+    async with factories[0]() as session:
+        evidence = await session.scalar(select(ReadingReviewEvidence))
+        # Four ordinary observations and one unique review signal, not four
+        # duplicate signals, contribute to the same evidence record.
+        assert evidence.occurrence_count == 5
+        assert (
+            await session.scalar(
+                select(func.count()).select_from(ReadingReviewSessionSignal)
+            )
+            == 1
+        )
+        assert (
+            await session.scalar(select(func.count()).select_from(ReviewTransition))
+            == 1
+        )

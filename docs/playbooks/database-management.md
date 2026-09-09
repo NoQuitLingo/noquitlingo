@@ -87,12 +87,15 @@ reconstructed by relabeling every historical value.
   use its helper, not issue a second raw `BEGIN` after SQLAlchemy's begin event.
   In-memory SQLite retains explicit deferred transactions.
 - `tests/test_sqlite_business_concurrency.py` exercises actual Podcast sequence
-  ingestion, Sentence Review answers and Practice step ordering with competing
+  ingestion, Sentence/Reading Review, vocabulary history and Practice ordering with competing
   independent sessions, both one business owner and two independent connections
   to the same file. Duplicate Podcast sequences accrue activity once, repeated
   Review answers create one transition, and distinct Practice steps retain all
   payloads with unique ordering. The fixture installs the production pool/BEGIN
   policy; the ordinary deferred rollback fixture is not this concurrency proof.
+  Reading enrollment/session starts converge; duplicate Signals and completions
+  create one Signal/Transition. Vocabulary lookups create one row and increment
+  once per duplicate window. Keep concurrent observations distinct from retries.
   These tests do not replace the separate PostgreSQL row-lock/replay suites.
 - WAL requires SQLite >= 3.51.3, or the fixed 3.50.x >= 3.50.7 / 3.44.x >= 3.44.6
   backport branches. Unsupported development interpreters use verified DELETE
