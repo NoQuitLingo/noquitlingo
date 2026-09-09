@@ -14,6 +14,8 @@ import {
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import { QueryClient } from "@tanstack/react-query";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
@@ -79,6 +81,45 @@ describe("AudiobookLibraryView card actions", () => {
         origin: "remote",
       },
     ]);
+  });
+
+  it.each([
+    { locale: "en-US", label: "Back", home: "Home" },
+    { locale: "zh-CN", label: "返回", home: "首页" },
+  ] as const)(
+    "labels history navigation as $label in $locale and returns to the previous shelf",
+    async ({ locale, label, home }) => {
+      vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 2 });
+      const runtime = await createI18nRuntime({ locale });
+      const shelf = "/sources?collection=audiobook";
+      render(
+        <I18nProvider runtime={runtime}>
+          <MemoryRouter initialEntries={["/nav", shelf, "/audiobook"]}>
+            <AudiobookLibraryView />
+            <LocationProbe />
+          </MemoryRouter>
+        </I18nProvider>,
+      );
+
+      const backButton = await screen.findByRole("button", { name: label });
+      expect(screen.queryByRole("button", { name: home })).toBeNull();
+      fireEvent.click(backButton);
+      expect(screen.getByLabelText("current location").textContent).toBe(shelf);
+    },
+  );
+
+  it("keeps the Home fallback when Back has no previous history entry", async () => {
+    vi.spyOn(window.history, "state", "get").mockReturnValue({ idx: 0 });
+    vi.spyOn(window.history, "length", "get").mockReturnValue(1);
+    render(
+      <MemoryRouter initialEntries={["/audiobook"]}>
+        <AudiobookLibraryView />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("current location").textContent).toBe("/nav");
   });
 
   it("keeps the primary card action and desktop controls as sibling buttons", async () => {

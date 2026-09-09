@@ -976,7 +976,7 @@ export default function PdfReaderView() {
                 ? "alert"
                 : "status"
             }
-            className="flex shrink-0 items-center gap-3 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary"
+            className="flex shrink-0 items-center gap-3 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary lg:ms-28"
           >
             <span className="min-w-0 flex-1">
               {t(
@@ -999,7 +999,7 @@ export default function PdfReaderView() {
         {readerNotice ? (
           <div
             role="alert"
-            className="flex shrink-0 items-center gap-3 border-b border-status-error-fg/25 bg-status-error-fg/5 px-4 py-2 text-sm text-text-secondary"
+            className="flex shrink-0 items-center gap-3 border-b border-status-error-fg/25 bg-status-error-fg/5 px-4 py-2 text-sm text-text-secondary lg:ms-28"
           >
             <span className="min-w-0 flex-1">{readerNotice}</span>
             <button

@@ -83,7 +83,7 @@ function AudiobookLibraryContent({
         >
           <BackChevronIcon className="w-4 h-4 transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />
           <span className="text-xs font-bold uppercase tracking-widest">
-            {t("navigation:tabs.home")}
+            {t("common:actions.back")}
           </span>
         </button>
 

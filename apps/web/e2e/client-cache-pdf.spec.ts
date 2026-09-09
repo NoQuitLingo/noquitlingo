@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
@@ -10,9 +10,45 @@ import {
 
 import { createTwoPagePdfBytes as pdfBytes } from "./helpers/pdfFixture";
 
+async function expectNoticeClearsThumbnailRail(page: Page, notice: Locator) {
+  const thumbnails = page.getByRole("navigation", {
+    name: "PDF page thumbnails",
+  });
+  const initialDirection = await page.locator("html").getAttribute("dir");
+  try {
+    for (const direction of ["ltr", "rtl"] as const) {
+      await page.evaluate((value) => {
+        document.documentElement.dir = value;
+      }, direction);
+      await expect(thumbnails).toBeVisible();
+      await expect(notice).toBeVisible();
+      const railBounds = await thumbnails.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return { left: bounds.left, right: bounds.right };
+      });
+      const noticeBounds = await notice.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return { left: bounds.left, right: bounds.right };
+      });
+      expect(
+        direction === "ltr"
+          ? noticeBounds.left - railBounds.right
+          : railBounds.left - noticeBounds.right,
+        `${direction} PDF notice must clear the thumbnail rail`,
+      ).toBeGreaterThanOrEqual(0);
+    }
+  } finally {
+    await page.evaluate((value) => {
+      if (value === null) document.documentElement.removeAttribute("dir");
+      else document.documentElement.dir = value;
+    }, initialDirection);
+  }
+}
+
 test("PDF restores its exact manifest before held HTTP, remains read-only until resume is confirmed, and withdraws forbidden previews", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.clock.install();
   page.on("pageerror", (error) =>
     console.error("PDF fixture runtime error:", error.message),
@@ -155,6 +191,10 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
       page.getByRole("heading", { name: "Cached PDF document" }),
     ).toBeVisible();
     await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
+    await expectNoticeClearsThumbnailRail(
+      page,
+      page.getByRole("status").filter({ hasText: "You can browse this PDF." }),
+    );
     await expect
       .poll(() => reads.filter((read) => read.phase === "held").length)
       .toBe(2);
@@ -173,6 +213,10 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
     page.getByRole("button", { name: "Try again", exact: true }),
   ).toBeVisible();
   await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
+  await expectNoticeClearsThumbnailRail(
+    page,
+    page.getByRole("alert").filter({ hasText: "You can browse this PDF." }),
+  );
   await expect(page.getByText("private PDF failure")).toHaveCount(0);
   phase = "denied";
   await page.getByRole("button", { name: "Try again", exact: true }).click();
