@@ -170,7 +170,10 @@ def collect_coverage_failures(report: dict[str, object]) -> list[dict[str, Any]]
                 if not isinstance(metrics, list):
                     continue
                 for metric in metrics:
-                    if not isinstance(metric, dict) or metric.get("passed") is not False:
+                    if (
+                        not isinstance(metric, dict)
+                        or metric.get("passed") is not False
+                    ):
                         continue
                     failures.append(
                         {
@@ -255,7 +258,7 @@ def _validate_source_resource_integrity(
     checked_entries = 0
     checked_refs = 0
     failures: list[dict[str, Any]] = []
-    with sqlite3.connect(db_path) as conn:
+    with sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True) as conn:
         conn.row_factory = sqlite3.Row
         resource_paths = {
             str(row[0]) for row in conn.execute("SELECT path FROM resources") if row[0]
@@ -326,7 +329,11 @@ def _resource_integrity_rows(
 
 
 def _decode_payload_json(payload_json: bytes | str) -> dict[str, Any]:
-    raw = payload_json.decode("utf-8") if isinstance(payload_json, bytes) else payload_json
+    raw = (
+        payload_json.decode("utf-8")
+        if isinstance(payload_json, bytes)
+        else payload_json
+    )
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("materialized entry payload must be a JSON object")
@@ -335,12 +342,24 @@ def _decode_payload_json(payload_json: bytes | str) -> dict[str, Any]:
 
 def _entry_resource_refs(payload: dict[str, Any]) -> dict[str, str]:
     refs: dict[str, str] = {}
-    for key, value in _walk_json(payload):
+    for key, value, parent in _walk_json(payload):
         if not isinstance(value, str):
             continue
         if key == "api_url":
             path = _resource_path_from_url(value)
         elif key == "original_path":
+            # Public audio can retain its upstream filename as provenance while
+            # api_url points to an external host. Only the paired reference is
+            # exempt; unrelated local assets still require a bundled resource.
+            api_url = parent.get("api_url")
+            if isinstance(api_url, str):
+                parsed = urlparse(api_url.strip())
+                if (
+                    parsed.netloc
+                    and parsed.scheme in {"", "http", "https"}
+                    and _resource_path_from_url(api_url) is None
+                ):
+                    continue
             path = _resource_path_from_value(value)
         elif key == "href":
             path = _resource_path_from_url(value)
@@ -353,11 +372,11 @@ def _entry_resource_refs(payload: dict[str, Any]) -> dict[str, str]:
     return refs
 
 
-def _walk_json(value: Any) -> list[tuple[str, Any]]:
-    items: list[tuple[str, Any]] = []
+def _walk_json(value: Any) -> list[tuple[str, Any, dict[str, Any]]]:
+    items: list[tuple[str, Any, dict[str, Any]]] = []
     if isinstance(value, dict):
         for key, item in value.items():
-            items.append((str(key), item))
+            items.append((str(key), item, value))
             items.extend(_walk_json(item))
     elif isinstance(value, list):
         for item in value:
@@ -373,7 +392,9 @@ def _resource_path_from_url(value: str) -> str | None:
         if query_path:
             return _resource_path_from_value(query_path[0])
     marker = "/assets/"
-    if marker in parsed.path:
+    if marker in parsed.path and (
+        not parsed.netloc or "/api/dictionary/sources/" in parsed.path
+    ):
         return _resource_path_from_value(parsed.path.split(marker, 1)[1])
     if parsed.scheme in {"sound", "file"}:
         return _resource_path_from_value(f"{parsed.netloc}{parsed.path}")
@@ -544,13 +565,13 @@ def collect_completeness_failures(report: dict[str, object]) -> list[dict[str, A
                     )
 
         if "entry" in capabilities and not entry_hit_count and not html_hit_count:
-            failures.append(
-                {"source_id": source_id, "type": "no_entry_hits_validated"}
-            )
-        elif "entry" not in capabilities and "html" in capabilities and not html_hit_count:
-            failures.append(
-                {"source_id": source_id, "type": "no_html_hits_validated"}
-            )
+            failures.append({"source_id": source_id, "type": "no_entry_hits_validated"})
+        elif (
+            "entry" not in capabilities
+            and "html" in capabilities
+            and not html_hit_count
+        ):
+            failures.append({"source_id": source_id, "type": "no_html_hits_validated"})
     return failures
 
 
@@ -642,7 +663,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Validate compiled dictionary artifact coverage metadata"
     )
-    parser.add_argument("--artifact-dir", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--artifact-dir", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument("--source", default="all")
     parser.add_argument("--word", action="append", default=None)
     parser.add_argument(

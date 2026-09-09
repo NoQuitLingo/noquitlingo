@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from lumoralingo_dictionary.artifacts.validation import (
     HTML_SEMANTIC_SUPPLEMENT_KEY,
     build_html_coverage_report,
@@ -18,6 +20,55 @@ from lumoralingo_dictionary.schemas.entry import (
     DictionaryEntry,
     DictionaryLink,
 )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://upload.wikimedia.org/wikipedia/commons/a/ab/En-us-run.ogg",
+        "http://audio.example.test/run.mp3",
+        "//audio.example.test/run.mp3",
+        "https://audio.example.test/assets/run.mp3",
+    ],
+)
+def test_resource_validation_excludes_external_audio_provenance(url):
+    from scripts.validate_dictionary_artifact import _entry_resource_refs
+
+    payload = {
+        "pronunciations": [
+            {"audio": {"original_path": "En-us-run.ogg", "api_url": url}}
+        ],
+        # An external sibling must not hide a separate missing local resource.
+        "assets": [{"original_path": "img/missing.png"}],
+    }
+
+    assert _entry_resource_refs(payload) == {"img/missing.png": "original_path"}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/api/dictionary/sources/local_fixture/assets/audio/run.mp3",
+        "https://backend.example.test/api/dictionary/sources/local_fixture/assets/audio/run.mp3",
+        "/dict/resource?path=audio%2Frun.mp3",
+        "https://backend.example.test/dict/resource?path=audio%2Frun.mp3",
+        "sound://audio/run.mp3",
+    ],
+)
+def test_resource_validation_keeps_local_audio_references(url):
+    from scripts.validate_dictionary_artifact import _entry_resource_refs
+
+    assert _entry_resource_refs(
+        {"audio": {"original_path": "audio/run.mp3", "api_url": url}}
+    ) == {"audio/run.mp3": "api_url"}
+
+
+def test_resource_validation_keeps_unresolved_original_path():
+    from scripts.validate_dictionary_artifact import _entry_resource_refs
+
+    assert _entry_resource_refs(
+        {"audio": {"original_path": "audio/missing.mp3", "api_url": ""}}
+    ) == {"audio/missing.mp3": "original_path"}
 
 
 def test_html_coverage_report_flags_suspected_definition_loss():
@@ -94,9 +145,7 @@ def test_html_semantic_supplement_counts_as_structured_coverage():
 
     assert report.passed is True
     assert supplement["counts"]["definitions"] == 2
-    assert supplement["items"]["audio_links"][0]["attrs"]["href"].startswith(
-        "sound://"
-    )
+    assert supplement["items"]["audio_links"][0]["attrs"]["href"].startswith("sound://")
 
 
 def test_html_coverage_counts_structured_assets_and_links():
@@ -127,7 +176,7 @@ def test_html_coverage_counts_structured_assets_and_links():
                 api_url="/api/dictionary/sources/local_fixture/assets/audio/run.mp3",
                 media_type="audio/mpeg",
                 caption="audio",
-            )
+            ),
         ],
         links=[
             DictionaryLink(

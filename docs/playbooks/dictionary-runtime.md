@@ -50,9 +50,13 @@ families used at compile time, not hard-coded runtime owners.
   should contain lean runtime artifacts only: keep `entry`, lookup indexes, and
   needed `assets`; remove raw HTML, coverage metadata, and semantic supplements
   after validation has passed.
-- Artifact validation must close the resource loop before promotion: every
+- Artifact validation must close the resource loop before promotion: every local
   `payload_json` resource reference exposed through `api_url`, `original_path`,
   or resource-like `href` must exist in the artifact `resources.path` table.
+  Public audio may instead pair an external HTTP(S) `api_url` with an upstream
+  filename in `original_path`; that filename is provenance, not a bundled asset.
+  Absolute dictionary asset API URLs remain local references. Local integrity
+  validation does not prove external audio availability or offline playback.
   Use `scripts/validate_dictionary_artifact.py --resource-integrity-scope all
 --fail-on-resource-integrity` after runtime export and before uploading
   artifacts to production.
