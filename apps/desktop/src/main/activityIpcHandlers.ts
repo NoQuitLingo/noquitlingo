@@ -102,7 +102,7 @@ export function registerActivityIpcHandlers({
 
   ipcMain.handle(IPC_CHANNELS.contextInspectorGetState, (event) => {
     assertCurrentInspectorSender(event, IPC_CHANNELS.contextInspectorGetState);
-    return hub.getState();
+    return inspector.getState();
   });
 
   ipcMain.on(

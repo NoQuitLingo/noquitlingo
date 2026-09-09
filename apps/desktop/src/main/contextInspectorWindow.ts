@@ -28,6 +28,7 @@ export interface ContextInspectorWindowController {
   destroy: () => void;
   hide: () => void;
   getWindow: () => BrowserWindow | null;
+  getState: () => CurrentActivityInspectorStateV1;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
   markRendererReady: () => void;
   reposition: () => void;
@@ -240,6 +241,7 @@ export function createContextInspectorWindowController({
 
   return {
     create,
+    getState: () => toInspectorState(getState()),
     show: create,
     destroy,
     hide() {

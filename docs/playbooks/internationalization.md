@@ -119,6 +119,12 @@ Use React Native logical styles (`start`, `end`, `marginStart`, `marginEnd`, `pa
 
 Electron main initializes its own translator from `app.getPreferredSystemLanguages()`. Its settings snapshot persists both the UI preference and resolved locale. Menu, tray, updater, recovery, and main-process dialogs must not depend on the React renderer translator and must be rebuilt or refreshed after locale changes.
 
+Context Inspector initial-state IPC and subscription updates must use the same
+controller projection, including `uiLocale`. Returning the raw Activity Hub
+snapshot from the initial request can race with a localized update and poison
+the renderer's asynchronous locale initialization. The Desktop E2E gate asserts
+the initial locale directly before exercising visible narration.
+
 ### Browser Extension
 
 The sibling repository is released independently and must not import the main workspace through relative paths. Its source catalogs live under `apps/extension/src/locales/`; generated Chrome manifest resources live under `apps/extension/src/_locales/`. Keep runtime catalogs, native `_locales`, locale aliases, configuration defaults, and provider prompt mappings on the same 15-locale matrix.

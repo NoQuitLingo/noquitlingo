@@ -172,6 +172,18 @@ async function waitForTwoReadyWindows(electronApp) {
   );
 }
 
+async function waitForInspectorState(inspector, matches, timeoutMs = 5_000) {
+  const deadline = Date.now() + timeoutMs;
+  do {
+    const state = await inspector.evaluate(() =>
+      window.lumoraContextInspector.getState(),
+    );
+    if (matches(state) === true) return state;
+    await new Promise((done) => setTimeout(done, 50));
+  } while (Date.now() < deadline);
+  throw new Error("Timed out waiting for Inspector state");
+}
+
 async function run() {
   const server = await startFixtureServer();
   const userDataDir = mkdtempSync(
@@ -225,6 +237,12 @@ async function run() {
       undefined,
       { timeout: 30_000 },
     );
+    assert.equal(
+      (await inspector.evaluate(() => window.lumoraContextInspector.getState()))
+        .uiLocale,
+      "zh-CN",
+      "initial Inspector IPC state must include the same resolved locale as subscription updates",
+    );
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const visible = await electronApp.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().some(
@@ -238,6 +256,11 @@ async function run() {
     }
     activityContract = createActivityContractHarness({ inspector });
     await activityContract.start();
+    await assert.rejects(
+      waitForInspectorState(inspector, () => false, 100),
+      /Timed out waiting for Inspector state/,
+      "a false asynchronous IPC result must never satisfy a state wait",
+    );
 
     assert.equal(
       await main.evaluate(() =>
@@ -662,10 +685,10 @@ async function run() {
         facts: [first],
       }),
     );
-    await inspector.waitForFunction(
-      async () =>
-        (await window.lumoraContextInspector.getState()).diagnostics
-          .lastRejectionReason === "producer_identity_mismatch",
+    await waitForInspectorState(
+      inspector,
+      (state) =>
+        state.diagnostics.lastRejectionReason === "producer_identity_mismatch",
     );
 
     const replayContract = await activityContract.act(
@@ -700,24 +723,18 @@ async function run() {
     );
     assert.equal(replayContract.delta.newFacts.length, 3);
 
-    await inspector.waitForFunction(
-      async () => {
-        const state = await window.lumoraContextInspector.getState();
-        return (
-          state.context.ongoing.primary?.source.sourceId ===
-            "web:unified-player" &&
-          state.recentFacts.length === 3 &&
-          state.context.recent.find(
-            (item) => item.type === "media.segment_repeated.v1",
-          )?.payload?.count === 3 &&
-          state.uiLocale === "zh-CN" &&
-          state.narration?.message?.id ===
-            "activity:recent.media.segmentRepeated"
-        );
-      },
-      undefined,
-      { timeout: 5_000 },
-    );
+    await waitForInspectorState(inspector, (state) => {
+      return (
+        state.context.ongoing.primary?.source.sourceId ===
+          "web:unified-player" &&
+        state.recentFacts.length === 3 &&
+        state.context.recent.find(
+          (item) => item.type === "media.segment_repeated.v1",
+        )?.payload?.count === 3 &&
+        state.uiLocale === "zh-CN" &&
+        state.narration?.message?.id === "activity:recent.media.segmentRepeated"
+      );
+    });
 
     const derivedState = await inspector.evaluate(() =>
       window.lumoraContextInspector.getState(),
@@ -904,8 +921,7 @@ async function run() {
         .find((win) => win.webContents.getURL().includes("context-inspector"))
         ?.showInactive();
     });
-    await inspector.waitForFunction(async () => {
-      const state = await window.lumoraContextInspector.getState();
+    await waitForInspectorState(inspector, (state) => {
       return (
         state.recentFacts.length === 3 &&
         state.context.recent.find(
@@ -930,10 +946,9 @@ async function run() {
         facts: [third, second, first],
       }),
     );
-    await inspector.waitForFunction(
-      async () =>
-        (await window.lumoraContextInspector.getState()).diagnostics
-          .duplicateFrameCount === 1,
+    await waitForInspectorState(
+      inspector,
+      (state) => state.diagnostics.duplicateFrameCount === 1,
     );
     assert.equal(
       (
@@ -970,17 +985,12 @@ async function run() {
           after.diagnostics.retiredInstanceFrameCount === 1,
       },
     );
-    await inspector.waitForFunction(
-      async () => {
-        const state = await window.lumoraContextInspector.getState();
-        return (
-          state.coverageGap.active &&
-          state.diagnostics.retiredInstanceFrameCount === 1
-        );
-      },
-      undefined,
-      { timeout: 5_000 },
-    );
+    await waitForInspectorState(inspector, (state) => {
+      return (
+        state.coverageGap.active &&
+        state.diagnostics.retiredInstanceFrameCount === 1
+      );
+    });
 
     const logPath = join(userDataDir, "logs", "desktop-main.log");
     if (existsSync(logPath)) {
