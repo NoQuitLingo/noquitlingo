@@ -104,15 +104,20 @@ async def _cleanup_stale_source_items(
     return int(result.rowcount or 0)
 
 
+async def scan_comic_content() -> list[dict[str, Any]]:
+    """Read catalog metadata without acquiring a business database session."""
+    return await run_in_threadpool(lambda: ComicProvider().list_books())
+
+
 async def index_comic_content(
     db: AsyncSession,
     *,
     generation: int,
+    books: list[dict[str, Any]],
 ) -> dict[str, Any]:
+    """Publish prepared metadata in the caller's transaction; never scan files."""
     await db.flush()
     source = await ensure_builtin_visual_reading_source(db)
-    provider = ComicProvider()
-    books = await run_in_threadpool(provider.list_books)
     existing_items = await _source_items_by_id(db, source.id)
     capabilities = build_comic_capabilities()
     active_item_ids: set[str] = set()

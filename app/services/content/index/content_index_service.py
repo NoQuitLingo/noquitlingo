@@ -9,8 +9,12 @@ from app.core.db import AsyncSessionLocal
 from app.models.orm import ContentIndexState
 from app.services.content.audiobook.audiobook_content_indexer import (
     index_audiobook_content,
+    scan_audiobook_content,
 )
-from app.services.content.comic.comic_content_indexer import index_comic_content
+from app.services.content.comic.comic_content_indexer import (
+    index_comic_content,
+    scan_comic_content,
+)
 from app.services.content.index.content_index_coordinator import (
     ContentIndexCoordinator,
     ContentIndexRunContext,
@@ -36,6 +40,9 @@ async def _run_indexer_in_new_session(
     *,
     force_candidate_retry: bool = False,
 ) -> dict[str, Any]:
+    # Catalog parsing and per-book track reads must not occupy the local writer.
+    comic_books = await scan_comic_content() if scope == "visual-reading" else []
+    audiobook_scan = await scan_audiobook_content() if scope == "audiobook" else None
     async with AsyncSessionLocal() as db:
         try:
             if scope == "reading":
@@ -46,9 +53,14 @@ async def _run_indexer_in_new_session(
                     force_candidate_retry=force_candidate_retry,
                 )
             elif scope == "visual-reading":
-                stats = await index_comic_content(db, generation=generation)
+                stats = await index_comic_content(
+                    db, generation=generation, books=comic_books
+                )
             elif scope == "audiobook":
-                stats = await index_audiobook_content(db, generation=generation)
+                assert audiobook_scan is not None
+                stats = await index_audiobook_content(
+                    db, generation=generation, scan=audiobook_scan
+                )
             else:
                 raise ValueError(f"Unsupported content index scope: {scope}")
             await db.commit()

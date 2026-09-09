@@ -3,7 +3,10 @@ from sqlalchemy import func, select
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.audiobook import audiobook_content_indexer
-from app.services.content.audiobook.audiobook_content_indexer import index_audiobook_content
+from app.services.content.audiobook.audiobook_content_indexer import (
+    index_audiobook_content,
+    scan_audiobook_content,
+)
 
 
 class FakeAudiobookProvider:
@@ -62,10 +65,14 @@ async def test_index_audiobook_content_creates_units_per_track(db_session, monke
         },
     )
 
-    stats = await index_audiobook_content(db_session, generation=1)
+    stats = await index_audiobook_content(
+        db_session, generation=1, scan=await scan_audiobook_content()
+    )
 
     source = await db_session.scalar(
-        select(ContentSource).where(ContentSource.source_id == "builtin:audiobook:local")
+        select(ContentSource).where(
+            ContentSource.source_id == "builtin:audiobook:local"
+        )
     )
     item = await db_session.scalar(select(SourceItem))
     units = (await db_session.execute(select(SourceItemUnit))).scalars().all()
@@ -103,10 +110,14 @@ async def test_index_audiobook_content_rerun_is_idempotent(db_session, monkeypat
     }
     _patch_provider(monkeypatch, books, tracks_by_book)
 
-    await index_audiobook_content(db_session, generation=1)
+    await index_audiobook_content(
+        db_session, generation=1, scan=await scan_audiobook_content()
+    )
     books[0]["title"] = "Audio Book Updated"
     tracks_by_book["audio-book"][0]["end_time"] = 90
-    await index_audiobook_content(db_session, generation=2)
+    await index_audiobook_content(
+        db_session, generation=2, scan=await scan_audiobook_content()
+    )
 
     item_count = await db_session.scalar(select(func.count(SourceItem.id)))
     unit_count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
@@ -117,3 +128,25 @@ async def test_index_audiobook_content_rerun_is_idempotent(db_session, monkeypat
     assert item.title == "Audio Book Updated"
     assert unit.progress_total == 90
     assert unit.indexed_generation == 2
+
+
+@pytest.mark.asyncio
+async def test_audiobook_scan_preserves_invalid_item_counts(db_session, monkeypatch):
+    _patch_provider(
+        monkeypatch,
+        [None, {}, {"id": " "}, {"id": " audio-book ", "title": "Valid"}],
+        {"audio-book": []},
+    )
+    stats = await index_audiobook_content(
+        db_session, generation=1, scan=await scan_audiobook_content()
+    )
+    assert stats == {
+        "items": 4,
+        "indexed_items": 1,
+        "indexed_units": 0,
+        "skipped": 2,
+        "stale_items": 0,
+    }
+    item = (await db_session.scalars(select(SourceItem))).one()
+    assert item.item_id == "audio-book"
+    assert item.detail_json["index_status"] == "no_tracks"

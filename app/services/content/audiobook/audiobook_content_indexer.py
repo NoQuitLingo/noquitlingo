@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
@@ -26,7 +27,9 @@ def _audiobook_mode_capabilities() -> dict[str, str]:
 
 async def ensure_builtin_audiobook_source(db: AsyncSession) -> ContentSource:
     source = await db.scalar(
-        select(ContentSource).where(ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID)
+        select(ContentSource).where(
+            ContentSource.source_id == BUILTIN_AUDIOBOOK_SOURCE_ID
+        )
     )
     detail_json = {
         "provider": "builtin_local",
@@ -101,40 +104,67 @@ def _progress_total(track: dict[str, Any]) -> int:
     return max(int(round(end - start)), 0)
 
 
-async def index_audiobook_content(
-    db: AsyncSession,
-    *,
-    generation: int,
-) -> dict[str, Any]:
-    await db.flush()
-    source = await ensure_builtin_audiobook_source(db)
-    provider = AudiobookProvider()
-    books = await run_in_threadpool(provider.list_audiobooks)
-    existing_items = await _source_items_by_id(db, source.id)
-    active_item_ids: set[str] = set()
-    mode_capabilities = _audiobook_mode_capabilities()
-    provider_capabilities = (
-        provider.get_capabilities() if hasattr(provider, "get_capabilities") else {}
-    )
-    stats = {
-        "items": len(books),
-        "indexed_items": 0,
-        "indexed_units": 0,
-        "skipped": 0,
-        "stale_items": 0,
-    }
+@dataclass(frozen=True)
+class AudiobookIndexScan:
+    books: list[tuple[dict[str, Any], list[dict[str, Any]]]]
+    items: int
+    skipped: int
+    capabilities: dict[str, bool]
 
+
+def _scan_audiobook_library() -> AudiobookIndexScan:
+    provider = AudiobookProvider()
+    books = provider.list_audiobooks()
+    prepared_books = []
+    skipped = 0
     for raw_book in books:
         if not isinstance(raw_book, dict):
             continue
         book = dict(raw_book)
-        item_id_raw = book.get("id")
-        if not isinstance(item_id_raw, str) or not item_id_raw.strip():
-            stats["skipped"] += 1
+        item_id = book.get("id")
+        if not isinstance(item_id, str) or not item_id.strip():
+            skipped += 1
             continue
-        item_id = item_id_raw.strip()
+        book["id"] = item_id.strip()
+        prepared_books.append((book, provider.get_tracks(book["id"])))
+    return AudiobookIndexScan(
+        books=prepared_books,
+        items=len(books),
+        skipped=skipped,
+        capabilities=(
+            provider.get_capabilities() if hasattr(provider, "get_capabilities") else {}
+        ),
+    )
+
+
+async def scan_audiobook_content() -> AudiobookIndexScan:
+    """Read catalog and track metadata before opening the publication session."""
+    return await run_in_threadpool(_scan_audiobook_library)
+
+
+async def index_audiobook_content(
+    db: AsyncSession,
+    *,
+    generation: int,
+    scan: AudiobookIndexScan,
+) -> dict[str, Any]:
+    """Publish prepared metadata in the caller's transaction; never scan files."""
+    await db.flush()
+    source = await ensure_builtin_audiobook_source(db)
+    existing_items = await _source_items_by_id(db, source.id)
+    active_item_ids: set[str] = set()
+    mode_capabilities = _audiobook_mode_capabilities()
+    stats = {
+        "items": scan.items,
+        "indexed_items": 0,
+        "indexed_units": 0,
+        "skipped": scan.skipped,
+        "stale_items": 0,
+    }
+
+    for book, tracks in scan.books:
+        item_id = book["id"]
         active_item_ids.add(item_id)
-        tracks = await run_in_threadpool(provider.get_tracks, item_id)
         detail_json = {
             "book_id": item_id,
             "canonical_id": book.get("canonical_id"),
@@ -197,7 +227,7 @@ async def index_audiobook_content(
                     "progress_unit": "time",
                     "progress_total": _progress_total(track),
                     "content_profile": "audio_timeline",
-                    "capabilities_json": provider_capabilities,
+                    "capabilities_json": scan.capabilities,
                     "detail_json": track_detail,
                     "status": "active",
                 },

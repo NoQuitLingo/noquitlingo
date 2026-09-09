@@ -31,6 +31,8 @@ For streaming responses, finish the cache read before constructing the generator
 
 Run password hashing, image processing, large file reads, parsing, and similar CPU/file work before opening the mutation session. Use a worker thread or process where required by the event-loop contract.
 
+Comic and Audiobook index runs prepare plain catalog/track metadata before the owning content-index service opens its publication session. Their database indexers require that prepared input and perform no provider scans. Do not move scanning into an indexer accepting a caller-owned session or commit that caller's transaction to make room for file work. Keep generation-checked stale-item cleanup in the publication phase. The single-connection regression is `tests/test_content_index_scan_session_boundary.py`.
+
 ## Concurrency And Cache Races
 
 - Admission happens after the cache-read session closes.

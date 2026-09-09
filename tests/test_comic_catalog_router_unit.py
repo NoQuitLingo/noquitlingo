@@ -4,7 +4,10 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.routers.content_interfaces import content_bundle, content_catalog
 from app.models.content.content_schemas import SourceType
-from app.services.content.comic.comic_content_indexer import index_comic_content
+from app.services.content.comic.comic_content_indexer import (
+    index_comic_content,
+    scan_comic_content,
+)
 from app.services.content_providers.comic.manifest_cache import comic_manifest_cache
 from app.services.content_providers.comic.provider import ComicProvider
 from tests.helpers.comic_fixtures import write_comic_zip_fixture
@@ -103,7 +106,9 @@ async def test_comic_content_endpoints_serve_indexed_cbz_and_epub_files(
     _write_image_page_epub_fixture(comic_dir / "image-pages.epub")
     _patch_comic_provider(monkeypatch, comic_dir)
 
-    stats = await index_comic_content(db_session, generation=100)
+    stats = await index_comic_content(
+        db_session, generation=100, books=await scan_comic_content()
+    )
     await db_session.commit()
 
     catalog_response = await _request_content_api(
@@ -172,7 +177,9 @@ async def test_comic_catalog_endpoint_returns_problem_item_for_unavailable_rar_b
         library_repository, "resolve_archive_tool", lambda _config: None
     )
 
-    stats = await index_comic_content(db_session, generation=101)
+    stats = await index_comic_content(
+        db_session, generation=101, books=await scan_comic_content()
+    )
 
     response = await _request_content_api(
         db_session,
