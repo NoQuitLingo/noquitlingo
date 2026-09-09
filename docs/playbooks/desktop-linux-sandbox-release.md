@@ -24,15 +24,20 @@ description: Use when diagnosing Electron startup on Linux, changing Linux sandb
   (`ubuntu-22.04` today), not a floating `ubuntu-latest` runner.
 - A package is releasable only after inspecting and running the final `.deb`;
   source configuration and a successful electron-builder exit are insufficient.
+- Inspector runtime tests must not use `isMovable() === false` as a Linux
+  movement assertion: [Electron documents](https://www.electronjs.org/docs/latest/api/browser-window#winismovable-macos-windows)
+  that this getter always returns true and its setter is a no-op on Linux.
+  Keep the actual drag-gesture, stable native bounds, and zero native movement
+  event assertions on every platform; do not skip the Inspector runtime suite.
 
 ## Responsibility Model
 
-| Layer | Responsibility | What it does not do |
-| --- | --- | --- |
-| Electron/Chromium | Implements renderer process isolation, namespaces, and seccomp | Does not install host AppArmor policy or call `sudo` |
-| electron-builder | Creates `.deb` maintainer scripts, AppArmor profile, desktop entry, and Chromium SUID fallback | Does not configure a source checkout's dynamic `node_modules/electron` path |
-| Linux kernel/distribution | Decides whether user namespaces, SUID, seccomp, and AppArmor are usable | Does not infer application-specific policy from Electron version |
-| LumoraLingo tooling | Diagnoses the host, provides explicit dev setup, verifies the final artifact, and gates CI | Must not silently disable the sandbox |
+| Layer                     | Responsibility                                                                                 | What it does not do                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Electron/Chromium         | Implements renderer process isolation, namespaces, and seccomp                                 | Does not install host AppArmor policy or call `sudo`                        |
+| electron-builder          | Creates `.deb` maintainer scripts, AppArmor profile, desktop entry, and Chromium SUID fallback | Does not configure a source checkout's dynamic `node_modules/electron` path |
+| Linux kernel/distribution | Decides whether user namespaces, SUID, seccomp, and AppArmor are usable                        | Does not infer application-specific policy from Electron version            |
+| LumoraLingo tooling       | Diagnoses the host, provides explicit dev setup, verifies the final artifact, and gates CI     | Must not silently disable the sandbox                                       |
 
 Upgrading Electron supplies newer Chromium code and security fixes, but cannot
 grant a process permission to create a user namespace. Host policy is evaluated
@@ -40,11 +45,11 @@ before the application main bundle can repair anything.
 
 ## Sandbox Modes
 
-| Mode | Outer isolation | Syscall filtering | Privileged helper | Supported policy |
-| --- | --- | --- | --- | --- |
-| User namespace sandbox | user/PID namespaces | seccomp-BPF | No | Preferred when available |
-| Chromium SUID sandbox | helper creates PID/process isolation and drops privileges | seccomp-BPF | root-owned `chrome-sandbox` mode `4755` | Allowed electron-builder fallback |
-| `--no-sandbox` | Disabled or materially weakened | Not sufficient as a replacement | No | Development diagnosis only; forbidden in packages |
+| Mode                   | Outer isolation                                           | Syscall filtering               | Privileged helper                       | Supported policy                                  |
+| ---------------------- | --------------------------------------------------------- | ------------------------------- | --------------------------------------- | ------------------------------------------------- |
+| User namespace sandbox | user/PID namespaces                                       | seccomp-BPF                     | No                                      | Preferred when available                          |
+| Chromium SUID sandbox  | helper creates PID/process isolation and drops privileges | seccomp-BPF                     | root-owned `chrome-sandbox` mode `4755` | Allowed electron-builder fallback                 |
+| `--no-sandbox`         | Disabled or materially weakened                           | Not sufficient as a replacement | No                                      | Development diagnosis only; forbidden in packages |
 
 The Ubuntu AppArmor profile used here is an exact-path `userns` grant with
 `flags=(unconfined)`. It enables Chromium to construct its own sandbox; it is not
@@ -289,11 +294,11 @@ and must never skip the positive control.
 Build once on Ubuntu 22.04 and test the exact same `.deb`/SHA-256 pair everywhere.
 Do not rebuild per target OS.
 
-| OS | Required checks |
-| --- | --- |
-| Ubuntu 22.04 | Install, first launch, sandbox evidence, upgrade, uninstall |
+| OS           | Required checks                                                        |
+| ------------ | ---------------------------------------------------------------------- |
+| Ubuntu 22.04 | Install, first launch, sandbox evidence, upgrade, uninstall            |
 | Ubuntu 24.04 | Same checks plus AppArmor profile/load state and installed helper mode |
-| Ubuntu 26.04 | Repeat the 24.04 checks against the same artifact |
+| Ubuntu 26.04 | Repeat the 24.04 checks against the same artifact                      |
 
 For each row:
 

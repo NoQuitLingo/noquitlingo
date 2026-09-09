@@ -58,6 +58,11 @@ for (const key of [
   "APPDATA",
   "LOCALAPPDATA",
   "HOME",
+  // Linux display/session discovery; do not inherit unrelated backend config.
+  "DISPLAY",
+  "WAYLAND_DISPLAY",
+  "XDG_RUNTIME_DIR",
+  "LD_LIBRARY_PATH",
 ]) {
   if (process.env[key]) environment[key] = process.env[key];
 }

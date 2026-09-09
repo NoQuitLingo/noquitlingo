@@ -315,8 +315,11 @@ async function run() {
     );
     assert.equal(
       windowAudit.inspectorWindow.movable,
-      false,
-      "the click-through Inspector overlay must never be moved natively",
+      // Electron documents this getter as always true on Linux: setMovable
+      // is a no-op there. The cross-platform drag/bounds assertions below
+      // still verify that Inspector interactions never move the native window.
+      process.platform === "linux",
+      "Inspector movement capability must match Electron's platform contract",
     );
     assert.equal(
       windowAudit.inspectorWindow.visible,
