@@ -29,6 +29,12 @@ description: Use when diagnosing Electron startup on Linux, changing Linux sandb
   that this getter always returns true and its setter is a no-op on Linux.
   Keep the actual drag-gesture, stable native bounds, and zero native movement
   event assertions on every platform; do not skip the Inspector runtime suite.
+- Chromium's [X11 full-display guard](https://github.com/chromium/chromium/blob/main/ui/ozone/platform/x11/x11_window.cc)
+  (`AdjustSizeForDisplay`) can subtract one physical pixel from both dimensions
+  of a monitor-sized request. Inspector E2E permits this exact initial rectangle
+  only on Linux at scale 1 when the requested work area fills the display. It
+  does not permit position drift or general geometry tolerance; later bounds
+  must remain exactly stable, and panel limits use the actual native viewport.
 
 ## Responsibility Model
 

@@ -10,6 +10,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { _electron as electron } from "playwright";
 import { createActivityContractHarness } from "./context-contract-harness.mjs";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
@@ -294,7 +295,12 @@ async function run() {
         const display = mainWindow
           ? screen.getDisplayMatching(mainWindow.bounds)
           : screen.getPrimaryDisplay();
-        return { inspectorWindow, workArea: display.workArea };
+        return {
+          inspectorWindow,
+          workArea: display.workArea,
+          displayBounds: display.bounds,
+          scaleFactor: display.scaleFactor,
+        };
       },
       BASE_URL,
     );
@@ -350,10 +356,27 @@ async function run() {
     );
     const bounds = windowAudit.inspectorWindow.bounds;
     const workArea = windowAudit.workArea;
-    assert.deepEqual(
-      bounds,
-      workArea,
-      "Inspector must use one stable click-through work-area overlay",
+    const allowedInitialBounds = [workArea];
+    if (
+      process.platform === "linux" &&
+      windowAudit.scaleFactor === 1 &&
+      workArea.width === windowAudit.displayBounds.width &&
+      workArea.height === windowAudit.displayBounds.height
+    ) {
+      // Chromium X11Window::AdjustSizeForDisplay subtracts one physical pixel
+      // from both dimensions of a monitor-sized request to avoid fullscreen.
+      // This is not a tolerance for shifted windows or arbitrary size drift.
+      allowedInitialBounds.push({
+        ...workArea,
+        width: workArea.width - 1,
+        height: workArea.height - 1,
+      });
+    }
+    assert(
+      allowedInitialBounds.some((candidate) =>
+        isDeepStrictEqual(bounds, candidate),
+      ),
+      `Inspector must match the work area or Chromium's exact X11 full-display guard: ${JSON.stringify({ bounds, allowedInitialBounds })}`,
     );
     const initialStageBounds = await inspector
       .locator("#interactive")
@@ -502,7 +525,7 @@ async function run() {
     );
     assert.deepEqual(
       await readInspectorBounds(),
-      workArea,
+      bounds,
       "a held drag should use one fixed transparent work-area overlay",
     );
     for (let step = 1; step <= 8; step += 1) {
@@ -642,7 +665,7 @@ async function run() {
       (await readDragStageBounds()).height,
       Math.min(
         EXPECTED_EXPANDED_HEIGHT,
-        workArea.height - INSPECTOR_MARGIN_DIP * 2,
+        bounds.height - INSPECTOR_MARGIN_DIP * 2,
       ),
       "expanded Inspector should retain the requested 1240px panel height",
     );
@@ -792,7 +815,7 @@ async function run() {
     );
     assert.deepEqual(
       await readInspectorBounds(),
-      workArea,
+      bounds,
       "narration must not resize the native overlay",
     );
 
@@ -840,7 +863,7 @@ async function run() {
       expandedBounds.height,
       Math.min(
         EXPECTED_EXPANDED_HEIGHT,
-        workArea.height - INSPECTOR_MARGIN_DIP * 2,
+        bounds.height - INSPECTOR_MARGIN_DIP * 2,
       ),
     );
     assert.equal(
