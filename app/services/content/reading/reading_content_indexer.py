@@ -12,6 +12,7 @@ from app.config import settings
 
 from app.core.datetime_utils import utc_now
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.services.content.core.content_publication_guard import lock_content_publication
 from app.services.content.index.content_index_repository import (
     cleanup_stale_units,
     update_generation_progress,
@@ -1272,6 +1273,15 @@ async def index_reading_content(
 
         alias_payload: dict[str, Any] | None = None
         old_units: list[dict[str, Any]] = []
+        if not is_pdf:
+            # Candidate parsing is finished. Take the publication guard before
+            # reading old units or migrating progress, and refresh the ORM row
+            # that may have been loaded before the provider/worker wait.
+            await db.flush()
+            locked_item = await lock_content_publication(db, item.id)
+            if locked_item is None or locked_item.status != "active":
+                raise RuntimeError("Reading item retired before EPUB publication")
+            item = locked_item
         old_artifact_key = item.active_epub_artifact_key
         if not is_pdf:
             old_units = await _load_active_epub_unit_snapshots(db, item.id)

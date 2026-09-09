@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -8,12 +10,25 @@ from app.models.content.content_schemas import (
     ContentAnchor,
     ContentProgressRequest,
     ContentProgressResponse,
+    ReadingProgressReplayRequest,
+    ReadingProgressResolutionResponse,
 )
 from app.services.content.core import content_progress_service
+from app.services.content.comic.comic_revision_service import (
+    resolve_comic_progress_revision,
+)
 from app.services.content.index import content_index_query_service
 from app.services.core.observability import ApplicationError
 from app.services.core.source_id import parse_strict_source_id
-from app.services.learning.progress_activity import progress_activity_at
+from app.services.content.core.content_progress_projection import (
+    project_content_progress as _to_progress_response,
+)
+from app.services.content.core.content_progress_resolution_service import (
+    resolve_reading_progress as resolve_pending_reading_position,
+)
+from app.services.content.core.content_progress_replay_service import (
+    replay_reading_progress as replay_pending_reading_position,
+)
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
@@ -22,35 +37,7 @@ from app.services.desktop_local_mutation_service import (
 router = APIRouter()
 
 
-def _to_progress_response(
-    *,
-    requested_source_type: str,
-    requested_source_id: str,
-    progress,
-    document_revision: str | None = None,
-) -> ContentProgressResponse:
-    if progress is None:
-        return ContentProgressResponse(
-            source_type=requested_source_type,
-            source_id=requested_source_id,
-            document_revision=document_revision,
-            anchor=None,
-            updated_at=None,
-            is_completed=False,
-            completed_at=None,
-        )
-    return ContentProgressResponse(
-        source_type=progress.source_type,
-        source_id=progress.source_id,
-        document_revision=document_revision,
-        anchor=ContentAnchor(kind=progress.anchor_kind, index=progress.anchor_index),
-        updated_at=progress_activity_at(progress),
-        is_completed=bool(getattr(progress, "is_completed", False)),
-        completed_at=getattr(progress, "completed_at", None),
-    )
-
-
-async def _resolve_pdf_progress_revision(
+async def _resolve_visual_progress_revision(
     db: AsyncSession,
     *,
     user_id: str,
@@ -60,6 +47,14 @@ async def _resolve_pdf_progress_revision(
     require_revision: bool,
     lock_for_write: bool = False,
 ) -> str | None:
+    if source_type == "comic":
+        return await resolve_comic_progress_revision(
+            db,
+            source_id=source_id,
+            requested_revision=requested_revision,
+            require_revision=require_revision,
+            lock_for_write=lock_for_write,
+        )
     if source_type != "pdf":
         return None
     parsed = parse_strict_source_id(source_id)
@@ -92,6 +87,39 @@ async def _resolve_pdf_progress_revision(
     return resource.document_revision
 
 
+@router.get(
+    "/api/content/progress/resolve", response_model=ReadingProgressResolutionResponse
+)
+async def resolve_reading_progress(
+    source_id: str,
+    anchor_kind: Literal["sentence", "page"],
+    anchor_index: Annotated[int, Query(ge=0)],
+    response: Response,
+    source_type: Literal["epub", "plain_text"] = "epub",
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ReadingProgressResolutionResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return await resolve_pending_reading_position(
+        db,
+        user_id=user_id,
+        source_type=source_type,
+        source_id=source_id,
+        anchor=ContentAnchor(kind=anchor_kind, index=anchor_index),
+    )
+
+
+@router.post("/api/content/progress/replay", response_model=ContentProgressResponse)
+async def replay_reading_progress(
+    req: ReadingProgressReplayRequest,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentProgressResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return await replay_pending_reading_position(db, user_id=user_id, request=req)
+
+
 @router.get("/api/content/progress", response_model=ContentProgressResponse)
 async def get_content_progress(
     source_type: str,
@@ -106,7 +134,7 @@ async def get_content_progress(
         source_type=source_type,
         source_id=source_id,
     )
-    active_document_revision = await _resolve_pdf_progress_revision(
+    active_document_revision = await _resolve_visual_progress_revision(
         db,
         user_id=user_id,
         source_type=source_type,
@@ -139,7 +167,7 @@ async def put_content_progress(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> ContentProgressResponse:
-    active_document_revision = await _resolve_pdf_progress_revision(
+    active_document_revision = await _resolve_visual_progress_revision(
         db,
         user_id=user_id,
         source_type=req.source_type,

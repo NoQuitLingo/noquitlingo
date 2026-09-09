@@ -66,6 +66,7 @@ class ContentUnitProgressMetadata:
     title: str | None = None
     canonical_anchor_index: int | None = None
     locator_context: dict[str, object] | None = None
+    unit_id: int | None = None
 
 
 IndexedUnitStatus = Literal["found", "not_found", "inaccessible", "unit_missing"]
@@ -157,7 +158,10 @@ async def get_content_progress(
         ContentProgress.source_type == source_type,
         ContentProgress.source_id == source_id,
     )
-    if source_type == SourceType.PDF.value and document_revision is not None:
+    if (
+        source_type in {SourceType.PDF.value, SourceType.COMIC.value}
+        and document_revision is not None
+    ):
         stmt = stmt.where(ContentProgress.document_revision == document_revision)
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
@@ -289,6 +293,7 @@ def _metadata_from_unit(
         title=unit.title,
         canonical_anchor_index=canonical_anchor_index,
         locator_context=_unit_locator_context(unit, canonical_anchor_index),
+        unit_id=getattr(unit, "id", None),
     )
 
 
@@ -473,6 +478,7 @@ async def resolve_content_unit_progress_metadata(
     source_type: str,
     source_id: str,
     anchor_index: int | None = None,
+    indexed_only: bool = False,
 ) -> ContentUnitProgressMetadata:
     if source_type == SourceType.COMIC.value:
         return await _resolve_comic_unit_progress_metadata(
@@ -513,7 +519,9 @@ async def resolve_content_unit_progress_metadata(
         requested_unit_model_version=requested_unit_model_version,
         anchor_index=anchor_index,
     )
-    allow_provider_fallback = requested_unit_model_version == EPUB_UNIT_MODEL_VERSION
+    allow_provider_fallback = (
+        not indexed_only and requested_unit_model_version == EPUB_UNIT_MODEL_VERSION
+    )
     if status in {"not_found", "inaccessible"}:
         if allow_provider_fallback:
             fallback_metadata = (
@@ -543,7 +551,8 @@ async def resolve_content_unit_progress_metadata(
             )
         if fallback_metadata is not None:
             return fallback_metadata
-        await _trigger_content_index_refresh("reading")
+        if not indexed_only:
+            await _trigger_content_index_refresh("reading")
         raise HTTPException(status_code=404, detail="Indexed EPUB unit not ready")
     return _metadata_from_unit(
         unit,
@@ -767,7 +776,9 @@ async def save_content_progress(
         "last_activity_at": now,
         "updated_at": now,
     }
-    if source_type == SourceType.PDF.value:
+    if source_type == SourceType.PDF.value or (
+        source_type == SourceType.COMIC.value and document_revision is not None
+    ):
         same_revision = (
             ContentProgress.document_revision == stmt.excluded.document_revision
         )

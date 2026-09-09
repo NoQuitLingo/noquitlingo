@@ -50,9 +50,22 @@ class ComicProvider(BaseContentProvider):
         return build_comic_capabilities()
 
     def get_manifest(
-        self, filename: str, *, item_id: str | None = None
+        self,
+        filename: str,
+        *,
+        item_id: str | None = None,
+        expected_document_revision: str | None = None,
     ) -> ComicManifest | None:
-        return self.repository.get_manifest_for_item(filename, item_id)
+        manifest = self.repository.get_manifest_for_item(
+            filename, item_id, expected_document_revision=expected_document_revision
+        )
+        if manifest is not None and expected_document_revision is not None:
+            require_comic_revision(manifest.fingerprint, expected_document_revision)
+            # The manifest cache alone does not prove current source identity.
+            # Verify its immutable lease before using a hot versioned directory.
+            with comic_source_snapshot(manifest.archive_path, manifest.fingerprint):
+                pass
+        return manifest
 
     def list_books(self) -> list[dict[str, Any]]:
         return self.repository.list_books()

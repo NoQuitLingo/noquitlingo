@@ -1,4 +1,5 @@
 import { apiGet, apiPost, apiPut } from "../auth";
+import type { components } from "../schema";
 
 export interface AudiobookTrack {
   index: number;
@@ -70,12 +71,13 @@ export const audiobookApi = {
     return apiPost(
       `/api/content/audiobook/${encodeURIComponent(bookId)}/transcribe?track=${track}`,
       { force },
-    );
+    ) as Promise<components["schemas"]["AudiobookTranscriptionStartResponse"]>;
   },
 
-  async getProgress(bookId: string) {
+  async getProgress(bookId: string, options?: RequestInit) {
     return apiGet(
       `/api/content/audiobook/${encodeURIComponent(bookId)}/progress`,
+      options,
     ) as Promise<AudiobookProgressResponse>;
   },
 

@@ -413,6 +413,22 @@ async def lifespan(app: FastAPI):
     )
     background_tasks.append(("event_loop_lag_monitor", event_loop_lag_task))
 
+    if database_ready:
+        from app.core.db import engine
+        from app.db.pragmas import is_sqlite_memory_url
+
+        if engine.dialect.name == "sqlite" and not is_sqlite_memory_url(
+            settings.DATABASE_URL
+        ):
+            from app.db.sqlite_maintenance import run_sqlite_maintenance
+
+            background_tasks.append(
+                (
+                    "sqlite_maintenance",
+                    asyncio.create_task(run_sqlite_maintenance(engine)),
+                )
+            )
+
     comic_page_cache_cleanup_interval = int(
         settings.COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS or 0
     )

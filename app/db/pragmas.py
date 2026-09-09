@@ -114,3 +114,8 @@ def install_sqlite_pragmas(
         if mode not in ("IMMEDIATE", "DEFERRED"):
             raise ValueError("Unsupported SQLite transaction mode")
         connection.exec_driver_sql(f"BEGIN {mode}")
+
+    if file_database:
+        from app.db.sqlite_maintenance import install_sqlite_maintenance_metrics
+
+        install_sqlite_maintenance_metrics(engine)

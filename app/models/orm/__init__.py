@@ -1,4 +1,5 @@
 from app.models.auth.user_orm import User
+from app.models.content.audiobook_orm import AudiobookTranscriptionJob
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.core.preferences_orm import UserPreference
 from app.models.content.content_orm import (
@@ -74,6 +75,7 @@ from app.models.content.podcast_orm import (
 )
 
 __all__ = [
+    "AudiobookTranscriptionJob",
     "User",
     "DesktopLocalMutation",
     "UserPreference",

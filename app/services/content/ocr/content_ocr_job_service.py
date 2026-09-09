@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -25,6 +26,7 @@ from app.services.content.ocr.content_ocr_service import (
     ContentOcrBadRequest,
     ContentOcrNotFound,
     ContentOcrOverloaded,
+    ContentOcrRevisionChanged,
     ContentOcrService,
 )
 from app.services.content_providers.comic.provider import ComicProvider
@@ -34,7 +36,16 @@ from app.services.transcription.job_limiter import BoundedJobLimiter, JobReserva
 
 logger = logging.getLogger(__name__)
 
-PageCountResolver = Callable[..., int | Awaitable[int]]
+
+@dataclass(frozen=True)
+class ComicJobDocument:
+    page_count: int
+    document_revision: str | None
+
+
+PageCountResolver = Callable[
+    ..., int | ComicJobDocument | Awaitable[int | ComicJobDocument]
+]
 _UNLIMITED_TEST_QUEUE_SIZE = 1_000_000
 
 
@@ -227,7 +238,11 @@ class ContentOcrJobService:
                 if reservation is not None:
                     await reservation.wait_for_start()
 
-                total_targets = await self._resolve_page_count(db, job.source_id)
+                document = await self._resolve_job_document(db, job.source_id)
+                # Resolving the immutable manifest releases the read connection.
+                job = await db.merge(job)
+                total_targets = document.page_count
+                job.document_revision = document.document_revision
                 job.status = "processing"
                 job.started_at = job.started_at or utc_now()
                 job.total_targets = total_targets
@@ -241,7 +256,24 @@ class ContentOcrJobService:
                             user_id=job.user_id,
                             db=db,
                             force=job.force_rescan,
+                            **(
+                                {
+                                    "expected_document_revision": document.document_revision
+                                }
+                                if document.document_revision is not None
+                                else {}
+                            ),
                         )
+                        if (
+                            document.document_revision
+                            and response.result
+                            and response.result.document_revision
+                            != document.document_revision
+                        ):
+                            raise ContentOcrRevisionChanged(
+                                response.result.document_revision or "",
+                                source_type="comic",
+                            )
                         # OCR deliberately releases the connection before provider work.
                         # Reattach the job before recording the page outcome.
                         job = await db.merge(job)
@@ -251,6 +283,10 @@ class ContentOcrJobService:
                             job.no_text_targets += 1
                         else:
                             job.failed_targets += 1
+                    except (ContentOcrRevisionChanged, ContentOcrNotFound):
+                        job = await db.merge(job)
+                        job.failed_targets += 1
+                        raise
                     except Exception as exc:  # noqa: BLE001 - page-level failures are counted.
                         job = await db.merge(job)
                         job.failed_targets += 1
@@ -273,12 +309,14 @@ class ContentOcrJobService:
                 await db.refresh(job)
                 return self._to_response(job)
             except asyncio.CancelledError:
+                job = await db.merge(job)
                 job.status = "cancelled"
                 job.completed_at = utc_now()
                 await db.commit()
                 await db.refresh(job)
                 raise
             except Exception as exc:
+                job = await db.merge(job)
                 job.status = "failed"
                 job.last_error = str(exc)
                 job.completed_at = utc_now()
@@ -349,12 +387,18 @@ class ContentOcrJobService:
         result = await db.execute(stmt)
         return result.scalars().first()
 
-    async def _resolve_page_count(self, db, source_id: str) -> int:
+    async def _resolve_job_document(self, db, source_id: str) -> ComicJobDocument:
         if self._page_count_resolver is not None:
             value = self._page_count_resolver(db=db, source_id=source_id)
             if inspect.isawaitable(value):
-                return int(await value)
-            return int(value)
+                value = await value
+            # Explicit injected resolvers keep scheduler-only tests independent
+            # from files; the production resolver below always has an identity.
+            return (
+                value
+                if isinstance(value, ComicJobDocument)
+                else ComicJobDocument(int(value), None)
+            )
 
         parsed = parse_strict_source_id(source_id)
         if parsed is None:
@@ -367,20 +411,27 @@ class ContentOcrJobService:
             provider=provider,
         )
         if filename is None:
+            if hasattr(db, "execute"):
+                raise ContentOcrNotFound("Comic not found or not accessible")
             filename = await run_in_threadpool(
                 provider.resolve_item_reference, parsed.item_id
             )
         if not filename:
             raise ContentOcrNotFound("Comic not found or not accessible")
 
-        units = await run_in_threadpool(provider.get_units, filename)
-        try:
-            page_count = int(units["units"][0]["progress_total"])
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise ContentOcrBadRequest("Comic page count is unavailable") from exc
-        if page_count < 0:
-            raise ContentOcrBadRequest("Comic page count is invalid")
-        return page_count
+        close = getattr(db, "close", None)
+        if callable(close):
+            result = close()
+            if inspect.isawaitable(result):
+                await result
+        manifest = await run_in_threadpool(
+            provider.get_manifest, filename, item_id=parsed.item_id
+        )
+        if manifest is None or manifest.page_count <= 0:
+            raise ContentOcrBadRequest("Comic page count is unavailable")
+        return ComicJobDocument(
+            manifest.page_count, manifest.fingerprint.document_revision
+        )
 
     def _validate_comic_source_id(self, source_id: str) -> str:
         parsed = parse_strict_source_id(source_id)
@@ -396,6 +447,7 @@ class ContentOcrJobService:
         return ContentOcrJobResponse(
             job_id=job.id,
             source_id=job.source_id,
+            document_revision=job.document_revision,
             source_type=SourceType.COMIC.value,
             scope=job.target_scope,
             trigger=job.trigger,

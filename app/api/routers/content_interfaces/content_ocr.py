@@ -43,6 +43,10 @@ _OCR_ERROR_CONTRACTS = {
         "pdf.revision.changed",
         "The PDF changed and must be reloaded.",
     ),
+    "comic_revision_changed": (
+        "comic.revision.changed",
+        "The comic changed and must be reloaded.",
+    ),
 }
 _OCR_STATUS_CONTRACTS = {
     400: ("content.ocr.request.invalid", "The OCR request is invalid."),

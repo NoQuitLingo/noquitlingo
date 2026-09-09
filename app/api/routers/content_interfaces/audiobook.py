@@ -11,16 +11,23 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import logging
-from pathlib import Path
 
 from app.api.deps.auth import get_current_user_id
 from app.core.datetime_utils import utc_now
-from app.core.db import get_db
+from app.core.db import AsyncSessionFactory, get_async_session_factory, get_db
+from app.models.content.audiobook_schemas import (
+    AudiobookTranscriptionStartResponse,
+    AudiobookTranscriptionStatusResponse,
+)
 from app.models.orm import ContentProgressCursor
 from app.services.content.audiobook.audiobook_identity import (
     AudiobookContentOrigin,
     build_audiobook_progress_content_id,
     build_audiobook_progress_locator,
+)
+from app.services.content.audiobook.audiobook_transcription_service import (
+    AudiobookTranscriptionBusy,
+    AudiobookTranscriptionService,
 )
 from app.services.core.observability import ApplicationError
 from app.services.learning.progress_activity import progress_activity_at
@@ -28,10 +35,10 @@ from app.services.content.core.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.models.content.content_schemas import SourceType
 from app.services.transcription import (
-    AudioInput,
     BaseTranscriptionEngine,
     get_default_engine,
 )
+from app.services.transcription.job_limiter import transcription_job_limiter
 
 logger = logging.getLogger(__name__)
 
@@ -264,38 +271,6 @@ async def head_audio(book_id: str, track: int = Query(0, ge=0)):
 # --- Transcription Helper Functions ---
 
 
-def _format_timestamp(seconds: float) -> str:
-    """Convert seconds to SRT timestamp format (HH:MM:SS,mmm)."""
-    whole_seconds = int(seconds)
-    milliseconds = int((seconds - whole_seconds) * 1000)
-
-    hours = whole_seconds // 3600
-    minutes = (whole_seconds % 3600) // 60
-    secs = whole_seconds % 60
-
-    return f"{hours:02d}:{minutes:02d}:{secs:02d},{milliseconds:03d}"
-
-
-def _segments_to_srt(segments: list) -> str:
-    """Convert transcription segments to SRT format."""
-    srt_parts = []
-    for i, seg in enumerate(segments, 1):
-        if isinstance(seg, dict):
-            start = seg.get("start_time", 0.0)
-            end = seg.get("end_time", 0.0)
-            text = seg.get("text", "")
-        else:
-            start = seg.start_time
-            end = seg.end_time
-            text = seg.text
-
-        srt_parts.append(f"{i}")
-        srt_parts.append(f"{_format_timestamp(start)} --> {_format_timestamp(end)}")
-        srt_parts.append(f"{text}\n")
-
-    return "\n".join(srt_parts)
-
-
 def _resolve_audiobook_transcription_engine(
     remote_url: Optional[str],
     api_key: Optional[str],
@@ -310,63 +285,52 @@ def _resolve_audiobook_transcription_engine(
         raise AudiobookTranscriptionRuntimeUnavailable from exc
 
 
-async def _run_audiobook_transcription(
+def get_audiobook_transcription_service(
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
+) -> AudiobookTranscriptionService:
+    return AudiobookTranscriptionService(session_factory, transcription_job_limiter)
+
+
+@router.get(
+    "/{book_id}/transcription", response_model=AudiobookTranscriptionStatusResponse
+)
+async def get_audiobook_transcription(
     book_id: str,
-    track_index: int,
-    audio_path: Path,
-    subtitle_path: Path,
-    remote_url: Optional[str] = None,
-    api_key: Optional[str] = None,
-    engine: Optional[BaseTranscriptionEngine] = None,
+    track: int = Query(0, ge=0),
+    user_id: str = Depends(get_current_user_id),
+    service: AudiobookTranscriptionService = Depends(
+        get_audiobook_transcription_service
+    ),
 ):
-    """Background task to run transcription for an audiobook track."""
-    logger.info(f"Starting audiobook transcription for {book_id} track {track_index}")
-
+    provider = get_audiobook_provider()
     try:
-        # Run transcription in thread pool (CPU/GPU bound)
-        def do_transcription():
-            resolved_engine = engine or _resolve_audiobook_transcription_engine(
-                remote_url,
-                api_key,
-            )
-
-            # Load audio
-            audio_input = AudioInput.from_file(audio_path)
-
-            # Transcribe
-            result = resolved_engine.transcribe(audio_input)
-            return result
-
-        result = await run_in_threadpool(do_transcription)
-
-        logger.info(f"Transcription complete: {len(result.segments)} segments")
-
-        # Convert to SRT format
-        srt_content = _segments_to_srt(result.segments)
-
-        # Write to file (blocking I/O in threadpool)
-        def write_file():
-            subtitle_path.write_text(srt_content, encoding="utf-8")
-
-        await run_in_threadpool(write_file)
-
-        logger.info(f"Saved subtitles to {subtitle_path}")
-
-    except Exception as e:
-        import traceback
-
-        logger.error(
-            f"Audiobook transcription failed for {book_id}: {e}\n{traceback.format_exc()}"
+        target = await run_in_threadpool(
+            provider.get_transcription_target, book_id, track
         )
+        job = await service.latest(target.resource_key)
+        # Read after the job: observing completion must also observe its rename.
+        current = await run_in_threadpool(
+            provider.get_transcription_target, book_id, track
+        )
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Audiobook track not found") from None
+    return AudiobookTranscriptionStatusResponse(
+        subtitle_revision=current.subtitle_revision, job=job
+    )
 
 
-@router.post("/{book_id}/transcribe")
+@router.post(
+    "/{book_id}/transcribe", response_model=AudiobookTranscriptionStartResponse
+)
 async def transcribe_audiobook(
     book_id: str,
     background_tasks: BackgroundTasks,
     track: int = Query(0, ge=0),
     req: Optional[TranscribeRequest] = None,
     user_id: str = Depends(get_current_user_id),
+    service: AudiobookTranscriptionService = Depends(
+        get_audiobook_transcription_service
+    ),
 ):
     """
     Trigger AI transcription for an audiobook track.
@@ -374,22 +338,17 @@ async def transcribe_audiobook(
     """
     provider = get_audiobook_provider()
 
-    # Get audio file path
-    result = await run_in_threadpool(provider.get_audio_file, book_id, track)
-    if not result:
-        raise HTTPException(404, f"Audio track {track} not found for book: {book_id}")
-
-    audio_path, _ = result
-
-    # Determine subtitle path (same name as audio but with .srt extension)
-    # Note: Audio path might be "chapter1.mp3", so we want "chapter1.srt"
-    subtitle_path = audio_path.with_suffix(".srt")
+    try:
+        target = await run_in_threadpool(
+            provider.get_transcription_target, book_id, track
+        )
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Audiobook track not found") from None
 
     # Check if subtitle already exists
     should_force = req.force if req else False
 
-    subtitle_exists = await run_in_threadpool(subtitle_path.exists)
-    if subtitle_exists and not should_force:
+    if target.subtitle_revision != "missing" and not should_force:
         raise HTTPException(
             status_code=409,
             detail="Subtitle file already exists. Use force=true to overwrite.",
@@ -410,21 +369,14 @@ async def transcribe_audiobook(
             safe_message="Audiobook transcription is not configured.",
         ) from None
 
-    # Start background task
-    background_tasks.add_task(
-        _run_audiobook_transcription,
-        book_id,
-        track,
-        audio_path,
-        subtitle_path,
-        remote_url,
-        api_key,
-        engine,
-    )
-
-    return {
-        "status": "pending",
-        "message": "Transcription started in background",
-        "audio_file": audio_path.name,
-        "target_subtitle": subtitle_path.name,
-    }
+    try:
+        accepted = await service.accept(target, user_id)
+    except AudiobookTranscriptionBusy:
+        raise ApplicationError(
+            code="audiobook.transcription_busy",
+            status_code=429,
+            safe_message="Transcription queue is full. Try again later.",
+        ) from None
+    if accepted.reservation is not None:
+        background_tasks.add_task(service.run, accepted, target, engine)
+    return AudiobookTranscriptionStartResponse(job=accepted.job)

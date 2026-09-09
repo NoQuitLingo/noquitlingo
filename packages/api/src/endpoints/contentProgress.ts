@@ -1,4 +1,15 @@
 import { apiGet, apiPost, apiPut } from "../auth";
+import type { components } from "../schema";
+
+export type ReadingProgressResolution =
+  components["schemas"]["ReadingProgressResolutionResponse"];
+export type ReadingProgressReplayRequest =
+  components["schemas"]["ReadingProgressReplayRequest"];
+export type ReadingProgressResolutionRequest = {
+  source_type: "epub" | "plain_text";
+  source_id: string;
+  anchor: ContentAnchor;
+};
 
 export type ContentAnchor =
   { kind: "sentence"; index: number } | { kind: "page"; index: number };
@@ -30,6 +41,32 @@ export interface ContentActivityRequest {
 }
 
 export const contentProgressApi = {
+  replayReadingProgress(
+    request: ReadingProgressReplayRequest,
+    options?: Pick<RequestInit, "signal">,
+  ): Promise<ContentProgressResponse> {
+    return apiPost("/api/content/progress/replay", request, {
+      ...options,
+      cache: "no-store",
+    });
+  },
+
+  resolveReadingProgress(
+    request: ReadingProgressResolutionRequest,
+    options?: Pick<RequestInit, "signal">,
+  ): Promise<ReadingProgressResolution> {
+    const params = new URLSearchParams({
+      source_type: request.source_type,
+      source_id: request.source_id,
+      anchor_kind: request.anchor.kind,
+      anchor_index: String(request.anchor.index),
+    });
+    return apiGet(`/api/content/progress/resolve?${params}`, {
+      ...options,
+      cache: "no-store",
+    });
+  },
+
   getProgress(
     sourceType: string,
     sourceId: string,
@@ -43,14 +80,25 @@ export const contentProgressApi = {
     ) as Promise<ContentProgressResponse>;
   },
 
-  putProgress(data: ContentProgressRequest): Promise<ContentProgressResponse> {
+  putProgress(
+    data: ContentProgressRequest,
+    options?: RequestInit,
+  ): Promise<ContentProgressResponse> {
     return apiPut(
       "/api/content/progress",
       data,
+      ...(options ? [options] : []),
     ) as Promise<ContentProgressResponse>;
   },
 
-  postActivity(data: ContentActivityRequest): Promise<{ status: "ok" }> {
-    return apiPost("/api/content/activity", data) as Promise<{ status: "ok" }>;
+  postActivity(
+    data: ContentActivityRequest,
+    options?: RequestInit,
+  ): Promise<{ status: "ok" }> {
+    return apiPost(
+      "/api/content/activity",
+      data,
+      ...(options ? [options] : []),
+    ) as Promise<{ status: "ok" }>;
   },
 };

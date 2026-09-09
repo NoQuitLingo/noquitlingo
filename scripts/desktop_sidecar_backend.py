@@ -1,11 +1,51 @@
 import copy
 import os
+import sys
 
 import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
 
 def main() -> None:
+    if sys.argv[1:] == ["--local-recovery"]:
+        import json
+        from contextlib import redirect_stdout
+        from app.db.local_recovery_archive import RecoveryArchiveError
+        from app.db.local_recovery_coordinator import run_recovery_operation
+
+        try:
+            payload = sys.stdin.buffer.read(1024 * 1024 + 1)
+            if len(payload) > 1024 * 1024:
+                raise RecoveryArchiveError("recovery.invalid_request")
+            request = json.loads(payload)
+            if not isinstance(request, dict):
+                raise RecoveryArchiveError("recovery.invalid_request")
+            with redirect_stdout(sys.stderr):
+                result = run_recovery_operation(request)
+            report = {"ok": True, "result": result}
+        except RecoveryArchiveError as exc:
+            report = {"ok": False, "code": exc.code}
+        except FileExistsError:
+            report = {"ok": False, "code": "recovery.destination_exists"}
+        except FileNotFoundError:
+            report = {"ok": False, "code": "recovery.missing_content"}
+        except (TypeError, ValueError, KeyError):
+            report = {"ok": False, "code": "recovery.invalid_request"}
+        except Exception:
+            # Never put local paths, provider config, SQL or backend exceptions
+            # on the product-facing IPC response. No server has been imported.
+            report = {"ok": False, "code": "recovery.failed"}
+        print(json.dumps(report, ensure_ascii=True, sort_keys=True))
+        raise SystemExit(0 if report["ok"] else 1)
+
+    if sys.argv[1:] == ["--sqlite-runtime-probe"]:
+        import json
+        from app.db.sqlite_runtime_probe import probe_sqlite_runtime
+
+        report = probe_sqlite_runtime()
+        print(json.dumps(report, sort_keys=True))
+        raise SystemExit(0 if report["release_eligible"] else 1)
+
     # Import the ASGI application explicitly so PyInstaller can discover the
     # backend package. Passing "app.main:app" to Uvicorn would defer the import
     # until runtime and can produce a binary that builds successfully but is

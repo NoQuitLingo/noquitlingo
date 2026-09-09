@@ -694,7 +694,18 @@ async def test_get_content_asset_validates_and_dispatches(monkeypatch):
         _resolve,
     )
     monkeypatch.setattr(
-        router, "get_epub_image", lambda filename, image_path: (filename, image_path)
+        router,
+        "get_epub_image",
+        lambda filename, image_path, **kwargs: (filename, image_path),
+    )
+
+    async def _artifact(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _artifact,
     )
     assert await router.get_content_asset(
         "epub:book:1", "cover.png", user_id="u1", db=object()
@@ -1588,9 +1599,10 @@ def test_get_content_asset_route_serves_exact_epub_asset_path(monkeypatch):
         return item_reference
 
     class _Provider:
-        def get_image(self, filename, image_path):
+        def get_image(self, filename, image_path, *, expected_artifact_key):
             assert filename == "book"
             assert image_path == "Images/a.jpg"
+            assert expected_artifact_key == "a" * 64
             return (b"asset-bytes", "image/jpeg")
 
     import app.services.content_providers.epub_provider as epub_provider_module
@@ -1602,6 +1614,15 @@ def test_get_content_asset_route_serves_exact_epub_asset_path(monkeypatch):
     )
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
 
+    async def _artifact(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _artifact,
+    )
+
     response = _content_bundle_test_client().get(
         "/api/content/asset",
         params={"source_id": "epub:book:1", "path": "Images/a.jpg"},
@@ -1609,7 +1630,7 @@ def test_get_content_asset_route_serves_exact_epub_asset_path(monkeypatch):
 
     assert response.status_code == 200
     assert response.content == b"asset-bytes"
-    assert response.headers["cache-control"] == "public, max-age=86400"
+    assert response.headers["cache-control"] == "private, no-cache"
     assert response.headers["content-type"] == "image/jpeg"
 
 
@@ -2630,7 +2651,7 @@ def test_get_epub_image_success_not_found_and_error(monkeypatch):
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _ProviderOK)
     resp = router.get_epub_image("book", "img.png")
     assert resp.status_code == 200
-    assert resp.headers["cache-control"] == "public, max-age=86400"
+    assert resp.headers["cache-control"] == "private, no-cache"
 
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _ProviderNone)
     with pytest.raises(HTTPException) as exc:

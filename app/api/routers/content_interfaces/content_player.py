@@ -110,6 +110,7 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
                 PodcastEpisode.published_at,
                 PodcastEpisode.transcript_status,
                 PodcastEpisode.transcript_segments,
+                PodcastEpisode.transcript_revision,
             ),
             load_only(
                 PodcastFeed.id,
@@ -133,7 +134,7 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
 
     episode, feed, user_state = row
 
-    if episode.transcript_status != "completed" or not episode.transcript_segments:
+    if not episode.transcript_segments:
         raise HTTPException(
             status_code=400,
             detail="Transcription not available. Please generate transcription first.",
@@ -249,6 +250,7 @@ def _build_podcast_player_bundle(episode, feed) -> dict[str, Any]:
         "blocks": blocks,
         "metadata": {
             "episode_id": episode.id,
+            "transcript_revision": getattr(episode, "transcript_revision", "legacy"),
             "feed_id": feed.id,
             "feed_title": feed.title,
             "description": episode.description,

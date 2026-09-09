@@ -36,6 +36,29 @@ class ContentProgressResponse(BaseModel):
     completed_at: Optional[datetime] = None
 
 
+class ReadingProgressResolutionResponse(BaseModel):
+    """A live, read-only mapping of a pending cursor, not permission to replay it."""
+
+    requested_source_id: str
+    source_type: Literal["epub", "plain_text"]
+    source_id: str
+    anchor: ContentAnchor
+    total: int = Field(gt=0)
+    content_version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    progress_version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    progress: ContentProgressResponse
+
+
+class ReadingProgressReplayRequest(BaseModel):
+    """Original pending coordinates and the frozen compare basis, never a rating."""
+
+    source_type: Literal["epub", "plain_text"]
+    source_id: str = Field(min_length=1, max_length=2048)
+    anchor: ContentAnchor
+    content_version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    progress_version: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class ContentActivityRequest(BaseModel):
     source_type: Literal["epub", "comic", "pdf", "plain_text", "youtube"]
     source_id: str
@@ -233,6 +256,7 @@ class ContentOcrJobResponse(BaseModel):
     schema_version: str = "1.0"
     job_id: int
     source_id: str
+    document_revision: Optional[str] = None
     source_type: Literal["comic"] = "comic"
     scope: Literal["item"] = "item"
     trigger: Literal["manual_item_batch"] = "manual_item_batch"

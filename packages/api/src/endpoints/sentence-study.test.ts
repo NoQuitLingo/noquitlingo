@@ -21,6 +21,19 @@ describe("sentenceStudyApi", () => {
     expect(sentenceStudyApi).not.toHaveProperty("getOverview");
   });
 
+  it("reads summaries without HTTP caching and propagates failures", async () => {
+    const signal = new AbortController().signal;
+    const failure = { status: 503 };
+    apiGetMock.mockRejectedValueOnce(failure);
+    await expect(
+      sentenceStudyApi.getStudyHighlights("plain_text:one:0", 3, { signal }),
+    ).rejects.toBe(failure);
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/sentence-study/plain_text%3Aone%3A0/study-highlights?total_sentences=3",
+      { signal, cache: "no-store" },
+    );
+  });
+
   it("persists Sentence Review evidence before the study result is completed", async () => {
     apiPostMock.mockResolvedValue({
       id: 7,

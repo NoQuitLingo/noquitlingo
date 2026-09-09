@@ -1,0 +1,97 @@
+"""On-disk subtitle identity and atomic publication, independent of job storage."""
+
+from dataclasses import dataclass
+import hashlib
+import os
+from pathlib import Path
+import tempfile
+
+SUBTITLE_EXTENSIONS = (".srt", ".vtt", ".lrc")
+
+
+def subtitle_revision(path: Path | None) -> str:
+    if path is None:
+        return "missing"
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return "missing"
+    return hashlib.sha256(
+        f"{path.name}:{stat.st_mtime_ns}:{stat.st_size}:{stat.st_ino}".encode()
+    ).hexdigest()
+
+
+@dataclass(frozen=True)
+class AudiobookTranscriptionTarget:
+    book_id: str
+    track_index: int
+    audio_path: Path
+    subtitle_path: Path
+    resource_key: str
+    audio_revision: str
+    subtitle_revisions: tuple[tuple[Path, str], ...]
+    subtitle_revision: str
+
+
+def prepare_transcription_target(
+    *,
+    root: Path,
+    book_id: str,
+    track_index: int,
+    audio_path: Path,
+    current_subtitle: Path | None,
+) -> AudiobookTranscriptionTarget:
+    root = root.resolve()
+    audio = audio_path.resolve(strict=True)
+    relative = audio.relative_to(root)
+    output = audio.with_suffix(".srt")
+    if output.is_symlink() or output.resolve() != output:
+        raise ValueError("Subtitle target must be a regular content file")
+    key = relative.as_posix()
+    if os.name == "nt":
+        key = key.casefold()
+    return AudiobookTranscriptionTarget(
+        book_id,
+        track_index,
+        audio,
+        output,
+        hashlib.sha256(key.encode()).hexdigest(),
+        subtitle_revision(audio),
+        tuple(
+            (audio.with_suffix(ext), subtitle_revision(audio.with_suffix(ext)))
+            for ext in SUBTITLE_EXTENSIONS
+        ),
+        subtitle_revision(current_subtitle),
+    )
+
+
+def stage_subtitles(target: AudiobookTranscriptionTarget, content: str) -> Path:
+    # Both generation and this potentially large write happen outside DB phases.
+    descriptor, filename = tempfile.mkstemp(
+        prefix=".lumora-subtitles-", suffix=".tmp", dir=target.subtitle_path.parent
+    )
+    staged = Path(filename)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        return staged
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def publish_subtitles(target: AudiobookTranscriptionTarget, staged: Path) -> None:
+    """Only the final local rename belongs inside the short writer fence."""
+    if (
+        target.audio_path.resolve() != target.audio_path
+        or target.subtitle_path.resolve() != target.subtitle_path
+        or subtitle_revision(target.audio_path) != target.audio_revision
+        or any(
+            subtitle_revision(path) != revision
+            for path, revision in target.subtitle_revisions
+        )
+    ):
+        raise ValueError("Audiobook content changed during transcription")
+    os.replace(staged, target.subtitle_path)

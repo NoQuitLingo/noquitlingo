@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from app.services.core.observability import ApplicationError
@@ -32,11 +33,30 @@ from app.services.transcription.job_limiter import BoundedJobLimiter
 class _ComicProvider:
     def __init__(self):
         self.reads: list[tuple[str, str, str | None]] = []
+        self.revision = "sha256:" + "c" * 64
+
+    def get_manifest(self, filename, *, item_id=None):
+        return SimpleNamespace(
+            page_count=20,
+            fingerprint=SimpleNamespace(
+                document_revision=self.revision,
+                size_bytes=1024,
+                modified_ns=123,
+            ),
+        )
 
     def resolve_item_reference(self, item_reference: str) -> str | None:
         return "comic.cbz" if item_reference == "comic-id" else None
 
-    def get_image(self, filename: str, image_path: str, *, item_id: str | None = None):
+    def get_image(
+        self,
+        filename: str,
+        image_path: str,
+        *,
+        item_id: str | None = None,
+        expected_document_revision=None,
+    ):
+        assert expected_document_revision in (None, self.revision)
         self.reads.append((filename, image_path, item_id))
         return b"fake-image", "image/jpeg"
 

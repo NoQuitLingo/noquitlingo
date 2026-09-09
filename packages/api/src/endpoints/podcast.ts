@@ -214,6 +214,7 @@ export interface PodcastTranscriptionJobState {
 
 export interface PodcastTranscriptionJobsBatchResponse {
   jobs: Record<number, PodcastTranscriptionJobState>;
+  transcripts: Record<number, { revision: string; available: boolean }>;
 }
 
 export interface PodcastPlaybackTokenItem {
@@ -513,6 +514,7 @@ export const podcastApi = {
     offset = 0,
     query = "",
     progressFilter: PodcastEpisodeProgressFilter = "all",
+    options?: RequestInit,
   ) {
     const params = new URLSearchParams({
       limit: String(limit),
@@ -527,6 +529,7 @@ export const podcastApi = {
     }
     const detail = (await apiGet(
       `/api/podcast/feed/${feedId}?${params.toString()}`,
+      options,
     )) as FeedDetailResponse;
     return {
       ...detail,
@@ -536,10 +539,14 @@ export const podcastApi = {
     };
   },
 
-  async getEpisode(episodeId: number) {
-    const data = await apiPost("/api/podcast/episodes/batch", {
-      episode_ids: [episodeId],
-    });
+  async getEpisode(episodeId: number, options?: RequestInit) {
+    const data = await apiPost(
+      "/api/podcast/episodes/batch",
+      {
+        episode_ids: [episodeId],
+      },
+      options,
+    );
     if (!data || data.length === 0) {
       throw new Error(`Episode ${episodeId} not found`);
     }
@@ -577,8 +584,8 @@ export const podcastApi = {
     return apiDelete(`/api/podcast/feed/${feedId}`);
   },
 
-  async refreshFeed(feedId: number) {
-    return apiPost(`/api/podcast/feed/${feedId}/refresh`, {});
+  async refreshFeed(feedId: number, options?: RequestInit) {
+    return apiPost(`/api/podcast/feed/${feedId}/refresh`, {}, options);
   },
 
   async importOPMLFromFile(

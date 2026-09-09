@@ -539,6 +539,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/reading/core": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reading Core */
+        get: operations["get_reading_core_api_content_reading_core_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/reading/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reading State */
+        get: operations["get_reading_state_api_content_reading_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/asset": {
         parameters: {
             query?: never;
@@ -623,6 +657,40 @@ export interface paths {
         put?: never;
         /** Start Content Ocr Job */
         post: operations["start_content_ocr_job_api_content_ocr_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/progress/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve Reading Progress */
+        get: operations["resolve_reading_progress_api_content_progress_resolve_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/progress/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay Reading Progress */
+        post: operations["replay_reading_progress_api_content_progress_replay_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1035,6 +1103,23 @@ export interface paths {
          * @description Serve local audiobook cover image if available.
          */
         get: operations["get_cover_api_content_audiobook__book_id__cover_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/audiobook/{book_id}/transcription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audiobook Transcription */
+        get: operations["get_audiobook_transcription_api_content_audiobook__book_id__transcription_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4465,11 +4550,59 @@ export interface components {
             /** Last Mode */
             last_mode?: string | null;
         };
+        /** AudiobookTranscriptionJobResponse */
+        AudiobookTranscriptionJobResponse: {
+            /** Id */
+            id: string;
+            /** Track Index */
+            track_index: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed";
+            /** Error Code */
+            error_code?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+        };
+        /** AudiobookTranscriptionStartResponse */
+        AudiobookTranscriptionStartResponse: {
+            /**
+             * Status
+             * @default pending
+             * @constant
+             */
+            status: "pending";
+            job: components["schemas"]["AudiobookTranscriptionJobResponse"];
+        };
+        /** AudiobookTranscriptionStatusResponse */
+        AudiobookTranscriptionStatusResponse: {
+            /** Subtitle Revision */
+            subtitle_revision: string;
+            job?: components["schemas"]["AudiobookTranscriptionJobResponse"] | null;
+        };
         /** BatchEpisodesRequest */
         BatchEpisodesRequest: {
             /** Episode Ids */
             episode_ids: number[];
         };
+        /**
+         * BlockType
+         * @description Content block types for structured EPUB parsing.
+         * @enum {string}
+         */
+        BlockType: "paragraph" | "image" | "heading" | "subtitle" | "horizontal_rule" | "audio_segment";
         /** Body_assess_endpoint_api_voice_lab_assess_post */
         Body_assess_endpoint_api_voice_lab_assess_post: {
             /**
@@ -4959,6 +5092,59 @@ export interface components {
             end_offset?: number | null;
         };
         /**
+         * ContentBlock
+         * @description A single content block in an article.
+         *     Preserves DOM order for accurate rendering.
+         */
+        ContentBlock: {
+            type: components["schemas"]["BlockType"];
+            /** Block Id */
+            block_id?: string | null;
+            /** Anchor Id */
+            anchor_id?: string | null;
+            /** Source Fragment */
+            source_fragment?: string | null;
+            /** Page Index */
+            page_index?: number | null;
+            /** Image Width */
+            image_width?: number | null;
+            /** Image Height */
+            image_height?: number | null;
+            /** Text */
+            text?: string | null;
+            /** Sentences */
+            sentences?: string[];
+            /** Sentence Spans */
+            sentence_spans?: components["schemas"]["ContentSentenceSpan"][];
+            /** Inline Spans */
+            inline_spans?: components["schemas"]["ContentInlineSpan"][];
+            /** Semantic Role */
+            semantic_role?: string | null;
+            /**
+             * White Space
+             * @default normal
+             * @enum {string}
+             */
+            white_space: "normal" | "pre";
+            list_kind?: components["schemas"]["ListKind"] | null;
+            /** List Level */
+            list_level?: number | null;
+            /** List Index */
+            list_index?: number | null;
+            /** Image Path */
+            image_path?: string | null;
+            /** Alt */
+            alt?: string | null;
+            /** Caption */
+            caption?: string | null;
+            /** Level */
+            level?: number | null;
+            /** Start Time */
+            start_time?: number | null;
+            /** End Time */
+            end_time?: number | null;
+        };
+        /**
          * ContentBundleResponse
          * @description Extensible bundle envelope with typed per-request decorations.
          */
@@ -5057,6 +5243,22 @@ export interface components {
             /** Stats */
             stats?: {
                 [key: string]: unknown;
+            };
+        };
+        /**
+         * ContentInlineSpan
+         * @description A semantic range inside normalized block text.
+         */
+        ContentInlineSpan: {
+            /** Kind */
+            kind: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Attributes */
+            attributes?: {
+                [key: string]: string;
             };
         };
         /** ContentNoteChapterAnchorInput */
@@ -5379,6 +5581,8 @@ export interface components {
             job_id: number;
             /** Source Id */
             source_id: string;
+            /** Document Revision */
+            document_revision?: string | null;
             /**
              * Source Type
              * @default comic
@@ -5897,6 +6101,16 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * ContentSentenceSpan
+         * @description A sentence range inside normalized block text.
+         */
+        ContentSentenceSpan: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
         };
         /** ContentSourceSummaryResponse */
         ContentSourceSummaryResponse: {
@@ -7276,6 +7490,12 @@ export interface components {
             /** Parent Dirs */
             parent_dirs?: string[];
         };
+        /**
+         * ListKind
+         * @description Presentation semantics retained from an EPUB list item.
+         * @enum {string}
+         */
+        ListKind: "unordered" | "ordered";
         /** ListeningSessionRequest */
         ListeningSessionRequest: {
             /** Episode Id */
@@ -8639,6 +8859,13 @@ export interface components {
             /** Items */
             items: components["schemas"]["PodcastReviewSessionItemResponse"][];
         };
+        /** PodcastTranscriptVersionResponse */
+        PodcastTranscriptVersionResponse: {
+            /** Revision */
+            revision: string;
+            /** Available */
+            available: boolean;
+        };
         /** PodcastTranscriptionJobBatchRequest */
         PodcastTranscriptionJobBatchRequest: {
             /** Episode Ids */
@@ -8649,6 +8876,10 @@ export interface components {
             /** Jobs */
             jobs: {
                 [key: string]: components["schemas"]["PodcastTranscriptionJobResponse"];
+            };
+            /** Transcripts */
+            transcripts?: {
+                [key: string]: components["schemas"]["PodcastTranscriptVersionResponse"];
             };
         };
         /** PodcastTranscriptionJobResponse */
@@ -9324,6 +9555,88 @@ export interface components {
             /** Db Connected */
             db_connected: boolean;
         };
+        /** ReadingCoreResponse */
+        ReadingCoreResponse: {
+            /** Requested Source Id */
+            requested_source_id: string;
+            /** Id */
+            id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Core Revision */
+            core_revision: string;
+            /** Title */
+            title: string;
+            /** Full Text */
+            full_text: string;
+            /** Sentence Count */
+            sentence_count: number;
+            /** Blocks */
+            blocks: components["schemas"]["ContentBlock"][];
+            /** Sentences */
+            sentences?: components["schemas"]["ReadingCoreSentence"][] | null;
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReadingCoreSentence */
+        ReadingCoreSentence: {
+            /** Index */
+            index: number;
+            /** Text */
+            text: string;
+            /** Anchor Id */
+            anchor_id?: string | null;
+            /** Block Id */
+            block_id?: string | null;
+            /** Block Sentence Index */
+            block_sentence_index?: number | null;
+        };
+        /**
+         * ReadingProgressReplayRequest
+         * @description Original pending coordinates and the frozen compare basis, never a rating.
+         */
+        ReadingProgressReplayRequest: {
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Source Id */
+            source_id: string;
+            anchor: components["schemas"]["ContentAnchor"];
+            /** Content Version */
+            content_version: string;
+            /** Progress Version */
+            progress_version: string;
+        };
+        /**
+         * ReadingProgressResolutionResponse
+         * @description A live, read-only mapping of a pending cursor, not permission to replay it.
+         */
+        ReadingProgressResolutionResponse: {
+            /** Requested Source Id */
+            requested_source_id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Source Id */
+            source_id: string;
+            anchor: components["schemas"]["ContentAnchor"];
+            /** Total */
+            total: number;
+            /** Content Version */
+            content_version: string;
+            /** Progress Version */
+            progress_version: string;
+            progress: components["schemas"]["ContentProgressResponse"];
+        };
         /** ReadingReviewItemResponse */
         ReadingReviewItemResponse: {
             /** Id */
@@ -9441,6 +9754,44 @@ export interface components {
             sentence_index: number;
             /** Sentence Text */
             sentence_text: string;
+        };
+        /** ReadingStateMetadata */
+        ReadingStateMetadata: {
+            resume_anchor?: components["schemas"]["ContentAnchor"] | null;
+            /** Resume Progress Current */
+            resume_progress_current?: number | null;
+            /** Resume Progress Total */
+            resume_progress_total?: number | null;
+        };
+        /** ReadingStateResponse */
+        ReadingStateResponse: {
+            /** Requested Source Id */
+            requested_source_id: string;
+            /** Id */
+            id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Core Revision */
+            core_revision: string;
+            /** Study Highlights */
+            study_highlights: string[];
+            /** Unclear Sentences */
+            unclear_sentences: components["schemas"]["ReadingUnclearSentence"][];
+            metadata: components["schemas"]["ReadingStateMetadata"];
+            reader_bootstrap: components["schemas"]["ReaderBootstrap"];
+            collocation_bootstrap?: components["schemas"]["CollocationBootstrapSnapshot"] | null;
+        };
+        /** ReadingUnclearSentence */
+        ReadingUnclearSentence: {
+            /** Sentence Index */
+            sentence_index: number;
+            /** Unclear Choice */
+            unclear_choice?: string | null;
+            /** Max Simplify Stage */
+            max_simplify_stage: number;
         };
         /** RealtimeCaptionCapabilitySchema */
         RealtimeCaptionCapabilitySchema: {
@@ -11649,6 +12000,76 @@ export interface operations {
             };
         };
     };
+    get_reading_core_api_content_reading_core_get: {
+        parameters: {
+            query: {
+                source_id: string;
+                include_sentences?: boolean;
+            };
+            header?: {
+                "if-none-match"?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingCoreResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reading_state_api_content_reading_state_get: {
+        parameters: {
+            query: {
+                source_id: string;
+                include_collocation_bootstrap?: boolean;
+                collocation_anchor_index?: number | null;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingStateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_content_asset_api_content_asset_get: {
         parameters: {
             query: {
@@ -11893,6 +12314,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentOcrJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_reading_progress_api_content_progress_resolve_get: {
+        parameters: {
+            query: {
+                source_id: string;
+                anchor_kind: "sentence" | "page";
+                anchor_index: number;
+                source_type?: "epub" | "plain_text";
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingProgressResolutionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_reading_progress_api_content_progress_replay_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingProgressReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentProgressResponse"];
                 };
             };
             /** @description Validation Error */
@@ -12843,6 +13335,41 @@ export interface operations {
             };
         };
     };
+    get_audiobook_transcription_api_content_audiobook__book_id__transcription_get: {
+        parameters: {
+            query?: {
+                track?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                book_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiobookTranscriptionStatusResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transcribe_audiobook_api_content_audiobook__book_id__transcribe_post: {
         parameters: {
             query?: {
@@ -12868,7 +13395,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AudiobookTranscriptionStartResponse"];
                 };
             };
             /** @description Validation Error */

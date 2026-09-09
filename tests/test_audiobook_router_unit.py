@@ -7,6 +7,13 @@ from sqlalchemy import select
 from app.api.routers.content_interfaces import audiobook as router
 from app.models.content.content_schemas import ContentBlock, ContentBundle
 from app.models.orm import ContentProgressCursor
+from app.services.content.audiobook.audiobook_subtitles import (
+    prepare_transcription_target,
+)
+from app.services.content.audiobook.audiobook_transcription_service import (
+    format_timestamp,
+    segments_to_srt,
+)
 
 
 def _install_provider(monkeypatch, provider):
@@ -212,10 +219,10 @@ async def test_audiobook_progress_keeps_explicit_unfinished_state_at_duration(
 
 
 def test_timestamp_and_segments_to_srt():
-    assert router._format_timestamp(3661.25) == "01:01:01,250"
+    assert format_timestamp(3661.25) == "01:01:01,250"
 
     seg_obj = SimpleNamespace(start_time=1.0, end_time=2.0, text="obj")
-    srt = router._segments_to_srt(
+    srt = segments_to_srt(
         [
             {"start_time": 0.0, "end_time": 0.5, "text": "dict"},
             seg_obj,
@@ -226,15 +233,12 @@ def test_timestamp_and_segments_to_srt():
 
 
 @pytest.mark.asyncio
-async def test_run_audiobook_transcription_success_and_failure(tmp_path, monkeypatch):
+async def test_run_audiobook_transcription_success_and_failure(
+    tmp_path, audiobook_transcription_service
+):
     audio_path = tmp_path / "track.mp3"
     audio_path.write_bytes(b"audio")
     subtitle_path = tmp_path / "track.srt"
-
-    class _AudioInput:
-        @staticmethod
-        def from_file(_path):
-            return "audio-input"
 
     class _Engine:
         def is_available(self):
@@ -247,35 +251,51 @@ async def test_run_audiobook_transcription_success_and_failure(tmp_path, monkeyp
                 ]
             )
 
-    monkeypatch.setattr(router, "AudioInput", _AudioInput)
-    monkeypatch.setattr(router, "get_default_engine", lambda **_kwargs: _Engine())
-
-    async def _threadpool_passthrough(func):
-        return func()
-
-    monkeypatch.setattr(router, "run_in_threadpool", _threadpool_passthrough)
-
-    await router._run_audiobook_transcription(
-        "book-1", 0, audio_path, subtitle_path, "https://remote", "k1"
+    service = audiobook_transcription_service
+    target = prepare_transcription_target(
+        root=tmp_path,
+        book_id="book-1",
+        track_index=0,
+        audio_path=audio_path,
+        current_subtitle=None,
     )
+    accepted = await service.accept(target, "u1")
+    await service.run(accepted, target, _Engine())
     assert subtitle_path.exists()
     assert "hello" in subtitle_path.read_text(encoding="utf-8")
 
-    async def _threadpool_fail(_func):
-        raise RuntimeError("boom")
+    assert (await service.latest(target.resource_key)).status == "completed"
 
-    monkeypatch.setattr(router, "run_in_threadpool", _threadpool_fail)
-    await router._run_audiobook_transcription("book-1", 0, audio_path, subtitle_path)
+    class _FailedEngine:
+        def transcribe(self, _audio_input):
+            raise RuntimeError("provider secret must not be returned")
+
+    accepted = await service.accept(target, "u1")
+    await service.run(accepted, target, _FailedEngine())
+    failed = await service.latest(target.resource_key)
+    assert failed.status == "failed"
+    assert failed.error_code == "transcription_failed"
+    assert "provider secret" not in failed.model_dump_json()
+    assert "hello" in subtitle_path.read_text(encoding="utf-8")
+    assert service.limiter.reserved_count == 0
 
 
 @pytest.mark.asyncio
-async def test_transcribe_audiobook_paths(tmp_path, monkeypatch):
+async def test_transcribe_audiobook_paths(
+    tmp_path, monkeypatch, audiobook_transcription_service
+):
     audio_path = tmp_path / "chapter1.mp3"
     audio_path.write_bytes(b"audio")
 
     class _Provider:
-        def get_audio_file(self, _book_id, _track):
-            return audio_path, "audio/mpeg"
+        def get_transcription_target(self, book_id, track):
+            return prepare_transcription_target(
+                root=tmp_path,
+                book_id=book_id,
+                track_index=track,
+                audio_path=audio_path,
+                current_subtitle=audio_path.with_suffix(".srt"),
+            )
 
     provider = _Provider()
     _install_provider(monkeypatch, provider)
@@ -298,14 +318,15 @@ async def test_transcribe_audiobook_paths(tmp_path, monkeypatch):
         track=0,
         req=router.TranscribeRequest(force=True, remote_url="https://r", api_key="k"),
         user_id="u1",
+        service=audiobook_transcription_service,
     )
-    assert res["status"] == "pending"
+    assert res.status == "pending"
     assert len(bg.tasks) == 1
     task = bg.tasks[0]
-    assert task.func is router._run_audiobook_transcription
-    assert task.args[0] == "book-1"
-    assert task.args[4] == "https://r"
-    assert task.args[6] is available_engine
+    assert task.func == audiobook_transcription_service.run
+    assert task.args[1].book_id == "book-1"
+    assert task.args[2] is available_engine
+    await task.args[0].reservation.release()
 
     subtitle_path = audio_path.with_suffix(".srt")
     subtitle_path.write_text("exists", encoding="utf-8")
@@ -321,8 +342,8 @@ async def test_transcribe_audiobook_paths(tmp_path, monkeypatch):
     assert exc.value.status_code == 409
 
     class _MissingProvider:
-        def get_audio_file(self, _book_id, _track):
-            return None
+        def get_transcription_target(self, _book_id, _track):
+            raise FileNotFoundError
 
     missing_provider = _MissingProvider()
     _install_provider(monkeypatch, missing_provider)
@@ -340,8 +361,14 @@ async def test_transcribe_audiobook_rejects_unavailable_runtime(tmp_path, monkey
     audio_path.write_bytes(b"audio")
 
     class _Provider:
-        def get_audio_file(self, _book_id, _track):
-            return audio_path, "audio/mpeg"
+        def get_transcription_target(self, book_id, track):
+            return prepare_transcription_target(
+                root=tmp_path,
+                book_id=book_id,
+                track_index=track,
+                audio_path=audio_path,
+                current_subtitle=None,
+            )
 
     class _UnavailableEngine:
         def is_available(self):

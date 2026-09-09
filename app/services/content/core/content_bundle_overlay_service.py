@@ -169,6 +169,7 @@ async def fetch_resume_overlay_metadata(
     user_id: str,
     source_id: str,
     progress_total: int | None = None,
+    source_type: str = SourceType.EPUB.value,
 ) -> Dict[str, Any]:
     progress_result = await db.execute(
         select(
@@ -176,7 +177,7 @@ async def fetch_resume_overlay_metadata(
             ContentProgress.anchor_index,
         ).where(
             ContentProgress.user_id == user_id,
-            ContentProgress.source_type == SourceType.EPUB.value,
+            ContentProgress.source_type == source_type,
             ContentProgress.source_id == source_id,
         )
     )

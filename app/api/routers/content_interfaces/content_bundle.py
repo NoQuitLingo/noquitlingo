@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 from collections.abc import Iterator
 import inspect
 import logging
@@ -6,7 +7,7 @@ import os
 from email.utils import formatdate
 from pathlib import Path
 from threading import Lock
-from typing import BinaryIO, Callable, Optional
+from typing import Annotated, BinaryIO, Callable, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from fastapi.concurrency import run_in_threadpool
@@ -17,6 +18,15 @@ from app.api.deps.auth import get_current_user_id
 from app.api.security.auth_deps import get_current_user_id_with_access_or_refresh
 from app.core.db import get_db
 from app.models.content.content_schemas import ContentBundleResponse, SourceType
+from app.models.content.reading_cache_schemas import (
+    ReadingCoreResponse,
+    ReadingStateResponse,
+)
+from app.services.content.core.reading_cache_projection import (
+    project_reading_core,
+    project_reading_state,
+    reading_core_revision,
+)
 from app.services.content.subscription import source_subscription_service
 from app.services.content.core import (
     content_bundle_overlay_service,
@@ -24,6 +34,7 @@ from app.services.content.core import (
     reading_bootstrap_service,
 )
 from app.services.content.core.content_service import content_service
+from app.services.content.core.source_snapshot import SourceSnapshotSizeLimitError
 from app.services.content.index import content_index_query_service
 from app.services.content.reading.local_book_cover_service import (
     LOCAL_BOOK_SOURCE_TYPE,
@@ -36,6 +47,7 @@ from app.services.content.comic.comic_asset_service import (
 from app.services.content.plain_text_local_service import get_plain_text_bundle
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
+from app.services.content_providers.comic.revision import ComicDocumentRevisionChanged
 from app.services.content_providers.epub.asset_service import resolve_document_href
 from app.services.content_providers.epub_provider import (
     EpubArtifactConsistencyError,
@@ -315,7 +327,7 @@ def _serve_pdf_document_asset(
         raise
 
 
-async def _close_pdf_db_session_before_file_work(db: object) -> None:
+async def _close_content_db_session_before_file_work(db: object) -> None:
     close = getattr(db, "close", None)
     if not callable(close):
         return
@@ -593,16 +605,23 @@ async def get_content_bundle(
                 status_code=404, detail="Comic not found or not accessible"
             )
         provider_item_id = _comic_provider_item_id(parsed.item_id, resolved)
+        await _close_content_db_session_before_file_work(db)
         content_params = {
             "filename": resolved,
             "unit_index": parsed.unit_index,
         }
         if provider_item_id is not None:
             content_params["item_id"] = provider_item_id
-        bundle = await content_service.get_content(
-            SourceType.COMIC,
-            **content_params,
-        )
+        try:
+            bundle = await content_service.get_content(
+                SourceType.COMIC, **content_params
+            )
+        except ComicDocumentRevisionChanged as exc:
+            raise HTTPException(status_code=409, detail=exc.detail) from exc
+        except ComicArchiveError as exc:
+            raise HTTPException(
+                status_code=400, detail="Comic document is unavailable"
+            ) from exc
         return _build_core_bundle_payload(bundle, include_sentences=False)
 
     if parsed.source_type == SourceType.PDF.value:
@@ -632,7 +651,7 @@ async def get_content_bundle(
         }
         if provider_item_id is not None:
             content_params["item_id"] = provider_item_id
-        await _close_pdf_db_session_before_file_work(db)
+        await _close_content_db_session_before_file_work(db)
         try:
             bundle = await content_service.get_content(
                 SourceType.PDF,
@@ -685,6 +704,147 @@ async def get_content_bundle(
     )
 
 
+async def _read_reading_projection_source(
+    *,
+    source_id: str,
+    user_id: str,
+    db: AsyncSession,
+    state: bool,
+    include_sentences: bool = True,
+    include_collocation_bootstrap: bool = False,
+    collocation_anchor_index: int | None = None,
+) -> dict:
+    parsed = parse_source_id(source_id)
+    if parsed is None or parsed.source_type not in {"epub", "plain_text"}:
+        raise HTTPException(status_code=400, detail="Unsupported Reading source")
+    if parsed.source_type == "epub":
+        return await get_article_content(
+            source_id=source_id,
+            include_sentences=include_sentences,
+            include_collocation_bootstrap=state and include_collocation_bootstrap,
+            collocation_anchor_index=collocation_anchor_index,
+            user_id=user_id,
+            db=db,
+            include_learning_state=state,
+            strict_state=state,
+            release_read_session=True,
+        )
+    payload = await get_plain_text_bundle(
+        db, user_id=user_id, source_id=source_id, include_sentences=include_sentences
+    )
+    await _close_content_db_session_before_file_work(db)
+    if not state:
+        return payload
+    core_revision = await run_in_threadpool(reading_core_revision, payload)
+    # Plain text is user-private. The authorized bundle lookup above must precede
+    # every state read, including requests for a previously cached source.
+    overlay = await content_bundle_overlay_service.build_study_overlay_for_source(
+        db=db, user_id=user_id, source_id=payload["id"]
+    )
+    payload["study_highlights"] = overlay["study_highlights"]
+    payload["unclear_sentences"] = overlay["unclear_sentences"]
+    payload["metadata"] = {
+        **payload["metadata"],
+        **await content_bundle_overlay_service.fetch_resume_overlay_metadata(
+            db=db,
+            user_id=user_id,
+            source_id=payload["id"],
+            source_type="plain_text",
+            progress_total=payload["sentence_count"],
+        ),
+    }
+    content_version = await cache_service.get_version("content", user_id)
+    payload["reader_bootstrap"] = reading_bootstrap_service.build_reader_bootstrap(
+        payload=payload,
+        source_id=payload["id"],
+        core_revision=core_revision,
+        study_revision=f"content:{content_version}",
+        lookup_count=overlay["lookup_count"],
+        lookup_count_capped=overlay["lookup_count_capped"],
+    )
+    if include_collocation_bootstrap and _supports_collocation_bootstrap(payload):
+        snapshot = await collocation_bootstrap_service.build_cached_snapshot(
+            db=db,
+            sentences=_get_sentence_texts_from_bundle_payload(payload),
+            anchor_hint=collocation_anchor_index,
+            resume_anchor=payload["metadata"].get("resume_anchor"),
+        )
+        if snapshot is not None:
+            payload["collocation_bootstrap"] = snapshot.model_dump(
+                mode="json", exclude_none=True
+            )
+    return payload
+
+
+@router.get("/api/content/reading/core", response_model=ReadingCoreResponse)
+async def get_reading_core(
+    source_id: str,
+    include_sentences: bool = True,
+    if_none_match: Annotated[str | None, Header(max_length=8192)] = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    payload = await _read_reading_projection_source(
+        source_id=source_id,
+        user_id=user_id,
+        db=db,
+        state=False,
+        include_sentences=include_sentences,
+    )
+    await _close_content_db_session_before_file_work(db)
+
+    def serialize_core() -> tuple[bytes, str]:
+        body = (
+            project_reading_core(payload, source_id)
+            .model_dump_json(exclude_none=True)
+            .encode()
+        )
+        # GZipMiddleware may encode these bytes after this endpoint returns.
+        # The validator names the decoded representation, not encoded bytes.
+        return body, f'W/"reading-core-v1-{hashlib.sha256(body).hexdigest()}"'
+
+    body, etag = await run_in_threadpool(serialize_core)
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "private, no-cache",
+        "Vary": "Authorization, Accept-Encoding",
+    }
+    candidates = [
+        part.strip().removeprefix("W/") for part in (if_none_match or "").split(",")
+    ]
+    # Authorization and exact active artifact lookup always precede validation.
+    if etag.removeprefix("W/") in candidates or "*" in candidates:
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
+
+
+@router.get(
+    "/api/content/reading/state",
+    response_model=ReadingStateResponse,
+    response_model_exclude_none=True,
+)
+async def get_reading_state(
+    source_id: str,
+    response: Response,
+    include_collocation_bootstrap: bool = False,
+    collocation_anchor_index: int | None = None,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    payload = await _read_reading_projection_source(
+        source_id=source_id,
+        user_id=user_id,
+        db=db,
+        state=True,
+        include_sentences=False,
+        include_collocation_bootstrap=include_collocation_bootstrap,
+        collocation_anchor_index=collocation_anchor_index,
+    )
+    await _close_content_db_session_before_file_work(db)
+    return await run_in_threadpool(project_reading_state, payload, source_id)
+
+
 @router.get("/api/content/asset")
 async def get_content_asset(
     source_id: str,
@@ -727,6 +887,7 @@ async def get_content_asset(
             )
         provider_item_id = _comic_provider_item_id(parsed.item_id, resolved)
         if path == "cover-thumb":
+            await _close_content_db_session_before_file_work(db)
             result = await run_in_threadpool(
                 provider.get_cover_thumbnail,
                 resolved,
@@ -740,13 +901,21 @@ async def get_content_asset(
                 media_type=content_type,
                 headers={"Cache-Control": _comic_asset_cache_control(path)},
             )
+        await _close_content_db_session_before_file_work(db)
         try:
             image_data, content_type = await run_in_threadpool(
                 provider.get_image,
                 resolved,
                 path,
                 item_id=provider_item_id,
+                **(
+                    {"expected_document_revision": document_revision}
+                    if document_revision
+                    else {}
+                ),
             )
+        except ComicDocumentRevisionChanged as exc:
+            raise HTTPException(status_code=409, detail=exc.detail) from exc
         except ComicArchiveError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return Response(
@@ -777,7 +946,7 @@ async def get_content_asset(
             document_revision,
         )
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resource.filename)
-        await _close_pdf_db_session_before_file_work(db)
+        await _close_content_db_session_before_file_work(db)
         if path == "document":
             try:
                 pdf_path = await run_in_threadpool(
@@ -885,8 +1054,23 @@ async def get_content_asset(
     if not resolved:
         raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
 
+    active_artifact_key = (
+        await content_index_query_service.resolve_indexed_epub_artifact_key(
+            db, user_id=user_id, item_reference=parsed.item_id
+        )
+    )
+    if not active_artifact_key or (
+        document_revision is not None and document_revision != active_artifact_key
+    ):
+        raise HTTPException(
+            status_code=409, detail="EPUB image revision changed; reopen the book"
+        )
+    await _close_content_db_session_before_file_work(db)
     return await run_in_threadpool(
-        get_epub_image, filename=resolved, image_path=asset_path
+        get_epub_image,
+        filename=resolved,
+        image_path=asset_path,
+        expected_artifact_key=active_artifact_key,
     )
 
 
@@ -920,6 +1104,9 @@ async def get_article_content(
     max_sequence: Optional[int] = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
+    include_learning_state: bool = True,
+    strict_state: bool = False,
+    release_read_session: bool = False,
 ):
     """Get full article content by source_id."""
     try:
@@ -1008,6 +1195,8 @@ async def get_article_content(
             "inc",
             "1" if include_sentences else "0",
         )
+        if release_read_session:
+            await _close_content_db_session_before_file_work(db)
         core_cached = await _build_epub_core_bundle_payload(
             core_cache_key=core_cache_key,
             resolved_filename=resolved,
@@ -1018,6 +1207,20 @@ async def get_article_content(
         )
 
         result = dict(core_cached)
+
+        if not include_learning_state:
+            return result
+
+        if release_read_session:
+            # Index activation may have happened during the artifact read. Never
+            # attach migrated progress/learning state to another generation's text.
+            current_key = (
+                await content_index_query_service.resolve_indexed_epub_artifact_key(
+                    db, user_id=user_id, item_reference=filename
+                )
+            )
+            if current_key != active_artifact_key:
+                raise HTTPException(status_code=409, detail="Reading content changed")
 
         if book_code:
             try:
@@ -1070,6 +1273,10 @@ async def get_article_content(
                     "content.study_highlights_fetch.failed",
                     exc,
                 )
+                if strict_state:
+                    raise HTTPException(
+                        status_code=503, detail="Reading state unavailable"
+                    ) from exc
                 overlay_cached = {
                     "study_highlights": [],
                     "unclear_sentences": [],
@@ -1101,6 +1308,10 @@ async def get_article_content(
                 exc,
                 level=logging.WARNING,
             )
+            if strict_state:
+                raise HTTPException(
+                    status_code=503, detail="Reading state unavailable"
+                ) from exc
 
         try:
             indexed_navigation = (
@@ -1129,6 +1340,10 @@ async def get_article_content(
                 exc,
                 level=logging.WARNING,
             )
+            if strict_state:
+                raise HTTPException(
+                    status_code=503, detail="Reading state unavailable"
+                ) from exc
 
         if include_collocation_bootstrap and _supports_collocation_bootstrap(result):
             try:
@@ -1174,14 +1389,22 @@ async def get_article_content(
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-def get_epub_image(filename: str, image_path: str):
+def get_epub_image(
+    filename: str, image_path: str, *, expected_artifact_key: str | None = None
+):
     """Serve an image from an EPUB file."""
     try:
         from app.services.content_providers.epub_provider import EpubProvider
 
         provider = EpubProvider()
 
-        result = provider.get_image(filename, image_path)
+        result = (
+            provider.get_image(
+                filename, image_path, expected_artifact_key=expected_artifact_key
+            )
+            if expected_artifact_key
+            else provider.get_image(filename, image_path)
+        )
         if result is None:
             raise HTTPException(
                 status_code=404, detail=f"Image not found: {image_path}"
@@ -1191,8 +1414,16 @@ def get_epub_image(filename: str, image_path: str):
         return Response(
             content=image_data,
             media_type=content_type,
-            headers={"Cache-Control": "public, max-age=86400"},
+            headers={"Cache-Control": "private, no-cache", "Vary": "Authorization"},
         )
+    except SourceSnapshotSizeLimitError as exc:
+        raise HTTPException(
+            status_code=413, detail="EPUB image source exceeds the supported size"
+        ) from exc
+    except EpubArtifactConsistencyError as exc:
+        raise HTTPException(
+            status_code=409, detail="EPUB image revision changed; reopen the book"
+        ) from exc
     except HTTPException:
         raise
     except Exception as exc:

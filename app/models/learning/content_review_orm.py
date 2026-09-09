@@ -7,7 +7,6 @@ from sqlalchemy import (
     Index,
     Integer,
     JSON,
-    TIMESTAMP,
     Text,
     UniqueConstraint,
     text,
@@ -16,6 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.core.db import Base
+from app.db.types import AppDateTime
 from app.db.indexes import partial_index
 
 
@@ -51,17 +51,17 @@ class ContentReviewItem(Base):
     subtitle: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, default="active")
     current_stage: Mapped[int] = mapped_column(Integer, default=0)
-    next_due_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
+    next_due_at: Mapped[datetime] = mapped_column(AppDateTime)
     last_reviewed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
-    metadata_json: Mapped[Dict[str, Any]] = mapped_column("metadata", JSON, default=dict)
+    metadata_json: Mapped[Dict[str, Any]] = mapped_column(
+        "metadata", JSON, default=dict
+    )
 
     signals: Mapped[List["ContentReviewSignal"]] = relationship(
         "ContentReviewSignal",
@@ -111,12 +111,14 @@ class ContentReviewSignal(Base):
     mark_count: Mapped[int] = mapped_column(Integer, default=0)
     review_fail_count: Mapped[int] = mapped_column(Integer, default=0)
     last_marked_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
     last_review_failed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
-    metadata_json: Mapped[Dict[str, Any]] = mapped_column("metadata", JSON, default=dict)
+    metadata_json: Mapped[Dict[str, Any]] = mapped_column(
+        "metadata", JSON, default=dict
+    )
 
     review_item: Mapped["ContentReviewItem"] = relationship(
         "ContentReviewItem", back_populates="signals"
@@ -153,22 +155,22 @@ class ContentReviewSession(Base):
     user_id: Mapped[str] = mapped_column(Text, index=True)
     review_type: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, default="active")
-    started_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    ended_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
+    started_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
+    ended_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
     signal_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     result_stage: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     result_next_due_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
-    progress_state: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    progress_state: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
+    )
     progress_updated_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
+        AppDateTime, nullable=True
     )
-    result_summary: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    result_summary: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, nullable=True
+    )
 
     review_item: Mapped["ContentReviewItem"] = relationship(
         "ContentReviewItem", back_populates="sessions"

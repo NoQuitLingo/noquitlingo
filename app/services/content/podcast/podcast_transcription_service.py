@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -167,6 +167,82 @@ async def list_current_transcription_jobs(
     return list(result.scalars().all())
 
 
+async def list_latest_transcription_jobs(
+    *, db: AsyncSession, user_id: str, episode_ids: list[int]
+) -> list[PodcastTranscriptionJob]:
+    """A bounded live read, including terminal work missed while the UI was away.
+
+    Admission still uses the active-only current-job helpers. Prefer active work
+    here too, then the latest terminal attempt; never substitute another user's
+    task for this user's status even though episode content is shared.
+    """
+    if not episode_ids:
+        return []
+    accessible = await _accessible_episode_ids(
+        db=db, user_id=user_id, episode_ids=episode_ids
+    )
+    if not accessible:
+        return []
+    await mark_stale_transcription_jobs_interrupted(db=db, episode_ids=accessible)
+    ranked = (
+        select(
+            PodcastTranscriptionJob.id,
+            func.row_number()
+            .over(
+                partition_by=PodcastTranscriptionJob.episode_id,
+                order_by=(
+                    case(
+                        (
+                            PodcastTranscriptionJob.status.in_(
+                                tuple(ACTIVE_JOB_STATUSES)
+                            ),
+                            0,
+                        ),
+                        else_=1,
+                    ),
+                    PodcastTranscriptionJob.created_at.desc(),
+                    func.coalesce(
+                        PodcastTranscriptionJob.completed_at,
+                        PodcastTranscriptionJob.updated_at,
+                    ).desc(),
+                    PodcastTranscriptionJob.id.desc(),
+                ),
+            )
+            .label("rank"),
+        )
+        .where(
+            PodcastTranscriptionJob.user_id == user_id,
+            PodcastTranscriptionJob.episode_id.in_(accessible),
+        )
+        .subquery()
+    )
+    result = await db.execute(
+        select(PodcastTranscriptionJob)
+        .join(ranked, ranked.c.id == PodcastTranscriptionJob.id)
+        .where(ranked.c.rank == 1)
+        .order_by(PodcastTranscriptionJob.episode_id)
+    )
+    return list(result.scalars().all())
+
+
+async def list_transcript_versions(
+    *, db: AsyncSession, episode_ids: list[int]
+) -> dict[int, str]:
+    """Shared episode content has the same authenticated access as /player.
+
+    Task ownership/subscription checks remain separate. Do not materialize a
+    subtitle JSON payload just to discover whether a cached copy changed.
+    """
+    if not episode_ids:
+        return {}
+    result = await db.execute(
+        select(PodcastEpisode.id, PodcastEpisode.transcript_revision).where(
+            PodcastEpisode.id.in_(episode_ids)
+        )
+    )
+    return {episode_id: revision for episode_id, revision in result}
+
+
 async def get_transcription_job(
     *, db: AsyncSession, user_id: str, job_id: str
 ) -> PodcastTranscriptionJob:
@@ -223,6 +299,8 @@ async def create_or_reuse_transcription_job(
         status="queued",
         trigger=trigger,
         provider=provider,
+        created_at=now,
+        updated_at=now,
     )
     db.add(job)
     await db.commit()
@@ -675,6 +753,7 @@ async def save_episode_transcription_result(
     episode.transcript_status = "completed"
     episode.transcript_text = full_text
     episode.transcript_segments = segments
+    episode.transcript_revision = secrets.token_hex(32) if segments else "missing"
     if commit:
         await db.commit()
 
@@ -814,9 +893,7 @@ async def run_transcription_job(
             task = asyncio.create_task(coro)
             try:
                 while True:
-                    done, _pending = await asyncio.wait(
-                        {task}, timeout=interval_sec
-                    )
+                    done, _pending = await asyncio.wait({task}, timeout=interval_sec)
                     if task in done:
                         return await task
                     elapsed = time.perf_counter() - started_at
@@ -967,6 +1044,9 @@ async def run_transcription_job(
                     transcript_status="completed",
                     transcript_text=result.full_text,
                     transcript_segments=segments_data,
+                    transcript_revision=secrets.token_hex(32)
+                    if segments_data
+                    else "missing",
                 )
             )
             await db.commit()
@@ -995,7 +1075,9 @@ async def run_transcription_job(
                 )
                 await db.commit()
         except Exception as db_exc:
-            logger.error("Failed to update cancelled transcription to failed: %s", db_exc)
+            logger.error(
+                "Failed to update cancelled transcription to failed: %s", db_exc
+            )
         raise
     except Exception as exc:
         import traceback

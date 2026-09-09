@@ -33,6 +33,12 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
+from app.services.content.audiobook.audiobook_subtitles import (
+    AudiobookTranscriptionTarget,
+    SUBTITLE_EXTENSIONS,
+    prepare_transcription_target,
+    subtitle_revision,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +52,8 @@ class AudiobookProvider(BaseContentProvider):
 
     AUDIOBOOK_DIR = Path("resources/audiobooks")
     SUPPORTED_AUDIO = {".mp3", ".m4a", ".wav", ".ogg", ".m4b"}
-    SUPPORTED_SUBTITLE = {".srt", ".vtt", ".lrc"}
+    # Generated SRT must take precedence over an older VTT/LRC deterministically.
+    SUPPORTED_SUBTITLE = SUBTITLE_EXTENSIONS
     SUPPORTED_COVER = {".jpg", ".jpeg", ".png", ".webp"}
 
     @property
@@ -414,7 +421,10 @@ class AudiobookProvider(BaseContentProvider):
         subtitle_file = track["subtitle_path"]
 
         # Parse subtitle file
+        revision = subtitle_revision(subtitle_file)
         blocks = self._parse_subtitle(subtitle_file) if subtitle_file else []
+        if subtitle_revision(subtitle_file) != revision:
+            raise RuntimeError("Audiobook subtitles changed while reading")
 
         # Build audio URL (served via API route)
         audio_url = f"/api/content/audiobook/{book_id}/audio?track={track_index}"
@@ -466,7 +476,29 @@ class AudiobookProvider(BaseContentProvider):
                 "end_time": end_time,
                 "capabilities": self.get_capabilities(),
                 **metadata,
+                "subtitle_revision": revision,
             },
+        )
+
+    def get_transcription_target(
+        self, book_id: str, track_index: int = 0
+    ) -> AudiobookTranscriptionTarget:
+        if book_id in {".", ".."} or any(char in book_id for char in "/\\\x00"):
+            raise FileNotFoundError("Audiobook not found")
+        root = self.AUDIOBOOK_DIR.resolve()
+        book = (root / book_id).resolve()
+        if not book.is_dir() or not book.is_relative_to(root):
+            raise FileNotFoundError("Audiobook not found")
+        tracks = self._find_all_tracks(book)
+        if track_index < 0 or track_index >= len(tracks):
+            raise FileNotFoundError("Audiobook track not found")
+        track = tracks[track_index]
+        return prepare_transcription_target(
+            root=root,
+            book_id=book_id,
+            track_index=track_index,
+            audio_path=track["audio_path"],
+            current_subtitle=track["subtitle_path"],
         )
 
     def get_audio_file(

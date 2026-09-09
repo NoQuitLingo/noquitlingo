@@ -47,6 +47,11 @@ from app.services.content_providers.epub.asset_service import (
     read_resource_bytes,
     resolve_document_href,
 )
+from app.services.content.core.source_snapshot import (
+    SourceRevisionMismatchError,
+    SourceSnapshotSizeLimitError,
+    acquire_verified_source_snapshot,
+)
 from app.services.content_providers.epub.document_parser import (
     normalize_text as normalize_epub_text,
     parse_epub_document,
@@ -1023,7 +1028,11 @@ class EpubProvider(BaseContentProvider):
         )
 
     def get_image(
-        self, filename_or_id: str, image_path: str
+        self,
+        filename_or_id: str,
+        image_path: str,
+        *,
+        expected_artifact_key: str | None = None,
     ) -> Optional[Tuple[bytes, str]]:
         """
         Get image binary data and content type.
@@ -1035,7 +1044,11 @@ class EpubProvider(BaseContentProvider):
         Returns:
             Tuple of (bytes, content_type) or None if not found
         """
-        load_result = self._load_epub(filename_or_id)
+        load_result = (
+            self._load_epub(filename_or_id, expected_artifact_key=expected_artifact_key)
+            if expected_artifact_key
+            else self._load_epub(filename_or_id)
+        )
         if not isinstance(load_result, EpubLoadResult):
             return None
 
@@ -1059,28 +1072,13 @@ class EpubProvider(BaseContentProvider):
             ),
             None,
         )
-        if (
-            epub_path
-            and exact_resource is not None
-            and self._is_image_asset_path(
-                exact_resource.normalized_path, exact_resource.media_type
-            )
-        ):
-            try:
-                data = read_resource_bytes(epub_path, exact_resource.normalized_path)
-            except (FileNotFoundError, ValueError):
-                data = None
-            if data is not None:
-                content_type = (
-                    get_resource_media_type(package, exact_resource.normalized_path)
-                    or mimetypes.guess_type(exact_resource.normalized_path)[0]
-                    or "image/jpeg"
-                )
-                return (data, content_type)
         if exact_resource is not None:
-            return None
-
-        if epub_path:
+            if not self._is_image_asset_path(
+                exact_resource.normalized_path, exact_resource.media_type
+            ):
+                return None
+            selected_resource = exact_resource
+        else:
             target_basename = posixpath.basename(normalized_path)
             matches = [
                 resource
@@ -1090,27 +1088,47 @@ class EpubProvider(BaseContentProvider):
                     resource.normalized_path, resource.media_type
                 )
             ]
-            if len(matches) == 1:
-                matched_resource = matches[0]
-                try:
-                    data = read_resource_bytes(
-                        epub_path, matched_resource.normalized_path
-                    )
-                except (FileNotFoundError, ValueError):
-                    data = None
-                if data is not None:
-                    content_type = (
-                        get_resource_media_type(
-                            package, matched_resource.normalized_path
-                        )
-                        or mimetypes.guess_type(matched_resource.normalized_path)[0]
-                        or "image/jpeg"
-                    )
-                    return (data, content_type)
-            elif len(matches) > 1:
+            if len(matches) != 1:
                 return None
-
-        return None
+            selected_resource = matches[0]
+        if not epub_path:
+            return None
+        try:
+            if expected_artifact_key:
+                artifact = load_result.artifact
+                if artifact is None or artifact.artifact_key != expected_artifact_key:
+                    raise EpubArtifactConsistencyError(
+                        "EPUB image artifact is not active"
+                    )
+                # Read only the verified immutable ZIP. A pathname replacement
+                # after metadata loading cannot splice new image bytes into an
+                # old cached chapter. Sibling images reuse the bounded snapshot.
+                with acquire_verified_source_snapshot(
+                    epub_path,
+                    expected_document_revision=f"sha256:{artifact.source_sha256}",
+                    expected_size_bytes=None,
+                    expected_mtime_ns=None,
+                    max_bytes=2 * 1024 * 1024 * 1024,
+                ) as snapshot:
+                    data = read_resource_bytes(
+                        snapshot.path, selected_resource.normalized_path
+                    )
+            else:
+                data = read_resource_bytes(epub_path, selected_resource.normalized_path)
+        except SourceSnapshotSizeLimitError:
+            raise
+        except SourceRevisionMismatchError as exc:
+            raise EpubArtifactConsistencyError(
+                "EPUB image source no longer matches its artifact"
+            ) from exc
+        except (FileNotFoundError, ValueError):
+            return None
+        content_type = (
+            get_resource_media_type(package, selected_resource.normalized_path)
+            or mimetypes.guess_type(selected_resource.normalized_path)[0]
+            or "image/jpeg"
+        )
+        return data, content_type
 
     def _is_image_asset_path(self, path: str, media_type: Optional[str] = None) -> bool:
         content_type = media_type or mimetypes.guess_type(path)[0] or ""

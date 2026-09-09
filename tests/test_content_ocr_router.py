@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import select
@@ -21,13 +22,31 @@ from app.services import desktop_local_mutation_service
 
 
 class _ComicProvider:
+    def get_manifest(self, filename, *, item_id=None):
+        return SimpleNamespace(
+            page_count=1,
+            fingerprint=SimpleNamespace(
+                document_revision="sha256:" + "c" * 64,
+                size_bytes=1024,
+                modified_ns=123,
+            ),
+        )
+
     def resolve_item_reference(self, item_reference: str) -> str | None:
         return "comic.cbz" if item_reference == "comic-id" else None
 
-    def get_image(self, filename: str, image_path: str, *, item_id: str | None = None):
+    def get_image(
+        self,
+        filename: str,
+        image_path: str,
+        *,
+        item_id: str | None = None,
+        expected_document_revision=None,
+    ):
         assert filename == "comic.cbz"
         assert image_path == "pages/0"
         assert item_id == "comic-id"
+        assert expected_document_revision == "sha256:" + "c" * 64
         return b"fake-image", "image/jpeg"
 
 
@@ -83,6 +102,12 @@ def test_content_ocr_error_mapper_emits_only_stable_safe_contract_data():
     assert revision_error.code == "pdf.revision.changed"
     assert revision_error.safe_params == {"current_document_revision": revision}
     assert revision_error.retryable is False
+    comic_error = content_ocr._map_ocr_error(
+        ContentOcrRevisionChanged(revision, source_type="comic")
+    )
+    assert comic_error.code == "comic.revision.changed"
+    assert comic_error.safe_params == {"current_document_revision": revision}
+    assert comic_error.retryable is False
 
     overloaded = content_ocr._map_ocr_error(
         ContentOcrOverloaded("private provider path C:/secret/model.bin")

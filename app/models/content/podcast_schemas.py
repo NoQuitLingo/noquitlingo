@@ -394,5 +394,13 @@ class PodcastTranscriptionJobBatchRequest(BaseModel):
     episode_ids: List[int]
 
 
+class PodcastTranscriptVersionResponse(BaseModel):
+    revision: str = Field(pattern=r"^(missing|legacy|[a-f0-9]{64})$")
+    available: bool
+
+
 class PodcastTranscriptionJobBatchResponse(BaseModel):
     jobs: Dict[int, PodcastTranscriptionJobResponse]
+    transcripts: Dict[int, PodcastTranscriptVersionResponse] = Field(
+        default_factory=dict
+    )

@@ -34,6 +34,7 @@ describe("audiobookApi", () => {
 
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/content/audiobook/Alice%20Adventures/progress",
+      undefined,
     );
   });
 
@@ -52,6 +53,17 @@ describe("audiobookApi", () => {
     expect(apiPutMock).toHaveBeenCalledWith(
       "/api/content/audiobook/Alice%20Adventures/progress",
       payload,
+    );
+  });
+
+  it("forwards cancellation to the live audiobook cursor read", async () => {
+    const controller = new AbortController();
+    await audiobookApi.getProgress("Alice Adventures", {
+      signal: controller.signal,
+    });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/audiobook/Alice%20Adventures/progress",
+      { signal: controller.signal },
     );
   });
 

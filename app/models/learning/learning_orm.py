@@ -7,7 +7,6 @@ from sqlalchemy import (
     Text,
     Float,
     Boolean,
-    TIMESTAMP,
     JSON,
     Index,
     UniqueConstraint,
@@ -17,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.db.types import AppDateTime
 from app.core.datetime_utils import utc_now
 from app.db.indexes import partial_index
 
@@ -85,14 +85,12 @@ class VocabLearningLog(Base):
 
     # Timestamps
     first_looked_up_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
+        AppDateTime, server_default=func.now()
     )
     last_looked_up_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
+        AppDateTime, server_default=func.now()
     )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
 
 
 class UserComprehensionProfile(Base):
@@ -125,11 +123,9 @@ class UserComprehensionProfile(Base):
     weak_vocabulary_topics: Mapped[List[str]] = mapped_column(JSON, default=list)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -156,14 +152,10 @@ class ReadingSession(Base):
     total_sentences: Mapped[int] = mapped_column(Integer, default=0)
 
     # Session lifecycle
-    started_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    ended_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
+    started_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
+    ended_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
     last_active_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
+        AppDateTime, server_default=func.now()
     )
 
     # Reading progress tracking
@@ -227,19 +219,15 @@ class ContentProgress(Base):
     is_completed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
-    completed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     last_activity_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True),
+        AppDateTime,
         default=_progress_activity_default,
         server_default=func.now(),
     )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -279,11 +267,9 @@ class ContentActivityDaily(Base):
     word_count_delta: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
     )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -335,11 +321,9 @@ class SentenceLearningRecord(Base):
         Integer, default=0
     )  # SQLite doesn't have Float, use Integer
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -367,11 +351,9 @@ class StudyBasketState(Base):
     )
     unclear_marks: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -411,16 +393,14 @@ class ContentProgressCursor(Base):
     # Typed locator for future sentence/page/region progress while legacy fields remain.
     locator: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     last_activity_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True),
+        AppDateTime,
         default=_progress_activity_default,
         server_default=func.now(),
     )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -470,9 +450,9 @@ class UserActionEvent(Base):
 
     attributes: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
 
-    occurred_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True))
+    occurred_at: Mapped[datetime] = mapped_column(AppDateTime)
     received_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
+        AppDateTime, server_default=func.now()
     )
 
 
@@ -495,11 +475,9 @@ class UserWordbook(Base):
     comparison_name: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -528,9 +506,7 @@ class UserWordbookEntry(Base):
     display_text: Mapped[str] = mapped_column(Text)
     comparison_value: Mapped[str] = mapped_column(Text)
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
 
 
 class PracticeDay(Base):
@@ -560,11 +536,9 @@ class PracticeDay(Base):
     daily_memory_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     session_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -613,17 +587,11 @@ class PracticeSession(Base):
         JSON, default=list
     )
     user_feedback: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    started_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    completed_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    started_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
+    completed_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -656,9 +624,7 @@ class PracticeStep(Base):
     ai_response: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     feedback_mode: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     metadata_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
 
 
 class PracticeMemory(Base):
@@ -681,11 +647,9 @@ class PracticeMemory(Base):
     evidence_session_ids: Mapped[List[int]] = mapped_column(JSON, default=list)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -719,9 +683,7 @@ class PracticeSettings(Base):
     skeleton_hints_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True
     )
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+        AppDateTime, server_default=func.now(), onupdate=func.now()
     )

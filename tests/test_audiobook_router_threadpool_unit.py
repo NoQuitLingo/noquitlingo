@@ -4,6 +4,9 @@ from types import SimpleNamespace
 import pytest
 
 from app.api.routers.content_interfaces import audiobook
+from app.services.content.audiobook.audiobook_subtitles import (
+    prepare_transcription_target,
+)
 
 
 class FakeAudiobookProvider:
@@ -21,6 +24,15 @@ class FakeAudiobookProvider:
 
     def get_cover_file(self, book_id):
         return self.audio_path, "image/jpeg"
+
+    def get_transcription_target(self, book_id, track):
+        return prepare_transcription_target(
+            root=self.audio_path.parent,
+            book_id=book_id,
+            track_index=track,
+            audio_path=self.audio_path,
+            current_subtitle=None,
+        )
 
 
 @pytest.fixture()
@@ -83,7 +95,9 @@ async def test_head_audio_preflight_and_stat_use_threadpool(
 
 
 @pytest.mark.asyncio
-async def test_transcribe_preflight_uses_threadpool(fake_provider, threadpool_calls):
+async def test_transcribe_preflight_uses_threadpool(
+    fake_provider, threadpool_calls, audiobook_transcription_service
+):
     background_tasks = SimpleNamespace(
         tasks=[], add_task=lambda *args: background_tasks.tasks.append(args)
     )
@@ -94,8 +108,9 @@ async def test_transcribe_preflight_uses_threadpool(fake_provider, threadpool_ca
         track=0,
         req=audiobook.TranscribeRequest(force=False),
         user_id="u1",
+        service=audiobook_transcription_service,
     )
 
-    assert response["status"] == "pending"
-    assert response["message"] == "Transcription started in background"
-    assert threadpool_calls == ["get_audio_file", "exists", "<lambda>"]
+    assert response.status == "pending"
+    assert threadpool_calls == ["get_transcription_target", "<lambda>"]
+    await background_tasks.tasks[0][1].reservation.release()

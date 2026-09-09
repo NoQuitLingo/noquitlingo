@@ -18,6 +18,31 @@ def _sqlite_url(path: Path) -> str:
     return f"sqlite+aiosqlite:///{path.as_posix()}"
 
 
+async def _create_legacy_baseline(engine):
+    """Pre-ledger v4 fixture: tables exist, but migrations have not been recorded.
+
+    Do not manufacture legacy rows after the new runner has already recorded
+    their conversion as completed. Domain data/assertions below stay unchanged.
+    """
+    from app.core.db import Base
+    import app.models.orm  # noqa: F401
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(
+            text(
+                f"CREATE TABLE {LOCAL_SCHEMA_MARKER_TABLE} "
+                "(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)"
+            )
+        )
+        await conn.execute(
+            text(
+                f"INSERT INTO {LOCAL_SCHEMA_MARKER_TABLE} VALUES "
+                "('schema_marker', 'desktop-local-sqlite-v4', '2026-08-01T00:00:00Z')"
+            )
+        )
+
+
 def test_local_sqlite_schema_detection_requires_desktop_local_path(tmp_path):
     database_url = _sqlite_url(tmp_path / "local.sqlite")
 
@@ -139,7 +164,7 @@ async def test_ensure_local_sqlite_schema_migrates_legacy_reading_review_once(
     install_sqlite_pragmas(engine, database_url=database_url)
 
     try:
-        await ensure_local_sqlite_schema(engine)
+        await _create_legacy_baseline(engine)
         async with engine.begin() as conn:
             await conn.execute(
                 text(
@@ -279,7 +304,7 @@ async def test_local_reading_migration_pauses_only_when_all_evidence_is_mastered
     install_sqlite_pragmas(engine, database_url=database_url)
 
     try:
-        await ensure_local_sqlite_schema(engine)
+        await _create_legacy_baseline(engine)
         async with engine.begin() as conn:
             await conn.execute(
                 text(
@@ -355,7 +380,7 @@ async def test_local_reading_migration_replays_completed_sessions_in_order(tmp_p
     install_sqlite_pragmas(engine, database_url=database_url)
 
     try:
-        await ensure_local_sqlite_schema(engine)
+        await _create_legacy_baseline(engine)
         async with engine.begin() as conn:
             await conn.execute(
                 text(

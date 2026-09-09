@@ -1,0 +1,270 @@
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.db import local_schema
+from app.db.pragmas import build_engine_pool_options, install_sqlite_pragmas
+
+
+def _engine(path):
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    engine = create_async_engine(url, **build_engine_pool_options(url))
+    install_sqlite_pragmas(engine, database_url=url)
+    return engine
+
+
+async def _history(conn):
+    return [
+        tuple(row)
+        for row in await conn.execute(
+            text(
+                "SELECT revision, name, applied_at FROM local_schema_migrations ORDER BY revision"
+            )
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_revision_six_preserves_historical_ocr_jobs_with_unknown_document(
+    tmp_path,
+):
+    engine = _engine(tmp_path / "v5-upgrade.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("ALTER TABLE content_ocr_jobs DROP COLUMN document_revision")
+            )
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision>=6")
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO content_ocr_jobs (id, user_id, source_type, source_id, target_scope, trigger, status, total_targets, processed_targets, ready_targets, no_text_targets, failed_targets, force_rescan) VALUES (1, 'owner', 'comic', 'comic:book:0', 'item', 'manual_item_batch', 'completed', 12, 12, 12, 0, 0, 0)"
+                )
+            )
+            original = await _history(conn)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            assert (await _history(conn))[:5] == original
+            assert (
+                await conn.execute(
+                    text(
+                        "SELECT status, processed_targets, document_revision FROM content_ocr_jobs"
+                    )
+                )
+            ).one() == ("completed", 12, None)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_reopen_does_not_repeat_migrations_or_rewrite_ledger(
+    tmp_path, monkeypatch
+):
+    engine = _engine(tmp_path / "repeat.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            original = await _history(conn)
+        assert [row[:2] for row in original] == list(
+            local_schema.LOCAL_SCHEMA_REVISIONS
+        )
+        await engine.dispose()
+
+        async def must_not_run(_):
+            raise AssertionError("A recorded migration must not run again")
+
+        monkeypatch.setattr(
+            local_schema, "_migrate_legacy_sentence_review", must_not_run
+        )
+        monkeypatch.setattr(
+            local_schema, "_migrate_legacy_reading_review", must_not_run
+        )
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            assert await _history(conn) == original
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_revision_four_upgrades_recorded_v3_without_rebuilding_business_data(
+    tmp_path,
+):
+    engine = _engine(tmp_path / "v3-upgrade.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP TABLE audiobook_transcription_jobs"))
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision>=4")
+            )
+            await conn.execute(text("CREATE TABLE retained (body TEXT NOT NULL)"))
+            await conn.execute(text("INSERT INTO retained VALUES ('my note')"))
+            original = await _history(conn)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            assert (await _history(conn))[:3] == original
+            assert len(await _history(conn)) == len(local_schema.LOCAL_SCHEMA_REVISIONS)
+            assert await conn.scalar(text("SELECT body FROM retained")) == "my note"
+            assert (
+                await conn.scalar(
+                    text("SELECT COUNT(*) FROM audiobook_transcription_jobs")
+                )
+                == 0
+            )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_revision_five_stamps_legacy_transcript_without_rewriting_payload(
+    tmp_path,
+):
+    engine = _engine(tmp_path / "v4-upgrade.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("ALTER TABLE podcast_episodes DROP COLUMN transcript_revision")
+            )
+            await conn.execute(
+                text("DELETE FROM local_schema_migrations WHERE revision>=5")
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO podcast_feeds (id, rss_url, title) VALUES (1, 'https://fixture.invalid/feed', 'Retained feed')"
+                )
+            )
+            payloads = [
+                None,
+                "null",
+                "[]",
+                "[ ]",
+                '[{"text":"Retained transcript","start_time":0,"end_time":1}]',
+            ]
+            for episode_id, payload in enumerate(payloads, 1):
+                await conn.execute(
+                    text(
+                        "INSERT INTO podcast_episodes (id, feed_id, guid, title, audio_url, transcript_status, transcript_segments) VALUES (:id, 1, :guid, 'Retained episode', 'https://fixture.invalid/audio', 'processing', :payload)"
+                    ),
+                    {"id": episode_id, "guid": str(episode_id), "payload": payload},
+                )
+            original = await _history(conn)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT transcript_segments, transcript_revision FROM podcast_episodes ORDER BY id"
+                    )
+                )
+            ).all()
+            assert [row[0] for row in rows] == payloads
+            assert [row[1] for row in rows] == ["missing"] * 4 + ["legacy"]
+            assert (await _history(conn))[:4] == original
+            assert len(await _history(conn)) == len(local_schema.LOCAL_SCHEMA_REVISIONS)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_failure_rolls_back_ddl_data_and_all_versions_before_successful_rerun(
+    tmp_path, monkeypatch
+):
+    engine = _engine(tmp_path / "failure.db")
+    original_conversion = local_schema._migrate_legacy_reading_review
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE TABLE authored (body TEXT NOT NULL)"))
+            await conn.execute(
+                text("INSERT INTO authored VALUES ('retained user text')")
+            )
+            await conn.execute(
+                text(
+                    "CREATE TABLE local_schema_metadata "
+                    "(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)"
+                )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO local_schema_metadata VALUES "
+                    "('schema_marker', 'desktop-local-sqlite-v3', '2026-08-01T00:00:00Z')"
+                )
+            )
+
+        async def fail_after_changes(conn):
+            # A failure after earlier revisions and destructive DDL must not
+            # leave the schema partially advanced, even after closing/reopening.
+            await conn.execute(text("DROP TABLE authored"))
+            await conn.execute(text("CREATE TABLE interrupted (id INTEGER)"))
+            raise RuntimeError("injected migration failure")
+
+        monkeypatch.setattr(
+            local_schema, "_migrate_legacy_reading_review", fail_after_changes
+        )
+        with pytest.raises(RuntimeError, match="injected"):
+            await local_schema.ensure_local_sqlite_schema(engine)
+        await engine.dispose()
+        async with engine.connect() as conn:
+            assert (
+                await conn.scalar(text("SELECT body FROM authored"))
+                == "retained user text"
+            )
+            tables = set(
+                (
+                    await conn.execute(
+                        text("SELECT name FROM sqlite_master WHERE type='table'")
+                    )
+                ).scalars()
+            )
+            assert tables == {"authored", "local_schema_metadata"}
+            assert (
+                await conn.scalar(text("SELECT value FROM local_schema_metadata"))
+                == "desktop-local-sqlite-v3"
+            )
+
+        monkeypatch.setattr(
+            local_schema, "_migrate_legacy_reading_review", original_conversion
+        )
+        await local_schema.ensure_local_sqlite_schema(engine)
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            assert len(await _history(conn)) == len(local_schema.LOCAL_SCHEMA_REVISIONS)
+            assert (
+                await conn.scalar(text("SELECT body FROM authored"))
+                == "retained user text"
+            )
+            assert await conn.scalar(text("PRAGMA quick_check")) == "ok"
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        "INSERT INTO local_schema_migrations VALUES (999, 'future', 'future')",
+        "DELETE FROM local_schema_migrations WHERE revision=2",
+        "UPDATE local_schema_migrations SET name='changed' WHERE revision=2",
+        "UPDATE local_schema_metadata SET value='desktop-local-sqlite-v99'",
+    ],
+)
+@pytest.mark.asyncio
+async def test_unknown_or_non_prefix_history_fails_without_modifying_state(
+    tmp_path, tamper
+):
+    engine = _engine(tmp_path / "unsupported.db")
+    try:
+        await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.begin() as conn:
+            await conn.execute(text(tamper))
+            before = await _history(conn)
+        with pytest.raises(RuntimeError, match="newer release|migration history"):
+            await local_schema.ensure_local_sqlite_schema(engine)
+        async with engine.connect() as conn:
+            assert await _history(conn) == before
+    finally:
+        await engine.dispose()

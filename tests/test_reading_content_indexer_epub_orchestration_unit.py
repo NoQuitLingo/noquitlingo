@@ -120,6 +120,48 @@ async def test_index_reading_content_creates_units_for_instance_library_book(
 
 
 @pytest.mark.asyncio
+async def test_publication_guard_is_after_worker_and_before_old_reference_snapshot(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    mark_instance_library_book(db_session, source, item)
+    worker_calls = []
+    patch_epub_indexing(
+        monkeypatch,
+        worker_calls,
+        {
+            "remote-book.epub": [
+                epub_unit_entry(detail_json={"filename": "remote-book.epub"})
+            ]
+        },
+    )
+    order = []
+    original_guard = reading_content_indexer.lock_content_publication
+    original_snapshot = reading_content_indexer._load_active_epub_unit_snapshots
+
+    async def guard(db, item_id):
+        assert worker_calls == ["remote-book.epub"]
+        order.append("guard")
+        return await original_guard(db, item_id)
+
+    async def snapshot(db, item_id):
+        assert order == ["guard"]
+        order.append("snapshot")
+        return await original_snapshot(db, item_id)
+
+    monkeypatch.setattr(reading_content_indexer, "lock_content_publication", guard)
+    monkeypatch.setattr(
+        reading_content_indexer, "_load_active_epub_unit_snapshots", snapshot
+    )
+    transaction = db_session.get_transaction()
+    await index_reading_content(db_session, generation=1, commit_progress=False)
+    assert order == ["guard", "snapshot"]
+    assert db_session.get_transaction() is transaction
+    assert transaction.is_active
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_rejects_zero_index_candidate_with_diagnostics(
     db_session, monkeypatch
 ):

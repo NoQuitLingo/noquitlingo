@@ -59,14 +59,15 @@ export const sentenceStudyApi = {
   },
 
   // Get completed session highlights
-  async getStudyHighlights(sourceId: string, totalSentences: number) {
-    try {
-      return await apiGet(
-        `/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
-      );
-    } catch {
-      return { word_clicks: [], phrase_clicks: [], is_complete: false };
-    }
+  async getStudyHighlights(
+    sourceId: string,
+    totalSentences: number,
+    options?: Pick<RequestInit, "signal">,
+  ): Promise<components["schemas"]["StudyHighlightsResponse"]> {
+    return apiGet(
+      `/api/sentence-study/${encodeURIComponent(sourceId)}/study-highlights?total_sentences=${totalSentences}`,
+      { ...options, cache: "no-store" },
+    );
   },
 
   // Detect collocations

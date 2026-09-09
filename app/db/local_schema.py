@@ -16,6 +16,19 @@ logger = logging.getLogger(__name__)
 
 LOCAL_SCHEMA_MARKER_TABLE = "local_schema_metadata"
 DEFAULT_LOCAL_SCHEMA_MARKER = "desktop-local-sqlite-v4"
+LOCAL_SCHEMA_MIGRATIONS_TABLE = "local_schema_migrations"
+
+# Immutable ordered identities. The legacy marker remains diagnostic metadata,
+# not permission to skip conversions. New existing-column changes need a new
+# explicit revision (Alembic batch/move-and-copy where necessary).
+LOCAL_SCHEMA_REVISIONS = (
+    (1, "baseline-20260907"),
+    (2, "legacy-sentence-review-v1"),
+    (3, "legacy-reading-review-v1"),
+    (4, "audiobook-transcription-jobs-v1"),
+    (5, "podcast-transcript-revision-v1"),
+    (6, "comic-ocr-job-revision-v1"),
+)
 
 _LEGACY_SENTENCE_RATINGS = {
     1: "Again",
@@ -736,14 +749,123 @@ async def ensure_local_sqlite_schema(
     marker = (schema_marker or DEFAULT_LOCAL_SCHEMA_MARKER).strip()
     timestamp = utc_now().astimezone(timezone.utc).isoformat()
 
+    if engine.dialect.name != "sqlite":
+        raise ValueError("Local schema migrations require SQLite")
+    if not engine.get_execution_options().get("lumora_sqlite_transaction_control"):
+        raise RuntimeError(
+            "Local schema migrations require explicit SQLite transactions"
+        )
+
+    applied = []
+    runtime = {}
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        migrated_items, migrated_logs = await _migrate_legacy_sentence_review(conn)
-        (
-            migrated_reading_items,
-            migrated_reading_evidence,
-            migrated_reading_sessions,
-        ) = await _migrate_legacy_reading_review(conn)
+        runtime = conn.info.get("sqlite_runtime", {})
+        # The begin hook acquires the writer before observing version state;
+        # another connection cannot race a partially applied migration.
+        tables = await _table_names(conn)
+        if LOCAL_SCHEMA_MARKER_TABLE in tables:
+            old_marker = (
+                await conn.execute(
+                    text(
+                        f"SELECT value FROM {LOCAL_SCHEMA_MARKER_TABLE} "
+                        "WHERE key='schema_marker'"
+                    )
+                )
+            ).scalar_one_or_none()
+            marker_version = re.fullmatch(
+                r"desktop-local-sqlite-v(\d+)", old_marker or ""
+            )
+            if marker_version and int(marker_version[1]) > 4:
+                raise RuntimeError("Local SQLite schema was created by a newer release")
+        await conn.execute(
+            text(
+                f"""
+                CREATE TABLE IF NOT EXISTS {LOCAL_SCHEMA_MIGRATIONS_TABLE} (
+                    revision INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL UNIQUE,
+                    applied_at TEXT NOT NULL
+                )
+                """
+            )
+        )
+        recorded = tuple(
+            tuple(row)
+            for row in await conn.execute(
+                text(
+                    f"SELECT revision, name FROM {LOCAL_SCHEMA_MIGRATIONS_TABLE} "
+                    "ORDER BY revision"
+                )
+            )
+        )
+        if recorded != LOCAL_SCHEMA_REVISIONS[: len(recorded)]:
+            raise RuntimeError(
+                "Unsupported or incomplete local SQLite migration history"
+            )
+
+        for revision, name in LOCAL_SCHEMA_REVISIONS[len(recorded) :]:
+            if revision == 1:
+                await conn.run_sync(Base.metadata.create_all)
+            elif revision == 2:
+                await _migrate_legacy_sentence_review(conn)
+            elif revision == 3:
+                await _migrate_legacy_reading_review(conn)
+            elif revision == 4:
+                from app.models.content.audiobook_orm import AudiobookTranscriptionJob
+
+                await conn.run_sync(
+                    lambda connection: AudiobookTranscriptionJob.__table__.create(
+                        connection, checkfirst=True
+                    )
+                )
+            elif revision == 5:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(podcast_episodes)")
+                    )
+                }
+                if "transcript_revision" not in columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE podcast_episodes ADD COLUMN transcript_revision VARCHAR(64) NOT NULL DEFAULT 'missing'"
+                        )
+                    )
+                    await conn.execute(
+                        text("""
+                        UPDATE podcast_episodes SET transcript_revision = 'legacy'
+                        WHERE CASE WHEN json_valid(transcript_segments) THEN
+                          CASE WHEN json_type(transcript_segments) = 'array'
+                            THEN json_array_length(transcript_segments) > 0 ELSE 0 END
+                          ELSE 0 END
+                    """)
+                    )
+            elif revision == 6:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(content_ocr_jobs)")
+                    )
+                }
+                if "document_revision" not in columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE content_ocr_jobs ADD COLUMN document_revision TEXT"
+                        )
+                    )
+            else:
+                raise RuntimeError("Missing local SQLite migration implementation")
+            await conn.execute(
+                text(
+                    f"INSERT INTO {LOCAL_SCHEMA_MIGRATIONS_TABLE} "
+                    "(revision, name, applied_at) VALUES (:revision, :name, :applied_at)"
+                ),
+                {"revision": revision, "name": name, "applied_at": timestamp},
+            )
+            applied.append(revision)
+
+        # Never advance the ledger/marker for a conversion with broken references.
+        if (await conn.execute(text("PRAGMA foreign_key_check"))).first() is not None:
+            raise RuntimeError("Local SQLite migration failed foreign key validation")
         await conn.execute(
             text(
                 f"""
@@ -772,15 +894,15 @@ async def ensure_local_sqlite_schema(
             },
         )
     logger.info(
-        "Ensured desktop local SQLite schema: marker=%s "
-        "migrated_sentence_items=%d migrated_sentence_logs=%d",
-        marker,
-        migrated_items,
-        migrated_logs,
+        "Local SQLite schema ready: marker=%s applied_revisions=%s", marker, applied
     )
     logger.info(
-        "Desktop local Reading Review migration: items=%d evidence=%d sessions=%d",
-        migrated_reading_items,
-        migrated_reading_evidence,
-        migrated_reading_sessions,
+        "Local SQLite runtime: version=%s journal=%s foreign_keys=%s "
+        "synchronous=%s busy_timeout_ms=%s schema_revision=%s",
+        runtime.get("version"),
+        runtime.get("journal_mode"),
+        runtime.get("foreign_keys"),
+        runtime.get("synchronous"),
+        runtime.get("busy_timeout_ms"),
+        LOCAL_SCHEMA_REVISIONS[-1][0],
     )

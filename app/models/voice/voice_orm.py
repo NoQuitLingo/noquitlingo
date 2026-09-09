@@ -1,9 +1,10 @@
 from datetime import datetime
 from typing import List, Optional
-from sqlalchemy import Integer, Text, Boolean, TIMESTAMP, JSON, Index
+from sqlalchemy import Integer, Text, Boolean, JSON, Index
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.db.types import AppDateTime
 
 
 class VoiceSession(Base):
@@ -19,12 +20,8 @@ class VoiceSession(Base):
     user_id: Mapped[str] = mapped_column(Text, default="default_user")
 
     # Session timing
-    started_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
-    ended_at: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
+    started_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
+    ended_at: Mapped[Optional[datetime]] = mapped_column(AppDateTime, nullable=True)
     total_active_seconds: Mapped[int] = mapped_column(Integer, default=0)
 
     # Content source (if studying from specific content)

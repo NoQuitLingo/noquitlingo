@@ -1,10 +1,11 @@
 from datetime import datetime
 import uuid
 from typing import Dict, List
-from sqlalchemy import String, Integer, Text, TIMESTAMP, JSON, Index, LargeBinary, Uuid
+from sqlalchemy import String, Integer, Text, JSON, Index, LargeBinary, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.db.types import AppDateTime
 
 
 class SentenceCollocationCache(Base):
@@ -22,9 +23,7 @@ class SentenceCollocationCache(Base):
     # Cached collocations as JSON array
     collocations: Mapped[List[Dict]] = mapped_column(JSON, default=list)
 
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
 
 
 class ContextExplanationCache(Base):
@@ -50,9 +49,7 @@ class ContextExplanationCache(Base):
     model_signature: Mapped[str] = mapped_column(String(128), nullable=False)
     prompt_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     explanation: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
 
 
 class GeneratedImage(Base):
@@ -70,9 +67,7 @@ class GeneratedImage(Base):
     image_data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     mime_type: Mapped[str] = mapped_column(String(20), default="image/png")
     model: Mapped[str] = mapped_column(String(50), default="cogview-4")
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(AppDateTime, server_default=func.now())
 
     __table_args__ = (
         Index(

@@ -433,7 +433,7 @@ async def test_indexed_epub_units_with_status_includes_saved_reading_progress(
         "anchor": {"kind": "sentence", "index": 4},
         "current_index": 5,
         "total": 5,
-        "updated_at": "2026-01-05T09:00:00",
+        "updated_at": "2026-01-05T09:00:00+00:00",
     }
 
 
@@ -499,7 +499,7 @@ async def test_indexed_single_page_epub_unit_is_completed_at_page_zero(
         "anchor": {"kind": "page", "index": 0},
         "current_index": 1,
         "total": 1,
-        "updated_at": "2026-01-05T10:00:00",
+        "updated_at": "2026-01-05T10:00:00+00:00",
     }
 
 

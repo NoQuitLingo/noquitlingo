@@ -36,8 +36,12 @@ def _write_image_page_epub_fixture(path):
                 ),
             ],
             resources=[
-                EpubResource("page1-img", "Images/page1.jpg", b"epub-page-one", "image/jpeg"),
-                EpubResource("page2-img", "Images/page2.jpg", b"epub-page-two", "image/jpeg"),
+                EpubResource(
+                    "page1-img", "Images/page1.jpg", b"epub-page-one", "image/jpeg"
+                ),
+                EpubResource(
+                    "page2-img", "Images/page2.jpg", b"epub-page-two", "image/jpeg"
+                ),
             ],
             spine_ids=["page1", "page2"],
         ),
@@ -57,8 +61,12 @@ async def _request_content_api(db_session, *, path: str, params: dict | None = N
 
     app.dependency_overrides[content_catalog.get_db] = override_get_db
     app.dependency_overrides[content_bundle.get_db] = override_get_db
-    app.dependency_overrides[content_catalog.get_current_user_id] = override_get_current_user_id
-    app.dependency_overrides[content_bundle.get_current_user_id] = override_get_current_user_id
+    app.dependency_overrides[content_catalog.get_current_user_id] = (
+        override_get_current_user_id
+    )
+    app.dependency_overrides[content_bundle.get_current_user_id] = (
+        override_get_current_user_id
+    )
     app.dependency_overrides[
         content_bundle.get_current_user_id_with_access_or_refresh
     ] = override_get_current_user_id
@@ -77,7 +85,9 @@ def _patch_comic_provider(monkeypatch, comic_dir):
 
     monkeypatch.setattr(comic_indexer, "ComicProvider", lambda: provider)
     monkeypatch.setattr(content_bundle, "ComicProvider", lambda: provider)
-    monkeypatch.setitem(content_bundle.content_service._providers, SourceType.COMIC, provider)
+    monkeypatch.setitem(
+        content_bundle.content_service._providers, SourceType.COMIC, provider
+    )
     return provider
 
 
@@ -94,6 +104,7 @@ async def test_comic_content_endpoints_serve_indexed_cbz_and_epub_files(
     _patch_comic_provider(monkeypatch, comic_dir)
 
     stats = await index_comic_content(db_session, generation=100)
+    await db_session.commit()
 
     catalog_response = await _request_content_api(
         db_session,
@@ -121,11 +132,26 @@ async def test_comic_content_endpoints_serve_indexed_cbz_and_epub_files(
     asset_response = await _request_content_api(
         db_session,
         path="/api/content/asset",
-        params={"source_id": epub_item["source_id"], "path": "pages/0"},
+        params={
+            "source_id": epub_item["source_id"],
+            "path": "pages/0",
+            "document_revision": bundle["metadata"]["document_revision"],
+        },
     )
     assert asset_response.status_code == 200, asset_response.text
     assert asset_response.content == b"epub-page-one"
     assert asset_response.headers["content-type"] == "image/jpeg"
+    rejected = await _request_content_api(
+        db_session,
+        path="/api/content/asset",
+        params={
+            "source_id": epub_item["source_id"],
+            "path": "pages/0",
+            "document_revision": "sha256:" + "0" * 64,
+        },
+    )
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"]["code"] == "comic_revision_changed"
 
 
 @pytest.mark.asyncio
@@ -142,7 +168,9 @@ async def test_comic_catalog_endpoint_returns_problem_item_for_unavailable_rar_b
 
     import app.services.content_providers.comic.library_repository as library_repository
 
-    monkeypatch.setattr(library_repository, "resolve_archive_tool", lambda _config: None)
+    monkeypatch.setattr(
+        library_repository, "resolve_archive_tool", lambda _config: None
+    )
 
     stats = await index_comic_content(db_session, generation=101)
 
