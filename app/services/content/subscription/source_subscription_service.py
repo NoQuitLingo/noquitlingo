@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -790,6 +790,22 @@ def prepare_local_book_epub(
     return PreparedLocalBookEpub(filename=filename, cover=cover)
 
 
+def _materialized_local_book_detail(
+    detail: dict[str, Any], prepared: PreparedLocalBookEpub
+) -> dict[str, Any]:
+    """Exact successful publication, also used to recognize an identical peer read."""
+    result = dict(detail)
+    if prepared.cover is not None:
+        if prepared.cover.metadata:
+            result["cover"] = dict(prepared.cover.metadata)
+        else:
+            result.pop("cover", None)
+    result["epub_filename"] = prepared.filename
+    result["metadata_status"] = "ready"
+    result["metadata_message"] = None
+    return result
+
+
 def _apply_local_book_epub(item: SourceItem, prepared: PreparedLocalBookEpub) -> None:
     detail = dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
     if prepared.error is not None:
@@ -806,15 +822,7 @@ def _apply_local_book_epub(item: SourceItem, prepared: PreparedLocalBookEpub) ->
         return
     if prepared.cover is not None:
         item.cover_url = prepared.cover.cover_url
-        if prepared.cover.metadata:
-            detail["cover"] = dict(prepared.cover.metadata)
-        else:
-            detail.pop("cover", None)
-
-    detail["epub_filename"] = prepared.filename
-    detail["metadata_status"] = "ready"
-    detail["metadata_message"] = None
-    item.detail_json = detail
+    item.detail_json = _materialized_local_book_detail(detail, prepared)
     capabilities = (
         dict(item.capabilities_json) if isinstance(item.capabilities_json, dict) else {}
     )
@@ -854,6 +862,17 @@ async def materialize_local_book_epub_in_sessions(
     user_id: str,
 ) -> str:
     prepared = await run_in_threadpool(prepare_local_book_epub, plan)
+    published_plan = (
+        replace(
+            plan,
+            detail=json.dumps(
+                _materialized_local_book_detail(json.loads(plan.detail), prepared),
+                sort_keys=True,
+            ),
+        )
+        if prepared.error is None
+        else None
+    )
     changed = False
     async with open_async_session(session_factory) as db:
         statement = (
@@ -874,7 +893,10 @@ async def materialize_local_book_epub_in_sessions(
                 safe_message="The local book is unavailable.",
             )
         item = row.SourceItem
-        if local_book_epub_materialization(item) != plan:
+        # A peer may finish the same first-read publication while file work is
+        # outside the pool. Only the exact successful result is interchangeable;
+        # never relax source identity, access, or unrelated metadata checks.
+        if local_book_epub_materialization(item) not in (plan, published_plan):
             raise ApplicationError(
                 code="content.local_book_changed",
                 status_code=409,

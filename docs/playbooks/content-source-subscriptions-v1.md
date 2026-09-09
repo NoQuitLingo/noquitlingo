@@ -52,6 +52,18 @@ description: Use when changing source-summary, local source library, shelf-item 
 - PostgreSQL shelf paging relies on `idx_source_items_local_shelf_page` to avoid repeatedly detoasting large EPUB diagnostics in `SourceItem.detail_json`. Keep the fixed local-book visibility keys and status-rank values literal in generated SQL; binding them can make asyncpg/PostgreSQL reuse a generic prepared plan that cannot prove the partial expression index applies.
 - Local-source-library pending-classification reconciliation compares active item IDs with persisted collection membership. It may write when books are added or removed, but an unchanged GET must not rebuild AI metadata fingerprints or commit a no-op update.
 
+### Local EPUB Read Materialization
+
+- Read routes resolve filenames through an injected session factory: authorize
+  and copy the item identity, close the read session, prepare files/covers in a
+  worker, then recheck and publish in a short transaction.
+- Concurrent first reads may publish identical successful derived metadata.
+  Accept that exact already-published result without another version bump;
+  do not treat it as a source replacement. Any other identity/detail change,
+  deletion, or stale failure must still fail closed.
+- The DB-accepting materialization adapter is reserved for the Reading indexer's
+  existing commit/flush ownership. Do not call it from read routes.
+
 ## Storage Root and Path Contracts
 
 - Public content storage config is `CONTENT_ROOT` (default `<USER_HOME>/content`).

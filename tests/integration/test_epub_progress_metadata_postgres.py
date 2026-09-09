@@ -189,6 +189,82 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("with_cover", [True, False])
+async def test_postgres_parallel_materialization_is_idempotent(monkeypatch, with_cover):
+    from app.services.content.subscription import (
+        source_subscription_service as subscriptions,
+    )
+    from tests.integration.test_reading_progress_replay_postgres import rehearsal
+
+    loop = asyncio.get_running_loop()
+    loop_thread = threading.get_ident()
+    both_preparing = asyncio.Event()
+    release = threading.Event()
+    lock = threading.Lock()
+    entered = []
+    bumps = []
+    tasks = []
+    cover = (
+        subscriptions.LocalBookCoverResult(
+            cover_url="/api/content/asset?source_id=local-book:book:0&path=cover.jpg",
+            metadata={"revision": "same-bytes"},
+        )
+        if with_cover
+        else None
+    )
+
+    def prepare(plan):
+        assert threading.get_ident() != loop_thread
+        with lock:
+            entered.append(plan)
+            if len(entered) == 2:
+                loop.call_soon_threadsafe(both_preparing.set)
+        assert release.wait(5)
+        return subscriptions.PreparedLocalBookEpub(
+            filename="local-cache/book.epub", cover=cover
+        )
+
+    async def bump(*args):
+        bumps.append(args)
+        return len(bumps)
+
+    monkeypatch.setattr(subscriptions, "prepare_local_book_epub", prepare)
+    monkeypatch.setattr(subscriptions.cache_service, "bump_version", bump)
+    async with rehearsal() as (sessions, item_id):
+        async with sessions() as db:
+            plan = subscriptions.local_book_epub_materialization(
+                await db.get(SourceItem, item_id)
+            )
+        try:
+            tasks = [
+                asyncio.create_task(
+                    subscriptions.materialize_local_book_epub_in_sessions(
+                        sessions, plan, user_id="owner"
+                    )
+                )
+                for _ in range(2)
+            ]
+            await asyncio.wait_for(both_preparing.wait(), 3)
+            assert entered == [plan, plan]
+            assert sessions.kw["bind"].pool.checkedout() == 0
+            release.set()
+            assert await asyncio.wait_for(asyncio.gather(*tasks), 5) == [
+                "local-cache/book.epub",
+                "local-cache/book.epub",
+            ]
+            assert bumps == [("content", "owner")]
+            async with sessions() as db:
+                item = await db.get(SourceItem, item_id)
+                assert item.detail_json["metadata_status"] == "ready"
+                if cover:
+                    assert item.cover_url == cover.cover_url
+                    assert item.detail_json["cover"] == cover.metadata
+        finally:
+            release.set()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("replace_during_prepare", [True, False])
 async def test_postgres_materialization_rechecks_and_fences_publication(
     monkeypatch, replace_during_prepare

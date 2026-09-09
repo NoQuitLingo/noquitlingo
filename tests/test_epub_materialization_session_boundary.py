@@ -2,6 +2,7 @@
 
 import asyncio
 import threading
+from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
@@ -24,7 +25,20 @@ from app.services.core.source_id import build_epub_source_id
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["asset", "reading-core", "units"])
 @pytest.mark.parametrize("outcome", ["failure", "success"])
-@pytest.mark.parametrize("interference", ["none", "replaced", "deleted", "cancel"])
+@pytest.mark.parametrize(
+    "interference",
+    [
+        "none",
+        "replaced",
+        "title",
+        "size",
+        "item-id",
+        "detail",
+        "cover",
+        "deleted",
+        "cancel",
+    ],
+)
 async def test_epub_materialization_does_not_hold_business_writer(
     tmp_path, monkeypatch, operation, outcome, interference
 ):
@@ -166,10 +180,26 @@ async def test_epub_materialization_does_not_hold_business_writer(
                         await asyncio.wait_for(unrelated.scalar(text("SELECT 1")), 1)
                         == 1
                     )
-                    if interference in {"replaced", "deleted"}:
+                    if interference not in {"none", "cancel"}:
                         item = await unrelated.scalar(select(SourceItem))
                         if interference == "replaced":
                             item.checksum = "new-content"
+                        elif interference == "title":
+                            item.title = "Replacement title"
+                        elif interference == "size":
+                            item.size_bytes = 999
+                        elif interference == "item-id":
+                            item.item_id = "replacement-item"
+                        elif interference == "detail":
+                            item.detail_json = {
+                                **item.detail_json,
+                                "active_artifact_key": "replacement",
+                            }
+                        elif interference == "cover":
+                            item.detail_json = {
+                                **item.detail_json,
+                                "cover": {"revision": "replacement"},
+                            }
                         else:
                             item.status = "inactive"
                         await unrelated.commit()
@@ -184,7 +214,8 @@ async def test_epub_materialization_does_not_hold_business_writer(
                 response = await task
                 expected = (
                     409
-                    if interference == "replaced"
+                    if interference
+                    in {"replaced", "title", "size", "item-id", "detail", "cover"}
                     else 404
                     if interference == "deleted"
                     else (422 if operation == "units" else 404)
@@ -212,4 +243,123 @@ async def test_epub_materialization_does_not_hold_business_writer(
         release.set()
         if task and not task.done():
             await task
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_parallel_epub_reads_accept_identical_materialization_publication(
+    tmp_path, monkeypatch
+):
+    """Two first reads may publish the same derived metadata, not replace content."""
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'parallel.sqlite').as_posix()}"
+    engine = create_async_engine(url, **build_engine_pool_options(url))
+    install_sqlite_pragmas(engine, database_url=url)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    loop = asyncio.get_running_loop()
+    loop_thread = threading.get_ident()
+    both_preparing = asyncio.Event()
+    release = threading.Event()
+    counter_lock = threading.Lock()
+    plans = []
+    bumps = []
+    cover = subscriptions.LocalBookCoverResult(
+        cover_url="/api/content/asset?source_id=local-book:fixture:0&path=cover.jpg",
+        metadata={"revision": "same-source", "asset_path": "cover.jpg"},
+    )
+
+    def prepare(plan):
+        assert threading.get_ident() != loop_thread
+        with counter_lock:
+            plans.append(plan)
+            if len(plans) == 2:
+                loop.call_soon_threadsafe(both_preparing.set)
+        assert release.wait(5)
+        return subscriptions.PreparedLocalBookEpub(
+            filename="local-cache/fixture.epub", cover=cover
+        )
+
+    async def bump(*args):
+        bumps.append(args)
+        return len(bumps)
+
+    monkeypatch.setattr(subscriptions, "prepare_local_book_epub", prepare)
+    monkeypatch.setattr(subscriptions.cache_service, "bump_version", bump)
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/read")
+    async def read():
+        filename = await subscriptions.resolve_user_accessible_epub_filename(
+            sessions,
+            user_id="reader",
+            item_reference="fixture",
+            source_id=build_epub_source_id("fixture", 0),
+        )
+        return {"filename": filename}
+
+    tasks = []
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        async with sessions() as db:
+            source = ContentSource(
+                source_id="builtin:reading:local",
+                source_type="reading",
+                title="Library",
+                status="active",
+            )
+            db.add(source)
+            await db.flush()
+            original_detail = {
+                "local_book_id": "fixture",
+                "source_format": "epub",
+                "library_rel_path": "reading/fixture.epub",
+                "index_status": "too_many_units",
+            }
+            db.add(
+                SourceItem(
+                    source_db_id=source.id,
+                    item_id="fixture",
+                    item_type="book",
+                    title="Fixture",
+                    status="active",
+                    checksum="same-bytes",
+                    size_bytes=42,
+                    detail_json=deepcopy(original_detail),
+                )
+            )
+            await db.commit()
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            tasks = [asyncio.create_task(client.get("/read")) for _ in range(2)]
+            await asyncio.wait_for(both_preparing.wait(), 3)
+            assert plans[0] == plans[1]
+            assert engine.pool.checkedout() == 0
+            async with sessions() as unrelated:
+                assert (
+                    await asyncio.wait_for(unrelated.scalar(text("SELECT 1")), 1) == 1
+                )
+            release.set()
+            responses = await asyncio.wait_for(asyncio.gather(*tasks), 5)
+            assert [r.status_code for r in responses] == [200, 200]
+            assert [r.json() for r in responses] == [
+                {"filename": "local-cache/fixture.epub"}
+            ] * 2
+        assert bumps == [("content", "reader")]
+        async with sessions() as db:
+            item = await db.scalar(select(SourceItem))
+            assert item.checksum == "same-bytes"
+            assert item.detail_json == {
+                **original_detail,
+                "epub_filename": "local-cache/fixture.epub",
+                "metadata_status": "ready",
+                "metadata_message": None,
+                "cover": cover.metadata,
+            }
+            assert item.cover_url == cover.cover_url
+            assert await db.scalar(text("PRAGMA quick_check")) == "ok"
+    finally:
+        release.set()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await engine.dispose()
