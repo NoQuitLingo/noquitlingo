@@ -5,6 +5,7 @@ import {
   cachedSessionKey,
   cacheableAvatarUrl,
   isCacheableSessionUser,
+  normalizeSessionUser,
   restoreCachedSession,
   tokenSubject,
   type CachedSessionProfile,
@@ -720,15 +721,15 @@ export class AuthService {
         response,
         "Session verification unavailable",
       );
-    const user: unknown = await response.json();
+    const responseUser: unknown = await response.json();
     this.assertRuntime(generation);
     if (signal.aborted) throw new RequestTimeoutError();
-    if (isRecord(user) && user.is_active === false) {
+    if (isRecord(responseUser) && responseUser.is_active === false) {
       await this.clearTokens();
       return null;
     }
-    if (!isCacheableSessionUser(user))
-      throw new ApiError(502, "Session verification unavailable");
+    const user = normalizeSessionUser(responseUser);
+    if (!user) throw new ApiError(502, "Session verification unavailable");
     await this.rememberVerifiedUser(user, generation);
     return user;
   }

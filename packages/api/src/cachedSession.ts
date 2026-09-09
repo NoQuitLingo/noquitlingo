@@ -62,6 +62,20 @@ export function isCacheableSessionUser(user: unknown): user is UserProfile {
   );
 }
 
+/** The Python wire schema uses integer IDs; clients keep canonical string IDs.
+ * Normalize only verified HTTP responses, never injected durable snapshots. */
+export function normalizeSessionUser(user: unknown): UserProfile | null {
+  if (!user || typeof user !== "object" || Array.isArray(user)) return null;
+  const value = user as Record<string, unknown>;
+  const normalized =
+    typeof value.id === "number" &&
+    Number.isSafeInteger(value.id) &&
+    value.id > 0
+      ? { ...value, id: String(value.id) }
+      : value;
+  return isCacheableSessionUser(normalized) ? normalized : null;
+}
+
 export function restoreCachedSession(
   raw: string | null,
   scope: string,

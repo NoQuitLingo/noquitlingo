@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { components } from "./schema";
 import {
   AuthRuntimeChangedError,
   AuthService,
@@ -65,6 +66,44 @@ afterEach(() => {
 });
 
 describe("scoped cached session lease", () => {
+  it("normalizes the actual backend's integer ID before publishing and restoring a session", async () => {
+    const { service, values } = await setup();
+    await service.setAccessToken(jwt("42"), 900, "refresh-numeric");
+    const wire: components["schemas"]["UserResponse"] = { ...profile, id: 42 };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(wire)));
+    expect(await service.getCurrentUser()).toEqual({ ...profile, id: "42" });
+    expect((await service.getCachedCurrentUser())?.user.id).toBe("42");
+    const snapshot = JSON.parse(values.get(cachedSessionKey(scopeA))!);
+    // Storage retains one strict representation; accepting the wire shape must
+    // not make noncanonical or foreign disk records eligible for display.
+    snapshot.user.id = 42;
+    expect(
+      restoreCachedSession(JSON.stringify(snapshot), scopeA, jwt("42")),
+    ).toBeNull();
+    expect(
+      restoreCachedSession(
+        values.get(cachedSessionKey(scopeA))!,
+        scopeA,
+        jwt("43"),
+      ),
+    ).toBeNull();
+  });
+
+  it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, null, {}, []])(
+    "does not grant a session for an invalid numeric wire identity %j",
+    async (id) => {
+      const { service } = await setup();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(json({ ...profile, id })),
+      );
+      await expect(service.getCurrentUser()).rejects.toMatchObject({
+        status: 502,
+      });
+      expect(await service.getCachedCurrentUser()).toBeNull();
+    },
+  );
+
   it("bounds /me and never persists a late profile after the verification deadline", async () => {
     vi.useFakeTimers();
     const { service, values } = await setup();
