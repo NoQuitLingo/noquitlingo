@@ -21,6 +21,10 @@ describe("explicit mutation to cache-domain map", () => {
     ["DELETE", "/api/podcast/feed/42", "navigation"],
     ["POST", "/api/podcast/opml/import/stream", "podcast-catalog"],
     ["POST", "/api/content/library-collections/ai/pending/apply", "navigation"],
+    ["POST", "/api/content/index/refresh", "reading-core"],
+    ["POST", "/api/shelf/items/175/prepare-mode", "visual-content"],
+    ["POST", "/api/shelf/items/175/download", "player-core"],
+    ["DELETE", "/api/downloads/175", "navigation"],
     ["POST", "/api/content/ocr/jobs", "ocr-result"],
     ["POST", "/api/content/ocr/scan", "ocr-result"],
     ["POST", "/api/dictionary/local-imports/jobs", "dictionary"],
@@ -39,6 +43,7 @@ describe("explicit mutation to cache-domain map", () => {
 
   it.each([
     "/api/podcast/episodes/batch",
+    "/api/shelf/items/175/open",
     "/api/podcast/preview",
     "/api/content/library-collections/ai/preview",
     "/api/dictionary/lookup",

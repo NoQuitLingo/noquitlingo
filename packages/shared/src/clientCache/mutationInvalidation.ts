@@ -69,7 +69,7 @@ export function cacheDomainsForMutation({
         path,
       )) ||
     (/^(?:POST|DELETE)$/.test(method) &&
-      /^\/api\/(?:shelf\/items\/\d+\/(?:open|prepare-mode|download)|downloads\/\d+(?:\/verify)?)$/.test(
+      /^\/api\/(?:shelf\/items\/\d+\/(?:prepare-mode|download)|downloads\/\d+(?:\/verify)?)$/.test(
         path,
       ))
   )

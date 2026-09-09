@@ -1,9 +1,13 @@
 import { expect, it, vi } from "vitest";
 import { createClientCacheRuntime } from "./clientCacheRuntime";
 import { createMemoryCacheStorage } from "./memoryStorage";
-import type { CacheInvalidation } from "./types";
+import type { CacheDomain, CacheInvalidation } from "./types";
 import type { MediaStorage } from "./media/types";
-import { cacheDomainsForMutation } from "./mutationInvalidation";
+import { publishApiMutation } from "@lumoralingo/api";
+import {
+  bindClientCacheMutations,
+  cacheDomainsForMutation,
+} from "./mutationInvalidation";
 
 function mediaStore(): MediaStorage {
   return {
@@ -15,6 +19,90 @@ function mediaStore(): MediaStorage {
     usage: vi.fn(async () => ({ entries: 0, bytes: 0 })),
   };
 }
+
+it("preserves both books and media when a route-only open completes in either account", async () => {
+  const covers = mediaStore();
+  const pages = mediaStore();
+  const json = createMemoryCacheStorage();
+  const runtime = createClientCacheRuntime(json, covers, pages);
+  const domains: CacheDomain[] = [
+    "navigation",
+    "reading-core",
+    "player-core",
+    "visual-content",
+    "ocr-result",
+    "user-state-preview",
+  ];
+  const resources = domains.flatMap((domain) =>
+    ["book-a", "book-b"].map((id) => ({
+      domain,
+      id,
+      representation: "open-retention-v1",
+      validate: (value: unknown): value is string => typeof value === "string",
+      fetch: vi.fn(async () => ({ status: "modified" as const, data: id })),
+    })),
+  );
+  const unbind = bindClientCacheMutations(runtime.cache);
+  const invalidate = vi.spyOn(runtime.cache, "invalidateScope");
+  try {
+    for (const account of ["alice", "bob"]) {
+      runtime.cache.setScope(account);
+      for (const resource of resources) await runtime.cache.read(resource);
+    }
+    // Bob is active when Alice's earlier route request finishes.
+    publishApiMutation("alice", "POST", "/api/shelf/items/1/open");
+    publishApiMutation("bob", "POST", "/api/shelf/items/2/open");
+    expect(invalidate).not.toHaveBeenCalled();
+    for (const account of ["alice", "bob"]) {
+      expect((await json.usage(account)).entries).toBe(12);
+      runtime.cache.setScope(account);
+      for (const resource of resources) await runtime.cache.read(resource);
+    }
+    for (const resource of resources)
+      expect(resource.fetch).toHaveBeenCalledTimes(2);
+    expect(covers.invalidate).not.toHaveBeenCalled();
+    expect(pages.invalidate).not.toHaveBeenCalled();
+  } finally {
+    unbind();
+    runtime.dispose();
+  }
+});
+
+it.each([
+  "/api/content/index/refresh",
+  "/api/shelf/items/175/prepare-mode",
+  "/api/shelf/items/175/download",
+])(
+  "still clears content and media after a real library mutation: %s",
+  async (path) => {
+    const covers = mediaStore();
+    const pages = mediaStore();
+    const json = createMemoryCacheStorage();
+    const runtime = createClientCacheRuntime(json, covers, pages);
+    const unbind = bindClientCacheMutations(runtime.cache);
+    try {
+      runtime.cache.setScope("alice");
+      await runtime.cache.read({
+        domain: "reading-core",
+        representation: "open-retention-v1",
+        id: "book-a",
+        validate: (value: unknown): value is string =>
+          typeof value === "string",
+        fetch: async () => ({ status: "modified", data: "old-content" }),
+      });
+      expect((await json.usage("alice")).entries).toBe(1);
+      publishApiMutation("alice", "POST", path);
+      await vi.waitFor(async () =>
+        expect((await json.usage("alice")).entries).toBe(0),
+      );
+      expect(covers.invalidate).toHaveBeenCalledOnce();
+      expect(pages.invalidate).toHaveBeenCalledOnce();
+    } finally {
+      unbind();
+      runtime.dispose();
+    }
+  },
+);
 
 it.each(["scan", "jobs"])(
   "OCR %s invalidates results without withdrawing source images",

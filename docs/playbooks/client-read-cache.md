@@ -522,6 +522,13 @@ selects affected domains; batch query POSTs, AI previews and generation are not
 blanket invalidations. Runtime owners install the subscriber even when pages are
 unmounted. Existing progress events remain valid for local/outbox-driven changes.
 
+`POST /api/shelf/items/{id}/open` only resolves an existing item's route after
+access/mode checks. It is not a content mutation: preserve other books' cores,
+manifests, covers and page images on open, including late responses from a retired
+account. Actual prepare/download/index changes retain their explicit invalidation
+rules. Cover this through the installed mutation subscriber and media runtime,
+not only a URL-to-domain unit assertion.
+
 A stream's 200 headers and a queued job are not completion. Streaming/job owners
 must publish after a confirmed terminal success (Web OPML does this at `complete`)
 using the scope captured when work began. Polling/job consumers still need their

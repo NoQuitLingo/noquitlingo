@@ -747,6 +747,17 @@ async function run() {
       "unsafe Activity fields must be removed before Hub storage",
     );
 
+    // Hub state is delivered independently of the renderer's asynchronous i18n
+    // work. Measure only after the expected narration has reached the DOM.
+    await inspector.waitForFunction(
+      () =>
+        document.querySelector("#bubble")?.textContent ===
+          "40 秒内重复回听同一片段 3 次" &&
+        document.querySelector("#bubble")?.hidden === false &&
+        document.querySelector("#interactive")?.dataset.layout === "narration",
+      undefined,
+      { timeout: 5_000 },
+    );
     const narrationBounds = await readDragStageBounds();
     assert.equal(narrationBounds.width, 420);
     assert.equal(

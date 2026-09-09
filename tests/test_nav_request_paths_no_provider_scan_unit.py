@@ -63,6 +63,7 @@ def _patch_provider_scans(monkeypatch):
 
 
 async def _seed_nav_index(db_session, user_id: str):
+    comic_revision = "sha256:" + "a" * 64
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -106,7 +107,11 @@ async def _seed_nav_index(db_session, user_id: str):
         item_type="comic_book",
         status="active",
         cover_url="/comic.jpg",
-        detail_json={"format": "cbz", "page_count": 10},
+        detail_json={
+            "format": "cbz",
+            "page_count": 10,
+            "document_revision": comic_revision,
+        },
     )
     audiobook_item = SourceItem(
         source_db_id=audiobook_source.id,
@@ -141,6 +146,7 @@ async def _seed_nav_index(db_session, user_id: str):
                 progress_unit="page",
                 progress_total=10,
                 status="active",
+                detail_json={"document_revision": comic_revision},
             ),
             SourceItemUnit(
                 source_item_id=audiobook_item.id,
@@ -168,6 +174,7 @@ async def _seed_nav_index(db_session, user_id: str):
                 user_id=user_id,
                 source_type="comic",
                 source_id="comic:comic-id:0",
+                document_revision=comic_revision,
                 anchor_kind="page",
                 anchor_index=2,
                 updated_at=datetime(2026, 5, 5, 9, 31, tzinfo=UTC),

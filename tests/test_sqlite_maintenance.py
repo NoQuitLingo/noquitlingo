@@ -129,19 +129,29 @@ async def test_async_maintenance_uses_idle_connection_and_cancels_cleanly(
             )
             await asyncio.sleep(0.02)
             assert owner.snapshot()["optimize_count"] == 0
+        # The optimize counter changes before connection cleanup/WAL stat and
+        # the completion log. Cancelling on that counter alone can legitimately
+        # prevent the record below from ever being emitted.
+        record = None
         async with asyncio.timeout(3):
-            while owner.snapshot()["optimize_count"] == 0:
-                await asyncio.sleep(0.01)
+            while record is None:
+                record = next(
+                    (
+                        entry
+                        for entry in caplog.records
+                        if getattr(entry, "event", None)
+                        == "database.sqlite.maintenance"
+                    ),
+                    None,
+                )
+                if record is None:
+                    await asyncio.sleep(0.01)
+        assert owner.snapshot()["optimize_count"] == 1
         assert owner.snapshot()["maintenance_failure_count"] == 0
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
         assert engine.sync_engine.pool.checkedout() == 0
-        record = next(
-            record
-            for record in caplog.records
-            if getattr(record, "event", None) == "database.sqlite.maintenance"
-        )
         logged = json.loads(StructuredJsonFormatter().format(record))
         assert logged["fields"]["optimize_count"] == 1
         assert str(tmp_path) not in json.dumps(logged)

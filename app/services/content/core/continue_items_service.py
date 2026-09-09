@@ -27,13 +27,16 @@ from app.services.content.audiobook.audiobook_identity import (
     LOCAL_AUDIOBOOK_PROGRESS_PREFIX,
     resolve_audiobook_progress_identity,
 )
+from app.services.content.comic.comic_content_indexer import (
+    BUILTIN_VISUAL_READING_SOURCE_ID,
+)
 from app.services.content.core.cover_resource_service import build_list_cover_url
 from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
     calculate_progress_percent,
 )
 from app.core.datetime_utils import ensure_utc_datetime, parse_datetime_string, utc_now
-from app.services.core.source_id import parse_source_id
+from app.services.core.source_id import parse_source_id, parse_strict_source_id
 from app.services.learning.progress_activity import progress_activity_at
 
 
@@ -912,6 +915,24 @@ def _pdf_progress_matches_active_unit(
     )
 
 
+def _comic_progress_matches_active_unit(
+    progress: ContentProgress,
+    unit: SourceItemUnit,
+    source_item: SourceItem,
+) -> bool:
+    item_detail = (
+        source_item.detail_json if isinstance(source_item.detail_json, dict) else {}
+    )
+    unit_detail = unit.detail_json if isinstance(unit.detail_json, dict) else {}
+    revision = item_detail.get("document_revision")
+    return (
+        isinstance(revision, str)
+        and re.fullmatch(r"sha256:[0-9a-f]{64}", revision) is not None
+        and unit_detail.get("document_revision") == revision
+        and progress.document_revision == revision
+    )
+
+
 async def _build_page_continue_items(
     db: AsyncSession,
     user_id: str,
@@ -924,25 +945,85 @@ async def _build_page_continue_items(
     source_collection_id: str = "visual-reading",
     source_card_suffix: str = "",
 ) -> list[dict[str, Any]]:
-    result = await db.execute(
-        select(ContentProgress)
-        .where(
-            ContentProgress.user_id == user_id,
-            ContentProgress.source_type == source_type,
-            ContentProgress.anchor_kind == "page",
-        )
-        .order_by(ContentProgress.last_activity_at.desc())
-        .limit(30 if source_type == "pdf" else 3)
+    query = select(ContentProgress).where(
+        ContentProgress.user_id == user_id,
+        ContentProgress.source_type == source_type,
+        ContentProgress.anchor_kind == "page",
     )
-    progress_rows = result.scalars().all()
+    if source_type == "comic":
+        # Filter before the output limit: newer legacy, deleted or completed
+        # candidates must not hide older valid resumes of current documents.
+        item_revision = SourceItem.detail_json["document_revision"].as_string()
+        query = (
+            query.add_columns(SourceItemUnit, SourceItem)
+            .join(
+                SourceItemUnit,
+                and_(
+                    SourceItemUnit.source_id == ContentProgress.source_id,
+                    SourceItemUnit.source_type == source_type,
+                ),
+            )
+            .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+            .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+            .where(
+                SourceItemUnit.status == "active",
+                SourceItemUnit.unit_index == 0,
+                SourceItem.status == "active",
+                SourceItem.item_type == "comic_book",
+                ContentSource.status == "active",
+                ContentSource.source_id == BUILTIN_VISUAL_READING_SOURCE_ID,
+                func.coalesce(
+                    SourceItem.detail_json["index_status"].as_string(), ""
+                ).not_in(["unreadable", "failed"]),
+                ContentProgress.document_revision == item_revision,
+                SourceItemUnit.detail_json["document_revision"].as_string()
+                == item_revision,
+                ContentProgress.is_completed.is_(False),
+                ContentProgress.anchor_index + 1 < SourceItemUnit.progress_total,
+            )
+            .order_by(
+                ContentProgress.last_activity_at.desc(), ContentProgress.id.desc()
+            )
+            .execution_options(yield_per=30)
+        )
+        progress_rows = []
+        unit_map = {}
+        # Bound hydrated rows, not the number inspected before eligibility.
+        # Malformed legacy identities must not consume the three result slots.
+        result = await db.stream(query)
+        try:
+            async for progress, unit, source_item in result:
+                parsed = parse_strict_source_id(progress.source_id or "")
+                if (
+                    not parsed
+                    or parsed.source_type != source_type
+                    or parsed.unit_index != 0
+                    or parsed.item_id != source_item.item_id
+                    or progress.source_id != f"comic:{source_item.item_id}:0"
+                    or not _comic_progress_matches_active_unit(
+                        progress, unit, source_item
+                    )
+                ):
+                    continue
+                progress_rows.append(progress)
+                unit_map[progress.source_id] = (unit, source_item)
+                if len(progress_rows) >= 3:
+                    break
+        finally:
+            await result.close()
+    else:
+        result = await db.execute(
+            query.order_by(ContentProgress.last_activity_at.desc()).limit(30)
+        )
+        progress_rows = result.scalars().all()
+        unit_map = await _indexed_units_by_source_id(
+            db,
+            source_ids=[row.source_id for row in progress_rows if row.source_id],
+            source_type=source_type,
+        )
+
     if not progress_rows:
         return []
-
-    unit_map = await _indexed_units_by_source_id(
-        db,
-        source_ids=[row.source_id for row in progress_rows if row.source_id],
-        source_type=source_type,
-    )
 
     items: list[dict[str, Any]] = []
     for progress in progress_rows:

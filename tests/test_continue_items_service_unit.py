@@ -61,20 +61,28 @@ async def _seed_indexed_source_item(
     checksum=None,
     detail_json=None,
     unit_detail_json=None,
+    existing_source=None,
 ):
-    source = ContentSource(
+    source = existing_source or ContentSource(
         source_id=source_id,
         source_type=source_type,
         title=title,
         status="active",
     )
-    db_session.add(source)
-    await db_session.flush()
+    if existing_source is None:
+        db_session.add(source)
+        await db_session.flush()
     item = SourceItem(
         source_db_id=source.id,
         item_id=item_id,
         title=title,
-        item_type="book" if source_type == "reading" else f"{source_type}_book",
+        item_type=(
+            "comic_book"
+            if unit_source_type == "comic"
+            else "book"
+            if source_type == "reading"
+            else f"{source_type}_book"
+        ),
         status="active",
         cover_url=cover_url,
         checksum=checksum,
@@ -506,6 +514,7 @@ async def test_comic_continue_reads_unit_index_without_provider_scan(
     db_session, monkeypatch
 ):
     user_id = "comic_index_continue"
+    revision = "sha256:" + "a" * 64
     source_id = "comic:indexed-comic:0"
     await _seed_indexed_source_item(
         db_session,
@@ -517,14 +526,16 @@ async def test_comic_continue_reads_unit_index_without_provider_scan(
         unit_source_type="comic",
         progress_unit="page",
         progress_total=10,
+        unit_detail_json={"document_revision": revision},
         cover_url="/comic.jpg",
-        detail_json={"page_count": 10},
+        detail_json={"page_count": 10, "document_revision": revision},
     )
     db_session.add(
         ContentProgress(
             user_id=user_id,
             source_type="comic",
             source_id=source_id,
+            document_revision=revision,
             anchor_kind="page",
             anchor_index=2,
             updated_at=datetime(2026, 5, 5, 9, 30, tzinfo=UTC),
@@ -1366,6 +1377,7 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
 ):
     user_id = "comic_continue_user"
     source_id = "comic:comic-id:0"
+    revision = "sha256:" + "a" * 64
 
     await _seed_indexed_source_item(
         db_session,
@@ -1378,7 +1390,8 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
         progress_unit="page",
         progress_total=184,
         cover_url="/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
-        detail_json={"page_count": 184},
+        detail_json={"page_count": 184, "document_revision": revision},
+        unit_detail_json={"document_revision": revision},
     )
 
     db_session.add(
@@ -1386,6 +1399,7 @@ async def test_comic_continue_item_uses_page_progress_and_visual_reading_path(
             user_id=user_id,
             source_type="comic",
             source_id=source_id,
+            document_revision=revision,
             anchor_kind="page",
             anchor_index=11,
             updated_at=datetime(2026, 5, 5, 9, 30, tzinfo=UTC),
@@ -1530,6 +1544,7 @@ async def test_pdf_continue_hides_unversioned_or_stale_progress(
 async def test_comic_continue_skips_completed_page_progress(db_session, monkeypatch):
     user_id = "comic_continue_completed_user"
     source_id = "comic:completed-comic:0"
+    revision = "sha256:" + "a" * 64
 
     await _seed_indexed_source_item(
         db_session,
@@ -1541,7 +1556,8 @@ async def test_comic_continue_skips_completed_page_progress(db_session, monkeypa
         unit_source_type="comic",
         progress_unit="page",
         progress_total=4,
-        detail_json={"page_count": 4},
+        detail_json={"page_count": 4, "document_revision": revision},
+        unit_detail_json={"document_revision": revision},
     )
 
     db_session.add(
@@ -1549,6 +1565,7 @@ async def test_comic_continue_skips_completed_page_progress(db_session, monkeypa
             user_id=user_id,
             source_type="comic",
             source_id=source_id,
+            document_revision=revision,
             anchor_kind="page",
             anchor_index=3,
             updated_at=datetime(2026, 5, 5, 9, 31, tzinfo=UTC),
@@ -1571,6 +1588,7 @@ async def test_comic_continue_skips_explicitly_completed_progress(
 ):
     user_id = "comic_continue_explicit_completed_user"
     source_id = "comic:completed-comic:0"
+    revision = "sha256:" + "a" * 64
 
     await _seed_indexed_source_item(
         db_session,
@@ -1582,7 +1600,8 @@ async def test_comic_continue_skips_explicitly_completed_progress(
         unit_source_type="comic",
         progress_unit="page",
         progress_total=4,
-        detail_json={"page_count": 4},
+        detail_json={"page_count": 4, "document_revision": revision},
+        unit_detail_json={"document_revision": revision},
     )
 
     db_session.add(
@@ -1590,6 +1609,7 @@ async def test_comic_continue_skips_explicitly_completed_progress(
             user_id=user_id,
             source_type="comic",
             source_id=source_id,
+            document_revision=revision,
             anchor_kind="page",
             anchor_index=1,
             is_completed=True,
@@ -1606,3 +1626,192 @@ async def test_comic_continue_skips_explicitly_completed_progress(
     items = await _build_comic_continue_items(db_session, user_id)
 
     assert items == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "progress_revision,item_revision,unit_revision,inactive,expected",
+    [
+        ("a", "a", "a", None, True),
+        (None, "a", "a", None, False),
+        ("b", "a", "a", None, False),
+        ("a", None, "a", None, False),
+        ("a", "a", None, None, False),
+        ("a", "b", "a", None, False),
+        ("a", "a", "b", None, False),
+        ("invalid", "invalid", "invalid", None, False),
+        ("a", "a", "a", "item", False),
+        ("a", "a", "a", "unit", False),
+        ("a", "a", "a", "source", False),
+        ("a", "a", "a", "index-unreadable", False),
+        ("a", "a", "a", "index-failed", False),
+        ("a", "a", "a", "foreign-source", False),
+        ("a", "a", "a", "item-type", False),
+        ("a", "a", "a", "item-identity", False),
+        ("a", "a", "a", "nonzero-unit", False),
+        ("a", "a", "a", "source-extra", False),
+        ("a", "a", "a", "source-alias", False),
+    ],
+)
+async def test_comic_continue_requires_exact_active_index_without_changing_history(
+    db_session,
+    progress_revision,
+    item_revision,
+    unit_revision,
+    inactive,
+    expected,
+):
+    def revision(value):
+        return None if value is None else "sha256:" + value * 64
+
+    user_id = "comic_revision_continue"
+    source_id = "comic:revision-bound:0"
+    if inactive == "nonzero-unit":
+        source_id = "comic:revision-bound:1"
+    elif inactive == "source-extra":
+        source_id = "comic:revision-bound:0:extra"
+    elif inactive == "source-alias":
+        source_id = "comic:revision-bound:00"
+    item, unit = await _seed_indexed_source_item(
+        db_session,
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        item_id="revision-bound",
+        unit_source_id=source_id,
+        unit_source_type="comic",
+        unit_index=1 if inactive == "nonzero-unit" else 0,
+        progress_unit="page",
+        progress_total=133,
+        detail_json={"document_revision": revision(item_revision)},
+        unit_detail_json={"document_revision": revision(unit_revision)},
+    )
+    if inactive == "item":
+        item.status = "inactive"
+    elif inactive == "unit":
+        unit.status = "inactive"
+    elif inactive == "source":
+        source = await db_session.get(ContentSource, item.source_db_id)
+        source.status = "inactive"
+    elif inactive in {"index-unreadable", "index-failed"}:
+        item.detail_json = {
+            **item.detail_json,
+            "index_status": inactive.removeprefix("index-"),
+        }
+    elif inactive == "foreign-source":
+        source = await db_session.get(ContentSource, item.source_db_id)
+        source.source_id = "visual:foreign-active-source"
+    elif inactive == "item-type":
+        item.item_type = "book"
+    elif inactive == "item-identity":
+        item.item_id = "different-comic"
+    historical_at = datetime(2026, 9, 1, 9, 6, tzinfo=UTC)
+    progress = ContentProgress(
+        user_id=user_id,
+        source_type="comic",
+        source_id=source_id,
+        document_revision=revision(progress_revision),
+        anchor_kind="page",
+        anchor_index=31,
+        is_completed=False,
+        created_at=historical_at,
+        updated_at=historical_at,
+        last_activity_at=historical_at,
+    )
+    db_session.add(progress)
+    await db_session.commit()
+
+    items = await _build_comic_continue_items(db_session, user_id)
+
+    assert [item["native_progress_label"] for item in items] == (
+        ["Page 32/133"] if expected else []
+    )
+    await db_session.refresh(progress)
+    assert progress.document_revision == revision(progress_revision)
+    assert progress.anchor_index == 31
+    assert progress.is_completed is False
+    assert progress.created_at == historical_at
+    assert progress.updated_at == historical_at
+    assert progress.last_activity_at == historical_at
+
+
+@pytest.mark.asyncio
+async def test_comic_continue_finds_three_valid_rows_past_ineligible_recent_history(
+    db_session,
+    monkeypatch,
+):
+    user_id = "comic_continue_filtered_history"
+    revision = "sha256:" + "a" * 64
+    source = ContentSource(
+        source_id="builtin:visual-reading:local",
+        source_type="visual-reading",
+        title="Local Comic Library",
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    # More than one hydration batch of malformed records also passes the SQL
+    # equality prefilter. Neither those nor normal stale history may consume
+    # result slots, and the fourth eligible item must remain outside the limit.
+    candidates = (
+        ["malformed"] * 31
+        + ["legacy", "stale", "completed", "item", "unit"] * 7
+        + ["valid"] * 4
+    )
+    now = datetime(2026, 9, 9, 12, 0, tzinfo=UTC)
+    expected = []
+    for index, kind in enumerate(candidates):
+        source_id = f"comic:candidate-{index}:0"
+        indexed_revision = "not-a-revision" if kind == "malformed" else revision
+        item, unit = await _seed_indexed_source_item(
+            db_session,
+            existing_source=source,
+            source_type="visual-reading",
+            item_id=f"candidate-{index}",
+            unit_source_id=source_id,
+            unit_source_type="comic",
+            progress_unit="page",
+            progress_total=20,
+            detail_json={"document_revision": indexed_revision},
+            unit_detail_json={"document_revision": indexed_revision},
+        )
+        if kind == "item":
+            item.status = "inactive"
+        if kind == "unit":
+            unit.status = "inactive"
+        progress_revision = (
+            None
+            if kind == "legacy"
+            else "sha256:" + "b" * 64
+            if kind == "stale"
+            else indexed_revision
+        )
+        db_session.add(
+            ContentProgress(
+                user_id=user_id,
+                source_type="comic",
+                source_id=source_id,
+                document_revision=progress_revision,
+                anchor_kind="page",
+                anchor_index=19 if kind == "completed" else 4,
+                last_activity_at=now - timedelta(minutes=index),
+            )
+        )
+        if kind == "valid":
+            expected.append(source_id)
+    await db_session.commit()
+
+    opened_results = []
+    original_stream = db_session.stream
+
+    async def capture_stream(*args, **kwargs):
+        result = await original_stream(*args, **kwargs)
+        opened_results.append(result)
+        return result
+
+    monkeypatch.setattr(db_session, "stream", capture_stream)
+    items = await _build_comic_continue_items(db_session, user_id)
+
+    assert [item["source_id"] for item in items] == expected[:3]
+    assert all(item["native_progress_label"] == "Page 5/20" for item in items)
+    assert len(opened_results) == 1
+    assert opened_results[0].closed

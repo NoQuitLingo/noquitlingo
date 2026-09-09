@@ -266,6 +266,14 @@ Rules:
   legacy unversioned or different-version progress is not restored. The first
   write for a new version resets old completion/counting fields; same-version
   completion remains monotonic.
+- Home Continue applies the same exact indexed revision eligibility: progress,
+  active item and active unit must agree inside `builtin:visual-reading:local`.
+  Only a `comic_book` item's canonical `comic:{item_id}:0` unit is eligible.
+  Historical unversioned/other-version
+  rows are retained but never advertised as a resumable current page. Filter
+  unavailable or completed candidates before selecting the three most recent
+  eligible comics; do not let stale recent rows hide valid older resumes. This
+  projection reads the index only and never rehashes archives or migrates cursors.
 - Hash/snapshot verification runs outside the DB transaction. Versioned hot
   progress reads/writes reuse a verified immutable lease without rehashing the
   whole archive. The final write locks the active indexed file/revision;
