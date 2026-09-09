@@ -18,9 +18,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.external]
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("lookup_kind", ["indexed", "provider-byte-id"])
 @pytest.mark.parametrize("replace_during_parse", [True, False])
 async def test_postgres_oversized_epub_preparation_and_publication_guard(
-    monkeypatch, replace_during_parse
+    monkeypatch, replace_during_parse, lookup_kind
 ):
     raw = os.environ.get("LUMORA_TEST_POSTGRES_URL", "")
     if not raw:
@@ -46,19 +47,34 @@ async def test_postgres_oversized_epub_preparation_and_publication_guard(
     prepare_task = None
     writer_task = None
     created = False
+    source_id = (
+        "epub:byte-book@u8:0" if lookup_kind == "provider-byte-id" else "epub:book@u8:0"
+    )
+    loop_thread = threading.get_ident()
+
+    class Provider:
+        def resolve_filename(self, reference):
+            assert reference == "byte-book"
+            assert engine.pool.checkedout() == 0
+            assert threading.get_ident() != loop_thread
+            return "local-cache/book.epub"
+
+    from app.services.content_providers import epub_provider
+
+    monkeypatch.setattr(epub_provider, "EpubProvider", Provider)
 
     def parse(identity):
         loop.call_soon_threadsafe(entered.set)
         assert release.wait(5)
         return service.ContentUnitProgressMetadata(
-            canonical_source_id="epub:book@u8:0", progress_unit="sentence", total=3
+            canonical_source_id=source_id, progress_unit="sentence", total=3
         )
 
     monkeypatch.setattr(service, "_parse_oversized_epub_metadata", parse)
     identity = {
         "user_id": "owner",
         "source_type": "epub",
-        "source_id": "epub:book@u8:0",
+        "source_id": source_id,
     }
     try:
         async with admin.begin() as connection:

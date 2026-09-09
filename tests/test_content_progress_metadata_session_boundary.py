@@ -32,6 +32,7 @@ from tests.helpers.epub_fixtures import (
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("lookup_kind", ["indexed", "provider-byte-id"])
 @pytest.mark.parametrize(
     "operation",
     ["progress-read", "progress-write", "activity", "note-read", "note-create"],
@@ -49,7 +50,7 @@ from tests.helpers.epub_fixtures import (
     ],
 )
 async def test_oversized_epub_metadata_has_no_session_during_parse(
-    tmp_path, monkeypatch, operation, interference
+    tmp_path, monkeypatch, operation, interference, lookup_kind
 ):
     url = f"sqlite+aiosqlite:///{(tmp_path / 'business.sqlite').as_posix()}"
     engine = create_async_engine(url, **build_engine_pool_options(url))
@@ -59,10 +60,19 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
     loop_thread = threading.get_ident()
     entered = asyncio.Event()
     release = threading.Event()
-    source_id = build_epub_source_id("huge-book", 0)
+    book_id = "huge-book-bytes" if lookup_kind == "provider-byte-id" else "huge-book"
+    source_id = build_epub_source_id(book_id, 0)
+    filename_lookups = []
 
     class Provider:
         parsed = False
+
+        def resolve_filename(self, item_reference):
+            assert threading.get_ident() != loop_thread
+            assert engine.pool.checkedout() == 0
+            assert item_reference == book_id
+            filename_lookups.append(item_reference)
+            return "local-cache/huge-book.epub"
 
         def get_articles(self, filename):
             loop.call_soon_threadsafe(entered.set)
@@ -80,7 +90,7 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
         def get_book_id(self, filename):
             if self.parsed and interference == "replace-file":
                 return "replacement-book"
-            return "huge-book"
+            return book_id
 
         def get_block_sentence_count(self, article):
             return 3
@@ -224,6 +234,9 @@ async def test_oversized_epub_metadata_has_no_session_during_parse(
                 )
                 assert response.status_code == expected_status, response.text
         async with sessions() as verification:
+            assert filename_lookups == (
+                [book_id] if lookup_kind == "provider-byte-id" else []
+            )
             if interference != "none":
                 for model in (
                     ContentProgress,
@@ -355,6 +368,9 @@ async def test_oversized_epub_real_provider_regenerates_cache_and_serves_notes(
             assert written.status_code == 200, written.text
             canonical = written.json()["source_id"]
             assert canonical != source_id
+            # Units returned by the real provider use byte-derived IDs, not the
+            # scanner's local-book ID; oversized items may have no indexed alias.
+            identity = {"source_type": "epub", "source_id": canonical}
             created = await client.post(
                 "/api/content/notes",
                 json={

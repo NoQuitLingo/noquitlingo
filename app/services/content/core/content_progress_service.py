@@ -90,6 +90,7 @@ class PreparedEpubProgressMetadata:
 
     identity: _OversizedEpubIdentity
     metadata: ContentUnitProgressMetadata | None
+    requested_item_reference: str
 
 
 IndexedUnitStatus = Literal["found", "not_found", "inaccessible", "unit_missing"]
@@ -433,6 +434,12 @@ async def _resolve_oversized_epub_identity(
 ) -> _OversizedEpubIdentity | None:
     del user_id  # Scanner-managed files are instance-shared, not per-user copies.
     item_rows = await _find_indexed_epub_item_rows(db, item_reference=item_reference)
+    return _oversized_epub_identity_from_rows(item_rows, chapter_index)
+
+
+def _oversized_epub_identity_from_rows(
+    item_rows: list[tuple[SourceItem, ContentSource]], chapter_index: int
+) -> _OversizedEpubIdentity | None:
     for item, source in item_rows:
         if (
             is_instance_library_reading_book(source, item)
@@ -469,16 +476,46 @@ async def prepare_epub_progress_metadata(
     ):
         return None
     async with open_async_session(session_factory) as db:
-        identity = await _resolve_oversized_epub_identity(
-            db,
-            user_id=user_id,
-            item_reference=parsed.item_id,
-            chapter_index=parsed.unit_index,
+        item_rows = await _find_indexed_epub_item_rows(
+            db, item_reference=parsed.item_id
         )
+        identity = _oversized_epub_identity_from_rows(item_rows, parsed.unit_index)
+        has_indexed_identity = bool(item_rows)
+        del item_rows
+    # Oversized books may never have published a unit or byte-ID alias. Resolve
+    # that exceptional provider identity only after the DB session closes; a
+    # normal indexed book must not trigger a provider/library scan.
+    provider_identity_fallback = not has_indexed_identity
+    if provider_identity_fallback:
+        from app.services.content_providers.epub_provider import EpubProvider
+
+        def resolve_filename():
+            return EpubProvider().resolve_filename(parsed.item_id)
+
+        filename = await run_in_threadpool(resolve_filename)
+        if not filename:
+            return None
+        async with open_async_session(session_factory) as db:
+            identity = await _resolve_oversized_epub_identity(
+                db,
+                user_id=user_id,
+                item_reference=filename,
+                chapter_index=parsed.unit_index,
+            )
     if identity is None:
         return None
     metadata = await run_in_threadpool(_parse_oversized_epub_metadata, identity)
-    return PreparedEpubProgressMetadata(identity=identity, metadata=metadata)
+    if provider_identity_fallback and metadata is not None:
+        canonical = parse_source_id(metadata.canonical_source_id)
+        if parsed.item_id != identity.filename and (
+            canonical is None or canonical.item_id != parsed.item_id
+        ):
+            raise HTTPException(
+                status_code=409, detail="EPUB changed; retry the request"
+            )
+    return PreparedEpubProgressMetadata(
+        identity=identity, metadata=metadata, requested_item_reference=parsed.item_id
+    )
 
 
 def _parse_oversized_epub_metadata(
@@ -557,6 +594,17 @@ async def _resolve_too_large_local_epub_provider_unit_metadata(
     chapter_index: int,
     prepared_epub: PreparedEpubProgressMetadata | None,
 ) -> ContentUnitProgressMetadata | None:
+    if prepared_epub is not None:
+        if (
+            prepared_epub.requested_item_reference != item_reference
+            or prepared_epub.identity.chapter_index != chapter_index
+        ):
+            raise HTTPException(
+                status_code=409, detail="EPUB changed; retry the request"
+            )
+        # Revalidate through the authorized index filename even when this book
+        # never published an alias for the provider's byte-derived ID.
+        item_reference = prepared_epub.identity.filename
     identity = await _resolve_oversized_epub_identity(
         db,
         user_id=user_id,

@@ -35,6 +35,8 @@ Comic and Audiobook index runs prepare plain catalog/track metadata before the o
 
 Oversized EPUB progress/activity and note list/create requests prepare provider metadata through an injected session factory before their lazy request session performs any query. Preparation closes its identity-read session before parsing in a worker thread; the operation rechecks the active indexed identity before consuming that plain result. Never parse inside the caller-owned progress/note transaction or commit it to release the pool. Indexed-only position resolution/replay must not invoke this fallback. The single-connection and replacement-race regression is `tests/test_content_progress_metadata_session_boundary.py`.
 
+An oversized EPUB can have provider byte-derived source IDs without a persisted unit or `indexed_epub_book_id` alias. After an indexed-identity miss, resolve that provider filename outside any DB session, then load the authorized local-book index row in another short session. Ordinary indexed identities must not scan the provider library. Revalidation uses the prepared authorized filename and original requested identity; a changed provider identity is a retryable conflict, not a silent rebind.
+
 The content asset endpoint must also close its owned read session after copying accessible Comic/local-book cover metadata and before reading cached thumbnail files. Missing files still follow the existing not-found/fallback contract. `tests/test_comic_cover_session_boundary.py` covers both source types with the actual SQLite writer bound.
 
 ## Concurrency And Cache Races
