@@ -3,6 +3,7 @@ import { createClientCacheRuntime } from "./clientCacheRuntime";
 import { createMemoryCacheStorage } from "./memoryStorage";
 import type { CacheInvalidation } from "./types";
 import type { MediaStorage } from "./media/types";
+import { cacheDomainsForMutation } from "./mutationInvalidation";
 
 function mediaStore(): MediaStorage {
   return {
@@ -14,6 +15,36 @@ function mediaStore(): MediaStorage {
     usage: vi.fn(async () => ({ entries: 0, bytes: 0 })),
   };
 }
+
+it.each(["scan", "jobs"])(
+  "OCR %s invalidates results without withdrawing source images",
+  async (operation) => {
+    const covers = mediaStore();
+    const pages = mediaStore();
+    const json = createMemoryCacheStorage();
+    const invalidate = vi.spyOn(json, "invalidate");
+    const runtime = createClientCacheRuntime(json, covers, pages);
+    runtime.cache.setScope("alice");
+    await runtime.cache.invalidate(
+      cacheDomainsForMutation({
+        method: "POST",
+        path: `/api/content/ocr/${operation}`,
+      }),
+    );
+    expect(invalidate).toHaveBeenCalledWith("alice", ["ocr-result"], undefined);
+    expect(pages.invalidate).not.toHaveBeenCalled();
+    expect(covers.invalidate).not.toHaveBeenCalled();
+    // Access denial is different from a normal OCR mutation.
+    await runtime.cache.invalidateScope(
+      "alice",
+      ["ocr-result", "visual-content"],
+      "forbidden",
+    );
+    expect(pages.invalidate).toHaveBeenCalledOnce();
+    expect(covers.invalidate).toHaveBeenCalledOnce();
+    runtime.dispose();
+  },
+);
 
 it("includes the page-image owner in account retirement and failed cleanup, without clearing pages on progress", async () => {
   const covers = mediaStore();

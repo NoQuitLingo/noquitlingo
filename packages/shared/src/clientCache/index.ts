@@ -23,4 +23,5 @@ export * from "./resources/reviewPreview";
 export * from "./resources/pdfManifest";
 export * from "./pdfReaderCacheBridge";
 export * from "./resources/comicManifest";
+export * from "./resources/pageOcr";
 export { cacheGenerationScope, cacheInvalidationScopes } from "./generations";

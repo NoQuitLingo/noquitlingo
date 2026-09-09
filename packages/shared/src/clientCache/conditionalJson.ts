@@ -1,6 +1,7 @@
 import { CacheReadError, cacheReadErrorForStatus } from "./errors";
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import type { CacheFetchResult, CacheValidators } from "./types";
+import { readBoundedCacheJson } from "./boundedJson";
 
 /**
  * Explicit conditional HTTP seam for a domain resource, not a GET interceptor.
@@ -14,6 +15,7 @@ interface ConditionalJsonOptions<T> {
     headers: Record<string, string>;
   }) => Promise<Response>;
   project: (json: unknown) => T;
+  maxResponseBytes?: number;
 }
 
 export async function fetchConditionalCacheJson<T>(
@@ -67,7 +69,15 @@ async function readConditionalCacheJson<T>(
     return { status: "not-modified", cacheable, ...validators };
   if (!response.ok) throw cacheReadErrorForStatus(response.status);
   try {
-    const data = options.project(await response.json());
+    const data = options.project(
+      options.maxResponseBytes === undefined
+        ? await response.json()
+        : await readBoundedCacheJson(
+            response,
+            options.signal,
+            options.maxResponseBytes,
+          ),
+    );
     if (options.signal.aborted) throw new CacheReadError("obsolete");
     return { status: "modified", data, cacheable, ...validators };
   } catch (error) {

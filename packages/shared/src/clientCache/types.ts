@@ -6,6 +6,7 @@ export type CacheDomain =
   | "dictionary"
   | "statistics"
   | "visual-content"
+  | "ocr-result"
   | "review-preview"
   | "user-state-preview";
 
@@ -134,6 +135,9 @@ export interface CacheResource<T> {
   page?: { index: number; revision?: number };
   /** A domain-owned shape check also runs on network data before publishing. */
   validate: (value: unknown) => value is T;
+  /** Optional stricter persistence rule. Live transient states may be valid
+   * network data without being safe to store or restore (for example OCR jobs). */
+  validateStored?: (value: unknown) => boolean;
   fetch: (context: {
     signal: AbortSignal;
     validators: CacheValidators;

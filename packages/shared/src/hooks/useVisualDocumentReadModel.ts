@@ -117,7 +117,7 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
           )
             await cache.invalidateScope(
               scope,
-              ["visual-content"],
+              ["visual-content", "ocr-result"],
               error.code as "unauthorized" | "forbidden" | "not-found",
             );
           throw error;
@@ -211,7 +211,12 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
   );
   const denyAccess = useCallback(
     async (reason: "unauthorized" | "forbidden" | "not-found") => {
-      if (scope) await cache.invalidateScope(scope, ["visual-content"], reason);
+      if (scope)
+        await cache.invalidateScope(
+          scope,
+          ["visual-content", "ocr-result"],
+          reason,
+        );
     },
     [cache, scope],
   );

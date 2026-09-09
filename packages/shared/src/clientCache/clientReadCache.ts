@@ -332,7 +332,10 @@ export class ClientReadCache {
             candidate.bytes === utf8ByteLength(candidate.payload)
           ) {
             const parsed: unknown = JSON.parse(candidate.payload);
-            if (resource.validate(parsed)) {
+            if (
+              resource.validate(parsed) &&
+              (resource.validateStored?.(parsed) ?? true)
+            ) {
               entry = candidate;
               cached = parsed;
             }
@@ -419,6 +422,15 @@ export class ClientReadCache {
           );
           throw failure;
         }
+        if (failure.code === "revision-changed") {
+          // A confirmed replacement is not an outage. Retire the old bytes'
+          // projections durably, so a restart cannot resurrect that stale slot.
+          flight.failure = failure;
+          await this.invalidateScope(scope, [
+            ...new Set([resource.domain, ...(resource.denialDomains ?? [])]),
+          ]);
+          throw failure;
+        }
         if (failure.code === "unavailable" && canDisplay()) {
           return { ...diskResult(), refreshFailed: true };
         }
@@ -458,7 +470,8 @@ export class ClientReadCache {
                 validatedAt,
                 accessedAt: validatedAt,
                 retainUntil:
-                  response.cacheable === false
+                  response.cacheable === false ||
+                  resource.validateStored?.(data) === false
                     ? validatedAt
                     : validatedAt + policy.retainMs,
                 ...(page

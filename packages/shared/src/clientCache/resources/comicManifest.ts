@@ -89,6 +89,7 @@ export function comicManifestResource(
 ): CacheResource<ComicManifest> {
   return {
     domain: "visual-content",
+    denialDomains: ["ocr-result"],
     representation: "comic-manifest-v1",
     id: sourceId,
     parameters: { locale },

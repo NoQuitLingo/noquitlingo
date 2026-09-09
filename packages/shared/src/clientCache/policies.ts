@@ -35,6 +35,7 @@ export const CLIENT_CACHE_LIMITS: CacheLimits = Object.freeze({
     dictionary: policy(day, 7 * day, 30 * day, 300, 16 * MiB, MiB / 2),
     statistics: policy(minute, day, 7 * day, 80, 8 * MiB, MiB),
     "visual-content": policy(hour, 7 * day, 30 * day, 120, 32 * MiB, 2 * MiB),
+    "ocr-result": policy(5 * minute, 7 * day, 30 * day, 120, 24 * MiB, MiB),
     "review-preview": policy(
       5 * second,
       15 * minute,

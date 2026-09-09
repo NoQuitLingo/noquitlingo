@@ -21,7 +21,8 @@ describe("explicit mutation to cache-domain map", () => {
     ["DELETE", "/api/podcast/feed/42", "navigation"],
     ["POST", "/api/podcast/opml/import/stream", "podcast-catalog"],
     ["POST", "/api/content/library-collections/ai/pending/apply", "navigation"],
-    ["POST", "/api/content/ocr/jobs", "visual-content"],
+    ["POST", "/api/content/ocr/jobs", "ocr-result"],
+    ["POST", "/api/content/ocr/scan", "ocr-result"],
     ["POST", "/api/dictionary/local-imports/jobs", "dictionary"],
     ["PATCH", "/api/settings/preferences", "dictionary"],
     ["POST", "/api/analytics/events/batch", "statistics"],
@@ -78,5 +79,20 @@ describe("explicit mutation to cache-domain map", () => {
       remove();
       cache.dispose();
     }
+  });
+
+  it("does not treat OCR reads or nonexistent artifact routes as mutations", () => {
+    expect(
+      cacheDomainsForMutation({
+        method: "POST",
+        path: "/api/content/ocr/artifacts",
+      }),
+    ).toEqual([]);
+    expect(
+      cacheDomainsForMutation({
+        method: "DELETE",
+        path: "/api/content/ocr/jobs",
+      }),
+    ).toEqual([]);
   });
 });

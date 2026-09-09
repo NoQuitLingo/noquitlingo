@@ -12,6 +12,7 @@ const library: readonly CacheDomain[] = [
   "reading-core",
   "player-core",
   "visual-content",
+  "ocr-result",
   "user-state-preview",
 ];
 const podcast: readonly CacheDomain[] = [
@@ -73,8 +74,8 @@ export function cacheDomainsForMutation({
       ))
   )
     return library;
-  if (/^\/api\/content\/ocr\/(?:jobs|artifacts)(?:\/|$)/.test(path))
-    return ["visual-content"];
+  if (method === "POST" && /^\/api\/content\/ocr\/(?:scan|jobs)$/.test(path))
+    return ["ocr-result"];
   if (/^\/api\/dictionary\/(?:sources|local-imports\/jobs)(?:\/|$)/.test(path))
     return ["dictionary"];
   if (/^\/api\/settings\/(?:wordbooks|preferences)(?:\/|$)/.test(path))

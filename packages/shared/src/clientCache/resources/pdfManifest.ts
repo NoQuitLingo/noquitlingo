@@ -280,6 +280,7 @@ export function pdfManifestResource(
 ): CacheResource<PdfManifest> {
   return {
     domain: "visual-content",
+    denialDomains: ["ocr-result"],
     representation: "pdf-manifest-v1",
     id: sourceId,
     parameters: { locale },
