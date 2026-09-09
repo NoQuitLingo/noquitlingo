@@ -294,14 +294,20 @@ export async function createSqliteCacheStorage(
           }
         }
       }),
-    usage: (scope) =>
+    usage: (scope, domains) =>
       database.transaction(async (connection) => {
+        const filters = [
+          ...(scope === undefined ? [] : ["scope = ?"]),
+          ...(domains === undefined
+            ? []
+            : [`domain IN (${domains.map(() => "?").join(",") || "NULL"})`]),
+        ];
         const [usage] = await connection.all<{
           entries: number;
           bytes: number;
         }>(
-          `SELECT COUNT(*) AS entries, COALESCE(SUM(bytes), 0) AS bytes FROM cache_entries${scope === undefined ? "" : " WHERE scope = ?"}`,
-          scope === undefined ? [] : [scope],
+          `SELECT COUNT(*) AS entries, COALESCE(SUM(bytes), 0) AS bytes FROM cache_entries${filters.length ? ` WHERE ${filters.join(" AND ")}` : ""}`,
+          [...(scope === undefined ? [] : [scope]), ...(domains ?? [])],
         );
         return { entries: usage.entries, bytes: usage.bytes };
       }),

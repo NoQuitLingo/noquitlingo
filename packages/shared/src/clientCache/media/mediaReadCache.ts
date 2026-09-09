@@ -124,7 +124,13 @@ export class MediaReadCache {
    * cleared. Fence this runtime's requests without clearing/rebroadcasting again. */
   acceptInvalidation(scope: string, reason?: CacheDenialReason, key?: string) {
     if (scope === this.scope) {
-      if (reason) this.emit({ kind: "denied", scope, reason, key });
+      if (reason)
+        this.emit({
+          kind: reason === "revision-changed" ? "revision-changed" : "denied",
+          scope,
+          reason,
+          key,
+        });
       if (key) {
         const flight = this.flights.get(key);
         if (flight && reason) flight.failure = new CacheReadError(reason);
@@ -140,7 +146,13 @@ export class MediaReadCache {
     key?: string,
   ): Promise<boolean> {
     if (scope === this.scope) {
-      if (reason) this.emit({ kind: "denied", scope, reason, key });
+      if (reason)
+        this.emit({
+          kind: reason === "revision-changed" ? "revision-changed" : "denied",
+          scope,
+          reason,
+          key,
+        });
       if (key) {
         this.flights.get(key)?.controller.abort();
         this.flights.delete(key);
@@ -374,8 +386,7 @@ export class MediaReadCache {
           : new CacheReadError("unavailable");
       if (failure.code === "revision-changed") {
         flight.failure = failure;
-        this.emit({ kind: "revision-changed", scope, key: resource.key });
-        void this.invalidateScope(scope, undefined, resource.key);
+        void this.invalidateScope(scope, "revision-changed", resource.key);
         throw failure;
       }
       if (["unauthorized", "forbidden", "not-found"].includes(failure.code)) {
@@ -493,12 +504,11 @@ export class MediaReadCache {
                   : new CacheReadError("unavailable");
               if (failure.code === "revision-changed") {
                 flight.failure = failure;
-                this.emit({
-                  kind: "revision-changed",
+                void this.invalidateScope(
                   scope,
-                  key: resource.key,
-                });
-                void this.invalidateScope(scope, undefined, resource.key);
+                  "revision-changed",
+                  resource.key,
+                );
                 throw failure;
               }
               if (

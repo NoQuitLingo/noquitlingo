@@ -104,11 +104,12 @@ export function createMemoryCacheStorage(): ClientCacheStorage {
         }
       }
     },
-    async usage(scope) {
+    async usage(scope, domains) {
       let count = 0;
       let bytes = 0;
       for (const entry of entries.values()) {
         if (scope !== undefined && entry.scope !== scope) continue;
+        if (domains && !domains.includes(entry.domain)) continue;
         count++;
         bytes += entry.bytes;
       }

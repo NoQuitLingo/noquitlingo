@@ -130,9 +130,9 @@ export class ClientReadCache {
     this.changes.clear();
   }
 
-  async usage(scope?: string) {
+  async usage(scope?: string, domains?: readonly CacheDomain[]) {
     // A failure is intentionally not reported as zero bytes / successful cleanup.
-    return this.storageOperation(() => this.storage.usage(scope));
+    return this.storageOperation(() => this.storage.usage(scope, domains));
   }
 
   async invalidate(domains?: readonly CacheDomain[]): Promise<boolean> {
@@ -426,9 +426,11 @@ export class ClientReadCache {
           // A confirmed replacement is not an outage. Retire the old bytes'
           // projections durably, so a restart cannot resurrect that stale slot.
           flight.failure = failure;
-          await this.invalidateScope(scope, [
-            ...new Set([resource.domain, ...(resource.denialDomains ?? [])]),
-          ]);
+          await this.invalidateScope(
+            scope,
+            [...new Set([resource.domain, ...(resource.denialDomains ?? [])])],
+            "revision-changed",
+          );
           throw failure;
         }
         if (failure.code === "unavailable" && canDisplay()) {

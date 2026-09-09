@@ -2,6 +2,7 @@ import { ClientReadCache } from "./clientReadCache";
 import { MediaReadCache } from "./media/mediaReadCache";
 import { PAGE_IMAGE_CACHE_LIMITS, type MediaStorage } from "./media/types";
 import type { CacheDomain, ClientCacheStorage } from "./types";
+import { createClientCacheDiagnostics } from "./diagnostics";
 
 const IMAGE_DOMAINS = new Set<CacheDomain>([
   "navigation",
@@ -25,21 +26,25 @@ export function createClientCacheRuntime(
     ? new MediaReadCache(pageImageStorage, Date.now, PAGE_IMAGE_CACHE_LIMITS)
     : undefined;
   const imageOwners = [media, ...(pageImages ? [pageImages] : [])];
-  const cache = new ClientReadCache({
-    ...storage,
-    async invalidate(scope, domains, reason) {
-      if (affectsImages(domains)) {
-        const cleared = await Promise.all(
-          imageOwners.map((owner) => owner.invalidateScope(scope, reason)),
-        );
-        if (cleared.some((success) => !success))
-          throw new Error("Media cache cleanup unavailable");
-      }
-      // Peer notification occurs after both stores' deletion is durable. Peers
-      // only fence their live reads; they must not recursively delete again.
-      await storage.invalidate(scope, domains, reason);
+  const diagnostics = createClientCacheDiagnostics();
+  const cache = new ClientReadCache(
+    {
+      ...storage,
+      async invalidate(scope, domains, reason) {
+        if (affectsImages(domains)) {
+          const cleared = await Promise.all(
+            imageOwners.map((owner) => owner.invalidateScope(scope, reason)),
+          );
+          if (cleared.some((success) => !success))
+            throw new Error("Media cache cleanup unavailable");
+        }
+        // Peer notification occurs after both stores' deletion is durable. Peers
+        // only fence their live reads; they must not recursively delete again.
+        await storage.invalidate(scope, domains, reason);
+      },
     },
-  });
+    { diagnostics },
+  );
   const unsubscribe = cache.subscribe((change) => {
     if (change.kind === "scope")
       imageOwners.forEach((owner) => owner.setScope(change.scope));
@@ -52,6 +57,7 @@ export function createClientCacheRuntime(
     cache,
     media,
     pageImages,
+    diagnostics,
     dispose() {
       unsubscribe();
       cache.dispose();

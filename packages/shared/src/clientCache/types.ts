@@ -84,7 +84,9 @@ export interface CacheCommitResult {
   pageRevision?: number;
 }
 
-export type CacheDenialReason = "unauthorized" | "forbidden" | "not-found";
+/** Terminal withdrawal: never restart the same observer as a mutation refresh. */
+export type CacheDenialReason =
+  "unauthorized" | "forbidden" | "not-found" | "revision-changed";
 
 export interface CacheInvalidation {
   scope: string;
@@ -110,7 +112,7 @@ export interface ClientCacheStorage {
     domains?: readonly CacheDomain[],
     reason?: CacheDenialReason,
   ): Promise<void>;
-  usage(scope?: string): Promise<CacheUsage>;
+  usage(scope?: string, domains?: readonly CacheDomain[]): Promise<CacheUsage>;
   /** Notify other cache owners, not the initiating instance. */
   subscribe?(listener: (change: CacheInvalidation) => void): () => void;
 }

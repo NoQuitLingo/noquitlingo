@@ -97,7 +97,8 @@ export function createPdfReaderCacheHost(options: {
         reason !== undefined &&
         reason !== "unauthorized" &&
         reason !== "forbidden" &&
-        reason !== "not-found"
+        reason !== "not-found" &&
+        reason !== "revision-changed"
       )
         throw new Error();
       if (!(await options.invalidate(reason as CacheDenialReason | undefined)))

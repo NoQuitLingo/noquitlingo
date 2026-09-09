@@ -345,12 +345,11 @@ describe("completed page OCR resource", () => {
       ).rejects.toMatchObject({
         code: status === 403 ? "forbidden" : "revision-changed",
       });
-      if (status === 403)
-        expect(invalidate).toHaveBeenCalledWith(
-          "alice",
-          ["ocr-result", "visual-content"],
-          "forbidden",
-        );
+      expect(invalidate).toHaveBeenCalledWith(
+        "alice",
+        ["ocr-result", "visual-content"],
+        status === 403 ? "forbidden" : "revision-changed",
+      );
       expect((await storage.usage()).entries).toBe(0);
       cache.dispose();
     },

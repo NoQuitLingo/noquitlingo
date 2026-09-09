@@ -24,4 +24,8 @@ export * from "./resources/pdfManifest";
 export * from "./pdfReaderCacheBridge";
 export * from "./resources/comicManifest";
 export * from "./resources/pageOcr";
+export * from "./readPageOcr";
+export * from "./ocrReaderState";
+export * from "./diagnostics";
+export * from "./controls";
 export { cacheGenerationScope, cacheInvalidationScopes } from "./generations";

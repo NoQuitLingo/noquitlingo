@@ -156,29 +156,32 @@ describe("cache-backed live queries", () => {
     expect(hook.error).toBeNull();
   });
 
-  it("removes denied data immediately and does not auto-retry the follow-on invalidation", async () => {
-    await cache.read(resource);
-    await vi.advanceTimersByTimeAsync(6_000);
-    const pending = deferred<CacheFetchResult<Data>>();
-    fetcher.mockReturnValueOnce(pending.promise);
-    await mount();
-    pending.reject(new CacheReadError("forbidden"));
-    await flush();
-    expect(hook.data).toBeUndefined();
-    expect(hook.error).toMatchObject({ code: "forbidden" });
-    await act(async () => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-    });
-    await flush();
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    fetcher.mockResolvedValue(changed("restored"));
-    await act(async () => {
-      await hook.refetch();
-    });
-    await flush();
-    expect(hook.data?.title).toBe("restored");
-  });
+  it.each(["forbidden", "revision-changed"] as const)(
+    "removes %s data immediately and does not auto-retry the follow-on invalidation",
+    async (reason) => {
+      await cache.read(resource);
+      await vi.advanceTimersByTimeAsync(6_000);
+      const pending = deferred<CacheFetchResult<Data>>();
+      fetcher.mockReturnValueOnce(pending.promise);
+      await mount();
+      pending.reject(new CacheReadError(reason));
+      await flush();
+      expect(hook.data).toBeUndefined();
+      expect(hook.error).toMatchObject({ code: reason });
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await flush();
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      fetcher.mockResolvedValue(changed("restored"));
+      await act(async () => {
+        await hook.refetch();
+      });
+      await flush();
+      expect(hook.data?.title).toBe("restored");
+    },
+  );
 
   it("invalidates mounted data after a mutation without accepting the prior generation", async () => {
     await cache.read(resource);

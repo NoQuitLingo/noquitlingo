@@ -9,7 +9,7 @@ import {
 } from "./sqliteStorage";
 import { CLIENT_CACHE_LIMITS, CLIENT_CACHE_STORAGE_VERSION } from "./policies";
 import { createCacheKey, utf8ByteLength } from "./identity";
-import type { CacheEntry } from "./types";
+import type { CacheDomain, CacheEntry } from "./types";
 
 const databases: DatabaseSync[] = [];
 const directories: string[] = [];
@@ -78,6 +78,64 @@ afterEach(() => {
 });
 
 describe("real SQLite client cache storage", () => {
+  it("filters usage by exact scope and domain sets without changing stored data", async () => {
+    const { driver } = open();
+    const storage = await createSqliteCacheStorage(driver);
+    for (const row of [
+      entry(),
+      entry({ key: "ocr", domain: "ocr-result" }),
+      entry({ scope: "account-b" }),
+    ]) {
+      expect(
+        await storage.commit(row, 0, CLIENT_CACHE_LIMITS, 100),
+      ).toMatchObject({ status: "stored" });
+    }
+    const bytes = entry().bytes;
+    expect(await storage.usage()).toEqual({ entries: 3, bytes: bytes * 3 });
+    expect(await storage.usage("account-a")).toEqual({
+      entries: 2,
+      bytes: bytes * 2,
+    });
+    expect(await storage.usage(undefined, ["navigation"])).toEqual({
+      entries: 2,
+      bytes: bytes * 2,
+    });
+    expect(
+      await storage.usage("account-a", ["navigation", "ocr-result"]),
+    ).toEqual({ entries: 2, bytes: bytes * 2 });
+    expect(
+      await storage.usage("account-a", ["ocr-result", "ocr-result"]),
+    ).toEqual({ entries: 1, bytes });
+    expect(await storage.usage("account-a", ["dictionary"])).toEqual({
+      entries: 0,
+      bytes: 0,
+    });
+    expect(await storage.usage(undefined, [])).toEqual({
+      entries: 0,
+      bytes: 0,
+    });
+    expect(await storage.usage("account-a", [])).toEqual({
+      entries: 0,
+      bytes: 0,
+    });
+    expect(await storage.usage("account-a' OR 1=1 --")).toEqual({
+      entries: 0,
+      bytes: 0,
+    });
+    expect(
+      await storage.usage(undefined, ["navigation') OR 1=1 --" as CacheDomain]),
+    ).toEqual({ entries: 0, bytes: 0 });
+    const before = storage.usage("account-a", ["ocr-result"]);
+    const clear = storage.invalidate("account-a", ["ocr-result"]);
+    const after = storage.usage("account-a", ["ocr-result"]);
+    expect(await before).toEqual({ entries: 1, bytes });
+    await clear;
+    expect(await after).toEqual({ entries: 0, bytes: 0 });
+    expect(await storage.usage(undefined, ["navigation"])).toEqual({
+      entries: 2,
+      bytes: bytes * 2,
+    });
+  });
   it("persists per-domain fences across owners without letting an unrelated mutation retire a player write", async () => {
     const { driver } = open();
     const first = await createSqliteCacheStorage(driver);

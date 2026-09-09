@@ -140,6 +140,21 @@ it("evicts an exact-page version conflict and notifies visible consumers before 
   await vi.waitFor(() => expect(h.entries.size).toBe(0));
   expect(changes[0]).toBe("revision-changed");
   expect(changes[1]).toBe("invalidate");
+  expect(h.storage.invalidate).toHaveBeenCalledWith(
+    "alice",
+    resource().key,
+    "revision-changed",
+  );
+  h.cache.dispose();
+});
+
+it("preserves a peer's exact-version withdrawal without rebroadcast or a generic refresh", () => {
+  const h = harness(PAGE_IMAGE_CACHE_LIMITS);
+  const changes: string[] = [];
+  h.cache.subscribe((change) => changes.push(change.kind));
+  h.cache.acceptInvalidation("alice", "revision-changed", resource().key);
+  expect(changes).toEqual(["revision-changed", "invalidate"]);
+  expect(h.storage.invalidate).not.toHaveBeenCalled();
   h.cache.dispose();
 });
 

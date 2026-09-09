@@ -142,6 +142,8 @@ export function isMediaInvalidation(
     !change.scope.includes("\0") &&
     (change.key === undefined || isMediaKey(change.key)) &&
     (change.reason === undefined ||
-      ["unauthorized", "forbidden", "not-found"].includes(change.reason))
+      ["unauthorized", "forbidden", "not-found", "revision-changed"].includes(
+        change.reason,
+      ))
   );
 }
