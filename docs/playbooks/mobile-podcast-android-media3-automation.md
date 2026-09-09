@@ -132,7 +132,13 @@ Evidence to capture:
 ## Proxy Timeout And Recovery Evidence
 
 - Remote Media3 playback must construct `DefaultHttpDataSource.Factory` with 15-second connect and 45-second read-idle timeouts, then wrap it in the existing `CacheDataSource`/`SimpleCache` path.
-- The per-device cache key is `podcast_episode:{episodeId}`. Rotating `media_token` query values must not create a new L1 namespace.
+- The per-device L1 uses versioned keys derived from the complete authenticated
+  session scope (normalized backend including deployment path + account ID) and
+  episode ID. Rotating `media_token` values must not create a new namespace.
+  JS explicitly binds the native cache owner; start/append requests carry its
+  runtime generation so account changes, including A→B→A, reject late work.
+  Unbound/unknown identities bypass caching. Legacy unscoped keys are retained
+  but never automatically read or assigned; explicit downloads are separate.
 - One retriable native failure may emit `player_recovery_scheduled`, `player_recovery_started`, and `player_recovery_completed`. A second failure, a non-retriable failure, or a rebuild exception emits exactly one terminal `playback_failed`.
 - Terminal payload evidence includes `category`, `recoverable`, `positionMs`, `mediaId`, `errorCodeName`, and `sourceGeneration`. Network timeout/unavailable/HTTP failures are retryable; decoder and permanent source failures are not.
 - Notification/lock-screen Play after a recoverable terminal failure must rebuild from the native terminal snapshot even if React Native JS is suspended. The rebuild must reuse the live `MediaSession`; if synchronous player setup fails, restore the previous player/session binding so lock-screen controls remain attached. Non-recoverable decoder or permanent-source failures must reject Play instead of starting another rebuild. In-app Retry additionally refreshes the proxy token and preserves the terminal notice until a playing status confirms success.

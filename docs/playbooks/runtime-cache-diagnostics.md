@@ -11,6 +11,10 @@ Use this playbook when backend latency coincides with high RSS, swap use, page f
 
 ## Cache Boundaries
 
+Client rebuildable read caches have separate ownership and budgets; see
+[Client Read Cache](client-read-cache.md). They do not change the process-local
+backend cache policy below.
+
 Both process-local caches use `BoundedMemoryCache`, which enforces TTL, least-recently-used eviction, a maximum entry count, and an estimated-byte budget.
 
 | Cache   | Fixed limit    | Purpose                                  |

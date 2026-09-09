@@ -78,6 +78,8 @@ Seeded content can appear with different labels on different surfaces. Reading r
 
 ## Mobile RNTL Behavior Tests
 
+The Vitest RNTL setup must await `cleanupAsync()` after each test. The pinned RNTL registers asynchronous unmount callbacks even for `render()`; synchronous `cleanup()` can overlap their React `act` scopes when a test renders/remounts multiple roots, leaving the next test with a misleading unmounted-renderer failure. Route-remount/cache-restoration tests must retain their full subsequent-test coverage instead of being isolated to hide this leak.
+
 Mobile behavior and contract tests now use two required runners. Formal Jest/RNTL owns migrated user-facing React Native UI and route behavior through `pnpm --filter @lumoralingo/mobile run test:jest`. Vitest remains required through `pnpm --filter @lumoralingo/mobile test` for pure logic, scripts, style/route guardrails, and explicitly retained adapter-contract tests. The `test:jest` command runs only `apps/mobile/src/**/*.jest.test.{ts,tsx}` and must not include `apps/mobile/jest-spike/*` tests.
 
 Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL from `@testing-library/react-native`. Existing Vitest RNTL/adapter tests continue to import from `@testing-library/react-native/pure`, because the Vitest setup patches RNTL's CommonJS `react-native` require path. `apps/mobile/vitest.config.ts` excludes Jest-only files so `vitest run src scripts` does not collect Jest globals. `react-test-renderer`, `renderWithAct`, and renderer-warning suppression helpers are no longer part of the mobile source-test stack; the package dependency remains only for RNTL/jest-expo peer and tooling resolution.
@@ -112,6 +114,13 @@ Keep screen-specific dependencies local to each behavior test unless multiple te
 | Electron shell, preload, IPC, desktop sidecars                | Desktop smoke/e2e        | Existing desktop scripts                      | Web Playwright does not replace Electron coverage.                                                                                                                                                            |
 
 ## Commands
+
+The complete frontend gate already schedules package work in parallel. Do not
+start an additional full Shared/Vitest/Chromium suite on top of that gate on the
+same host. Import-time timeouts can cascade into misleading RNTL unmounted-root
+errors. Preserve the first failure log, rerun the exact failed files without the
+extra competing suite, then rerun the complete gate. This is a diagnostic check,
+not permission to raise timeouts, skip assertions or accept only an isolated pass.
 
 Local fast gate:
 
@@ -200,6 +209,12 @@ Run `pnpm --filter @lumoralingo/web exec playwright install chromium` before the
 Web behavior tests live under `apps/web/src/**` with the suffix `*.behavior.test.{ts,tsx}`. They run through `apps/web/vitest.ui.config.ts`, use jsdom, and load `apps/web/src/test/setup.ts` for Testing Library matchers.
 
 At least one first-phase Web behavior test must use `userEvent` or a real DOM event. Static render plus `getByText` is acceptable for a narrow smoke of a presentational state, but it is not enough to represent Web UI behavior coverage.
+
+For native-navigation/request-deduplication tests of scrollable readers, supply a
+controlled `IntersectionObserver`; jsdom's zero rectangles are not page geometry.
+Keep fallback-scroll tests separate with explicit rectangles and scroll events.
+Await React `act` for externally dispatched bridge messages before checking their
+effects, and restore observer overrides in `finally` even when an assertion fails.
 
 Good Web behavior tests assert visible outcomes and accessible controls:
 

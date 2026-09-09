@@ -13,7 +13,8 @@ PDF UI, or the Mobile PDF WebView.
 | Concern                                            | Owner                                                    |
 | -------------------------------------------------- | -------------------------------------------------------- |
 | PDF metadata, page rendering, and bundle page refs | `app/services/content_providers/pdf/provider.py`         |
-| Exact source snapshot/revision validation          | `app/services/content_providers/pdf/source_identity.py`  |
+| PDF source identity compatibility API              | `app/services/content_providers/pdf/source_identity.py`  |
+| Shared immutable source snapshots (PDF/EPUB)       | `app/services/content/core/source_snapshot.py`           |
 | Flat page-tree attestation                         | `app/services/content_providers/pdf/page_tree_policy.py` |
 | Serialized/bounded PDFium work                     | `app/services/content_providers/pdf/runtime.py`          |
 | Authenticated bundle and asset HTTP boundary       | `app/api/routers/content_interfaces/content_bundle.py`   |
@@ -44,6 +45,68 @@ Do not infer Mobile behavior from `/pdf`, or Desktop behavior from `/mobile-pdf`
 A benchmark must use the supported entry and verify the native action, WebView
 target when applicable, and final route.
 
+### Native-hosted reader session
+
+`WebViewPdfReaderScreen` creates a new immutable session for each native reader
+lifetime: full account/backend scope, source ID, random session ID, and the
+existing native admission deadline. A batched A→B→A still replaces the WebView.
+Scope retirement immediately rejects old callbacks, sends a scoped `RETIRE`,
+and stops the old view. React StrictMode cleanup alone must not stop a view that
+the matching setup will reuse. Explicit reload creates a new session; revision
+conflicts offer a direct reload instead of an automatic retry loop.
+
+Bootstrap credentials are injected into an ephemeral JS object and consumed into
+in-memory token storage, never into the browser account registry or legacy token
+keys. `AuthService` host-owned mode sends bearer requests without cookies and
+returns 401 to the native owner; it never renews credentials itself. Do not invent
+an expiry or extend cached admission when a token changes. The configured backend
+is immutable for this lifetime, including on a Vite dev port; a bridge command
+cannot replace it. All commands and replies carry the session/scope/source
+envelope; native message delivery additionally checks the actual WebView URL.
+
+The native bootstrap uses `NativePdfReaderApp`, not the ordinary browser
+AuthProvider/background-job tree. An ordinary browser at `/mobile-pdf` still uses
+normal authenticated routing. The reader uses the shared manifest/live-resume
+model: directory first, no zero-page save on failed resume, and no late resume
+jump after user navigation. Same-version validation must not reload PDF.js merely
+because a load-policy object was deserialized again. Programmatic scrolling keeps
+its target until the matching viewport observation; intermediate page-zero
+observations cannot become new progress. Annotation reads remain independent.
+
+Embedded PDF persistence must use the existing native Expo SQLite owner, not a
+second WebView IndexedDB database. Its session-bound bridge exposes only this
+document's projected PDF manifest: no SQL, paths, other resources/accounts, or
+caller-selected quotas. Native validates keys/payloads and owns timestamps and
+limits. Bridge requests are bounded, expire, and fail back to online reads when
+storage is unavailable; retirement rejects pending replies. Native cache clears
+notify the embedded cache after durable invalidation, while denial retires its
+display immediately. Final native artifact verification remains on the delivery
+checklist; browser mocks do not prove Expo SQLite or ADB behavior.
+
+Backend native-text fallback is a separate, volatile window owner, not another
+manifest snapshot. A window covers at most three pages of one exact PDF revision.
+Keep at most two live requests, 24 checked pages and 4 MiB of projected text;
+one page is capped at 512 KiB. Empty checked pages consume the page-count budget
+too. Excess navigation cancels the oldest request; returning to a still-live
+window reuses it. Each request has a 15-second whole-operation deadline and a
+4 MiB response-body limit. Validate source, revision, page count and requested
+page range before publishing. Failures are not successful empty windows and do
+not auto-loop; explicit retry may re-read them. Scope retirement synchronously
+cancels all windows. These are initial engineering bounds, not device benchmark
+claims.
+
+An HTTP-200 text response can contain `status: unavailable` with
+`pdf_text_extraction_failed` for a page. Preserve this as a retryable window
+failure, never as a successful empty-page check. Annotation reads have their own
+15-second deadlines and are aborted on scope/source retirement.
+
+The embedded runtime forwards only successful scoped PDF progress and OCR
+mutations via a fixed `PDF_CONTENT_CHANGED` operation. No request body, query,
+backend diagnostic or credential crosses this event. Native progress changes use
+`notifyContentProgressChanged`; OCR changes reuse the shared mutation-domain map.
+Viewport movement alone cannot invalidate native learning previews as a saved
+write. Retired sessions and foreign source IDs cannot publish these changes.
+
 ## Exact Document Identity
 
 PDF optimization and derived assets are valid only for the indexed bytes they
@@ -62,6 +125,31 @@ describe:
 `GET /api/content/asset?...&path=document` is the authenticated PDF byte source
 and supports Range requests. The PDF.js worker is not loaded from this endpoint;
 it is part of the Web application bundle.
+
+## Client Directory Cache And Resume
+
+The Web/Desktop and embedded Mobile HTML readers use `pdfManifestResource`
+through `usePdfReadModel`.
+Its account-scoped `visual-content` entry contains exact `document_revision`,
+directory/page refs and a validated load policy. Optional native text supplied
+with that same document is projected to fixed text/token/geometry fields; raw
+metadata, annotations, progress and provider/job state are excluded. An unknown
+flat-tree policy never enables the patched fast path.
+
+The manifest can appear before both its background validation and the independent
+live `/content/progress` read finish. Resume must attest the same source and exact
+revision. A failed resume is unknown, never a fabricated page-zero cursor. Until
+resume has been applied, page navigation is read-only. Applying a late resume
+must not override explicit user navigation, and initial continuous-scroll
+alignment waits for resume application (not merely receipt of its response).
+
+PDF.js document objects are also fenced by account scope/source/revision; old
+objects are immediately hidden when that identity changes and asynchronously
+destroyed by their loader. Permission denial on manifest, progress or PDF bytes withdraws the
+manifest; transient failures retain an eligible preview with a direct retry.
+This cache does not make the PDF bytes an explicit offline download. The separate
+native storage bridge and Comic/OCR integration are tracked in the implementation
+plan; native-device verification must not be inferred from browser coverage.
 
 ## PDF.js Worker Contract
 

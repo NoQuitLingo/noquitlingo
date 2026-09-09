@@ -26,6 +26,51 @@
 
 ## Architecture
 
+Auth runtime scope includes the account and normalized backend deployment path.
+Current backend settings accept origins only; the cache identity can preserve a
+base path but does not make path-prefixed deployments supported by all transports.
+Changing that scope cancels the logical lifetime of pending login/refresh/profile
+requests; late results must not persist tokens for the new account. Token methods
+remain asynchronous.
+
+Desktop Local-Only binds through Web `bindDesktopLocalAuthProfile` before
+`AuthProvider` admits a local user. Its shared AuthService/cache identity is
+`createCacheScope("http://desktop.local", "local:<profileId>")`, independent of
+the managed/sidecar loopback port. The verified owned runtime supplies transport
+routing; saved remote account origins/tokens must not override it. A tokenless
+adapter leaves the remote account registry intact, disables token refresh/cookies,
+and supplies only the local-profile header. HTTP, WebSocket, and resource URL
+resolvers share that runtime; media fallbacks never attach saved remote tokens.
+Unresolved/retired local runtimes fail closed. Leaving Local-Only restores normal
+account-aware routing/storage, and runtime guards retire pending work across ABA
+switches. Explicit offline audio follows this central scope, not a second identity.
+
+`getCurrentUser()` distinguishes a confirmed invalid session (`null`) from a
+temporary network/server failure (reject). Refresh is bounded to one reactive
+retry, never recursive. A refresh transport failure must not be converted into an
+anonymous request followed by a misleading 401.
+
+The Python `UserResponse.id` wire contract is an integer, while client session
+identities are canonical strings. Normalize positive safe integer IDs only at
+the verified `/me` response boundary before publishing/storing the user. Keep
+durable profile validation strict and match the canonical ID to the JWT subject;
+do not silently coerce malformed IDs or accept noncanonical disk snapshots.
+Authentication tests must include the generated integer-ID wire shape, not only
+hand-authored string-ID fixtures.
+
+Cached startup profiles have a separate 24-hour display lease scoped to the
+account/backend. Restoration requires an intact token whose subject matches the
+previously verified profile; decoding a token does not grant online authority.
+Only successful `/auth/me` verification renews this lease. Read-cache hits do not.
+Web/Desktop `AuthProvider` may publish this scoped profile before verification
+finishes, while keeping an absolute expiry timer. Confirmed session expiry clears
+protected display; transient failures do not renew the timer. Account removal uses
+`removeAccountById` so its session snapshot and rebuildable read cache are cleared
+without touching explicit downloads or event outboxes. Logout clears local tokens
+before waiting for the remote logout request. Mobile store/root integration is
+tracked in the implementation plan and must follow the same lease contract.
+See [Client Read Cache](client-read-cache.md).
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  AuthService (packages/api/src/auth.ts)                     │

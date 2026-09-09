@@ -89,6 +89,12 @@ Callers should not access private EPUB internals outside the provider:
 - EPUB resources should resolve by normalized manifest href.
 - EPUB resources should be read lazily from the EPUB container.
 - `/api/content/asset` must preserve the same EPUB access checks as bundle reads.
+- Version-addressed EPUB images bind `document_revision` to the active parsed
+  artifact. The provider reads the image from an immutable source snapshot whose
+  SHA-256 matches that artifact, never by reopening an unchecked current ZIP.
+  EPUB/PDF share `app/services/content/core/source_snapshot.py` for reference-
+  counted, bounded, single-flight binary snapshots; no database connection spans
+  snapshot creation or ZIP work. A changed artifact/source fails closed.
 - EPUB list items remain learnable `paragraph` blocks and carry additive `list_kind`, `list_level`, and `list_index` presentation metadata. Parsers must preserve `<ol start>` and `<li value>` while clients keep sentence interactions and progress behavior unchanged.
 - Every retained safe image semantic event must survive as a projected image block with matching document/source provenance, or carry an explicit unsupported/excluded disposition. Resource/event counts alone are not evidence that Reading can render or index the image.
 - Image `alt` is accessibility metadata. It must not turn an image-only wrapper into prose, contribute to `document.text`, or create sentence anchors.
@@ -173,6 +179,7 @@ These return chapter or unit lists keyed by stable item id.
 ### Bundle
 
 - `GET /api/content/bundle?source_id=...` is the unified read endpoint for reading and sentence-study overlays.
+- `GET /api/content/reading/core` and `/reading/state` provide separate content-only and no-store user-state projections for persistent reader caches. Keep requested/canonical source identity and exact core revision paired; never apply a migrated cursor to another artifact's text. Their ownership and rollout status are documented in [Client Read Cache](client-read-cache.md).
 
 ### Asset
 

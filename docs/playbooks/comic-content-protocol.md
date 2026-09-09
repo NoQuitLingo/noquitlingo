@@ -14,6 +14,23 @@ This snapshot freezes the client-visible protocol for ZIP/CBZ, CBR/RAR, and imag
 
 Clients must treat `item_id`, `source_id`, and `pages/{index}` as backend-owned identifiers. Do not assume `item_id` equals the filename.
 
+### Exact document identity
+
+`metadata.document_revision` is the SHA256 of the complete archive bytes, not a
+hash of its path/size/mtime. Manifest parsing, page decoding and cover generation
+consume the existing shared, bounded immutable source snapshot. Snapshot paths
+never become source IDs, titles, cache identities or client-visible URLs. The
+archive's configured size limit (`COMIC_ARCHIVE_MAX_BYTES`, initially 2 GiB)
+applies before hashing/copying; a concurrent replacement is rejected or remains
+on the already verified old snapshot, never served as mixed bytes.
+
+Manifest and generated-image keys include this revision. Callers may supply
+`document_revision` on page asset and OCR reads; a mismatch is a reload-required
+409, not an invitation to return the new page under the old URL. Completed OCR
+results must retain the revision of their input image. Client persistent
+manifest/OCR integrations are tracked separately in the implementation plan;
+server identity support alone does not establish that they have shipped.
+
 ## Catalog
 
 Endpoint:
@@ -163,7 +180,7 @@ Exclusions:
 - No direct word taps from estimated or recognizer-derived boxes.
 - No client screenshot OCR under the Comic content target cache.
 - No archive entry names, filesystem paths, or provider-local paths in OCR requests or responses.
-- No change to Comic page progress or completion semantics.
+- OCR does not advance Comic page progress or completion.
 
 Rules:
 
@@ -205,7 +222,7 @@ Use the actual relative import path for the caller. Do not hardcode relative `/a
 Endpoints:
 
 ```http
-GET /api/content/progress?source_type=comic&source_id=comic:{item_id}:0
+GET /api/content/progress?source_type=comic&source_id=comic:{item_id}:0&document_revision=sha256:{digest}
 PUT /api/content/progress
 POST /api/content/activity
 ```
@@ -216,6 +233,7 @@ PUT request shape:
 {
   "source_type": "comic",
   "source_id": "comic:comic-item-id:0",
+  "document_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "anchor": {
     "kind": "page",
     "index": 12
@@ -229,6 +247,7 @@ Response shape:
 {
   "source_type": "comic",
   "source_id": "comic:comic-item-id:0",
+  "document_revision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "anchor": {
     "kind": "page",
     "index": 12
@@ -242,9 +261,21 @@ Rules:
 - `anchor.index` is 0-based.
 - `anchor.index` must be less than page count.
 - `anchor.kind` must be `page` for comics.
+- PUT requires the manifest's exact `document_revision` (422 if absent, 409 if
+  replaced). GET returns the current revision and only its matching cursor;
+  legacy unversioned or different-version progress is not restored. The first
+  write for a new version resets old completion/counting fields; same-version
+  completion remains monotonic.
+- Hash/snapshot verification runs outside the DB transaction. Versioned hot
+  progress reads/writes reuse a verified immutable lease without rehashing the
+  whole archive. The final write locks the active indexed file/revision;
+  PostgreSQL uses row locks, SQLite acquires its writer with a timestamp-neutral
+  update before rereading. An unindexed replacement cannot publish progress.
 - Web and Mobile readers submit best-effort active reading time through `/api/content/activity` with `source_type: "comic"`, the canonical Comic `source_id`, `mode: "reading"`, the client's local date, and a positive `active_seconds_delta`.
 - Activity is supplemental learning-statistics data. It must not replace, advance, or otherwise become the authority for page resume or completion.
-- Backend `ContentProgress` is the source of truth for resume; clients may cache locally only for responsiveness.
+- Backend `ContentProgress` is the source of truth for resume. The persistent
+  directory cache never includes progress; unavailable live resume stays unknown
+  and must not authorize a default page-zero write.
 
 ## Client Rules
 

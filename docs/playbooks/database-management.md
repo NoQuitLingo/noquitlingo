@@ -48,6 +48,33 @@ The Python sidecar remains the sole owner of the Local-Only business database;
 Electron/Mobile read caches are separate disposable databases. PostgreSQL engine
 and Alembic behavior must not inherit the local SQLite policy.
 
+### Portable instant columns
+
+Application ORM instant columns use `AppDateTime` from `app/db/types.py`, not
+bare `TIMESTAMP(timezone=True)`. PostgreSQL still compiles to `TIMESTAMP WITH TIME
+ZONE`; SQLite binds UTC-normalized naive values and restores UTC-aware datetimes.
+Its public `timezone` metadata remains true; only the SQLite dialect's physical
+codec reports false. Do not change aware-column guards to accept naive semantics.
+Calendar `Date` columns and local-date strings are not instants and stay unchanged.
+Server defaults and `onupdate=func.now()` remain database-owned; the result adapter
+also normalizes their values. Filters must bind through the typed ORM column.
+Test actual ORM insert/reopen/default/filter/API serialization, not only direct
+calls to `TypeDecorator.process_bind_param`.
+
+This adapter change does not shift existing SQLite rows or run a data migration.
+The supported Local-Only store was introduced in `49ecf073` (2026-07-03), after
+the UTC writer contract; SQLite `CURRENT_TIMESTAMP`/`datetime('now')` itself uses
+[UTC](https://www.sqlite.org/lang_datefunc.html#time_values). Existing timezone-less
+local values therefore retain their UTC wall clock. Legacy PostgreSQL columns
+classified as `Asia/Shanghai` in Alembic revision `1b6a8e4c2d11` were converted to
+timestamptz by that historical migration; do not apply that list again to an
+already-migrated PostgreSQL database or to SQLite defaults. An externally imported
+pre-contract/naive wall-clock dump needs its own explicit provenance and conversion
+plan. Offset information already discarded by an old SQLite writer cannot be
+reconstructed by relabeling every historical value.
+
+### Transactions and recovery
+
 - File SQLite uses one pooled connection (no overflow, bounded checkout), explicit
   `BEGIN IMMEDIATE`, verified foreign keys, a 5-second busy timeout and
   `synchronous=FULL`. This intentionally serializes short local transactions,
@@ -59,12 +86,26 @@ and Alembic behavior must not inherit the local SQLite policy.
 - `app/db/pragmas.py` owns transaction setup. Code needing an explicit writer must
   use its helper, not issue a second raw `BEGIN` after SQLAlchemy's begin event.
   In-memory SQLite retains explicit deferred transactions.
+- `tests/test_sqlite_business_concurrency.py` exercises actual Podcast sequence
+  ingestion, Sentence Review answers and Practice step ordering with competing
+  independent sessions, both one business owner and two independent connections
+  to the same file. Duplicate Podcast sequences accrue activity once, repeated
+  Review answers create one transition, and distinct Practice steps retain all
+  payloads with unique ordering. The fixture installs the production pool/BEGIN
+  policy; the ordinary deferred rollback fixture is not this concurrency proof.
+  These tests do not replace the separate PostgreSQL row-lock/replay suites.
 - WAL requires SQLite >= 3.51.3, or the fixed 3.50.x >= 3.50.7 / 3.44.x >= 3.44.6
   backport branches. Unsupported development interpreters use verified DELETE
   journaling, never unsafe WAL. Desktop release probes require a fixed runtime;
   changing a Python version string alone is not evidence of the bundled library.
   Never silently downgrade a busy existing WAL database: configuration failure
   prevents that connection from being used.
+- Local migrations have an ordered immutable ledger, distinct from the legacy
+  human-readable schema marker. Baseline and legacy-review conversions commit
+  with their ledger rows; failures roll back schema/data/version together. A
+  future, missing-prefix or renamed revision fails closed. Add explicit migrations
+  for altered columns; `create_all()` only creates missing tables. Keep the
+  existing domain conversion fixtures and add failure/reopen/rerun checks.
 - `app/db/sqlite_backup.py` is the privileged database-snapshot primitive: SQLite
   Online Backup API, bounded work/cancellation, quick/foreign-key checks, and
   no-overwrite atomic publication. Call it off the event loop and outside pooled
@@ -72,6 +113,31 @@ and Alembic behavior must not inherit the local SQLite policy.
   a complete device recovery archive: that must also preserve Electron's local
   identity and required content files. A read-only backup/inspector must not be
   used as the owner responsible for recovering an unclean WAL database.
+
+`app/db/sqlite_maintenance.py` owns runtime maintenance for file-backed business
+SQLite only. Every five minutes it proceeds only if the pool has no checked-out
+connection, using the raw idle pooled connection without entering a business
+`BEGIN` or making an external request. It runs
+[PASSIVE checkpoint](https://www.sqlite.org/pragma.html#pragma_wal_checkpoint),
+never FULL/TRUNCATE, temporarily sets `busy_timeout=0`, and restores the original
+timeout. Startup/daily optimization uses `analysis_limit=1000` and
+[`optimize=0x10002`](https://www.sqlite.org/pragma.html#pragma_optimize).
+Each pass has a five-second native VM interruption deadline, using a progress
+handler plus [SQLite interrupt](https://www.sqlite.org/c3ref/interrupt.html).
+Cancellation shields and drains the operation's restore/cleanup sequence before
+releasing ownership; interrupted operations and any cleanup failure invalidate
+the physical connection instead of returning it to the business pool. Repeated
+lifespan cancellation must not abandon that drain. The deadline is not a hard
+upper bound on native OS/disk waits or driver close. WAL file stat runs in a worker
+thread after releasing the connection, never on the event loop.
+The structured `database.sqlite.maintenance` event reports bounded numeric
+BUSY and LOCKED counters separately (including extended result codes), transaction,
+WAL-size and checkpoint diagnostics without paths,
+SQL text or account data. Transaction timing runs from successful `BEGIN` to
+commit/rollback event dispatch; it excludes driver finalization. Existing pool
+hold metrics measure the broader connection-ownership interval. PostgreSQL and
+in-memory test databases do not acquire this maintenance owner. Behavioral
+coverage lives in `tests/test_sqlite_maintenance.py`.
 
 See [SQLite WAL reset details](https://www.sqlite.org/wal.html#walreset_bug) and
 [SQLAlchemy transaction control](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#enabling-non-legacy-sqlite-transactional-modes-with-the-sqlite3-or-aiosqlite-driver).

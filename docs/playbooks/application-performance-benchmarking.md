@@ -152,6 +152,36 @@ and agent-owned processes after collection.
 
 ## Related Playbooks
 
+### Opt-In Web Home Client-Cache Diagnostic
+
+`apps/web/benchmarks/client-cache-home.benchmark.ts` is separate from ordinary
+Playwright/Vitest discovery. Run it on an otherwise idle host, not alongside
+`pnpm test:ci`, builds, or device suites:
+
+```powershell
+$env:LUMORALINGO_WEB_E2E_PORT='5197'
+$env:LUMORALINGO_WEB_E2E_REUSE_SERVER='1'
+pnpm --dir apps/web exec node ../../scripts/run-playwright.mjs test --config playwright.benchmark.config.ts --workers=1 --retries=0
+```
+
+Reuse the named dev server only when it is already running with the intended
+source revision. The benchmark owns fresh isolated browser contexts, not the
+user's browser data. Each of three rounds measures cold Home, a synthetic
+same-runtime return, and document reload with persistent storage retained. All
+mocked API responses, including auth, have a fixed 1.5-second delay; HTTP cache is
+disabled and Service Workers are blocked. A page reload is **not** browser-process
+restart, and this diagnostic is **not** PWA/native/production acceptance.
+
+Ready requires the visible shelf and resume title, a decoded visible shelf image
+with positive intrinsic size, and two animation frames. Raw samples include a
+three-second post-ready window, request initiation/completion times, decoded API
+body bytes separated from CDP encoded bytes, cache-index payload usage, exact
+fixture scope verification, Git HEAD/dirty marker, browser/OS, and fixture hashes.
+The report is `.local/cache-verification/home-cache-benchmark.json` and a
+Playwright attachment. It reports three raw values, median, and maximum, with no
+timing threshold added to CI. The one-source/tiny-raster fixture verifies the
+local-read critical-path mechanism, not large-library throughput or release gains.
+
 - [Chrome MCP Performance And E2E](chrome-mcp-performance-e2e.md)
 - [Desktop E2E Automation](desktop-e2e-automation.md)
 - [Mobile CDP And ADB Debugging](mobile-cdp-adb-debugging.md)

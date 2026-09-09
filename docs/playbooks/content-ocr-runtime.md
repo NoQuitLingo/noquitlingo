@@ -9,6 +9,46 @@ description: Use when configuring, packaging, deploying, or debugging Content OC
 
 ## Provider Modes
 
+Comic OCR results now bind to the archive's exact SHA256 `document_revision`,
+like PDF results bind to indexed PDF bytes. Status reads resolve the current
+comic identity and cannot reuse historical `unversioned` results. A supplied old
+revision returns `comic.revision.changed` (409); missing revision on legacy
+comic callers still resolves the current document, not an unversioned cache key.
+Before publishing a scan, the service rechecks the source and then locks the
+active indexed filename/revision in a short database phase. No database session
+is held across the external OCR call. Replacing or removing the source during
+that call must not publish its result as current. See
+`comic-content-protocol.md` for verified snapshot ownership and limits.
+
+Whole-item jobs freeze their page count and document revision when processing
+begins, persist that revision, and supply it to every page scan. Replacement or
+removal terminates the job as failed rather than counting pages from a new
+document in the old job. Historical jobs have an unknown (null) revision;
+migrations must not invent one or rewrite their counts. Mobile/Web completed
+result persistence remains tracked in the SQLite/client-cache implementation
+plan and is not implied by this server contract.
+
+### Client completed-result cache
+
+The `ocr-result` read-cache domain is separate from `visual-content` manifests
+and original page images. Successful `/api/content/ocr/scan` and `/jobs`
+mutations retire OCR results only; content replacement/removal and access
+denials retire the related projections together. OCR must not cause original
+page images to be downloaded again.
+
+Only completed `ready` / `no_text` page results are eligible for persistence.
+The projection binds source, page, exact document SHA256, OCR schema and
+normalization version, and retains the actual engine signature. The GET route
+selects the latest completed result, not a caller-selected engine: its cache
+key is a versioned latest-result slot, and refresh replaces that slot. Do not
+claim it is an immutable OCR artifact. Jobs, provider availability, diagnostics,
+source context and provider payloads are not persistent reader data. Network
+transient states remain usable but cannot be restored from disk. Bound both
+HTTP bytes and projected regions/text, in addition to per-domain/total quotas.
+
+Consumer rollout and device acceptance remain tracked in the implementation
+plan; this contract alone does not demonstrate Web/Mobile cache-first rendering.
+
 `CONTENT_OCR_PROVIDER` is the main provider switch.
 
 - `local`: in-process PaddleOCR-VL 1.6 Python provider. It lazy-imports Paddle only on scan, prefers GPU when available, falls back to CPU, and never calls remote OCR automatically.

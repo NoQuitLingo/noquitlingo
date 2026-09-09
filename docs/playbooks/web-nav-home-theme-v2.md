@@ -12,6 +12,13 @@ description: Use when changing /nav information architecture, no-history onboard
 - `/nav` is implemented as `Continue Learning -> Collections -> Source Grid -> Study Modes` in `apps/web/src/views/NavDashboard.tsx`.
 - Source-grid data comes from `/api/content/source-summary` plus collection-specific local catalogs and podcast feed APIs.
 - Continue cards use mode-aware resume payload from `/api/content/continue`.
+- Cached navigation projections are domain-owned in shared `clientCache/resources/navigation`.
+  Source summaries use the navigation policy; continue entries use the short
+  user-state-preview policy. Cache raw backend summaries before Desktop's local
+  audiobook merge so local overlays never masquerade as a server ETag entity.
+  A cached publication must end initial skeletons while the refresh is pending;
+  an expired/denied publication must be removed, including when a refresh hangs.
+  Never persist resolved token-bearing media URLs or raw index error details.
 
 ## No-History State Rules
 

@@ -9,6 +9,27 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Scope
 
+- Rebuildable client JSON uses a dedicated Expo SQLite database under the cache
+  directory, through `src/lib/mobileClientCache.ts`. The shared resource module
+  owns keys, policies and invalidation; native database calls use one private
+  connection and a serialized transaction queue. Do not replace MMKV settings,
+  highlight snapshots, download records or pending outboxes. Adding SQLite requires
+  rebuilding the native client; it does not require a Python/background daemon.
+  See [Client Read Cache](client-read-cache.md) for budgets and auth/display rules.
+
+- Auth startup restores only AuthService's backend/account-scoped verified lease;
+  the old unscoped Zustand user snapshot is retired. Bind the runtime before an
+  account transition, clear protected query state synchronously on identity
+  changes, and do not block the first admitted paint on `/auth/me`. A transient
+  verification error keeps the original lease; rejection/expiry removes display.
+  `queryLifecycle.ts` owns app foreground/connectivity events. Public Internet
+  reachability is not a requirement for a reachable local/self-host server.
+- Cache-backed queries use shared `useClientReadQuery`, which publishes disk data
+  before refresh, preserves validation age, expires visible results, and prevents
+  denied-result retry loops. Only these disk-backed reads use `networkMode: always`
+  so native offline state cannot prevent local restoration. Other queries retain
+  their normal network semantics; no whole-query persistence is installed.
+
 - Mobile stack is React Native + Expo + NativeWind.
 - Core concerns include audio background tasks, native Reading rendering, voice PTT, Zustand persistence, and SSE streaming.
 - Voice setup and HTTPS/device troubleshooting live in [Mobile Voice Debugging](mobile-voice-debugging.md).
@@ -24,6 +45,14 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Mobile top-level source management uses a single `Sources` tab, aligned with web top navigation.
 - `Library` and `Discover` are internal states of `apps/mobile/app/sources.tsx`, not separate mobile top-level tabs.
 - Mobile route normalization for backend `/sources?...` links should target the unified mobile sources workspace, not legacy `library` / `discover` tab wrappers.
+- The dedicated `/audiobook` and `/comic` entry screens also use the shared
+  client read cache. Their card-specific catalog projections retain audiobook
+  author/track/subtitle metadata and comic page counts/availability, which the
+  generic source shelf does not expose. Comic progress is a separate short-lived
+  preview from the already-batched catalog response, never a reader resume/save
+  authority; expired previews hide New/progress claims. Covers use
+  `CachedCoverImage`. Eligible cards survive transient refresh failures with an
+  explicit retry, while scope changes, denials and display expiry withdraw them.
 
 ## Collocation Contract (Mobile)
 

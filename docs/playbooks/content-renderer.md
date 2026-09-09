@@ -315,6 +315,12 @@ Implication:
   Renderers register highlighted targets separately from unhighlighted detected
   collocations; the shared WordWise owner selects demand and hides ineligible
   cached hints immediately when the setting changes, without replacing tokens.
+- Web virtual-reader visible ranges belong to the article ID. Do not reset a
+  range in a parent mount/passive effect: the virtual list can publish during
+  layout and deduplicates unchanged ranges, leaving collocation detection idle
+  until a scroll if that publication is erased. Retire old-article ranges by
+  ownership instead; cover first layout publication and article transitions in
+  `ReaderView.visibleRange.behavior.test.tsx`.
 - Explicit marker taps work with automatic mode off. Turning automatic mode off
   hides hints and resets expansion; a later explicit tap can reveal one again.
   `markerModePrefetchExplanation` remains an independent full-explanation setting.

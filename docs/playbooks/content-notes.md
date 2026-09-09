@@ -57,13 +57,13 @@ Optional `render_hint` values (`block_id`, `anchor_id`, `source_fragment`) are n
 
 All routes require the normal authenticated user dependency.
 
-| Method | Route | Behavior |
-| --- | --- | --- |
-| `POST` | `/api/content/notes` | Create a chapter, sentence, or text-range note; returns 201. |
-| `GET` | `/api/content/notes` | List active notes for a canonical unit or whole item. |
-| `GET` | `/api/content/notes/{id}` | Read one active note owned by the caller. |
-| `PATCH` | `/api/content/notes/{id}` | Update the body with optimistic concurrency. |
-| `DELETE` | `/api/content/notes/{id}?expected_version=N` | Create a versioned tombstone. |
+| Method   | Route                                        | Behavior                                                     |
+| -------- | -------------------------------------------- | ------------------------------------------------------------ |
+| `POST`   | `/api/content/notes`                         | Create a chapter, sentence, or text-range note; returns 201. |
+| `GET`    | `/api/content/notes`                         | List active notes for a canonical unit or whole item.        |
+| `GET`    | `/api/content/notes/{id}`                    | Read one active note owned by the caller.                    |
+| `PATCH`  | `/api/content/notes/{id}`                    | Update the body with optimistic concurrency.                 |
+| `DELETE` | `/api/content/notes/{id}?expected_version=N` | Create a versioned tombstone.                                |
 
 List query parameters:
 
@@ -100,7 +100,7 @@ The outbox defines merge intent; do not promise cross-device/cloud synchronizati
 
 ## Schema And Verification
 
-PostgreSQL schema changes use Alembic revision `d4e9a1b7c602`. Desktop Local-Only SQLite creates the new table through `Base.metadata.create_all`; the current marker is `desktop-local-sqlite-v3`, which also performs the one-time legacy Sentence Review migration.
+PostgreSQL schema changes use Alembic revision `d4e9a1b7c602`. Desktop Local-Only SQLite uses the ordered migration ledger in `app/db/local_schema.py`; its baseline creates the table, followed by the one-time Sentence and Reading legacy migrations. The compatibility marker is `desktop-local-sqlite-v4`; it is not a substitute for the ledger. See [database management](database-management.md).
 
 After changing Pydantic contracts, run:
 

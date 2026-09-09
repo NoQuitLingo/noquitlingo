@@ -5,6 +5,15 @@ description: Use when modifying audiobook providers, routes, playback progress, 
 
 # Audiobook System
 
+The dedicated Web library caches only an allowlisted active-backend catalog
+core through `useAudiobookLibraryReadModel`. Desktop local media remains a live,
+non-persistent query and uses the existing exact canonical-ID/track-count union;
+late local results are fenced by account scope, runtime generation and abort.
+Cached backend cards can render before local discovery finishes. Shared-sidecar
+entries retain `origin=auto`; a confirmed active-backend denial must not be
+overridden by the same sidecar's local catalog. Independent explicit local media
+and downloads remain separate from disposable client cache controls.
+
 Hybrid device-local and remote audiobook playback with synchronized subtitle highlighting.
 
 ## Backend
@@ -21,12 +30,16 @@ Hybrid device-local and remote audiobook playback with synchronized subtitle hig
 - `GET /api/content/audiobook/{book_id}/progress`
 - `PUT /api/content/audiobook/{book_id}/progress`
 - `POST /api/content/audiobook/{book_id}/transcribe` - queue subtitle generation after a synchronous transcription-runtime preflight
+- `GET /api/content/audiobook/{book_id}/transcription?track=N` - live task status and current subtitle revision (not a persisted client read model)
 
 ### Transcription Contract
 
 - The route must resolve the configured local or remote transcription engine and call `is_available()` before returning `pending`; an unsupported runtime returns HTTP 503 with `code=transcription_runtime_unavailable`.
 - Never report “started” when local ASR dependencies or the configured engine are unavailable. Mobile maps the stable 503/code to actionable administrator-facing copy.
 - The accepted engine instance is passed into the background task so preflight and execution use the same adapter. Runtime failures after a successful preflight remain backend errors and must never expose provider credentials or raw configuration to clients.
+- `audiobook_transcription_jobs` records bounded-worker admission and terminal status; it is not a restartable provider queue. The physical audio resource has at most one active job across users and M4B chapter aliases. Short, isolated heartbeat sessions keep active leases alive; expired jobs become `failed/interrupted` and an old worker cannot publish after losing its lease.
+- Engine execution, subtitle conversion, staging and fsync run outside database transactions. Publication checks the accepted audio/output versions and uses one same-directory atomic rename under a short database writer fence, before recording completion. File publication and the database commit are not one atomic resource: after a crash, live subtitle revision remains authoritative even if the job is interrupted.
+- Player core contains only `subtitle_revision`, not jobs or provider configuration. Clients inspect live revision/status on entry and poll while a job is active; a new revision force-refreshes the observing subtitle core in place, while network errors retain readable cached content. Matching revisions do not force another large transcript read. SRT takes deterministic precedence over VTT/LRC so generated output becomes visible.
 
 ## Progress Contract
 

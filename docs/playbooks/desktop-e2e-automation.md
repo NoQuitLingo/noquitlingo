@@ -32,6 +32,12 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 
 Use a temp user data directory per test run and keep desktop external dependencies off by default. Keep Chromium's sandbox enabled on Windows and macOS. Linux fixture hosts may use `getElectronTestSandboxArgs()` when their test environment requires `--no-sandbox`; never hardcode that switch for every platform. On Windows, passing the switch has reproduced an Electron 43 native `0xC0000005` before Playwright's `firstWindow()`.
 
+Set `LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION=false` for isolated automation,
+including packaged tests. Custom app/user-data directories do not isolate OS
+deep-link registration. Leave `LUMORALINGO_DESKTOP_AUTO_LAUNCH` unset so tests do
+not modify login-item settings. Test protocol registration separately with a
+stub App object, not by overwriting the user's installed handler.
+
 ```text
 LUMORALINGO_DESKTOP_BACKEND_MODE=off
 LUMORALINGO_DESKTOP_AUTO_UPDATE=false
@@ -43,6 +49,14 @@ LUMORALINGO_DESKTOP_APP_DATA_DIR=<temp-dir>
 ```
 
 Set both temporary directory variables. Isolating only Electron `userData` does not isolate feature data stored under `app.getPath("appData")`, such as Podcast offline indexes.
+
+Sandboxed preload must remain self-contained apart from Electron's supported
+imports. A TypeScript-only contract import is safe; an external runtime
+`require("@lumoralingo/...")` is not. Keep payload validation in the trusted main
+owner or bundle a genuinely self-contained helper. The desktop smoke gate checks
+the compiled preload, then writes/reads a scoped cover through real SQLite IPC,
+decodes the private image scheme in Chromium, reloads and verifies invalidation.
+Node-only adapter tests cannot substitute for this runtime boundary.
 
 Set `LUMORALINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the same origin as the later full-page route. A wait page is useful because it lets the test seed settings and inject init scripts before navigating to the real Web route.
 

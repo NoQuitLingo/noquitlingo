@@ -9,6 +9,8 @@ Podcast feed/episode artwork responses include a SHA-256 ETag of the actual rast
 variant bytes and support weak `If-None-Match` comparison for conditional GETs.
 Unavailable artwork and an episode's temporary feed-cover fallback retain
 `no-store`; never turn that fallback into a permanent episode-cover cache entry.
+Client-managed cover revalidation uses `cache: no-cache` so an existing seven-day
+HTTP freshness lifetime does not suppress its explicit validation request.
 The backend's origin freshness is tracked separately in an atomic `.validated`
 sidecar, not the artwork file's LRU access mtime. A URL is checked again after
 24 hours, including URLs whose bytes change in place. Four per-process origin/
@@ -22,8 +24,63 @@ renew the origin freshness stamp. Cache cleanup also removes orphan stamps.
 ## Overview
 
 - Podcast system supports offline playback with PWA Cache API and episode state tracking (resume position, finished status).
+- PWA Service Worker owns the application shell, not implicit account data or
+  audio copies. Business JSON goes through explicit client read resources;
+  `offline.ts` retains account/backend-scoped downloaded audio and exposes Blob
+  URLs for playback/seek. Do not cache every `/api/podcast/episode/` route as
+  audio or persist arbitrary `206` slices as a whole episode. SW activation
+  retires only the exact legacy unscoped `podcast-api-cache`, `images-cache` and
+  `podcast-audio-cache` names; never delete `podcast-audio-cache::<scope>` downloads.
 
 ## Favorites (Server-backed)
+
+Web resume cursors are business-owned local progress, not disposable feed
+previews. IndexedDB `podcast_progress_db` v2 stores them under the full runtime
+account/backend (or Local Profile) scope plus episode ID. The legacy unscoped
+`positions` store is retained for recovery but is never automatically assigned
+to the current account. Local-Only progress continues through the Python sidecar.
+Resolve saves on transaction commit, and capture the initiating scope before any
+storage/network wait. An unavailable identity must never fall back to a global
+cursor. Server progress remains authoritative when online.
+Scope equality alone cannot detect A→B→A. Long asynchronous business reads use
+`authService.captureRuntimeGuard()` and discard results if the runtime changed,
+including a later return to the same account. This guard does not cancel or move
+the original account's already-started local storage transaction.
+
+New browser audio downloads use a credential-free, full-runtime-scope + episode-ID
+Cache API key. Provider URLs remain transport inputs, not the new persistence key.
+Capture the destination cache/index and runtime guard before download waits;
+completed bytes and the index must not be routed into a subsequently selected
+account. Playback continues to recognize legacy URL-keyed downloads when their
+authorized source URL is available; do not delete legacy audio during this change.
+
+Desktop audio indexes use the existing full `authService` runtime scope, not the
+legacy 32-bit hash of token subject/origin. The v2 JSON envelope validates its
+full scope; disk filenames use SHA-256 and localStorage uses the full encoded
+scope. Missing identity fails closed. Retain old indexes and audio unchanged;
+never automatically assign them to the current account. New downloaded filenames
+include the scope digest, so a shared directory cannot collide merely because
+two deployments have the same episode ID/title.
+
+Index I/O and download/removal orchestration fence the initiating runtime across
+async file/stat/network waits, including A→B→A. Serialize writes to one index file
+and do not replace a newer local index with an older pending disk read. Playback
+accepts validated indexed files only; an episode-ID filename prefix alone does
+not establish ownership. Automatic directory recovery only considers the current
+scope's digest filenames, and disabled metadata lookup performs no scan/request.
+Explicit legacy association captures the runtime **before** confirmation, checks
+the current server's episode ID and exact normalized filename title, and excludes
+files marked for another scope. It links, rather than owns, old files: removing a
+linked download only removes its index entry and retains the original bytes.
+Download removal failures retain the index for retry, and clear removes only its
+captured records, never a newly downloaded entry. Disposable client-cache clearing
+does not touch these indexes or audio files.
+Pending Desktop download recovery is also v2/full-scope; its old unscoped v1 key
+remains untouched and is not rendered as the current account's tasks. Tray
+projection IDs use the scope digest and only reconcile that scope's entries.
+The active download owner consumes successful explicit-association notifications
+without another metadata request, fences late bootstrap/progress/completion, and
+does not report an obsolete runtime read as a failed download.
 
 - Data model: `PodcastFavoriteEpisode` (`podcast_favorite_episodes`).
 - APIs: `GET /api/podcast/favorites`, `GET /api/podcast/favorites/ids`, `POST /api/podcast/episode/{id}/favorite`, `DELETE /api/podcast/episode/{id}/favorite`.
@@ -236,7 +293,14 @@ flowchart LR
 - L2 cache identity is `episode_id + media_revision + slice_range`. `media_revision` derives from the normalized enclosure URL plus persisted enclosure length and excludes rotating signed-query credentials.
 - Only complete slices commit. A short response is valid only when its end is exactly the enclosure EOF; disconnects, invalid ranges, timeouts, and incomplete bodies must not replace an existing slice or create a hit.
 - Timeout ordering is an invariant: FastAPI has a 30-second aggregate first-byte deadline with at most one short pre-header retry, Nginx has a 35-second read/lock budget, and Android Media3 has a 45-second read-idle timeout. Keep the inner layer strictly shorter than the outer layer.
-- Android Media3 keeps a 512 MiB per-device L1 `SimpleCache` with stable key `podcast_episode:{episodeId}`. Rewind checks L1 first, then authenticated L2; a hit in either layer avoids a third-party origin request.
+- Android Media3 keeps one 512 MiB per-device L1 `SimpleCache`; its v2 key hashes
+  the complete authenticated session scope (backend including deployment path +
+  account ID) and episode ID, never a token or signed URI. JS binds that owner
+  explicitly and native start/append requests must match its runtime generation.
+  Account changes stop old playback and reject pending work, including A→B→A.
+  Unbound identities bypass caching. Old unscoped keys stay untouched but cannot
+  be read as v2 entries; explicit downloads remain independent. Rewind checks
+  scoped L1 first, then authenticated L2, avoiding another origin request on a hit.
 - Android Media3 startup liveness belongs to the native `MediaSessionService`, because RN JS timers and callbacks may pause in the background. With active play intent, an unexpected native `IDLE` state or the outer startup timeout consumes the same single recovery budget as a retriable player error. JS projects native status/events; it must not run a competing Media3 initial-playback timeout.
 - A proxy-backed Media3 request may carry the episode's direct URL as a one-time initial fallback. Native recovery may switch to it only before playback has ever been confirmed, while preserving the queue position and stable episode cache key; it must never switch sources after playback has started.
 - Native automatic recovery gets one full rebuild. After exhaustion it emits `playback_failed` with category, recoverability, media id, and saved position. A recoverable manual retry refreshes the proxy token, rebuilds from that position, never switches to the direct URL midstream, and clears the UI error only after playback is confirmed.
@@ -293,12 +357,15 @@ pnpm --filter @lumoralingo/mobile typecheck
   - desktop-local media reuse: optional `local_file_path`
 - Probe API: `POST /api/podcast/transcription/probe`.
 - Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
+- App task batch reads return each accessible episode's owning user's active task, or latest terminal attempt when no task is active. `/transcription-jobs/current` and queue admission remain active-only. A stale task is returned as `interrupted`, not silently dropped from the batch; clients map interrupted/cancelled tasks to a retryable failure. Other users' jobs and unsubscribed episodes are not substitutes for the requesting user's task.
+- The same batch response includes `transcripts` with lightweight published `revision`/`available` pairs. This content read follows `/content/player/podcast`'s authenticated shared-episode access, independently of per-user task/subscription access; an unsubscribed saved episode can still validate its public content without exposing another user's job.
 - Remote mode supports `audio_url` so worker can fetch media directly.
 - Desktop local executor failures report through `POST /api/podcast/transcription-jobs/{job_id}/failure`. The backend accepts this transition only for the owning user's `desktop_local` job and updates the episode summary to `failed`, so list surfaces do not rehydrate a permanent active spinner.
 
 ### Data and Frontend Contracts
 
 - Transcript storage: `PodcastEpisode.transcript_segments` (JSONB).
+- `PodcastEpisode.transcript_revision` is an opaque publication revision, not a task ID or timestamp. Normal/desktop result saves and background ASR publish it in the same transaction as the segments. Empty publication uses `missing`; an existing valid array migrates to the per-resource `legacy` baseline without rewriting the transcript. A running/failed replacement job retains the previous publication; the player can still return that content until replacement succeeds. New ORM imports containing segments also get an initial revision.
 - The static podcast player bundle cache uses a short TTL; the app-wide cache sweep must remain periodic so expired transcript payloads do not accumulate in a long-running Uvicorn process.
 - Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
 - Web intensive bundle loads must pass an `AbortSignal` so route disposal and development StrictMode remounts do not leave duplicate transcript responses running.
@@ -310,6 +377,13 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Native mobile intensive flow should use `/player/podcast/{episodeId}` (`apps/mobile/app/player/[sourceType]/[contentId].tsx`) as the canonical Intensive Listening route.
 - The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.
 - Mobile entries from feed detail, normal player, downloads, favorites, and continue surfaces should share one transcript-action path: generate/download/upload when missing, wait while pending/processing, retry on failed, and open Intensive Listening when completed.
+
+## Client Subtitle Read Ownership
+
+- Prepared subtitles in Web normal playback and transcript context in Web episode review share the bounded `player-core` read cache. A cached subtitle is not a playback credential, current progress, or review session.
+- Normal prepared captions render before validation and remain usable during temporary refresh failures, until their display deadline. Scope changes and confirmed denial retire the active prepared session; confirmed content invalidation refreshes it without blanking the old display first. Realtime ASR output is not persisted in this cache.
+- Web `usePodcastPlaybackSource` resolves explicit downloads before live playback metadata, cancels obsolete requests and releases owned Blob URLs. Both unified playback and episode review consume it, but retain separate progress/session authorities. Subtitle refresh does not recreate a review session, and changing backend/account unmounts the old review UI.
+- Web/Mobile unified players, Web episode review and active normal-playback prepared captions validate the published revision. They wait for an existing core refresh before deciding another is needed, retain old subtitles while replacement is pending, and do not refetch the full body for the same completed publication on every reopen. Feed completion invalidates only catalog snapshots and signals a version recheck; it does not blank the player's core.
 
 ## Audio Format Support
 

@@ -1,0 +1,120 @@
+# Desktop Local-Only Recovery
+
+The full recovery archive is distinct from the portable logical JSON export and
+from disposable client read caches. Python owns business snapshot/validation and
+archive staging; Electron owns the fixed local profile path, approved content
+roots, native dialogs and stopping/restarting its processes for installation.
+Never expose arbitrary backup/restore paths or SQL through renderer IPC.
+
+## Archive boundary
+
+- Include complete Online Backup API snapshots of the local business database
+  and Electron profile database. Preserve the original LocalProfile/device
+  identity; generating a replacement profile makes existing `local:<id>` data
+  inaccessible.
+- Include the configured content root and local dictionary artifacts as files,
+  with manifest SHA-256/size checks. Reject symlinks/reparse points and changes
+  during collection; never chase references to arbitrary outside files. A live
+  WAL side file inside a content tree requires the owning import/task to finish
+  before backup, not a raw-copy approximation of its database.
+- The archive is an unencrypted, user-selected local file containing private
+  learning data. Do not upload it, include remote-account credentials/browser
+  profiles, or present it as encrypted. Provider credentials are configured
+  separately after moving devices. Existing content outside the restored root
+  and remote accounts must remain untouched.
+- ZIP members are stored, not compressed. Require the versioned manifest, exact
+  member set, bounded sizes/counts, unique portable relative names, matching
+  checksums, both valid databases and matching profile identity. Do not call
+  `extractall`, trust archive absolute paths, execute archive code or open an
+  unverified archive as the active database.
+- Archive publication is atomic/no-overwrite. Database snapshots and filesystem
+  work run outside pooled transactions and off the event loop. The old logical
+  export remains available and is not relabeled as a complete recovery backup.
+- Accept complete known local migration histories from revision 3 onward, not
+  only the current head. Validate the actual tables/columns required at that
+  recorded revision; an empty, gapped, renamed or future ledger is unsupported.
+  Staging stays read-only with respect to the database. After closed-owner
+  installation, the normal Python bootstrap applies the remaining migrations
+  before serving requests. When adding a schema revision, update the recovery
+  structural requirements and older-archive restart tests together.
+
+## Restore boundary
+
+Stage and validate first. Installation must stop local owners and preserve a
+safety copy of current business/profile state before replacing either database.
+Use owner-resolved destinations, not original absolute paths from the manifest.
+New content goes in an owned recovery directory; original content is retained.
+Any stored path rebasing is restricted to known source/dictionary metadata, never
+user-authored text or arbitrary string values.
+
+Multi-file installation must be recoverable after interruption before any owner
+opens the profile/database. Restore acceptance includes an actual Local-Only
+restart under the restored identity and access to notes/outbox/content, not just
+`quick_check`. Destructive confirmation names the replaced local profile/data
+and retained safety copy, original content and remote accounts.
+
+## Implementation and verification
+
+`scripts/desktop_sidecar_backend.py --local-recovery` is the frozen worker
+entry point. Development uses `python -m scripts.desktop_sidecar_backend
+--local-recovery` from the repository root, automatically invoked by Electron;
+it is not another service the user needs to start. The worker reads bounded JSON
+from stdin and returns stable codes, never raw exceptions or an HTTP server.
+Renderer-facing operations still belong behind trusted IPC and native dialogs.
+
+The settings page exposes backup/restore only for app-managed Local-Only; the
+startup diagnostic page can restore even when the existing profile is damaged.
+The main frame never supplies paths: the native chooser resolves them, and the
+native destructive confirmation defaults to cancel. A settings write freeze
+drains previously queued changes before capturing the context. Installation
+destroys renderers and confirms the owned backend/dictionary process trees have
+exited before closing profile and cache owners. Any remaining HTTP response on
+the old backend or dictionary port blocks installation, including an unhealthy
+response; both app-managed service origins must be loopback.
+
+Normally only current/restored LocalProfile read-cache scopes are invalidated.
+If a disposable cache cannot be opened/cleared, after confirmed cache closure
+its exact dedicated files are moved to `cache/recovery-quarantine-<uuid>` for
+rebuild. This fallback retires read caches for all accounts but keeps the old
+bytes; it does not touch accounts, explicit media downloads or business data.
+
+An install intent is persisted before spawning the worker. All worker operations
+take the same OS file lock. Startup recovery cancels the intent while holding
+that lock, so a delayed pre-crash worker cannot start installing after new owners
+have opened. A worker that already owns the lock blocks startup safely instead.
+
+The installation journal only addresses the fixed business/profile SQLite main
+and side files plus `desktop-settings.json`. Before publishing replacement main
+files, it moves all old files into an owned `local/recovery-history/<id>` bank.
+Startup processes a prepared journal by rolling back, or finalizes a committed
+journal. Unknown changed bytes fail closed instead of being overwritten. A new
+content root lives under `local/recovered/<id>`; no original content directory is
+deleted. Legacy `source_items.detail_json.source_path` is rebased independently
+of authored text, revision identifiers and pending mutations.
+
+Windows file transitions use same-volume, no-overwrite moves with
+`MOVEFILE_WRITE_THROUGH`; only replacement of the owned journal uses
+`MOVEFILE_REPLACE_EXISTING`. See [Microsoft's MoveFileExW contract](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw).
+Journal/snapshot files are flushed, and POSIX parent directories are synced.
+Tests simulate process interruption at every save/install/rollback boundary;
+they are not a claim of hardware power-loss certification.
+
+Focused gates:
+
+```powershell
+uv run pytest tests/test_local_recovery_archive.py tests/test_local_recovery_install.py tests/test_sqlite_online_backup.py -q -o addopts=
+pnpm --filter @lumoralingo/desktop test:local-recovery
+pnpm --filter @lumoralingo/desktop test:e2e:local-recovery
+pnpm --filter @lumoralingo/desktop test:e2e:local-recovery --damaged-cache
+```
+
+The packaged E2E requires a freshly built unpacked desktop (default Windows
+`release/win-unpacked/LumoraLingo.exe`, or `LUMORA_RECOVERY_TEST_EXECUTABLE`). Its
+temporary profiles, backend homes and dynamic service ports are separate from
+real user data. It runs both frozen backend and dictionary owners and drives
+the actual settings UI, substitutes only native chooser/confirmation responses,
+and explicitly observes relaunch before starting the next isolated instance.
+
+The final acceptance must additionally cover the actual Electron restore dialog,
+closed-owner installation, cache invalidation and the restarted Local-Only
+business UI. Module/worker tests alone do not complete that acceptance.

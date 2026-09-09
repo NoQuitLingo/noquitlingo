@@ -34,10 +34,35 @@ cross-platform desktop runtime contracts.
 
 ## Runtime Modes & Sidecar Build
 
+Full Local-Only backup/restore boundaries are maintained in
+[Local Recovery](local-recovery.md); portable logical export and client-cache
+clearing are separate operations.
+
 - Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
 - Desktop dictionary modes: `LUMORALINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
+- Normal quit must explicitly prevent Electron's default quit until owned
+  backend/dictionary process trees and database handles have closed. Electron
+  does not await an async `before-quit` listener. An unconfirmed stop keeps the
+  app alive with retry/cancel feedback; fire-and-forget termination can leave a
+  frozen Python child holding the old database or executable after app exit.
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
+- Windows sidecars bundle the official SQLite 3.53.4 DLL, verified against the
+  pinned upstream SHA3-256 in `scripts/prepare_desktop_sqlite_runtime.py`, in a
+  private `sqlite-runtime` directory. A frozen runtime hook loads it before the
+  Python driver; it never replaces the developer's Python installation. Other
+  platforms must supply a Python runtime with a fixed SQLite library. Every built
+  backend runs `--sqlite-runtime-probe` before the build is accepted: actual
+  version, compile options, verified durability/foreign keys, concurrent writes
+  and checkpoint plus integrity results. An unsupported runtime fails release,
+  even if the build machine's Python version looked correct. See
+  [Database Management](database-management.md#desktop-local-only-sqlite).
+- After building sidecars, `pnpm --filter @lumoralingo/desktop test:local-sqlite`
+  starts the actual frozen Python executable with an isolated content root and
+  business database. It verifies local profile auth, concurrent mutation dedupe,
+  forced-stop/restart recovery, migration ledger/integrity and retained logical
+  export. It never uses the current user's local database. This does not replace
+  Electron LocalProfile/full recovery archive or real renderer acceptance tests.
 - Standard packaged desktop sidecar does not bundle PaddleOCR-VL. Local Content OCR should default to disabled in packaged sidecar unless an OCR-capable runtime is explicitly shipped or configured; use Official API or an external/managed backend for OCR.
 - Standard packaged Desktop speech synthesis uses the same zero-key Edge default as the backend. It does not bundle GPU model frameworks or weights; selecting a better provider remains an explicit backend/Worker configuration.
 
@@ -102,6 +127,13 @@ cross-platform desktop runtime contracts.
 
 ## Preload IPC Contract
 
+- `clientCache` exposes only bounded read/commit/invalidate/usage/subscription
+  operations. Electron owns `userData/cache/client-read.sqlite`; renderers cannot
+  choose a database path, execute SQL, or change budgets. The store opens lazily
+  in both remote and Local-Only modes without starting Python. It uses one physical
+  SQLite connection with serialized short transactions; the Local-Only business
+  and profile databases remain separate. See [Client Read Cache](client-read-cache.md).
+
 - Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
 - Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`.
@@ -151,6 +183,13 @@ cross-platform desktop runtime contracts.
 
 ## Windows UI Pitfalls
 
+- If pnpm 11's dependency-tree command fails with `EMFILE` in a large hoisted
+  workspace, electron-builder 26.15.6 also ships a filesystem `traversal`
+  collector. For a local diagnostic build, invoke its Node CLI directly from
+  `apps/desktop` with process-local `npm_config_user_agent=traversal` and
+  `npm_execpath=traversal`. Do not edit global pnpm settings, dependencies or
+  fabricate a dependency listing. Verify the actual resulting packaged app;
+  this fallback is not a substitute for package startup/E2E gates.
 - On Windows, Electron GUI/E2E commands launched by Codex must run outside the
   Codex outer sandbox while retaining Electron's own sandbox. A nested launch
   can crash GPU/renderer children with `0xC0000135` / `launch-failed 49` and
