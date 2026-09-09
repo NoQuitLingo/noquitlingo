@@ -16,9 +16,11 @@ export default function CachedImage({
   onLoad,
   onError,
   onSettled,
+  style,
   ...props
 }: Props) {
   const element = useRef<HTMLImageElement>(null);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
   const [visible, setVisible] = useState(loading === "eager");
   useEffect(() => {
     if (loading === "eager" || typeof IntersectionObserver === "undefined") {
@@ -38,6 +40,14 @@ export default function CachedImage({
     return () => observer.disconnect();
   }, [loading]);
   const model = useWebCachedImage(src, visible, version);
+  const imageUri = model.data.uri;
+  useEffect(() => {
+    const image = element.current;
+    // A memory-cached image may already be complete when this effect attaches.
+    setLoadedUri(
+      imageUri && image?.complete && image.naturalWidth > 0 ? imageUri : null,
+    );
+  }, [imageUri]);
   const settled = useRef(onSettled);
   useEffect(() => {
     settled.current = onSettled;
@@ -50,8 +60,14 @@ export default function CachedImage({
     <img
       {...props}
       ref={element}
-      src={model.data.uri ?? undefined}
+      src={imageUri ?? undefined}
       loading={loading}
+      // Keep the image's layout/observer/alt semantics, but never paint the
+      // browser's broken-image fallback while the local URI or image is loading.
+      style={{
+        ...style,
+        opacity: imageUri && loadedUri === imageUri ? style?.opacity : 0,
+      }}
       data-client-media-source={
         model.data.uri
           ? /^(blob:|lumoralingo-cover:)/.test(model.data.uri)
@@ -60,10 +76,13 @@ export default function CachedImage({
           : undefined
       }
       onLoad={(event) => {
+        if (event.currentTarget.naturalWidth > 0)
+          setLoadedUri(event.currentTarget.getAttribute("src"));
         settled.current?.();
         onLoad?.(event);
       }}
       onError={(event) => {
+        setLoadedUri(null);
         if (!model.actions.failed()) {
           settled.current?.();
           onError?.(event);

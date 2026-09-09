@@ -583,6 +583,33 @@ it("quarantines a hung write until clear and never blocks live image display", a
   expect(h.storage.commit).toHaveBeenCalledOnce();
   h.cache.dispose();
 });
+
+it("keeps a settled commit usable after its follow-up read times out and releases the late URI", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const read = h.storage.read;
+  const followUp = deferred<Awaited<ReturnType<MediaStorage["read"]>>>();
+  h.storage.read = vi
+    .fn()
+    .mockImplementationOnce(read)
+    .mockReturnValueOnce(followUp.promise)
+    .mockImplementation(read);
+  const pending = h.cache.read(resource());
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect((await pending).file).toBeNull();
+  expect(h.entries.size).toBe(1);
+  const fetch = vi.fn(async () => response());
+  const restored = await h.cache.read(resource(fetch));
+  expect(restored.source).toBe("disk");
+  expect(restored.file).not.toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  restored.file?.release();
+  followUp.resolve(await read("alice", resource().key, h.now()));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.release).toHaveBeenCalledTimes(2);
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
 it("accepts key-specific peer denial without echoing or deleting unrelated local images", async () => {
   const { storage } = harness();
   let notify!: (change: import("./types").MediaInvalidation) => void;

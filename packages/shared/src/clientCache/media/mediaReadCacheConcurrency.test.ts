@@ -1,0 +1,690 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { MediaReadCache } from "./mediaReadCache";
+import { createFileMediaStorage } from "./fileMediaStorage";
+import type { MediaEntry, MediaFiles, MediaIndex } from "./types";
+
+afterEach(() => vi.useRealTimers());
+const key = (id: number) => id.toString(16).padStart(64, "0");
+const bytes = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lpT0VQAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
+const response = () => ({
+  status: "modified" as const,
+  bytes,
+  mime: "image/png" as const,
+  cacheable: true,
+  etag: '"v1"',
+});
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((yes) => {
+    resolve = yes;
+  });
+  return { promise, resolve };
+}
+
+function harness() {
+  const entries = new Map<string, MediaEntry>();
+  const blobs = new Map<string, Uint8Array>();
+  const readEntered = deferred<void>();
+  const readGate = deferred<void>();
+  let holding = false;
+  const generations = new Map<string, number>();
+  let sequence = 0;
+  const id = (scope: string, resourceKey: string) => `${scope}:${resourceKey}`;
+  const index: MediaIndex = {
+    read: vi.fn(async (scope, resourceKey) => {
+      if (holding) {
+        readEntered.resolve();
+        await readGate.promise;
+      }
+      return {
+        generation: generations.get(scope) ?? 0,
+        entry: entries.get(id(scope, resourceKey)) ?? null,
+      };
+    }),
+    commit: vi.fn(async (entry, expected) => {
+      if (expected !== (generations.get(entry.scope) ?? 0)) return "obsolete";
+      entries.set(id(entry.scope, entry.key), entry);
+      return "stored";
+    }),
+    invalidate: async (scope, resourceKey) => {
+      generations.set(scope, (generations.get(scope) ?? 0) + 1);
+      for (const [entryId, entry] of entries)
+        if (
+          entry.scope === scope &&
+          (resourceKey === undefined || entry.key === resourceKey)
+        )
+          entries.delete(entryId);
+    },
+    references: async () => [...entries.values()].map((entry) => entry.fileId),
+    usage: async () => ({
+      entries: entries.size,
+      bytes: [...entries.values()].reduce((sum, entry) => sum + entry.bytes, 0),
+    }),
+  };
+  const files: MediaFiles = {
+    publish: async (value) => {
+      const fileId = `${(++sequence).toString(16).padStart(32, "0")}.image`;
+      blobs.set(fileId, value);
+      return fileId;
+    },
+    open: async (fileId) =>
+      blobs.has(fileId)
+        ? {
+            uri: `file:cover/${fileId}`,
+            bytes: blobs.get(fileId)!.byteLength,
+            release() {},
+          }
+        : null,
+    remove: async (fileId) => {
+      blobs.delete(fileId);
+    },
+    list: async () => [...blobs.keys()],
+  };
+  // Keep the native file/index owner's real serial queue: pending calls include
+  // queued work, not just the one index operation currently executing.
+  const storage = createFileMediaStorage(index, files);
+  const read = vi.spyOn(storage, "read");
+  const commit = vi.spyOn(storage, "commit");
+  const cache = new MediaReadCache(storage);
+  cache.setScope("alice");
+  return {
+    cache,
+    storage,
+    index,
+    read,
+    commit,
+    entries,
+    readEntered,
+    hold() {
+      holding = true;
+    },
+    release() {
+      holding = false;
+      readGate.resolve();
+    },
+  };
+}
+
+it("restores all thirteen queued covers from a serial disk owner without network fallback", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  for (let index = 0; index < 13; index++)
+    (
+      await h.cache.read({ key: key(index), fetch: async () => response() })
+    ).file?.release();
+  h.hold();
+  const fetch = vi.fn(async () => response());
+  const pending = Promise.all(
+    Array.from({ length: 13 }, (_, index) =>
+      h.cache.read({ key: key(index), fetch }),
+    ),
+  );
+  await h.readEntered.promise;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).not.toHaveBeenCalled();
+  h.release();
+  const restored = await pending;
+  expect(
+    restored.every(
+      (result) => result.source === "disk" && result.file !== null,
+    ),
+  ).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+  for (const result of restored) result.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("waits for a no-store cover withdrawal before restoring and persisting unrelated covers", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  for (const index of [0, 1])
+    (
+      await h.cache.read({ key: key(index), fetch: async () => response() })
+    ).file?.release();
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const invalidate = h.index.invalidate;
+  h.index.invalidate = async (...args) => {
+    entered.resolve();
+    await gate.promise;
+    return invalidate(...args);
+  };
+  const noStore = h.cache.read(
+    { key: key(0), fetch: async () => ({ ...response(), cacheable: false }) },
+    { force: true },
+  );
+  await entered.promise;
+  const fetch = vi.fn(async () => response());
+  const others = Promise.all(
+    [1, 2, 3].map((index) => h.cache.read({ key: key(index), fetch })),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).not.toHaveBeenCalled();
+  gate.resolve();
+  expect((await noStore).file).toBeNull();
+  const restored = await others;
+  expect(restored.every((result) => result.file !== null)).toBe(true);
+  expect(restored[0].source).toBe("disk");
+  for (const result of restored) result.file?.release();
+  expect(h.entries.has(`alice:${key(0)}`)).toBe(false);
+  expect(h.entries.size).toBe(3);
+  h.cache.dispose();
+  const restarted = new MediaReadCache(h.storage);
+  restarted.setScope("alice");
+  const offlineFetch = vi.fn(async () => response());
+  for (const index of [1, 2, 3]) {
+    const result = await restarted.read({
+      key: key(index),
+      fetch: offlineFetch,
+    });
+    expect(result.source).toBe("disk");
+    expect(result.file).not.toBeNull();
+    result.file?.release();
+  }
+  expect(offlineFetch).not.toHaveBeenCalled();
+  restarted.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("waits for a no-store withdrawal before fencing an unrelated download's old generation", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const fetchEntered = deferred<void>();
+  const fetched = deferred<ReturnType<typeof response>>();
+  const downloaded = h.cache.read({
+    key: key(1),
+    fetch: () => {
+      fetchEntered.resolve();
+      return fetched.promise;
+    },
+  });
+  const outcome = downloaded.then(
+    (result) => ({ result }),
+    (error: unknown) => ({ error }),
+  );
+  await fetchEntered.promise;
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const invalidate = h.index.invalidate;
+  h.index.invalidate = async (...args) => {
+    entered.resolve();
+    await gate.promise;
+    return invalidate(...args);
+  };
+  const noStore = h.cache.read({
+    key: key(0),
+    fetch: async () => ({ ...response(), cacheable: false }),
+  });
+  await entered.promise;
+  let settled = false;
+  void outcome.then(() => {
+    settled = true;
+  });
+  fetched.resolve(response());
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settled).toBe(false);
+  gate.resolve();
+  await noStore;
+  expect(await outcome).toMatchObject({ error: { code: "obsolete" } });
+  expect(h.entries.size).toBe(0);
+  // The existing visible-image model retries an obsolete read with fresh input;
+  // never rebase this already-downloaded response onto the new generation.
+  const retried = await h.cache.read({
+    key: key(1),
+    fetch: async () => response(),
+  });
+  expect(retried.file).not.toBeNull();
+  retried.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("keeps a timed-out no-store withdrawal quarantined after its late completion", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  (
+    await h.cache.read({ key: key(0), fetch: async () => response() })
+  ).file?.release();
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const invalidate = h.index.invalidate;
+  h.index.invalidate = async (...args) => {
+    entered.resolve();
+    await gate.promise;
+    return invalidate(...args);
+  };
+  const noStore = h.cache.read(
+    { key: key(0), fetch: async () => ({ ...response(), cacheable: false }) },
+    { force: true },
+  );
+  await entered.promise;
+  const other = h.cache.read({ key: key(1), fetch: async () => response() });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect((await noStore).file).toBeNull();
+  expect((await other).file).toBeNull();
+  expect(h.entries.has(`alice:${key(0)}`)).toBe(true);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.entries.has(`alice:${key(0)}`)).toBe(false);
+  expect(
+    (await h.cache.read({ key: key(1), fetch: async () => response() })).file,
+  ).toBeNull();
+  expect(await h.cache.invalidateScope("alice")).toBe(true);
+  const recovered = await h.cache.read({
+    key: key(1),
+    fetch: async () => response(),
+  });
+  expect(recovered.file).not.toBeNull();
+  recovered.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("retains an uncertain write's quarantine when an overlapping no-store key clear succeeds", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const fetchEntered = deferred<void>();
+  const fetched = deferred<ReturnType<typeof response>>();
+  const noStore = h.cache.read({
+    key: key(0),
+    fetch: () => {
+      fetchEntered.resolve();
+      return fetched.promise;
+    },
+  });
+  await fetchEntered.promise;
+  const writeEntered = deferred<void>();
+  const writeGate = deferred<void>();
+  const commit = h.index.commit;
+  h.index.commit = async (...args) => {
+    writeEntered.resolve();
+    await writeGate.promise;
+    return commit(...args);
+  };
+  const writing = h.cache.read({ key: key(1), fetch: async () => response() });
+  await writeEntered.promise;
+  await vi.advanceTimersByTimeAsync(250);
+  fetched.resolve({ ...response(), cacheable: false });
+  await vi.advanceTimersByTimeAsync(1_750);
+  expect((await writing).file).toBeNull();
+  writeGate.resolve();
+  expect((await noStore).file).toBeNull();
+  expect(h.entries.has(`alice:${key(1)}`)).toBe(true);
+  const fetch = vi.fn(async () => response());
+  expect((await h.cache.read({ key: key(1), fetch })).file).toBeNull();
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(h.commit).toHaveBeenCalledOnce();
+  expect(await h.cache.invalidateScope("alice")).toBe(true);
+  expect(h.entries.size).toBe(0);
+  const recovered = await h.cache.read({ key: key(1), fetch });
+  expect(recovered.file).not.toBeNull();
+  recovered.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("waits for overlapping no-store clears and retains quarantine if the later clear fails", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const fetched = [
+    deferred<ReturnType<typeof response>>(),
+    deferred<ReturnType<typeof response>>(),
+  ];
+  const entered = [deferred<void>(), deferred<void>()];
+  const reads = fetched.map((value, index) =>
+    h.cache.read({
+      key: key(index),
+      fetch: () => {
+        entered[index].resolve();
+        return value.promise;
+      },
+    }),
+  );
+  await Promise.all(entered.map((value) => value.promise));
+  const firstClear = deferred<void>();
+  const firstGate = deferred<void>();
+  const secondClear = deferred<void>();
+  const secondGate = deferred<void>();
+  const invalidate = h.index.invalidate;
+  h.index.invalidate = vi
+    .fn()
+    .mockImplementationOnce(async (...args: Parameters<typeof invalidate>) => {
+      firstClear.resolve();
+      await firstGate.promise;
+      return invalidate(...args);
+    })
+    .mockImplementationOnce(async () => {
+      secondClear.resolve();
+      await secondGate.promise;
+      throw new Error("storage unavailable");
+    })
+    .mockImplementation(invalidate);
+  fetched[0].resolve({ ...response(), cacheable: false });
+  await firstClear.promise;
+  fetched[1].resolve({ ...response(), cacheable: false });
+  await vi.advanceTimersByTimeAsync(0);
+  const fetch = vi.fn(async () => response());
+  const other = h.cache.read({ key: key(2), fetch });
+  firstGate.resolve();
+  await secondClear.promise;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).not.toHaveBeenCalled();
+  secondGate.resolve();
+  expect((await other).file).toBeNull();
+  expect(
+    (await Promise.all(reads)).every((result) => result.file === null),
+  ).toBe(true);
+  expect((await h.cache.read({ key: key(2), fetch })).file).toBeNull();
+  expect(await h.cache.invalidateScope("alice")).toBe(true);
+  const recovered = await h.cache.read({ key: key(2), fetch });
+  expect(recovered.file).not.toBeNull();
+  recovered.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("retires a download waiting for no-store clearing on account ABA without late writes", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const fetchEntered = deferred<void>();
+  const fetched = deferred<ReturnType<typeof response>>();
+  const downloaded = h.cache.read({
+    key: key(1),
+    fetch: () => {
+      fetchEntered.resolve();
+      return fetched.promise;
+    },
+  });
+  await fetchEntered.promise;
+  const entered = deferred<void>();
+  const gate = deferred<void>();
+  const invalidate = h.index.invalidate;
+  h.index.invalidate = async (...args) => {
+    entered.resolve();
+    await gate.promise;
+    return invalidate(...args);
+  };
+  const noStore = h.cache.read({
+    key: key(0),
+    fetch: async () => ({ ...response(), cacheable: false }),
+  });
+  const finished = Promise.allSettled([downloaded, noStore]);
+  await entered.promise;
+  fetched.resolve(response());
+  await vi.advanceTimersByTimeAsync(0);
+  h.cache.setScope("bob");
+  h.cache.setScope("alice");
+  expect(
+    (await finished).every(
+      (result) =>
+        result.status === "rejected" && result.reason.code === "obsolete",
+    ),
+  ).toBe(true);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.commit).not.toHaveBeenCalled();
+  expect(h.entries.size).toBe(0);
+  const current = await h.cache.read({
+    key: key(1),
+    fetch: async () => response(),
+  });
+  expect(current.file).not.toBeNull();
+  current.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("does not let no-store completion release an overlapping failed whole-scope clear", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const firstEntered = deferred<void>();
+  const firstGate = deferred<void>();
+  const secondEntered = deferred<void>();
+  const secondGate = deferred<void>();
+  const invalidate = h.index.invalidate;
+  h.index.invalidate = vi
+    .fn()
+    .mockImplementationOnce(async (...args: Parameters<typeof invalidate>) => {
+      firstEntered.resolve();
+      await firstGate.promise;
+      return invalidate(...args);
+    })
+    .mockImplementationOnce(async () => {
+      secondEntered.resolve();
+      await secondGate.promise;
+      throw new Error("storage unavailable");
+    })
+    .mockImplementation(invalidate);
+  const noStore = h.cache.read({
+    key: key(0),
+    fetch: async () => ({ ...response(), cacheable: false }),
+  });
+  const retired = noStore.catch((error: unknown) => error);
+  await firstEntered.promise;
+  const clearing = h.cache.invalidateScope("alice");
+  expect(await retired).toMatchObject({ code: "obsolete" });
+  const fetch = vi.fn(async () => response());
+  const other = h.cache.read({ key: key(1), fetch });
+  firstGate.resolve();
+  await secondEntered.promise;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).not.toHaveBeenCalled();
+  secondGate.resolve();
+  expect(await clearing).toBe(false);
+  expect((await other).file).toBeNull();
+  expect((await h.cache.read({ key: key(1), fetch })).file).toBeNull();
+  expect(await h.cache.invalidateScope("alice")).toBe(true);
+  const recovered = await h.cache.read({ key: key(1), fetch });
+  expect(recovered.file).not.toBeNull();
+  recovered.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("bounds each no-store image wait across a stalled serial clear queue", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const entered = [deferred<void>(), deferred<void>()];
+  const fetched = [
+    deferred<ReturnType<typeof response>>(),
+    deferred<ReturnType<typeof response>>(),
+  ];
+  const reads = fetched.map((value, index) =>
+    h.cache.read({
+      key: key(index),
+      fetch: () => {
+        entered[index].resolve();
+        return value.promise;
+      },
+    }),
+  );
+  await Promise.all(entered.map((value) => value.promise));
+  const gate = deferred<void>();
+  const invalidate = h.index.invalidate;
+  h.index.invalidate = async (...args) => {
+    await gate.promise;
+    return invalidate(...args);
+  };
+  let completed = false;
+  const results = Promise.all(reads).then((values) => {
+    completed = true;
+    return values;
+  });
+  for (const value of fetched)
+    value.resolve({ ...response(), cacheable: false });
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(completed).toBe(true);
+  expect((await results).every((value) => value.file === null)).toBe(true);
+  gate.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(Array.from({ length: 16 }, (_, index) => index))(
+  "admits unrelated storage across a no-store response at microtask offset %i",
+  async (offset) => {
+    const h = harness();
+    (
+      await h.cache.read({ key: key(1), fetch: async () => response() })
+    ).file?.release();
+    const entered = deferred<void>();
+    const fetched = deferred<ReturnType<typeof response>>();
+    const noStore = h.cache.read({
+      key: key(0),
+      fetch: () => {
+        entered.resolve();
+        return fetched.promise;
+      },
+    });
+    await entered.promise;
+    const others = Promise.all(
+      [1, 2, 3].map(async (index) => {
+        const resource = { key: key(index), fetch: async () => response() };
+        try {
+          return await h.cache.read(resource);
+        } catch (error) {
+          expect(error).toMatchObject({ code: "obsolete" });
+          return h.cache.read(resource);
+        }
+      }),
+    );
+    for (let turn = 0; turn < offset; turn++) await Promise.resolve();
+    fetched.resolve({ ...response(), cacheable: false });
+    expect((await noStore).file).toBeNull();
+    const results = await others;
+    expect(results.every((result) => result.file !== null)).toBe(true);
+    for (const result of results) result.file?.release();
+    h.cache.dispose();
+  },
+);
+
+it("waits to persist a downloaded cover while another twelve covers queue their initial reads", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const fetchEntered = deferred<void>();
+  const fetched = deferred<ReturnType<typeof response>>();
+  const first = h.cache.read({
+    key: key(0),
+    fetch: () => {
+      fetchEntered.resolve();
+      return fetched.promise;
+    },
+  });
+  await fetchEntered.promise;
+  h.hold();
+  const others = Array.from({ length: 12 }, (_, index) =>
+    h.cache.read({ key: key(index + 1), fetch: async () => response() }),
+  );
+  await h.readEntered.promise;
+  let settled = false;
+  void first.then(() => {
+    settled = true;
+  });
+  fetched.resolve(response());
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settled).toBe(false);
+  expect(h.commit).not.toHaveBeenCalled();
+  h.release();
+  const completed = await Promise.all([first, ...others]);
+  expect(completed.every((result) => result.file !== null)).toBe(true);
+  expect(h.entries.size).toBe(13);
+  for (const result of completed) result.file?.release();
+  const later = await h.cache.read({
+    key: key(40),
+    fetch: async () => response(),
+  });
+  expect(later.file).not.toBeNull();
+  later.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("drops an expired queued commit without quarantining storage or writing after recovery", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const fetchEntered = deferred<void>();
+  const fetched = deferred<ReturnType<typeof response>>();
+  const first = h.cache.read({
+    key: key(0),
+    fetch: () => {
+      fetchEntered.resolve();
+      return fetched.promise;
+    },
+  });
+  await fetchEntered.promise;
+  h.hold();
+  const others = Array.from({ length: 8 }, (_, index) =>
+    h.cache.read({ key: key(index + 1), fetch: async () => response() }),
+  );
+  await h.readEntered.promise;
+  fetched.resolve(response());
+  await vi.advanceTimersByTimeAsync(2_000);
+  const completed = await Promise.all([first, ...others]);
+  expect(completed.every((result) => result.file === null)).toBe(true);
+  expect(h.commit).not.toHaveBeenCalled();
+  h.release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.commit).not.toHaveBeenCalled();
+  expect(h.entries.size).toBe(0);
+  const recovered = await h.cache.read({
+    key: key(40),
+    fetch: async () => response(),
+  });
+  expect(recovered.file).not.toBeNull();
+  recovered.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("removes queued reads and a queued write on account ABA before native work can start", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const fetchEntered = deferred<void>();
+  const fetched = deferred<ReturnType<typeof response>>();
+  const first = h.cache.read({
+    key: key(0),
+    fetch: () => {
+      fetchEntered.resolve();
+      return fetched.promise;
+    },
+  });
+  await fetchEntered.promise;
+  h.hold();
+  const others = Array.from({ length: 12 }, (_, index) =>
+    h.cache.read({ key: key(index + 1), fetch: async () => response() }),
+  );
+  const finished = Promise.allSettled([first, ...others]);
+  await h.readEntered.promise;
+  fetched.resolve(response());
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.read).toHaveBeenCalledTimes(9);
+  expect(h.commit).not.toHaveBeenCalled();
+  h.cache.setScope("bob");
+  h.cache.setScope("alice");
+  const outcomes = await finished;
+  expect(
+    outcomes.every(
+      (result) =>
+        result.status === "rejected" && result.reason.code === "obsolete",
+    ),
+  ).toBe(true);
+  h.release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.read).toHaveBeenCalledTimes(9);
+  expect(h.commit).not.toHaveBeenCalled();
+  const current = await h.cache.read({
+    key: key(40),
+    fetch: async () => response(),
+  });
+  expect(current.file).not.toBeNull();
+  current.file?.release();
+  h.cache.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+});

@@ -2,6 +2,7 @@ import { CacheReadError } from "./errors";
 import { createCacheKey, utf8ByteLength } from "./identity";
 import {
   CACHE_STORAGE_DEADLINE_MS,
+  CacheStorageNotStartedError,
   createStorageDeadline,
 } from "./storageDeadline";
 import {
@@ -337,8 +338,13 @@ export class ClientReadCache {
       ) {
         try {
           const snapshot = await abortable(
-            this.storageOperation(() =>
-              this.storage.read(scope, key, this.now()),
+            this.storageOperation(
+              () => {
+                check();
+                return this.storage.read(scope, key, this.now());
+              },
+              undefined,
+              flight.controller.signal,
             ),
             flight.controller.signal,
           );
@@ -492,38 +498,43 @@ export class ClientReadCache {
       let pageRevision = page?.revision;
       if (generation !== undefined) {
         try {
-          const committed = await this.storageOperation(() =>
-            this.storage.commit(
-              {
-                schema: CLIENT_CACHE_SCHEMA,
-                scope,
-                key,
-                domain: resource.domain,
-                representation: resource.representation,
-                payload,
-                bytes: utf8ByteLength(payload),
-                validatedAt,
-                accessedAt: validatedAt,
-                retainUntil:
-                  response.cacheable === false ||
-                  resource.validateStored?.(data) === false
-                    ? validatedAt
-                    : validatedAt + policy.retainMs,
-                ...(page
-                  ? {
-                      pageFamily,
-                      pageIndex: page.index,
-                      pageRevision: page.revision,
-                    }
-                  : {}),
-                ...(response.status === "not-modified"
-                  ? { ...validators(entry), ...validators(response) }
-                  : validators(response)),
-              },
-              generation!,
-              this.limits,
-              this.now(),
-            ),
+          const committed = await this.storageOperation(
+            () => {
+              check();
+              return this.storage.commit(
+                {
+                  schema: CLIENT_CACHE_SCHEMA,
+                  scope,
+                  key,
+                  domain: resource.domain,
+                  representation: resource.representation,
+                  payload,
+                  bytes: utf8ByteLength(payload),
+                  validatedAt,
+                  accessedAt: validatedAt,
+                  retainUntil:
+                    response.cacheable === false ||
+                    resource.validateStored?.(data) === false
+                      ? validatedAt
+                      : validatedAt + policy.retainMs,
+                  ...(page
+                    ? {
+                        pageFamily,
+                        pageIndex: page.index,
+                        pageRevision: page.revision,
+                      }
+                    : {}),
+                  ...(response.status === "not-modified"
+                    ? { ...validators(entry), ...validators(response) }
+                    : validators(response)),
+                },
+                generation!,
+                this.limits,
+                this.now(),
+              );
+            },
+            undefined,
+            flight.controller.signal,
           );
           check();
           if (committed.status === "obsolete")
@@ -538,7 +549,8 @@ export class ClientReadCache {
           // scope again until an explicit successful clear fences that write.
           // This is persistence quarantine only: the valid network result and
           // unrelated resources/accounts must remain usable.
-          this.blockedStorageScopes.add(scope);
+          if (!(error instanceof CacheStorageNotStartedError))
+            this.blockedStorageScopes.add(scope);
           this.record(resource.domain, "storage-failure");
         }
       }

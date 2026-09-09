@@ -459,11 +459,21 @@ one transient native/IndexedDB open failure must not disable persistence for the
 whole runtime. Keep peer subscriptions attached after recovery. Explicit JSON
 requests have a 15-second deadline including body parsing and release their
 concurrency slots on timeout; parent cancellation remains an obsolete read.
-Opened-storage operations also have a two-second UI deadline, with at most eight
-still-running native operations per owner. A timed-out write quarantines that
+Opened-storage operations share a two-second queue-and-execution UI deadline,
+with at most eight still-running native operations and 64 FIFO waiting items per
+owner. Healthy multi-cover bursts wait for a slot instead of immediately skipping
+local storage. Full/expired/cancelled waiting work is explicitly classified as
+not started, removed from the queue and never executed later. Queued reads/writes
+carry their owner's abort signal and recheck scope/epoch at actual start. Admission
+failure cannot quarantine persistence as an uncertain write. A timed-out started
+operation retains its slot until native settlement; late URI results are released.
+A timed-out write quarantines that
 scope's persistence until a successful clear; its eventual completion cannot
 overwrite a newer cached result. Online results still display, while a failed
 usage/clear reports failure instead of claiming zero bytes or successful cleanup.
+Once a media commit has settled, failure of its following read is not an unknown
+write and must not quarantine the scope. Denial/no-store/clear failures retain
+their separate fail-closed rules.
 
 JSON reads waiting for a scope clear must observe the latest queued clear, not
 only the tail captured when the read began. The entire queue wait shares one
@@ -482,6 +492,17 @@ within the same single two-second budget before restoring durable metadata or
 capturing a write generation. Timeout, failed-clear quarantine, cancellation and
 scope/ABA retirement follow the JSON rules above; successful recovery stays with
 the clear owner. This does not change explicit-download ownership or cleanup.
+
+An image's `no-store` response joins that same key-clear tail without cancelling
+its own valid online result. Both initial reads and commits check the latest tail
+and admit storage in the same synchronous step; yielding between them can turn a
+concurrent clear into an unnecessary network-only fallback. Waiting before a
+commit never replaces its captured generation. A no-store caller waits at most
+two seconds for cleanup, while the independent clear owner continues withdrawing
+the old entity. A successful clear releases only its own temporary block; an
+independent uncertain write remains quarantined until a successful full-scope
+recovery clear. Other cacheable covers must not lose persistence simply because
+one image is no-store.
 
 Conditional sources return explicit 200/304 variants. ETags are opaque, not
 monotonic versions. A 304 with no valid local entity triggers one unconditional
@@ -626,6 +647,13 @@ authority.
 `useMediaReadModel` owns a visible image's file-URI lease, display deadline and
 account/denial transitions. Its expiry timer is independent of background request
 completion. Web `CachedImage` admits lazy covers through IntersectionObserver;
+its image box and alt semantics remain mounted, but the image is transparent
+until its current URI has loaded successfully (or is already complete with a
+nonzero natural width). Do not visibly render a source-less image while hashing
+or reading local storage: Chromium can paint the broken-image/alt fallback even
+without an image error event. Reset the presentation on URI loss/replacement and
+decode failure; preserve caller styling once loaded. Test transient frames on
+actual route re-entry as well as eventual decoding.
 PodcastArtworkImage retains its three-image DOM admission queue. The native
 `CachedCoverImage` uses Expo Image's memory-only policy with scope-aware cache and
 recycling keys; the explicit scoped file service is its only persistent owner.

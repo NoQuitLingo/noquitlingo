@@ -165,3 +165,160 @@ test("the actual shelf restores before remote validation, replaces old tails and
     deniedCalls,
   );
 });
+
+test("a multi-cover shelf never paints broken placeholders and restores every cover on warm re-entry", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1200 });
+  await installAuthenticatedSession(page);
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6pGQAAAAASUVORK5CYII=",
+    "base64",
+  );
+  let assetRequests = 0;
+  await page.addInitScript(() => {
+    const evidence = { frames: 0, pending: 0, broken: 0 };
+    Object.assign(window, { __coverFrames: evidence });
+    const sample = () => {
+      evidence.frames++;
+      for (const image of document.querySelectorAll<HTMLImageElement>(
+        'img[alt^="Persistent cover "]',
+      )) {
+        const rect = image.getBoundingClientRect();
+        if (
+          rect.width === 0 ||
+          rect.height === 0 ||
+          rect.bottom <= 0 ||
+          rect.top >= innerHeight
+        )
+          continue;
+        const style = getComputedStyle(image);
+        if (style.display === "none" || style.visibility === "hidden") continue;
+        if (
+          !image.getAttribute("src") ||
+          (image.complete && image.naturalWidth === 0)
+        ) {
+          evidence.pending++;
+          if (Number(style.opacity) > 0) evidence.broken++;
+        }
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await installStrictApiMock(
+    page,
+    "persistent multi-cover shelf",
+    async (route, url) => {
+      if (url.pathname === "/api/content/asset") {
+        assetRequests++;
+        await route.fulfill({
+          body: png,
+          contentType: "image/png",
+          headers: { "Cache-Control": "private, max-age=86400" },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/content/local-source-library") {
+        const limit = Number(url.searchParams.get("items_limit") ?? 0);
+        await route.fulfill({
+          json: {
+            schema_version: "1.0",
+            sources: [
+              {
+                source_db_id: 1,
+                source_id: "builtin:reading:local",
+                source_type: "reading",
+                title: "Cover shelf",
+                item_count: 13,
+                items_limit: limit,
+                items_offset: 0,
+                has_more_items: false,
+                library_collections: [],
+                classification_status: {
+                  status: "completed",
+                  pending_item_count: 0,
+                },
+                items: Array.from(
+                  { length: Math.min(limit, 13) },
+                  (_, index) => ({
+                    item_db_id: index + 1,
+                    item_id: `cover-${index}`,
+                    title: `Persistent cover ${index}`,
+                    item_type: "epub",
+                    index_status: "indexed",
+                    mode_capabilities: { reading: "native" },
+                    cover: {
+                      thumbnail_url: `/api/content/asset?source_id=epub%3Acover-${index}&path=cover.png`,
+                      version: "cover-v1",
+                    },
+                  }),
+                ),
+              },
+            ],
+          },
+        });
+        return true;
+      }
+      if (url.pathname === "/api/content/index/status") {
+        await route.fulfill({
+          json: {
+            schema_version: "1.0",
+            scope: "reading",
+            status: "idle",
+            rerun_requested: false,
+            generation: 1,
+            stats: {},
+          },
+        });
+        return true;
+      }
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      return fulfillNavBootstrapRoute(route, url);
+    },
+  );
+  const covers = page.locator('img[alt^="Persistent cover "]');
+  const ready = async () => {
+    await expect(covers).toHaveCount(13);
+    await expect
+      .poll(() =>
+        covers.evaluateAll(
+          (images) =>
+            images.filter((image) => {
+              const img = image as HTMLImageElement;
+              return (
+                img.complete &&
+                img.naturalWidth > 0 &&
+                img.dataset.clientMediaSource === "local" &&
+                Number(getComputedStyle(img).opacity) > 0
+              );
+            }).length,
+        ),
+      )
+      .toBe(13);
+    const evidence = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __coverFrames: { frames: number; pending: number; broken: number };
+          }
+        ).__coverFrames,
+    );
+    expect(evidence.frames).toBeGreaterThan(0);
+    expect(evidence.broken).toBe(0);
+  };
+  await page.goto("/sources");
+  await ready();
+  expect(assetRequests).toBe(13);
+  await page.getByRole("button", { name: "Home", exact: true }).first().click();
+  await expect(covers).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Sources", exact: true })
+    .first()
+    .click();
+  await ready();
+  expect(assetRequests).toBe(13);
+  await page.reload();
+  await ready();
+  expect(assetRequests).toBe(13);
+});

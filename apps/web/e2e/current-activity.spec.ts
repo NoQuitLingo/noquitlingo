@@ -240,6 +240,7 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       return true;
     case "/api/content/source-summary":
       await fulfillJson(route, {
+        schema_version: "1.0",
         collections: {
           reading: {
             count: 10,
@@ -952,7 +953,8 @@ test("podcast player publishes media context and interaction events", async ({
     page.getByRole("heading", { name: "Context Podcast Episode" }),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Intensive" }).click();
+  // This route is already the Intensive shell and starts with masked text.
+  await page.getByRole("button", { name: "Show transcript" }).click();
 
   await expect
     .poll(async () =>
@@ -984,10 +986,7 @@ test("podcast player publishes media context and interaction events", async ({
       transcriptStart: 0,
     });
 
-  await page
-    .locator('[data-audio-segment-index="0"]')
-    .getByRole("button", { name: /Bookmark sentence/ })
-    .click();
+  await page.getByRole("button", { name: "Save sentence (B)" }).click();
   await page
     .locator('[data-audio-segment-index="0"] [data-word="context"]')
     .click();
@@ -1168,7 +1167,7 @@ test("casual audiobook publishes live playback and replay context", async ({
       playbackRate: 1,
     });
 
-  await page.getByTitle("Jump backward 30s").click();
+  await page.getByRole("button", { name: "Jump backward 30 seconds" }).click();
 
   await expect
     .poll(async () =>
@@ -1229,7 +1228,8 @@ test("route changes clean up page-specific Current Activity", async ({
     .toMatchObject({
       primarySourceId: "web:nav-dashboard",
       primaryStateType: "navigation",
-      hasProductJourney: true,
+      // Ambient journey coverage is not a concurrent Consumer activity.
+      hasProductJourney: false,
       hasStalePlayer: false,
     });
 });

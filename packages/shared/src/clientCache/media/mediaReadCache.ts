@@ -2,6 +2,7 @@ import { CacheReadError } from "../errors";
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import {
   CACHE_STORAGE_DEADLINE_MS,
+  CacheStorageNotStartedError,
   createStorageDeadline,
 } from "../storageDeadline";
 import type { CacheDenialReason, CacheValidators } from "../types";
@@ -85,7 +86,9 @@ export class MediaReadCache {
   private flights = new Map<string, Flight>();
   private changes = new Set<(event: MediaCacheChange) => void>();
   private clearing = new Map<string, Promise<boolean>>();
-  private blocked = new Set<string>();
+  // A clear owns its temporary block; null means an independent failed/uncertain
+  // operation. A successful key clear must not release another operation's block.
+  private blocked = new Map<string, Promise<boolean> | null>();
   private operation = createStorageDeadline();
   private active = 0;
   private waiters = new Set<() => void>();
@@ -162,9 +165,16 @@ export class MediaReadCache {
       } else this.cancel();
     }
     this.emit({ kind: "invalidate", scope, reason, key });
+    return this.clearStorage(scope, reason, key);
+  }
+  private async clearStorage(
+    scope: string,
+    reason?: CacheDenialReason,
+    key?: string,
+  ): Promise<boolean> {
     const previous = this.clearing.get(scope);
-    const recoveringFailedClear = this.blocked.has(scope) && !previous;
-    this.blocked.add(scope);
+    const recoveringFailedClear =
+      this.blocked.has(scope) && this.blocked.get(scope) !== previous;
     const operation = (async () => {
       const previousSucceeded = await previous;
       try {
@@ -183,12 +193,52 @@ export class MediaReadCache {
       }
     })();
     this.clearing.set(scope, operation);
+    this.blocked.set(scope, operation);
     const succeeded = await operation;
     if (this.clearing.get(scope) === operation) {
       this.clearing.delete(scope);
-      if (succeeded) this.blocked.delete(scope);
+      if (this.blocked.get(scope) === operation) {
+        if (succeeded) this.blocked.delete(scope);
+        else this.blocked.set(scope, null);
+      }
     }
     return succeeded;
+  }
+  private async afterClearing<T>(
+    scope: string,
+    signal: AbortSignal,
+    check: () => void,
+    admit: (cleared: boolean) => T | Promise<T>,
+  ): Promise<T> {
+    let invalidation = this.clearing.get(scope);
+    if (!invalidation) return admit(true);
+    let expired = false;
+    let timer!: ReturnType<typeof setTimeout>;
+    let interrupt!: () => void;
+    const interrupted = new Promise<void>((resolve) => {
+      interrupt = resolve;
+      timer = setTimeout(() => {
+        expired = true;
+        resolve();
+      }, CACHE_STORAGE_DEADLINE_MS);
+      signal.addEventListener("abort", interrupt, { once: true });
+      if (signal.aborted) resolve();
+    });
+    try {
+      // Different keys can append a clear without cancelling this flight.
+      // Drain the latest tail within one budget, including before a commit.
+      while (invalidation && !expired) {
+        await Promise.race([invalidation, interrupted]);
+        check();
+        invalidation = this.clearing.get(scope);
+      }
+      // Admit synchronously after checking the tail: yielding back to a caller
+      // here would let a new no-store clear turn healthy storage into a skip.
+      return admit(!expired);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", interrupt);
+    }
   }
   read(
     resource: MediaResource,
@@ -303,49 +353,30 @@ export class MediaReadCache {
       flight.held.add(held);
       return held;
     };
-    let invalidation = this.clearing.get(scope);
-    let clearWaitExpired = false;
-    if (invalidation) {
-      // Different image keys can append a clear without cancelling this flight.
-      // Drain the current tail, within one budget, before deciding disk eligibility.
-      let timer!: ReturnType<typeof setTimeout>;
-      let interrupt!: () => void;
-      const interrupted = new Promise<void>((resolve) => {
-        interrupt = resolve;
-        timer = setTimeout(() => {
-          clearWaitExpired = true;
-          resolve();
-        }, CACHE_STORAGE_DEADLINE_MS);
-        flight.controller.signal.addEventListener("abort", interrupt, {
-          once: true,
-        });
-        if (flight.controller.signal.aborted) resolve();
-      });
-      try {
-        while (invalidation && !clearWaitExpired) {
-          await Promise.race([invalidation, interrupted]);
-          check();
-          invalidation = this.clearing.get(scope);
-        }
-      } finally {
-        clearTimeout(timer);
-        flight.controller.signal.removeEventListener("abort", interrupt);
-      }
-    }
     check();
     let generation: number | undefined;
     let entry: MediaEntry | null = null;
     let cached: HeldResult | undefined;
     const readStorage = () =>
       this.operation(
-        () => this.storage.read(scope, resource.key, this.now()),
+        () => {
+          check();
+          return this.storage.read(scope, resource.key, this.now());
+        },
         (snapshot) => snapshot.file?.release(),
+        flight.controller.signal,
       );
-    if (!clearWaitExpired && !this.blocked.has(scope)) {
-      try {
-        // A late timed-out read may allocate a Blob URL; release it if nobody can
-        // observe it. Timing out does not cancel an uninterruptible native driver.
-        const snapshot = await readStorage();
+    try {
+      // A late timed-out read may allocate a Blob URL; release it if nobody can
+      // observe it. Timing out does not cancel an uninterruptible native driver.
+      const snapshot = await this.afterClearing(
+        scope,
+        flight.controller.signal,
+        check,
+        (cleared) =>
+          cleared && !this.blocked.has(scope) ? readStorage() : null,
+      );
+      if (snapshot) {
         generation = snapshot.generation;
         entry = snapshot.entry;
         const file = hold(snapshot.file);
@@ -360,9 +391,9 @@ export class MediaReadCache {
             source: "disk",
             refreshFailed: false,
           };
-      } catch (error) {
-        if (error instanceof CacheReadError) throw error;
       }
+    } catch (error) {
+      if (error instanceof CacheReadError) throw error;
     }
     check();
     if (cached) {
@@ -444,15 +475,15 @@ export class MediaReadCache {
       canRetry = true,
     ): Promise<HeldResult> => {
       if (!response.cacheable) {
-        this.blocked.add(scope);
-        try {
-          await this.operation(() =>
-            this.storage.invalidate(scope, resource.key),
-          );
-          this.blocked.delete(scope);
-        } catch {
-          /* Do not restore an older persisted entity after no-store. */
-        }
+        // Withdraw the old entity through the shared clear owner without
+        // cancelling this valid no-store response or refreshing it in a loop.
+        void this.clearStorage(scope, undefined, resource.key);
+        await this.afterClearing(
+          scope,
+          flight.controller.signal,
+          check,
+          () => undefined,
+        );
         check();
         return {
           file: null,
@@ -461,8 +492,10 @@ export class MediaReadCache {
           refreshFailed: false,
         };
       }
+      check();
       const now = this.now();
-      if (generation !== undefined && !this.blocked.has(scope)) {
+      if (generation !== undefined) {
+        let writeSettled = false;
         try {
           const metadata = {
             scope,
@@ -483,22 +516,34 @@ export class MediaReadCache {
               ? { lastModified: response.lastModified }
               : {}),
           };
-          const committed = response.cacheable
-            ? await this.operation(() =>
-                response.status === "modified"
-                  ? this.storage.commit(
-                      metadata,
-                      response.bytes,
-                      generation!,
-                      now,
-                    )
-                  : this.storage.revalidate(
-                      { ...metadata, fileId: entry!.fileId },
-                      generation!,
-                      now,
-                    ),
-              )
-            : "rejected";
+          const committed = await this.afterClearing(
+            scope,
+            flight.controller.signal,
+            check,
+            (cleared) => {
+              if (!cleared || this.blocked.has(scope)) return null;
+              return this.operation(
+                () => {
+                  check();
+                  return response.status === "modified"
+                    ? this.storage.commit(
+                        metadata,
+                        response.bytes,
+                        generation!,
+                        now,
+                      )
+                    : this.storage.revalidate(
+                        { ...metadata, fileId: entry!.fileId },
+                        generation!,
+                        now,
+                      );
+                },
+                undefined,
+                flight.controller.signal,
+              );
+            },
+          );
+          writeSettled = true;
           check();
           if (committed === "obsolete") throw new CacheReadError("obsolete");
           if (committed === "stored") {
@@ -515,7 +560,11 @@ export class MediaReadCache {
           }
           // The OS may reclaim a file between the initial local read and 304.
           // Re-fetch the entity once instead of treating that 304 as an image.
-          if (response.status === "not-modified" && canRetry) {
+          if (
+            committed !== null &&
+            response.status === "not-modified" &&
+            canRetry
+          ) {
             const release = await this.acquire(flight.controller.signal);
             let replacement: ConditionalImage;
             try {
@@ -562,7 +611,10 @@ export class MediaReadCache {
           }
         } catch (error) {
           if (error instanceof CacheReadError) throw error;
-          this.blocked.add(scope);
+          // Queue refusal cannot produce a late write; a failed follow-up read
+          // cannot make an already-settled commit's outcome unknown either.
+          if (!writeSettled && !(error instanceof CacheStorageNotStartedError))
+            this.blocked.set(scope, null);
         }
       }
       check();

@@ -43,6 +43,14 @@ const cached = (): MediaReadResult => ({
   source: "disk",
   refreshFailed: false,
 });
+function loadCover() {
+  const image = screen.getByAltText("Cover");
+  Object.defineProperties(image, {
+    complete: { configurable: true, value: true },
+    naturalWidth: { configurable: true, value: 120 },
+  });
+  fireEvent.load(image);
+}
 beforeEach(() => {
   fixture.scope = "alice";
   fixture.listeners.clear();
@@ -69,6 +77,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("admits lazy covers only near the viewport and releases cached URI leases on unmount", async () => {
   const view = render(<CachedImage src={uri} alt="Cover" />);
   expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
+  expect(screen.getByAltText("Cover")).not.toBeVisible();
   expect(fixture.read).not.toHaveBeenCalled();
   await act(async () => fixture.intersect?.(false));
   expect(fixture.read).not.toHaveBeenCalled();
@@ -80,6 +89,9 @@ it("admits lazy covers only near the viewport and releases cached URI leases on 
     ),
   );
   expect(fixture.read).toHaveBeenCalledOnce();
+  expect(screen.getByAltText("Cover")).not.toBeVisible();
+  loadCover();
+  expect(screen.getByAltText("Cover")).toBeVisible();
   expect(screen.getByAltText("Cover")).toHaveAttribute(
     "data-client-media-source",
     "local",
@@ -118,6 +130,7 @@ it("releases a podcast admission slot on denial without an image load event or p
     );
   });
   expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
+  expect(screen.getByAltText("Cover")).not.toBeVisible();
   expect(onSettled).toHaveBeenCalledOnce();
   expect(onError).not.toHaveBeenCalled();
   fireEvent(window, new Event("online"));
@@ -149,4 +162,155 @@ it("does not resurrect old account data after the scope is disabled during a ref
   await act(async () => finish(cached()));
   expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
   expect(release).toHaveBeenCalledTimes(2);
+});
+
+it("never paints a source-less cover on a warm route remount, and preserves caller styles after load", async () => {
+  const props = {
+    src: uri,
+    alt: "Cover",
+    loading: "eager" as const,
+    style: { opacity: 0.6, width: 120 },
+  };
+  const first = render(<CachedImage {...props} />);
+  await waitFor(() =>
+    expect(screen.getByAltText("Cover")).toHaveAttribute(
+      "src",
+      "blob:local-cover",
+    ),
+  );
+  loadCover();
+  expect(screen.getByAltText("Cover")).toBeVisible();
+  expect(screen.getByAltText("Cover")).toHaveStyle({
+    opacity: "0.6",
+    width: "120px",
+  });
+  first.unmount();
+
+  let restore!: (result: MediaReadResult) => void;
+  fixture.read.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        restore = resolve;
+      }),
+  );
+  render(<CachedImage {...props} />);
+  expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
+  expect(screen.getByAltText("Cover")).not.toBeVisible();
+  expect(screen.getByAltText("Cover")).toHaveStyle({ width: "120px" });
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(2));
+  await act(async () => restore(cached()));
+  expect(screen.getByAltText("Cover")).not.toBeVisible();
+  loadCover();
+  expect(screen.getByAltText("Cover")).toHaveStyle({ opacity: "0.6" });
+});
+
+it("keeps an undecoded remote fallback hidden and reports its terminal failure", async () => {
+  fixture.read.mockResolvedValue({
+    ...cached(),
+    file: null,
+    source: "network",
+  });
+  const onError = vi.fn();
+  render(
+    <CachedImage src={uri} alt="Cover" loading="eager" onError={onError} />,
+  );
+  await waitFor(() =>
+    expect(screen.getByAltText("Cover")).toHaveAttribute("src", uri),
+  );
+  expect(screen.getByAltText("Cover")).not.toBeVisible();
+  fireEvent.error(screen.getByAltText("Cover"));
+  expect(onError).toHaveBeenCalledOnce();
+  expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
+  expect(screen.getByAltText("Cover")).not.toBeVisible();
+});
+
+it("hides the replaced image until the new URI has loaded in the same element", async () => {
+  const view = render(<CachedImage src={uri} alt="Cover" loading="eager" />);
+  await waitFor(() =>
+    expect(screen.getByAltText("Cover")).toHaveAttribute(
+      "src",
+      "blob:local-cover",
+    ),
+  );
+  loadCover();
+  const image = screen.getByAltText("Cover");
+  Object.defineProperties(image, {
+    complete: { configurable: true, value: false },
+    naturalWidth: { configurable: true, value: 0 },
+  });
+  fixture.read.mockResolvedValue({
+    ...cached(),
+    file: { ...cached().file!, uri: "blob:replacement" },
+  });
+  view.rerender(
+    <CachedImage
+      src={`${uri}&document_revision=new`}
+      alt="Cover"
+      loading="eager"
+    />,
+  );
+  expect(screen.getByAltText("Cover")).toBe(image);
+  expect(image).not.toBeVisible();
+  await waitFor(() => expect(image).toHaveAttribute("src", "blob:replacement"));
+  expect(image).not.toBeVisible();
+  loadCover();
+  expect(image).toBeVisible();
+});
+
+it("keeps a failed local decode hidden during repair without invoking the terminal error fallback", async () => {
+  const onError = vi.fn();
+  render(
+    <CachedImage src={uri} alt="Cover" loading="eager" onError={onError} />,
+  );
+  await waitFor(() =>
+    expect(screen.getByAltText("Cover")).toHaveAttribute(
+      "src",
+      "blob:local-cover",
+    ),
+  );
+  loadCover();
+  const image = screen.getByAltText("Cover");
+  Object.defineProperty(image, "naturalWidth", {
+    configurable: true,
+    value: 0,
+  });
+  let repair!: (result: MediaReadResult) => void;
+  fixture.read.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        repair = resolve;
+      }),
+  );
+  fireEvent.error(image);
+  expect(image).not.toBeVisible();
+  await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(2));
+  await act(async () =>
+    repair({ ...cached(), file: { ...cached().file!, uri: "blob:repaired" } }),
+  );
+  expect(image).toHaveAttribute("src", "blob:repaired");
+  expect(image).not.toBeVisible();
+  loadCover();
+  expect(image).toBeVisible();
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("reveals an already-complete valid image without waiting for another load event", async () => {
+  const complete = vi
+    .spyOn(HTMLImageElement.prototype, "complete", "get")
+    .mockReturnValue(true);
+  const width = vi
+    .spyOn(HTMLImageElement.prototype, "naturalWidth", "get")
+    .mockReturnValue(120);
+  try {
+    render(<CachedImage src={uri} alt="Cover" loading="eager" />);
+    expect(screen.getByAltText("Cover")).not.toBeVisible();
+    await waitFor(() => expect(screen.getByAltText("Cover")).toBeVisible());
+    expect(screen.getByAltText("Cover")).toHaveAttribute(
+      "src",
+      "blob:local-cover",
+    );
+  } finally {
+    complete.mockRestore();
+    width.mockRestore();
+  }
 });
