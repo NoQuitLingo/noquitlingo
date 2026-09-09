@@ -38,6 +38,11 @@ uv run pytest tests/test_database_connection_lifecycle.py tests/integration/test
 $env:LUMORA_TEST_POSTGRES_URL = "postgresql+asyncpg://.../lumora_test_rehearsal"
 uv run pytest tests/integration/test_connection_lifecycle_postgres.py -m integration -v
 
+# Portable database seams exercised on real PostgreSQL (owned temporary schema):
+# JSONB/UUID/enum/UTC round trips, independent row locks/SKIP LOCKED,
+# and durable AUI input plus LISTEN/NOTIFY across connections.
+uv run pytest tests/integration/test_database_capabilities_postgres.py -m integration -v
+
 # External provider checks only when explicitly intended
 uv run pytest -m external -v
 
