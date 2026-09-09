@@ -62,7 +62,11 @@ returns 401 to the native owner; it never renews credentials itself. Do not inve
 an expiry or extend cached admission when a token changes. The configured backend
 is immutable for this lifetime, including on a Vite dev port; a bridge command
 cannot replace it. All commands and replies carry the session/scope/source
-envelope; native message delivery additionally checks the actual WebView URL.
+envelope; native message delivery additionally checks either the full reader URL
+or the origin-only URL reported by Android's modern WebMessageListener. Keep this
+message predicate separate from the strict full-path navigation/credential guard;
+accepting a message origin must never permit navigation to another same-origin
+page or bypass the session/scope/source envelope.
 
 The native bootstrap uses `NativePdfReaderApp`, not the ordinary browser
 AuthProvider/background-job tree. An ordinary browser at `/mobile-pdf` still uses

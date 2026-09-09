@@ -179,6 +179,22 @@ export const isAllowedPdfReaderUrl = (
   }
 };
 
+/** Message transport only; navigation and auth injection still require the reader path. */
+export const isAllowedPdfReaderMessageUrl = (
+  url: string,
+  expectedReaderUrl: string,
+) => {
+  // Android's WebMessageListener reports sourceOrigin, while the legacy bridge
+  // and iOS report the full URL. The session envelope remains mandatory for both.
+  if (isAllowedPdfReaderUrl(url, expectedReaderUrl)) return true;
+  try {
+    const { origin } = new URL(expectedReaderUrl);
+    return origin !== "null" && (url === origin || url === `${origin}/`);
+  } catch {
+    return false;
+  }
+};
+
 export const parsePdfReaderBridgeMessage = (
   value: string,
   expectedSourceId: string,

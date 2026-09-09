@@ -147,6 +147,75 @@ afterEach(async () => {
 });
 
 describe("native PDF host lifetime", () => {
+  it.each(["origin", "origin-slash", "reader-url"])(
+    "removes the loading overlay only for session-bound READY from the %s message URL",
+    async (kind) => {
+      renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+      await screen.findByTestId("native-pdf-webview");
+      const props = mocks.props;
+      const owner = bootstrap(props).session;
+      const origin = new URL(props.source.uri).origin;
+      const url =
+        kind === "reader-url"
+          ? props.source.uri
+          : kind === "origin-slash"
+            ? `${origin}/`
+            : origin;
+      const ready = {
+        type: "PDF_READY",
+        sourceId: owner.sourceId,
+        pageCount: 387,
+      };
+      const rejected = [
+        { owner, url: "https://unrelated.test" },
+        { owner, url: "https://unrelated.test/mobile-pdf/book" },
+        { owner, url: `${origin}/mobile-pdf/other` },
+        { owner: { ...owner, id: "another-reader-session" }, url },
+        { owner: { ...owner, scope: "another-account" }, url },
+        { owner: { ...owner, sourceId: "pdf:other:0" }, url },
+      ];
+      for (const candidate of rejected) {
+        await act(async () => {
+          message(props, ready, candidate.owner, candidate.url);
+        });
+        expect(screen.getByText("Loading PDF…")).toBeTruthy();
+      }
+      await act(async () => {
+        message(props, { ...ready, sourceId: "pdf:other:0" }, owner, url);
+      });
+      expect(screen.getByText("Loading PDF…")).toBeTruthy();
+      await act(async () => {
+        message(props, ready, owner, url);
+      });
+      expect(screen.queryByText("Loading PDF…")).toBeNull();
+    },
+  );
+
+  it("keeps navigation restricted to the full reader URL even when messages use an origin", async () => {
+    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+    await screen.findByTestId("native-pdf-webview");
+    const props = mocks.props;
+    const url = props.source.uri;
+    const origin = new URL(url).origin;
+    expect(props.onShouldStartLoadWithRequest({ url })).toBe(true);
+    expect(props.onShouldStartLoadWithRequest({ url: `${url}#page=3` })).toBe(
+      true,
+    );
+    for (const rejected of [
+      origin,
+      `${origin}/`,
+      `${origin}/mobile-pdf/other`,
+      `${origin}/settings`,
+      "https://unrelated.test/mobile-pdf/book",
+    ]) {
+      await act(async () => {
+        expect(props.onShouldStartLoadWithRequest({ url: rejected })).toBe(
+          false,
+        );
+      });
+    }
+  });
+
   it("notifies native domains only for confirmed same-session changes, not viewport movement", async () => {
     const changed = vi.fn();
     const unsubscribe = subscribeContentProgressChanged(changed);
@@ -206,106 +275,125 @@ describe("native PDF host lifetime", () => {
       unsubscribe();
     }
   });
-  it("routes only trusted, session-bound PDF cache requests to the existing native storage", async () => {
-    renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
-    await screen.findByTestId("native-pdf-webview");
-    const props = mocks.props;
-    const owner = bootstrap(props).session;
-    const key = createCacheKey({
-      domain: "visual-content",
-      representation: "pdf-manifest-v1",
-      id: owner.sourceId,
-      parameters: { locale: "en-US" },
-    });
-    const packet = {
-      type: "PDF_CACHE_REQUEST",
-      requestId: 1,
-      expiresAt: Date.now() + 1500,
-      operation: "read",
-      key,
-    };
-    const replies = () =>
-      mocks.inject.mock.calls
-        .map(([script]) => {
-          const literal = /data: (".*") }/.exec(script)?.[1];
-          return literal
-            ? (unwrapPdfReaderMessage(JSON.parse(literal), owner) as {
-                type: string;
-                requestId: number;
-              })
-            : null;
-        })
-        .filter((row) => row?.type === "PDF_CACHE_RESULT");
-    await act(async () => {
-      message(props, packet, owner, "https://other.test/mobile-pdf/book");
-    });
-    expect(replies()).toHaveLength(0);
-    await act(async () => {
-      message(props, packet);
-    });
-    await waitFor(() =>
-      expect(replies()).toContainEqual({
-        type: "PDF_CACHE_RESULT",
+  it.each(["origin", "reader-url"])(
+    "routes only trusted, session-bound %s PDF cache requests to the existing native storage",
+    async (kind) => {
+      renderWithProviders(<WebViewPdfReaderScreen itemId="book" />);
+      await screen.findByTestId("native-pdf-webview");
+      const props = mocks.props;
+      const owner = bootstrap(props).session;
+      const url =
+        kind === "origin" ? new URL(props.source.uri).origin : props.source.uri;
+      const key = createCacheKey({
+        domain: "visual-content",
+        representation: "pdf-manifest-v1",
+        id: owner.sourceId,
+        parameters: { locale: "en-US" },
+      });
+      const packet = {
+        type: "PDF_CACHE_REQUEST",
         requestId: 1,
-        ok: true,
-        result: { generation: 0, entry: null },
-      }),
-    );
-    const payload = JSON.stringify({
-      id: owner.sourceId,
-      source_type: "pdf",
-      title: "Native manifest",
-      metadata: {
-        document_revision: `sha256:${"a".repeat(64)}`,
-        page_count: 1,
-        page_refs: [{ index: 0, asset_path: "pages/0" }],
-      },
-    });
-    await act(async () => {
-      message(props, {
-        ...packet,
-        requestId: 2,
-        operation: "commit",
-        generation: 0,
-        entry: {
-          schema: 1,
-          scope,
-          key,
-          domain: "visual-content",
-          representation: "pdf-manifest-v1",
-          payload,
-          validatedAt: Date.now(),
-          retainUntil: Date.now() + 60000,
+        expiresAt: Date.now() + 1500,
+        operation: "read",
+        key,
+      };
+      const replies = () =>
+        mocks.inject.mock.calls
+          .map(([script]) => {
+            const literal = /data: (".*") }/.exec(script)?.[1];
+            return literal
+              ? (unwrapPdfReaderMessage(JSON.parse(literal), owner) as {
+                  type: string;
+                  requestId: number;
+                })
+              : null;
+          })
+          .filter((row) => row?.type === "PDF_CACHE_RESULT");
+      await act(async () => {
+        message(props, packet, owner, "https://other.test/mobile-pdf/book");
+        message(props, packet, owner, "https://other.test");
+        message(props, packet, { ...owner, id: "another-reader-session" }, url);
+        message(props, packet, { ...owner, scope: "another-account" }, url);
+        message(props, packet, { ...owner, sourceId: "pdf:other:0" }, url);
+      });
+      expect(replies()).toHaveLength(0);
+      await act(async () => {
+        message(props, packet, owner, url);
+      });
+      await waitFor(() =>
+        expect(replies()).toContainEqual({
+          type: "PDF_CACHE_RESULT",
+          requestId: 1,
+          ok: true,
+          result: { generation: 0, entry: null },
+        }),
+      );
+      const payload = JSON.stringify({
+        id: owner.sourceId,
+        source_type: "pdf",
+        title: "Native manifest",
+        metadata: {
+          document_revision: `sha256:${"a".repeat(64)}`,
+          page_count: 1,
+          page_refs: [{ index: 0, asset_path: "pages/0" }],
         },
       });
-    });
-    await waitFor(() =>
-      expect(replies()).toContainEqual(
-        expect.objectContaining({
-          requestId: 2,
-          ok: true,
-          result: expect.objectContaining({ status: "stored" }),
-        }),
-      ),
-    );
-    expect((await storage.read(scope, key, Date.now())).entry?.payload).toBe(
-      payload,
-    );
-    await act(async () => {
-      message(props, {
-        ...packet,
-        requestId: 3,
-        key: key.replace("pdf:book:0", "pdf:other:0"),
+      await act(async () => {
+        message(
+          props,
+          {
+            ...packet,
+            requestId: 2,
+            operation: "commit",
+            generation: 0,
+            entry: {
+              schema: 1,
+              scope,
+              key,
+              domain: "visual-content",
+              representation: "pdf-manifest-v1",
+              payload,
+              validatedAt: Date.now(),
+              retainUntil: Date.now() + 60000,
+            },
+          },
+          owner,
+          url,
+        );
       });
-    });
-    await waitFor(() =>
-      expect(replies()).toContainEqual({
-        type: "PDF_CACHE_RESULT",
-        requestId: 3,
-        ok: false,
-      }),
-    );
-  });
+      await waitFor(() =>
+        expect(replies()).toContainEqual(
+          expect.objectContaining({
+            requestId: 2,
+            ok: true,
+            result: expect.objectContaining({ status: "stored" }),
+          }),
+        ),
+      );
+      expect((await storage.read(scope, key, Date.now())).entry?.payload).toBe(
+        payload,
+      );
+      await act(async () => {
+        message(
+          props,
+          {
+            ...packet,
+            requestId: 3,
+            key: key.replace("pdf:book:0", "pdf:other:0"),
+          },
+          owner,
+          url,
+        );
+      });
+      await waitFor(() =>
+        expect(replies()).toContainEqual({
+          type: "PDF_CACHE_RESULT",
+          requestId: 3,
+          ok: false,
+        }),
+      );
+    },
+  );
 
   it("does not stop the live native WebView during a StrictMode effect probe", async () => {
     renderWithProviders(

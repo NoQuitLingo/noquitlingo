@@ -7,6 +7,7 @@ import {
   getPdfReaderErrorAction,
   getPdfReaderFailureMessage,
   getPdfReaderShellFailureAction,
+  isAllowedPdfReaderMessageUrl,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
 } from "./pdfBridge";
@@ -273,6 +274,12 @@ describe("pdfBridge", () => {
     const readerUrl = "http://192.168.0.101:5173/mobile-pdf/local-book-1";
 
     expect(isAllowedPdfReaderUrl(readerUrl, readerUrl)).toBe(true);
+    expect(isAllowedPdfReaderUrl("http://192.168.0.101:5173", readerUrl)).toBe(
+      false,
+    );
+    expect(isAllowedPdfReaderUrl("http://192.168.0.101:5173/", readerUrl)).toBe(
+      false,
+    );
     expect(
       isAllowedPdfReaderUrl(
         "http://192.168.0.101:5173/mobile-pdf/local-book-1#page=3",
@@ -295,5 +302,49 @@ describe("pdfBridge", () => {
       ),
     ).toBe(false);
     expect(isAllowedPdfReaderUrl("not a url", readerUrl)).toBe(false);
+  });
+
+  it.each([
+    "http://192.168.0.101:5173",
+    "http://192.168.0.101:5173/",
+    "http://192.168.0.101:5173/mobile-pdf/local-book-1",
+    "http://192.168.0.101:5173/mobile-pdf/local-book-1#page=3",
+  ])("accepts the native message URL form %s", (url) => {
+    expect(
+      isAllowedPdfReaderMessageUrl(
+        url,
+        "http://192.168.0.101:5173/mobile-pdf/local-book-1",
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    "http://192.168.0.101:5173/mobile-pdf/local-book-2",
+    "http://192.168.0.101:5173/settings",
+    "http://192.168.0.101:5173/?route=reader",
+    "http://192.168.0.101:5173/#reader",
+    "http://user:password@192.168.0.101:5173/",
+    "https://192.168.0.101:5173",
+    "http://192.168.0.101:8000",
+    "http://192.168.0.101:5173.evil.test/",
+    "https://evil.example",
+    "https://evil.example/mobile-pdf/local-book-1",
+    "null",
+    "about:blank",
+    "not a url",
+  ])("rejects an unrelated or non-origin message URL %s", (url) => {
+    expect(
+      isAllowedPdfReaderMessageUrl(
+        url,
+        "http://192.168.0.101:5173/mobile-pdf/local-book-1",
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects origin-only messages without a valid expected reader URL", () => {
+    expect(
+      isAllowedPdfReaderMessageUrl("https://native.test", "not a url"),
+    ).toBe(false);
+    expect(isAllowedPdfReaderMessageUrl("null", "about:blank")).toBe(false);
   });
 });

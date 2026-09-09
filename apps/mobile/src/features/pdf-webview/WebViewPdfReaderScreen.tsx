@@ -71,6 +71,7 @@ import {
   getPdfReaderErrorAction,
   getPdfReaderFailureMessage,
   getPdfReaderShellFailureAction,
+  isAllowedPdfReaderMessageUrl,
   isAllowedPdfReaderUrl,
   parsePdfReaderBridgeMessage,
   type NativePdfReaderMessage,
@@ -647,7 +648,7 @@ function NativePdfReaderLifetime({
         !session ||
         !isCurrent() ||
         event.nativeEvent.data.length > PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS ||
-        !isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)
+        !isAllowedPdfReaderMessageUrl(event.nativeEvent.url, readerUrl)
       )
         return;
       const payload = unwrapPdfReaderMessage(event.nativeEvent.data, session);
