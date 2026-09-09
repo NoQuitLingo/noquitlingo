@@ -97,6 +97,38 @@ function setup(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("session-owned PDF cache host", () => {
+  it("contains native transport exceptions and releases the completed slot", async () => {
+    const state = setup();
+    state.options.postMessage = vi.fn(() => {
+      throw new Error("native view gone");
+    });
+    state.host.handle({
+      type: "PDF_CACHE_REQUEST",
+      requestId: 1,
+      expiresAt: now + 1000,
+      operation: "read",
+      key,
+    });
+    await vi.waitFor(() =>
+      expect(state.options.postMessage).toHaveBeenCalledTimes(1),
+    );
+    state.options.postMessage = (message) => state.replies.push(message);
+    state.host.handle({
+      type: "PDF_CACHE_REQUEST",
+      requestId: 2,
+      expiresAt: now + 1000,
+      operation: "read",
+      key,
+    });
+    await vi.waitFor(() =>
+      expect(state.replies).toContainEqual({
+        type: "PDF_CACHE_RESULT",
+        requestId: 2,
+        ok: true,
+        result: { entry: null, generation: 0 },
+      }),
+    );
+  });
   it("round trips the projected manifest through real SQLite and keeps its generation fence", async () => {
     const sqlite = new DatabaseSync(":memory:");
     const connection = {

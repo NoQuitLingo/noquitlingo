@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { apiGet, apiPost, apiPut } from "./auth";
+import { apiGet, apiPost, apiPut, authFetch } from "./auth";
 import {
   getPdfBundle,
   getPdfOcrStatus,
@@ -13,6 +13,7 @@ vi.mock("./auth", () => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   apiPut: vi.fn(),
+  authFetch: vi.fn(),
 }));
 
 const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
@@ -31,14 +32,19 @@ describe("pdf api", () => {
   });
 
   it("can request PDF text-layer metadata with the bundle", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(
+      Response.json({ metadata: { text_layer: { pages: [] } } }),
+    );
     await getPdfBundle("pdf:book-one:0", {
       includeTextLayer: true,
       textLayerMinPage: 4,
-      textLayerMaxPage: 8,
+      textLayerMaxPage: 6,
+      documentRevision: DOCUMENT_REVISION,
     });
 
-    expect(apiGet).toHaveBeenCalledWith(
-      "/api/content/bundle?source_id=pdf%3Abook-one%3A0&include_text_layer=true&text_layer_min_page=4&text_layer_max_page=8",
+    expect(authFetch).toHaveBeenCalledWith(
+      `/api/content/bundle?source_id=pdf%3Abook-one%3A0&include_text_layer=true&text_layer_min_page=4&text_layer_max_page=6&document_revision=${encodeURIComponent(DOCUMENT_REVISION)}`,
+      { signal: expect.any(AbortSignal) },
     );
   });
 
@@ -52,6 +58,34 @@ describe("pdf api", () => {
       anchor: { kind: "page", index: 3 },
     });
   });
+
+  it.each([
+    { textLayerMinPage: 0, textLayerMaxPage: 2 },
+    {
+      textLayerMinPage: -1,
+      textLayerMaxPage: 1,
+      documentRevision: DOCUMENT_REVISION,
+    },
+    {
+      textLayerMinPage: 3,
+      textLayerMaxPage: 2,
+      documentRevision: DOCUMENT_REVISION,
+    },
+    {
+      textLayerMinPage: 0,
+      textLayerMaxPage: 3,
+      documentRevision: DOCUMENT_REVISION,
+    },
+  ])(
+    "rejects an unversioned or out-of-budget window before HTTP (%j)",
+    async (options) => {
+      vi.mocked(authFetch).mockClear();
+      await expect(
+        getPdfBundle("pdf:book-one:0", { includeTextLayer: true, ...options }),
+      ).rejects.toThrow("Invalid PDF text window");
+      expect(authFetch).not.toHaveBeenCalled();
+    },
+  );
 
   it("checks and scans current-page PDF OCR", async () => {
     const documentRevision = `sha256:${"a".repeat(64)}`;

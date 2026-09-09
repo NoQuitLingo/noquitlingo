@@ -178,7 +178,13 @@ export function createPdfReaderCacheHost(options: {
         return true;
       lastRequestId = id;
       const reply = (message: PdfCacheHostMessage) => {
-        if (current()) options.postMessage(message);
+        if (current()) {
+          try {
+            options.postMessage(message);
+          } catch {
+            /* Native transport failure does not become an unhandled rejection. */
+          }
+        }
       };
       if (
         pending >= PDF_CACHE_BRIDGE_MAX_PENDING ||

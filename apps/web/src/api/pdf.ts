@@ -3,7 +3,11 @@ import {
   visualActivity,
 } from "@lumoralingo/shared/current-activity";
 import { getActivityPlatform } from "../currentActivity/platform";
-import { apiGet, apiPost, apiPut } from "./auth";
+import { apiGet, apiPost, apiPut, authFetch } from "./auth";
+import { runWithRequestDeadline } from "@lumoralingo/api";
+import { PDF_TEXT_WINDOW_LIMITS } from "@lumoralingo/shared";
+import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
+import { readPdfWindowResponse } from "./pdfWindowResponse";
 import type { ContentOcrResponse } from "./comic";
 
 export interface PdfPageBlock {
@@ -93,6 +97,7 @@ export const getPdfBundle = async (
     textLayerMinPage?: number;
     textLayerMaxPage?: number;
     documentRevision?: string;
+    signal?: AbortSignal;
   },
 ) => {
   const params = new URLSearchParams({ source_id: sourceId });
@@ -105,6 +110,30 @@ export const getPdfBundle = async (
   }
   if (options?.documentRevision) {
     params.set("document_revision", options.documentRevision);
+  }
+  if (options?.includeTextLayer) {
+    const min = options.textLayerMinPage;
+    const max = options.textLayerMaxPage;
+    if (
+      !isExactDocumentRevision(options.documentRevision) ||
+      !Number.isSafeInteger(min) ||
+      !Number.isSafeInteger(max) ||
+      min! < 0 ||
+      max! < min! ||
+      max! - min! > 2
+    )
+      throw new Error("Invalid PDF text window");
+    return runWithRequestDeadline(
+      async (signal) =>
+        readPdfWindowResponse(
+          await authFetch(`/api/content/bundle?${params.toString()}`, {
+            signal,
+          }),
+          signal,
+        ) as Promise<PdfBundle>,
+      PDF_TEXT_WINDOW_LIMITS.timeoutMs,
+      options.signal,
+    );
   }
   return apiGet(
     `/api/content/bundle?${params.toString()}`,

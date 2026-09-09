@@ -222,6 +222,57 @@ export function projectPdfManifest(
   };
 }
 
+/** Validate optional native text independently from the manifest; a window may
+ * not attach text from another source, byte revision, page count or page range. */
+export function projectPdfTextWindow(
+  input: unknown,
+  identity: {
+    sourceId: string;
+    revision: string;
+    pageCount: number;
+    minPage: number;
+    maxPage: number;
+  },
+): PdfManifestTextLayer["pages"] {
+  const value = object(input);
+  const metadata = object(value.metadata);
+  if (
+    value.id !== identity.sourceId ||
+    value.source_type !== "pdf" ||
+    metadata.document_revision !== identity.revision
+  ) {
+    throw Object.assign(new Error("PDF text revision changed"), {
+      status: 409,
+    });
+  }
+  if (
+    !isExactDocumentRevision(identity.revision) ||
+    metadata.page_count !== identity.pageCount
+  )
+    invalid();
+  const layer = metadata.text_layer ?? { pages: [] };
+  for (const input of list(object(layer).pages)) {
+    const page = object(input);
+    // The provider returns page-level extraction failures inside HTTP 200.
+    // Dropping their status would permanently misclassify them as text-free.
+    if (
+      (page.status != null && page.status !== "available") ||
+      page.error_code != null
+    )
+      throw new CacheReadError("unavailable");
+  }
+  const pages = projectTextLayer(layer, identity.pageCount).pages;
+  if (
+    pages.some(
+      (page) =>
+        page.page_index < identity.minPage ||
+        page.page_index > identity.maxPage,
+    )
+  )
+    invalid();
+  return pages;
+}
+
 export function pdfManifestResource(
   request: NavigationRequest,
   sourceId: string,
