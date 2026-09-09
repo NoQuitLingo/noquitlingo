@@ -21,12 +21,22 @@ class DictionaryArtifactReader:
         self.manifest = manifest
         self.db_path = Path(db_path)
 
+    def _connection(self) -> aiosqlite.Connection:
+        # query_only cannot prevent the default read/write open from creating a
+        # missing artifact. Escape the complete absolute path before adding the
+        # SQLite URI option so filenames containing #, %, or ? remain literal.
+        return aiosqlite.connect(
+            f"{self.db_path.resolve().as_uri()}?mode=ro",
+            uri=True,
+            check_same_thread=False,
+        )
+
     async def lookup(self, word: str) -> DictionaryLookupResponse:
         normalized = " ".join((word or "").strip().split())
         if not normalized:
             return self._miss(word)
 
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
             entry_row = await self._lookup_entry_row(conn, normalized)
@@ -66,7 +76,7 @@ class DictionaryArtifactReader:
         if not normalized:
             return self._miss(word).model_dump_json().encode("utf-8")
 
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
             entry_row = await self._lookup_entry_row(conn, normalized)
@@ -98,7 +108,7 @@ class DictionaryArtifactReader:
         if not normalized:
             return self._html_miss(word)
 
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
             entry_row = await self._lookup_entry_row(conn, normalized)
@@ -130,7 +140,7 @@ class DictionaryArtifactReader:
 
     async def lookup_resource(self, path: str) -> DictionaryResourceLookupResponse:
         normalized = normalize_resource_path(path)
-        async with aiosqlite.connect(self.db_path, check_same_thread=False) as conn:
+        async with self._connection() as conn:
             await conn.execute("PRAGMA query_only = ON")
             await conn.execute("PRAGMA busy_timeout = 3000")
             resource_row = await self._lookup_resource_row(conn, normalized)
@@ -139,7 +149,9 @@ class DictionaryArtifactReader:
             return self._resource_miss(normalized)
 
         content, media_type, content_hash = resource_row
-        content_bytes = content if isinstance(content, bytes) else content.encode("utf-8")
+        content_bytes = (
+            content if isinstance(content, bytes) else content.encode("utf-8")
+        )
         return DictionaryResourceLookupResponse(
             source_id=self.manifest.source_id,
             path=normalized,

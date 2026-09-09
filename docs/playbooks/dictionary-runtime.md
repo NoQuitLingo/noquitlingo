@@ -54,7 +54,7 @@ families used at compile time, not hard-coded runtime owners.
   `payload_json` resource reference exposed through `api_url`, `original_path`,
   or resource-like `href` must exist in the artifact `resources.path` table.
   Use `scripts/validate_dictionary_artifact.py --resource-integrity-scope all
-  --fail-on-resource-integrity` after runtime export and before uploading
+--fail-on-resource-integrity` after runtime export and before uploading
   artifacts to production.
 
 ### Removed aggregate route
@@ -80,7 +80,10 @@ The normalized source-registry response schemas must remain stable across both m
 
 ## Concurrency Rule
 
-- Artifact SQLite readers use short-lived read-only connections and per-source cache/inflight control.
+- Artifact SQLite readers use short-lived SQLite URI `mode=ro` connections and
+  per-source cache/inflight control. Resolve and URI-escape the database path
+  before appending options. `PRAGMA query_only` alone is insufficient: the
+  default connection can create an empty file before that pragma runs.
 - Do not use one long-lived shared query connection per dictionary DB.
 - Keep source lookups separate; do not merge source requests into one aggregate query path.
 

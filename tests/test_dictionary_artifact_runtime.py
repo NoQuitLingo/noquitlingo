@@ -48,9 +48,7 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
         "capabilities": ["entry"],
         "license": {"name": "Fixture", "redistributable": True},
     }
-    (source_dir / "manifest.json").write_text(
-        json.dumps(manifest), encoding="utf-8"
-    )
+    (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     entry_payload = {
         "source_id": source_id,
@@ -130,6 +128,53 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
     conn.commit()
     conn.close()
     return source_dir
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "argument"),
+    [
+        ("lookup", "run"),
+        ("lookup_response_json_bytes", "run"),
+        ("lookup_html", "run"),
+        ("lookup_resource", "audio/run.mp3"),
+    ],
+)
+async def test_artifact_reads_never_create_a_missing_database(
+    tmp_path, method, argument
+):
+    source_dir = _write_fixture_artifact(tmp_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        (source_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    missing = source_dir / "missing.db"
+    reader = DictionaryArtifactReader(manifest, missing)
+
+    with pytest.raises(sqlite3.OperationalError):
+        await getattr(reader, method)(argument)
+
+    assert not missing.exists(), "A runtime dictionary read must not create an artifact"
+
+
+@pytest.mark.asyncio
+async def test_read_only_artifact_uri_preserves_spaces_unicode_and_uri_delimiters(
+    tmp_path,
+):
+    source_dir = _write_fixture_artifact(tmp_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        (source_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    # Both paths belong to this fixture; this never moves a registered artifact.
+    database = source_dir / "dictionary # % & 中文.db"
+    (source_dir / "dictionary.db").rename(database)
+    before = database.read_bytes()
+    reader = DictionaryArtifactReader(manifest, database)
+
+    assert (await reader.lookup("run")).found is True
+    payload = json.loads(await reader.lookup_response_json_bytes("running"))
+    assert payload["found"] is True
+    assert payload["entry"]["headword"] == "run"
+    assert database.read_bytes() == before
 
 
 def _write_cross_reference_fixture_artifact(
@@ -586,9 +631,7 @@ async def test_dictionary_source_registry_warmup_entry_cache(
         "lookup_response_json_bytes",
         _fail_lookup,
     )
-    warmed = json.loads(
-        await registry.lookup_response_json_bytes("free_ecdict", "run")
-    )
+    warmed = json.loads(await registry.lookup_response_json_bytes("free_ecdict", "run"))
 
     assert warmed["found"] is True
     assert warmed["entry"]["headword"] == "run"
@@ -662,9 +705,7 @@ async def test_html_artifact_compiler_writes_local_html_capability(tmp_path: Pat
         "local_fixture", "\\audio\\run.mp3"
     )
     hidden_resource = await registry.lookup_resource("local_fixture", ".DS_Store")
-    resource_miss = await registry.lookup_resource(
-        "local_fixture", "audio/missing.mp3"
-    )
+    resource_miss = await registry.lookup_resource("local_fixture", "audio/missing.mp3")
 
     assert result.entry_count == 1
     assert result.resource_count == 1
@@ -792,7 +833,15 @@ async def test_dictionary_artifact_lookup_prefers_exact_key_case(tmp_path: Path)
             (id, word, word_lower, entry_key, redirect_to, source_record_hash, source_ref)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (entry_id, word, word.lower(), word, None, f"hash-{word}", f"fixture:{word}"),
+            (
+                entry_id,
+                word,
+                word.lower(),
+                word,
+                None,
+                f"hash-{word}",
+                f"fixture:{word}",
+            ),
         )
         conn.execute(
             """
@@ -911,7 +960,9 @@ async def test_dictionary_artifact_validation_reports_missing_referenced_resourc
     row = conn.execute(
         "SELECT payload_json FROM materialized_entries WHERE entry_id = 1"
     ).fetchone()
-    payload = json.loads(row[0].decode("utf-8") if isinstance(row[0], bytes) else row[0])
+    payload = json.loads(
+        row[0].decode("utf-8") if isinstance(row[0], bytes) else row[0]
+    )
     payload["assets"] = [
         {
             "type": "image",
@@ -1025,7 +1076,9 @@ def test_dictionary_artifact_validation_collects_failed_coverage() -> None:
 
 
 @pytest.mark.asyncio
-async def test_self_host_registry_requires_complete_root_registry(tmp_path: Path) -> None:
+async def test_self_host_registry_requires_complete_root_registry(
+    tmp_path: Path,
+) -> None:
     (tmp_path / "orphan-artifact").mkdir()
     registry = DictionarySourceRegistry(tmp_path, require_registry=True)
 
@@ -1070,6 +1123,4 @@ def test_dictionary_runtime_is_invalid_when_any_registered_source_is_missing() -
     assert runtime.state == "invalid"
     assert runtime.source_count == 2
     assert runtime.queryable_source_count == 1
-    assert [issue.code for issue in runtime.issues] == [
-        "dictionary_artifacts_invalid"
-    ]
+    assert [issue.code for issue in runtime.issues] == ["dictionary_artifacts_invalid"]
