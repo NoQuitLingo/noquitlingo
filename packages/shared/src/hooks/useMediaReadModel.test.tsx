@@ -90,6 +90,55 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+it("retires a held image and late response across a batched A -> B -> A switch", async () => {
+  const old = image();
+  const late = image("blob:late");
+  const fresh = image("blob:reopened");
+  let finish!: (result: MediaReadResult) => void;
+  let signal!: AbortSignal;
+  read
+    .mockImplementationOnce((_resource, options) => {
+      signal = options!.signal!;
+      options?.onCached?.(old);
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    })
+    .mockResolvedValue(fresh);
+  await mount();
+  expect(model.data.uri).toBe("blob:cached");
+  await act(async () => {
+    scope = "bob";
+    emit({ kind: "scope", scope });
+    scope = "alice";
+    emit({ kind: "scope", scope });
+  });
+  await flush();
+  expect(signal.aborted).toBe(true);
+  expect(old.file!.release).toHaveBeenCalledOnce();
+  expect(model.data.uri).toBe("blob:reopened");
+  await act(async () => finish(late));
+  expect(late.file!.release).toHaveBeenCalledOnce();
+  expect(model.data.uri).toBe("blob:reopened");
+});
+
+it("withdraws a previously displayed page on revision conflict without an automatic retry loop", async () => {
+  const old = image();
+  read.mockImplementation((_resource, options) => {
+    options?.onCached?.(old);
+    return never();
+  });
+  await mount();
+  await act(async () => {
+    emit({ kind: "revision-changed", scope, key: resource.key });
+    emit({ kind: "invalidate", scope, key: resource.key });
+  });
+  await flush();
+  expect(model.data).toEqual({ uri: null, status: "unavailable" });
+  expect(old.file!.release).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledOnce();
+});
+
 it("shows a local URI before network completion and releases leases on replacement", async () => {
   const cached = image();
   const fresh = image("blob:fresh");

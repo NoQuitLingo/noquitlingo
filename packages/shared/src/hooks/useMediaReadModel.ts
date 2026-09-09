@@ -29,6 +29,7 @@ export function useMediaReadModel(options: {
   enabled?: boolean;
 }) {
   const { cache, fallbackUri, enabled = true } = options;
+  const displayMs = cache.limits?.displayMs ?? MEDIA_CACHE_LIMITS.displayMs;
   const scope = useSyncExternalStore(
     useCallback((listener) => cache.subscribe(listener), [cache]),
     () => cache.getScope(),
@@ -105,10 +106,7 @@ export function useMediaReadModel(options: {
               setState({ identity, uri: null, status: "loading" });
               void runRef.current();
             },
-            Math.max(
-              0,
-              result.updatedAt + MEDIA_CACHE_LIMITS.displayMs - Date.now(),
-            ),
+            Math.max(0, result.updatedAt + displayMs - Date.now()),
           );
       };
       setState((previous) =>
@@ -157,8 +155,16 @@ export function useMediaReadModel(options: {
             return;
           }
           if (
+            error instanceof CacheReadError &&
+            error.code === "revision-changed"
+          ) {
+            release();
+            setState({ identity, uri: null, status: "unavailable" });
+            return;
+          }
+          if (
             held.current?.file &&
-            Date.now() < held.current.updatedAt + MEDIA_CACHE_LIMITS.displayMs
+            Date.now() < held.current.updatedAt + displayMs
           )
             return;
           release();
@@ -171,7 +177,7 @@ export function useMediaReadModel(options: {
         }
       }
     },
-    [cache, enabled, fallbackUri, identity, release, scope],
+    [cache, displayMs, enabled, fallbackUri, identity, release, scope],
   );
   runRef.current = run;
   useEffect(() => {
@@ -180,18 +186,42 @@ export function useMediaReadModel(options: {
     resourceKey.current = null;
     decodeRetries.current = 0;
     void run();
+    let scopeRefreshQueued = false;
     const unsubscribe = cache.subscribe((change) => {
+      if (change.kind === "scope") {
+        // React can batch A -> B -> A into one render. Retire the old request
+        // synchronously even when the final scope string is unchanged.
+        controller.current?.abort();
+        release();
+        setState({ identity, uri: null, status: "idle" });
+        if (!scopeRefreshQueued) {
+          scopeRefreshQueued = true;
+          void Promise.resolve().then(() => {
+            scopeRefreshQueued = false;
+            if (
+              mounted.current &&
+              currentIdentity.current === identity &&
+              cache.getScope() === scope
+            )
+              void runRef.current();
+          });
+        }
+        return;
+      }
       if (
-        change.kind === "scope" ||
         change.scope !== scope ||
         (change.key && change.key !== resourceKey.current)
       )
         return;
-      if (change.kind === "denied") {
+      if (change.kind === "denied" || change.kind === "revision-changed") {
         denied.current = identity;
         controller.current?.abort();
         release();
-        setState({ identity, uri: null, status: "denied" });
+        setState({
+          identity,
+          uri: null,
+          status: change.kind === "denied" ? "denied" : "unavailable",
+        });
       } else if (denied.current !== identity) {
         release();
         setState({ identity, uri: null, status: "loading" });

@@ -6,7 +6,12 @@ import {
   MEDIA_INDEX_APPLICATION_ID,
 } from "./sqliteMediaIndex";
 import { createFileMediaStorage } from "./fileMediaStorage";
-import { MEDIA_CACHE_LIMITS, type MediaEntry, type MediaFiles } from "./types";
+import {
+  MEDIA_CACHE_LIMITS,
+  PAGE_IMAGE_CACHE_LIMITS,
+  type MediaEntry,
+  type MediaFiles,
+} from "./types";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -63,6 +68,54 @@ function entry(overrides: Partial<MediaEntry> = {}): MediaEntry {
     ...overrides,
   };
 }
+it("enforces an independent page quota while retaining the stricter cover byte budget", async () => {
+  const pages = await createSqliteMediaIndex(
+    open().driver,
+    PAGE_IMAGE_CACHE_LIMITS,
+  );
+  const covers = await createSqliteMediaIndex(open().driver);
+  const large = entry({ bytes: MEDIA_CACHE_LIMITS.maxEntryBytes + 1 });
+  expect(await covers.commit(large, 0, 100)).toBe("rejected");
+  expect(await pages.commit(large, 0, 100)).toBe("stored");
+  for (
+    let index = 2;
+    index <= PAGE_IMAGE_CACHE_LIMITS.maxEntries + 1;
+    index++
+  ) {
+    expect(
+      await pages.commit(
+        entry({
+          key: key(index),
+          fileId: fileId(index),
+          accessedAt: 100 + index,
+        }),
+        0,
+        100 + index,
+      ),
+    ).toBe("stored");
+  }
+  expect((await pages.usage()).entries).toBe(
+    PAGE_IMAGE_CACHE_LIMITS.maxEntries,
+  );
+  expect((await pages.read(large.scope, large.key, 500)).entry).toBeNull();
+  expect((await covers.usage()).entries).toBe(0);
+  await pages.invalidate(large.scope);
+  const big = PAGE_IMAGE_CACHE_LIMITS.maxEntryBytes;
+  for (let index = 1; index <= 18; index++) {
+    await pages.commit(
+      entry({
+        key: key(index),
+        fileId: fileId(index),
+        bytes: big,
+        accessedAt: 100 + index,
+      }),
+      1,
+      100 + index,
+    );
+  }
+  expect((await pages.usage()).bytes).toBe(PAGE_IMAGE_CACHE_LIMITS.maxBytes);
+  expect((await pages.usage()).entries).toBe(16);
+});
 function filesHarness() {
   const data = new Map<string, Uint8Array>();
   let seq = 100;

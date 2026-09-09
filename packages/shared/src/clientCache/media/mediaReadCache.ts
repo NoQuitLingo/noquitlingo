@@ -8,6 +8,7 @@ import {
   type MediaEntry,
   type MediaFile,
   type MediaStorage,
+  type MediaCacheLimits,
 } from "./types";
 import { isMediaKey } from "./validation";
 
@@ -25,7 +26,7 @@ export interface MediaReadResult {
   refreshFailed: boolean;
 }
 export interface MediaCacheChange {
-  kind: "scope" | "invalidate" | "denied";
+  kind: "scope" | "invalidate" | "denied" | "revision-changed";
   scope: string | null;
   reason?: CacheDenialReason;
   key?: string;
@@ -73,7 +74,7 @@ const deliver = (value: HeldResult): MediaReadResult => ({
   file: value.file?.lease() ?? null,
 });
 
-/** Scoped cover read coordinator. No audio/document downloads, business writes,
+/** Scoped raster read coordinator. No audio/document downloads, business writes,
  * signed URLs, or UI state live here. Platforms own only index/files and transport. */
 export class MediaReadCache {
   private scope: string | null = null;
@@ -90,6 +91,7 @@ export class MediaReadCache {
   constructor(
     private storage: MediaStorage,
     private now: () => number = Date.now,
+    readonly limits: MediaCacheLimits = MEDIA_CACHE_LIMITS,
   ) {
     this.unsubscribe = storage.subscribe?.((change) =>
       this.acceptInvalidation(change.scope, change.reason, change.key),
@@ -307,7 +309,7 @@ export class MediaReadCache {
         if (
           entry &&
           file &&
-          this.now() - entry.validatedAt < MEDIA_CACHE_LIMITS.displayMs
+          this.now() - entry.validatedAt < this.limits.displayMs
         )
           cached = {
             file,
@@ -324,10 +326,7 @@ export class MediaReadCache {
       flight.cached = cached;
       for (const listener of flight.listeners) listener(cached);
       check();
-      if (
-        !flight.force &&
-        this.now() - cached.updatedAt < MEDIA_CACHE_LIMITS.freshMs
-      )
+      if (!flight.force && this.now() - cached.updatedAt < this.limits.freshMs)
         return cached;
     }
     let response: ConditionalImage;
@@ -373,6 +372,12 @@ export class MediaReadCache {
         error instanceof CacheReadError
           ? error
           : new CacheReadError("unavailable");
+      if (failure.code === "revision-changed") {
+        flight.failure = failure;
+        this.emit({ kind: "revision-changed", scope, key: resource.key });
+        void this.invalidateScope(scope, undefined, resource.key);
+        throw failure;
+      }
       if (["unauthorized", "forbidden", "not-found"].includes(failure.code)) {
         flight.failure = failure;
         // Fail closed. Denial is emitted before cancellation so UI blocks an
@@ -387,7 +392,7 @@ export class MediaReadCache {
       if (
         failure.code === "unavailable" &&
         cached &&
-        this.now() - cached.updatedAt < MEDIA_CACHE_LIMITS.displayMs
+        this.now() - cached.updatedAt < this.limits.displayMs
       )
         return { ...cached, refreshFailed: true };
       throw failure;
@@ -427,7 +432,7 @@ export class MediaReadCache {
                 : entry!.bytes,
             validatedAt: now,
             accessedAt: now,
-            retainUntil: now + MEDIA_CACHE_LIMITS.retainMs,
+            retainUntil: now + this.limits.retainMs,
             ...(response.status === "not-modified"
               ? { etag: entry!.etag, lastModified: entry!.lastModified }
               : {}),
@@ -486,6 +491,16 @@ export class MediaReadCache {
                 error instanceof CacheReadError
                   ? error
                   : new CacheReadError("unavailable");
+              if (failure.code === "revision-changed") {
+                flight.failure = failure;
+                this.emit({
+                  kind: "revision-changed",
+                  scope,
+                  key: resource.key,
+                });
+                void this.invalidateScope(scope, undefined, resource.key);
+                throw failure;
+              }
               if (
                 ["unauthorized", "forbidden", "not-found"].includes(
                   failure.code,
@@ -522,7 +537,7 @@ export class MediaReadCache {
     return publish(response);
   }
   private async acquire(signal: AbortSignal): Promise<() => void> {
-    while (this.active >= 4)
+    while (this.active >= this.limits.maxRequests)
       await new Promise<void>((resolve, reject) => {
         const done = () => {
           this.waiters.delete(done);

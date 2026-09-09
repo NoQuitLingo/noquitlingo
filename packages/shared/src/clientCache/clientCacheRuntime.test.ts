@@ -15,6 +15,32 @@ function mediaStore(): MediaStorage {
   };
 }
 
+it("includes the page-image owner in account retirement and failed cleanup, without clearing pages on progress", async () => {
+  const covers = mediaStore();
+  const pages = mediaStore();
+  const json = createMemoryCacheStorage();
+  const invalidateJson = vi.spyOn(json, "invalidate");
+  const runtime = createClientCacheRuntime(json, covers, pages);
+  runtime.cache.setScope("alice");
+  expect(runtime.pageImages?.getScope()).toBe("alice");
+  await runtime.cache.invalidate(["statistics", "user-state-preview"]);
+  expect(pages.invalidate).not.toHaveBeenCalled();
+  invalidateJson.mockClear();
+  runtime.cache.setScope("bob");
+  expect(runtime.pageImages?.getScope()).toBe("bob");
+  vi.mocked(pages.invalidate).mockRejectedValueOnce(
+    new Error("disk unavailable"),
+  );
+  expect(await runtime.cache.invalidateScope("alice")).toBe(false);
+  expect(invalidateJson).not.toHaveBeenCalled();
+  expect(covers.invalidate).toHaveBeenCalledWith("alice", undefined, undefined);
+  expect(pages.invalidate).toHaveBeenCalledWith("alice", undefined, undefined);
+  expect(await runtime.cache.invalidateScope("alice")).toBe(true);
+  expect(invalidateJson).toHaveBeenCalledOnce();
+  runtime.dispose();
+  expect(runtime.pageImages?.getScope()).toBeNull();
+});
+
 it("shares account eligibility and clears inactive account files even without mounted images", async () => {
   const images = mediaStore();
   const runtime = createClientCacheRuntime(createMemoryCacheStorage(), images);

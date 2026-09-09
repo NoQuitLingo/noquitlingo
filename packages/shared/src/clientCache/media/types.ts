@@ -1,13 +1,33 @@
 import type { CacheValidators, CacheUsage, CacheDenialReason } from "../types";
 
-/** Rebuildable cover/thumbnail cache only. Audio downloads and documents are not members. */
+export interface MediaCacheLimits {
+  readonly maxEntries: number;
+  readonly maxBytes: number;
+  readonly maxEntryBytes: number;
+  readonly maxRequests: number;
+  readonly freshMs: number;
+  readonly displayMs: number;
+  readonly retainMs: number;
+}
+
+/** Rebuildable raster caches only. Audio downloads and documents are not members. */
 export const MEDIA_CACHE_LIMITS = Object.freeze({
   maxEntries: 600,
   maxBytes: 128 * 1024 * 1024,
   maxEntryBytes: 8 * 1024 * 1024,
+  maxRequests: 4,
   freshMs: 24 * 60 * 60 * 1000,
   displayMs: 7 * 24 * 60 * 60 * 1000,
   retainMs: 30 * 24 * 60 * 60 * 1000,
+});
+
+/** Separate native page-image store; never spends the cover cache's quota. */
+export const PAGE_IMAGE_CACHE_LIMITS = Object.freeze({
+  ...MEDIA_CACHE_LIMITS,
+  maxEntries: 128,
+  maxBytes: 256 * 1024 * 1024,
+  maxEntryBytes: 16 * 1024 * 1024,
+  maxRequests: 2,
 });
 
 export type CachedImageMime =

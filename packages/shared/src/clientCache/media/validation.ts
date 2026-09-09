@@ -2,6 +2,7 @@ import {
   MEDIA_CACHE_LIMITS,
   type CachedImageMime,
   type MediaEntry,
+  type MediaCacheLimits,
 } from "./types";
 
 export const isMediaFileId = (value: unknown): value is string =>
@@ -12,11 +13,11 @@ export const isMediaKey = (value: unknown): value is string =>
   typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
 /** Reject HTML/JSON error bodies and SVG active content, not merely small files. */
-export function sniffCachedImage(bytes: Uint8Array): CachedImageMime | null {
-  if (
-    bytes.byteLength < 12 ||
-    bytes.byteLength > MEDIA_CACHE_LIMITS.maxEntryBytes
-  )
+export function sniffCachedImage(
+  bytes: Uint8Array,
+  limits: MediaCacheLimits = MEDIA_CACHE_LIMITS,
+): CachedImageMime | null {
+  if (bytes.byteLength < 12 || bytes.byteLength > limits.maxEntryBytes)
     return null;
   const at = (offset: number, text: string) =>
     [...text].every(
@@ -36,7 +37,10 @@ export function sniffCachedImage(bytes: Uint8Array): CachedImageMime | null {
   return null;
 }
 
-export function isMediaEntry(entry: MediaEntry): boolean {
+export function isMediaEntry(
+  entry: MediaEntry,
+  limits: MediaCacheLimits = MEDIA_CACHE_LIMITS,
+): boolean {
   return (
     typeof entry.scope === "string" &&
     entry.scope.length > 0 &&
@@ -52,7 +56,7 @@ export function isMediaEntry(entry: MediaEntry): boolean {
     ].includes(entry.mime) &&
     Number.isSafeInteger(entry.bytes) &&
     entry.bytes >= 12 &&
-    entry.bytes <= MEDIA_CACHE_LIMITS.maxEntryBytes &&
+    entry.bytes <= limits.maxEntryBytes &&
     [entry.validatedAt, entry.accessedAt, entry.retainUntil].every(
       (time) => Number.isSafeInteger(time) && time >= 0,
     ) &&

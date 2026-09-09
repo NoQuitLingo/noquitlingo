@@ -1,7 +1,11 @@
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../errors";
 import type { CacheValidators } from "../types";
-import { MEDIA_CACHE_LIMITS, type CachedImageMime } from "./types";
+import {
+  MEDIA_CACHE_LIMITS,
+  type CachedImageMime,
+  type MediaCacheLimits,
+} from "./types";
 import { sniffCachedImage } from "./validation";
 
 export type ConditionalImage = CacheValidators &
@@ -23,7 +27,9 @@ export async function fetchConditionalImage(options: {
   }): Promise<Response>;
   signal: AbortSignal;
   validators: CacheValidators;
+  limits?: MediaCacheLimits;
 }): Promise<ConditionalImage> {
+  const limits = options.limits ?? MEDIA_CACHE_LIMITS;
   try {
     return await runWithRequestDeadline(
       async (signal) => {
@@ -63,7 +69,7 @@ export async function fetchConditionalImage(options: {
           length !== null &&
           (!Number.isSafeInteger(length) ||
             length < 12 ||
-            length > MEDIA_CACHE_LIMITS.maxEntryBytes)
+            length > limits.maxEntryBytes)
         ) {
           void response.body?.cancel().catch(() => undefined);
           throw new CacheReadError("invalid-response");
@@ -83,7 +89,7 @@ export async function fetchConditionalImage(options: {
               if (signal.aborted) throw new CacheReadError("obsolete");
               if (part.done) break;
               size += part.value.byteLength;
-              if (size > MEDIA_CACHE_LIMITS.maxEntryBytes) {
+              if (size > limits.maxEntryBytes) {
                 void reader.cancel().catch(() => undefined);
                 throw new CacheReadError("invalid-response");
               }
@@ -106,7 +112,7 @@ export async function fetchConditionalImage(options: {
           bytes = new Uint8Array(await response.arrayBuffer());
         }
         if (signal.aborted) throw new CacheReadError("obsolete");
-        const mime = sniffCachedImage(bytes);
+        const mime = sniffCachedImage(bytes, limits);
         const declared = response.headers
           .get("Content-Type")
           ?.split(";")[0]

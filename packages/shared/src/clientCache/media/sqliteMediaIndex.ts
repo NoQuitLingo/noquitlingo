@@ -1,5 +1,10 @@
 import type { CacheSqlConnection, CacheSqlDatabase } from "../sqliteStorage";
-import { MEDIA_CACHE_LIMITS, type MediaEntry, type MediaIndex } from "./types";
+import {
+  MEDIA_CACHE_LIMITS,
+  type MediaEntry,
+  type MediaIndex,
+  type MediaCacheLimits,
+} from "./types";
 import { isMediaEntry } from "./validation";
 
 // "LLMI": a separate rebuildable index, never the Python business/profile DB.
@@ -23,6 +28,7 @@ async function generation(tx: CacheSqlConnection, scope: string) {
 
 export async function createSqliteMediaIndex(
   db: CacheSqlDatabase,
+  limits: MediaCacheLimits = MEDIA_CACHE_LIMITS,
 ): Promise<MediaIndex> {
   await db.transaction(async (tx) => {
     const [application] = await tx.all<{ application_id: number }>(
@@ -68,7 +74,7 @@ export async function createSqliteMediaIndex(
         )[0];
         const entry =
           value &&
-          isMediaEntry(value) &&
+          isMediaEntry(value, limits) &&
           value.validatedAt <= now &&
           value.retainUntil > now
             ? value
@@ -92,7 +98,7 @@ export async function createSqliteMediaIndex(
       db.transaction(async (tx) => {
         if (expected !== (await generation(tx, entry.scope))) return "obsolete";
         if (
-          !isMediaEntry(entry) ||
+          !isMediaEntry(entry, limits) ||
           entry.validatedAt > now ||
           entry.retainUntil <= now
         )
@@ -126,10 +132,7 @@ export async function createSqliteMediaIndex(
         let bytes = 0;
         for (let i = 0; i < rows.length; i++) {
           bytes += rows[i].bytes;
-          if (
-            i >= MEDIA_CACHE_LIMITS.maxEntries ||
-            bytes > MEDIA_CACHE_LIMITS.maxBytes
-          )
+          if (i >= limits.maxEntries || bytes > limits.maxBytes)
             await tx.run(
               "DELETE FROM media_entries WHERE scope = ? AND key = ?",
               [rows[i].scope, rows[i].key],

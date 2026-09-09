@@ -1,4 +1,9 @@
-import type { MediaFiles, MediaIndex, MediaStorage } from "./types";
+import type {
+  MediaFiles,
+  MediaIndex,
+  MediaStorage,
+  MediaCacheLimits,
+} from "./types";
 import {
   isMediaFileId,
   isOwnedMediaFileId,
@@ -11,7 +16,10 @@ import {
 export function createFileMediaStorage(
   index: MediaIndex,
   files: MediaFiles,
-  options: { exclusive?: <T>(work: () => Promise<T>) => Promise<T> } = {},
+  options: {
+    exclusive?: <T>(work: () => Promise<T>) => Promise<T>;
+    limits?: MediaCacheLimits;
+  } = {},
 ): MediaStorage {
   let tail: Promise<unknown> = Promise.resolve();
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
@@ -45,7 +53,7 @@ export function createFileMediaStorage(
       serial(async () => {
         if (
           bytes.byteLength !== entry.bytes ||
-          sniffCachedImage(bytes) !== entry.mime
+          sniffCachedImage(bytes, options.limits) !== entry.mime
         )
           return "rejected";
         // A failed orphan cleanup stops new writes rather than silently growing an

@@ -8,8 +8,10 @@ import {
 import type { ConditionalImage } from "./conditionalImage";
 import {
   MEDIA_CACHE_LIMITS,
+  PAGE_IMAGE_CACHE_LIMITS,
   type MediaEntry,
   type MediaStorage,
+  type MediaCacheLimits,
 } from "./types";
 
 afterEach(() => vi.useRealTimers());
@@ -31,7 +33,7 @@ const response = (etag = '"v1"'): ConditionalImage => ({
 const resource = (
   fetch: MediaResource["fetch"] = async () => response(),
 ): MediaResource => ({ key: "a".repeat(64), fetch });
-function harness() {
+function harness(limits: MediaCacheLimits = MEDIA_CACHE_LIMITS) {
   let now = 1_000_000;
   let seq = 0;
   const entries = new Map<string, MediaEntry>();
@@ -88,7 +90,7 @@ function harness() {
           { bytes: 0, entries: 0 },
         ),
   };
-  const cache = new MediaReadCache(storage, () => now);
+  const cache = new MediaReadCache(storage, () => now, limits);
   cache.setScope("alice");
   return {
     cache,
@@ -101,6 +103,45 @@ function harness() {
     now: () => now,
   };
 }
+
+it("limits full-page downloads to two and cancels queued work on account retirement", async () => {
+  const h = harness(PAGE_IMAGE_CACHE_LIMITS);
+  const pending = deferred<ConditionalImage>();
+  const fetch = vi.fn(async () => pending.promise);
+  const results = Array.from({ length: 4 }, (_, index) =>
+    h.cache
+      .read({ key: String(index + 1).repeat(64), fetch })
+      .catch((error) => error),
+  );
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  h.cache.setScope("bob");
+  pending.resolve(response());
+  expect(
+    (await Promise.all(results)).every((error) => error.code === "obsolete"),
+  ).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(h.entries.size).toBe(0);
+  h.cache.dispose();
+});
+
+it("evicts an exact-page version conflict and notifies visible consumers before cancellation", async () => {
+  const h = harness(PAGE_IMAGE_CACHE_LIMITS);
+  (await h.cache.read(resource())).file?.release();
+  h.advance(PAGE_IMAGE_CACHE_LIMITS.freshMs + 1);
+  const changes: string[] = [];
+  h.cache.subscribe((change) => changes.push(change.kind));
+  await expect(
+    h.cache.read(
+      resource(async () => {
+        throw new CacheReadError("revision-changed");
+      }),
+    ),
+  ).rejects.toMatchObject({ code: "revision-changed" });
+  await vi.waitFor(() => expect(h.entries.size).toBe(0));
+  expect(changes[0]).toBe("revision-changed");
+  expect(changes[1]).toBe("invalidate");
+  h.cache.dispose();
+});
 
 it("restores a fresh image after a new owner starts, with a separately released URI lease", async () => {
   const h = harness();

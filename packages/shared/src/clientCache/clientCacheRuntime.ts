@@ -1,6 +1,6 @@
 import { ClientReadCache } from "./clientReadCache";
 import { MediaReadCache } from "./media/mediaReadCache";
-import type { MediaStorage } from "./media/types";
+import { PAGE_IMAGE_CACHE_LIMITS, type MediaStorage } from "./media/types";
 import type { CacheDomain, ClientCacheStorage } from "./types";
 
 const IMAGE_DOMAINS = new Set<CacheDomain>([
@@ -18,33 +18,44 @@ const affectsImages = (domains?: readonly CacheDomain[]) =>
 export function createClientCacheRuntime(
   storage: ClientCacheStorage,
   mediaStorage: MediaStorage,
+  pageImageStorage?: MediaStorage,
 ) {
   const media = new MediaReadCache(mediaStorage);
+  const pageImages = pageImageStorage
+    ? new MediaReadCache(pageImageStorage, Date.now, PAGE_IMAGE_CACHE_LIMITS)
+    : undefined;
+  const imageOwners = [media, ...(pageImages ? [pageImages] : [])];
   const cache = new ClientReadCache({
     ...storage,
     async invalidate(scope, domains, reason) {
-      if (
-        affectsImages(domains) &&
-        !(await media.invalidateScope(scope, reason))
-      )
-        throw new Error("Media cache cleanup unavailable");
+      if (affectsImages(domains)) {
+        const cleared = await Promise.all(
+          imageOwners.map((owner) => owner.invalidateScope(scope, reason)),
+        );
+        if (cleared.some((success) => !success))
+          throw new Error("Media cache cleanup unavailable");
+      }
       // Peer notification occurs after both stores' deletion is durable. Peers
       // only fence their live reads; they must not recursively delete again.
       await storage.invalidate(scope, domains, reason);
     },
   });
   const unsubscribe = cache.subscribe((change) => {
-    if (change.kind === "scope") media.setScope(change.scope);
+    if (change.kind === "scope")
+      imageOwners.forEach((owner) => owner.setScope(change.scope));
     else if (change.scope && affectsImages(change.domains))
-      media.acceptInvalidation(change.scope, change.reason);
+      imageOwners.forEach((owner) =>
+        owner.acceptInvalidation(change.scope!, change.reason),
+      );
   });
   return {
     cache,
     media,
+    pageImages,
     dispose() {
       unsubscribe();
       cache.dispose();
-      media.dispose();
+      imageOwners.forEach((owner) => owner.dispose());
     },
   };
 }

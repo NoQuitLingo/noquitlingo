@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { fetchConditionalImage } from "./conditionalImage";
-import { MEDIA_CACHE_LIMITS } from "./types";
+import { MEDIA_CACHE_LIMITS, PAGE_IMAGE_CACHE_LIMITS } from "./types";
 import {
   createMediaDescriptor,
   isMediaFileId,
@@ -10,6 +10,40 @@ import {
 
 afterEach(() => vi.useRealTimers());
 const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
+it("accepts a bounded full page without enlarging the cover limit, and cancels oversized page streams", async () => {
+  const page = new Uint8Array(MEDIA_CACHE_LIMITS.maxEntryBytes + 1);
+  page.set(png);
+  expect(sniffCachedImage(page)).toBeNull();
+  const received = await fetchConditionalImage({
+    request: async () => new Response(page),
+    signal: new AbortController().signal,
+    validators: {},
+    limits: PAGE_IMAGE_CACHE_LIMITS,
+  });
+  expect(received.status).toBe("modified");
+  if (received.status === "modified")
+    expect(received.bytes.byteLength).toBe(page.byteLength);
+  const cancel = vi.fn();
+  await expect(
+    fetchConditionalImage({
+      request: async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new Uint8Array(PAGE_IMAGE_CACHE_LIMITS.maxEntryBytes + 1),
+              );
+            },
+            cancel,
+          }),
+        ),
+      signal: new AbortController().signal,
+      validators: {},
+      limits: PAGE_IMAGE_CACHE_LIMITS,
+    }),
+  ).rejects.toMatchObject({ code: "invalid-response" });
+  expect(cancel).toHaveBeenCalledOnce();
+});
 const read = (response: Response) =>
   fetchConditionalImage({
     request: async () => response,
