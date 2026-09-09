@@ -41,8 +41,11 @@ from app.services.content.reading.local_book_cover_service import (
     get_local_book_cover_asset,
 )
 from app.services.content.comic.comic_asset_service import (
-    get_indexed_comic_cover_thumbnail_asset,
+    get_indexed_comic_cover_thumbnail_metadata,
     resolve_indexed_comic_filename,
+)
+from app.services.content.comic.comic_cover_service import (
+    get_comic_cover_thumbnail_asset,
 )
 from app.services.content.plain_text_local_service import get_plain_text_bundle
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
@@ -863,9 +866,13 @@ async def get_content_asset(
 
     if parsed.source_type == SourceType.COMIC.value:
         if path == "cover-thumb":
-            indexed_result = await get_indexed_comic_cover_thumbnail_asset(
+            cover_metadata = await get_indexed_comic_cover_thumbnail_metadata(
                 db,
                 item_id=parsed.item_id,
+            )
+            await _close_content_db_session_before_file_work(db)
+            indexed_result = await run_in_threadpool(
+                get_comic_cover_thumbnail_asset, cover_metadata
             )
             if indexed_result is not None:
                 image_data, content_type = indexed_result

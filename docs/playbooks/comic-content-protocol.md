@@ -204,6 +204,10 @@ Rules:
 - Successful responses return raw image bytes with an image content type when known.
 - Missing pages, unsafe paths, or invalid archives return controlled errors.
 - Browser URL sinks must use centralized backend-origin helpers.
+- Cached cover reads project their indexed metadata in a short database phase.
+  The route closes that read session before reading thumbnail bytes in a worker
+  thread; a disk-cache hit must not hold Local-Only's single writer or a remote
+  pooled connection. Missing files continue through the authorized fallback.
 
 Web consumption example:
 

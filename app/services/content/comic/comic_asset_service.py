@@ -9,9 +9,6 @@ from app.models.orm import ContentSource, SourceItem
 from app.services.content.comic.comic_content_indexer import (
     BUILTIN_VISUAL_READING_SOURCE_ID,
 )
-from app.services.content.comic.comic_cover_service import (
-    get_comic_cover_thumbnail_asset,
-)
 from app.services.content_providers.comic.revision import ComicDocumentRevisionChanged
 
 
@@ -99,11 +96,12 @@ async def lock_indexed_comic_publication(
         raise ComicDocumentRevisionChanged(indexed_revision)
 
 
-async def get_indexed_comic_cover_thumbnail_asset(
+async def get_indexed_comic_cover_thumbnail_metadata(
     db: AsyncSession,
     *,
     item_id: str,
-) -> tuple[bytes, str] | None:
+) -> dict | None:
+    """Project the read-only index; the caller releases its session before file I/O."""
     result = await db.execute(
         select(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -119,5 +117,4 @@ async def get_indexed_comic_cover_thumbnail_asset(
 
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     cover = detail.get("cover")
-    cover_metadata = cover if isinstance(cover, dict) else None
-    return await run_in_threadpool(get_comic_cover_thumbnail_asset, cover_metadata)
+    return dict(cover) if isinstance(cover, dict) else None

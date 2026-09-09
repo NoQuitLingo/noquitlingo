@@ -930,7 +930,7 @@ async def test_get_content_asset_rejects_unindexed_comic_without_provider_scan(
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(
         router,
-        "get_indexed_comic_cover_thumbnail_asset",
+        "get_indexed_comic_cover_thumbnail_metadata",
         _missing_indexed_comic_cover_thumb,
         raising=False,
     )
@@ -971,7 +971,7 @@ async def test_get_content_asset_resolves_indexed_comic_without_provider_scan(
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(
         router,
-        "get_indexed_comic_cover_thumbnail_asset",
+        "get_indexed_comic_cover_thumbnail_metadata",
         _missing_indexed_comic_cover_thumb,
         raising=False,
     )
@@ -1579,7 +1579,7 @@ async def test_get_content_asset_rejects_unindexed_comic_cover_without_provider_
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(
         router,
-        "get_indexed_comic_cover_thumbnail_asset",
+        "get_indexed_comic_cover_thumbnail_metadata",
         _missing_indexed_comic_cover_thumb,
         raising=False,
     )
@@ -2469,7 +2469,7 @@ async def test_get_content_asset_rejects_unindexed_comic_cover_thumb(monkeypatch
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(
         router,
-        "get_indexed_comic_cover_thumbnail_asset",
+        "get_indexed_comic_cover_thumbnail_metadata",
         _missing_indexed_comic_cover_thumb,
         raising=False,
     )
@@ -2488,6 +2488,10 @@ async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provid
 ):
     async def _indexed_thumb(_db, *, item_id):
         assert item_id == "comic-id"
+        return {"thumbnail_asset_key": "comic/comic-id/thumb.webp"}
+
+    def _read_thumb(metadata):
+        assert metadata == {"thumbnail_asset_key": "comic/comic-id/thumb.webp"}
         return b"indexed-thumb", "image/webp"
 
     class _Provider:
@@ -2498,10 +2502,11 @@ async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provid
 
     monkeypatch.setattr(
         router,
-        "get_indexed_comic_cover_thumbnail_asset",
+        "get_indexed_comic_cover_thumbnail_metadata",
         _indexed_thumb,
         raising=False,
     )
+    monkeypatch.setattr(router, "get_comic_cover_thumbnail_asset", _read_thumb)
     monkeypatch.setattr(router, "ComicProvider", _Provider)
 
     response = await router.get_content_asset(
@@ -2526,7 +2531,7 @@ async def test_get_content_asset_does_not_fallback_for_missing_indexed_comic_cov
 
     monkeypatch.setattr(
         router,
-        "get_indexed_comic_cover_thumbnail_asset",
+        "get_indexed_comic_cover_thumbnail_metadata",
         _missing_indexed_comic_cover_thumb,
         raising=False,
     )
