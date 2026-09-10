@@ -356,6 +356,19 @@ The main-process index is `cache/client-media/media-index.sqlite`; Mobile uses
 connection transaction driver policy. The JSON and media schema owners verify
 their separate SQLite application IDs before changing journal mode.
 
+Native cache journal selection uses the actual Expo connection's
+`sqlite_version()`, not Python, Node or the device OS version. The pinned
+`expo-sqlite@57.0.2` vendors SQLite 3.50.3, before the
+[WAL-reset fix](https://www.sqlite.org/wal.html#walreset_bug). Use WAL/NORMAL only
+on 3.51.3 or newer, or the fixed 3.50.7/3.44.6 maintenance branches. Older or
+unrecognized native versions use DELETE/FULL for these three disposable cache
+databases; a single connection alone is not a permanent WAL-version guarantee.
+Verify the selected mode was applied, close failed opens and retain the normal
+online fallback. Let SQLite checkpoint/convert an existing owned WAL database;
+never remove its side files manually. This is neither an engine upgrade nor a
+change to downloaded media, MMKV business outboxes or Python's Local-Only database.
+Test retained rows across mode transition and restart on an actual native build.
+
 ### Dictionary representation boundary
 
 `resources/dictionary.ts` defines the source catalogue and finite recent canonical
