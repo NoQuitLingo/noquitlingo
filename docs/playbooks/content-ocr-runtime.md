@@ -171,6 +171,12 @@ Deferred path:
 
 ## Common Pitfalls
 
+- Official API multipart `model` must be the public protocol identifier
+  `PaddleOCR-VL-1.6`, matching the provider engine signature. It is not an access
+  token and must not be replaced by a secret-sanitization placeholder. Keep the
+  model assertion in the submission contract test. See the official
+  [model-name contract](https://www.paddleocr.ai/main/en/version3.x/inference_deployment/serving/paddleocr_official_api/python.html#choose-models).
+
 - `CONTENT_OCR_PROVIDER=local` with no Paddle dependencies installed should fail at scan time with 503, not at backend import/startup.
 - Official API token errors and unknown provider values should also degrade to feature-level unavailable responses, not crash backend startup.
 - vLLM server URL is not a complete OCR endpoint; it is only the VLM recognition backend for the PaddleOCR client.

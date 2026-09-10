@@ -13,7 +13,7 @@ from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
 from app.services.content.ocr.paddle_vl_normalizer import normalize_paddle_vl_payload
 
 API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
-API_MODEL = "example-test-token-e5f33c38aade"  # gitleaks:allow -- public model identifier
+API_MODEL = "PaddleOCR-VL-1.6"
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 180.0
 DEFAULT_JOB_TIMEOUT_SECONDS = 3600.0
 DEFAULT_POLL_INTERVAL_SECONDS = 5.0
@@ -80,7 +80,9 @@ class PaddleOcrVlOfficialApiProvider:
         headers = {"Authorization": f"bearer {self._api_token}"}
         try:
             async with self._client_factory() as client:
-                job_id = await self._submit_job(client, headers, image_bytes, media_type)
+                job_id = await self._submit_job(
+                    client, headers, image_bytes, media_type
+                )
                 done_payload = await self._poll_job(client, headers, job_id)
                 records = await self._download_jsonl(client, done_payload)
         except ContentOcrUnavailable:
@@ -90,7 +92,9 @@ class PaddleOcrVlOfficialApiProvider:
                 f"Official API OCR failed: {_safe_error(exc, self._api_token)}"
             ) from exc
 
-        image_width, image_height = _read_image_dimensions(image_bytes) or _infer_dimensions(records)
+        image_width, image_height = _read_image_dimensions(
+            image_bytes
+        ) or _infer_dimensions(records)
         latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
         return normalize_paddle_vl_payload(
             records,
@@ -118,13 +122,21 @@ class PaddleOcrVlOfficialApiProvider:
                     ensure_ascii=False,
                 ),
             },
-            files={"file": (f"content-ocr{_suffix_for_media_type(media_type)}", image_bytes, media_type)},
+            files={
+                "file": (
+                    f"content-ocr{_suffix_for_media_type(media_type)}",
+                    image_bytes,
+                    media_type,
+                )
+            },
             timeout=self._request_timeout_seconds,
         )
         payload = _checked_json(response, "Official API job submission")
         job_id = payload.get("data", {}).get("jobId")
         if not job_id:
-            raise ContentOcrUnavailable("Official API job submission response missing jobId")
+            raise ContentOcrUnavailable(
+                "Official API job submission response missing jobId"
+            )
         return str(job_id)
 
     async def _poll_job(
@@ -155,7 +167,9 @@ class PaddleOcrVlOfficialApiProvider:
     ) -> list[dict[str, Any]]:
         jsonl_url = done_payload.get("data", {}).get("resultUrl", {}).get("jsonUrl")
         if not isinstance(jsonl_url, str) or not _is_http_url(jsonl_url):
-            raise ContentOcrUnavailable("Official API done payload missing resultUrl.jsonUrl")
+            raise ContentOcrUnavailable(
+                "Official API done payload missing resultUrl.jsonUrl"
+            )
         response = await client.get(jsonl_url, timeout=self._request_timeout_seconds)
         if response.status_code != 200:
             raise ContentOcrUnavailable(
@@ -171,7 +185,9 @@ class PaddleOcrVlOfficialApiProvider:
 
 def _checked_json(response: httpx.Response, context: str) -> dict[str, Any]:
     if response.status_code != 200:
-        raise ContentOcrUnavailable(f"{context} failed with HTTP {response.status_code}")
+        raise ContentOcrUnavailable(
+            f"{context} failed with HTTP {response.status_code}"
+        )
     payload = response.json()
     if not isinstance(payload, dict):
         raise ContentOcrUnavailable(f"{context} returned malformed JSON")

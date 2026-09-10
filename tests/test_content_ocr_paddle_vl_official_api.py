@@ -3,7 +3,9 @@ import json
 import httpx
 import pytest
 
-from app.services.content.ocr.paddle_vl_official_api import PaddleOcrVlOfficialApiProvider
+from app.services.content.ocr.paddle_vl_official_api import (
+    PaddleOcrVlOfficialApiProvider,
+)
 
 
 @pytest.mark.asyncio
@@ -33,11 +35,21 @@ async def test_official_api_provider_submits_polls_downloads_and_normalizes():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             assert request.headers["Authorization"] == "bearer token"
+            assert (
+                str(request.url) == "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
+            )
+            assert b'name="model"\r\n\r\nPaddleOCR-VL-1.6\r\n' in request.content
             return httpx.Response(200, json={"code": 0, "data": {"jobId": "job-1"}})
         if request.url.path.endswith("/job-1"):
             return httpx.Response(
                 200,
-                json={"code": 0, "data": {"state": "done", "resultUrl": {"jsonUrl": "https://example.test/result.jsonl"}}},
+                json={
+                    "code": 0,
+                    "data": {
+                        "state": "done",
+                        "resultUrl": {"jsonUrl": "https://example.test/result.jsonl"},
+                    },
+                },
             )
         if str(request.url) == "https://example.test/result.jsonl":
             return httpx.Response(200, text=jsonl)
@@ -45,7 +57,9 @@ async def test_official_api_provider_submits_polls_downloads_and_normalizes():
 
     provider = PaddleOcrVlOfficialApiProvider(
         api_token="token",
-        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
     )
 
     result = await provider.scan_image(b"fake-image", "image/jpeg")
@@ -61,7 +75,9 @@ async def test_official_api_failure_is_unavailable():
     provider = PaddleOcrVlOfficialApiProvider(
         api_token="token",
         client_factory=lambda: httpx.AsyncClient(
-            transport=httpx.MockTransport(lambda request: httpx.Response(500, text="nope"))
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(500, text="nope")
+            )
         ),
     )
 
@@ -78,7 +94,9 @@ async def test_official_api_unexpected_http_error_redacts_token():
 
     provider = PaddleOcrVlOfficialApiProvider(
         api_token="token",
-        client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
     )
 
     with pytest.raises(ContentOcrUnavailable) as exc_info:
