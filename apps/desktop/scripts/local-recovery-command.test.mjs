@@ -9,6 +9,7 @@ import {
   writeFileSync,
   readdirSync,
   symlinkSync,
+  unlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,6 +59,7 @@ try {
   );
   const outside = join(temporary, "outside");
   mkdirSync(outside);
+  writeFileSync(join(outside, "retained.txt"), "keep symlink target");
   symlinkSync(
     outside,
     join(caches, "client-media"),
@@ -65,7 +67,11 @@ try {
   );
   assert.throws(() => quarantineLocalReadCaches(temporary), /invalid_request/);
   // Unlink only the symlink created above, never follow it recursively.
-  rmSync(join(caches, "client-media"));
+  unlinkSync(join(caches, "client-media"));
+  assert.equal(
+    readFileSync(join(outside, "retained.txt"), "utf8"),
+    "keep symlink target",
+  );
   const command = resolveLocalRecoveryCommand({
     isPackaged: false,
     resourcesPath: temporary,
