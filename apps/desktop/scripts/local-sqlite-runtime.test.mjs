@@ -172,6 +172,11 @@ try {
     seeded.stderr || "Synthetic fixture setup failed",
   );
   await start();
+  assert.match(
+    startupLogs,
+    /Database connectivity check passed: target=sqlite\+aiosqlite:<file>/,
+    "The final frozen sidecar must redact its SQLite database path at startup",
+  );
   const runtime = await request("/api/desktop-local/runtime");
   assert.equal(resolve(runtime.content_root), resolve(contentRoot));
   await request("/api/content/source-summary");

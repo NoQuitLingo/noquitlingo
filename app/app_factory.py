@@ -6,7 +6,7 @@ import socket
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from fastapi import FastAPI, Request
 from fastapi import status as http_status
@@ -86,7 +86,10 @@ def _database_target_label() -> str:
 
     scheme = parsed.scheme or "unknown"
     if scheme.startswith("sqlite"):
-        return f"{scheme}:{parsed.path or ':memory:'}"
+        memory = parsed.path.lstrip("/") in {"", ":memory:", "file::memory:"} or (
+            parse_qs(parsed.query).get("mode") == ["memory"]
+        )
+        return f"{scheme}:<{'memory' if memory else 'file'}>"
 
     host = parsed.hostname or "<host>"
     if ":" in host and not host.startswith("["):
@@ -104,10 +107,8 @@ def _database_target_label() -> str:
 
 
 def _format_startup_exception(exc: Exception) -> str:
-    message = str(exc).strip()
-    if len(message) > 300:
-        message = f"{message[:297]}..."
-    return f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+    # Driver messages may contain paths, credentials or statement parameters.
+    return type(exc).__name__
 
 
 async def _check_startup_database_ready() -> bool:
@@ -120,12 +121,22 @@ async def _check_startup_database_ready() -> bool:
         async with AsyncSessionLocal() as db:
             await db.execute(text("SELECT 1"))
     except Exception as exc:
-        logger.warning(
-            "Database is not reachable at %s. DB-backed startup tasks are disabled "
-            "for this process. Start PostgreSQL or update DATABASE_URL, run "
-            "`uv run alembic upgrade head`, then restart the backend. Error: %s",
-            target,
-            _format_startup_exception(exc),
+        guidance = (
+            "Check local data directory permissions and available disk space, "
+            "then restart the backend."
+            if target.startswith("sqlite")
+            else "Start PostgreSQL or update DATABASE_URL, run "
+            "`uv run alembic upgrade head`, then restart the backend."
+        )
+        log_event(
+            logger,
+            "database.startup.unavailable",
+            level=logging.WARNING,
+            message=(
+                f"Database is not reachable at {target}. DB-backed startup tasks "
+                f"are disabled for this process. {guidance} "
+                f"Error: {_format_startup_exception(exc)}"
+            ),
         )
         return False
 
@@ -166,11 +177,15 @@ async def _ensure_startup_local_schema() -> bool:
             schema_marker=settings.DESKTOP_LOCAL_SCHEMA_MARKER,
         )
     except Exception as exc:
-        logger.warning(
-            "Desktop local SQLite schema initialization failed for %s. "
-            "DB-backed startup tasks are disabled for this process. Error: %s",
-            _database_target_label(),
-            _format_startup_exception(exc),
+        log_event(
+            logger,
+            "database.local_schema.startup_failed",
+            level=logging.WARNING,
+            message=(
+                "Desktop local SQLite schema initialization failed for "
+                f"{_database_target_label()}. DB-backed startup tasks are disabled "
+                f"for this process. Error: {_format_startup_exception(exc)}"
+            ),
         )
         return False
 
@@ -268,9 +283,14 @@ async def lifespan(app: FastAPI):
                     interrupted_jobs,
                 )
         except Exception as exc:
-            logger.warning(
-                "Podcast transcription stale-job reconciliation failed: %s",
-                _format_startup_exception(exc),
+            log_event(
+                logger,
+                "podcast.transcription.startup_reconciliation_failed",
+                level=logging.WARNING,
+                message=(
+                    "Podcast transcription stale-job reconciliation failed: "
+                    f"{_format_startup_exception(exc)}"
+                ),
             )
 
     if settings.AUI_ENABLED:

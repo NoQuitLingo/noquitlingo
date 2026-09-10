@@ -40,6 +40,11 @@ Use stable event names and structured diagnostic fields:
   request/response bodies, binary/audio payloads, or repeated content when a
   provider/model/status/length/count/fingerprint is sufficient.
 
+Startup database readiness/schema failures are a narrow privacy exception:
+they are expected degraded-state events emitted with `log_event`, a sanitized
+database target and exception type, without implicit traceback capture. SQLite
+filenames and driver messages must not escape through these startup diagnostics.
+
 Self-host Compose rotates stdout independently for every container. Defaults are
 `20m` times 10 files per service and can be changed with
 `CONTAINER_LOG_MAX_SIZE` and `CONTAINER_LOG_MAX_FILES`.

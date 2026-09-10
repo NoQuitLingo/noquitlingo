@@ -35,6 +35,72 @@ def test_database_target_label_redacts_credentials(monkeypatch):
     assert "postgres@" not in label
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "sqlite+aiosqlite:////home/private-owner/local/learning.sqlite",
+            "sqlite+aiosqlite:<file>",
+        ),
+        ("sqlite:///C:/Users/private-owner/local/learning.sqlite", "sqlite:<file>"),
+        ("sqlite:///private-owner.sqlite", "sqlite:<file>"),
+        (
+            "sqlite:///file:/private-owner/learning.sqlite?mode=ro&uri=true",
+            "sqlite:<file>",
+        ),
+        ("sqlite+aiosqlite:///:memory:", "sqlite+aiosqlite:<memory>"),
+        ("sqlite://", "sqlite:<memory>"),
+        (
+            "sqlite:///file:private-owner?mode=memory&cache=shared&uri=true",
+            "sqlite:<memory>",
+        ),
+    ],
+)
+def test_database_target_label_omits_sqlite_paths(monkeypatch, url, expected):
+    monkeypatch.setattr(app_factory.settings, "DATABASE_URL", url)
+    assert app_factory._database_target_label() == expected
+
+
+def test_startup_exception_summary_omits_private_messages():
+    error = OSError("cannot open /home/private-owner/learning.sqlite secret-token")
+    assert app_factory._format_startup_exception(error) == "OSError"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fails", [False, True])
+async def test_sqlite_startup_logs_never_include_private_database_path(
+    monkeypatch, caplog, fails
+):
+    from app.core import db as db_module
+
+    class Session:
+        async def execute(self, _statement):
+            if fails:
+                raise OSError("/home/private-owner/learning.sqlite secret-token")
+
+    class SessionContext:
+        async def __aenter__(self):
+            return Session()
+
+        async def __aexit__(self, *args):
+            return None
+
+    monkeypatch.setattr(
+        app_factory.settings,
+        "DATABASE_URL",
+        "sqlite+aiosqlite:////home/private-owner/learning.sqlite",
+    )
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", SessionContext)
+    caplog.set_level(logging.INFO, logger="app.app_factory")
+    assert await app_factory._check_startup_database_ready() is (not fails)
+    assert "sqlite+aiosqlite:<file>" in caplog.text
+    assert "private-owner" not in caplog.text
+    assert "learning.sqlite" not in caplog.text
+    assert "secret-token" not in caplog.text
+    if fails:
+        assert "OSError" in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_check_startup_database_ready_logs_redacted_target(monkeypatch, caplog):
     from app.core import db as db_module

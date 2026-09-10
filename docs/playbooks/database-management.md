@@ -142,6 +142,13 @@ hold metrics measure the broader connection-ownership interval. PostgreSQL and
 in-memory test databases do not acquire this maintenance owner. Behavioral
 coverage lives in `tests/test_sqlite_maintenance.py`.
 
+Startup connectivity/schema diagnostics must preserve the same privacy boundary.
+SQLite targets report only the driver and `<file>` / `<memory>`, never the
+database filename, home directory, URI query or local content root. Startup
+exception summaries use the exception type only: database/driver messages can
+contain private paths, SQL parameters or credentials. Retain actionable startup
+guidance and the sanitized network-database target, not raw exception text.
+
 See [SQLite WAL reset details](https://www.sqlite.org/wal.html#walreset_bug) and
 [SQLAlchemy transaction control](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#enabling-non-legacy-sqlite-transactional-modes-with-the-sqlite3-or-aiosqlite-driver).
 
