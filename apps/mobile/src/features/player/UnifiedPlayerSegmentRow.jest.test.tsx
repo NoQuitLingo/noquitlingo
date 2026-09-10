@@ -63,12 +63,15 @@ it("preserves the text renderer through Show, Mask, and a temporary peek", () =>
   expect(screen.queryByText(segment.text)).toBeNull();
   expect(screen.queryByText("12s")).toBeNull();
   expect(screen.queryByText("18s")).toBeNull();
+  const row = screen.getByLabelText("Masked transcript sentence");
 
   for (let cycle = 0; cycle < 2; cycle++) {
     fireEvent.press(screen.getByRole("button", { name: "Show" }));
     expect(screen.getByText(segment.text)).toBeTruthy();
     expect(screen.getByText("12s")).toBeTruthy();
     expect(screen.getByText("18s")).toBeTruthy();
+    expect(screen.queryByLabelText("Masked transcript sentence")).toBeNull();
+    expect(row.props.accessibilityLabel).toBe("");
 
     fireEvent.press(screen.getByRole("button", { name: "Mask" }));
     expect(screen.queryByText(segment.text)).toBeNull();
@@ -77,6 +80,8 @@ it("preserves the text renderer through Show, Mask, and a temporary peek", () =>
 
     fireEvent.press(screen.getByLabelText("Masked transcript sentence"));
     expect(screen.getByText(segment.text)).toBeTruthy();
+    expect(screen.queryByLabelText("Masked transcript sentence")).toBeNull();
+    expect(row.props.accessibilityLabel).toBe("");
     expect(screen.queryByText("12s")).toBeNull();
     expect(screen.queryByText("18s")).toBeNull();
     expect(onMount).toHaveBeenCalledTimes(1);

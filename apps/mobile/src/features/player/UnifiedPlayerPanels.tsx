@@ -878,7 +878,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
       accessibilityLabel={
         transcriptMasked && !transcriptVisible
           ? t("player:transcript.maskedSentence")
-          : undefined
+          : ""
       }
       accessibilityHint={
         transcriptMasked && !transcriptVisible

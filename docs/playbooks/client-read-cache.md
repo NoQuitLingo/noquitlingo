@@ -274,6 +274,11 @@ cursor must not consume the one-shot resume seek as though zero was authoritativ
 External live-owner denials call `invalidateScope(..., reason)`, which fences
 visible projections before asynchronous disk cleanup. Transient refresh/playback
 failures retain eligible subtitles and offer a localized retry.
+Mobile transcript visibility changes preserve the mounted text renderer. Clear a
+masked row's accessibility label with an explicit empty string when showing or
+peeking at it: the pinned Android React Native view manager does not clear an old
+native content description when `accessibilityLabel` becomes undefined. Verify
+the native accessibility tree as well as the visual veil's removal.
 
 Web and Mobile's separate audiobook pages also consume this core. The native
 audio instance is keyed by scoped media identity/URL, not the subtitle object;
@@ -617,6 +622,12 @@ short-lived progress/subscription previews have separate projections, and only a
 finite page prefix is durable. Web and Mobile feed actions resolve current episode data
 before handing it to playback/download owners; explicit scoped downloads remain
 available offline. Never seed autoplay queues with the list's preview defaults.
+Opening an already-completed transcript from the Mobile feed is read-only
+navigation: route directly to the scoped unified player without first resolving
+live episode playback metadata. The player independently owns transcript cache
+admission, expiry, revision validation and denial. This shortcut cannot start
+audio, reuse preview progress or issue transcription; incomplete transcripts
+still use the current-episode command path.
 
 When an endpoint is projected into core and state with different lifetimes, declare
 its sibling `denialDomains` explicitly. A 403/404 on the stale state projection

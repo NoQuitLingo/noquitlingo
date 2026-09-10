@@ -127,6 +127,13 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
             >
               <Text>Download</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`Intensive ${episode.id}`}
+              onPress={() => props.onIntensiveEpisode(episode)}
+            >
+              <Text>Intensive</Text>
+            </TouchableOpacity>
           </View>
         ))}
         {props.onSubscribe ? (
@@ -226,6 +233,63 @@ describe("mobile podcast feed read-cache integration", () => {
     await waitFor(() => expect(fixture.download).toHaveBeenCalledWith(current));
     expect(fixture.resolve.mock.calls[1][1].allowDownloadedAudio).toBe(false);
   });
+  it("opens a cached completed transcript without live episode resolution or media commands", async () => {
+    const first = mount();
+    await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
+    await first.unmountAsync();
+    fixture.nowOffset = 16 * 60_000;
+    fixture.request.mockRejectedValue(new TypeError("offline"));
+    fixture.resolve.mockRejectedValue(new TypeError("offline"));
+    mount();
+    await waitFor(() => expect(screen.getByText("Try Again")).toBeTruthy());
+    fireEvent.press(screen.getByLabelText("Intensive 1"));
+    await waitFor(() =>
+      expect(fixture.push).toHaveBeenCalledWith("/player/podcast/1"),
+    );
+    expect(fixture.resolve).not.toHaveBeenCalled();
+    expect(fixture.intensive).not.toHaveBeenCalled();
+    expect(fixture.play).not.toHaveBeenCalled();
+    expect(fixture.download).not.toHaveBeenCalled();
+    expect(fixture.alert).not.toHaveBeenCalled();
+  });
+  it("resolves current episode data before an incomplete transcript command", async () => {
+    fixture.request.mockImplementation(async (path) =>
+      Response.json(
+        path.includes("transcription-jobs/batch")
+          ? { jobs: {} }
+          : {
+              ...body(),
+              episodes: [{ ...current, transcript_status: "none" }],
+            },
+      ),
+    );
+    mount();
+    await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
+    fireEvent.press(screen.getByLabelText("Intensive 1"));
+    await waitFor(() =>
+      expect(fixture.intensive).toHaveBeenCalledWith(current),
+    );
+    expect(fixture.resolve).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        expectedScope: scopeA,
+        allowDownloadedAudio: true,
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(fixture.push).not.toHaveBeenCalled();
+  });
+  it("does not expose transcript entry after the catalog display lease expires", async () => {
+    const first = mount();
+    await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
+    await first.unmountAsync();
+    fixture.nowOffset = 25 * 60 * 60_000;
+    fixture.request.mockRejectedValue(new TypeError("offline"));
+    mount();
+    await waitFor(() => expect(screen.getByText("Try Again")).toBeTruthy());
+    expect(screen.queryByLabelText("Intensive 1")).toBeNull();
+    expect(fixture.push).not.toHaveBeenCalled();
+  });
   it("rejects a late action after account A to B to A even when user IDs match", async () => {
     let finish!: (value: typeof current) => void;
     fixture.resolve.mockImplementation(
@@ -292,6 +356,7 @@ describe("mobile podcast feed read-cache integration", () => {
     );
     fireEvent.press(screen.getByText("Try Again"));
     await waitFor(() => expect(screen.queryByText("Episode one")).toBeNull());
+    expect(screen.queryByLabelText("Intensive 1")).toBeNull();
     expect(
       screen.getByText(
         "We couldn't load this podcast. Check your connection and try again.",

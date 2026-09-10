@@ -776,6 +776,14 @@ export default function PodcastDetailScreen() {
         }}
         onIntensiveEpisode={(preview) => {
           void runCurrentAction("podcast.feed.intensive", async (signal) => {
+            if (preview.transcript_status === "completed") {
+              // Read-only entry: the player owns scoped transcript restoration
+              // and validates playback/progress independently of this preview.
+              router.push(
+                mobileRoutes.unifiedPlayer("podcast", preview.id) as never,
+              );
+              return;
+            }
             const episode = await resolvePodcastReadAction(preview.id, {
               expectedScope: cacheScope,
               allowDownloadedAudio: true,
