@@ -45,6 +45,12 @@ clearing are separate operations.
   does not await an async `before-quit` listener. An unconfirmed stop keeps the
   app alive with retry/cancel feedback; fire-and-forget termination can leave a
   frozen Python child holding the old database or executable after app exit.
+  Drain any active Local-Only recovery operation first, including short-lived
+  workers and their temporary cleanup; reject new recovery admission during
+  quit. See [Local Recovery](local-recovery.md) for the bounded idle fence.
+  Shutdown diagnostics record only the failing phase and error class. Recovery
+  automation must honor the error dialog's cancel/default response rather than
+  blindly choosing its first action, which can create an automatic retry loop.
 - Each sidecar/recovery worker owns a freshly allocated temporary directory via
   `spawnOwnedSidecar`; its `TEMP`, `TMP` and `TMPDIR` point only there. Windows
   process-tree termination bypasses PyInstaller's normal `_MEI` cleanup, so

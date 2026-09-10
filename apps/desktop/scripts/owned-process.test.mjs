@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import {
   existsSync,
   mkdtempSync,
@@ -58,6 +58,50 @@ async function start(keepAlive) {
   return { child, root: message.root };
 }
 try {
+  if (process.platform !== "win32") {
+    // No real PID is signalled here. A closed child is insufficient while its
+    // process group remains unconfirmed, including Darwin's transient EPERM.
+    const originalKill = process.kill;
+    const retired = Object.assign(new EventEmitter(), {
+      pid: 1_000_000_000,
+      exitCode: 0,
+      signalCode: null,
+      stdout: { destroyed: true },
+      stderr: { destroyed: true },
+    });
+    let probes = 0;
+    let probeError = "EPERM";
+    let eventuallyMissing = true;
+    process.kill = (pid, signal) => {
+      assert.equal(pid, -retired.pid);
+      if (signal === "SIGTERM") return true;
+      assert.equal(signal, 0);
+      probes += 1;
+      throw Object.assign(new Error("scripted process-group state"), {
+        code: eventuallyMissing && probes > 3 ? "ESRCH" : probeError,
+      });
+    };
+    try {
+      await stopOwnedProcess(retired);
+      assert.equal(probes, 4, "EPERM must not be treated as a missing group");
+      eventuallyMissing = false;
+      probes = 0;
+      await assert.rejects(
+        stopOwnedProcess(retired),
+        /recovery.owner_stop_failed/,
+      );
+      assert.ok(probes > 1, "Persistent EPERM must exhaust the bounded wait");
+      probeError = "EIO";
+      probes = 0;
+      await assert.rejects(
+        stopOwnedProcess(retired),
+        /recovery.owner_stop_failed/,
+      );
+      assert.equal(probes, 1, "Unexpected probe errors must still fail closed");
+    } finally {
+      process.kill = originalKill;
+    }
+  }
   const first = await start(true);
   const second = await start(true);
   assert.notEqual(first.root, second.root);

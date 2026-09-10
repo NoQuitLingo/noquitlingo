@@ -121,7 +121,12 @@ export async function stopOwnedProcess(child: ChildProcess): Promise<void> {
           process.kill(-pid, 0);
           groupAlive = true;
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ESRCH")
+          const code = (error as NodeJS.ErrnoException).code;
+          // Darwin can report EPERM while a terminated group is being reaped.
+          // Unknown liveness is not successful shutdown: continue waiting for
+          // ESRCH and closed pipes, and fail closed if the deadline expires.
+          if (code === "EPERM") groupAlive = true;
+          else if (code !== "ESRCH")
             throw new Error("recovery.owner_stop_failed");
         }
       }

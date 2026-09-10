@@ -225,7 +225,12 @@ async function start(userData) {
         if (options.type === "warning") events.confirmations.push(options);
         else events.errors.push(options);
         persist();
-        return { response: options.type === "warning" ? events.response : 0 };
+        return {
+          response:
+            options.type === "warning"
+              ? events.response
+              : (options.cancelId ?? options.defaultId ?? 0),
+        };
       };
       // Observe the real relaunch request, then let the test launch the next
       // instance explicitly so no untracked app is left running on failure.

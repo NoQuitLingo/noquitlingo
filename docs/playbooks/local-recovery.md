@@ -64,6 +64,12 @@ Renderer-facing operations still belong behind trusted IPC and native dialogs.
 
 The settings page exposes backup/restore only for app-managed Local-Only; the
 startup diagnostic page can restore even when the existing profile is damaged.
+Normal application quit rejects new recovery admission and waits for an active
+backup/restore operation to finish, including its worker's temporary cleanup and
+release of the settings freeze, before stopping services or closing databases.
+An archive appearing on disk does not mean its worker has retired. The idle
+wait is bounded; a timeout defers quit through the existing retry/cancel flow,
+without cancelling an unknown writer or treating partial shutdown as complete.
 The main frame never supplies paths: the native chooser resolves them, and the
 native destructive confirmation defaults to cancel. A settings write freeze
 drains previously queued changes before capturing the context. Installation
@@ -71,6 +77,13 @@ destroys renderers and confirms the owned backend/dictionary process trees have
 exited before closing profile and cache owners. Any remaining HTTP response on
 the old backend or dictionary port blocks installation, including an unhealthy
 response; both app-managed service origins must be loopback.
+
+On POSIX, process-group signal-zero probes may transiently return `EPERM` while
+an owned group is being reaped (observed on macOS). This is unknown liveness,
+not proof of either a live writer or successful shutdown. Keep polling within
+the existing bounded stop deadline; require both child/pipe closure and an
+`ESRCH` group probe before proceeding. Persistent permission denial still fails
+closed. Never drop group checks or change host permissions to make recovery pass.
 
 Normally only current/restored LocalProfile read-cache scopes are invalidated.
 If a disposable cache cannot be opened/cleared, after confirmed cache closure

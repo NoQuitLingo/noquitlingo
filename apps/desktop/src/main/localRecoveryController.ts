@@ -37,6 +37,7 @@ export function createLocalRecoveryController(options: {
   };
 }) {
   let busy = false;
+  let idle = Promise.resolve();
   const t = options.translate;
 
   const perform = async (
@@ -46,6 +47,10 @@ export function createLocalRecoveryController(options: {
     if (!options.isAllowed())
       return { status: "failed", reason: "unavailable" };
     busy = true;
+    let markIdle!: () => void;
+    idle = new Promise<void>((resolve) => {
+      markIdle = resolve;
+    });
     let release: (() => void) | undefined;
     let stageId: string | undefined;
     let transferred = false;
@@ -148,8 +153,12 @@ export function createLocalRecoveryController(options: {
           .run({ operation: "discard", stage_id: stageId })
           .catch(() => undefined);
       }
-      release?.();
-      busy = false;
+      try {
+        release?.();
+      } finally {
+        busy = false;
+        markIdle();
+      }
     }
   };
 
@@ -157,5 +166,22 @@ export function createLocalRecoveryController(options: {
     backup: () => perform("backup"),
     restore: () => perform("restore"),
     isBusy: () => busy,
+    async waitForIdle(timeoutMs = 15_000): Promise<void> {
+      if (!busy) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          idle,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("recovery.owner_stop_failed")),
+              timeoutMs,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
   };
 }

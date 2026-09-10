@@ -181,6 +181,66 @@ function fixture(overrides = {}) {
     "must not delete staging while installation ownership is uncertain",
   );
 }
+{
+  let releaseWorker;
+  const f = fixture({
+    run: () =>
+      new Promise((resolve) => {
+        releaseWorker = resolve;
+      }),
+  });
+  const operation = f.controller.backup();
+  while (!releaseWorker) await new Promise((resolve) => setTimeout(resolve, 0));
+  await assert.rejects(
+    f.controller.waitForIdle(10),
+    /recovery.owner_stop_failed/,
+  );
+  assert.equal(f.controller.isBusy(), true);
+  assert.equal(
+    f.calls.some((call) => call[0] === "release"),
+    false,
+  );
+  let idle = false;
+  const waiting = f.controller.waitForIdle().then(() => {
+    idle = true;
+    assert.equal(f.calls.at(-1)[0], "release");
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(
+    idle,
+    false,
+    "Quit must await the active worker and its cleanup",
+  );
+  releaseWorker({ ok: true, result: {} });
+  assert.deepEqual(await operation, { status: "completed" });
+  await waiting;
+  assert.equal(idle, true);
+  await f.controller.waitForIdle(0);
+}
+{
+  let releaseDiscard;
+  const f = fixture();
+  const run = f.options.run;
+  f.options.run = async (request) => {
+    if (request.operation === "discard")
+      await new Promise((resolve) => {
+        releaseDiscard = resolve;
+      });
+    return run(request);
+  };
+  f.options.dialogs.confirm = async () => ({ response: 0 });
+  const operation = f.controller.restore();
+  while (!releaseDiscard)
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  let idle = false;
+  const waiting = f.controller.waitForIdle().then(() => (idle = true));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(idle, false, "Cancelled restore must finish staging cleanup");
+  releaseDiscard();
+  assert.deepEqual(await operation, { status: "cancelled" });
+  await waiting;
+  assert.equal(f.calls.at(-1)[0], "release");
+}
 console.log(
   "Local recovery dialogs, cancellation, ownership and serialization passed.",
 );

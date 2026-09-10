@@ -1626,6 +1626,7 @@ function isLocalRecoveryAllowed(): boolean {
   const dictionaryMode = managedDictionaryServiceController.getDictionaryMode();
   return (
     !allowMultiInstance &&
+    !isQuitting &&
     !localRecoveryInstalling &&
     readDesktopSettingsSnapshot().desktopRuntimeMode === "local-only" &&
     (mode === "managed" || mode === "sidecar") &&
@@ -2320,15 +2321,22 @@ app.on("before-quit", (event) => {
   contextInspectorController.dispose();
   desktopActivityHub.reset();
   void (async () => {
+    let shutdownPhase = "recovery";
     try {
       // Electron does not await async event handlers. Hold quit explicitly so
       // one-file sidecar children cannot outlive their owner during normal exit.
+      // Backup publication precedes worker exit/cleanup. Drain the complete
+      // operation before its services and frozen profile handles are closed.
+      await localRecoveryController.waitForIdle();
+      shutdownPhase = "services";
       await Promise.all([
         managedBackendController.stopForRecovery(),
         managedDictionaryServiceController.stopForRecovery(),
       ]);
+      shutdownPhase = "profile";
       desktopProfileStore?.close();
       desktopProfileStore = null;
+      shutdownPhase = "cache";
       await Promise.allSettled([
         desktopClientCacheStore?.then((store) => store.close()),
         desktopMediaCacheStore?.then((store) => store.close()),
@@ -2337,12 +2345,14 @@ app.on("before-quit", (event) => {
       desktopMediaCacheStore = null;
       shutdownComplete = true;
       app.quit();
-    } catch {
+    } catch (error) {
       // Stay alive on an unconfirmed stop. A second quit can retry; do not leave
       // an unknown writer behind and then allow a fresh app instance to open it.
       shutdownInProgress = false;
       isQuitting = false;
-      logDesktop("Desktop shutdown deferred: local owner did not stop.");
+      logDesktop(
+        `Desktop shutdown deferred: phase=${shutdownPhase} error=${error instanceof Error ? error.name : "unknown"}`,
+      );
       const choice = await dialog.showMessageBox({
         type: "error",
         title: translateDesktopMessage("desktop:shutdown.title"),
