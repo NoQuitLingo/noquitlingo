@@ -1040,12 +1040,15 @@ function SettingsScreen({
     setRemovingAccountId(account.id);
     try {
       const registry = await removeMobileAccountById(account.id);
+      setAccounts(registry.accounts);
+      setActiveAccountId(registry.activeAccountId);
+      if (registry.activeAccountId === activeAccountId) return;
+
       detachActiveWordbookSnapshot();
       setWordbooks([]);
       setActiveWordbookWords([]);
       setActiveWordbookPhrases([]);
       await refreshUser();
-      await refreshAccounts();
       if (registry.activeAccountId) {
         await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
       } else {

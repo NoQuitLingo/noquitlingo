@@ -107,10 +107,41 @@ describe("mobile account/cache runtime", () => {
   it("removes only the inactive account's cache and preserves the admitted active account", async () => {
     const app = await runtime();
     await app.state()._initialize();
-    await app.removeMobileAccountById("b");
+    const { refreshActiveNativePodcastSyncScopeId } =
+      await import("./persistenceScope");
+    const { invalidateAuthenticatedSseHeader, warmAuthenticatedSseHeader } =
+      await import("./sseAuthCache");
+    vi.clearAllMocks();
+    const forgetSession = vi.spyOn(app.authService, "forgetCachedSession");
+    const registry = await app.removeMobileAccountById("b");
+    expect(registry.activeAccountId).toBe("a");
+    expect(registry.accounts.map((account) => account.id)).toEqual(["a"]);
+    expect(forgetSession).toHaveBeenCalledWith(
+      app.scope("b"),
+      expect.anything(),
+    );
     expect(cache.invalidateScope).toHaveBeenCalledWith(app.scope("b"));
+    expect(cache.invalidateScope).toHaveBeenCalledTimes(1);
     expect(app.authService.getSessionScope()).toBe(app.scope("a"));
     expect(app.state().user?.id).toBe("user-a");
+    expect(bindNativeCacheOwner).not.toHaveBeenCalled();
+    expect(app.authService.getCurrentUser).not.toHaveBeenCalled();
+    expect(refreshActiveNativePodcastSyncScopeId).not.toHaveBeenCalled();
+    expect(invalidateAuthenticatedSseHeader).not.toHaveBeenCalled();
+    expect(warmAuthenticatedSseHeader).not.toHaveBeenCalled();
+  });
+
+  it("still retires the active account's runtime and display when removing it", async () => {
+    const app = await runtime();
+    await app.state()._initialize();
+    vi.clearAllMocks();
+    const registry = await app.removeMobileAccountById("a");
+    expect(registry.activeAccountId).toBeNull();
+    expect(registry.accounts.map((account) => account.id)).toEqual(["b"]);
+    expect(app.authService.getSessionScope()).toBeNull();
+    expect(app.state().user).toBeNull();
+    expect(cache.invalidateScope).toHaveBeenCalledWith(app.scope("a"));
+    expect(bindNativeCacheOwner).toHaveBeenLastCalledWith(null);
   });
 
   it("token revocation immediately disables display and purges that scope", async () => {

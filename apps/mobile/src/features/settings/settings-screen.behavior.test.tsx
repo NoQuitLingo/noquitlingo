@@ -23,6 +23,9 @@ const settingsMocks = vi.hoisted(() => ({
   expoFileUris: [] as string[],
   logout: vi.fn(),
   refreshUser: vi.fn(),
+  detachActiveWordbookSnapshot: vi.fn(),
+  setActiveWordbookWords: vi.fn(),
+  setActiveWordbookPhrases: vi.fn(),
   requestMediaLibraryPermissionsAsync: vi.fn(),
   launchImageLibraryAsync: vi.fn(),
   uploadAvatar: vi.fn(),
@@ -645,7 +648,7 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 
 vi.mock("../../lib/activeWordbookSnapshot", () => ({
-  detachActiveWordbookSnapshot: vi.fn(),
+  detachActiveWordbookSnapshot: settingsMocks.detachActiveWordbookSnapshot,
   refreshActiveWordbookSnapshot: () => settingsMocks.getActiveWordbookEntries(),
 }));
 
@@ -707,8 +710,8 @@ vi.mock("@lumoralingo/store", async () => {
     setFocusListeningTranscriptRevealOnDemand: vi.fn(),
     setUnclearMarkAutoReplayCount: vi.fn(),
     setUnclearMarkRevealContextOnFinalReplay: vi.fn(),
-    setActiveWordbookWords: vi.fn(),
-    setActiveWordbookPhrases: vi.fn(),
+    setActiveWordbookWords: settingsMocks.setActiveWordbookWords,
+    setActiveWordbookPhrases: settingsMocks.setActiveWordbookPhrases,
     setBackendOverrideEnabled: vi.fn(),
     setBackendBaseUrl: vi.fn(),
     setEnabledDictionarySourceIds: (enabledDictionarySourceIds: string[]) => {
@@ -851,6 +854,7 @@ describe("SettingsScreen saved accounts", () => {
       sizeBytes: 0,
     });
     settingsMocks.confirmNativeDialog.mockResolvedValue(false);
+    settingsMocks.refreshUser.mockResolvedValue(undefined);
   });
 
   it("uploads a cropped JPEG as an Expo file-backed form part", async () => {
@@ -1426,14 +1430,7 @@ describe("SettingsScreen saved accounts", () => {
     });
   });
 
-  it("confirms saved account removal with the shared native dialog", async () => {
-    const refreshedRegistry = deferred<{
-      version: number;
-      activeAccountId: string | null;
-      migratedLegacy: boolean;
-      accounts: unknown[];
-      tokensByAccountId: Record<string, unknown>;
-    }>();
+  it("confirms inactive account removal and updates locally without refreshing the offline active account", async () => {
     const removal = deferred<{
       version: number;
       activeAccountId: string | null;
@@ -1441,41 +1438,34 @@ describe("SettingsScreen saved accounts", () => {
       accounts: unknown[];
       tokensByAccountId: Record<string, unknown>;
     }>();
-    const refreshedWordbooks = deferred<{ items: unknown[] }>();
-    const refreshedActiveWords = deferred<{ words: string[] }>();
-    settingsMocks.readMobileAccountRegistry
-      .mockResolvedValueOnce({
-        version: 1,
-        activeAccountId: "acct_1",
-        migratedLegacy: true,
-        accounts: [
-          {
-            id: "acct_1",
-            email: "reader@test.com",
-            backendBaseUrl: "http://127.0.0.1:8000",
-            status: "active",
-            createdAt: "2026-06-30T00:00:00.000Z",
-            lastUsedAt: "2026-06-30T00:00:00.000Z",
-          },
-          {
-            id: "acct_2",
-            email: "second@test.com",
-            backendBaseUrl: "http://127.0.0.1:8000",
-            status: "active",
-            createdAt: "2026-06-30T00:00:00.000Z",
-            lastUsedAt: "2026-06-30T00:00:00.000Z",
-          },
-        ],
-        tokensByAccountId: {},
-      })
-      .mockReturnValueOnce(refreshedRegistry.promise);
+    settingsMocks.readMobileAccountRegistry.mockResolvedValueOnce({
+      version: 1,
+      activeAccountId: "acct_1",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct_1",
+          email: "reader@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+        {
+          id: "acct_2",
+          email: "second@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {},
+    });
     settingsMocks.removeMobileAccountById.mockReturnValue(removal.promise);
-    settingsMocks.getWordbooks
-      .mockResolvedValueOnce({ items: [] })
-      .mockReturnValueOnce(refreshedWordbooks.promise);
-    settingsMocks.getActiveWordbookEntries
-      .mockResolvedValueOnce({ words: [] })
-      .mockReturnValueOnce(refreshedActiveWords.promise);
+    settingsMocks.refreshUser.mockRejectedValue(
+      new TypeError("Network request failed"),
+    );
 
     renderWithProviders(<AccountSettingsScreen />);
 
@@ -1506,15 +1496,6 @@ describe("SettingsScreen saved accounts", () => {
         version: 1,
         activeAccountId: "acct_1",
         migratedLegacy: true,
-        accounts: [],
-        tokensByAccountId: {},
-      });
-      await removal.promise;
-      await flushMicrotasks();
-      refreshedRegistry.resolve({
-        version: 1,
-        activeAccountId: "acct_1",
-        migratedLegacy: true,
         accounts: [
           {
             id: "acct_1",
@@ -1527,14 +1508,7 @@ describe("SettingsScreen saved accounts", () => {
         ],
         tokensByAccountId: {},
       });
-      await refreshedRegistry.promise;
-      await flushMicrotasks();
-      refreshedWordbooks.resolve({ items: [] });
-      refreshedActiveWords.resolve({ words: [] });
-      await Promise.all([
-        refreshedWordbooks.promise,
-        refreshedActiveWords.promise,
-      ]);
+      await removal.promise;
       await flushMicrotasks();
     });
 
@@ -1543,6 +1517,17 @@ describe("SettingsScreen saved accounts", () => {
         "acct_2",
       );
     });
+    expect(screen.queryByText("second@test.com")).toBeNull();
+    expect(screen.getByText("reader@test.com")).toBeTruthy();
+    expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.refreshUser).not.toHaveBeenCalled();
+    expect(settingsMocks.detachActiveWordbookSnapshot).not.toHaveBeenCalled();
+    expect(settingsMocks.setActiveWordbookWords).not.toHaveBeenCalled();
+    expect(settingsMocks.setActiveWordbookPhrases).not.toHaveBeenCalled();
+    expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(1);
+    expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
+    expect(settingsMocks.replace).not.toHaveBeenCalled();
   });
 
   it("shows password validation inside the password form", async () => {

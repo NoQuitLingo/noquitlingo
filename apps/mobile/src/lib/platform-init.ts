@@ -448,6 +448,9 @@ export async function removeMobileAccountById(
       .catch(() => undefined);
     await getMobileClientCache().invalidateScope(scope);
   }
+  // Removing another saved account does not change the current runtime. Keep
+  // its admitted display, preferences and background owners intact, even offline.
+  if (before.activeAccountId === registry.activeAccountId) return registry;
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
