@@ -1,12 +1,14 @@
 import copy
+import multiprocessing
 import os
 import sys
 
-import uvicorn
-from uvicorn.config import LOGGING_CONFIG
-
 
 def main() -> None:
+    # Frozen spawn workers/resource trackers re-enter this executable on every
+    # platform. Dispatch them before importing or starting the HTTP application.
+    multiprocessing.freeze_support()
+
     if sys.argv[1:] == ["--local-recovery"]:
         import json
         from contextlib import redirect_stdout
@@ -50,6 +52,9 @@ def main() -> None:
     # backend package. Passing "app.main:app" to Uvicorn would defer the import
     # until runtime and can produce a binary that builds successfully but is
     # missing the entire app package.
+    import uvicorn
+    from uvicorn.config import LOGGING_CONFIG
+
     from app.main import app as backend_app
 
     host = os.getenv("LUMORALINGO_DESKTOP_BACKEND_HOST", "127.0.0.1")

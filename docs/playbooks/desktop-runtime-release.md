@@ -70,6 +70,14 @@ clearing are separate operations.
   of replacing it with a secondary cleanup or dead-page inspection error.
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
+- Both frozen entry points must call `multiprocessing.freeze_support()` before
+  importing Uvicorn or either service application. PyInstaller needs this on
+  every platform to dispatch spawned workers and POSIX resource trackers instead
+  of restarting the HTTP server. Preserve fresh-process parsing limits; do not
+  switch to threads or `fork` to hide a frozen startup failure. Real packaged
+  acceptance must index a synthetic EPUB and read its units, not stop at
+  `/readyz` or a title-only Home card. See
+  [PyInstaller multiprocessing guidance](https://pyinstaller.org/en/stable/common-issues-and-pitfalls.html#multi-processing).
 - Windows sidecars bundle the official SQLite 3.53.4 DLL, verified against the
   pinned upstream SHA3-256 in `scripts/prepare_desktop_sqlite_runtime.py`, in a
   private `sqlite-runtime` directory. A frozen runtime hook loads it before the

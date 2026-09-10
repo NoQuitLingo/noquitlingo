@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
@@ -29,6 +29,7 @@ mkdirSync(contentRoot);
 const profileId = "local_profile_sqlite_gate";
 let child = null;
 let logs = "";
+let startupLogs = "";
 
 const server = net.createServer();
 server.listen(0, "127.0.0.1");
@@ -108,6 +109,7 @@ async function start() {
   });
   for (const stream of [child.stdout, child.stderr]) {
     stream.on("data", (chunk) => {
+      startupLogs = (startupLogs + chunk.toString()).slice(0, 64_000);
       logs = (logs + chunk.toString()).slice(-12_000);
     });
   }
@@ -146,10 +148,63 @@ async function request(path, options = {}) {
 }
 
 try {
+  // The development interpreter creates only synthetic input bytes. All
+  // indexing, spawned workers and HTTP reads below use the frozen binary.
+  const seeded = spawnSync(
+    "uv",
+    [
+      "run",
+      "--no-sync",
+      "python",
+      "scripts/seed_mobile_e2e_content.py",
+      "--content-root",
+      contentRoot,
+    ],
+    {
+      cwd: resolve(desktopRoot, "../.."),
+      encoding: "utf8",
+      windowsHide: true,
+    },
+  );
+  assert.equal(
+    seeded.status,
+    0,
+    seeded.stderr || "Synthetic fixture setup failed",
+  );
   await start();
   const runtime = await request("/api/desktop-local/runtime");
   assert.equal(resolve(runtime.content_root), resolve(contentRoot));
   await request("/api/content/source-summary");
+  let indexedBook;
+  const indexingDeadline = Date.now() + 90_000;
+  while (Date.now() < indexingDeadline) {
+    const catalog = await request("/api/content/catalog/epub");
+    indexedBook = catalog.items.find(
+      (item) =>
+        item.filename?.includes("mobile-e2e-reading") &&
+        item.index_status === "indexed",
+    );
+    if (indexedBook) break;
+    await delay(300);
+  }
+  assert.ok(
+    indexedBook,
+    `Frozen EPUB worker did not publish its catalog item\n${startupLogs}\n${logs}`,
+  );
+  const units = await request(
+    `/api/content/units/epub?item_id=${encodeURIComponent(indexedBook.id)}&mode=reading`,
+  );
+  assert.equal(units.units.length, 1);
+  assert.ok(units.units[0].sentence_count >= 5);
+  const bundle = await request(
+    `/api/content/bundle?source_id=${encodeURIComponent(units.units[0].source_id)}`,
+  );
+  assert.ok(
+    JSON.stringify(bundle).includes(
+      "The seeded reader opens a real EPUB chapter.",
+    ),
+    "Frozen worker output must be readable through the real bundle API",
+  );
   const payload = {
     client_mutation_id: "sqlite-gate-write-once",
     mutation_class: "append_only_event",
@@ -220,7 +275,7 @@ try {
 
   await request("/api/desktop-local/backup"); // Portable logical export stays available.
   console.log(
-    "Local-Only frozen sidecar: schema, scoped auth, concurrent dedupe, WAL restart and logical export passed.",
+    "Local-Only frozen sidecar: spawned EPUB indexing/bundle, schema, scoped auth, concurrent dedupe, WAL restart and logical export passed.",
   );
 } finally {
   await stop();
