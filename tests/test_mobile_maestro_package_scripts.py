@@ -84,13 +84,18 @@ def test_default_mobile_e2e_stays_state_independent():
 
     for flow_path in default_flows:
         flow_text = flow_path.read_text(encoding="utf-8")
-        assert "launchApp" in flow_text, f"{flow_path.name} should foreground the app"
+        assert "- runFlow: flows/open-dev-client.yaml" in flow_text, (
+            f"{flow_path.name} should use the single-launch native entry"
+        )
+        assert "- launchApp" not in flow_text, (
+            f"{flow_path.name} must not launch a remembered project before reopening it"
+        )
         assert "clearState" not in flow_text, (
             f"{flow_path.name} must remain state-independent"
         )
 
     smoke_text = (MOBILE_ROOT / "maestro" / "smoke.yaml").read_text(encoding="utf-8")
-    startup_wait = 'visible: "Welcome|Welcome back|Home|Sources|Review|Stats|Settings"'
+    startup_wait = 'id: "mobile-tab-home|login-submit-button"'
     add_account_link = 'openLink: "lumoralingo://auth/add-account"'
     assert startup_wait in smoke_text
     assert smoke_text.index(startup_wait) < smoke_text.index(add_account_link)
@@ -272,6 +277,19 @@ def test_maestro_flows_share_dev_client_startup():
     startup_flow_path = MOBILE_ROOT / "maestro" / "flows" / "open-dev-client.yaml"
     assert startup_flow_path.exists()
     startup_text = startup_flow_path.read_text(encoding="utf-8")
+    assert startup_text.count("- stopApp") == 1
+    assert startup_text.count("- openLink:") == 1
+    assert startup_text.index("- stopApp") < startup_text.index("- openLink:")
+    assert "platform: Android\n    commands:\n      - launchApp" in startup_text
+    assert "clearState" not in startup_text
+    assert "- runFlow: accept-ios-open-link.yaml" in startup_text
+
+    ios_prompt = (startup_flow_path.parent / "accept-ios-open-link.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "platform: iOS" in ios_prompt
+    assert 'text: "^Open$"' in ios_prompt
+    assert '- assertNotVisible: "Open in.*LumoraLingo.*"' in ios_prompt
 
     assert (
         'openLink: "exp+lumoralingo-mobile://expo-development-client/'
@@ -646,13 +664,13 @@ def test_authenticated_navigation_smoke_covers_bottom_tabs():
     assert flow_name in scripts["test:e2e:authenticated-navigation"]
 
     for tab_label in ["Home", "Sources", "Review", "Stats", "Settings"]:
-        assert f'text: "{tab_label}"' in flow_text
+        assert f'id: "mobile-tab-{tab_label.lower()}"' in flow_text
 
     for destination_signal in [
-        "Reading Sources",
-        "Local Library",
-        "All caught up",
-        "Learning Trends",
+        'id: "mobile-home-collections"',
+        'id: "source-shelf-pager"',
+        'id: "review-mode-pager"',
+        'id: "stats-screen"',
         'id: "settings-screen-index"',
     ]:
         assert destination_signal in flow_text

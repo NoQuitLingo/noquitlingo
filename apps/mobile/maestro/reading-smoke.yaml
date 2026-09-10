@@ -1,10 +1,11 @@
 appId: com.lumoralingo.practice
 ---
-- launchApp
 - runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
-    visible: "Welcome back|Sign in|Sign-in options|Sources|Review|Stats"
+    visible:
+      id: "mobile-tab-home|login-submit-button"
     timeout: 30000
 - openLink: "lumoralingo://reading"
+- runFlow: flows/accept-ios-open-link.yaml
 - assertVisible:
     text: "Reading|No reading chapters available|Welcome back|Sign in"

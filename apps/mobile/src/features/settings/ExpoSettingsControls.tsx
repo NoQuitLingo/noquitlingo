@@ -15,7 +15,22 @@ import {
   testID as composeTestID,
   width as composeWidth,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { tint } from "@expo/ui/swift-ui/modifiers";
+import {
+  Menu as SwiftUIMenu,
+  Picker as SwiftUIPicker,
+  Text as SwiftUIText,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel as swiftUIAccessibilityLabel,
+  disabled as swiftUIDisabled,
+  font,
+  frame,
+  labelsHidden,
+  lineLimit,
+  pickerStyle as swiftUIPickerStyle,
+  tag,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
 import { Picker } from "@expo/ui/community/picker";
 import SegmentedControl from "@expo/ui/community/segmented-control";
 import React, { useEffect, useState } from "react";
@@ -51,6 +66,7 @@ export type ExpoSettingsPickerOption<T extends PickerValue> = {
 };
 
 type ExpoSettingsSwitchProps = {
+  label?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
@@ -58,6 +74,7 @@ type ExpoSettingsSwitchProps = {
 };
 
 type ExpoSettingsPickerProps<T extends PickerValue> = {
+  accessibilityLabel?: string;
   value: T;
   options: ExpoSettingsPickerOption<T>[];
   onValueChange: (value: T) => void;
@@ -354,6 +371,7 @@ const styles = createThemedStyles(({ colors }) => ({
 }));
 
 export function ExpoSettingsSwitch({
+  label,
   value,
   onValueChange,
   disabled,
@@ -380,7 +398,8 @@ export function ExpoSettingsSwitch({
     <Host matchContents style={switchHostStyle}>
       <ExpoSwitch
         disabled={disabled}
-        modifiers={settingsTintModifiers}
+        label={label}
+        modifiers={[...settingsTintModifiers, labelsHidden()]}
         onValueChange={onValueChange}
         testID={testID}
         value={value}
@@ -390,6 +409,7 @@ export function ExpoSettingsSwitch({
 }
 
 export function ExpoSettingsPicker<T extends PickerValue>({
+  accessibilityLabel,
   value,
   options,
   onValueChange,
@@ -473,6 +493,62 @@ export function ExpoSettingsPicker<T extends PickerValue>({
           </ExposedDropdownMenuBox>
         </ComposeHost>
       </View>
+    );
+  }
+
+  // The compatibility picker is an always-visible wheel on iOS and drops
+  // testID. An inline picker inside a labeled menu preserves typed selection.
+  // Its explicit trigger also avoids the menu picker's selected-value label
+  // overflowing the narrow row on iOS 26 despite lineLimit on the picker.
+  if (Platform.OS === "ios") {
+    return (
+      <Host
+        matchContents={{ vertical: true }}
+        style={[pickerHostStyle, pickerStyle]}
+      >
+        <SwiftUIMenu
+          label={
+            <SwiftUIText
+              modifiers={[
+                font({ textStyle: "subheadline" }),
+                lineLimit(1),
+                frame({ minWidth: 44, minHeight: 44 }),
+              ]}
+            >
+              {selectedLabel}
+            </SwiftUIText>
+          }
+          modifiers={[
+            frame({ minWidth: 44, minHeight: 44 }),
+            tint(colors.text.primary),
+            swiftUIDisabled(!enabled),
+            ...(accessibilityLabel
+              ? [
+                  swiftUIAccessibilityLabel(
+                    `${accessibilityLabel}, ${selectedLabel}`,
+                  ),
+                ]
+              : []),
+          ]}
+          testID={testID}
+        >
+          <SwiftUIPicker<T>
+            label={accessibilityLabel ?? ""}
+            modifiers={[swiftUIPickerStyle("inline")]}
+            onSelectionChange={onValueChange}
+            selection={value}
+          >
+            {options.map((option) => (
+              <SwiftUIText
+                key={String(option.value)}
+                modifiers={[tag(option.value)]}
+              >
+                {option.label}
+              </SwiftUIText>
+            ))}
+          </SwiftUIPicker>
+        </SwiftUIMenu>
+      </Host>
     );
   }
 

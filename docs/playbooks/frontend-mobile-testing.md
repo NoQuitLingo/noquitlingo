@@ -66,6 +66,20 @@ Current Phase 1 status after the stabilization work:
 
 ## Current E2E Status
 
+For local iOS acceptance, invoke Maestro directly with the simulator UDID; the
+package wrappers configure Android ADB reverses. Dev-client flows use IPv4
+loopback for Metro, so verify `http://127.0.0.1:8081/status` before testing. If
+`--localhost` binds only to `::1` on macOS, start only that Metro process with
+`NODE_OPTIONS=--dns-result-order=ipv4first`; do not change host DNS or widen the
+listener. After opening either the Expo or application scheme, handle iOS's
+first-use “Open in LumoraLingo?” prompt with the shared conditional flow.
+The shared dev-client entry stops the existing app without clearing its data,
+then opens its Expo URL once. Do not precede this with a separate launch of the
+remembered project: concurrent dev-runtime initialization can crash Expo's
+native permission registry before any product-screen assertion runs.
+Native build/install success and Expo's final macOS window-activation result are
+separate checks; a failed Automation activation is not a failed compilation.
+
 | Platform      | Tool                     | Location               | Current Coverage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Gate Status                                                                                                                                                                                                                                                                                                                         |
 | ------------- | ------------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web SPA       | Playwright               | `apps/web/e2e/`        | Browser boot, auth shell, reading entry, Current Activity probe, and critical mocked flows across auth, source library, Sentence Study, podcast, weak points, settings, voice practice, audiobook, PDF, comic, and review.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Required in `.github/workflows/frontend-mobile-tests.yml` through `pnpm --filter @lumoralingo/web test:e2e`.                                                                                                                                                                                                                        |
@@ -347,7 +361,7 @@ Run Maestro flows sequentially on a shared emulator. Parallel sessions against o
 
 If a long regression bundle fails with Maestro Android driver `DEADLINE_EXCEEDED` during `inputText`, rerun the failed flow alone before changing selectors. A passing isolated rerun indicates device/driver instability rather than a product regression.
 
-State-independent launch smokes should launch the native app before opening the Expo dev-client deep link. When a previous run leaves Android on the launcher, `openLink` can report success while the product app never comes foreground; a preceding `launchApp` makes the foreground target deterministic without clearing app state. After the dev-client link, assert a stable product route reached through an app deep link rather than only waiting for the default post-launch screen, because Android can intermittently sit on a blank dev-client surface while route deep links still work.
+State-independent launch smokes use the shared dev-client entry without clearing app data. Keep Android's foreground `launchApp` before its Expo link: when a previous run leaves Android on the launcher, `openLink` alone can report success without foregrounding the app. On iOS, stop the app and open its Expo URL once; launching the remembered project immediately before reopening that URL can initialize overlapping native runtimes. Assert a known product screen (`mobile-tab-home` or `login-submit-button`) before following product deep links.
 
 For Maestro assertions, prefer stable screen titles, section headings, tabs, buttons, and short control labels. React Native TextInput placeholders and long wrapped helper copy can be present visually while not matching Maestro's visible-text selector reliably, so they should not be the only proof that a route loaded.
 
@@ -361,7 +375,7 @@ React Native `ScrollView` can keep offscreen settings rows in the Maestro hierar
 
 For seeded Reading detail flows, use the visible `BACK|Back` reader control instead of a raw hardware `back` command before asserting the Reading list again. The reader can keep focus and scroll state inside the detail surface, causing a list-title assertion to run from the sentence viewport.
 
-For bottom-tab navigation smokes, tap the visible tab labels and assert the destination page's stable title or short empty/loading state. Do not assert Home dashboard counts, random preview order, or long backend-derived descriptions in a navigation flow; keep richer content assertions in seeded real-content flows.
+For bottom-tab navigation smokes, use `mobile-tab-*` identifiers and assert the destination screen's stable identifier. iOS accessibility labels include the tab role and position, so exact short-label selectors such as `Home` do not match its native tab. Do not assert Home dashboard counts, random preview order, or long backend-derived descriptions in a navigation flow; keep richer content assertions in seeded real-content flows.
 
 For unified player route smokes in the normal authenticated bundle, assert the route shell and deterministic empty/error states rather than playback. Synthetic podcast IDs can verify the player layout without episode data; missing audiobook IDs can verify the signed-in error path. Do not tap Play/Pause or assert seeded audiobook content unless the flow owns the media fixture and reset semantics.
 
@@ -388,6 +402,17 @@ Anonymous guard coverage should include representative dynamic detail/player rou
 Do not make repeatable Maestro flows depend on persisting learning mutations unless the test owns reset fixtures for that user. For Sentence Study, opening the seeded detail and optional start surface is stable; tapping `Clear` / `Unclear` records backend progress and can change future run state. A shared dev account may already show the completed-session view for seeded content, which should be treated as valid detail-load evidence. The approved exception is `pnpm test:mobile:learning-mutation-e2e`: it creates a fresh run-scoped PostgreSQL database and account, performs one Clear action, verifies the exact result through the authenticated progress API, and drops the database on every exit path. Do not run its raw YAML against a normal development Backend.
 
 ## Fixture And Mock Policy
+
+On iOS, Settings rows containing native controls must not group their children
+into a single React Native accessibility element. Verify the actual hierarchy as
+well as RNTL: the pinned Expo UI compatibility picker renders an inline wheel
+and drops `testID` on iOS. Settings uses an inline SwiftUI picker inside a
+labeled, themed menu instead; preserve string/number option tags and test
+selection through the native control. A permissive compatibility-picker mock is
+not native evidence. Keep the existing Android Compose control boundary unchanged.
+Also inspect narrow-screen layouts: bound the menu's selected label to one line,
+keep its native hit target at least 44 by 44 points, and give switches their
+localized native labels without duplicating visible row copy.
 
 Use the smallest realistic fixture that lets the UI reach the intended state. Avoid blanket `{}` API responses in Playwright and avoid large shared mocks that hide each screen's runtime contract.
 

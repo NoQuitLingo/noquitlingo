@@ -1,6 +1,16 @@
 appId: com.lumoralingo.practice
 ---
+# One development-client launch per flow. Launching the remembered project and
+# immediately reopening its Expo URL can initialize overlapping iOS runtimes.
+# stopApp preserves saved accounts, preferences and native caches.
+- stopApp
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - launchApp
 - openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- runFlow: accept-ios-open-link.yaml
 - tapOn:
     text: "Continue"
     optional: true

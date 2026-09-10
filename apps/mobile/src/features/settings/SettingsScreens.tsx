@@ -1,6 +1,7 @@
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   Pressable,
   View,
   Text,
@@ -336,6 +337,7 @@ const Item = memo(function SettingsItem({
     <TouchableOpacity
       onPress={onPress}
       disabled={hasNativeControl}
+      accessible={Platform.OS === "ios" && hasNativeControl ? false : undefined}
       className="flex-row items-center justify-between py-4"
       style={themedStyles.rowShell}
       testID={testID}
@@ -356,12 +358,14 @@ const Item = memo(function SettingsItem({
       >
         {isSwitch ? (
           <ExpoSettingsSwitch
+            label={label}
             onValueChange={onSwitch}
             testID={controlTestID}
             value={Boolean(switchValue)}
           />
         ) : pickerOptions ? (
           <ExpoSettingsPicker
+            accessibilityLabel={label}
             onValueChange={onPickerChange}
             options={pickerOptions}
             testID={controlTestID}

@@ -85,6 +85,15 @@ const expoUiMockState = vi.hoisted(() => ({
   hostStyles: [] as unknown[],
   pickerStyles: [] as unknown[],
   pickerItemStyles: [] as unknown[],
+  swiftUIMenuProps: [] as {
+    label?: React.ReactElement;
+    modifiers?: unknown[];
+  }[],
+  swiftUIPickerProps: [] as {
+    label?: string;
+    selection?: string | number;
+    modifiers?: unknown[];
+  }[],
   pickerItemMounts: new Map<string, number>(),
   segmentedControlProps: [] as {
     values?: string[];
@@ -124,6 +133,7 @@ const expoUiMockState = vi.hoisted(() => ({
     modifiers?: unknown[];
   }[],
   switchProps: [] as {
+    label?: string;
     disabled?: boolean;
     modifiers?: unknown[];
     value?: boolean;
@@ -226,12 +236,14 @@ vi.mock("@expo/ui", async () => {
     return <View>{children}</View>;
   };
   const Switch = ({
+    label,
     disabled,
     modifiers,
     onValueChange,
     value,
     testID,
   }: {
+    label?: string;
     disabled?: boolean;
     modifiers?: unknown[];
     onValueChange?: (value: boolean) => void;
@@ -239,6 +251,7 @@ vi.mock("@expo/ui", async () => {
     testID?: string;
   }) => {
     expoUiMockState.switchProps.push({
+      label,
       disabled,
       modifiers,
       onValueChange,
@@ -248,6 +261,7 @@ vi.mock("@expo/ui", async () => {
       <Text
         testID={testID}
         accessibilityRole="switch"
+        accessibilityLabel={label}
         onPress={() => onValueChange?.(!value)}
       >
         {value ? "On" : "Off"}
@@ -470,8 +484,98 @@ vi.mock("expo-file-system", () => ({
 }));
 
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
+  accessibilityLabel: (label: string) => ({
+    label,
+    type: "accessibilityLabel",
+  }),
+  disabled: (value: boolean) => ({ value, type: "disabled" }),
+  labelsHidden: () => ({ type: "labelsHidden" }),
+  font: (value: unknown) => ({ value, type: "font" }),
+  frame: (value: unknown) => ({ value, type: "frame" }),
+  lineLimit: (limit: number) => ({ limit, type: "lineLimit" }),
+  pickerStyle: (style: string) => ({ style, type: "pickerStyle" }),
+  tag: (value: string | number) => ({ tag: value, type: "tag" }),
   tint: (color: string) => ({ color, type: "tint" }),
 }));
+
+vi.mock("@expo/ui/swift-ui", async () => {
+  const ReactModule = await import("react");
+  const { Text, View } = await import("react-native");
+  type OptionProps = {
+    children?: React.ReactNode;
+    modifiers?: { type: string; tag?: string | number }[];
+    onSelect?: () => void;
+  };
+  const Picker = ({
+    children,
+    label,
+    selection,
+    modifiers,
+    onSelectionChange,
+    testID,
+  }: {
+    children?: React.ReactNode;
+    label?: string;
+    selection?: string | number;
+    modifiers?: { type: string; value?: boolean }[];
+    onSelectionChange?: (value: string | number) => void;
+    testID?: string;
+  }) => {
+    expoUiMockState.swiftUIPickerProps.push({ label, selection, modifiers });
+    const disabled = modifiers?.some(
+      (modifier) => modifier.type === "disabled" && modifier.value,
+    );
+    return (
+      <View testID={testID}>
+        <Text
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ disabled }}
+        />
+        {ReactModule.Children.map(children, (child) => {
+          if (!ReactModule.isValidElement<OptionProps>(child)) return child;
+          const value = child.props.modifiers?.find(
+            (modifier) => modifier.type === "tag",
+          )?.tag;
+          return ReactModule.cloneElement(child, {
+            onSelect: () => {
+              if (!disabled && value !== undefined) onSelectionChange?.(value);
+            },
+          });
+        })}
+      </View>
+    );
+  };
+  const SwiftUIText = ({ children, onSelect }: OptionProps) => {
+    const label = String(children);
+    ReactModule.useEffect(() => {
+      expoUiMockState.pickerItemMounts.set(
+        label,
+        (expoUiMockState.pickerItemMounts.get(label) || 0) + 1,
+      );
+    }, [label]);
+    return (
+      <Text accessibilityRole="button" onPress={onSelect}>
+        {children}
+      </Text>
+    );
+  };
+  const Menu = ({
+    label,
+    modifiers,
+    children,
+    testID,
+  }: {
+    label?: React.ReactElement;
+    modifiers?: unknown[];
+    children?: React.ReactNode;
+    testID?: string;
+  }) => {
+    expoUiMockState.swiftUIMenuProps.push({ label, modifiers });
+    return <View testID={testID}>{children}</View>;
+  };
+  return { Menu, Picker, Text: SwiftUIText };
+});
 
 vi.mock("@expo/ui/community/segmented-control", async () => {
   const { Text, View } = await import("react-native");
@@ -818,6 +922,8 @@ describe("SettingsScreen saved accounts", () => {
     expoUiMockState.hostStyles = [];
     expoUiMockState.pickerStyles = [];
     expoUiMockState.pickerItemStyles = [];
+    expoUiMockState.swiftUIPickerProps = [];
+    expoUiMockState.swiftUIMenuProps = [];
     expoUiMockState.pickerItemMounts.clear();
     expoUiMockState.segmentedControlProps = [];
     expoUiMockState.checkboxProps = [];
@@ -990,6 +1096,37 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByTestId("settings-screen-preferences")).toBeTruthy();
     });
     expect(screen.getByTestId("settings-ui-locale-picker")).toBeTruthy();
+    expect(screen.getByTestId("settings-ui-locale-row").props.accessible).toBe(
+      false,
+    );
+    expect(screen.getByRole("button", { name: "App language" })).toBeTruthy();
+    expect(
+      screen.getByRole("switch", { name: "Auto-Pronunciation" }),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByText("English (United States)"));
+    expect(settingsMocks.setUiLocalePreference).toHaveBeenCalledWith("en-US");
+  });
+
+  it("preserves Android settings row accessibility while fixing native iOS grouping", async () => {
+    const originalPlatform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+      configurable: true,
+      value: "android",
+    });
+    try {
+      renderWithProviders(<PreferencesSettingsScreen />);
+      await waitFor(() => {
+        expect(screen.getByTestId("settings-ui-locale-row")).toBeTruthy();
+      });
+      expect(
+        screen.getByTestId("settings-ui-locale-row").props.accessible,
+      ).toBeUndefined();
+    } finally {
+      Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
   });
 
   it("summarizes the default ready dictionary selection when no explicit mobile preference is stored", async () => {
@@ -1700,9 +1837,10 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.setTtsRate).toHaveBeenCalledWith(1.25);
   });
 
-  it("themes native picker backgrounds with settings surface colors", () => {
+  it("uses a themed iOS menu with typed numeric selection", () => {
     render(
       <ExpoSettingsPicker
+        accessibilityLabel="Speech Speed"
         onValueChange={settingsMocks.setTtsRate}
         options={[
           { label: "1x", value: 1 },
@@ -1712,7 +1850,7 @@ describe("SettingsScreen saved accounts", () => {
       />,
     );
 
-    expect(expoUiMockState.pickerStyles).toContainEqual(
+    expect(expoUiMockState.hostStyles).toContainEqual(
       expect.arrayContaining([
         expect.objectContaining({ maxWidth: "100%" }),
         expect.objectContaining({
@@ -1720,11 +1858,35 @@ describe("SettingsScreen saved accounts", () => {
         }),
       ]),
     );
-    expect(expoUiMockState.pickerItemStyles).toContainEqual(
+    expect(expoUiMockState.swiftUIPickerProps.at(-1)).toEqual(
       expect.objectContaining({
-        color: colorTokensByTheme.light.text.primary,
+        label: "Speech Speed",
+        selection: 1,
+        modifiers: expect.arrayContaining([
+          { type: "pickerStyle", style: "inline" },
+        ]),
       }),
     );
+    expect(expoUiMockState.swiftUIMenuProps.at(-1)).toEqual(
+      expect.objectContaining({
+        label: expect.objectContaining({
+          props: expect.objectContaining({
+            children: "1x",
+            modifiers: expect.arrayContaining([
+              { type: "lineLimit", limit: 1 },
+              { type: "frame", value: { minWidth: 44, minHeight: 44 } },
+            ]),
+          }),
+        }),
+        modifiers: expect.arrayContaining([
+          { type: "frame", value: { minWidth: 44, minHeight: 44 } },
+          { type: "tint", color: colorTokensByTheme.light.text.primary },
+          { type: "accessibilityLabel", label: "Speech Speed, 1x" },
+        ]),
+      }),
+    );
+    fireEvent.press(screen.getByText("1.25x"));
+    expect(settingsMocks.setTtsRate).toHaveBeenCalledWith(1.25);
   });
 
   it("themes android picker dropdown container backgrounds", () => {

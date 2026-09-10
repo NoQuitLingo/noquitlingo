@@ -5,52 +5,58 @@ appId: com.lumoralingo.practice
 - runFlow: flows/login-dev-admin.yaml
 - runFlow: flows/set-ui-locale-english.yaml
 - extendedWaitUntil:
-    visible: "Home|Sources|Review|Stats|Settings"
+    visible:
+      id: "mobile-tab-home"
     timeout: 30000
 
 - tapOn:
-    text: "Home"
+    id: "mobile-tab-home"
 - extendedWaitUntil:
-    visible: "Continue Learning|Start your first 5-minute session|Reading Sources|Podcast Sources|Audiobook Sources|Visual Reading|Sources unavailable"
+    visible:
+      id: "mobile-home-collections"
     timeout: 30000
 - assertVisible:
-    text: "Home"
+    id: "mobile-tab-home"
 - assertVisible:
-    text: "Sources"
+    id: "mobile-tab-sources"
 - assertVisible:
-    text: "Review"
+    id: "mobile-tab-review"
 - assertVisible:
-    text: "Stats"
+    id: "mobile-tab-stats"
 - assertVisible:
-    text: "Settings"
+    id: "mobile-tab-settings"
 
 - tapOn:
-    text: "Sources"
+    id: "mobile-tab-sources"
 - extendedWaitUntil:
-    visible: "Sources|Local Library|Loading sources|Refresh shelf|No local library sources"
+    visible:
+      id: "source-shelf-pager"
     timeout: 30000
 
 - tapOn:
-    text: "Review"
+    id: "mobile-tab-review"
 - extendedWaitUntil:
-    visible: "Sentence|Article|Podcast|All caught up|Loading queues"
+    visible:
+      id: "review-mode-pager"
     timeout: 30000
 
 - tapOn:
-    text: "Stats"
+    id: "mobile-tab-stats"
 - extendedWaitUntil:
-    visible: "Stats|ANALYZING METRICS|Day|Week|Month|Year|Total Time|Learning Trends"
+    visible:
+      id: "stats-screen"
     timeout: 30000
 
 - tapOn:
-    text: "Settings"
+    id: "mobile-tab-settings"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-index"
     timeout: 30000
 
 - tapOn:
-    text: "Home"
+    id: "mobile-tab-home"
 - extendedWaitUntil:
-    visible: "Continue Learning|Start your first 5-minute session|Reading Sources|Podcast Sources|Audiobook Sources|Visual Reading|Sources unavailable"
+    visible:
+      id: "mobile-home-collections"
     timeout: 30000

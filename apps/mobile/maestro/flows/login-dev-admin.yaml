@@ -1,6 +1,7 @@
 appId: com.lumoralingo.practice
 ---
 - openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- runFlow: accept-ios-open-link.yaml
 - tapOn:
     text: "Continue"
     optional: true
@@ -11,6 +12,7 @@ appId: com.lumoralingo.practice
     text: "Close"
     optional: true
 - openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- runFlow: accept-ios-open-link.yaml
 - extendedWaitUntil:
     visible:
       id: "login-submit-button"
