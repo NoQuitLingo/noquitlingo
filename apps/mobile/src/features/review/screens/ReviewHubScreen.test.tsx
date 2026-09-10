@@ -628,6 +628,34 @@ describe("ReviewHubScreen", () => {
     expect(screen.queryByText("Continue sentence review")).toBeNull();
   });
 
+  it("keeps every native pane inside the measured animated strip", async () => {
+    await renderReviewHubAndFlushEffects();
+    const pager = await screen.findByTestId("review-mode-pager");
+    fireEvent(pager, "layout", {
+      nativeEvent: { layout: { width: 328, height: 480, x: 0, y: 0 } },
+    });
+    const strip = screen.getByTestId("review-mode-strip");
+    expect(StyleSheet.flatten(strip.props.style)?.width).toBe(984);
+    expect(strip.props.collapsable).toBe(false);
+    for (const mode of ["sentence", "reading", "podcast"]) {
+      const pane = screen.getByTestId(`review-mode-pane-${mode}`, {
+        includeHiddenElements: true,
+      });
+      expect(StyleSheet.flatten(pane.props.style)?.width).toBe(328);
+      expect(pane.props.collapsable).toBe(false);
+    }
+    fireEvent.press(screen.getByText("Article"));
+    expect(
+      screen.getByTestId("review-mode-pane-reading").props
+        .importantForAccessibility,
+    ).toBe("auto");
+    expect(
+      screen.getByTestId("review-mode-pane-sentence", {
+        includeHiddenElements: true,
+      }).props.importantForAccessibility,
+    ).toBe("no-hide-descendants");
+  });
+
   it("restores the recently used mode when no tab is present", async () => {
     reviewHubMocks.settingsState.lastReviewMode = "podcast";
 

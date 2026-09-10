@@ -155,6 +155,11 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 ## Mobile Style Guardrails
 
 - Mobile parity card shells (Library/Discover/Review/Stats/Settings) must keep critical visuals in RN `StyleSheet` (`rgba` background, radius, border, optional shadow/elevation); avoid relying on NativeWind alpha slash classes for these shells.
+- A translated Review pager strip must span all measured panes, not just its
+  viewport. Keep the strip and accessibility-owning pane wrappers non-collapsible
+  so Android clipping and accessibility bounds follow the actual page geometry.
+  Verify first entry and each selected mode on the native build; mocked animation
+  and text-presence tests cannot prove native clipping or touch accessibility.
 - Mobile full-screen/page backgrounds must have explicit RN `style` fallbacks (`surfaceStyles.page` / `surfaceStyles.pageBackground`) in addition to `bg-bg-base`; do not rely on NativeWind alone for opaque roots, and do not place fixed-height backdrop wash bands behind scroll views because they create visible white/gray split lines during Home scrolling.
 - Mobile foundation alpha backgrounds (`bg-bg-base/xx`, `bg-bg-surface/xx`, `bg-bg-elevated/xx`) are banned in source; use `StyleSheet`/`nativeWindFallbacks` with explicit `rgba(...)` and keep `apps/mobile/src/styles/mobilePageBackground.test.ts` green.
 - Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.

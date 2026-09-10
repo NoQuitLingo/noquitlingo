@@ -837,14 +837,21 @@ export default function ReviewHubScreen() {
               style={themedReviewHubStyles.modePagerViewport}
             >
               <Animated.View
+                testID="review-mode-strip"
+                collapsable={false}
                 style={[
                   themedReviewHubStyles.modePagerStrip,
+                  panelWidth > 0
+                    ? { width: panelWidth * modeCards.length }
+                    : undefined,
                   modeTransitionStyle,
                 ]}
               >
                 {modeCards.map((mode) => (
                   <View
                     key={mode.id}
+                    testID={`review-mode-pane-${mode.id}`}
+                    collapsable={false}
                     accessibilityElementsHidden={mode.id !== selectedMode}
                     importantForAccessibility={
                       mode.id === selectedMode ? "auto" : "no-hide-descendants"
