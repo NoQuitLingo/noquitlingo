@@ -71,6 +71,14 @@ before waiting for the remote logout request. Mobile store/root integration is
 tracked in the implementation plan and must follow the same lease contract.
 See [Client Read Cache](client-read-cache.md).
 
+Cross-tab account registration/selection can arrive before its asynchronous
+access/expiry/refresh token writes. A registry storage event must retire an old
+scope immediately; coalesce the subsequent token events and retry bounded
+admission when an anonymous tab gains a token without another scope change.
+Reuse cached-profile lease/online verification rules, not token presence as
+proof of authentication. Retired token reads must not clear a newer account,
+and remote storage events must never replace a Desktop Local-Only profile.
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  AuthService (packages/api/src/auth.ts)                     │

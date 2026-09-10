@@ -108,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const user = session?.scope === activeScope ? session.user : null;
   const [leaseExpiresAt, setLeaseExpiresAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [storedAuthRevision, setStoredAuthRevision] = useState(0);
   const [error, setError] = useState<MessageDescriptor | null>(null);
   const remoteBootstrapCompleted = useRef(false);
   const userStateVersionRef = useRef(0);
@@ -280,6 +281,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     desktopRuntime.loading,
     desktopRuntime.localProfile,
     authCheckScope,
+    storedAuthRevision,
     boundLocalScope,
     localScope,
     publishUser,
@@ -338,7 +340,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Listen for session expiration events from axios client
   useEffect(() => {
+    let storageVersion = 0;
+    let storageTimer: number | undefined;
+    let disposed = false;
     const handleSessionExpired = () => {
+      storageVersion += 1;
       const scope = getWebClientCache().getScope();
       if (scope) void getWebClientCache().invalidateScope(scope);
       setUser(null);
@@ -354,13 +360,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       initializeAuthBaseUrlFromStorage();
       const scope = getAuthSessionScope();
-      void getAccessToken().then((token) => {
-        if (scope === getAuthSessionScope() && !token && !localScope)
-          handleSessionExpired();
-      });
+      const version = ++storageVersion;
+      if (storageTimer !== undefined) window.clearTimeout(storageTimer);
+      // Account creation and its access/expiry/refresh token writes are separate
+      // storage events. Coalesce the burst, then re-run bounded admission if a
+      // previously anonymous tab now has a token in the same account scope.
+      storageTimer = window.setTimeout(() => {
+        storageTimer = undefined;
+        const current = () =>
+          !disposed &&
+          version === storageVersion &&
+          scope === getAuthSessionScope();
+        void getAccessToken()
+          .then((token) => {
+            if (!current() || localScope) return;
+            if (!token) handleSessionExpired();
+            else if (sessionRef.current?.scope !== scope)
+              setStoredAuthRevision((revision) => revision + 1);
+          })
+          .catch((error: unknown) => {
+            if (current())
+              reportWebActionFailure(error, {
+                operation: "auth.storage.revalidate",
+                severity: "warning",
+              });
+          });
+      }, 0);
     };
     window.addEventListener("storage", handleStorage);
     return () => {
+      disposed = true;
+      if (storageTimer !== undefined) window.clearTimeout(storageTimer);
       unsubscribe();
       window.removeEventListener("auth:session-expired", handleSessionExpired);
       window.removeEventListener("storage", handleStorage);

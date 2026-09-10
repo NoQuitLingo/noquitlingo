@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => {
     authBaseUrl: "https://api.example.com",
     localProfileId: undefined as string | null | undefined,
     getCurrentUser: vi.fn(),
+    getAccessToken: vi.fn(),
     getCachedCurrentUser: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),
@@ -63,7 +64,7 @@ vi.mock("../api/auth", () => ({
   subscribeAuthSessionScope: () => () => {},
   subscribeAccessToken: () => () => {},
   initializeAuthBaseUrlFromStorage: vi.fn(),
-  getAccessToken: vi.fn(),
+  getAccessToken: mocks.getAccessToken,
   login: mocks.login,
   logout: mocks.logout,
 }));
@@ -134,6 +135,7 @@ describe("AuthProvider desktop runtime gate", () => {
 
   beforeEach(() => {
     mocks.getCurrentUser.mockReset();
+    mocks.getAccessToken.mockReset().mockResolvedValue(null);
     mocks.getCachedCurrentUser.mockReset().mockResolvedValue(null);
     mocks.login.mockReset();
     mocks.logout.mockReset();
@@ -213,6 +215,125 @@ describe("AuthProvider desktop runtime gate", () => {
     );
     expect(screen.getByTestId("user-id")).toHaveTextContent("7");
     expect(mocks.getCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("admits a cross-tab login when its tokens arrive after the scope changed", async () => {
+    mocks.runtimeState.isDesktop = false;
+    mocks.getCurrentUser.mockResolvedValue({ id: 7, email: "ada@example.com" });
+    const view = renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent("7"),
+    );
+
+    // The account registry is written before async login installs its token.
+    mocks.activeAccountId = "account-2";
+    mocks.getCurrentUser.mockResolvedValue(null);
+    view.rerender(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false"),
+    );
+    const callsBeforeToken = mocks.getCurrentUser.mock.calls.length;
+    mocks.getAccessToken.mockResolvedValue("account-two-token");
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 8,
+      email: "grace@example.com",
+    });
+    act(() => {
+      // Access token, expiry and refresh token update the same registry key.
+      for (let index = 0; index < 3; index++)
+        window.dispatchEvent(
+          new StorageEvent("storage", { key: "auth_account_registry_v1" }),
+        );
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent("8"),
+    );
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(callsBeforeToken + 1);
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    expect(getWebClientCache().getScope()).toBe(
+      JSON.stringify([mocks.authBaseUrl, "account-2"]),
+    );
+  });
+
+  it("ignores a delayed token removal read from a retired account", async () => {
+    mocks.runtimeState.isDesktop = false;
+    mocks.getCurrentUser.mockResolvedValue({ id: 7, email: "ada@example.com" });
+    const view = renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent("7"),
+    );
+    let finishOldRead!: (token: string | null) => void;
+    mocks.getAccessToken.mockImplementationOnce(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finishOldRead = resolve;
+        }),
+    );
+    act(() =>
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "auth_account_registry_v1" }),
+      ),
+    );
+    await waitFor(() => expect(mocks.getAccessToken).toHaveBeenCalledTimes(1));
+
+    mocks.activeAccountId = "account-2";
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 8,
+      email: "grace@example.com",
+    });
+    view.rerender(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent("8"),
+    );
+    const verifiedCalls = mocks.getCurrentUser.mock.calls.length;
+    mocks.getAccessToken.mockResolvedValue("account-two-token");
+    act(() =>
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "auth_account_registry_v1" }),
+      ),
+    );
+    await waitFor(() => expect(mocks.getAccessToken).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      finishOldRead(null);
+    });
+    expect(screen.getByTestId("user-id")).toHaveTextContent("8");
+    expect(mocks.getCurrentUser).toHaveBeenCalledTimes(verifiedCalls);
+    expect(getWebClientCache().getScope()).toBe(
+      JSON.stringify([mocks.authBaseUrl, "account-2"]),
+    );
+  });
+
+  it("does not admit a remote token storage event over a Local-Only profile", async () => {
+    mocks.runtimeState.desktopRuntimeMode = "local-only";
+    mocks.runtimeState.localProfile = {
+      localProfileId: "local-profile-1",
+      displayName: "Local",
+    };
+    renderAuthProvider();
+    await waitFor(() =>
+      expect(screen.getByTestId("user-id")).toHaveTextContent(
+        "local:local-profile-1",
+      ),
+    );
+    mocks.getAccessToken.mockResolvedValue("unrelated-remote-token");
+    act(() =>
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "auth_account_registry_v1" }),
+      ),
+    );
+    await waitFor(() => expect(mocks.getAccessToken).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("user-id")).toHaveTextContent(
+      "local:local-profile-1",
+    );
+    expect(mocks.getCurrentUser).not.toHaveBeenCalled();
   });
 
   it("rebinds Local-Only after a remote round trip without publishing the remote user into its cache", async () => {
