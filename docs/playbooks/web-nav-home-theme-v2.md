@@ -32,6 +32,10 @@ description: Use when changing /nav information architecture, no-history onboard
 - Entering podcast collection/source-detail should auto-route directly to `/podcast`.
 - Podcast workspace navigation should rely on the global `AppTopNav`; do not add a local return-to-source action or preserve nav-origin query parameters across podcast tabs.
 - `/nav` podcast counts should use `/api/podcast/feeds` (real subscribed channels), not `/api/subscriptions` source entries.
+- Mobile Home must keep a direct Downloads action while uncached dashboard or
+  collection requests are loading or failed. Explicit audio downloads outlive a
+  temporary-cache clear, so access to `/podcast?tab=downloads` must not depend on
+  the disposable Home snapshot or a successful server request.
 
 ## Resume and Progress Contracts
 

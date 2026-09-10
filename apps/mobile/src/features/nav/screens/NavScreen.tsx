@@ -1335,6 +1335,23 @@ export default function NavScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={themedNavScreenStyles.scrollContent}
         >
+          {view === "home" &&
+          (loading || error || homeSourcesLoading || homeSourcesError) ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              testID="mobile-home-downloads-recovery"
+              className="self-start flex-row items-center gap-2 px-3 py-3 mb-3 rounded-lg border border-border-default"
+              style={nativeWindFallbacks.borderDefault}
+              onPress={() => {
+                router.push(mobileRoutes.podcastDownloadsTab() as never);
+              }}
+            >
+              <Download size={18} color={colors.text.secondary} />
+              <Text className="text-text-secondary font-semibold">
+                {t("podcast:tabs.downloads")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           {loading ? (
             <NavHomeLoadingSkeleton contentWidth={contentWidth} />
           ) : error ? (

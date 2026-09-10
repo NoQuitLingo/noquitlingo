@@ -34,6 +34,8 @@ const navScreenMocks = vi.hoisted(() => ({
   fetchNextReadingPage: vi.fn(),
   visualReadingDataEnabled: false,
   sourceSummaryOverride: undefined as undefined | typeof sourceSummary,
+  sourceSummaryUnavailable: false,
+  sourceSummaryLoading: false,
   continueUnavailable: false,
   continueLoading: false,
   trackEvent: vi.fn(),
@@ -234,9 +236,15 @@ vi.mock("./queries", () => ({
     refetch: navScreenMocks.refetch,
   }),
   useMobileNavSourceSummaryQuery: () => ({
-    data: navScreenMocks.sourceSummaryOverride ?? sourceSummary,
-    error: null,
-    isLoading: false,
+    data:
+      navScreenMocks.sourceSummaryUnavailable ||
+      navScreenMocks.sourceSummaryLoading
+        ? undefined
+        : (navScreenMocks.sourceSummaryOverride ?? sourceSummary),
+    error: navScreenMocks.sourceSummaryUnavailable
+      ? new Error("Unavailable")
+      : null,
+    isLoading: navScreenMocks.sourceSummaryLoading,
     refetch: navScreenMocks.refetch,
   }),
   useMobileNavReadingSourcesQuery: (
@@ -341,6 +349,8 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.fetchNextReadingPage.mockResolvedValue(undefined);
     navScreenMocks.visualReadingDataEnabled = false;
     navScreenMocks.sourceSummaryOverride = undefined;
+    navScreenMocks.sourceSummaryUnavailable = false;
+    navScreenMocks.sourceSummaryLoading = false;
     navScreenMocks.continueUnavailable = false;
     navScreenMocks.continueLoading = false;
     navScreenMocks.ocrListeners.clear();
@@ -621,6 +631,32 @@ describe("mobile nav collection renderers", () => {
     expect(screen.getByTestId("mobile-home-continue-error")).toBeTruthy();
     fireEvent.press(screen.getByText("Try again"));
     expect(navScreenMocks.refetch).toHaveBeenCalled();
+  });
+
+  it.each(["loading", "unavailable", "sources-unavailable"])(
+    "opens local downloads without waiting for %s Home requests after cache clearing",
+    async (state) => {
+      navScreenMocks.sourceSummaryLoading = state === "loading";
+      navScreenMocks.continueLoading = state === "loading";
+      navScreenMocks.sourceSummaryUnavailable = state !== "loading";
+      navScreenMocks.continueUnavailable = state === "unavailable";
+      await renderNavScreen();
+
+      fireEvent.press(screen.getByTestId("mobile-home-downloads-recovery"));
+
+      expect(navScreenMocks.push).toHaveBeenCalledWith(
+        "/podcast?tab=downloads",
+      );
+      expect(navScreenMocks.refetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses the ordinary Podcast entry when Home collections are available", async () => {
+    await renderNavScreen();
+    expect(screen.queryByTestId("mobile-home-downloads-recovery")).toBeNull();
+    expect(
+      screen.getByTestId("mobile-home-collection-strip-podcast"),
+    ).toBeTruthy();
   });
 
   it("shows sources before continue finishes without treating missing progress as an empty history", async () => {
