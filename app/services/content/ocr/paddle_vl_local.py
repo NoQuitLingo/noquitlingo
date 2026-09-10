@@ -53,7 +53,9 @@ class _PaddleOcrVlRuntime:
 
     def set_device(self, device: str) -> None:
         paddle, _ = self._load()
-        setter = getattr(paddle, "set_device", None) or getattr(paddle.device, "set_device")
+        setter = getattr(paddle, "set_device", None) or getattr(
+            paddle.device, "set_device"
+        )
         setter(device)
 
     def create_pipeline(self):
@@ -85,54 +87,80 @@ class PaddleOcrVlLocalProvider:
         mode: str = "ocr",
     ):
         _ = (language_hint, mode)
-        image_width, image_height = _read_image_dimensions(image_bytes)
         started_at = time.perf_counter()
-        failures: list[str] = []
-
         async with self._lock:
-            for device in self._candidate_devices():
-                try:
-                    raw = await self._predict_with_device(device, image_bytes, media_type)
-                    latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
-                    return normalize_paddle_vl_payload(
-                        raw,
-                        image_width=image_width,
-                        image_height=image_height,
-                        provider="paddleocr-vl-1.6-local",
-                        engine_signature=f"paddleocr-vl-1.6:local:{_signature_device(device)}",
-                        latency_ms=latency_ms,
-                    )
-                except ContentOcrUnavailable as exc:
-                    failures.append(f"{device}: {exc}")
-                    self._pipeline = None
-                    self._device = None
-                except Exception as exc:
-                    failures.append(f"{device}: {exc}")
-                    self._pipeline = None
-                    self._device = None
+            worker = asyncio.create_task(
+                run_in_threadpool(
+                    self._scan_image_sync, image_bytes, media_type, started_at
+                )
+            )
+            try:
+                return await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                # Native inference cannot be cancelled by cancelling its awaiter.
+                # Keep the pipeline exclusively owned until that worker is done.
+                while not worker.done():
+                    try:
+                        await asyncio.shield(worker)
+                    except asyncio.CancelledError:
+                        continue
+                    except Exception:
+                        break
+                if not worker.cancelled():
+                    worker.exception()
+                raise
+
+    def _scan_image_sync(self, image_bytes: bytes, media_type: str, started_at: float):
+        image_width, image_height = _read_image_dimensions(image_bytes)
+        failures: list[str] = []
+        for device in self._candidate_devices():
+            try:
+                raw = self._predict_with_device(device, image_bytes, media_type)
+                latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
+                return normalize_paddle_vl_payload(
+                    raw,
+                    image_width=image_width,
+                    image_height=image_height,
+                    provider="paddleocr-vl-1.6-local",
+                    engine_signature=f"paddleocr-vl-1.6:local:{_signature_device(device)}",
+                    latency_ms=latency_ms,
+                )
+            except ContentOcrUnavailable as exc:
+                failures.append(f"{device}: {exc}")
+                self._pipeline = None
+                self._device = None
+            except Exception as exc:
+                failures.append(f"{device}: {exc}")
+                self._pipeline = None
+                self._device = None
 
         detail = "; ".join(failures) if failures else "no runtime device was available"
-        raise ContentOcrUnavailable(f"PaddleOCR-VL local provider unavailable: {detail}")
+        raise ContentOcrUnavailable(
+            f"PaddleOCR-VL local provider unavailable: {detail}"
+        )
 
     def _candidate_devices(self) -> list[str]:
         if self._pipeline is not None and self._device == "cpu":
             return ["cpu"]
-        if self._pipeline is not None and self._device and self._device.startswith("gpu"):
+        if (
+            self._pipeline is not None
+            and self._device
+            and self._device.startswith("gpu")
+        ):
             return [self._device, "cpu"]
         devices = ["gpu:0"] if self._runtime.has_gpu() else []
         devices.append("cpu")
         return devices
 
-    async def _predict_with_device(self, device: str, image_bytes: bytes, media_type: str):
+    def _predict_with_device(self, device: str, image_bytes: bytes, media_type: str):
         self._runtime.set_device(device)
         if self._pipeline is not None and self._device == device:
             pipeline = self._pipeline
         else:
-            pipeline = await run_in_threadpool(self._pipeline_factory)
+            pipeline = self._pipeline_factory()
         temp_path = _write_temp_image(image_bytes, media_type, self._temp_dir)
         try:
-            raw = await run_in_threadpool(
-                pipeline.predict,
+            raw = pipeline.predict(
                 input=str(temp_path),
                 **VL16_PREDICT_KWARGS,
             )
@@ -155,9 +183,13 @@ def _read_image_dimensions(image_bytes: bytes) -> tuple[int, int]:
         ) from exc
 
 
-def _write_temp_image(image_bytes: bytes, media_type: str, temp_dir: Path | None) -> Path:
+def _write_temp_image(
+    image_bytes: bytes, media_type: str, temp_dir: Path | None
+) -> Path:
     suffix = _suffix_for_media_type(media_type)
-    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix, dir=temp_dir) as temp_file:
+    with tempfile.NamedTemporaryFile(
+        delete=False, suffix=suffix, dir=temp_dir
+    ) as temp_file:
         temp_file.write(image_bytes)
         return Path(temp_file.name)
 

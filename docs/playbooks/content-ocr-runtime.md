@@ -113,6 +113,14 @@ PaddleOCR-VL is a full document parsing pipeline, not just a VLM.
 
 For interactive current-page OCR, prefer a warm in-process provider or long-lived worker. CLI is acceptable for advanced/self-hosted flows, diagnostics, or lower-frequency batch usage.
 
+The local provider's complete blocking scan runs in one worker-thread phase:
+image inspection, lazy Paddle imports/device probing, device selection, model
+initialization, temporary-file handling, prediction, and result normalization.
+Offloading only pipeline construction and `predict` still leaves first-use
+imports on the request loop. Keep per-provider serialization until the native
+worker actually finishes, even when its awaiting request is cancelled; the
+shared pipeline must not be reused concurrently by a following request.
+
 ## Desktop Contract
 
 Packaged desktop uses a PyInstaller backend sidecar. That sidecar cannot be repaired by asking users to run `uv pip install` after installation.
