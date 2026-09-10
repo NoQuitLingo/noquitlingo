@@ -190,7 +190,7 @@ describe("ReviewHubScreen protected covers", () => {
     mockReviewCache.dispose();
   });
 
-  it("shows a cover fallback until current-account auth is ready", async () => {
+  it("mounts the scoped cover owner without waiting for online token readiness", async () => {
     const getCoverImages = () =>
       screen.UNSAFE_queryAllByType("ReviewCoverImage" as never);
     const renderScreen = () => (
@@ -203,9 +203,9 @@ describe("ReviewHubScreen protected covers", () => {
     const rendered = render(renderScreen());
 
     expect(await screen.findByText("Continue article review")).toBeTruthy();
-    expect(mockReviewHub.syncImageAuthToken).toHaveBeenCalled();
-    expect(getCoverImages()).toHaveLength(0);
-    expect(screen.getAllByText("Chapter 1")).toHaveLength(2);
+    expect(mockReviewHub.syncImageAuthToken).not.toHaveBeenCalled();
+    expect(getCoverImages()).toHaveLength(1);
+    const initialSource = getCoverImages()[0].props.source;
 
     mockReviewHub.imageAuthToken = "current-account-token";
     rendered.rerender(renderScreen());
@@ -218,8 +218,9 @@ describe("ReviewHubScreen protected covers", () => {
     const uri = new URL(source.uri);
     expect(uri.origin).toBe("https://account-b.example");
     expect(uri.searchParams.get("path")).toBe("cover-large");
-    expect(uri.searchParams.get("token")).toBe("current-account-token");
-    expect(source.headers.Authorization).toBe("Bearer current-account-token");
+    expect(uri.searchParams.has("token")).toBe(false);
+    expect(source.headers).toBeUndefined();
+    expect(source).toEqual(initialSource);
   });
 
   it("restores the actual RN preview before held HTTP and upload work, retains it on failure, and rechecks the launch queue", async () => {
@@ -302,7 +303,7 @@ describe("ReviewHubScreen protected covers", () => {
     }
   });
 });
-// The screen owns token readiness; the scoped image model has dedicated tests.
+// The scoped image model owns authorization and has dedicated isolation tests.
 jest.mock("../../../components/CachedCoverImage", () => ({
   CachedCoverImage: require("expo-image").Image,
 }));

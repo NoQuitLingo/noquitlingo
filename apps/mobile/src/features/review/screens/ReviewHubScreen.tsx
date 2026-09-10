@@ -38,13 +38,11 @@ import { ForwardArrowIcon } from "../../../components/ui/DirectionalIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
-import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { mobileRoutes } from "../../../navigation/routes";
 import { rgbaToken } from "../../../styles/tokens";
 import { trackScreenView } from "../../../utils/analyticsTracker";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
-import { buildSourceCoverImageSource } from "../../sources/sourceCoverImage";
 import { resolveSourceLargeCoverUrl } from "../../sources/sourceCoverUrl";
 import { flushPendingPodcastClipUploads } from "../../podcast/podcastClipUploadQueue";
 import {
@@ -257,8 +255,6 @@ export default function ReviewHubScreen() {
   const setLastReviewMode = useSettingsStore(
     (state) => state.setLastReviewMode,
   );
-  const { accessToken: imageAuthToken, syncAccessToken: syncImageAuthToken } =
-    useProtectedImageAuthToken();
   const [focused, setFocused] = useState(true);
   const { data: preview, actions: reviewActions } = useReviewHubReadModel({
     cache: getMobileClientCache(),
@@ -340,12 +336,6 @@ export default function ReviewHubScreen() {
   useEffect(() => {
     trackScreenView("review_hub");
   }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      void syncImageAuthToken();
-    }, [syncImageAuthToken]),
-  );
 
   const initialFocus = useRef(true);
   useFocusEffect(
@@ -865,7 +855,6 @@ export default function ReviewHubScreen() {
                     {ready[mode.id] ? (
                       <ReviewModeCard
                         mode={mode}
-                        imageAuthToken={imageAuthToken}
                         sentenceItem={data.sentence.items[0]}
                         contentItem={
                           mode.id === "reading"
@@ -1021,7 +1010,6 @@ function ReviewCoverStage({
   title,
   subtitle,
   captionLabel,
-  imageAuthToken,
   imageUrl,
   statusLabel,
 }: {
@@ -1029,16 +1017,16 @@ function ReviewCoverStage({
   title: string;
   subtitle: string;
   captionLabel?: string;
-  imageAuthToken?: string | null;
   imageUrl?: string;
   statusLabel: string;
 }) {
   const { nativeWindFallbacks } = useMobileTheme();
   const { t } = useI18n();
   const themedReviewHubStyles = useThemedStyles(reviewHubStyles);
-  const imageSource = buildSourceCoverImageSource(imageUrl, imageAuthToken, {
-    deferProtectedUntilToken: true,
-  });
+  // The scoped media cache admits saved files independently of online token
+  // refresh and authenticates its own network requests. Do not hide that owner
+  // behind a second token-readiness gate or include tokens in its source identity.
+  const imageSource = imageUrl ? { uri: imageUrl } : undefined;
   const usesLoadedImageAspect = mode !== "podcast";
   const [loadedImageAspect, setLoadedImageAspect] = useState<{
     aspectRatio: number;
@@ -1174,12 +1162,10 @@ function ReviewCoverStage({
 
 export function ReviewModeCard({
   mode,
-  imageAuthToken,
   sentenceItem,
   contentItem,
 }: {
   mode: ReviewModeCardData;
-  imageAuthToken?: string | null;
   sentenceItem?: SentencePreviewItem;
   contentItem?: ReviewHubMediaItem;
 }) {
@@ -1249,7 +1235,6 @@ export function ReviewModeCard({
         title={coverTitle}
         subtitle={subtitle}
         captionLabel={coverCaption}
-        imageAuthToken={imageAuthToken}
         imageUrl={imageUrl}
         statusLabel={statusLabel}
       />
