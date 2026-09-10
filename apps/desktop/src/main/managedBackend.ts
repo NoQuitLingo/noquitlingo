@@ -151,11 +151,21 @@ export function createManagedBackendController({
     return "uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000";
   };
 
-  const waitForBackendReady = async (retries = 30): Promise<boolean> => {
+  const waitForBackendReady = async (retries: number): Promise<boolean> => {
     const healthUrl = getBackendHealthUrl();
     for (let attempt = 1; attempt <= retries; attempt += 1) {
+      if (
+        !managedBackendProcess ||
+        managedBackendProcess.exitCode !== null ||
+        managedBackendProcess.signalCode !== null
+      ) {
+        return false;
+      }
       try {
-        const response = await fetch(healthUrl, { method: "GET" });
+        const response = await fetch(healthUrl, {
+          method: "GET",
+          signal: AbortSignal.timeout(2000),
+        });
         if (response.ok) {
           logDesktop(`Backend health check passed: ${healthUrl}`);
           return true;
@@ -249,7 +259,10 @@ export function createManagedBackendController({
       logDesktop(`Managed backend spawn error: ${error.message}`);
     });
 
-    const ready = await waitForBackendReady();
+    // A cold frozen bundle must extract and import its Python dependencies.
+    // On macOS the first real startup exceeded the old 30-attempt budget.
+    // Keep managed dev startup unchanged and stop early if the owner exits.
+    const ready = await waitForBackendReady(mode === "sidecar" ? 90 : 30);
     if (!ready) {
       logDesktop("Managed backend did not become ready within timeout.");
       await stop();

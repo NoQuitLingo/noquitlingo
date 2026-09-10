@@ -220,6 +220,17 @@ clearing are separate operations.
 - Linux packaging and release qualification are defined in
   `docs/playbooks/desktop-linux-sandbox-release.md`.
 
+## Frozen Backend Cold Startup
+
+The frozen backend gets 90 readiness attempts, with a two-second per-request
+timeout and one-second retry pause. Managed development keeps 30 attempts;
+external/off modes do not start a local owner. Stop probing when the owned
+process exits. Do not shorten this to the old 30-attempt frozen budget: a fresh
+macOS bundle was ready only at that deadline after extraction and imports, so
+the launcher stopped a healthy backend. Verify changes with the actual packaged
+Local-Only startup and normal/damaged-cache recovery gates, not only a Python
+readiness probe or a larger test timeout.
+
 ## Windows UI Pitfalls
 
 - If pinned pnpm 11's dependency-tree command fails with `EMFILE` in a large
