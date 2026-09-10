@@ -240,6 +240,11 @@ checksum from a previous build merely because the version number is unchanged.
 
 ## Runtime Verification
 
+When running packaged recovery E2E through `xvfb-run`, preserve its `XAUTHORITY`
+alongside `DISPLAY` in the test's child-environment allowlist. Passing only
+`DISPLAY` loses the virtual display cookie and fails before app startup. Do not
+work around this with `xhost +`, an unauthenticated display, or sandbox changes.
+
 ### Sidecars
 
 PyInstaller success proves only that an executable was emitted. It does not

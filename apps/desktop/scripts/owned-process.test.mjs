@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -15,7 +16,11 @@ import {
   waitForOwnedProcessCleanup,
 } from "../out/main/ownedProcess.js";
 
-const fixture = mkdtempSync(join(tmpdir(), "lumora-owned-process-test-"));
+// macOS commonly exposes /var as an alias of /private/var. Match the
+// canonical temporary root used by the real process owner.
+const fixture = mkdtempSync(
+  join(realpathSync(tmpdir()), "lumora-owned-process-test-"),
+);
 const retained = join(fixture, "retained-business.sqlite");
 writeFileSync(retained, "outside the ephemeral owner");
 const children = [];

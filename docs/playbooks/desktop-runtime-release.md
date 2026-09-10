@@ -53,6 +53,8 @@ clearing are separate operations.
   The real packaged recovery gate checks for no remaining extraction directories
   after every normal close; process-level tests cover independent owners,
   natural exit, forced exit and spawn failure while retaining unrelated data.
+  Compare canonical temporary roots in these tests: macOS may report `/var/...`
+  from `tmpdir()` while the process owner resolves the same root to `/private/var/...`.
   This follows PyInstaller's documented [forced-exit cleanup limitation](https://www.pyinstaller.org/en/stable/operating-mode.html#how-the-one-file-program-works)
   and [runtime temporary-directory environment controls](https://www.pyinstaller.org/en/stable/usage.html#defining-the-extraction-location).
 - Packaged recovery E2E allows 30 seconds for normal app close: the production

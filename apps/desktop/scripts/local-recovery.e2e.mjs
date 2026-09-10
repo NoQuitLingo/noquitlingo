@@ -62,6 +62,7 @@ for (const key of [
   "HOME",
   // Linux display/session discovery; do not inherit unrelated backend config.
   "DISPLAY",
+  "XAUTHORITY",
   "WAYLAND_DISPLAY",
   "XDG_RUNTIME_DIR",
   "LD_LIBRARY_PATH",
