@@ -91,6 +91,13 @@ adb shell cat /sdcard/window.xml
 adb shell rm /sdcard/window.xml
 ```
 
+Require the dump command's explicit `dumped to:` success before reading its file.
+UIAutomator can print `could not get idle state` during active playback yet leave
+an older hierarchy on disk. That old file is not current UI evidence. Use native
+MediaSession snapshots to verify progressing playback, then pause the owned test
+episode before inspecting stable controls; never infer a blank player from a
+failed dump.
+
 Typical safe path:
 
 ```powershell
