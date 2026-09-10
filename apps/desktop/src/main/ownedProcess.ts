@@ -1,10 +1,77 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import {
+  spawn,
+  type ChildProcess,
+  type ChildProcessWithoutNullStreams,
+  type SpawnOptions,
+} from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const temporaryCleanup = new WeakMap<ChildProcess, Promise<void>>();
+
+/** One-file workers can lose their bootloader's cleanup when their tree is
+ * terminated on Windows. Own a fresh temporary directory for this process only;
+ * never discover or sweep the shared OS temp directory. */
+export function spawnOwnedSidecar(
+  command: string,
+  args: string[],
+  options: Omit<SpawnOptions, "stdio">,
+): ChildProcessWithoutNullStreams {
+  const directory = mkdtempSync(
+    join(realpathSync(tmpdir()), "lumora-sidecar-"),
+  );
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    child = spawn(command, args, {
+      ...options,
+      stdio: "pipe",
+      env: {
+        ...(options.env ?? process.env),
+        TEMP: directory,
+        TMP: directory,
+        TMPDIR: directory,
+      },
+    });
+  } catch (error) {
+    rmSync(directory, { recursive: true, force: true });
+    throw error;
+  }
+  temporaryCleanup.set(
+    child,
+    new Promise<void>((resolve) => {
+      child.once("close", () => {
+        void rm(directory, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 100,
+        })
+          .catch(() => {
+            // Temporary cleanup must not turn a successful business command
+            // into a failure; keep diagnostics bounded and free of file paths.
+            console.warn("[desktop] sidecar.temporary_cleanup_failed");
+          })
+          .finally(resolve);
+      });
+    }),
+  );
+  return child;
+}
+
+export async function waitForOwnedProcessCleanup(
+  child: ChildProcess,
+): Promise<void> {
+  await temporaryCleanup.get(child);
+}
 
 /** Stop only our child/process group and confirm exit, not merely signal delivery. */
 export async function stopOwnedProcess(child: ChildProcess): Promise<void> {
   const pid = child.pid;
   if (!pid) {
-    if (child.exitCode !== null || child.signalCode !== null) return;
+    if (child.exitCode !== null || child.signalCode !== null)
+      return waitForOwnedProcessCleanup(child);
     throw new Error("recovery.owner_stop_failed");
   }
   const deadline = Date.now() + 15_000;
@@ -64,5 +131,6 @@ export async function stopOwnedProcess(child: ChildProcess): Promise<void> {
     throw new Error("recovery.owner_stop_failed");
   } finally {
     child.off("close", onClose);
+    if (closed) await waitForOwnedProcessCleanup(child);
   }
 }

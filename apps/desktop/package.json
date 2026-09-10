@@ -36,7 +36,7 @@
     "test:smoke": "pnpm run desktop:runtime:ensure && node scripts/tray-icons.test.mjs && node scripts/application-menu.test.mjs && node scripts/startup-recovery.test.mjs && node scripts/context-contract-harness.test.mjs && node scripts/activity-journeys/current-activity-fixtures.test.mjs && node scripts/activity-journey-runner.test.mjs && node scripts/activity-journey-orchestrator.test.mjs && node scripts/activity-journey-coverage.test.mjs && pnpm build && node scripts/client-cache.test.mjs && node scripts/client-cache-clock-skew.test.mjs && node scripts/file-system-ipc-bounds.test.mjs && node scripts/local-media-protocol.test.mjs && node scripts/renderer-polish-style.test.mjs && node scripts/route-performance-probe.test.mjs && pnpm run test:sandbox-tools && node scripts/linux-package-config.test.mjs && node scripts/smoke-test.mjs",
     "test:client-cache": "pnpm build && node scripts/client-cache.test.mjs && node scripts/client-cache-clock-skew.test.mjs",
     "test:local-sqlite": "node scripts/local-sqlite-runtime.test.mjs",
-    "test:local-recovery": "pnpm build && node scripts/deep-link-protocol.test.mjs && node scripts/local-recovery-command.test.mjs && node scripts/local-recovery-controller.test.mjs",
+    "test:local-recovery": "pnpm build && node scripts/owned-process.test.mjs && node scripts/deep-link-protocol.test.mjs && node scripts/local-recovery-command.test.mjs && node scripts/local-recovery-controller.test.mjs",
     "test:e2e:local-recovery": "node scripts/local-recovery.e2e.mjs",
     "verify:linux-package": "node scripts/verify-linux-package.mjs --runtime",
     "test:linux-package": "node scripts/linux-package-config.test.mjs && node scripts/linux-package-verifier.test.mjs",

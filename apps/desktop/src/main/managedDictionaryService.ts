@@ -3,7 +3,11 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
-import { stopOwnedProcess } from "./ownedProcess";
+import {
+  spawnOwnedSidecar,
+  stopOwnedProcess,
+  waitForOwnedProcessCleanup,
+} from "./ownedProcess";
 import type { StartupIssue } from "./managedBackend";
 
 const DEFAULT_DICTIONARY_HEALTH_URL = "http://127.0.0.1:8011/readyz";
@@ -186,13 +190,16 @@ export function createManagedDictionaryServiceController({
     }
 
     logDesktop(`Starting managed dictionary process: ${command}`);
-    managedDictionaryProcess = spawn(command, {
+    const spawnOptions = {
       shell: true,
       detached: process.platform !== "win32",
       windowsHide: true,
-      stdio: "pipe",
       env: getManagedDictionaryEnv(),
-    });
+    };
+    managedDictionaryProcess =
+      mode === "sidecar"
+        ? spawnOwnedSidecar(command, [], spawnOptions)
+        : spawn(command, spawnOptions);
     attachManagedDictionaryLogging(managedDictionaryProcess);
 
     const startedProcess = managedDictionaryProcess;
@@ -201,7 +208,8 @@ export function createManagedDictionaryServiceController({
         `Managed dictionary exited code=${code ?? "null"} signal=${signal ?? "null"}`,
       );
     });
-    startedProcess.once("close", () => {
+    startedProcess.once("close", async () => {
+      await waitForOwnedProcessCleanup(startedProcess);
       if (managedDictionaryProcess === startedProcess)
         managedDictionaryProcess = null;
     });
@@ -221,38 +229,8 @@ export function createManagedDictionaryServiceController({
   };
 
   const stop = async (): Promise<void> => {
-    const processRef = managedDictionaryProcess;
-    if (!processRef || processRef.killed) {
-      managedDictionaryProcess = null;
-      return;
-    }
-
     logDesktop("Stopping managed dictionary process.");
-    const pid = processRef.pid;
-    if (pid && process.platform === "win32") {
-      await new Promise<void>((resolveKill) => {
-        const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
-          windowsHide: true,
-        });
-        killer.once("error", () => resolveKill());
-        killer.once("exit", () => resolveKill());
-      });
-      managedDictionaryProcess = null;
-      return;
-    }
-
-    if (pid && process.platform !== "win32") {
-      try {
-        process.kill(-pid, "SIGTERM");
-        managedDictionaryProcess = null;
-        return;
-      } catch {
-        // Fall back to direct kill.
-      }
-    }
-
-    processRef.kill("SIGTERM");
-    managedDictionaryProcess = null;
+    await stopForRecovery();
   };
 
   const isActive = (): boolean => Boolean(managedDictionaryProcess);

@@ -45,6 +45,16 @@ clearing are separate operations.
   does not await an async `before-quit` listener. An unconfirmed stop keeps the
   app alive with retry/cancel feedback; fire-and-forget termination can leave a
   frozen Python child holding the old database or executable after app exit.
+- Each sidecar/recovery worker owns a freshly allocated temporary directory via
+  `spawnOwnedSidecar`; its `TEMP`, `TMP` and `TMPDIR` point only there. Windows
+  process-tree termination bypasses PyInstaller's normal `_MEI` cleanup, so
+  confirmed shutdown must await disposal of that exact directory. Never sweep
+  the OS temp directory or include runtime extraction files in business backups.
+  The real packaged recovery gate checks for no remaining extraction directories
+  after every normal close; process-level tests cover independent owners,
+  natural exit, forced exit and spawn failure while retaining unrelated data.
+  This follows PyInstaller's documented [forced-exit cleanup limitation](https://www.pyinstaller.org/en/stable/operating-mode.html#how-the-one-file-program-works)
+  and [runtime temporary-directory environment controls](https://www.pyinstaller.org/en/stable/usage.html#defining-the-extraction-location).
 - Packaged recovery E2E allows 30 seconds for normal app close: the production
   child shutdown fence already allows 15 seconds, followed by cache-handle and
   automation-connection cleanup. A forced test cleanup remains a failed normal

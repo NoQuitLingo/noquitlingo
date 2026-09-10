@@ -33,6 +33,8 @@ const archive = join(directory, "complete.lumora-recovery");
 const marker = join(directory, "native-events.json");
 const sourceData = join(directory, "source");
 const targetData = join(directory, "target");
+const sidecarTemporary = join(directory, "sidecar-temp");
+mkdirSync(sidecarTemporary);
 const corruptCache = process.argv.includes("--damaged-cache");
 const server = net.createServer().listen(0, "127.0.0.1");
 await once(server, "listening");
@@ -136,6 +138,11 @@ async function stop() {
   } finally {
     clearTimeout(timer);
   }
+  assert.deepEqual(
+    readdirSync(sidecarTemporary),
+    [],
+    "Stopped frozen sidecars must retire their owned temporary extraction files",
+  );
   for (const serviceOrigin of [origin, dictionaryOrigin])
     await waitUntil(
       async () => {
@@ -165,6 +172,9 @@ async function start(userData) {
     ],
     env: {
       ...environment,
+      TEMP: sidecarTemporary,
+      TMP: sidecarTemporary,
+      TMPDIR: sidecarTemporary,
       LUMORALINGO_DESKTOP_APP_DATA_DIR: userData,
       LUMORALINGO_DESKTOP_USER_DATA_DIR: userData,
       LUMORALINGO_DESKTOP_WEB_URL: `${origin}/settings`,
@@ -228,7 +238,10 @@ async function start(userData) {
   page = await application.firstWindow({ timeout: 90_000 });
   page.setDefaultTimeout(30_000);
   await page.waitForFunction(
-    () => Boolean(window.lumoraDesktop?.getLocalProfile),
+    (expectedOrigin) =>
+      location.origin === expectedOrigin &&
+      Boolean(window.lumoraDesktop?.getLocalProfile),
+    origin,
     { timeout: 90_000 },
   );
   const info = await page.evaluate(() => window.lumoraDesktop.getRuntimeInfo());

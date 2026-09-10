@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -11,7 +10,11 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, resolve } from "node:path";
-import { stopOwnedProcess } from "./ownedProcess";
+import {
+  spawnOwnedSidecar,
+  stopOwnedProcess,
+  waitForOwnedProcessCleanup,
+} from "./ownedProcess";
 
 export type RecoveryCommand = {
   executable: string;
@@ -145,12 +148,11 @@ export function runLocalRecoveryCommand(
     return Promise.resolve({ ok: false, code: "recovery.invalid_request" });
   }
   return new Promise((resolveResult) => {
-    const child = spawn(command.executable, command.args, {
+    const child = spawnOwnedSidecar(command.executable, command.args, {
       cwd: command.cwd,
       shell: false,
       windowsHide: true,
       detached: process.platform !== "win32",
-      stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, PYTHONUTF8: "1" },
     });
     let settled = false;
@@ -186,13 +188,15 @@ export function runLocalRecoveryCommand(
       }
       output += chunk;
     });
-    child.once("error", () =>
-      finish({ ok: false, code: "recovery.launcher_missing" }),
-    );
+    child.once("error", async () => {
+      await waitForOwnedProcessCleanup(child);
+      finish({ ok: false, code: "recovery.launcher_missing" });
+    });
     child.stdin.on("error", () => {
       /* Close/error handles early worker exit. */
     });
-    child.once("close", (code) => {
+    child.once("close", async (code) => {
+      await waitForOwnedProcessCleanup(child);
       if (settled || aborting) return;
       try {
         const value = JSON.parse(output) as RecoveryCommandResult;

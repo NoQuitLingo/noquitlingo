@@ -3,7 +3,11 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
-import { stopOwnedProcess } from "./ownedProcess";
+import {
+  spawnOwnedSidecar,
+  stopOwnedProcess,
+  waitForOwnedProcessCleanup,
+} from "./ownedProcess";
 
 const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/readyz";
 
@@ -217,13 +221,16 @@ export function createManagedBackendController({
 
     logDesktop(`Starting managed backend process: ${command}`);
 
-    managedBackendProcess = spawn(command, {
+    const spawnOptions = {
       shell: true,
       detached: process.platform !== "win32",
       windowsHide: true,
-      stdio: "pipe",
       env: getManagedBackendEnv(),
-    });
+    };
+    managedBackendProcess =
+      mode === "sidecar"
+        ? spawnOwnedSidecar(command, [], spawnOptions)
+        : spawn(command, spawnOptions);
     attachManagedBackendLogging(managedBackendProcess);
 
     const startedProcess = managedBackendProcess;
@@ -232,7 +239,8 @@ export function createManagedBackendController({
         `Managed backend exited code=${code ?? "null"} signal=${signal ?? "null"}`,
       );
     });
-    startedProcess.once("close", () => {
+    startedProcess.once("close", async () => {
+      await waitForOwnedProcessCleanup(startedProcess);
       if (managedBackendProcess === startedProcess)
         managedBackendProcess = null;
     });
@@ -257,43 +265,8 @@ export function createManagedBackendController({
   };
 
   const stop = async (): Promise<void> => {
-    const processRef = managedBackendProcess;
-    if (!processRef || processRef.killed) {
-      managedBackendProcess = null;
-      return;
-    }
-
     logDesktop("Stopping managed backend process.");
-
-    const pid = processRef.pid;
-    if (pid && process.platform === "win32") {
-      await new Promise<void>((resolveKill) => {
-        const killer = spawn("taskkill", ["/pid", String(pid), "/t", "/f"], {
-          windowsHide: true,
-        });
-        killer.once("error", () => {
-          resolveKill();
-        });
-        killer.once("exit", () => {
-          resolveKill();
-        });
-      });
-      managedBackendProcess = null;
-      return;
-    }
-
-    if (pid && process.platform !== "win32") {
-      try {
-        process.kill(-pid, "SIGTERM");
-        managedBackendProcess = null;
-        return;
-      } catch {
-        // Fallback to direct kill below.
-      }
-    }
-
-    processRef.kill("SIGTERM");
-    managedBackendProcess = null;
+    await stopForRecovery();
   };
 
   const isActive = (): boolean => Boolean(managedBackendProcess);
