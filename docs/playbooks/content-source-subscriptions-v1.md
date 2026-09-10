@@ -51,6 +51,12 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Local-source-library metadata requests (`items_limit=0`) must use narrow identity/folder projections and must not hydrate full `SourceItem` payloads. Ordinary shelf pages push collection filtering, status ordering, count, limit, and offset into SQL so only the requested page is hydrated. Full-shelf search preserves NFKC/casefold semantics with a narrow projection followed by page-ID hydration.
 - PostgreSQL shelf paging relies on `idx_source_items_local_shelf_page` to avoid repeatedly detoasting large EPUB diagnostics in `SourceItem.detail_json`. Keep the fixed local-book visibility keys and status-rank values literal in generated SQL; binding them can make asyncpg/PostgreSQL reuse a generic prepared plan that cannot prove the partial expression index applies.
 - Local-source-library pending-classification reconciliation compares active item IDs with persisted collection membership. It may write when books are added or removed, but an unchanged GET must not rebuild AI metadata fingerprints or commit a no-op update.
+- Automatic folder-collection initialization claims the unique generation-state row
+  with a dialect-aware insert-or-ignore before locking it and rechecking the scheme.
+  Concurrent Home/Sources first visits must converge on one committed account/source
+  result. Lock the generation state before collection rows; keep this transaction
+  provider-free. SQLite uses the business engine's single-writer transaction fence.
+  Do not recover this race by swallowing arbitrary integrity errors at commit.
 
 ### Local EPUB Read Materialization
 

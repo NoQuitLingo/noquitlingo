@@ -75,6 +75,62 @@ async def _compete(factories, work, count=4):
 
 
 @pytest.mark.asyncio
+async def test_first_library_reads_initialize_collections_once(
+    competing_databases, monkeypatch
+):
+    from app.models.orm import (
+        ContentSource,
+        LibraryCollectionGenerationState,
+        UserLibraryCollection,
+    )
+    from app.services.content.subscription import library_collection_service as service
+
+    factories = competing_databases
+    async with factories[0]() as db:
+        db.add(
+            ContentSource(
+                source_id="builtin:reading:local",
+                source_type="reading",
+                title="Library",
+                status="active",
+            )
+        )
+        await db.commit()
+    monkeypatch.setattr(service.llm_service, "get_async_client", lambda: object())
+    scheduled = []
+
+    async def visit(db, _index):
+        source = await db.scalar(select(ContentSource))
+        return await service.ensure_source_library_collections(
+            db,
+            user_id="owner",
+            source=source,
+            items=[],
+            folder_counts={"Series/Book One": 1, "Series/Book Two": 1},
+            item_folder_keys={"one": "Series/Book One", "two": "Series/Book Two"},
+            schedule_generation=lambda *args: scheduled.append(args),
+        )
+
+    results = await _compete(factories, visit)
+    assert len(scheduled) == 1
+    assert len(results[0]) == 1
+    expected = [row.model_dump() for row in results[0]]
+    assert expected[0]["item_count"] == 2
+    assert all([row.model_dump() for row in result] == expected for result in results)
+    async with factories[0]() as db:
+        assert (
+            await db.scalar(select(func.count()).select_from(UserLibraryCollection))
+            == 1
+        )
+        assert (
+            await db.scalar(
+                select(func.count()).select_from(LibraryCollectionGenerationState)
+            )
+            == 1
+        )
+
+
+@pytest.mark.asyncio
 async def test_duplicate_podcast_sequences_add_activity_only_once(competing_databases):
     factories = competing_databases
     async with factories[0]() as session:

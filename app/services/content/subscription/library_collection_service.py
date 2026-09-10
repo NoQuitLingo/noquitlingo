@@ -10,6 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import AsyncSessionLocal
+from app.db.upsert import (
+    insert_for_session,
+    on_conflict_do_nothing_for_session,
+    with_for_update_if_supported,
+)
 from app.models.content.source_subscription_schemas import (
     LibraryCollectionMatchRules,
     LocalSourceLibraryCollection,
@@ -114,50 +119,30 @@ async def ensure_source_library_collections(
             user_id=user_id,
             source_id=source.source_id,
         )
-        active_folder_collections = [
-            collection
-            for collection in active_collections
-            if collection.origin in AUTO_COLLECTION_ORIGINS
-        ]
-        needs_sync = (
-            state is None
-            or state.folder_fingerprint != fingerprint
-            or not active_folder_collections
-        )
-
-        if needs_sync:
-            fallback_specs = build_fallback_library_collection_specs(folder_counts)
-            llm_available = llm_service.get_async_client() is not None
-            can_schedule_llm = llm_available and schedule_generation is not None
-            await _sync_auto_collections(
-                db,
-                user_id=user_id,
-                source=source,
-                fingerprint=fingerprint,
-                specs=fallback_specs,
+        if _needs_auto_sync(state, active_collections, fingerprint):
+            # Concurrent Home/Sources first reads may both observe no state.
+            # Claim one account/source row before touching any collection rows.
+            # SQLite uses the business engine's transaction-wide writer fence.
+            state = await _lock_generation_state(
+                db, user_id=user_id, source_id=source.source_id
             )
-            await _upsert_generation_state(
-                db,
-                user_id=user_id,
-                source_id=source.source_id,
-                fingerprint=fingerprint,
-                strategy="fallback",
-                status="pending_llm" if can_schedule_llm else "fallback",
-                model=llm_service.model_name if llm_available else None,
-                groups=fallback_specs,
-                last_error=_generation_unavailable_reason(
-                    llm_available=llm_available,
-                    can_schedule_llm=can_schedule_llm,
-                ),
-            )
-            committed = await commit_collection_sync(db)
             active_collections = await _load_active_collections(
-                db,
-                user_id=user_id,
-                source_id=source.source_id,
+                db, user_id=user_id, source_id=source.source_id
             )
-            if can_schedule_llm and committed:
-                schedule_generation(user_id, source.source_id, fingerprint, folder_keys)
+            if not _needs_auto_sync(state, active_collections, fingerprint):
+                await db.commit()
+            else:
+                await _initialize_auto_collections(
+                    db,
+                    user_id=user_id,
+                    source=source,
+                    fingerprint=fingerprint,
+                    folder_counts=folder_counts,
+                    schedule_generation=schedule_generation,
+                )
+                active_collections = await _load_active_collections(
+                    db, user_id=user_id, source_id=source.source_id
+                )
 
     resolved_item_folder_keys = item_folder_keys
     if resolved_item_folder_keys is None:
@@ -169,6 +154,90 @@ async def ensure_source_library_collections(
         folder_counts,
         item_folder_keys=resolved_item_folder_keys,
     )
+
+
+def _needs_auto_sync(
+    state: LibraryCollectionGenerationState | None,
+    collections: list[UserLibraryCollection],
+    fingerprint: str,
+) -> bool:
+    if any(collection.origin == INTENT_COLLECTION_ORIGIN for collection in collections):
+        return False
+    return (
+        state is None
+        or state.folder_fingerprint != fingerprint
+        or not any(
+            collection.origin in AUTO_COLLECTION_ORIGINS for collection in collections
+        )
+    )
+
+
+async def _lock_generation_state(
+    db: AsyncSession, *, user_id: str, source_id: str
+) -> LibraryCollectionGenerationState:
+    insert = insert_for_session(db, LibraryCollectionGenerationState).values(
+        user_id=user_id, source_id=source_id, folder_fingerprint=""
+    )
+    await db.execute(
+        on_conflict_do_nothing_for_session(
+            insert,
+            db,
+            constraint="uq_library_collection_generation_source",
+            index_elements=["user_id", "source_id"],
+        )
+    )
+    result = await db.execute(
+        with_for_update_if_supported(
+            select(LibraryCollectionGenerationState)
+            .where(
+                LibraryCollectionGenerationState.user_id == user_id,
+                LibraryCollectionGenerationState.source_id == source_id,
+            )
+            .execution_options(populate_existing=True),
+            db,
+        )
+    )
+    return result.scalar_one()
+
+
+async def _initialize_auto_collections(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source: ContentSource,
+    fingerprint: str,
+    folder_counts: dict[str, int],
+    schedule_generation: ScheduleCollectionGeneration | None,
+) -> None:
+    fallback_specs = build_fallback_library_collection_specs(folder_counts)
+    llm_available = llm_service.get_async_client() is not None
+    can_schedule_llm = llm_available and schedule_generation is not None
+    await _sync_auto_collections(
+        db,
+        user_id=user_id,
+        source=source,
+        fingerprint=fingerprint,
+        specs=fallback_specs,
+    )
+    await _upsert_generation_state(
+        db,
+        user_id=user_id,
+        source_id=source.source_id,
+        fingerprint=fingerprint,
+        strategy="fallback",
+        status="pending_llm" if can_schedule_llm else "fallback",
+        model=llm_service.model_name if llm_available else None,
+        groups=fallback_specs,
+        last_error=_generation_unavailable_reason(
+            llm_available=llm_available,
+            can_schedule_llm=can_schedule_llm,
+        ),
+    )
+    await db.commit()
+    if can_schedule_llm:
+        schedule_generation(
+            user_id, source.source_id, fingerprint, tuple(sorted(folder_counts))
+        )
 
 
 async def regenerate_library_collections_with_llm_in_new_session(
@@ -410,6 +479,7 @@ async def _load_active_collections(
         .where(UserLibraryCollection.user_id == user_id)
         .where(UserLibraryCollection.source_id == source_id)
         .where(UserLibraryCollection.status == "active")
+        .execution_options(populate_existing=True)
         .order_by(
             UserLibraryCollection.pinned_home.desc(),
             UserLibraryCollection.home_sort_order.asc(),

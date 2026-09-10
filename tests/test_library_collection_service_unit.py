@@ -1,5 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from unittest.mock import AsyncMock
 import pytest
 
 from app.models.orm import (
@@ -104,6 +105,14 @@ async def test_ensure_collections_without_scheduler_does_not_leave_pending_llm(
     assert collections[0].title == "Series"
     assert state.status == "fallback"
     assert state.last_error == "LLM generation scheduler is not available."
+
+    commit = AsyncMock(wraps=db_session.commit)
+    monkeypatch.setattr(db_session, "commit", commit)
+    repeated = await library_collection_service.ensure_source_library_collections(
+        db_session, user_id="default_user", source=source, items=items
+    )
+    assert repeated == collections
+    commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio
