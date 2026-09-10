@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import delete, event, select
 from sqlalchemy.dialects import postgresql
 
 from app.models.content.source_subscription_schemas import (
@@ -14,6 +14,7 @@ from app.models.orm import (
     SourceItem as OrmSourceItem,
     UserLibraryCollection,
 )
+from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
 from app.services.content.subscription import (
     library_collection_intent_service,
     library_collection_service,
@@ -175,12 +176,12 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
-        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
     ]
     assert swr.set_calls == [
         (
-            "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+            "content:source-summary:instance-reading-v3:u:u1:ver:7:idx:unavailable:podcast-membership:unavailable:preview:3:collection:all",
             30,
             900,
         )
@@ -238,6 +239,56 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
         "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:1:preview:3:collection:visual-reading",
         "content:source-summary:instance-reading-v3:u:u1:ver:3:idx:visual-reading:2:preview:3:collection:visual-reading",
     ]
+
+
+@pytest.mark.asyncio
+async def test_source_summary_retires_membership_on_every_cache_owner(
+    db_session, monkeypatch
+):
+    caches = [_CachingSwrCache(), _CachingSwrCache()]
+    feeds = [
+        PodcastFeed(title=f"Feed {n}", rss_url=f"https://example.com/{n}.rss")
+        for n in (1, 2)
+    ]
+    db_session.add_all(feeds)
+    await db_session.flush()
+
+    async def read_every_owner(expected_ids):
+        for cache in caches:
+            monkeypatch.setattr(source_summary_service, "swr_cache", cache)
+            summary = await source_summary_service.get_content_source_summary(
+                db_session, user_id="membership-owner", collection="podcast"
+            )
+            podcast = summary.collections["podcast"]
+            assert podcast.count == len(expected_ids)
+            assert {item.id for item in podcast.previews} == {
+                f"podcast:feed:{feed_id}" for feed_id in expected_ids
+            }
+
+    await read_every_owner([])
+    subscription = PodcastFeedSubscription(
+        user_id="membership-owner", feed_id=feeds[0].id
+    )
+    db_session.add(subscription)
+    await db_session.flush()
+    await read_every_owner([feeds[0].id])
+    # Equal counts cannot identify different memberships, nor may another
+    # account's subscription affect this account's summary identity.
+    await db_session.delete(subscription)
+    db_session.add(
+        PodcastFeedSubscription(user_id="membership-owner", feed_id=feeds[1].id)
+    )
+    db_session.add(PodcastFeedSubscription(user_id="other-owner", feed_id=feeds[0].id))
+    await db_session.flush()
+    await read_every_owner([feeds[1].id])
+    for cache in caches:
+        assert len(set(cache.get_calls)) == 3
+    await db_session.execute(
+        delete(PodcastFeedSubscription).where(
+            PodcastFeedSubscription.user_id == "membership-owner"
+        )
+    )
+    await read_every_owner([])
 
 
 def _boom(*_args, **_kwargs):

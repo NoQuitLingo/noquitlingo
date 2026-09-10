@@ -16,6 +16,10 @@ from app.db.types import AppBoolean, AppDateTime, AppEnum, AppJSON, AppUUID
 from app.db.upsert import with_for_update_if_supported
 from app.models.orm import AUIInputRecord
 from app.services.aui.aui_input import AUIInputService, AUIUserInput
+from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
+from app.services.content.podcast.podcast_service import PodcastService
+from app.services.content.subscription import source_summary_service
+from app.services.core.swr_cache import SwrCache
 
 
 pytestmark = pytest.mark.integration
@@ -47,6 +51,47 @@ async def postgres_contract():
         async with admin.begin() as connection:
             await connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
         await admin.dispose()
+
+
+@pytest.mark.asyncio
+async def test_source_summary_membership_survives_independent_worker_caches(
+    postgres_contract, monkeypatch
+):
+    engine, _, _ = postgres_contract
+    async with engine.begin() as connection:
+        await connection.run_sync(PodcastFeed.__table__.create)
+        await connection.run_sync(PodcastFeedSubscription.__table__.create)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    service = PodcastService(artwork_prewarm_scheduler=lambda **_: None)
+    caches = [SwrCache(), SwrCache()]
+    async with sessions() as db:
+        feed = PodcastFeed(
+            title="Owned membership fixture",
+            rss_url="https://example.com/membership.rss",
+        )
+        db.add(feed)
+        await db.commit()
+        feed_id = feed.id
+
+    async def read_workers(expected_count):
+        for cache in caches:
+            monkeypatch.setattr(source_summary_service, "swr_cache", cache)
+            async with sessions() as db:
+                response = await source_summary_service.get_content_source_summary(
+                    db, user_id="membership-owner", collection="podcast"
+                )
+                assert response.collections["podcast"].count == expected_count
+
+    await read_workers(0)
+    async with sessions() as db:
+        _, added = await service.subscribe(
+            db, "membership-owner", "https://example.com/membership.rss"
+        )
+        assert added
+    await read_workers(1)
+    async with sessions() as db:
+        assert await service.unsubscribe(db, "membership-owner", feed_id)
+    await read_workers(0)
 
 
 @pytest.mark.asyncio

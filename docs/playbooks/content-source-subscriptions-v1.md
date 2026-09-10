@@ -48,6 +48,12 @@ description: Use when changing source-summary, local source library, shelf-item 
   ```
 - Supported rebuild scopes are `reading`, `visual-reading`, `audiobook`, and `all`. The script runs synchronously, prints JSON stats, and exits non-zero if any selected scope fails.
 - User-level aggregate responses (`/api/content/continue`, `/api/content/source-summary`) use in-memory stale-while-revalidate caching: fresh for 30 seconds, stale for 15 minutes, with refresh builders opening their own DB sessions.
+- Source-summary cache identity includes the requesting user's committed podcast
+  feed membership whenever the response includes podcasts. Read only sorted feed
+  IDs and hash them; do not depend on a worker-local invalidation counter or hydrate
+  episodes. Subscribe, unsubscribe and OPML changes must retire old summaries on
+  every worker, including a same-count membership replacement. Reading-only and
+  other non-podcast summaries skip this query.
 - Local-source-library metadata requests (`items_limit=0`) must use narrow identity/folder projections and must not hydrate full `SourceItem` payloads. Ordinary shelf pages push collection filtering, status ordering, count, limit, and offset into SQL so only the requested page is hydrated. Full-shelf search preserves NFKC/casefold semantics with a narrow projection followed by page-ID hydration.
 - PostgreSQL shelf paging relies on `idx_source_items_local_shelf_page` to avoid repeatedly detoasting large EPUB diagnostics in `SourceItem.detail_json`. Keep the fixed local-book visibility keys and status-rank values literal in generated SQL; binding them can make asyncpg/PostgreSQL reuse a generic prepared plan that cannot prove the partial expression index applies.
 - Local-source-library pending-classification reconciliation compares active item IDs with persisted collection membership. It may write when books are added or removed, but an unchanged GET must not rebuild AI metadata fingerprints or commit a no-op update.

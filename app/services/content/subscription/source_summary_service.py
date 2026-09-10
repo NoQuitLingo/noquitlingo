@@ -1,3 +1,4 @@
+import hashlib
 import random
 import unicodedata
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from app.models.content.source_subscription_schemas import (
     SourceCollectionSummary,
 )
 from app.models.orm import ContentIndexState, ContentSource, SourceItem
+from app.models.content.podcast_orm import PodcastFeedSubscription
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
@@ -867,6 +869,9 @@ async def get_content_source_summary(
         db,
         collection=collection,
     )
+    subscription_parts = await _podcast_membership_cache_parts(
+        db, user_id=user_id, collection=collection
+    )
     cache_key = cache_service.namespaced(
         "content",
         "source-summary",
@@ -876,6 +881,7 @@ async def get_content_source_summary(
         "ver",
         str(content_ver),
         *index_generation_parts,
+        *subscription_parts,
         "preview",
         str(preview_limit),
         "collection",
@@ -914,6 +920,29 @@ async def get_content_source_summary(
         stale_seconds=SOURCE_SUMMARY_CACHE_STALE_SECONDS,
     )
     return response
+
+
+async def _podcast_membership_cache_parts(
+    db: AsyncSession, *, user_id: str, collection: str | None
+) -> tuple[str, ...]:
+    if collection not in (None, "podcast"):
+        return ()
+    if not hasattr(db, "execute"):
+        return ("podcast-membership", "unavailable")
+
+    # Membership is durable across workers; a local version bump cannot retire
+    # another worker's still-fresh or stale source summary after a mutation.
+    feed_ids = (
+        await db.execute(
+            select(PodcastFeedSubscription.feed_id)
+            .where(PodcastFeedSubscription.user_id == user_id)
+            .order_by(PodcastFeedSubscription.feed_id)
+        )
+    ).scalars()
+    digest = hashlib.sha256()
+    for feed_id in feed_ids:
+        digest.update(f"{feed_id},".encode("ascii"))
+    return ("podcast-membership", digest.hexdigest())
 
 
 async def _content_index_generation_cache_parts(
