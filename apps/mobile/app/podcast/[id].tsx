@@ -697,7 +697,7 @@ export default function PodcastDetailScreen() {
       {failure ? (
         <View className="px-4 py-2">
           <Text className="text-text-secondary">
-            {t("podcast:feed.unavailableMessage")}
+            {t("podcast:feed.refreshFailedMessage")}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"

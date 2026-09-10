@@ -277,10 +277,25 @@ describe("mobile podcast feed read-cache integration", () => {
     mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
     await waitFor(() => expect(screen.getByText("Try Again")).toBeTruthy());
+    expect(
+      screen.getByText(
+        "We couldn't refresh this podcast. The current episode list is still available. Try again.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "We couldn't load this podcast. Check your connection and try again.",
+      ),
+    ).toBeNull();
     fixture.request.mockImplementation(
       async () => new Response(null, { status: 403 }),
     );
     fireEvent.press(screen.getByText("Try Again"));
     await waitFor(() => expect(screen.queryByText("Episode one")).toBeNull());
+    expect(
+      screen.getByText(
+        "We couldn't load this podcast. Check your connection and try again.",
+      ),
+    ).toBeTruthy();
   });
 });
