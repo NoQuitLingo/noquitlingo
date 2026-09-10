@@ -142,7 +142,11 @@ pnpm --filter @lumoralingo/desktop test:activity-journey-runner
 
 ### Journey Catalog And Orchestration
 
-`apps/desktop/scripts/activity-journey-catalog.mjs` is the audit plan. It loads the 27 product routes and records scenarios by Current Activity domain, implementation lifecycle, prerequisite, state, semantic control, expected Context, capability ID, mutation type, risk, and reset policy. The current baseline has 20 implemented safe fixture scenarios covering all 9 Current Activity domains and all 27 registered routes. Keep future planned scenarios in the catalog so gaps remain visible; only bind a module and mark a scenario `implemented` when its readiness and reset contract are executable.
+`apps/desktop/scripts/activity-journey-catalog.mjs` is the executable audit plan.
+It records routes and scenarios by Current Activity domain, lifecycle,
+prerequisite, state, semantic control, expected Context, capability ID, mutation
+type, risk, and reset policy. Keep planned scenarios in the catalog so gaps remain
+visible; mark one `implemented` only when its readiness and reset contracts run.
 
 The Orchestrator runs implemented scenarios sequentially, with a fresh Electron profile per scenario:
 
@@ -183,7 +187,11 @@ Use this expansion loop instead of a blind DOM crawler:
 
 Every V1 scenario installs its authenticated browser state, API interception, media capabilities, and fixture data before application bootstrap. Undeclared `/api/**` requests receive `501` and become `fixture_api_unhandled` findings. Fixture mutations are isolated to one client profile; real account mutations still require `--include-mutations` plus a seeded/reset contract. Media Facts continue to cross the browser media authority (`playing`, `pause`, seek, `ended`) rather than being injected directly.
 
-The current baseline is 20/20 scenarios, 71/71 states, 59/59 planned semantic controls, 27/27 routes, and 9/9 domains with zero findings. Setup/navigation steps may contribute route evidence without being counted as planned semantic controls. The larger observed-control inventory is discovery evidence, not a requirement to click every visible control.
+Treat generated `coverage.json` and `COVERAGE.md` as the current coverage count.
+Do not copy those mutable totals into this playbook. Setup/navigation steps may
+contribute route evidence without becoming planned semantic controls; the larger
+observed-control inventory is discovery evidence, not a requirement to click
+every visible control.
 
 Journey linkage alone is not semantic evidence. A capability marked `journey` in the shared domain manifest must be listed in `capabilityIds`, and the scenario's `expectedContext.factTypes` must explicitly include every Fact associated with that capability. Capabilities that are deterministic without UI, including bounded cross-route task lifecycles, may instead use focused `contract` evidence. Run the semantic recall gate whenever either manifest or catalog changes:
 

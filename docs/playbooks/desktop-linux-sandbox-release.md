@@ -5,9 +5,9 @@ description: Use when diagnosing Electron startup on Linux, changing Linux sandb
 
 # Desktop Linux Sandbox & `.deb` Release
 
-> **When to use**: Linux 上 Electron 在应用 main 代码执行前退出、出现
-> `chrome-sandbox`/user namespace/AppArmor 错误，或需要修改、打包、验证、发布
-> LumoraLingo `.deb` 时。
+> **When to use:** Electron exits on Linux before application main code runs,
+> `chrome-sandbox`/user-namespace/AppArmor errors appear, or a LumoraLingo
+> `.deb` must be changed, packaged, verified, or released.
 
 ## Stable Contracts
 

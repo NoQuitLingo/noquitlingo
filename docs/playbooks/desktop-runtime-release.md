@@ -5,7 +5,8 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 
 # Desktop Runtime & Release
 
-> **When to use**: 开发或排查桌面端（Electron）运行时、预加载 IPC、托盘行为、打包发布、CI 验证时。
+> **When to use:** Developing or diagnosing the Electron runtime, preload IPC,
+> tray behavior, packaging, release, or CI verification.
 
 ## Local Commands
 
@@ -233,36 +234,12 @@ readiness probe or a larger test timeout.
 
 ## Windows UI Pitfalls
 
-- If pinned pnpm 11's dependency-tree command fails with `EMFILE` in a large
-  hoisted workspace, first scope the collector to Desktop **and its transitive
-  workspace dependencies**. pnpm 11 uses `PNPM_CONFIG_FILTER`, not
-  `npm_config_filter`. Apply this only to the package command, after the ordinary
-  Web/Desktop/sidecar builds; do not leave the filter set for unrelated commands:
-
-  ```powershell
-  $desktopPreviousFilter = $env:PNPM_CONFIG_FILTER
-  try {
-    $env:PNPM_CONFIG_FILTER = '@lumoralingo/desktop...'
-    pnpm --filter @lumoralingo/desktop exec electron-builder --win --dir
-  } finally {
-    $env:PNPM_CONFIG_FILTER = $desktopPreviousFilter
-  }
-  ```
-
-  Verify the resulting actual package and recovery path. The trailing `...`
-  matters: it keeps the complete workspace dependency closure, not only Desktop's
-  own importer. This changes neither dependency versions nor the lockfile. The
-  [upstream pnpm 11.13.0 changelog](https://app.unpkg.com/pnpm@11.21.0/files/CHANGELOG.md)
-  documents the unbounded unsaved-module reads
-  behind this error; a repository-wide package-manager upgrade is separate work.
-
-- If a filtered local diagnostic build still cannot collect dependencies,
-  electron-builder 26.15.6 also ships a filesystem `traversal`
-  collector. For a local diagnostic build, invoke its Node CLI directly from
-  `apps/desktop` with process-local `npm_config_user_agent=traversal` and
-  `npm_execpath=traversal`. Do not edit global pnpm settings, dependencies or
-  fabricate a dependency listing. Verify the actual resulting packaged app;
-  this fallback is not a substitute for package startup/E2E gates.
+- If pnpm 11 dependency collection fails with `EMFILE`, scope only the package
+  command to Desktop and its transitive workspace dependencies with the
+  process-local `PNPM_CONFIG_FILTER=@lumoralingo/desktop...`, then restore the
+  previous environment. A process-local electron-builder `traversal` collector
+  is a diagnostic fallback. Do not change global package-manager settings, and
+  always verify the resulting package and recovery path.
 - On Windows, Electron GUI/E2E commands launched by Codex must run outside the
   Codex outer sandbox while retaining Electron's own sandbox. A nested launch
   can crash GPU/renderer children with `0xC0000135` / `launch-failed 49` and

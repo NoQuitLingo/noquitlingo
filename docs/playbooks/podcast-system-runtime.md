@@ -5,21 +5,15 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 
 # Podcast System Runtime
 
-Podcast feed/episode artwork responses include a SHA-256 ETag of the actual raster
-variant bytes and support weak `If-None-Match` comparison for conditional GETs.
-Unavailable artwork and an episode's temporary feed-cover fallback retain
-`no-store`; never turn that fallback into a permanent episode-cover cache entry.
-Client-managed cover revalidation uses `cache: no-cache` so an existing seven-day
-HTTP freshness lifetime does not suppress its explicit validation request.
-The backend's origin freshness is tracked separately in an atomic `.validated`
-sidecar, not the artwork file's LRU access mtime. A URL is checked again after
-24 hours, including URLs whose bytes change in place. Four per-process origin/
-conversion refreshes may run at once; same-key callers share a shielded task,
-without retaining a DB session across that wait. Cold overload returns retryable
-503; existing bytes remain usable when an origin refresh fails. Failure does not
-renew the origin freshness stamp. Cache cleanup also removes orphan stamps.
+Podcast artwork responses use byte-derived SHA-256 ETags and weak
+`If-None-Match` comparison. Unavailable artwork and temporary feed-cover
+fallbacks remain `no-store`; a fallback is never promoted to an episode cover.
+Origin validation is independent of LRU access, bounded to four concurrent
+refreshes, and shared per key without holding a DB session. Refresh failure keeps
+existing bytes usable but does not renew freshness. See
+[Client Read Cache](client-read-cache.md) for client media limits and lifecycle.
 
-> **When to use**: 修改播客系统的订阅/收藏/播放/转写逻辑，或排查 web/mobile 行为一致性时。
+> **When to use:** Changing Podcast subscription, favorite, playback, or transcription behavior, or diagnosing Web/Mobile parity.
 
 ## Overview
 
@@ -34,53 +28,29 @@ renew the origin freshness stamp. Cache cleanup also removes orphan stamps.
 
 ## Favorites (Server-backed)
 
-Web resume cursors are business-owned local progress, not disposable feed
-previews. IndexedDB `podcast_progress_db` v2 stores them under the full runtime
-account/backend (or Local Profile) scope plus episode ID. The legacy unscoped
-`positions` store is retained for recovery but is never automatically assigned
-to the current account. Local-Only progress continues through the Python sidecar.
-Resolve saves on transaction commit, and capture the initiating scope before any
-storage/network wait. An unavailable identity must never fall back to a global
-cursor. Server progress remains authoritative when online.
-Scope equality alone cannot detect A→B→A. Long asynchronous business reads use
-`authService.captureRuntimeGuard()` and discard results if the runtime changed,
-including a later return to the same account. This guard does not cancel or move
-the original account's already-started local storage transaction.
+Resume cursors and downloaded audio are business-owned offline data, not
+disposable feed previews. Server progress remains authoritative while online;
+Local-Only progress continues through the Python sidecar.
 
-New browser audio downloads use a credential-free, full-runtime-scope + episode-ID
-Cache API key. Provider URLs remain transport inputs, not the new persistence key.
-Capture the destination cache/index and runtime guard before download waits;
-completed bytes and the index must not be routed into a subsequently selected
-account. Playback continues to recognize legacy URL-keyed downloads when their
-authorized source URL is available; do not delete legacy audio during this change.
-
-Desktop audio indexes use the existing full `authService` runtime scope, not the
-legacy 32-bit hash of token subject/origin. The v2 JSON envelope validates its
-full scope; disk filenames use SHA-256 and localStorage uses the full encoded
-scope. Missing identity fails closed. Retain old indexes and audio unchanged;
-never automatically assign them to the current account. New downloaded filenames
-include the scope digest, so a shared directory cannot collide merely because
-two deployments have the same episode ID/title.
-
-Index I/O and download/removal orchestration fence the initiating runtime across
-async file/stat/network waits, including A→B→A. Serialize writes to one index file
-and do not replace a newer local index with an older pending disk read. Playback
-accepts validated indexed files only; an episode-ID filename prefix alone does
-not establish ownership. Automatic directory recovery only considers the current
-scope's digest filenames, and disabled metadata lookup performs no scan/request.
-Explicit legacy association captures the runtime **before** confirmation, checks
-the current server's episode ID and exact normalized filename title, and excludes
-files marked for another scope. It links, rather than owns, old files: removing a
-linked download only removes its index entry and retains the original bytes.
-Download removal failures retain the index for retry, and clear removes only its
-captured records, never a newly downloaded entry. Disposable client-cache clearing
-does not touch these indexes or audio files.
-Pending Desktop download recovery is also v2/full-scope; its old unscoped v1 key
-remains untouched and is not rendered as the current account's tasks. Tray
-projection IDs use the scope digest and only reconcile that scope's entries.
-The active download owner consumes successful explicit-association notifications
-without another metadata request, fences late bootstrap/progress/completion, and
-does not report an obsolete runtime read as a failed download.
+- IndexedDB `podcast_progress_db` v2 keys progress by full backend/account (or
+  Local Profile) scope plus episode ID. Missing identity fails closed. Legacy
+  unscoped positions remain recovery material and are never auto-assigned.
+- Browser downloads use a credential-free full-scope plus episode-ID Cache API
+  key. Provider URLs are transport inputs, not persistent identity.
+- Desktop v2 indexes validate the full runtime scope; SHA-256 scope digests
+  isolate filenames. A filename prefix alone never proves ownership.
+- Capture the scope and `authService.captureRuntimeGuard()` before asynchronous
+  storage, file, or network waits. This fences A→B→A changes without moving an
+  already-started transaction to another account.
+- Serialize index writes and never replace newer state with an older pending
+  read. Removal failure retains the index for retry; clear removes only the
+  captured records.
+- Legacy audio association is explicit and validated against current metadata.
+  It links existing bytes rather than taking ownership, so unlinking retains the
+  legacy file.
+- Pending tasks and tray projections use the same full scope. Obsolete runtime
+  results are discarded, not reported as download failures.
+- Clearing disposable read caches never deletes progress indexes or downloads.
 
 - Data model: `PodcastFavoriteEpisode` (`podcast_favorite_episodes`).
 - APIs: `GET /api/podcast/favorites`, `GET /api/podcast/favorites/ids`, `POST /api/podcast/episode/{id}/favorite`, `DELETE /api/podcast/episode/{id}/favorite`.

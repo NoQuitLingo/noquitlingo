@@ -177,7 +177,7 @@ with positive intrinsic size, and two animation frames. Raw samples include a
 three-second post-ready window, request initiation/completion times, decoded API
 body bytes separated from CDP encoded bytes, cache-index payload usage, exact
 fixture scope verification, Git HEAD/dirty marker, browser/OS, and fixture hashes.
-The report is `.local/cache-verification/home-cache-benchmark.json` and a
+The report is `.local/benchmarks/home-cache/benchmark.json` and a
 Playwright attachment. It reports three raw values, median, and maximum, with no
 timing threshold added to CI. The one-source/tiny-raster fixture verifies the
 local-read critical-path mechanism, not large-library throughput or release gains.

@@ -5,7 +5,7 @@ description: Use when changing /nav information architecture, no-history onboard
 
 # Web Nav Home & Theme V2
 
-> **When to use**: 调整 `/nav` 首页信息架构、无历史引导、顶栏导航规则、性能页图表 token 约束时。
+> **When to use:** Changing `/nav` information architecture, no-history guidance, top navigation, or performance-chart token rules.
 
 ## Home IA
 

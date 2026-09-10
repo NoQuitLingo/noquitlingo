@@ -5,7 +5,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 
 # Content Source Library Runtime
 
-> **When to use**: 修改 source-summary、local source library、shelf item open/download API、或下载与访问控制策略时。
+> **When to use:** Changing source summaries, the local source library, shelf-item open/download APIs, or download and access-control policy.
 
 ## API Surface
 

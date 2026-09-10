@@ -21,7 +21,7 @@ that failed while printing its result; soft-disable preserves business records.
 uv run python scripts/user_admin.py list-users
 
 # Create a new user (when registration is closed)
-uv run python scripts/user_admin.py create-user --email admin@example.com --password secret123 --role admin
+uv run python scripts/user_admin.py create-user --email admin@example.com --password 'CHOOSE-A-TEMPORARY-PASSWORD' --role admin
 
 # Migrate data from 'default_user' to a registered user
 uv run python scripts/user_admin.py migrate-data --to-user-id 1 --dry-run  # Preview
@@ -31,7 +31,7 @@ uv run python scripts/user_admin.py migrate-data --to-user-id 1            # Exe
 uv run python scripts/user_admin.py migrate-data --from-user "2" --to-user-id 3
 
 # Reset user password
-uv run python scripts/user_admin.py set-password --user-id 1 --password newpassword
+uv run python scripts/user_admin.py set-password --user-id 1 --password 'CHOOSE-A-NEW-PASSWORD'
 
 # Deactivate/Activate user
 uv run python scripts/user_admin.py deactivate-user --user-id 2
