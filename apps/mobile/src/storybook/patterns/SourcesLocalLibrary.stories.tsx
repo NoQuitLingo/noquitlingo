@@ -56,7 +56,10 @@ const shelfItems = [
     source_format: "epub",
     index_status: "failed",
     index_error: "DRM protected content cannot be indexed",
-    mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+    mode_capabilities: {
+      reading: "unsupported",
+      sentence_study: "unsupported",
+    },
     updated_at: "2026-06-13T18:00:00Z",
   },
   {
@@ -104,7 +107,10 @@ const sources = [
         item_db_id: 301,
         source_type: "audiobook",
         title: "Slow Conversations",
-        mode_capabilities: { audiobook_casual: "native", audiobook_timeline: "native" },
+        mode_capabilities: {
+          audiobook_casual: "native",
+          audiobook_timeline: "native",
+        },
       },
     ],
   },
@@ -118,7 +124,11 @@ export const SourceSelectorStates = {
         sources={sources}
         onSelectSource={noop}
       />
-      <SourceSelectorCard activeSource={null} sources={sources} onSelectSource={noop} />
+      <SourceSelectorCard
+        activeSource={null}
+        sources={sources}
+        onSelectSource={noop}
+      />
     </View>
   ),
 };
@@ -161,4 +171,56 @@ export const LoadingAndEmptyStates = {
       </View>
     </View>
   ),
+};
+
+export const RetainedShelfRefreshing = {
+  render: () => (
+    <View className="h-[720px]">
+      <SourceShelfGrid
+        activeSourceType="reading"
+        imageAuthToken={null}
+        isLoading={false}
+        items={shelfItems}
+        ListHeaderComponent={
+          <View className="px-4 pt-4">
+            <SourcesPageTitle isRefreshPending onRefresh={noop} />
+          </View>
+        }
+        onSelectItem={noop}
+      />
+    </View>
+  ),
+};
+
+export const RetainedShelfRefreshFailed = {
+  render: () => (
+    <View className="h-[720px]">
+      <SourceShelfGrid
+        activeSourceType="reading"
+        imageAuthToken={null}
+        isLoading={false}
+        items={shelfItems}
+        ListHeaderComponent={
+          <View className="px-4 pt-4">
+            <SourcesPageTitle isRefreshPending={false} onRefresh={noop} />
+            <SourcesMessageBanner
+              message="The latest library update could not be loaded. Previously saved books are still shown."
+              onRetry={noop}
+            />
+          </View>
+        }
+        onSelectItem={noop}
+      />
+    </View>
+  ),
+};
+
+export const RetainedShelfRefreshingDark = {
+  ...RetainedShelfRefreshing,
+  parameters: { theme: "dark" },
+};
+
+export const RetainedShelfRefreshFailedDark = {
+  ...RetainedShelfRefreshFailed,
+  parameters: { theme: "dark" },
 };

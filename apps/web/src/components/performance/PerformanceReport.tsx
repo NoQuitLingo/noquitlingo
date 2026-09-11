@@ -42,6 +42,34 @@ const GRANULARITY_LABEL_KEYS: Record<PerformanceGranularity, MessageKey> = {
   month: "learning:performance.granularity.month",
 };
 
+export function PerformanceRefreshNotice({
+  showingSavedData,
+  onRetry,
+}: {
+  showingSavedData: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      role="alert"
+      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
+    >
+      <span>{t("learning:performance.errors.unavailableMessage")}</span>
+      {showingSavedData ? (
+        <span>{t("learning:performance.errors.previousShown")}</span>
+      ) : null}
+      <button
+        type="button"
+        className="font-semibold underline underline-offset-2"
+        onClick={onRetry}
+      >
+        {t("learning:performance.actions.retry")}
+      </button>
+    </div>
+  );
+}
+
 /**
  * Unified Learning Analytics Dashboard
  * Combines: Study Time, Reading Stats, and Sentence Study Profile
@@ -166,26 +194,16 @@ const PerformanceReport = () => {
             </div>
           </header>
           {loadError && hasData ? (
-            <div
-              role="alert"
-              className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-sm text-status-warning-fg"
-            >
-              <span>{t("learning:performance.errors.unavailableMessage")}</span>
-              {showingSavedData ||
-              (detailQuery.data && detailQuery.error) ||
-              (yearQuery.data && yearQuery.error) ? (
-                <span>{t("learning:performance.errors.previousShown")}</span>
-              ) : null}
-              <button
-                type="button"
-                className="font-semibold underline underline-offset-2"
-                onClick={() => {
-                  void refresh();
-                }}
-              >
-                {t("learning:performance.actions.retry")}
-              </button>
-            </div>
+            <PerformanceRefreshNotice
+              showingSavedData={Boolean(
+                showingSavedData ||
+                (detailQuery.data && detailQuery.error) ||
+                (yearQuery.data && yearQuery.error),
+              )}
+              onRetry={() => {
+                void refresh();
+              }}
+            />
           ) : null}
           {loading ? (
             <PerformanceReportSkeleton />

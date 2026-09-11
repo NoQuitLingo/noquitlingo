@@ -1,8 +1,12 @@
 import { View } from "react-native";
 import { BookOpen, Brain, Headphones } from "lucide-react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   ReviewModeCard,
+  ReviewCachedPreviewNotice,
+  ReviewHubFeedbackNotice,
+  ReviewHubLoadingState,
   ReviewWorkspaceEmpty,
   type ReviewModeCardData,
 } from "../../features/review/screens/ReviewHubScreen";
@@ -121,4 +125,28 @@ export const EmptyReviewStates = {
       ))}
     </View>
   ),
+};
+
+export const LoadingAndCachedRecoveryStates = {
+  render: () => (
+    <View className="gap-4">
+      <ReviewCachedPreviewNotice />
+      <ReviewHubLoadingState />
+      <ReviewHubFeedbackNotice
+        message={describeMessage("learning:reviewHub.unavailableMessage")}
+        tone="error"
+        onRetry={() => {}}
+      />
+      <ReviewHubFeedbackNotice
+        message={describeMessage("learning:reviewHub.podcast.partialWarning")}
+        tone="warning"
+        onRetry={() => {}}
+      />
+    </View>
+  ),
+};
+
+export const LoadingAndCachedRecoveryStatesDark = {
+  ...LoadingAndCachedRecoveryStates,
+  parameters: { theme: "dark" },
 };

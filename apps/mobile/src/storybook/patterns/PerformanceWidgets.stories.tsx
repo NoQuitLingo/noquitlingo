@@ -13,11 +13,15 @@ import {
   type MemoryCurveData,
   type PodcastChannelEntry,
 } from "../../features/performance/components/PerformanceWidgets";
+import { PerformanceRefreshNotice } from "../../features/performance/components/PerformanceRefreshNotice";
+import { StatsLoadingSkeleton } from "../../features/performance/components/StatsLoadingSkeleton";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 const meta = {
   title: "Patterns/Performance/Widgets",
 };
+
+const noop = () => {};
 
 export default meta;
 
@@ -259,4 +263,29 @@ export const MemoryCurveStates = {
       </SectionCard>
     </StoryScroll>
   ),
+};
+
+export const LoadingAndCacheNotices = {
+  render: () => (
+    <StoryScroll>
+      <StatsLoadingSkeleton />
+      <View className="mt-6">
+        <PerformanceRefreshNotice
+          kind="summary"
+          showingSavedData
+          onRetry={noop}
+        />
+        <PerformanceRefreshNotice
+          kind="details"
+          showingSavedData={false}
+          onRetry={noop}
+        />
+      </View>
+    </StoryScroll>
+  ),
+};
+
+export const LoadingAndCacheNoticesDark = {
+  ...LoadingAndCacheNotices,
+  parameters: { theme: "dark" },
 };

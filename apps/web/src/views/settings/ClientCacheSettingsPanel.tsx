@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Database } from "lucide-react";
+import { Database, Loader2 } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   CLIENT_CACHE_CATEGORY_MESSAGES,
@@ -22,7 +22,6 @@ export function ClientCacheSettingsPanel({
 }: {
   owners?: ClientCacheSettingsOwners;
 }) {
-  const { t, formatter } = useI18n();
   const { data, actions } = useClientCacheSettings(
     owners ?? {
       cache: getWebClientCache(),
@@ -32,6 +31,7 @@ export function ClientCacheSettingsPanel({
   );
   const [confirmation, setConfirmation] =
     useState<ClientCacheClearTarget | null>(null);
+  const [advanced, setAdvanced] = useState(false);
   const resolveConfirmation = useRef<((value: boolean) => void) | null>(null);
   const settle = (value: boolean) => {
     resolveConfirmation.current?.(value);
@@ -56,7 +56,50 @@ export function ClientCacheSettingsPanel({
         }),
     );
   };
+  return (
+    <ClientCacheSettingsPanelView
+      data={data}
+      confirmation={confirmation}
+      advanced={advanced}
+      onRefresh={() => {
+        void actions.refresh();
+      }}
+      onClear={clear}
+      onToggleAdvanced={() => setAdvanced((current) => !current)}
+      onCancelConfirmation={() => settle(false)}
+      onConfirm={() => settle(true)}
+    />
+  );
+}
+
+export type ClientCacheSettingsViewData = ReturnType<
+  typeof useClientCacheSettings
+>["data"];
+
+export function ClientCacheSettingsPanelView({
+  data,
+  confirmation,
+  advanced,
+  onRefresh,
+  onClear,
+  onToggleAdvanced,
+  onCancelConfirmation,
+  onConfirm,
+}: {
+  data: ClientCacheSettingsViewData;
+  confirmation: ClientCacheClearTarget | null;
+  advanced: boolean;
+  onRefresh: () => void;
+  onClear: (target: ClientCacheClearTarget) => void;
+  onToggleAdvanced: () => void;
+  onCancelConfirmation: () => void;
+  onConfirm: () => void;
+}) {
+  const { t, formatter } = useI18n();
   const busy = data.busy !== null;
+  const busyCategory = data.busy
+    ? t(CLIENT_CACHE_CATEGORY_MESSAGES[data.busy])
+    : null;
   const category = confirmation
     ? t(CLIENT_CACHE_CATEGORY_MESSAGES[confirmation])
     : "";
@@ -72,9 +115,7 @@ export function ClientCacheSettingsPanel({
         <DialogButton
           variant="secondary"
           disabled={busy || data.status === "loading"}
-          onClick={() => {
-            void actions.refresh();
-          }}
+          onClick={onRefresh}
         >
           {data.status === "loading"
             ? t("common:status.loading")
@@ -83,7 +124,7 @@ export function ClientCacheSettingsPanel({
         <DialogButton
           variant="secondary"
           disabled={busy || data.rows.length === 0}
-          onClick={() => clear("all")}
+          onClick={() => onClear("all")}
         >
           {t("settings:clientCache.clearAll")}
         </DialogButton>
@@ -93,6 +134,12 @@ export function ClientCacheSettingsPanel({
         aria-live="polite"
         className="text-sm text-text-secondary"
       >
+        {busyCategory ? (
+          <span className="flex items-center gap-2">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            {t("common:status.loading")} · {busyCategory}
+          </span>
+        ) : null}
         {data.feedback
           ? t(
               data.feedback === "cleared"
@@ -132,7 +179,7 @@ export function ClientCacheSettingsPanel({
                 aria-label={t("settings:clientCache.clearTitle", {
                   category: label,
                 })}
-                onClick={() => clear(row.category)}
+                onClick={() => onClear(row.category)}
               >
                 {t("common:actions.clear")}
               </button>
@@ -140,7 +187,13 @@ export function ClientCacheSettingsPanel({
           );
         })}
       </ul>
-      <details className="text-xs leading-relaxed text-text-muted">
+      <details
+        open={advanced}
+        onToggle={(event) => {
+          if (event.currentTarget.open !== advanced) onToggleAdvanced();
+        }}
+        className="text-xs leading-relaxed text-text-muted"
+      >
         <summary className="cursor-pointer text-sm text-text-secondary">
           {t("settings:clientCache.advanced")}
         </summary>
@@ -167,8 +220,8 @@ export function ClientCacheSettingsPanel({
           category,
         })}
         confirmText={t("common:actions.clear")}
-        onClose={() => settle(false)}
-        onConfirm={() => settle(true)}
+        onClose={onCancelConfirmation}
+        onConfirm={onConfirm}
       />
     </SettingsSection>
   );

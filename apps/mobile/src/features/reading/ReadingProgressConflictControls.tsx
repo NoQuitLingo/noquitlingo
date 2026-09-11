@@ -26,14 +26,42 @@ export function ReadingProgressConflictControls({
   conflict: ReadingProgressConflict;
   onResolved: () => void | Promise<unknown>;
 }) {
-  const { t, formatter } = useI18n();
-  const { colors } = useMobileTheme();
-  const themed = useThemedStyles(styles);
   const { data, actions } = useReadingProgressDecision(
     conflict,
     getMobileClientCache(),
     onResolved,
   );
+  return (
+    <ReadingProgressConflictView
+      candidates={conflict.candidates}
+      busy={data.busy}
+      failed={data.failed}
+      onChoose={(choice) => {
+        void actions.choose(choice);
+      }}
+      onRefresh={() => {
+        void onResolved();
+      }}
+    />
+  );
+}
+
+export function ReadingProgressConflictView({
+  candidates,
+  busy,
+  failed,
+  onChoose,
+  onRefresh,
+}: {
+  candidates: ReadonlyArray<{ index: number }>;
+  busy: boolean;
+  failed: boolean;
+  onChoose: (choice: "remote" | number) => void;
+  onRefresh: () => void;
+}) {
+  const { t, formatter } = useI18n();
+  const { colors } = useMobileTheme();
+  const themed = useThemedStyles(styles);
   return (
     <View style={themed.panel} testID="reading-progress-conflict">
       <Text accessibilityRole="header" style={themed.title}>
@@ -42,7 +70,7 @@ export function ReadingProgressConflictControls({
       <Text style={themed.message}>
         {t("reading:progressConflict.description")}
       </Text>
-      {data.busy && (
+      {busy && (
         <View style={themed.busy}>
           <ActivityIndicator color={colors.text.primary} />
           <Text style={themed.message}>
@@ -50,7 +78,7 @@ export function ReadingProgressConflictControls({
           </Text>
         </View>
       )}
-      {data.failed && (
+      {failed && (
         <Text accessibilityRole="alert" style={themed.message}>
           {t("reading:progressConflict.failed")}
         </Text>
@@ -59,15 +87,13 @@ export function ReadingProgressConflictControls({
         style={themed.choices}
         contentContainerStyle={themed.choiceContent}
       >
-        {data.failed ? (
+        {failed ? (
           <TouchableOpacity
             accessible
             accessibilityRole="button"
             accessibilityLabel={t("reading:progressConflict.refresh")}
             style={themed.button}
-            onPress={() => {
-              void onResolved();
-            }}
+            onPress={onRefresh}
           >
             <Text style={themed.action}>
               {t("reading:progressConflict.refresh")}
@@ -79,18 +105,16 @@ export function ReadingProgressConflictControls({
               accessible
               accessibilityRole="button"
               accessibilityLabel={t("reading:progressConflict.keepRemote")}
-              accessibilityState={{ disabled: data.busy }}
-              disabled={data.busy}
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
               style={themed.button}
-              onPress={() => {
-                void actions.choose("remote");
-              }}
+              onPress={() => onChoose("remote")}
             >
               <Text style={themed.action}>
                 {t("reading:progressConflict.keepRemote")}
               </Text>
             </TouchableOpacity>
-            {conflict.candidates.map((candidate, index) => (
+            {candidates.map((candidate, index) => (
               <TouchableOpacity
                 key={index}
                 accessible
@@ -98,12 +122,10 @@ export function ReadingProgressConflictControls({
                 accessibilityLabel={t("reading:progressConflict.useLocal", {
                   number: formatter.formatNumber(candidate.index + 1),
                 })}
-                accessibilityState={{ disabled: data.busy }}
-                disabled={data.busy}
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
                 style={themed.button}
-                onPress={() => {
-                  void actions.choose(index);
-                }}
+                onPress={() => onChoose(index)}
               >
                 <Text style={themed.action}>
                   {t("reading:progressConflict.useLocal", {

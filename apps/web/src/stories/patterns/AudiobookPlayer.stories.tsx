@@ -129,6 +129,7 @@ export const ErrorShell: Story = {
       isLoading={false}
       error={describeMessage("content:audiobook.openFailed")}
       onBack={noop}
+      onRetry={noop}
       onToggleTrackList={noop}
       onCloseTrackList={noop}
       onTrackChange={noop}
@@ -148,6 +149,70 @@ export const NoRendererShell: Story = {
       error={null}
       content={null}
       onBack={noop}
+      onToggleTrackList={noop}
+      onCloseTrackList={noop}
+      onTrackChange={noop}
+    />
+  ),
+};
+
+export const CachedContentRefreshFailed: Story = {
+  render: () => (
+    <AudiobookPlayerShell
+      title="Saved Audiobook"
+      tracks={tracks}
+      trackCount={tracks.length}
+      currentTrack={2}
+      showTrackList={false}
+      isLoading={false}
+      error={null}
+      refreshFailed
+      content={<MockAudiobookRenderer />}
+      onBack={noop}
+      onRetry={noop}
+      onToggleTrackList={noop}
+      onCloseTrackList={noop}
+      onTrackChange={noop}
+    />
+  ),
+};
+
+export const CachedContentTranscriptionFailed: Story = {
+  render: () => (
+    <AudiobookPlayerShell
+      title="Saved Audiobook"
+      tracks={tracks}
+      trackCount={tracks.length}
+      currentTrack={2}
+      showTrackList={false}
+      isLoading={false}
+      error={null}
+      transcriptionFailed
+      content={<MockAudiobookRenderer />}
+      onBack={noop}
+      onRetryTranscription={noop}
+      onToggleTrackList={noop}
+      onCloseTrackList={noop}
+      onTrackChange={noop}
+    />
+  ),
+};
+
+export const TranscriptionRetryPending: Story = {
+  render: () => (
+    <AudiobookPlayerShell
+      title="Saved Audiobook"
+      tracks={tracks}
+      trackCount={tracks.length}
+      currentTrack={2}
+      showTrackList={false}
+      isLoading={false}
+      error={null}
+      transcriptionFailed
+      transcriptionPending
+      content={<MockAudiobookRenderer />}
+      onBack={noop}
+      onRetryTranscription={noop}
       onToggleTrackList={noop}
       onCloseTrackList={noop}
       onTrackChange={noop}

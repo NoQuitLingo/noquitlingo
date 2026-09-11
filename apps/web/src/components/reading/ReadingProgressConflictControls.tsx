@@ -13,13 +13,41 @@ export function ReadingProgressConflictControls({
   conflict: ReadingProgressConflict;
   onResolved: () => void | Promise<unknown>;
 }) {
-  const { t, formatter } = useI18n();
-  const titleId = useId();
   const { data, actions } = useReadingProgressDecision(
     conflict,
     getWebClientCache(),
     onResolved,
   );
+  return (
+    <ReadingProgressConflictView
+      candidates={conflict.candidates}
+      busy={data.busy}
+      failed={data.failed}
+      onChoose={(choice) => {
+        void actions.choose(choice);
+      }}
+      onRefresh={() => {
+        void onResolved();
+      }}
+    />
+  );
+}
+
+export function ReadingProgressConflictView({
+  candidates,
+  busy,
+  failed,
+  onChoose,
+  onRefresh,
+}: {
+  candidates: ReadonlyArray<{ index: number }>;
+  busy: boolean;
+  failed: boolean;
+  onChoose: (choice: "remote" | number) => void;
+  onRefresh: () => void;
+}) {
+  const { t, formatter } = useI18n();
+  const titleId = useId();
   const buttonClass =
     "rounded-lg border border-border px-4 py-2 text-sm text-text-primary disabled:opacity-50";
   return (
@@ -34,45 +62,36 @@ export function ReadingProgressConflictControls({
       <p className="mt-1 text-sm text-text-secondary">
         {t("reading:progressConflict.description")}
       </p>
-      {data.busy && (
+      {busy && (
         <p role="status" className="mt-2 text-sm">
           {t("reading:progressConflict.busy")}
         </p>
       )}
-      {data.failed && (
+      {failed && (
         <p role="alert" className="mt-2 text-sm">
           {t("reading:progressConflict.failed")}
         </p>
       )}
       <div className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
-        {data.failed ? (
-          <button
-            className={buttonClass}
-            onClick={() => {
-              void onResolved();
-            }}
-          >
+        {failed ? (
+          <button className={buttonClass} onClick={onRefresh}>
             {t("reading:progressConflict.refresh")}
           </button>
         ) : (
           <>
             <button
               className={buttonClass}
-              disabled={data.busy}
-              onClick={() => {
-                void actions.choose("remote");
-              }}
+              disabled={busy}
+              onClick={() => onChoose("remote")}
             >
               {t("reading:progressConflict.keepRemote")}
             </button>
-            {conflict.candidates.map((candidate, index) => (
+            {candidates.map((candidate, index) => (
               <button
                 key={index}
                 className={buttonClass}
-                disabled={data.busy}
-                onClick={() => {
-                  void actions.choose(index);
-                }}
+                disabled={busy}
+                onClick={() => onChoose(index)}
               >
                 {t("reading:progressConflict.useLocal", {
                   number: formatter.formatNumber(candidate.index + 1),

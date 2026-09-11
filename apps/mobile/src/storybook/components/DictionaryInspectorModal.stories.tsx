@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import {
   DictionaryActionFooter,
   DictionaryBodySection,
+  DictionaryCacheNotice,
   DictionaryExplanationSection,
   DictionaryModalHeader,
   DictionaryTabBar,
@@ -275,6 +276,24 @@ export const DictionaryLoadingEmptyAndErrorStates = {
       </SurfaceCard>
     </View>
   ),
+};
+
+export const DictionaryCacheFailureNotices = {
+  render: () => (
+    <View className="gap-4">
+      <SurfaceCard variant="default" className="px-0 pt-4">
+        <DictionaryCacheNotice hasSavedResult onRetry={noop} />
+      </SurfaceCard>
+      <SurfaceCard variant="subtle" className="px-0 pt-4">
+        <DictionaryCacheNotice hasSavedResult={false} onRetry={noop} />
+      </SurfaceCard>
+    </View>
+  ),
+};
+
+export const DictionaryCacheFailureNoticesDark = {
+  ...DictionaryCacheFailureNotices,
+  parameters: { theme: "dark" },
 };
 
 export const DictionaryImageStates = {

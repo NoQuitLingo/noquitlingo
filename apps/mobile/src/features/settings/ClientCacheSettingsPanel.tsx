@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
@@ -17,7 +17,10 @@ import {
 } from "../../lib/mobileClientCache";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { createThemedStyles } from "../../theme/mobileTheme";
-import { useThemedStyles } from "../../theme/mobileThemeContext";
+import {
+  useMobileTheme,
+  useThemedStyles,
+} from "../../theme/mobileThemeContext";
 
 const styles = createThemedStyles(({ colors }) => ({
   section: {
@@ -43,6 +46,7 @@ const styles = createThemedStyles(({ colors }) => ({
   },
   rowContent: { flex: 1, gap: 4 },
   diagnostics: { gap: 8 },
+  busyStatus: { flexDirection: "row", alignItems: "center", gap: 8 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   button: {
     backgroundColor: colors.surface.raised,
@@ -63,8 +67,7 @@ export function ClientCacheSettingsPanel({
 }: {
   owners?: ClientCacheSettingsOwners;
 }) {
-  const themed = useThemedStyles(styles);
-  const { t, formatter } = useI18n();
+  const { t } = useI18n();
   const cache = owners?.cache ?? getMobileClientCache();
   const { data, actions } = useClientCacheSettings(
     owners ?? {
@@ -100,7 +103,43 @@ export function ClientCacheSettingsPanel({
       });
     });
   };
+  return (
+    <ClientCacheSettingsPanelView
+      data={data}
+      advanced={advanced}
+      onRefresh={() => {
+        void actions.refresh();
+      }}
+      onClear={clear}
+      onToggleAdvanced={() => setAdvanced((current) => !current)}
+    />
+  );
+}
+
+export type ClientCacheSettingsViewData = ReturnType<
+  typeof useClientCacheSettings
+>["data"];
+
+export function ClientCacheSettingsPanelView({
+  data,
+  advanced,
+  onRefresh,
+  onClear,
+  onToggleAdvanced,
+}: {
+  data: ClientCacheSettingsViewData;
+  advanced: boolean;
+  onRefresh: () => void;
+  onClear: (target: ClientCacheClearTarget) => void;
+  onToggleAdvanced: () => void;
+}) {
+  const themed = useThemedStyles(styles);
+  const { colors } = useMobileTheme();
+  const { t, formatter } = useI18n();
   const busy = data.busy !== null;
+  const busyCategory = data.busy
+    ? t(CLIENT_CACHE_CATEGORY_MESSAGES[data.busy])
+    : null;
   const button = (
     label: string,
     onPress: () => void,
@@ -132,17 +171,23 @@ export function ClientCacheSettingsPanel({
           data.status === "loading"
             ? t("common:status.loading")
             : t("common:actions.refresh"),
-          () => {
-            void actions.refresh();
-          },
+          onRefresh,
           busy || data.status === "loading",
         )}
         {button(
           t("settings:clientCache.clearAll"),
-          () => clear("all"),
+          () => onClear("all"),
           busy || data.rows.length === 0,
         )}
       </View>
+      {busyCategory ? (
+        <View accessibilityLiveRegion="polite" style={themed.busyStatus}>
+          <ActivityIndicator size="small" color={colors.text.muted} />
+          <Text style={themed.detail}>
+            {t("common:status.loading")} · {busyCategory}
+          </Text>
+        </View>
+      ) : null}
       {data.feedback ? (
         <Text accessibilityLiveRegion="polite" style={themed.detail}>
           {t(
@@ -174,7 +219,7 @@ export function ClientCacheSettingsPanel({
             </View>
             {button(
               t("common:actions.clear"),
-              () => clear(row.category),
+              () => onClear(row.category),
               busy,
               t("settings:clientCache.clearTitle", { category }),
             )}
@@ -184,7 +229,7 @@ export function ClientCacheSettingsPanel({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: advanced }}
-        onPress={() => setAdvanced(!advanced)}
+        onPress={onToggleAdvanced}
         style={themed.button}
       >
         <Text style={themed.label}>{t("settings:clientCache.advanced")}</Text>

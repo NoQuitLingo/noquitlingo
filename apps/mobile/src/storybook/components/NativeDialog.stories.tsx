@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { message as describeMessage } from "@lumoralingo/i18n";
+import {
+  CLIENT_CACHE_CATEGORY_MESSAGES,
+  clientCacheClearMessage,
+} from "@lumoralingo/shared";
 
 import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
 import type { PresentedNativeDialogRequest } from "../../components/ui/NativeDialogRenderer.types";
@@ -155,4 +160,37 @@ export const PodcastAudioUnavailable = {
       }}
     />
   ),
+};
+
+export const ClientCacheClearAllConfirmation = {
+  render: () => {
+    const runtime = getMobileI18nRuntime();
+    const category = runtime.formatMessage(
+      describeMessage(CLIENT_CACHE_CATEGORY_MESSAGES.all),
+    );
+    return (
+      <DialogReviewSurface
+        title="Client cache clear confirmation"
+        request={{
+          id: 6,
+          kind: "confirm",
+          title: runtime.formatMessage(
+            describeMessage("settings:clientCache.clearTitle", { category }),
+          ),
+          message: runtime.formatMessage(
+            describeMessage(clientCacheClearMessage("all"), { category }),
+          ),
+          confirmLabel: runtime.formatMessage(
+            describeMessage("common:actions.clear"),
+          ),
+          role: "default",
+        }}
+      />
+    );
+  },
+};
+
+export const ClientCacheClearAllConfirmationDark = {
+  ...ClientCacheClearAllConfirmation,
+  parameters: { theme: "dark" },
 };

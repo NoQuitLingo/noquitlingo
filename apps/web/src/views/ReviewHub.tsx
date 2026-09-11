@@ -214,7 +214,7 @@ function ReviewCoverStage({
   );
 }
 
-function ReviewWorkspaceLoading() {
+export function ReviewWorkspaceLoading() {
   const { t } = useI18n();
   return (
     <section className="mx-auto mt-6 flex max-w-5xl items-center gap-3 rounded-[2rem] border border-border bg-surface-card/90 p-6 text-sm text-text-secondary shadow-sm backdrop-blur-xl">
@@ -224,7 +224,7 @@ function ReviewWorkspaceLoading() {
   );
 }
 
-function ReviewWorkspaceError({
+export function ReviewWorkspaceError({
   message,
   onRetry,
 }: {
@@ -248,6 +248,15 @@ function ReviewWorkspaceError({
         {t("learning:reviewHub.retry")}
       </button>
     </section>
+  );
+}
+
+export function ReviewCachedPreviewNotice() {
+  const { t } = useI18n();
+  return (
+    <p role="status" className="mx-auto mt-3 text-sm text-text-muted">
+      {t("learning:reviewHub.cachedPreview")}
+    </p>
   );
 }
 
@@ -667,11 +676,7 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
             />
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {savedPreview ? (
-                <p className="mx-auto mt-3 text-sm text-text-muted">
-                  {t("learning:reviewHub.cachedPreview")}
-                </p>
-              ) : null}
+              {savedPreview ? <ReviewCachedPreviewNotice /> : null}
               {loading ? <ReviewWorkspaceLoading /> : null}
               {error ? (
                 <ReviewWorkspaceError message={error} onRetry={retry} />

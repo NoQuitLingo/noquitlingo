@@ -95,7 +95,7 @@ export function AudiobookLibraryContent({
           onRefresh={onRefresh}
           ListHeaderComponent={
             refreshFailed ? (
-              <View className="mb-4">
+              <View accessibilityLiveRegion="polite" className="mb-4">
                 <Text className="text-text-muted">
                   {t("content:audiobook.checkConnection")}
                 </Text>

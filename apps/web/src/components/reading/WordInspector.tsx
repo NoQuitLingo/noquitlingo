@@ -55,6 +55,37 @@ interface InspectorData {
   refreshFailed?: boolean;
 }
 
+export function DictionaryCacheNotice({
+  hasSavedResult,
+  onRetry,
+}: {
+  hasSavedResult: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div
+      role="status"
+      className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary"
+    >
+      <span>
+        {t(
+          hasSavedResult
+            ? "dictionary:cache.refreshFailed"
+            : "dictionary:cache.readFailed",
+        )}
+      </span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="shrink-0 rounded px-3 py-2 text-action-primary-bg hover:bg-surface-raised"
+      >
+        {t("common:actions.retry")}
+      </button>
+    </div>
+  );
+}
+
 interface HistoryItem {
   id?: number;
   source_type: string;
@@ -725,25 +756,10 @@ const WordInspector = ({
             {(typedInspectorData?.refreshFailed ||
               typedInspectorData?.dictionaryState === "unavailable") &&
             onRetryDictionary ? (
-              <div
-                role="status"
-                className="mx-4 mb-3 flex items-center justify-between gap-3 rounded-lg border border-border-default p-3 text-sm text-text-secondary"
-              >
-                <span>
-                  {t(
-                    typedInspectorData?.found
-                      ? "dictionary:cache.refreshFailed"
-                      : "dictionary:cache.readFailed",
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={onRetryDictionary}
-                  className="shrink-0 rounded px-3 py-2 text-action-primary-bg hover:bg-surface-raised"
-                >
-                  {t("common:actions.retry")}
-                </button>
-              </div>
+              <DictionaryCacheNotice
+                hasSavedResult={Boolean(typedInspectorData?.found)}
+                onRetry={onRetryDictionary}
+              />
             ) : null}
             {isInspecting && !typedInspectorData ? (
               <div className="flex flex-col items-center justify-center space-y-4 p-12 text-text-muted">

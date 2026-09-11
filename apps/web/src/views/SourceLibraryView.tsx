@@ -470,6 +470,48 @@ const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
   return modes.size;
 };
 
+export function SourceLibraryMessageBanner({
+  message,
+  tone,
+  onRetry,
+  onDismiss,
+}: {
+  message: ReactNode;
+  tone: "status" | "alert";
+  onRetry?: () => void;
+  onDismiss?: () => void;
+}) {
+  const { t } = useI18n();
+  if (!message) return null;
+  return (
+    <div
+      className="mb-4 flex items-start gap-3 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
+      role={tone}
+    >
+      <span className="min-w-0 flex-1">{message}</span>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="shrink-0 font-semibold text-action-primary-bg hover:underline"
+        >
+          {t("sources:library.actions.tryAgain")}
+        </button>
+      ) : null}
+      {onDismiss ? (
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="shrink-0 text-text-muted hover:text-text-primary"
+          aria-label={t("sources:library.actions.dismissMessage")}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function SourceSwitcher({
   activeSourceId,
   sources,
@@ -1465,47 +1507,32 @@ export default function SourceLibraryView() {
               </div>
             </header>
 
-            {collectionConfirmation || message || cacheFailureMessage ? (
-              <div
-                className="mb-4 flex items-start gap-3 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
-                role={message || cacheFailureMessage ? "alert" : "status"}
-              >
-                <span className="min-w-0 flex-1">
-                  {message ?? cacheFailureMessage ?? collectionConfirmation}
-                </span>
-                {shelfSearch.data.error ||
+            <SourceLibraryMessageBanner
+              message={message ?? cacheFailureMessage ?? collectionConfirmation}
+              tone={message || cacheFailureMessage ? "alert" : "status"}
+              onRetry={
+                shelfSearch.data.error ||
                 cacheFailureMessage ||
-                (message && sources.length === 0) ? (
-                  <button
-                    type="button"
-                    onClick={() => {
+                (message && sources.length === 0)
+                  ? () => {
                       setMessage(null);
                       void (shelfSearch.data.error
                         ? shelfSearch.actions.retry()
                         : cacheFailureMessage
                           ? shelf.actions.retry()
                           : loadData());
-                    }}
-                    className="shrink-0 font-semibold text-action-primary-bg hover:underline"
-                  >
-                    {t("sources:library.actions.tryAgain")}
-                  </button>
-                ) : null}
-                {message || collectionConfirmation ? (
-                  <button
-                    type="button"
-                    onClick={() => {
+                    }
+                  : undefined
+              }
+              onDismiss={
+                message || collectionConfirmation
+                  ? () => {
                       setMessage(null);
                       setCollectionConfirmation(null);
-                    }}
-                    className="shrink-0 text-text-muted hover:text-text-primary"
-                    aria-label={t("sources:library.actions.dismissMessage")}
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+                    }
+                  : undefined
+              }
+            />
 
             {loading ? (
               <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-border bg-surface-card p-6 text-sm text-text-muted shadow-soft">

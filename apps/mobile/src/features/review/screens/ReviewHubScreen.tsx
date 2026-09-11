@@ -106,6 +106,82 @@ type ReviewHubData = {
   };
 };
 
+export function ReviewHubFeedbackNotice({
+  message,
+  tone,
+  onRetry,
+}: {
+  message: MessageDescriptor;
+  tone: "error" | "warning";
+  onRetry: () => void;
+}) {
+  const { formatMessage, t } = useI18n();
+  const { colors, nativeWindFallbacks } = useMobileTheme();
+  const isError = tone === "error";
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
+      style={nativeWindFallbacks.borderDefault}
+    >
+      <View className="flex-row gap-3">
+        <AlertTriangle size={18} color={colors.status.warning} />
+        <Text
+          accessibilityRole="alert"
+          className="flex-1 text-sm text-text-secondary"
+        >
+          {formatMessage(message)}
+        </Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        className={
+          isError
+            ? "mt-3 self-start rounded-xl bg-action-primary-bg px-4 py-2"
+            : "mt-3 self-start rounded-xl border border-border-default px-4 py-2"
+        }
+        onPress={onRetry}
+        style={isError ? undefined : nativeWindFallbacks.borderDefault}
+      >
+        <Text
+          className={
+            isError
+              ? "text-sm font-semibold text-text-inverse"
+              : "text-sm font-semibold text-text-primary"
+          }
+        >
+          {t("learning:reviewHub.retry")}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export function ReviewCachedPreviewNotice() {
+  const { t } = useI18n();
+  return (
+    <Text
+      accessibilityLiveRegion="polite"
+      className="mt-3 text-sm text-text-muted"
+    >
+      {t("learning:reviewHub.cachedPreview")}
+    </Text>
+  );
+}
+
+export function ReviewHubLoadingState() {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  return (
+    <View className="items-center justify-center py-12">
+      <ActivityIndicator size="large" color={colors.text.primary} />
+      <Text className="mt-3 text-xs uppercase tracking-widest text-text-muted">
+        {t("learning:reviewHub.loadingShort")}
+      </Text>
+    </View>
+  );
+}
+
 export type ReviewModeCardData = {
   id: ReviewModeId;
   title: string;
@@ -749,72 +825,24 @@ export default function ReviewHubScreen() {
         />
 
         {error ? (
-          <View
-            accessibilityLiveRegion="polite"
-            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <View className="flex-row gap-3">
-              <AlertTriangle size={18} color={colors.status.warning} />
-              <Text
-                accessibilityRole="alert"
-                className="flex-1 text-sm text-text-secondary"
-              >
-                {formatMessage(error)}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              className="mt-3 self-start rounded-xl bg-action-primary-bg px-4 py-2"
-              onPress={() => void loadData()}
-            >
-              <Text className="text-sm font-semibold text-text-inverse">
-                {t("learning:reviewHub.retry")}
-              </Text>
-            </Pressable>
-          </View>
+          <ReviewHubFeedbackNotice
+            message={error}
+            tone="error"
+            onRetry={() => void loadData()}
+          />
         ) : null}
 
         {warning ? (
-          <View
-            accessibilityLiveRegion="polite"
-            className="mt-4 rounded-3xl border border-border-default bg-surface-card p-4"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <View className="flex-row gap-3">
-              <AlertTriangle size={18} color={colors.status.warning} />
-              <Text
-                accessibilityRole="alert"
-                className="flex-1 text-sm text-text-secondary"
-              >
-                {formatMessage(warning)}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              className="mt-3 self-start rounded-xl border border-border-default px-4 py-2"
-              onPress={() => void loadData()}
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-sm font-semibold text-text-primary">
-                {t("learning:reviewHub.retry")}
-              </Text>
-            </Pressable>
-          </View>
+          <ReviewHubFeedbackNotice
+            message={warning}
+            tone="warning"
+            onRetry={() => void loadData()}
+          />
         ) : null}
 
-        {preview.savedPreview ? (
-          <Text className="mt-3 text-sm text-text-muted">
-            {t("learning:reviewHub.cachedPreview")}
-          </Text>
-        ) : null}
+        {preview.savedPreview ? <ReviewCachedPreviewNotice /> : null}
         {loading ? (
-          <View className="items-center justify-center py-12">
-            <ActivityIndicator size="large" color={colors.text.primary} />
-            <Text className="text-text-muted text-xs uppercase tracking-widest mt-3">
-              {t("learning:reviewHub.loadingShort")}
-            </Text>
-          </View>
+          <ReviewHubLoadingState />
         ) : !error && totalVisibleReviewState === 0 && preview.complete ? (
           <ReviewWorkspaceEmpty />
         ) : !error && activeMode ? (

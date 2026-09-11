@@ -8,6 +8,7 @@ import {
   LibraryCollectionFilter,
   LocalShelfDetail,
   LocalShelfGrid,
+  SourceLibraryMessageBanner,
   SourceSwitcher,
 } from "../../views/SourceLibraryView";
 import { StorySection } from "../storybook-layout";
@@ -188,6 +189,28 @@ export const LearningMigrationBlockedDetail: Story = {
         onBack={noop}
         onOpen={asyncNoop}
       />
+    </div>
+  ),
+};
+
+export const RetainedShelfRefreshFailed: Story = {
+  render: () => (
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <StorySection
+        title="Saved shelf with refresh failure"
+        description="Previously indexed items remain usable while the production alert offers an explicit retry."
+      >
+        <SourceLibraryMessageBanner
+          message="The latest library update could not be loaded. Previously saved books are still shown."
+          tone="alert"
+          onRetry={noop}
+        />
+        <LocalShelfGrid
+          activeSourceType="reading"
+          items={shelfItems}
+          onSelectItem={noop}
+        />
+      </StorySection>
     </div>
   ),
 };

@@ -95,6 +95,42 @@ const vocabularyContextStyles = createThemedStyles(({ colors }) => ({
   },
 }));
 
+export function DictionaryCacheNotice({
+  hasSavedResult,
+  onRetry,
+}: {
+  hasSavedResult: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  const { colors } = useMobileTheme();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-lg p-3"
+      style={{ borderWidth: 1, borderColor: colors.border.default }}
+    >
+      <Text className="flex-1 text-sm text-text-secondary">
+        {t(
+          hasSavedResult
+            ? "dictionary:cache.refreshFailed"
+            : "dictionary:cache.readFailed",
+        )}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("common:actions.retry")}
+        onPress={onRetry}
+        className="px-3 py-2"
+      >
+        <Text className="text-action-primary-bg">
+          {t("common:actions.retry")}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const dictionaryTabStyles = StyleSheet.create({
   tabRow: {
     alignItems: "stretch",
@@ -1431,28 +1467,10 @@ export function DictionaryModal({
             {(inspectorData?.refreshFailed ||
               inspectorData?.dictionaryState === "unavailable") &&
             onRetryDictionary ? (
-              <View
-                className="mx-4 mb-3 flex-row items-center justify-between gap-3 rounded-lg p-3"
-                style={{ borderWidth: 1, borderColor: colors.border.default }}
-              >
-                <Text className="flex-1 text-sm text-text-secondary">
-                  {t(
-                    inspectorData?.found
-                      ? "dictionary:cache.refreshFailed"
-                      : "dictionary:cache.readFailed",
-                  )}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t("common:actions.retry")}
-                  onPress={onRetryDictionary}
-                  className="px-3 py-2"
-                >
-                  <Text className="text-action-primary-bg">
-                    {t("common:actions.retry")}
-                  </Text>
-                </Pressable>
-              </View>
+              <DictionaryCacheNotice
+                hasSavedResult={Boolean(inspectorData?.found)}
+                onRetry={onRetryDictionary}
+              />
             ) : null}
 
             <DictionaryTabBar

@@ -65,7 +65,9 @@ export const MultiTrackBook = {
 };
 
 export const LongTitleAndAuthor = {
-  render: () => <AudiobookLibraryContent books={[longTitleBook]} onOpenBook={noop} />,
+  render: () => (
+    <AudiobookLibraryContent books={[longTitleBook]} onOpenBook={noop} />
+  ),
 };
 
 export const MixedLibrary = {
@@ -82,5 +84,37 @@ export const Loading = {
 };
 
 export const Error = {
-  render: () => <AudiobookLibraryErrorState />,
+  render: () => <AudiobookLibraryErrorState onRetry={noop} />,
+};
+
+export const RetainedLibraryRefreshing = {
+  render: () => (
+    <AudiobookLibraryContent
+      books={[subtitleBook, multiTrackBook, noSubtitleBook]}
+      refreshing
+      onRefresh={noop}
+      onOpenBook={noop}
+    />
+  ),
+};
+
+export const RetainedLibraryRefreshFailed = {
+  render: () => (
+    <AudiobookLibraryContent
+      books={[subtitleBook, multiTrackBook, noSubtitleBook]}
+      refreshFailed
+      onRefresh={noop}
+      onOpenBook={noop}
+    />
+  ),
+};
+
+export const RetainedLibraryRefreshingDark = {
+  ...RetainedLibraryRefreshing,
+  parameters: { theme: "dark" },
+};
+
+export const RetainedLibraryRefreshFailedDark = {
+  ...RetainedLibraryRefreshFailed,
+  parameters: { theme: "dark" },
 };

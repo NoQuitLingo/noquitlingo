@@ -53,6 +53,7 @@ import {
   type PodcastChannelEntry,
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { StatsLoadingSkeleton } from "../../src/features/performance/components/StatsLoadingSkeleton";
+import { PerformanceRefreshNotice } from "../../src/features/performance/components/PerformanceRefreshNotice";
 import { useLargestMeasuredHeight } from "../../src/features/performance/useLargestMeasuredHeight";
 import { rgbaToken } from "../../src/styles/tokens";
 import {
@@ -384,46 +385,18 @@ export default function StatsScreen() {
         </View>
 
         {studyDetailsFailed || error ? (
-          <View
-            accessibilityLiveRegion="polite"
-            accessibilityRole="alert"
-            className="mb-6 rounded-xl border border-border-default bg-surface-card p-4"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <Text className="font-semibold text-text-primary">
-              {t(
-                error
-                  ? "learning:performance.errors.unavailableTitle"
-                  : "learning:performance.errors.detailsTitle",
-              )}
-            </Text>
-            <Text className="mt-1 text-sm leading-5 text-text-muted">
-              {t(
-                error
-                  ? "learning:performance.errors.unavailableMessage"
-                  : "learning:performance.errors.detailsMessage",
-              )}
-            </Text>
-            {showingSavedData ||
-            (detailQuery.data && detailQuery.error) ||
-            (yearQuery.data && yearQuery.error) ? (
-              <Text className="mt-1 text-sm text-text-muted">
-                {t("learning:performance.errors.previousShown")}
-              </Text>
-            ) : null}
-            <TouchableOpacity
-              accessibilityRole="button"
-              className="mt-3 self-start rounded-lg bg-action-primary-bg px-4 py-2"
-              onPress={() => {
-                if (error) void refetch();
-                void fetchStudyDetails();
-              }}
-            >
-              <Text className="text-sm font-semibold text-text-inverse">
-                {t("learning:performance.actions.retry")}
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <PerformanceRefreshNotice
+            kind={error ? "summary" : "details"}
+            showingSavedData={Boolean(
+              showingSavedData ||
+              (detailQuery.data && detailQuery.error) ||
+              (yearQuery.data && yearQuery.error),
+            )}
+            onRetry={() => {
+              if (error) void refetch();
+              void fetchStudyDetails();
+            }}
+          />
         ) : null}
 
         <View className="mb-6">
