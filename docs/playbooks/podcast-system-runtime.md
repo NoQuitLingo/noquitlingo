@@ -35,19 +35,35 @@ Local-Only progress continues through the Python sidecar.
 - IndexedDB `podcast_progress_db` v2 keys progress by full backend/account (or
   Local Profile) scope plus episode ID. Missing identity fails closed. Legacy
   unscoped positions remain recovery material and are never auto-assigned.
-- Browser downloads use a credential-free full-scope plus episode-ID Cache API
-  key. Provider URLs are transport inputs, not persistent identity.
+- Browser downloads use the same credential-free full runtime scope for the
+  Cache API container, download-list index, clip outbox, and episode-ID audio key.
+  Never reconstruct these identities from JWT subjects or origin-only hashes;
+  backend deployment paths and saved account profile IDs must remain distinct.
+  Provider URLs are transport inputs, not persistent identity.
 - Desktop v2 indexes validate the full runtime scope; SHA-256 scope digests
   isolate filenames. A filename prefix alone never proves ownership.
 - Capture the scope and `authService.captureRuntimeGuard()` before asynchronous
   storage, file, or network waits. This fences A→B→A changes without moving an
   already-started transaction to another account.
-- Serialize index writes and never replace newer state with an older pending
-  read. Removal failure retains the index for retry; clear removes only the
-  captured records.
-- Legacy audio association is explicit and validated against current metadata.
-  It links existing bytes rather than taking ownership, so unlinking retains the
-  legacy file.
+- Hydrate the desktop disk index before the first mutation, then treat the valid
+  renderer-local index as the current write-through state. Serialize disk writes;
+  older disk data must not roll back local changes after a failed save. Save
+  failures remain errors, and the next successful mutation persists the full map.
+  Removal failure retains the index for retry; clear removes only captured records.
+  For repaired downloads remove retained sources before the indexed playback file;
+  deletion of an already-missing approved file is idempotent, but access errors
+  remain failures. Partial cleanup must not strand an undeletable index.
+- File-stat `null` means unavailable/denied, not deleted. Only a confirmed missing
+  or invalid file may be pruned; transient I/O failures must retain links for retry.
+  Desktop IPC must not collapse denied roots or access errors into `exists: false`.
+- Directory discovery accepts only current-scope filenames and validates current
+  episode metadata. Validate all same-ID candidates before choosing the newest
+  matching filename; newer repaired or other-backend siblings must not hide a
+  valid original. Unscoped files and old indexes are never automatically claimed.
+- Existing non-owned links in a v2 index remain playable; removal retains the
+  linked file, and playback/stat metadata refresh must preserve that ownership.
+  There is no user-facing legacy audio linking or startup migration. Pre-release
+  data repair is an explicit developer maintenance task, not a Settings feature.
 - Pending tasks and tray projections use the same full scope. Obsolete runtime
   results are discarded, not reported as download failures.
 - Clearing disposable read caches never deletes progress indexes or downloads.

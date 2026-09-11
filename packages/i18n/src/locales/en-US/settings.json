@@ -1,14 +1,4 @@
 {
-  "legacyAudioRecovery": {
-    "title": "Existing audio downloads",
-    "description": "Link older audio files separately from temporary cache. Nothing is linked automatically.",
-    "action": "Link existing audio",
-    "confirmTitle": "Link existing audio to this account?",
-    "confirm": "Scan the configured and default podcast folders. Link files only when the episode ID and exact filename title match this account’s current service. Files and the old index will not be copied, uploaded or deleted. Links belong only to this account; removing a link later keeps the old file. Cancel leaves everything unchanged.",
-    "success": "Downloads linked: {{total}}",
-    "noMatches": "No matching downloads were linked. Existing files and links are unchanged.",
-    "failure": "Audio links could not be fully restored. Existing files and the old index are kept. Check your connection and try linking again."
-  },
   "clientCache": {
     "title": "Local cache",
     "description": "Temporary content for the current account. Downloads, unsynced learning records and the local learning database are kept when clearing.",

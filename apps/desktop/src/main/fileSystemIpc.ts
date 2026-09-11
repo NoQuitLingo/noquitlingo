@@ -566,13 +566,7 @@ export function registerFileSystemIpcHandlers({
     }
 
     const targetPath = rawPath.trim();
-    if (
-      !targetPath ||
-      !isDesktopPathAllowed(targetPath) ||
-      !existsSync(targetPath)
-    ) {
-      return false;
-    }
+    if (!targetPath || !isDesktopPathAllowed(targetPath)) return false;
 
     try {
       const stats = await statAsync(targetPath);
@@ -582,6 +576,9 @@ export function registerFileSystemIpcHandlers({
       await unlinkAsync(targetPath);
       return true;
     } catch (error) {
+      // Retrying a partial multi-file removal must succeed for files already
+      // removed. Access/permission errors remain failures, never silent success.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
       logDesktop(
         `Failed to delete path: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -615,18 +612,9 @@ export function registerFileSystemIpcHandlers({
       return null;
     }
     const targetPath = rawPath.trim();
-    if (
-      !targetPath ||
-      !isDesktopPathAllowed(targetPath) ||
-      !existsSync(targetPath)
-    ) {
-      return {
-        exists: false,
-        isDirectory: false,
-        size: 0,
-        mtimeMs: 0,
-      };
-    }
+    // Unapproved/unavailable paths are not evidence of deletion. In particular,
+    // existsSync also returns false for access errors and must not drive pruning.
+    if (!targetPath || !isDesktopPathAllowed(targetPath)) return null;
 
     try {
       const stats = await statAsync(targetPath);
@@ -637,6 +625,10 @@ export function registerFileSystemIpcHandlers({
         mtimeMs: stats.mtimeMs,
       };
     } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
+        return { exists: false, isDirectory: false, size: 0, mtimeMs: 0 };
+      }
       logDesktop(
         `Failed to stat path: ${error instanceof Error ? error.message : String(error)}`,
       );

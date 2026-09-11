@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 import {
-  e2eUser,
   fulfillCommonAuthenticatedRoute,
   fulfillJson,
   installAuthenticatedSession,
@@ -347,33 +347,20 @@ async function mockPodcastDownloadsApis(page: Page) {
   const offlineEpisodeId = 8501;
 
   await installAuthenticatedSession(page);
-  await page.addInitScript(
-    ({ episodeId, userId }) => {
-      const hashScope = (value: string) => {
-        let hash = 2166136261;
-        for (let index = 0; index < value.length; index += 1) {
-          hash ^= value.charCodeAt(index);
-          hash = Math.imul(hash, 16777619);
-        }
-        return (hash >>> 0).toString(16).padStart(8, "0");
-      };
-
-      const scopeId = `${window.location.origin}::${userId}`;
-      const storageKey = `offline_episodes::${hashScope(scopeId)}`;
-      window.localStorage.setItem(storageKey, JSON.stringify([episodeId]));
-
-      Object.defineProperty(window.navigator, "storage", {
-        configurable: true,
-        value: {
-          estimate: async () => ({
-            usage: 2 * 1024 * 1024,
-            quota: 20 * 1024 * 1024,
-          }),
-        },
-      });
-    },
-    { episodeId: offlineEpisodeId, userId: e2eUser.id },
-  );
+  await seedPodcastOfflineFixture(page, offlineEpisodeId, {
+    includeInDownloads: true,
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(window.navigator, "storage", {
+      configurable: true,
+      value: {
+        estimate: async () => ({
+          usage: 2 * 1024 * 1024,
+          quota: 20 * 1024 * 1024,
+        }),
+      },
+    });
+  });
 
   await installStrictApiMock(
     page,

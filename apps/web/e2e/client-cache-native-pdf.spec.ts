@@ -111,6 +111,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   const authRequests: string[] = [];
   let deniedAssetReads = 0;
   let textWindowRequests = 0;
+  let textExtractionRecovered = false;
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.startsWith("/api/auth/"))
       authRequests.push(request.url());
@@ -172,7 +173,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
               },
               text_layer: {
                 pages:
-                  isTextWindow && textWindowRequests === 1
+                  isTextWindow && !textExtractionRecovered
                     ? [
                         {
                           page_index: 0,
@@ -249,10 +250,18 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     ),
   ).toEqual([]);
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  expect(textWindowRequests).toBe(1);
+  // Resume/owner setup may retire an initial request. Keep the provider failed
+  // until the explicit retry, rather than letting an aborted first read consume
+  // a one-shot failure and make this scenario accidentally succeed.
+  const failedTextReads = textWindowRequests;
+  expect(failedTextReads).toBeGreaterThanOrEqual(1);
+  expect(failedTextReads).toBeLessThanOrEqual(2);
+  await page.clock.fastForward(1_000);
+  expect(textWindowRequests).toBe(failedTextReads);
+  textExtractionRecovered = true;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
-  expect(textWindowRequests).toBe(2);
+  expect(textWindowRequests).toBe(failedTextReads + 1);
   await page.clock.fastForward(1_000);
   expect(writes).toEqual([]);
   await expect.poll(async () => (await nativeDisk.usage()).entries).toBe(1);

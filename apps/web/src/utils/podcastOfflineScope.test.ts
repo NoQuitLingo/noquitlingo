@@ -1,107 +1,46 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { authService } from "@lumoralingo/api";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   buildScopedCacheKey,
-  getPodcastOfflineScope,
+  buildScopedCacheName,
+  buildScopedStorageKey,
 } from "./podcastOfflineScope";
 
-function createFakeJwt(payload: Record<string, unknown>): string {
-  const encoded = btoa(JSON.stringify(payload))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-  return `header.${encoded}.signature`;
-}
+afterEach(() => authService.setSessionScope(null));
 
-function createMemoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return Array.from(map.keys())[index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
-}
+describe("podcast offline identity", () => {
+  it.each([
+    "https://cdn.example.com/audio/1.mp3",
+    "/api/podcast/episode/20599/download",
+  ])("keeps request keys URL-compatible: %s", (key) => {
+    expect(buildScopedCacheKey(key)).toBe(key);
+  });
 
-beforeEach(() => {
-  if (typeof globalThis.localStorage === "undefined") {
-    Object.defineProperty(globalThis, "localStorage", {
-      value: createMemoryStorage(),
-      configurable: true,
-      writable: true,
+  it("uses exactly the same full scope for cache containers, download indexes and clip outboxes", () => {
+    const scopes = [
+      "https://backend.example/deploy-a::profile-a",
+      "https://backend.example/deploy-b::profile-a",
+      "https://backend.example/deploy-b::profile-b",
+      "local-profile:device-a",
+    ];
+    const keys = scopes.map((scope) => {
+      authService.setSessionScope(scope);
+      const suffix = `::${encodeURIComponent(scope)}`;
+      expect(buildScopedCacheName("podcast-audio-cache")).toBe(
+        `podcast-audio-cache${suffix}`,
+      );
+      expect(buildScopedStorageKey("podcast-clip-upload")).toBe(
+        `podcast-clip-upload${suffix}`,
+      );
+      return buildScopedStorageKey("offline_episodes");
     });
-  }
-  localStorage.clear();
-});
-
-describe("buildScopedCacheKey", () => {
-  it("keeps absolute URL keys cache-compatible", () => {
-    const key = buildScopedCacheKey("https://cdn.example.com/audio/1.mp3");
-    expect(key).toBe("https://cdn.example.com/audio/1.mp3");
+    expect(new Set(keys).size).toBe(scopes.length);
   });
 
-  it("keeps relative API keys cache-compatible", () => {
-    const key = buildScopedCacheKey("/api/podcast/episode/20599/download");
-    expect(key).toBe("/api/podcast/episode/20599/download");
-  });
-});
-
-describe("getPodcastOfflineScope", () => {
-  it("prefers active account backend/token over legacy settings", () => {
-    const activeToken = createFakeJwt({ sub: "prod-user-1" });
-    const legacyToken = createFakeJwt({ sub: "legacy-user" });
-
-    localStorage.setItem(
-      "auth_account_registry_v1",
-      JSON.stringify({
-        version: 1,
-        activeAccountId: "acct-prod",
-        migratedLegacy: true,
-        accounts: [
-          {
-            id: "acct-prod",
-            email: "prod@test.com",
-            backendBaseUrl: "http://203.0.113.10",
-            status: "active",
-            createdAt: "2026-04-08T00:00:00.000Z",
-            lastUsedAt: "2026-04-08T00:00:00.000Z",
-          },
-        ],
-        tokensByAccountId: {
-          "acct-prod": {
-            accessToken: activeToken,
-            tokenExpiry: 1777777777,
-          },
-        },
-      }),
-    );
-    localStorage.setItem("access_token", legacyToken);
-    localStorage.setItem(
-      "user_settings",
-      JSON.stringify({
-        backendOverrideEnabled: true,
-        backendBaseUrl: "http://127.0.0.1:8000",
-      }),
-    );
-
-    const scope = getPodcastOfflineScope();
-
-    expect(scope.backendOrigin).toBe("http://203.0.113.10");
-    expect(scope.userKey).toBe("prod-user-1");
-    expect(scope.scopeId).toBe("http://203.0.113.10::prod-user-1");
+  it("fails closed without identity instead of sharing anonymous storage", () => {
+    authService.setSessionScope(null);
+    expect(() => buildScopedStorageKey("offline_episodes")).toThrow();
+    expect(() => buildScopedCacheName("podcast-audio-cache")).toThrow();
   });
 });

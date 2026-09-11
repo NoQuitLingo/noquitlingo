@@ -57,7 +57,7 @@ for (const useProxy of [false, true]) {
       for (const account of [a, b]) {
         auth.activateAccountById(account.id);
         await auth.setAccessToken(
-          `fixture.${btoa(JSON.stringify({ sub: account.id, exp: Math.floor(Date.now() / 1000) + 3600 }))}.signature`,
+          `fixture.${btoa(JSON.stringify({ sub: "shared-token-subject", exp: Math.floor(Date.now() / 1000) + 3600 }))}.signature`,
           3600,
         );
       }
@@ -113,10 +113,17 @@ for (const useProxy of [false, true]) {
       ).flat();
       auth.activateAccountById(ids.b);
       const other = await source.resolvePodcastAudioSource(42, "");
+      const idsB = offline.getOfflineEpisodeIds();
+      await offline.clearPodcastCache();
+      auth.activateAccountById(ids.a);
+      const retained = await source.resolvePodcastAudioSource(42, "");
+      const retainedBody = await (await fetch(retained.audioUrl)).text();
+      if (retained.ownedObjectUrl) URL.revokeObjectURL(retained.ownedObjectUrl);
       return {
         range,
         idsA,
-        idsB: offline.getOfflineEpisodeIds(),
+        idsB,
+        retainedBody,
         other: other.audioUrl,
         keys,
       };
@@ -129,6 +136,7 @@ for (const useProxy of [false, true]) {
     expect(result.idsA).toEqual([42]);
     expect(result.idsB).toEqual([]);
     expect(result.other).toBe("");
+    expect(result.retainedBody).toBe("0123456789");
     expect(result.keys).toHaveLength(1);
     expect(result.keys[0]).toContain("/__lumora_offline__/podcast/");
     expect(result.keys[0]).not.toMatch(

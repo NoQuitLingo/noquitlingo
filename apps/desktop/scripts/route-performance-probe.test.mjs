@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createCacheScope } from "../../../packages/shared/src/clientCache/identity.ts";
 
 import {
   createRequestTimeline,
@@ -126,5 +131,71 @@ assert.deepEqual(rows[1], {
   durationMs: 150,
   observedMs: 150,
 });
+
+// The Downloads probe must seed the same full-scope v2 envelope as the app,
+// not a retired bare map that silently renders an empty Downloads page.
+const fixtureDir = mkdtempSync(join(tmpdir(), "podcast-probe-index-"));
+const fixturePath = join(fixtureDir, "audio-index.json");
+const previousEnv = { ...process.env };
+try {
+  Object.assign(process.env, {
+    LL_PERF_BACKEND_URL: "https://backend.example.test",
+    LL_PERF_CONTENT_ROOT: "D:/content",
+    LL_PERF_PODCAST_AUDIO_MAP: fixturePath,
+    LL_PERF_EXPECTED_DOWNLOADS: "1",
+    LL_PERF_ACCOUNT_ID: "fixture-profile-42",
+    LL_PERF_EMAIL: "fixture@example.test",
+    LL_PERF_PASSWORD: "fixture-only",
+  });
+  const { default: scenario } =
+    await import("./podcast-downloads.performance.mjs");
+  const scope = createCacheScope(
+    "https://backend.example.test",
+    scenario.authentication.accountId,
+  );
+  const index = {
+    version: 2,
+    scope,
+    records: { 42: { path: "D:/content/downloads/podcasts/42_Episode.mp3" } },
+  };
+  let written = null;
+  const context = {
+    session: { scope },
+    writeAppDataJson: async (path, value) => {
+      written = { path, value };
+    },
+  };
+  writeFileSync(fixturePath, JSON.stringify(index));
+  await scenario.prepare(context);
+  assert.deepEqual(written, {
+    path: `lumoralingo/desktop_exported_audio_map_v2_${createHash("sha256").update(scope).digest("hex")}.json`,
+    value: index,
+  });
+  written = null;
+  await assert.rejects(
+    scenario.prepare({
+      ...context,
+      session: {
+        scope: createCacheScope("https://backend.example.test", "43"),
+      },
+    }),
+    /different account or backend/,
+  );
+  assert.equal(written, null);
+  writeFileSync(fixturePath, JSON.stringify(index.records));
+  await assert.rejects(scenario.prepare(context), /current v2/);
+  index.records[42].path = "D:/content-other/42_Episode.mp3";
+  writeFileSync(fixturePath, JSON.stringify(index));
+  await assert.rejects(
+    scenario.prepare(context),
+    /outside LL_PERF_CONTENT_ROOT/,
+  );
+} finally {
+  for (const key of Object.keys(process.env)) {
+    if (!(key in previousEnv)) delete process.env[key];
+  }
+  Object.assign(process.env, previousEnv);
+  rmSync(fixtureDir, { recursive: true, force: true });
+}
 
 console.log("Desktop route performance probe tests passed.");

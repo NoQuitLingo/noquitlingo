@@ -128,9 +128,14 @@ for (const mismatch of ["source", "page", "revision"]) {
         page.getByRole("heading", { name: "Comic unavailable" }),
       ).toBeVisible();
     } else {
+      // A rejected optional background result is quiet, not a failed user scan.
+      // It must leave a direct scan action and must never display foreign OCR.
+      await expect(
+        page.getByRole("button", { name: "OCR Scan", exact: true }),
+      ).toBeEnabled();
       await expect(
         page.getByText("Content OCR is not available for this page."),
-      ).toBeVisible();
+      ).toHaveCount(0);
     }
     expect(statusReads).toBe(1);
     await expect(
@@ -142,9 +147,7 @@ for (const mismatch of ["source", "page", "revision"]) {
         .getByRole("button", { name: "Try again", exact: true })
         .click();
     } else {
-      await page
-        .getByRole("button", { name: "OCR Retry", exact: true })
-        .click();
+      await page.getByRole("button", { name: "OCR Scan", exact: true }).click();
       await expect.poll(() => scans).toBe(1);
     }
     await expect(

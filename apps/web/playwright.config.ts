@@ -16,6 +16,9 @@ const reuseConfiguredServer =
 
 export default defineConfig({
   testDir: "./e2e",
+  // Browsers share one Vite transform server. CPU-derived fan-out overloads cold
+  // route imports; bound work rather than loosening assertions or timeouts.
+  workers: 2,
   retries: 1,
   use: {
     baseURL: webBaseUrl,

@@ -247,6 +247,7 @@ The Podcast Downloads scenario is `apps/desktop/scripts/podcast-downloads.perfor
 ```powershell
 $env:LL_PERF_APP_URL = "http://127.0.0.1:5173"
 $env:LL_PERF_BACKEND_URL = "https://backend.example.com"
+$env:LL_PERF_ACCOUNT_ID = "<saved account profile ID from the exported index scope>"
 $env:LL_PERF_EMAIL = "diagnostic-user@example.com"
 $env:LL_PERF_PASSWORD = "<password>"
 $env:LL_PERF_CONTENT_ROOT = "C:\content"
@@ -255,7 +256,7 @@ $env:LL_PERF_EXPECTED_DOWNLOADS = "7"
 pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads
 ```
 
-The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
+The scenario measures cold direct loading plus Library to Downloads navigation and waits for the expected offline episode count. Export a current `desktop_exported_audio_map_v2_<sha256>.json` envelope (`version`, full `scope`, `records`), not a retired bare map. `LL_PERF_ACCOUNT_ID` must be the saved client profile ID from that scope, not the JWT user ID; the probe uses it for the isolated account registry, checks the account/backend scope, and seeds that same v2 envelope. Every audio-map path must stay under `LL_PERF_CONTENT_ROOT`. It is diagnostic by default. Set `LL_PERF_ENFORCE_BUDGET=true` only with a controlled backend and calibrated `LL_PERF_BUDGET_MS`. Reports default to the system temporary directory; set `LL_PERF_OUTPUT` when a stable path is needed.
 
 Never commit credentials, tokens, exported offline indexes, or remote diagnostic reports. Reports redact URL credentials and sensitive query parameters, but scenario metadata must also avoid account-specific values.
 

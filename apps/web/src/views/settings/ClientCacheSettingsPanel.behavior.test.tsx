@@ -15,8 +15,8 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 
-vi.mock("./LegacyDesktopAudioRecovery", () => ({
-  LegacyDesktopAudioRecovery: () => null,
+vi.mock("../../utils/desktopBridge", () => ({
+  isDesktopRuntime: () => true,
 }));
 afterEach(cleanup);
 function setup() {
@@ -34,6 +34,17 @@ function setup() {
   );
   return { cache, invalidate, covers };
 }
+
+it("keeps pre-release audio migration out of Desktop Settings", async () => {
+  setup();
+  await screen.findByRole("button", { name: "Clear Home and library?" });
+  expect(
+    screen.queryByRole("button", { name: "Link existing audio" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Existing audio downloads"),
+  ).not.toBeInTheDocument();
+});
 
 it("shows per-domain usage and confirms exact clear scope while keeping unrelated owners", async () => {
   const { invalidate, covers } = setup();

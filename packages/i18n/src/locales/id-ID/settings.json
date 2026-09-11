@@ -1,14 +1,4 @@
 {
-  "legacyAudioRecovery": {
-    "title": "Unduhan audio yang ada",
-    "description": "Tautkan berkas audio lama secara terpisah dari cache sementara. Tidak ada yang ditautkan otomatis.",
-    "action": "Tautkan audio yang ada",
-    "confirmTitle": "Tautkan audio yang ada ke akun ini?",
-    "confirm": "Pindai folder podcast yang dikonfigurasi dan bawaan. Tautkan hanya berkas dengan ID episode dan judul persis pada nama berkas yang cocok dengan layanan saat ini untuk akun ini. Berkas dan indeks lama tidak akan disalin, diunggah, atau dihapus. Tautan hanya milik akun ini; menghapus tautan nanti tetap menyimpan berkas lama. Membatalkan tidak mengubah apa pun.",
-    "success": "Unduhan tertaut: {{total}}",
-    "noMatches": "Tidak ada unduhan yang cocok ditautkan. Berkas dan tautan yang ada tidak berubah.",
-    "failure": "Tautan audio tidak dapat dipulihkan sepenuhnya. Berkas yang ada dan indeks lama tetap disimpan. Periksa koneksi lalu coba tautkan lagi."
-  },
   "clientCache": {
     "title": "Cache lokal",
     "description": "Konten sementara akun saat ini. Pembersihan tetap menyimpan unduhan, catatan belajar yang belum disinkronkan, dan basis data belajar lokal.",

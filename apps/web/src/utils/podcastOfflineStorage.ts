@@ -54,7 +54,6 @@ export type PodcastOfflineEpisodeInput = {
 };
 
 const episodeLocks = new Map<string, Promise<void>>();
-export const DESKTOP_AUDIO_ASSOCIATED_EVENT = "lumora:desktop-audio-associated";
 
 function captureOfflineRuntime() {
   const scope = authService.getSessionScope();
@@ -304,33 +303,6 @@ export async function loadOfflineEpisodeIds(
     return ids;
   }
   return getOfflineEpisodeIds();
-}
-
-/** Capture before showing confirmation; switching accounts retires this action. */
-export function prepareLegacyDesktopAudioRecovery():
-  (() => Promise<number[]>) | null {
-  if (!authService.getSessionScope()) return null;
-  const assertCurrent = captureOfflineRuntime();
-  return async () => {
-    assertCurrent();
-    const ids = await restoreDesktopExportedAudioPathsFromSearchDirectories({
-      allowLegacyRecovery: true,
-      resolveExpectedTitles: async (episodeIds) => {
-        const titles = await fetchCurrentBackendEpisodeTitleMap(episodeIds);
-        assertCurrent();
-        if (!titles)
-          throw Object.assign(
-            new Error("Audio association requires current metadata"),
-            { code: "desktop_audio_recovery_unavailable" },
-          );
-        return titles;
-      },
-    });
-    assertCurrent();
-    if (ids.length && typeof window !== "undefined")
-      window.dispatchEvent(new Event(DESKTOP_AUDIO_ASSOCIATED_EVENT));
-    return ids;
-  };
 }
 
 export async function downloadEpisodeForRuntime(

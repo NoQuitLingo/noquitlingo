@@ -161,10 +161,23 @@ every affected consumer, not only provide a no-op mock.
 | Mobile   | `apps/mobile/maestro/` | Native launch, route guards, authenticated shells, selected real-content flows, and isolated mutations. |
 | Desktop  | `apps/desktop/`        | Electron-only preload, IPC, sidecar, security, and packaged-runtime behavior.                           |
 
+Web Playwright defaults to two browser workers against the shared Vite server.
+CPU-derived fan-out can saturate cold module transforms and cause unrelated
+bootstrap/reader timeouts. Keep assertions/deadlines intact; use `--workers` only
+when deliberately verifying a different host capacity. For stale optimized-worker
+504s, use the isolated-port workflow in
+[Local Environment Troubleshooting](local-environment-troubleshooting.md).
+
 Playwright may reuse Vite on port 5173. If a test depends on a compile-time flag,
 the existing server must have that flag or be stopped so Playwright starts the
 correct server. API mocks return the minimum realistic response for known routes
-and fail every unexpected `/api/**` request.
+and fail every unexpected `/api/**` request. Cache-restoration tests should hold
+business HTTP responses and assert current accessible interactions, not obsolete
+third-party chunk names or DOM replacement details. Background OCR mismatch
+checks stay quiet while rejecting foreign results; only an explicit scan owns
+scan-failure feedback. Retry fixtures must keep their failure active until the
+explicit action, since an initial request can legitimately be retired during
+resume or owner setup. Still assert bounded reads and no automatic retry loop.
 
 Maestro installation, focused flows, and regression bundles are maintained in
 `apps/mobile/maestro/README.md`. Package wrappers prepare Android and ADB reverse;

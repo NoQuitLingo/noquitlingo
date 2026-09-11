@@ -10,6 +10,21 @@ Keep new entries concise and structured:
 - Fix: copyable commands where possible.
 - Verification: commands or observations that prove the fix is active.
 
+## Reused Vite server returns outdated optimized PDF worker modules
+
+- Symptom: PDF E2E renders the fallback page image instead of Canvas; browser
+  traces show `504 Outdated Optimize Dep` for the optimized PDF worker module.
+- Scope: an already-running Vite development server after dependency/optimizer
+  changes. This is distinct from a missing worker in a production build.
+- Fix: restart the user-owned dev server with permission, or run verification on
+  a fresh test-owned server without stopping the user's process:
+  `LUMORALINGO_WEB_E2E_PORT=5181 pnpm --filter @lumoralingo/web test:e2e`.
+  The existing Playwright config owns and stops this isolated-port server.
+  Do not clear account storage/downloads or replace Canvas assertions with
+  fallback-image assertions to hide the worker failure.
+- Verification: worker requests succeed without optimizer 504s, and both browser
+  and native-hosted PDF tests reach their real rendered Canvas assertions.
+
 ## Windows Electron GUI/E2E crashes inside the Codex outer sandbox
 
 - Symptom: an agent-launched Electron fails before UI load with GPU

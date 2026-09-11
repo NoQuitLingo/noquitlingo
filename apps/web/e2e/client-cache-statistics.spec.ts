@@ -15,43 +15,19 @@ test("statistics survives restart, renders all four saved representations before
   await installAuthenticatedSession(page);
   let phase = "cold";
   const requests: Array<{ phase: string; lane: string; etag?: string }> = [];
-  let releaseTooltipModule = () => {};
-  let tooltipModulePending = false;
-  let tooltipModuleBarrier = Promise.resolve();
-  const holdTooltipModule = () => {
-    tooltipModulePending = true;
-    tooltipModuleBarrier = new Promise<void>((resolve) => {
-      releaseTooltipModule = resolve;
-    });
-  };
-  // This is the real lazy chunk URL observed in the Vite browser trace. Routing
-  // disables HTTP cache, so reloads cannot bypass this gate with a cached module.
-  await page.route(
-    /\/node_modules\/\.vite\/deps\/Tooltip-[^/?]+\.js(?:\?.*)?$/,
-    async (route) => {
-      await tooltipModuleBarrier;
-      await route.continue();
-    },
-  );
   const expectAnnualMinutes = async (duration: string) => {
     const day = page.locator(
       '.react-activity-calendar [data-date="2026-09-08"]',
     );
-    if (tooltipModulePending) {
-      // The real calendar first renders a non-interactive SVG Suspense fallback.
-      // Wait for that exact node's replacement, not an arbitrary load delay.
-      const fallback = await day.elementHandle();
-      expect(fallback).not.toBeNull();
-      releaseTooltipModule();
-      tooltipModulePending = false;
-      await fallback!.waitForElementState("hidden");
-      expect(await fallback!.evaluate((element) => element.isConnected)).toBe(
-        false,
-      );
-      await fallback!.dispose();
-    }
+    // Calendar details are now owned by the app, not a third-party lazy Tooltip
+    // chunk. Assert interactive restored data while the HTTP barriers stay held.
+    await expect(day).toHaveAttribute("role", "button");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await day.hover();
     await expect(page.getByRole("tooltip")).toContainText(duration);
+    await expect(day).toHaveAttribute("aria-describedby", /.+/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await page.getByText("Learning Activity", { exact: true }).hover();
   };
   let releaseTotals!: () => void, releaseRest!: () => void;
@@ -138,7 +114,6 @@ test("statistics survives restart, renders all four saved representations before
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     return fulfillNavBootstrapRoute(route, url);
   });
-  holdTooltipModule();
   try {
     await page.goto("/performance", { waitUntil: "domcontentloaded" });
     await expect(page.getByText("1h 30m", { exact: true })).toBeVisible();
@@ -149,7 +124,6 @@ test("statistics survives restart, renders all four saved representations before
     await expectAnnualMinutes("10m");
     await page.clock.fastForward(61_000);
     phase = "held";
-    holdTooltipModule();
     try {
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect
@@ -197,6 +171,7 @@ test("statistics survives restart, renders all four saved representations before
     await expect(page.getByText("3h", { exact: true })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   } finally {
-    releaseTooltipModule();
+    releaseTotals();
+    releaseRest();
   }
 });

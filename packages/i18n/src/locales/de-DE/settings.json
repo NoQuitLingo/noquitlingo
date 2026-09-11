@@ -1,14 +1,4 @@
 {
-  "legacyAudioRecovery": {
-    "title": "Vorhandene Audio-Downloads",
-    "description": "Alte Audiodateien getrennt vom temporären Cache verknüpfen. Nichts wird automatisch verknüpft.",
-    "action": "Vorhandenes Audio verknüpfen",
-    "confirmTitle": "Vorhandenes Audio mit diesem Konto verknüpfen?",
-    "confirm": "Konfigurierte und standardmäßige Podcast-Ordner durchsuchen. Dateien nur verknüpfen, wenn Episoden-ID und exakter Titel im Dateinamen zum aktuellen Dienst dieses Kontos passen. Dateien und alter Index werden weder kopiert, hochgeladen noch gelöscht. Verknüpfungen gehören nur diesem Konto; beim späteren Entfernen bleibt die alte Datei erhalten. Abbrechen ändert nichts.",
-    "success": "Verknüpfte Downloads: {{total}}",
-    "noMatches": "Keine passenden Downloads wurden verknüpft. Vorhandene Dateien und Verknüpfungen sind unverändert.",
-    "failure": "Audio-Verknüpfungen konnten nicht vollständig wiederhergestellt werden. Vorhandene Dateien und der alte Index bleiben erhalten. Prüfe die Verbindung und versuche die Verknüpfung erneut."
-  },
   "clientCache": {
     "title": "Lokaler Cache",
     "description": "Temporäre Inhalte des aktuellen Kontos. Beim Leeren bleiben Downloads, nicht synchronisierte Lerndaten und die lokale Lerndatenbank erhalten.",

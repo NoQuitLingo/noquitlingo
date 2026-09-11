@@ -1,14 +1,4 @@
 {
-  "legacyAudioRecovery": {
-    "title": "Téléchargements audio existants",
-    "description": "Associez les anciens fichiers audio séparément du cache temporaire. Aucune association n’est automatique.",
-    "action": "Associer les fichiers audio existants",
-    "confirmTitle": "Associer les fichiers audio existants à ce compte ?",
-    "confirm": "Analyser les dossiers de podcasts configurés et par défaut. Associer uniquement les fichiers dont l’identifiant d’épisode et le titre exact du nom correspondent au service actuel de ce compte. Les fichiers et l’ancien index ne seront ni copiés, ni envoyés, ni supprimés. Les liens appartiennent uniquement à ce compte ; leur suppression ultérieure conserve l’ancien fichier. Annuler ne change rien.",
-    "success": "Téléchargements associés : {{total}}",
-    "noMatches": "Aucun téléchargement correspondant n’a été associé. Les fichiers et liens existants sont inchangés.",
-    "failure": "Tous les liens audio n’ont pas pu être restaurés. Les fichiers existants et l’ancien index sont conservés. Vérifiez votre connexion et réessayez l’association."
-  },
   "clientCache": {
     "title": "Cache local",
     "description": "Contenu temporaire du compte actuel. L’effacement conserve les téléchargements, les données d’apprentissage non synchronisées et la base locale d’apprentissage.",

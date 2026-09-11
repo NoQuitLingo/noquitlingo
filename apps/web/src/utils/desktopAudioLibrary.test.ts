@@ -50,6 +50,7 @@ import {
   getDesktopExportedAudioRecord,
   getValidatedDesktopExportedAudioPath,
   listDesktopExportedAudioEpisodeIdsAsync,
+  pruneInvalidDesktopExportedAudioRecords,
   registerDesktopRepairedAudio,
   restoreDesktopExportedAudioPathsFromSearchDirectories,
   resolveDesktopExportedAudioPathForPlayback,
@@ -177,8 +178,8 @@ describe("desktopAudioLibrary", () => {
       }),
     );
     expect(getDesktopAudioPathsForRemoval(record!)).toEqual([
-      repairedPath,
       sourcePath,
+      repairedPath,
     ]);
   });
 
@@ -297,8 +298,8 @@ describe("desktopAudioLibrary", () => {
       }),
     );
 
-    const localPath =
-      "C:/content/nce-content-download-test/downloads/podcasts/20599_knowing when to quit.mp3";
+    const fileName = `20599_knowing when to quit.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
+    const localPath = `C:/content/nce-content-download-test/downloads/podcasts/${fileName}`;
     listDesktopDirectoryMock.mockImplementation(
       async (directoryPath: string) => {
         if (
@@ -306,7 +307,7 @@ describe("desktopAudioLibrary", () => {
         ) {
           return [
             {
-              name: "20599_knowing when to quit.mp3",
+              name: fileName,
               path: localPath,
               isDirectory: false,
               size: 4096,
@@ -327,7 +328,6 @@ describe("desktopAudioLibrary", () => {
 
     const restored =
       await restoreDesktopExportedAudioPathsFromSearchDirectories({
-        allowLegacyRecovery: true,
         resolveExpectedTitles: async () =>
           new Map([[20599, "knowing when to quit"]]),
       });
@@ -337,8 +337,108 @@ describe("desktopAudioLibrary", () => {
     expect(getDesktopExportedAudioPath(20599)).toBe(localPath);
   });
 
+  it.each(["repair", "unrelated"])(
+    "recovers a matching scoped file even when a newer %s sibling shares its episode ID",
+    async (sibling) => {
+      isDesktopRuntimeMock.mockReturnValue(true);
+      getDesktopSystemPathMock.mockResolvedValue(null);
+      localStorage.setItem(
+        "user_settings",
+        JSON.stringify({
+          desktopContentDownloadDir: "C:/content/nce-content-download-test",
+        }),
+      );
+      const suffix = `.lumora-${await getDesktopAudioScopeDigest()}`;
+      const directory =
+        "C:/content/nce-content-download-test/downloads/podcasts";
+      const fileName = `12908_Episode${suffix}.mp3`;
+      const fileNames = [
+        fileName,
+        sibling === "repair"
+          ? `12908_Episode${suffix}.lumora-repaired.mp3`
+          : `12908_Unrelated episode${suffix}.mp3`,
+      ];
+      listDesktopDirectoryMock.mockResolvedValue(
+        fileNames.map((name, index) => ({
+          name,
+          path: `${directory}/${name}`,
+          isDirectory: false,
+          size: 4096,
+          mtimeMs: index + 1,
+        })),
+      );
+      const restored =
+        await restoreDesktopExportedAudioPathsFromSearchDirectories({
+          resolveExpectedTitles: async () => new Map([[12908, "Episode"]]),
+        });
+      expect(restored).toEqual([12908]);
+      expect(getDesktopExportedAudioPath(12908)).toBe(
+        `${directory}/${fileName}`,
+      );
+      expect(getDesktopExportedAudioRecord(12908)?.ownsFile).toBe(true);
+    },
+  );
+
+  it("keeps linked audio unowned after playback refreshes its metadata", async () => {
+    const path = "D:/linked/42_Episode.mp3";
+    await setDesktopExportedAudioPath(42, path, {
+      size: 4096,
+      mtimeMs: 1,
+      sourceTitle: "Episode",
+      ownsFile: false,
+    });
+    statDesktopPathMock.mockResolvedValue({
+      exists: true,
+      isDirectory: false,
+      size: 4096,
+      mtimeMs: 2,
+    });
+    expect(await getValidatedDesktopExportedAudioPath(42)).toBe(path);
+    const record = getDesktopExportedAudioRecord(42)!;
+    expect(record.mtimeMs).toBe(2);
+    expect(record.ownsFile).toBe(false);
+    expect(getDesktopAudioPathsForRemoval(record)).toEqual([]);
+  });
+
+  it("restores already-linked files from the current v2 index without re-associating them", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    vi.mocked(getDesktopAppDataFilePath).mockImplementation(
+      async (name) => `D:/fixture/${name}`,
+    );
+    const path = "D:/linked/42_Episode.mp3";
+    const scope = authService.getSessionScope();
+    vi.mocked(readDesktopJsonFile).mockResolvedValue({
+      version: 2,
+      scope,
+      records: {
+        42: {
+          path,
+          size: 4096,
+          mtimeMs: 1,
+          sourceTitle: "Episode",
+          ownsFile: false,
+          updatedAt: "2026-09-11T00:00:00.000Z",
+        },
+      },
+    });
+    statDesktopPathMock.mockResolvedValue({
+      exists: true,
+      isDirectory: false,
+      size: 4096,
+      mtimeMs: 1,
+    });
+    expect(await listDesktopExportedAudioEpisodeIdsAsync()).toEqual([42]);
+    expect(await getValidatedDesktopExportedAudioPath(42)).toBe(path);
+    expect(
+      getDesktopAudioPathsForRemoval(getDesktopExportedAudioRecord(42)!),
+    ).toEqual([]);
+    expect(listDesktopDirectoryMock).not.toHaveBeenCalled();
+    expect(writeDesktopJsonFile).not.toHaveBeenCalled();
+  });
+
   it("does not restore local files whose names do not match the current backend episode", async () => {
     isDesktopRuntimeMock.mockReturnValue(true);
+    const fileName = `20599_knowing when to quit.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
     getDesktopSystemPathMock.mockResolvedValue("C:/Users/demo/Downloads");
 
     localStorage.setItem(
@@ -355,8 +455,8 @@ describe("desktopAudioLibrary", () => {
         ) {
           return [
             {
-              name: "20599_knowing when to quit.mp3",
-              path: `${directoryPath}/20599_knowing when to quit.mp3`,
+              name: fileName,
+              path: `${directoryPath}/${fileName}`,
               isDirectory: false,
               size: 4096,
               mtimeMs: 99,
@@ -369,7 +469,6 @@ describe("desktopAudioLibrary", () => {
 
     const restored =
       await restoreDesktopExportedAudioPathsFromSearchDirectories({
-        allowLegacyRecovery: true,
         resolveExpectedTitles: async () =>
           new Map([
             [20599, "Boos, Rivalries and Records: Inside the 2026 Olympics"],
@@ -534,25 +633,18 @@ describe("desktopAudioLibrary", () => {
       }),
     ).toEqual([]);
     expect(resolveExpectedTitles).not.toHaveBeenCalled();
-    expect(
-      await restoreDesktopExportedAudioPathsFromSearchDirectories({
-        allowLegacyRecovery: true,
-        resolveExpectedTitles,
-      }),
-    ).toEqual([42]);
-    expect(
-      getDesktopAudioPathsForRemoval(getDesktopExportedAudioRecord(42)!),
-    ).toEqual([]);
+    expect(getDesktopExportedAudioPath(42)).toBeNull();
     expect(getDesktopExportedAudioPath(43)).toBeNull();
   });
 
-  it("does not accept title-prefix matches during explicit legacy association", async () => {
+  it("does not accept title-prefix matches during scoped file discovery", async () => {
     isDesktopRuntimeMock.mockReturnValue(true);
     getDesktopSystemPathMock.mockResolvedValue("D:/Downloads");
+    const fileName = `42_Episode Extended.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
     listDesktopDirectoryMock.mockResolvedValue([
       {
-        name: "42_Episode Extended.mp3",
-        path: "D:/42_Episode Extended.mp3",
+        name: fileName,
+        path: `D:/${fileName}`,
         isDirectory: false,
         size: 10,
         mtimeMs: 1,
@@ -560,7 +652,6 @@ describe("desktopAudioLibrary", () => {
     ]);
     expect(
       await restoreDesktopExportedAudioPathsFromSearchDirectories({
-        allowLegacyRecovery: true,
         resolveExpectedTitles: async () => new Map([[42, "Episode"]]),
       }),
     ).toEqual([]);
@@ -590,13 +681,14 @@ describe("desktopAudioLibrary", () => {
     ).toEqual([`D:/${fileName}`]);
   });
 
-  it("discards a legacy metadata response after an A to B to A runtime change", async () => {
+  it("discards a discovery metadata response after an A to B to A runtime change", async () => {
     isDesktopRuntimeMock.mockReturnValue(true);
     getDesktopSystemPathMock.mockResolvedValue("D:/Downloads");
+    const fileName = `42_Episode.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
     listDesktopDirectoryMock.mockResolvedValue([
       {
-        name: "42_Episode.mp3",
-        path: "D:/42_Episode.mp3",
+        name: fileName,
+        path: `D:/${fileName}`,
         isDirectory: false,
         size: 10,
         mtimeMs: 1,
@@ -610,7 +702,6 @@ describe("desktopAudioLibrary", () => {
         }),
     );
     const pending = restoreDesktopExportedAudioPathsFromSearchDirectories({
-      allowLegacyRecovery: true,
       resolveExpectedTitles,
     });
     const rejected = expect(pending).rejects.toMatchObject({
@@ -627,9 +718,101 @@ describe("desktopAudioLibrary", () => {
     expect(getDesktopExportedAudioPath(42)).toBeNull();
   });
 
+  it.each(["playback", "prune"])(
+    "retains linked records when %s cannot stat the file temporarily",
+    async (operation) => {
+      await setDesktopExportedAudioPath(42, "D:/linked/42_Episode.mp3", {
+        size: 4096,
+        mtimeMs: 1,
+        sourceTitle: "Episode",
+        ownsFile: false,
+      });
+      statDesktopPathMock.mockResolvedValue(null);
+      if (operation === "playback") {
+        expect(await getValidatedDesktopExportedAudioPath(42)).toBeNull();
+      } else {
+        expect(await pruneInvalidDesktopExportedAudioRecords()).toEqual([]);
+      }
+      expect(getDesktopExportedAudioPath(42)).toBe("D:/linked/42_Episode.mp3");
+    },
+  );
+
+  it("hydrates existing disk links before the first index mutation", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    vi.mocked(getDesktopAppDataFilePath).mockImplementation(
+      async (name) => `D:/fixture/${name}`,
+    );
+    vi.mocked(readDesktopJsonFile).mockResolvedValue({
+      version: 2,
+      scope: authService.getSessionScope(),
+      records: {
+        42: { path: "D:/linked/42_Episode.mp3", ownsFile: false },
+      },
+    });
+    await setDesktopExportedAudioPath(43, "D:/new/43_Episode.mp3");
+    expect(await listDesktopExportedAudioEpisodeIdsAsync()).toEqual([42, 43]);
+    expect(writeDesktopJsonFile).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        records: expect.objectContaining({
+          42: expect.objectContaining({ ownsFile: false }),
+          43: expect.objectContaining({ ownsFile: true }),
+        }),
+      }),
+    );
+  });
+
+  it("retries disk hydration after an unavailable read instead of caching an empty index", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    vi.mocked(getDesktopAppDataFilePath).mockImplementation(
+      async (name) => `D:/fixture/${name}`,
+    );
+    vi.mocked(readDesktopJsonFile)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        version: 2,
+        scope: authService.getSessionScope(),
+        records: { 42: { path: "D:/linked/42_Episode.mp3", ownsFile: false } },
+      });
+    expect(await listDesktopExportedAudioEpisodeIdsAsync()).toEqual([]);
+    expect(await listDesktopExportedAudioEpisodeIdsAsync()).toEqual([42]);
+  });
+
+  it("does not roll back newer local state after an index save fails", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    vi.mocked(getDesktopAppDataFilePath).mockImplementation(
+      async (name) => `D:/fixture/${name}`,
+    );
+    vi.mocked(readDesktopJsonFile).mockResolvedValue({
+      version: 2,
+      scope: authService.getSessionScope(),
+      records: {},
+    });
+    vi.mocked(writeDesktopJsonFile).mockResolvedValueOnce(false);
+    await expect(
+      setDesktopExportedAudioPath(42, "D:/linked/42_Episode.mp3", {
+        ownsFile: false,
+      }),
+    ).rejects.toThrow("index could not be saved");
+    expect(await listDesktopExportedAudioEpisodeIdsAsync()).toEqual([42]);
+    vi.mocked(writeDesktopJsonFile).mockResolvedValue(true);
+    await setDesktopExportedAudioPath(43, "D:/new/43_Episode.mp3");
+    expect(writeDesktopJsonFile).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        records: expect.objectContaining({
+          42: expect.any(Object),
+          43: expect.any(Object),
+        }),
+      }),
+    );
+  });
+
   it("rejects writes without a runtime scope instead of using anonymous shared storage", async () => {
     authService.setSessionScope(null);
-    expect(() => setDesktopExportedAudioPath(42, "D:/anonymous.mp3")).toThrow();
+    await expect(
+      setDesktopExportedAudioPath(42, "D:/anonymous.mp3"),
+    ).rejects.toThrow();
     expect(getDesktopExportedAudioPath(42)).toBeNull();
   });
 });

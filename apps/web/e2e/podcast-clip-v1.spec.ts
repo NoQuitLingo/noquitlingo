@@ -11,6 +11,8 @@ import {
   readJsonBody,
 } from "./helpers/apiMock";
 
+import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
+
 const episodeId = "9308";
 const clipPlanScopeKey = `podcast-episode:${episodeId}`;
 const sessionId = 930800;
@@ -29,46 +31,10 @@ const transcriptSegments = Array.from({ length: 4 }, (_, index) => ({
   end_time: index + 0.9,
 }));
 
-function fnv1a(value: string): string {
-  let hash = 2_166_136_261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16_777_619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-}
-
 async function seedDownloadedPodcastAudio(page: Page, audio: Buffer) {
-  await page.route("**/__podcast-clip-cache-seed__", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><title>cache seed</title>",
-    });
+  await seedPodcastOfflineFixture(page, Number(episodeId), {
+    audioBase64: audio.toString("base64"),
   });
-  await page.goto("/__podcast-clip-cache-seed__");
-  await page.evaluate(
-    async ({ wavBase64, cacheHash, cacheKey }) => {
-      const bytes = Uint8Array.from(atob(wavBase64), (value) =>
-        value.charCodeAt(0),
-      );
-      const cache = await caches.open(`podcast-audio-cache::${cacheHash}`);
-      await cache.put(
-        cacheKey,
-        new Response(bytes, {
-          headers: {
-            "Content-Length": String(bytes.byteLength),
-            "Content-Type": "audio/webm",
-          },
-        }),
-      );
-    },
-    {
-      wavBase64: audio.toString("base64"),
-      cacheHash: fnv1a(`${new URL(page.url()).origin}::e2e-user`),
-      cacheKey: `/api/podcast/episode/${episodeId}/download`,
-    },
-  );
 }
 
 function planResponse(manual: boolean, confirmed = false) {

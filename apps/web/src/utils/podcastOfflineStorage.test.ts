@@ -92,7 +92,9 @@ vi.mock("./desktopAudioLibrary", () => ({
     getValidatedDesktopExportedAudioPathMock,
   getDesktopExportedAudioRecordAsync: getDesktopExportedAudioRecordAsyncMock,
   getDesktopAudioPathsForRemoval: (record: DesktopAudioRecordRow["record"]) =>
-    [record.path, record.repair?.sourcePath].filter(Boolean),
+    record.ownsFile === false
+      ? []
+      : [record.repair?.sourcePath, record.path].filter(Boolean),
   listDesktopExportedAudioEpisodeIdsAsync:
     listDesktopExportedAudioEpisodeIdsAsyncMock,
   listDesktopExportedAudioRecordsAsync:
@@ -123,7 +125,6 @@ import {
   downloadEpisodeForRuntime,
   loadOfflineEpisodeIds,
   removeOfflineEpisodeForRuntime,
-  prepareLegacyDesktopAudioRecovery,
 } from "./podcastOfflineStorage";
 
 describe("downloadEpisodeForRuntime", () => {
@@ -423,11 +424,11 @@ describe("downloadEpisodeForRuntime", () => {
 
     expect(deleteDesktopPathMock).toHaveBeenNthCalledWith(
       1,
-      "D:/podcasts/42_episode.lumora-repaired.mp3",
+      "D:/podcasts/42_episode.mp3",
     );
     expect(deleteDesktopPathMock).toHaveBeenNthCalledWith(
       2,
-      "D:/podcasts/42_episode.mp3",
+      "D:/podcasts/42_episode.lumora-repaired.mp3",
     );
     expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(42);
   });
@@ -508,39 +509,6 @@ describe("downloadEpisodeForRuntime", () => {
     );
   });
 
-  it("retires a pending legacy association confirmation after A to B to A", async () => {
-    const recover = prepareLegacyDesktopAudioRecovery()!;
-    authService.setSessionScope("another-account");
-    authService.setSessionScope("desktop-offline-storage-fixture");
-    await expect(recover()).rejects.toMatchObject({
-      name: "AuthRuntimeChangedError",
-    });
-    expect(
-      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
-    ).not.toHaveBeenCalled();
-  });
-
-  it("requires explicit legacy recovery and reports failed live metadata as unavailable", async () => {
-    const recover = prepareLegacyDesktopAudioRecovery()!;
-    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockImplementationOnce(
-      async (options) => {
-        const input = options as {
-          allowLegacyRecovery: boolean;
-          resolveExpectedTitles: (
-            ids: number[],
-          ) => Promise<Map<number, string>>;
-        };
-        expect(input.allowLegacyRecovery).toBe(true);
-        await input.resolveExpectedTitles([42]);
-        return [];
-      },
-    );
-    authFetchMock.mockResolvedValueOnce({ ok: false });
-    await expect(recover()).rejects.toMatchObject({
-      code: "desktop_audio_recovery_unavailable",
-    });
-  });
-
   it("does not index a late completed desktop download into a new account", async () => {
     statDesktopPathMock.mockResolvedValueOnce({ exists: false });
     let finish!: (value: unknown) => void;
@@ -566,6 +534,37 @@ describe("downloadEpisodeForRuntime", () => {
     await rejected;
     expect(setDesktopExportedAudioPathMock).not.toHaveBeenCalled();
     expect(deleteDesktopPathMock).not.toHaveBeenCalled();
+  });
+
+  it("retains the indexed repaired asset when retained-source deletion fails", async () => {
+    getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
+      path: "D:/repaired.mp3",
+      size: 10,
+      mtimeMs: 1,
+      updatedAt: "now",
+      ownsFile: true,
+      repair: { sourcePath: "D:/source.mp3" },
+    });
+    deleteDesktopPathMock.mockResolvedValueOnce(false);
+    expect(await removeOfflineEpisodeForRuntime(true, 42, "")).toBe(false);
+    expect(deleteDesktopPathMock).toHaveBeenCalledExactlyOnceWith(
+      "D:/source.mp3",
+    );
+    expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+  });
+
+  it("removes a non-owned link without deleting either its source or repaired audio", async () => {
+    getDesktopExportedAudioRecordAsyncMock.mockResolvedValue({
+      path: "D:/repaired.mp3",
+      size: 10,
+      mtimeMs: 1,
+      updatedAt: "now",
+      ownsFile: false,
+      repair: { sourcePath: "D:/source.mp3" },
+    });
+    expect(await removeOfflineEpisodeForRuntime(true, 42, "")).toBe(true);
+    expect(deleteDesktopPathMock).not.toHaveBeenCalled();
+    expect(removeDesktopExportedAudioPathMock).toHaveBeenCalledWith(42);
   });
 
   it("preserves the index when file deletion fails", async () => {

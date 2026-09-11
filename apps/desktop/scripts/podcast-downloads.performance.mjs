@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 function requireEnv(name) {
@@ -56,6 +57,7 @@ export default {
   enforceBudget: boolEnv("LL_PERF_ENFORCE_BUDGET"),
   authentication: {
     backendUrl,
+    accountId: requireEnv("LL_PERF_ACCOUNT_ID"),
     email: requireEnv("LL_PERF_EMAIL"),
     password: requireEnv("LL_PERF_PASSWORD"),
   },
@@ -70,8 +72,19 @@ export default {
     request.url.includes("/api/") ||
     request.url.includes("PodcastDownloadsView"),
   async prepare({ session, writeAppDataJson }) {
-    assert(session?.scopeHash, "Authenticated offline scope is unavailable");
-    const audioMap = JSON.parse(readFileSync(audioMapPath, "utf8"));
+    assert(session?.scope, "Authenticated offline scope is unavailable");
+    const index = JSON.parse(readFileSync(audioMapPath, "utf8"));
+    assert.equal(index.version, 2, "Export a current v2 podcast audio index");
+    assert.equal(
+      index.scope,
+      session.scope,
+      "Podcast audio index belongs to a different account or backend",
+    );
+    const audioMap = index.records;
+    assert(
+      audioMap && typeof audioMap === "object",
+      "Podcast audio records are unavailable",
+    );
     assert.equal(
       Object.keys(audioMap).length,
       expectedDownloads,
@@ -84,13 +97,16 @@ export default {
           record.path
             .replace(/\\/g, "/")
             .toLowerCase()
-            .startsWith(normalizedRoot),
+            .startsWith(`${normalizedRoot.replace(/\/+$/, "")}/`),
         "Podcast audio map contains a path outside LL_PERF_CONTENT_ROOT",
       );
     }
+    const scopeDigest = createHash("sha256")
+      .update(session.scope)
+      .digest("hex");
     await writeAppDataJson(
-      `lumoralingo/desktop_exported_audio_map_${session.scopeHash}.json`,
-      audioMap,
+      `lumoralingo/desktop_exported_audio_map_v2_${scopeDigest}.json`,
+      index,
     );
   },
   measurements: [

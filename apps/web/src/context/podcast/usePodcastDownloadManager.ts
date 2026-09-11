@@ -21,7 +21,6 @@ import {
   downloadEpisodeForRuntime,
   loadOfflineEpisodeIds,
   removeOfflineEpisodeForRuntime,
-  DESKTOP_AUDIO_ASSOCIATED_EVENT,
 } from "../../utils/podcastOfflineStorage";
 import { getDesktopAudioScopeDigest } from "../../utils/desktopAudioLibrary";
 import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
@@ -261,7 +260,6 @@ export const usePodcastDownloadManager = ({
     const abortControllers = abortControllersRef.current;
     const isRuntimeCurrent = authService.captureRuntimeGuard();
     let cancelled = false;
-    let readGeneration = 0;
     const isCurrent = () => !cancelled && isRuntimeCurrent();
     setDownloadState({});
     setOfflineEpisodes(new Set());
@@ -272,11 +270,10 @@ export const usePodcastDownloadManager = ({
     syncedDesktopDownloadTaskSignaturesRef.current.clear();
 
     void (async () => {
-      const generation = ++readGeneration;
       const ids = await loadOfflineEpisodeIds(desktopRuntime, {
         allowBackendMetadataLookup,
       });
-      if (!isCurrent() || generation !== readGeneration) return;
+      if (!isCurrent()) return;
       if (desktopRuntime) {
         clearCompletedPendingDesktopDownloads(ids);
         const pending = readPendingDesktopDownloads();
@@ -318,36 +315,8 @@ export const usePodcastDownloadManager = ({
       })
       .catch(() => undefined);
 
-    let associationRead: Promise<void> | null = null;
-    const refreshAssociatedAudio = () => {
-      if (associationRead || !isCurrent()) return;
-      const generation = ++readGeneration;
-      associationRead = loadOfflineEpisodeIds(desktopRuntime, {
-        allowBackendMetadataLookup: false,
-      })
-        .then((ids) => {
-          if (isCurrent() && generation === readGeneration)
-            setOfflineEpisodes(new Set(ids));
-        })
-        .catch((error) => {
-          if (isCurrent()) reportIndexFailure(error);
-        })
-        .finally(() => {
-          associationRead = null;
-        });
-    };
-    if (desktopRuntime)
-      window.addEventListener(
-        DESKTOP_AUDIO_ASSOCIATED_EVENT,
-        refreshAssociatedAudio,
-      );
-
     return () => {
       cancelled = true;
-      window.removeEventListener(
-        DESKTOP_AUDIO_ASSOCIATED_EVENT,
-        refreshAssociatedAudio,
-      );
       Object.values(abortControllers).forEach((controller) =>
         controller.abort(),
       );

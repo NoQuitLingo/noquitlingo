@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 
 const episodeId = 1;
 const sourceDurationSeconds = 4.108;
@@ -10,30 +11,7 @@ test.skip(
   "Runs only against the isolated local FastAPI Podcast Clip fixture.",
 );
 
-function fnv1a(value: string): string {
-  let hash = 2_166_136_261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16_777_619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, "0");
-}
-
-function jwtSubject(token: string): string {
-  const payload = token.split(".")[1];
-  if (!payload) throw new Error("Login did not return a JWT payload");
-  const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-  const decoded = JSON.parse(
-    Buffer.from(normalized, "base64").toString("utf8"),
-  ) as { sub?: string };
-  if (!decoded.sub) throw new Error("JWT does not contain a subject");
-  return decoded.sub;
-}
-
-async function seedDownloadedAudio(
-  page: import("@playwright/test").Page,
-  tokenSubject: string,
-) {
+async function seedDownloadedAudio(page: import("@playwright/test").Page) {
   const sourceAudio = Buffer.from(
     readFileSync(
       fileURLToPath(
@@ -44,36 +22,9 @@ async function seedDownloadedAudio(
     "base64",
   );
 
-  await page.route("**/__podcast-clip-live-cache-seed__", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "text/html",
-      body: "<!doctype html><title>live cache seed</title>",
-    });
+  await seedPodcastOfflineFixture(page, episodeId, {
+    audioBase64: sourceAudio.toString("base64"),
   });
-  await page.goto("/__podcast-clip-live-cache-seed__");
-  await page.evaluate(
-    async ({ audioBase64, cacheHash, cacheKey }) => {
-      const bytes = Uint8Array.from(atob(audioBase64), (value) =>
-        value.charCodeAt(0),
-      );
-      const cache = await caches.open(`podcast-audio-cache::${cacheHash}`);
-      await cache.put(
-        cacheKey,
-        new Response(bytes, {
-          headers: {
-            "Content-Length": String(bytes.byteLength),
-            "Content-Type": "audio/webm",
-          },
-        }),
-      );
-    },
-    {
-      audioBase64: sourceAudio.toString("base64"),
-      cacheHash: fnv1a(`${new URL(page.url()).origin}::${tokenSubject}`),
-      cacheKey: `/api/podcast/episode/${episodeId}/download`,
-    },
-  );
 }
 
 test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
@@ -129,7 +80,7 @@ test("Web UI completes Podcast Clip against real FastAPI and FFmpeg", async ({
       refreshToken: tokens.refresh_token,
     },
   );
-  await seedDownloadedAudio(page, jwtSubject(tokens.access_token));
+  await seedDownloadedAudio(page);
 
   await page.goto(`/player/podcast/${episodeId}?resume=1`);
   await expect(

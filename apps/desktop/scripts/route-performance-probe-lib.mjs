@@ -6,6 +6,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
+import { createCacheScope } from "../../../packages/shared/src/clientCache/identity.ts";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const defaultMainEntry = join(scriptDir, "..", "out", "main", "index.js");
@@ -237,11 +238,13 @@ async function login(authentication) {
     payload.sub || payload.email || payload.username || "",
   );
   assert(userKey, "Access token does not contain a stable user scope");
+  const accountId = authentication.accountId || "desktop-route-performance";
   return {
-    accountId: authentication.accountId || "desktop-route-performance",
+    accountId,
     backendOrigin,
     email: authentication.email,
     scopeHash: hashScope(`${backendOrigin}::${userKey}`),
+    scope: createCacheScope(backendOrigin, accountId),
     tokens,
   };
 }
@@ -290,6 +293,7 @@ async function installSession(page, session) {
     accountId: session.accountId,
     backendOrigin: session.backendOrigin,
     scopeHash: session.scopeHash,
+    scope: session.scope,
   };
 }
 

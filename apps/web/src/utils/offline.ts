@@ -446,6 +446,7 @@ export async function removeOfflineEpisode(
   episodeId: number,
   audioUrl: string,
 ) {
+  if (!authService.getSessionScope()) return false;
   // Resolve every destructive target before yielding. A late operation may
   // finish for its initiating account, but must never touch the new account.
   const isCurrentRuntime = authService.captureRuntimeGuard();
@@ -478,6 +479,7 @@ export async function removeOfflineEpisode(
 }
 
 export function getOfflineEpisodeIds() {
+  if (!authService.getSessionScope()) return [];
   try {
     const storageKey = getScopedOfflineEpisodesStorageKey();
     return JSON.parse(localStorage.getItem(storageKey) || "[]") as number[];
@@ -504,10 +506,10 @@ export async function getStorageEstimate(): Promise<StorageEstimateResult> {
 }
 
 export async function clearPodcastCache() {
+  if (!authService.getSessionScope()) return false;
   const isCurrentRuntime = authService.captureRuntimeGuard();
   const cacheName = buildScopedCacheName(PODCAST_AUDIO_CACHE_BASE);
   const storageKey = getScopedOfflineEpisodesStorageKey();
-  if (!authService.getSessionScope()) return false;
   try {
     await caches.delete(cacheName);
     localStorage.removeItem(storageKey);

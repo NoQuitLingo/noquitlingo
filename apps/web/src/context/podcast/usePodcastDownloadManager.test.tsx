@@ -21,7 +21,6 @@ vi.mock("../../utils/offline", () => ({
 }));
 
 vi.mock("../../utils/podcastOfflineStorage", () => ({
-  DESKTOP_AUDIO_ASSOCIATED_EVENT: "lumora:desktop-audio-associated",
   clearOfflineForRuntime: vi.fn(async () => true),
   downloadEpisodeForRuntime: mocks.downloadEpisodeForRuntime,
   loadOfflineEpisodeIds: mocks.loadOfflineEpisodeIds,
@@ -266,7 +265,7 @@ describe("usePodcastDownloadManager", () => {
     expect(addToast.mock.calls[0]?.[0]).not.toContain("private");
   });
 
-  it("refreshes associated audio without metadata lookup and refuses late boot results", async () => {
+  it("restores linked downloads and refuses late boot results after a runtime change", async () => {
     let finish!: (ids: number[]) => void;
     mocks.loadOfflineEpisodeIds.mockImplementationOnce(
       () =>
@@ -274,28 +273,26 @@ describe("usePodcastDownloadManager", () => {
           finish = resolve;
         }),
     );
-    const { result } = renderHook(() =>
-      usePodcastDownloadManager({
-        desktopRuntime: true,
-        authReady: true,
-        scopeRefreshKey: "scope",
-        updateDesktopContentDownloadDir: vi.fn(),
-        addToast: vi.fn(),
-      }),
+    const { result, rerender } = renderHook(
+      ({ scope }) =>
+        usePodcastDownloadManager({
+          desktopRuntime: true,
+          authReady: true,
+          scopeRefreshKey: scope,
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast: vi.fn(),
+        }),
+      { initialProps: { scope: "scope" } },
     );
     await waitFor(() =>
       expect(mocks.loadOfflineEpisodeIds).toHaveBeenCalledOnce(),
     );
     mocks.loadOfflineEpisodeIds.mockResolvedValueOnce([99]);
-    act(() =>
-      window.dispatchEvent(new Event("lumora:desktop-audio-associated")),
-    );
+    authService.setSessionScope("other");
+    rerender({ scope: "other" });
     await waitFor(() =>
       expect(result.current.offlineEpisodes.has(99)).toBe(true),
     );
-    expect(mocks.loadOfflineEpisodeIds).toHaveBeenLastCalledWith(true, {
-      allowBackendMetadataLookup: false,
-    });
     await act(async () => finish([42]));
     expect([...result.current.offlineEpisodes]).toEqual([99]);
   });

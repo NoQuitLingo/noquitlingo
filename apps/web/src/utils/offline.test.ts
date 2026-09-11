@@ -36,10 +36,14 @@ const localStorageMock = {
 import {
   clearPodcastCache,
   downloadEpisodeForOffline,
+  getOfflineEpisodeIds,
   removeOfflineEpisode,
 } from "./offline";
 import { getPodcastEpisodeOfflineKey } from "./podcastOfflineIdentity";
-import { buildScopedStorageKey } from "./podcastOfflineScope";
+import {
+  buildScopedCacheName,
+  buildScopedStorageKey,
+} from "./podcastOfflineScope";
 import { LEGACY_ACCESS_TOKEN_KEY } from "../auth/accountProfiles";
 
 describe("downloadEpisodeForOffline", () => {
@@ -51,6 +55,24 @@ describe("downloadEpisodeForOffline", () => {
     );
     return buildScopedStorageKey("offline_episodes");
   }
+
+  it("isolates download indexes and clear targets when runtime profiles share a token subject", async () => {
+    const indexA = bindAccount("same-user");
+    const cacheA = buildScopedCacheName("podcast-audio-cache");
+    localStorage.setItem(indexA, "[42]");
+    // Account profile / deployment identity changes without a different JWT sub.
+    authService.setSessionScope("another-profile-or-backend-path");
+    expect(getOfflineEpisodeIds()).toEqual([]);
+    const indexB = buildScopedStorageKey("offline_episodes");
+    const cacheB = buildScopedCacheName("podcast-audio-cache");
+    expect(indexB).not.toBe(indexA);
+    expect(cacheB).not.toBe(cacheA);
+    localStorage.setItem(indexB, "[43]");
+    await clearPodcastCache();
+    expect(caches.delete).toHaveBeenCalledWith(cacheB);
+    expect(caches.delete).not.toHaveBeenCalledWith(cacheA);
+    expect(localStorage.getItem(indexA)).toBe("[42]");
+  });
 
   it("finishes a delayed removal only in its initiating account", async () => {
     const indexA = bindAccount("account-a");

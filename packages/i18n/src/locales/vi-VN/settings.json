@@ -1,14 +1,4 @@
 {
-  "legacyAudioRecovery": {
-    "title": "Bản tải âm thanh hiện có",
-    "description": "Liên kết các tệp âm thanh cũ riêng với bộ nhớ đệm tạm. Không có tệp nào được liên kết tự động.",
-    "action": "Liên kết âm thanh hiện có",
-    "confirmTitle": "Liên kết âm thanh hiện có với tài khoản này?",
-    "confirm": "Quét thư mục podcast đã cấu hình và mặc định. Chỉ liên kết khi ID tập và tiêu đề chính xác trong tên tệp khớp với dịch vụ hiện tại của tài khoản này. Tệp và chỉ mục cũ sẽ không bị sao chép, tải lên hay xóa. Liên kết chỉ thuộc tài khoản này; xóa liên kết sau đó vẫn giữ tệp cũ. Hủy sẽ không thay đổi gì.",
-    "success": "Bản tải đã liên kết: {{total}}",
-    "noMatches": "Không có bản tải phù hợp nào được liên kết. Tệp và liên kết hiện có không thay đổi.",
-    "failure": "Không thể khôi phục đầy đủ liên kết âm thanh. Tệp hiện có và chỉ mục cũ vẫn được giữ lại. Kiểm tra kết nối rồi thử liên kết lại."
-  },
   "clientCache": {
     "title": "Bộ nhớ đệm cục bộ",
     "description": "Nội dung tạm của tài khoản hiện tại. Khi dọn dẹp, các bản tải xuống, nhật ký học chưa đồng bộ và cơ sở dữ liệu học cục bộ vẫn được giữ lại.",

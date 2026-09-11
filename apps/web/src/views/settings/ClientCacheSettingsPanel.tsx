@@ -15,7 +15,6 @@ import {
   getWebMediaCache,
 } from "../../lib/webClientCache";
 import { SettingsSection } from "./SettingsControls";
-import { LegacyDesktopAudioRecovery } from "./LegacyDesktopAudioRecovery";
 
 export function ClientCacheSettingsPanel({
   owners,
@@ -212,7 +211,6 @@ export function ClientCacheSettingsPanelView({
           })}
         </p>
       </details>
-      <LegacyDesktopAudioRecovery />
       <ConfirmDialog
         isOpen={confirmation !== null}
         title={t("settings:clientCache.clearTitle", { category })}
