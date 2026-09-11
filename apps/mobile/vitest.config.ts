@@ -67,6 +67,7 @@ export default defineConfig({
     ],
   },
   test: {
+    pool: "threads",
     include: configDefaults.include.flatMap((pattern) => [
       `src/${pattern}`,
       `scripts/${pattern}`,

@@ -35,11 +35,16 @@ Packages without stable scripts are not silently represented as covered. Run
 the complete gate matching the final touched area; the staged-change pre-commit
 hook is fast feedback, not final verification.
 
-The complete frontend gate already schedules work concurrently. Do not run a
-second complete Shared/Vitest/Chromium suite on the same host. If resource
-contention causes import timeouts or misleading RNTL unmounted-root errors,
-preserve the first failure, rerun the exact files alone, then rerun the complete
-gate. Do not respond by increasing timeouts or weakening assertions.
+The complete frontend gate gives each Vitest/Jest suite its own internal worker
+pool while Turbo schedules heavyweight package tasks one at a time. Web and
+Mobile Vitest use worker threads because spawning a Node process per worker adds
+material Windows startup and collection overhead. Mobile Jest uses worker
+threads capped at 50%; higher fan-out has reproduced resource-sensitive test
+timeouts. Do not raise the root Turbo concurrency or run a second complete
+Shared/Vitest/Chromium suite on the same host without measuring it first. If
+resource contention causes import timeouts or misleading RNTL unmounted-root
+errors, preserve the first failure, rerun the exact files alone, then rerun the
+complete gate. Do not respond by increasing timeouts or weakening assertions.
 
 ### Common Commands
 

@@ -15,17 +15,9 @@ const appsRoot = path.join(repoRoot, "apps");
 const mobilePackage = require(path.join(mobileRoot, "package.json"));
 
 function loadMetroConfig() {
-  const originalCwd = process.cwd();
-  try {
-    process.chdir(mobileRoot);
-    const configPath = require.resolve(
-      path.join(mobileRoot, "metro.config.cjs"),
-    );
-    delete require.cache[configPath];
-    return require(configPath);
-  } finally {
-    process.chdir(originalCwd);
-  }
+  const configPath = require.resolve(path.join(mobileRoot, "metro.config.cjs"));
+  delete require.cache[configPath];
+  return require(configPath);
 }
 
 function normalizePath(value) {

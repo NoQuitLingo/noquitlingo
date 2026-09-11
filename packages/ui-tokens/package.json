@@ -77,6 +77,7 @@
     "./generated/docs/tokens.manifest.json": "./generated/docs/tokens.manifest.json"
   },
   "scripts": {
+    "test": "node ../../scripts/run-node-tests.mjs scripts/__tests__/*.test.mjs",
     "test:tokens": "node ../../scripts/run-node-tests.mjs scripts/__tests__/*.test.mjs",
     "tokens:validate": "node ./scripts/validate.mjs",
     "tokens:build": "node ./scripts/build.mjs",
@@ -84,7 +85,7 @@
     "lint:colors": "node ./scripts/check-color-usage.mjs",
     "build": "pnpm run tokens:build",
     "watch": "node --watch ./scripts/build.mjs",
-    "lint": "pnpm run tokens:validate && pnpm run tokens:check-generated"
+    "lint": "node ./scripts/validate.mjs && node ./scripts/check-generated.mjs && node ./scripts/check-color-usage.mjs"
   },
   "devDependencies": {
     "style-dictionary": "^5.5.2",

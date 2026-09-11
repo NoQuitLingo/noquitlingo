@@ -47,28 +47,6 @@ let exitCode = await runProcess(
 );
 
 if (exitCode === 0) {
-  exitCode = await runProcess(
-    pnpm.command,
-    [...pnpm.prefix, "lint:design-system"],
-    {
-      bufferOnSuccess: !parsed.verbose,
-      env,
-      label: "Design-system guards",
-      shell: pnpm.shell,
-    },
-  );
-}
-
-if (exitCode === 0) {
-  exitCode = await runProcess(pnpm.command, [...pnpm.prefix, "lint:i18n"], {
-    bufferOnSuccess: !parsed.verbose,
-    env,
-    label: "Internationalization guards",
-    shell: pnpm.shell,
-  });
-}
-
-if (exitCode === 0) {
   const turboArgs = buildTurboArgs(
     [
       "run",

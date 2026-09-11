@@ -17,7 +17,7 @@ import {
   validateTokenRoot,
 } from "../token-utils.mjs";
 
-test("ui-tokens package exposes token validation scripts", async () => {
+test("ui-tokens package exposes complete token verification scripts", async () => {
   const packageJson = JSON.parse(
     await readFile(new URL("../../package.json", import.meta.url), "utf8"),
   );
@@ -26,6 +26,7 @@ test("ui-tokens package exposes token validation scripts", async () => {
     packageJson.scripts["test:tokens"],
     "node ../../scripts/run-node-tests.mjs scripts/__tests__/*.test.mjs",
   );
+  assert.equal(packageJson.scripts.test, packageJson.scripts["test:tokens"]);
   assert.equal(
     packageJson.scripts["tokens:validate"],
     "node ./scripts/validate.mjs",
@@ -35,8 +36,10 @@ test("ui-tokens package exposes token validation scripts", async () => {
     packageJson.scripts["tokens:check-generated"],
     "node ./scripts/check-generated.mjs",
   );
-  assert.match(packageJson.scripts.lint, /tokens:validate/);
-  assert.match(packageJson.scripts.lint, /tokens:check-generated/);
+  assert.match(packageJson.scripts.lint, /validate\.mjs/);
+  assert.match(packageJson.scripts.lint, /check-generated\.mjs/);
+  assert.match(packageJson.scripts.lint, /check-color-usage\.mjs/);
+  assert.doesNotMatch(packageJson.scripts.lint, /pnpm run/);
 });
 
 test("ui-tokens package exposes generated entrypoints", async () => {
@@ -136,7 +139,11 @@ test("root package exposes design-token guard scripts", async () => {
     new URL("../../../../scripts/run-test-ci.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(testCiScript, /lint:design-system/);
+  assert.match(testCiScript, /"test"/);
+  assert.match(testCiScript, /"lint"/);
+  assert.match(testCiScript, /--filter=@lumoralingo\/web/);
+  assert.match(testCiScript, /--filter=@lumoralingo\/mobile/);
+  assert.doesNotMatch(testCiScript, /lint:design-system/);
   assert.match(packageJson.scripts["lint:design-system"], /tokens:validate/);
   assert.match(
     packageJson.scripts["lint:design-system"],
@@ -156,15 +163,12 @@ test("root package exposes design-token guard scripts", async () => {
   );
 });
 
-test("ui-tokens turbo lint depends on validation and freshness", async () => {
+test("ui-tokens turbo caches its complete package lint as one task", async () => {
   const turboJson = JSON.parse(
     await readFile(new URL("../../turbo.json", import.meta.url), "utf8"),
   );
 
-  assert.deepEqual(turboJson.tasks.lint.dependsOn, [
-    "tokens:validate",
-    "tokens:check-generated",
-  ]);
+  assert.deepEqual(turboJson.tasks.lint, { outputs: [] });
 });
 
 test("ui-tokens package includes Style Dictionary pipeline files", async () => {

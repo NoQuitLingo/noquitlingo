@@ -44,7 +44,7 @@
     "test:e2e:seeded-regression": "pnpm run -s maestro:prepare-device && adb reverse tcp:8081 tcp:8081 && adb reverse tcp:8000 tcp:8000 && maestro test maestro/authenticated-real-content-smoke.yaml maestro/authenticated-real-learning-smoke.yaml maestro/authenticated-real-sources-smoke.yaml maestro/authenticated-epub-css-semantics.yaml && node ../../scripts/verify_mobile_epub_css_semantics.mjs --output ../../.local/e2e-css-evidence/mobile-runtime-semantics.json --screenshot ../../.local/e2e-css-evidence/mobile-css-runtime.png",
     "test:e2e:mutation-regression": "adb reverse tcp:8081 tcp:8081 && adb reverse tcp:8000 tcp:8000 && maestro test maestro/authenticated-learning-mutation.yaml",
     "test:watch": "vitest src scripts --watch",
-    "test:jest": "node ../../scripts/run-jest.mjs --config jest.config.cjs --maxWorkers=75% --no-watchman",
+    "test:jest": "node ../../scripts/run-jest.mjs --config jest.config.cjs --maxWorkers=50% --workerThreads --no-watchman",
     "test:jest-spike": "node ../../scripts/run-jest.mjs --config jest.spike.config.cjs --runInBand",
     "typecheck": "tsc --noEmit",
     "test:mobile": "pnpm run test && pnpm run lint",

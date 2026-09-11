@@ -67,13 +67,14 @@ test("limits Turbo to failed task logs only in concise mode", () => {
 test("workspace test scripts use the concise wrappers", async () => {
   const readPackage = async (relativePath) =>
     JSON.parse(await readFile(new URL(relativePath, import.meta.url), "utf8"));
-  const [root, web, mobile, api, shared, tokens] = await Promise.all([
+  const [root, web, mobile, api, shared, tokens, i18n] = await Promise.all([
     readPackage("../../package.json"),
     readPackage("../../apps/web/package.json"),
     readPackage("../../apps/mobile/package.json"),
     readPackage("../../packages/api/package.json"),
     readPackage("../../packages/shared/package.json"),
     readPackage("../../packages/ui-tokens/package.json"),
+    readPackage("../../packages/i18n/package.json"),
   ]);
 
   assert.equal(root.scripts.test, "node scripts/run-turbo-tests.mjs");
@@ -83,9 +84,15 @@ test("workspace test scripts use the concise wrappers", async () => {
   assert.match(web.scripts["test:e2e"], /run-playwright\.mjs test$/);
   assert.match(mobile.scripts.test, /run-vitest\.mjs run$/);
   assert.match(mobile.scripts["test:jest"], /run-jest\.mjs/);
+  assert.match(mobile.scripts["test:jest"], /--maxWorkers=50%/);
+  assert.match(mobile.scripts["test:jest"], /--workerThreads/);
   assert.match(api.scripts.test, /run-vitest\.mjs run$/);
   assert.match(shared.scripts.test, /run-vitest\.mjs run$/);
+  assert.equal(tokens.scripts.test, tokens.scripts["test:tokens"]);
   assert.match(tokens.scripts["test:tokens"], /run-node-tests\.mjs/);
+  assert.match(tokens.scripts.lint, /check-color-usage\.mjs/);
+  assert.doesNotMatch(tokens.scripts.lint, /pnpm run/);
+  assert.doesNotMatch(i18n.scripts.lint, /pnpm run/);
 });
 
 test("extracts Jest and Node summaries from successful output", () => {

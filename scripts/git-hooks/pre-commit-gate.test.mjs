@@ -17,6 +17,7 @@ import {
   normalizeGitPath,
   planPreCommitCommands,
   runLoggedCommand,
+  runPlannedCommands,
 } from "./pre-commit-gate.mjs";
 
 const ids = (commands) => commands.map((command) => command.id);
@@ -49,17 +50,22 @@ describe("pre-commit gate planner", () => {
   });
 
   it("plans both Mobile test runners for an ordinary Mobile source change", () => {
-    assert.deepEqual(
-      ids(planPreCommitCommands(["apps/mobile/app/(tabs)/index.tsx"])),
-      [
-        "format:staged",
-        "mobile:typecheck",
-        "mobile:test-related",
-        "mobile:test-jest-related",
-        "mobile:lint",
-        "i18n:lint",
-      ],
+    const commands = planPreCommitCommands([
+      "apps/mobile/app/(tabs)/index.tsx",
+    ]);
+    assert.deepEqual(ids(commands), [
+      "format:staged",
+      "mobile:typecheck",
+      "mobile:test-related",
+      "mobile:test-jest-related",
+      "mobile:lint",
+      "i18n:lint",
+    ]);
+    const jestCommand = commands.find(
+      (plannedCommand) => plannedCommand.id === "mobile:test-jest-related",
     );
+    assert.ok(jestCommand.command.includes("--maxWorkers=50%"));
+    assert.ok(jestCommand.command.includes("--workerThreads"));
   });
 
   it("uses the full frontend gate for shared token sources", () => {
@@ -200,7 +206,7 @@ describe("pre-commit gate planner", () => {
   it("plans Web bootstrap E2E for app bootstrap and shared preference changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/web/src/context/GlobalContext.tsx"])),
-      ["format:staged", "web:full-gate", "i18n:lint", "web:test-e2e-bootstrap"],
+      ["format:staged", "web:full-gate", "web:test-e2e-bootstrap"],
     );
     assert.deepEqual(
       ids(
@@ -382,13 +388,57 @@ describe("pre-commit gate planner", () => {
     );
   });
 
-  it("captures command stdout and stderr in the hook log", () => {
+  it("runs test and static checks in two bounded lanes after formatting", async () => {
+    const started = [];
+    let releaseLanes;
+    const lanesReleased = new Promise((resolve) => {
+      releaseLanes = resolve;
+    });
+    const commands = [
+      { id: "format:staged" },
+      { id: "mobile:typecheck" },
+      { id: "mobile:test-related" },
+      { id: "i18n:lint" },
+      { id: "web:test-e2e-bootstrap" },
+    ];
+
+    const execution = runPlannedCommands(commands, async (plannedCommand) => {
+      started.push(plannedCommand.id);
+      if (
+        plannedCommand.id === "mobile:typecheck" ||
+        plannedCommand.id === "mobile:test-related"
+      ) {
+        await lanesReleased;
+      }
+      return { status: 0 };
+    });
+
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(started, [
+      "format:staged",
+      "mobile:typecheck",
+      "mobile:test-related",
+    ]);
+
+    releaseLanes();
+    const results = await execution;
+    assert.deepEqual(
+      results.map(({ plannedCommand }) => plannedCommand.id),
+      commands.map(({ id }) => id),
+    );
+    assert.equal(
+      results.every(({ result }) => result.status === 0),
+      true,
+    );
+  });
+
+  it("captures command stdout and stderr in the hook log", async () => {
     const directory = mkdtempSync(join(tmpdir(), "lumora-pre-commit-"));
     const logPath = join(directory, "pre-commit.log");
     const logFd = openSync(logPath, "a");
 
     try {
-      const result = runLoggedCommand(
+      const result = await runLoggedCommand(
         {
           id: "fixture:success",
           command: [
@@ -413,14 +463,14 @@ describe("pre-commit gate planner", () => {
     rmSync(directory, { force: true, recursive: true });
   });
 
-  it("preserves a failed command exit code in the hook log", () => {
+  it("preserves a failed command exit code in the hook log", async () => {
     const directory = mkdtempSync(join(tmpdir(), "lumora-pre-commit-"));
     const logPath = join(directory, "pre-commit.log");
     const logFd = openSync(logPath, "a");
     let result;
 
     try {
-      result = runLoggedCommand(
+      result = await runLoggedCommand(
         {
           id: "fixture:failure",
           command: [

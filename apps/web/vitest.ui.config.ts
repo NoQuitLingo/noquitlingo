@@ -5,6 +5,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: false,
     include: ["src/**/*.behavior.test.{ts,tsx}"],
+    pool: "threads",
     setupFiles: ["./src/test/setup.ts"],
   },
 });
