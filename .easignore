@@ -23,8 +23,8 @@ logs/
 /.tmp/
 
 # Resources (large dictionary files)
-resources/
-!resources/test_data/
+/resources/*
+!/resources/test_data/
 !apps/desktop/resources/
 !apps/desktop/resources/**
 
