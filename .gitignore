@@ -76,6 +76,7 @@ opencode.json
 .ocx/
 
 /docs/evals/*
+/docs/guides/*
 docs/plans/pending/
 /docs/local/*
 !/docs/local/README.md
