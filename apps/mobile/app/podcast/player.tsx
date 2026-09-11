@@ -89,6 +89,7 @@ import {
 } from "../../src/features/podcast/PodcastCurrentListModal";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
+import { refreshMobileQueryConnectivity } from "../../src/lib/queryLifecycle";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
@@ -1348,7 +1349,10 @@ export default function PodcastPlayerScreen() {
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
-              onPress={() => void refetchEpisode()}
+              onPress={() => {
+                refreshMobileQueryConnectivity();
+                void refetchEpisode();
+              }}
               style={themedStyles.entryRetryButton}
             >
               <Text style={themedStyles.entryRetryText}>

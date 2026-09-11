@@ -129,6 +129,7 @@ export function usePodcastSearch(
   return {
     results: q.data || [],
     isLoading: q.isLoading,
+    isPaused: q.isPaused,
     hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
@@ -155,6 +156,7 @@ export function useTrendingPodcasts(
   return {
     trending: q.data || [],
     isLoading: q.isLoading,
+    isPaused: q.isPaused,
     hasError: Boolean(error),
     errorCode: error?.code ?? null,
     retryAfter: error?.retryAfter ?? null,
@@ -312,6 +314,7 @@ export function usePodcastFavorites(
   return {
     items: q.data || [],
     isLoading: q.isLoading,
+    isPaused: q.isPaused,
     hasError: Boolean(q.error),
     failure: q.error ?? null,
     refetch: q.refetch,

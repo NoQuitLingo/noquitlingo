@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppState, type AppStateStatus } from "react-native";
-import { focusManager, onlineManager } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryObserver,
+  focusManager,
+  onlineManager,
+} from "@tanstack/react-query";
 import { useAuthStore } from "@lumoralingo/store";
-import { startMobileQueryLifecycle } from "./queryLifecycle";
+import {
+  refreshMobileQueryConnectivity,
+  startMobileQueryLifecycle,
+} from "./queryLifecycle";
 
 const network = vi.hoisted(() => ({
   get: vi.fn(),
@@ -77,6 +85,21 @@ describe("mobile query lifecycle", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("rechecks connectivity on foreground after a missed native reconnect event", async () => {
+    network.get.mockResolvedValueOnce({ isConnected: false });
+    stop = startMobileQueryLifecycle();
+    await settle();
+    expect(onlineManager.isOnline()).toBe(false);
+
+    emitApp("background");
+    network.get.mockResolvedValue({ isConnected: true });
+    emitApp("active");
+    await settle();
+
+    expect(network.get).toHaveBeenCalledTimes(2);
+    expect(onlineManager.isOnline()).toBe(true);
+  });
+
   it("does not replace a new connectivity event with the older initial read", async () => {
     let resolve!: (value: { isConnected: boolean }) => void;
     network.get.mockReturnValue(
@@ -92,6 +115,131 @@ describe("mobile query lifecycle", () => {
     expect(onlineManager.isOnline()).toBe(false);
   });
 
+  it("repairs stale offline state on explicit Retry without forcing a disconnected device online", async () => {
+    network.get.mockResolvedValue({ isConnected: false });
+    stop = startMobileQueryLifecycle();
+    await settle();
+    refreshMobileQueryConnectivity();
+    await settle();
+    expect(onlineManager.isOnline()).toBe(false);
+
+    network.get.mockResolvedValue({
+      isConnected: true,
+      isInternetReachable: false,
+    });
+    refreshMobileQueryConnectivity();
+    await settle();
+    expect(onlineManager.isOnline()).toBe(true);
+    expect(network.listen).toHaveBeenCalledTimes(1);
+  });
+
+  it("resumes all paused live queries when foreground repairs the network snapshot", async () => {
+    network.get.mockResolvedValueOnce({ isConnected: false });
+    stop = startMobileQueryLifecycle();
+    await settle();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    client.mount();
+    const fetch = vi.fn(async () => ["loaded"]);
+    const observers = [
+      "podcast-trending",
+      "podcast-favorites",
+      "podcast-resume",
+      "weak-points",
+    ].map(
+      (key) => new QueryObserver(client, { queryKey: [key], queryFn: fetch }),
+    );
+    const unsubscribe = observers.map((observer) =>
+      observer.subscribe(() => undefined),
+    );
+    try {
+      expect(fetch).not.toHaveBeenCalled();
+      expect(
+        observers.every((observer) => observer.getCurrentResult().isPaused),
+      ).toBe(true);
+      emitApp("active");
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+      expect(
+        observers.every((observer) => observer.getCurrentResult().isSuccess),
+      ).toBe(true);
+    } finally {
+      unsubscribe.forEach((stopObserving) => stopObserving());
+      client.unmount();
+      client.clear();
+    }
+  });
+
+  it("fences foreground reads behind newer reads and native events", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    let finishFirst!: (value: { isConnected: boolean }) => void;
+    let finishSecond!: (value: { isConnected: boolean }) => void;
+    network.get
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishSecond = resolve;
+          }),
+      );
+    emitApp("active");
+    refreshMobileQueryConnectivity();
+    finishSecond({ isConnected: true });
+    await settle();
+    finishFirst({ isConnected: false });
+    await settle();
+    expect(onlineManager.isOnline()).toBe(true);
+
+    network.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+    emitApp("active");
+    emitNetwork({ isConnected: false });
+    finishFirst({ isConnected: true });
+    await settle();
+    expect(onlineManager.isOnline()).toBe(false);
+  });
+
+  it("keeps current connectivity after a failed read and retries on the next foreground", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    network.get.mockRejectedValueOnce(new Error("native unavailable"));
+    emitApp("active");
+    await settle();
+    expect(onlineManager.isOnline()).toBe(true);
+    emitNetwork({ isConnected: false });
+    emitApp("active");
+    await settle();
+    expect(onlineManager.isOnline()).toBe(true);
+  });
+
+  it("ignores a foreground read that finishes after teardown", async () => {
+    stop = startMobileQueryLifecycle();
+    await settle();
+    let finish!: (value: { isConnected: boolean }) => void;
+    network.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    emitApp("active");
+    stop();
+    stop = undefined;
+    finish({ isConnected: false });
+    await settle();
+    expect(onlineManager.isOnline()).toBe(true);
+  });
+
   it("removes subscriptions and ignores late native events after teardown", async () => {
     stop = startMobileQueryLifecycle();
     await settle();
@@ -99,6 +247,8 @@ describe("mobile query lifecycle", () => {
     stop = undefined;
     expect(network.remove).toHaveBeenCalledTimes(1);
     emitNetwork({ isConnected: false });
+    refreshMobileQueryConnectivity();
+    expect(network.get).toHaveBeenCalledTimes(1);
     expect(onlineManager.isOnline()).toBe(true);
   });
 });

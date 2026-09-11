@@ -22,8 +22,13 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   account transition, clear protected query state synchronously on identity
   changes, and do not block the first admitted paint on `/auth/me`. A transient
   verification error keeps the original lease; rejection/expiry removes display.
-  `queryLifecycle.ts` owns app foreground/connectivity events. Public Internet
-  reachability is not a requirement for a reachable local/self-host server.
+  `queryLifecycle.ts` owns app foreground/connectivity events. Re-read native
+  connectivity on foreground and explicit query recovery: a missed reconnect
+  callback must not leave live queries paused until process restart. Fence older
+  reads behind newer reads/events and keep native failures from inventing offline
+  state. Public Internet reachability is not a requirement for a reachable
+  local/self-host server. Podcast discovery/favorites distinguish paused requests
+  and pending account admission from successful empty responses.
 - Cache-backed queries use shared `useClientReadQuery`, which publishes disk data
   before refresh, preserves validation age, expires visible results, and prevents
   denied-result retry loops. Only these disk-backed reads use `networkMode: always`

@@ -2,11 +2,22 @@ import { AppState } from "react-native";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { useAuthStore } from "@lumoralingo/store";
 
+let refreshConnectivity: (() => void) | undefined;
+
+/** Retry must also repair a stale offline snapshot, not just queue another read. */
+export function refreshMobileQueryConnectivity() {
+  refreshConnectivity?.();
+}
+
 /** One app-level focus/connectivity owner, not a listener per screen. */
 export function startMobileQueryLifecycle() {
   let disposed = false;
   let lastVerification = 0;
+  let networkRevision = 0;
   let removeNetwork: (() => void) | undefined;
+  let readNetwork: (() => void) | undefined;
+  const refresh = () => readNetwork?.();
+  refreshConnectivity = refresh;
   const verify = () => {
     const state = useAuthStore.getState();
     if (!state.isInitialized) return;
@@ -19,14 +30,17 @@ export function startMobileQueryLifecycle() {
   };
   focusManager.setFocused(AppState.currentState === "active");
   const appState = AppState.addEventListener("change", (state) => {
-    if (state === "active") verify();
+    if (state === "active") {
+      verify();
+      // Native reconnect events may be missed while Android suspends JS.
+      refresh();
+    }
     focusManager.setFocused(state === "active");
   });
   // Lazy native loading keeps an old development shell functional until rebuilt.
   void import("expo-network")
-    .then(async (network) => {
+    .then((network) => {
       if (disposed) return;
-      let sawEvent = false;
       const update = (state: { isConnected?: boolean }) => {
         if (disposed) return;
         // A local/self-host server may work without Android's public Internet
@@ -35,19 +49,30 @@ export function startMobileQueryLifecycle() {
         if (online && !onlineManager.isOnline()) verify();
         onlineManager.setOnline(online);
       };
+      readNetwork = () => {
+        const revision = ++networkRevision;
+        void network.getNetworkStateAsync().then(
+          (state) => {
+            // Neither a delayed initial/foreground read nor an older retry may
+            // replace a newer native event/read (including after teardown).
+            if (!disposed && revision === networkRevision) update(state);
+          },
+          () => undefined,
+        );
+      };
       const subscription = network.addNetworkStateListener((state) => {
-        sawEvent = true;
+        networkRevision++;
         update(state);
       });
       removeNetwork = () => subscription.remove();
-      const initial = await network.getNetworkStateAsync();
-      if (!sawEvent) update(initial);
+      refresh();
     })
     .catch(() => undefined);
   return () => {
     disposed = true;
     appState.remove();
     removeNetwork?.();
+    if (refreshConnectivity === refresh) refreshConnectivity = undefined;
     focusManager.setFocused(undefined);
     onlineManager.setOnline(true);
   };

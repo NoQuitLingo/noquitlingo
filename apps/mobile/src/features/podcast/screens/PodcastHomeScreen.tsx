@@ -57,6 +57,7 @@ import * as Sharing from "expo-sharing";
 import { mobileRoutes } from "../../../navigation/routes";
 import { resolveAssetUrl } from "../../../utils/navHelpers";
 import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
+import { refreshMobileQueryConnectivity } from "../../../lib/queryLifecycle";
 import {
   getScopedPodcastDownload,
   selectScopedPodcastActiveDownloads,
@@ -345,6 +346,7 @@ export function PodcastHomeScreen() {
   const {
     trending,
     isLoading: trendingLoading,
+    isPaused: trendingPaused,
     hasError: trendingError,
     errorCode: trendingErrorCode,
     failure: trendingFailure,
@@ -356,6 +358,7 @@ export function PodcastHomeScreen() {
   const {
     results: searchResults,
     isLoading: searchLoading,
+    isPaused: searchPaused,
     hasError: searchError,
     errorCode: searchErrorCode,
     failure: searchFailure,
@@ -371,6 +374,7 @@ export function PodcastHomeScreen() {
   const {
     items: favoriteItems,
     isLoading: favoritesLoading,
+    isPaused: favoritesPaused,
     hasError: favoritesError,
     failure: favoritesFailure,
     refetch: refetchFavorites,
@@ -424,14 +428,17 @@ export function PodcastHomeScreen() {
     ? searchLoading
     : trendingLoading;
   const classifiedSearchInput = classifyPodcastSearchInput(searchInput);
-  const discoveryBusy = discoveryLoading || isResolvingRssFeed;
+  const discoveryBusy =
+    !podcastQueryOptions.enabled || discoveryLoading || isResolvingRssFeed;
   const searchSubmitBusy =
     isResolvingRssFeed ||
     (discoveryLoading &&
       classifiedSearchInput.kind !== "feed-url" &&
       classifiedSearchInput.kind !== "invalid-feed-url");
   const visibleDiscoveryItems = isResolvingRssFeed ? [] : discoveryItems;
-  const discoveryError = isDiscoverySearchMode ? searchError : trendingError;
+  const discoveryError = isDiscoverySearchMode
+    ? searchError || searchPaused
+    : trendingError || trendingPaused;
   const discoveryErrorCode = isDiscoverySearchMode
     ? searchErrorCode
     : trendingErrorCode;
@@ -1794,11 +1801,12 @@ export function PodcastHomeScreen() {
                   <TouchableOpacity
                     accessibilityRole="button"
                     className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
-                    onPress={() =>
+                    onPress={() => {
+                      refreshMobileQueryConnectivity();
                       void (isDiscoverySearchMode
                         ? refetchSearch()
-                        : refetchTrending())
-                    }
+                        : refetchTrending());
+                    }}
                   >
                     <Text className="text-text-inverse text-[11px] font-bold uppercase">
                       {t("podcast:actions.tryAgain")}
@@ -2094,7 +2102,7 @@ export function PodcastHomeScreen() {
             </TouchableOpacity>
           </View>
 
-          {favoritesLoading ? (
+          {!podcastQueryOptions.enabled || favoritesLoading ? (
             <View
               accessible
               accessibilityRole="progressbar"
@@ -2103,7 +2111,8 @@ export function PodcastHomeScreen() {
             >
               <ActivityIndicator color={colors.text.primary} />
             </View>
-          ) : favoritesError ? (
+          ) : favoritesError ||
+            (favoritesPaused && favoriteItems.length === 0) ? (
             <SurfaceCard className="items-center px-5 py-10">
               <Text
                 accessibilityRole="header"
@@ -2117,7 +2126,10 @@ export function PodcastHomeScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 className="mt-5 rounded-xl bg-action-primary-bg px-4 py-2.5"
-                onPress={() => void refetchFavorites()}
+                onPress={() => {
+                  refreshMobileQueryConnectivity();
+                  void refetchFavorites();
+                }}
               >
                 <View className="flex-row items-center">
                   <RefreshCw size={14} color={colors.text.inverse} />

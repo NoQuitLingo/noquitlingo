@@ -17,6 +17,7 @@ import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import PodcastPlayerScreen from "../../../app/podcast/player";
 import { audioService } from "../../services/AudioService";
 import { mapBackendRouteToMobile } from "../../utils/mobileRouteMapper";
+import { refreshMobileQueryConnectivity } from "../../lib/queryLifecycle";
 
 const mockRouter = {
   back: jest.fn(),
@@ -95,6 +96,9 @@ jest.mock("../../utils/podcastPlaylists", () => ({}));
 jest.mock("../../utils/mobileActionFailure", () => ({
   getMobileActionFailureFeedback: jest.fn(),
 }));
+jest.mock("../../lib/queryLifecycle", () => ({
+  refreshMobileQueryConnectivity: jest.fn(),
+}));
 jest.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
   useActiveMobilePersistenceScopeKey: () => "scope-a",
 }));
@@ -159,6 +163,7 @@ function renderPlayer(client = createClient()) {
 describe("PodcastPlayerScreen Home resume", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(refreshMobileQueryConnectivity).mockReset();
     onlineManager.setOnline(true);
     mockRouter.canGoBack.mockReturnValue(true);
     mockPodcastState.currentEpisode = null;
@@ -229,6 +234,26 @@ describe("PodcastPlayerScreen Home resume", () => {
     expect(podcastApi.getEpisode).not.toHaveBeenCalled();
     fireEvent.press(screen.getByRole("button", { name: "Go Back" }));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("rechecks stale offline state on Retry and resumes from Home without restarting the app", async () => {
+    onlineManager.setOnline(false);
+    renderPlayer();
+    expect(screen.getByText("Episode unavailable")).toBeTruthy();
+    expect(podcastApi.getEpisode).not.toHaveBeenCalled();
+
+    jest.mocked(refreshMobileQueryConnectivity).mockImplementation(() => {
+      onlineManager.setOnline(true);
+    });
+    fireEvent.press(screen.getByRole("button", { name: "Try Again" }));
+    await screen.findByText("Resume episode");
+    expect(refreshMobileQueryConnectivity).toHaveBeenCalledTimes(1);
+    expect(audioService.playEpisode).toHaveBeenCalledWith(
+      episode,
+      undefined,
+      "normal",
+      undefined,
+    );
   });
 
   it("uses a safe exit destination when a deep link has no back history", () => {

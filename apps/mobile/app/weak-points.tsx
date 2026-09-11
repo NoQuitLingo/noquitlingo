@@ -21,6 +21,7 @@ import {
 } from "../src/features/weak-points/WeakPointsCards";
 
 import { useMobileTheme } from "../src/theme/mobileThemeContext";
+import { refreshMobileQueryConnectivity } from "../src/lib/queryLifecycle";
 type ItemType = "all" | "word" | "phrase";
 type SortType = "recent" | "count";
 
@@ -74,6 +75,7 @@ export default function WeakPointsRoute() {
   const {
     data,
     isLoading,
+    isPaused,
     error,
     refetch,
     isFetching,
@@ -226,13 +228,17 @@ export default function WeakPointsRoute() {
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colors.text.primary} />
         </View>
-      ) : error ? (
+      ) : error || (isPaused && items.length === 0) ? (
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-action-destructive-bg text-center mb-3">
             {t("learning:weakPoints.errors.mobileMessage")}
           </Text>
           <TouchableOpacity
-            onPress={() => refetch()}
+            accessibilityRole="button"
+            onPress={() => {
+              refreshMobileQueryConnectivity();
+              void refetch();
+            }}
             className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
             style={nativeWindFallbacks.borderDefault}
           >

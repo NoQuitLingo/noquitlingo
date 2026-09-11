@@ -4,6 +4,8 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/test/jestSetup.ts"],
   testMatch: ["<rootDir>/src/**/*.jest.test.ts?(x)"],
   moduleNameMapper: {
+    "^@lumoralingo/shared/current-activity$":
+      "<rootDir>/../../packages/shared/src/currentActivity/index.ts",
     "^@lumoralingo/shared/client-cache$":
       "<rootDir>/../../packages/shared/src/clientCache/index.ts",
     "^@lumoralingo/api/(.*)$": "<rootDir>/../../packages/api/src/$1",

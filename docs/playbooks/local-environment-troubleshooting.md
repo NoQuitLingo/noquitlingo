@@ -24,6 +24,22 @@ Keep new entries concise and structured:
 - Verification: the normal-user run passes without a dialog or residual
   `electron.exe`. If it also fails, investigate it as a separate host issue.
 
+## Android lists look empty while cached pages still load
+
+- Inspect query connectivity before clearing storage. Ordinary online queries can
+  remain paused after a missed native reconnect callback while cache-backed reads
+  and direct API requests still work. A paused query has no error and may report
+  `isLoading=false`; that is not a successful empty result.
+- Compare native list state with authenticated API counts and bounded server logs.
+  No incoming list request plus working direct requests points to client scheduling,
+  not missing server data. A true `adb shell am force-stop
+com.lumoralingo.practice` followed by relaunch can recover stale process state
+  without deleting downloads or account data; removing a task from Recents is not
+  always a process restart.
+- `queryLifecycle.ts` rechecks native connectivity on foreground and explicit
+  recovery, with read/event ordering fences. Keep this app-level owner rather than
+  adding screen-specific network listeners or globally bypassing offline pausing.
+
 ## Android development reload leaves client-cache SQLite locked
 
 - Symptom: covers repeatedly disappear/reload at the same URL, cache diagnostics
