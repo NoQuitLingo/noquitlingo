@@ -30,7 +30,7 @@
     "playFailed": "無法播放此音訊，請重試。"
   },
   "pdf": {
-    "cachedPreview": "正在顯示已儲存的文件預覽。",
+    "refreshFailed": "無法重新整理此 PDF。你仍可繼續閱讀，請重試。",
     "resumePendingPreview": "可以瀏覽此 PDF。確認閱讀位置之前，不會儲存翻頁進度。",
     "title": "PDF",
     "readerTitle": "PDF 閱讀器",
@@ -163,7 +163,7 @@
     }
   },
   "comic": {
-    "cachedPreview": "正在顯示已儲存的文件預覽。",
+    "refreshFailed": "無法重新整理此漫畫。你仍可繼續閱讀，請重試。",
     "resumePendingPreview": "可以先瀏覽這本漫畫。閱讀位置確認前，不會儲存頁碼進度。",
     "documentChanged": "漫畫內容已更新，請重新載入後再儲存進度。",
     "title": "漫畫",

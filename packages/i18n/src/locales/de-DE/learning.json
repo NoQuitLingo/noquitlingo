@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "Antwort nicht gespeichert",
       "responseNotSavedMessage": "Ihre Antwort wurde nicht gespeichert. Bleiben Sie hier und versuchen Sie es erneut.",
       "invalidHelpResponse": "Die Satzhilfe hat eine ungültige Antwort zurückgegeben. Versuchen Sie es erneut.",
-      "helpUnavailable": "Die Satzhilfe konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+      "helpUnavailable": "Die Satzhilfe konnte nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "refreshFailed": "Deine Lerninformationen konnten nicht aktualisiert werden. Du kannst weiterlernen. Versuche es erneut."
     }
   },
   "sentenceReview": {
@@ -419,7 +420,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "Eine gespeicherte Vorschau wird angezeigt. Verfügbare Wiederholungen werden beim Start geprüft.",
     "activityTitle": "Wiederholen",
     "reviewModes": "Wiederholungsmodi",
     "loading": "Wiederholungswarteschlangen werden geladen…",

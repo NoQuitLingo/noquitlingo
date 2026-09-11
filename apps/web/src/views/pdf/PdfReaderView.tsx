@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
-import { type LookupOrigin } from "@lumoralingo/shared";
+import { getVisualReaderNotice, type LookupOrigin } from "@lumoralingo/shared";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import {
   createVisualTextRegionActivityContribution,
@@ -77,12 +77,21 @@ const clampPdfZoom = (value: number) =>
   Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
 export default function PdfReaderView() {
-  const { formatter, t } = useI18n();
+  const { formatMessage, formatter, t } = useI18n();
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
   const reader = useWebPdfReadModel(sourceId ?? "");
   const bundle: PdfBundle | null = reader.data.manifest ?? null;
+  const loadNotice = bundle
+    ? getVisualReaderNotice({
+        sourceType: "pdf",
+        resumeReady: Boolean(reader.data.resume),
+        revisionChanged: reader.data.revisionChanged,
+        refreshFailed: Boolean(reader.data.error),
+        progressFailed: Boolean(reader.data.progressError),
+      })
+    : null;
   const restoredIdentityRef = useRef<string | null>(null);
   const [appliedResumeIdentity, setAppliedResumeIdentity] = useState<
     string | null
@@ -966,26 +975,15 @@ export default function PdfReaderView() {
           </div>
         </header>
 
-        {bundle &&
-        (reader.data.savedPreview ||
-          !reader.data.resume ||
-          reader.data.error) ? (
+        {loadNotice ? (
           <div
-            role={
-              reader.data.progressError || reader.data.error
-                ? "alert"
-                : "status"
-            }
+            role={loadNotice.retryable ? "alert" : "status"}
             className="flex shrink-0 items-center gap-3 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary lg:ms-28"
           >
             <span className="min-w-0 flex-1">
-              {t(
-                !reader.data.resume
-                  ? "content:pdf.resumePendingPreview"
-                  : "content:pdf.cachedPreview",
-              )}
+              {formatMessage(loadNotice.message)}
             </span>
-            {reader.data.progressError || reader.data.error ? (
+            {loadNotice.retryable ? (
               <button
                 type="button"
                 className="font-semibold underline"

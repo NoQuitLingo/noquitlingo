@@ -78,7 +78,10 @@
     "pauseAudio": "Não foi possível pausar o áudio. Talvez ele ainda esteja tocando. Tente novamente.",
     "playAudio": "Não foi possível reproduzir o áudio. Ele continua pausado. Tente novamente.",
     "seekAudio": "Não foi possível mover a reprodução. A posição anterior foi restaurada. Tente novamente.",
-    "playbackRate": "A velocidade de reprodução não foi alterada. Tente novamente."
+    "playbackRate": "A velocidade de reprodução não foi alterada. Tente novamente.",
+    "refreshContentMessage": "Não foi possível atualizar a transcrição ou os dados do conteúdo. O conteúdo atual continua disponível. Tente novamente.",
+    "transcriptLoadMessage": "Não foi possível carregar a transcrição. Você pode continuar ouvindo. Tente novamente.",
+    "progressLoadMessage": "Não foi possível restaurar sua posição de reprodução. Você pode continuar ouvindo. Tente novamente."
   },
   "notices": {
     "selectionAdded": "Seleção adicionada à fila de revisão.",

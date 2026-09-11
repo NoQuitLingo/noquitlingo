@@ -269,6 +269,34 @@ test("Sentence Study shows persisted sentences before live counters, retries saf
     expect(records[0].sentence_index).toBe(1);
     await page.clock.runFor(1_200);
     expect(writes.some((write) => write.index === 0)).toBe(false);
+    phase = "failed";
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await expect(
+      page.getByText(
+        "We couldn't update your study details. You can keep studying. Try again.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("3 / 3")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Clear", exact: true }),
+    ).toBeEnabled();
+    phase = "ready";
+    const refreshedLearning = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/sentence-study/") &&
+        response.url().endsWith("/progress") &&
+        response.status() === 200,
+    );
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await refreshedLearning;
+    await expect(
+      page.getByText(
+        "We couldn't update your study details. You can keep studying. Try again.",
+      ),
+    ).toHaveCount(0);
+    await expect(page.getByText("3 / 3")).toBeVisible();
     phase = "expiring";
     // Age only this disposable content row; auth's independent 24-hour lease
     // must not be changed by a test of the seven-day content display deadline.

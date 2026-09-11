@@ -35,7 +35,7 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   useComicLibraryReadModel: mocks.library,
 }));
 vi.mock("../../lib/mobileClientCache", () => ({
-  getMobileClientCache: () => ({}),
+  getMobileClientCache: () => ({ getScope: () => "alice" }),
 }));
 vi.mock("./useComicImageAuthToken", () => ({
   useComicImageAuthToken: () => ({

@@ -76,7 +76,10 @@
     "pauseAudio": "Kami tidak dapat menjeda audio. Audio mungkin masih diputar. Coba lagi.",
     "playAudio": "Kami tidak dapat memutar audio. Audio tetap dijeda. Coba lagi.",
     "seekAudio": "Kami tidak dapat memindahkan pemutaran. Posisi sebelumnya dipulihkan. Coba lagi.",
-    "playbackRate": "Kecepatan pemutaran tidak diubah. Coba lagi."
+    "playbackRate": "Kecepatan pemutaran tidak diubah. Coba lagi.",
+    "refreshContentMessage": "Transkrip atau informasi konten tidak dapat diperbarui. Konten saat ini masih tersedia. Coba lagi.",
+    "transcriptLoadMessage": "Transkrip tidak dapat dimuat. Anda dapat terus mendengarkan. Coba lagi.",
+    "progressLoadMessage": "Posisi pemutaran tidak dapat dipulihkan. Anda dapat terus mendengarkan. Coba lagi."
   },
   "notices": {
     "selectionAdded": "Pilihan ditambahkan ke antrean ulasan.",

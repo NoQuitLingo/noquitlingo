@@ -1,4 +1,5 @@
 import React from "react";
+import { message } from "@lumoralingo/i18n";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -186,7 +187,9 @@ describe("mobile player durable content and live playback", () => {
     });
     await flush();
     expect(model.error).toBeNull();
-    expect(model.refreshError).toBeTruthy();
+    expect(model.refreshError).toEqual(
+      message("player:errors.refreshContentMessage"),
+    );
     expect(model.segments).toHaveLength(1);
   });
   it("does not use another account's explicit download", async () => {
@@ -207,7 +210,9 @@ describe("mobile player durable content and live playback", () => {
     await mount();
     expect(model.title).toBe("Saved transcript");
     expect(model.error).toBeNull();
-    expect(model.refreshError).toBeTruthy();
+    expect(model.refreshError).toEqual(
+      message("player:errors.audioUnavailableMessage"),
+    );
     expect(model.playbackUrl).toBeNull();
     mocks.playback.mockResolvedValue({ id: 7, audio_url: bundle.audio_url });
     await act(async () => {
@@ -216,6 +221,31 @@ describe("mobile player durable content and live playback", () => {
     await flush();
     expect(model.playbackUrl).toBe(bundle.audio_url);
     expect(model.refreshError).toBeNull();
+  });
+  it("retries subtitle updates without refreshing healthy playback", async () => {
+    await seed();
+    mocks.statusRequest.mockImplementation(
+      async () => new Response(null, { status: 503 }),
+    );
+    await mount();
+    expect(model.refreshError).toEqual(
+      message("player:errors.refreshContentMessage"),
+    );
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(model.segments[0].text).toBe("Listen.");
+    mocks.statusRequest.mockImplementation(async () =>
+      Response.json({
+        jobs: {},
+        transcripts: { 7: { revision: "legacy", available: true } },
+      }),
+    );
+    await act(async () => {
+      await model.retry();
+    });
+    await flush();
+    expect(model.refreshError).toBeNull();
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(mocks.playback).toHaveBeenCalledTimes(1);
   });
   it("a live playback denial retires a fresh transcript without an automatic request loop", async () => {
     await seed();

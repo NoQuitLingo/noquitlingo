@@ -30,7 +30,7 @@
     "playFailed": "We couldn't play this audio. Try again."
   },
   "pdf": {
-    "cachedPreview": "Showing a saved document preview.",
+    "refreshFailed": "We couldn't refresh this PDF. You can keep reading. Try again.",
     "resumePendingPreview": "You can browse this PDF. Page progress is not saved until your reading position is confirmed.",
     "title": "PDF",
     "readerTitle": "PDF Reader",
@@ -163,7 +163,7 @@
     }
   },
   "comic": {
-    "cachedPreview": "Showing a saved document preview.",
+    "refreshFailed": "We couldn't refresh this comic. You can keep reading. Try again.",
     "resumePendingPreview": "You can browse this comic. Page progress is not saved until your reading position is confirmed.",
     "documentChanged": "This comic changed. Reload it before saving progress.",
     "title": "Comics",

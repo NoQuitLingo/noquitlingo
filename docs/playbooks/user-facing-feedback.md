@@ -52,6 +52,22 @@ Client code uses `getActionFailureDiagnostics` through its platform reporter. Ba
 
 Do not use a blocking alert merely to acknowledge an ordinary failure. Do not tell users to retry without presenting a retry control when the app can safely perform it.
 
+Healthy cache restoration and background revalidation are silent, including stale
+content that remains usable while a refresh is pending. Cache provenance alone
+must not produce a banner or retry action. Review still checks the current queue
+when starting; that internal check needs no landing-page announcement. PDF/Comic
+readers explain when unconfirmed reading positions prevent progress saving, but
+offer retry only after a failure or document change. Retained-content refresh
+failures must say that reading remains available, not that the document failed to
+open. Web and Mobile share this notice policy through `getVisualReaderNotice`.
+
+Keep failure domains separate: transcript/content-detail refresh failures do not
+mean audio failed, and a retained reading/study session did not fail to open.
+Use contextual update feedback with a retry that does not restart healthy audio
+or learning sessions. Automatic optional OCR status checks remain quiet; an
+explicit scan may report its own failure. Pull-to-refresh indicators track the
+user's refresh gesture, not all background cache reads.
+
 ## Destructive Copy
 
 - The title and primary button must use the same accurate verb: **Remove**, **Unsubscribe**, **Delete**, **Clear**, or **Abandon**.

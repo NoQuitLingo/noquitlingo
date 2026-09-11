@@ -30,7 +30,7 @@
     "playFailed": "No pudimos reproducir este audio. Inténtalo de nuevo."
   },
   "pdf": {
-    "cachedPreview": "Se muestra una vista previa guardada del documento.",
+    "refreshFailed": "No pudimos actualizar este PDF. Puedes seguir leyendo. Inténtalo de nuevo.",
     "resumePendingPreview": "Puedes explorar este PDF. El avance de página no se guarda hasta confirmar tu posición de lectura.",
     "title": "PDF",
     "readerTitle": "Lector PDF",
@@ -163,7 +163,7 @@
     }
   },
   "comic": {
-    "cachedPreview": "Se muestra una vista previa guardada del documento.",
+    "refreshFailed": "No pudimos actualizar este cómic. Puedes seguir leyendo. Inténtalo de nuevo.",
     "resumePendingPreview": "Puedes explorar este cómic. El progreso no se guardará hasta confirmar tu posición de lectura.",
     "documentChanged": "Este cómic cambió. Vuelve a cargarlo antes de guardar el progreso.",
     "title": "Cómics",

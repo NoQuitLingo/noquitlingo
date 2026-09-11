@@ -1356,7 +1356,13 @@ const ScopedSentenceStudy = () => {
         },
         { operation: "sentence_study.article.open" },
       );
-      setLoadError(feedback.messageDescriptor);
+      setLoadError(
+        options.background &&
+          studyOwnerRef.current &&
+          !(e instanceof ReadingProgressConflict)
+          ? describeMessage("learning:sentenceStudy.errors.refreshFailed")
+          : feedback.messageDescriptor,
+      );
       if (!studyOwnerRef.current) setView(VIEW_STATES.ARTICLE_LIST);
       setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
     } finally {

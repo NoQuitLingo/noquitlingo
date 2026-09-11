@@ -51,6 +51,7 @@ import {
 import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  getVisualReaderNotice,
   notifyContentProgressChanged,
   useOcrReadRefresh,
   type LookupOrigin,
@@ -807,6 +808,15 @@ function VisualPageReaderScreen({
   const [assetRetryKey, setAssetRetryKey] = useState(0);
   const [saveWarningCount, setSaveWarningCount] = useState(0);
   const [progressRevisionChanged, setProgressRevisionChanged] = useState(false);
+  const readerNotice = bundle
+    ? getVisualReaderNotice({
+        sourceType: config.sourceType,
+        resumeReady: Boolean(model.data.resume),
+        revisionChanged: progressRevisionChanged || model.data.revisionChanged,
+        refreshFailed: Boolean(model.data.error),
+        progressFailed: Boolean(model.data.progressError),
+      })
+    : null;
   const [measuredPageShapes, setMeasuredPageShapes] = useState<
     Record<string, ComicMeasuredPageDimensions>
   >({});
@@ -2459,11 +2469,7 @@ function VisualPageReaderScreen({
         </View>
       ) : null}
 
-      {bundle &&
-      (model.data.savedPreview ||
-        !model.data.resume ||
-        progressRevisionChanged ||
-        model.data.revisionChanged) ? (
+      {readerNotice ? (
         <View
           style={themedStyles.cacheBanner}
           testID="visual-reader-cache-status"
@@ -2471,28 +2477,21 @@ function VisualPageReaderScreen({
           <Text
             style={themedStyles.cacheBannerText}
             accessibilityLiveRegion="polite"
+            accessibilityRole={readerNotice.retryable ? "alert" : undefined}
           >
-            {t(
-              progressRevisionChanged || model.data.revisionChanged
-                ? config.sourceType === "comic"
-                  ? "content:comic.documentChanged"
-                  : "content:pdf.progressRevisionChanged"
-                : !model.data.resume
-                  ? config.sourceType === "comic"
-                    ? "content:comic.resumePendingPreview"
-                    : "content:pdf.resumePendingPreview"
-                  : "content:pdf.cachedPreview",
-            )}
+            {formatMessage(readerNotice.message)}
           </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => void model.actions.retry()}
-            testID="visual-reader-retry"
-          >
-            <Text style={themedStyles.cacheRetryText}>
-              {t("common:actions.retry")}
-            </Text>
-          </TouchableOpacity>
+          {readerNotice.retryable ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void model.actions.retry()}
+              testID="visual-reader-retry"
+            >
+              <Text style={themedStyles.cacheRetryText}>
+                {t("common:actions.retry")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
       <View className="relative min-h-0 flex-1">

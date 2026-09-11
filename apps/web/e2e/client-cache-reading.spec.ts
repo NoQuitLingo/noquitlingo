@@ -111,9 +111,10 @@ test("Reading restores IndexedDB text before live progress, restores without a z
       reads.push({ phase, lane: "state" });
       if (phase === "held") await stateBarrier;
       await route.fulfill({
-        status: phase === "denied" ? 403 : 200,
+        status:
+          phase === "denied" ? 403 : phase === "refresh-failed" ? 503 : 200,
         headers: { "cache-control": "no-store" },
-        json: phase === "denied" ? {} : state,
+        json: ["denied", "refresh-failed"].includes(phase) ? {} : state,
       });
       return true;
     }
@@ -258,6 +259,33 @@ test("Reading restores IndexedDB text before live progress, restores without a z
     releaseCore();
     releaseState();
   }
+  phase = "refresh-failed";
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(
+    page.getByText(
+      "We couldn't update your reading details. You can keep reading. Try again.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Show WordWise hints" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(`[data-sentence-idx="${state.metadata.resume_anchor.index}"]`)
+      .first(),
+  ).toBeInViewport();
+  phase = "recovered";
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect
+    .poll(() =>
+      reads.some((read) => read.phase === "recovered" && read.lane === "state"),
+    )
+    .toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Show WordWise hints" }),
+  ).toBeVisible();
   phase = "denied";
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect

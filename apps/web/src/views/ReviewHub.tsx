@@ -251,15 +251,6 @@ export function ReviewWorkspaceError({
   );
 }
 
-export function ReviewCachedPreviewNotice() {
-  const { t } = useI18n();
-  return (
-    <p role="status" className="mx-auto mt-3 text-sm text-text-muted">
-      {t("learning:reviewHub.cachedPreview")}
-    </p>
-  );
-}
-
 function ReviewWorkspaceEmpty() {
   const { t } = useI18n();
   return (
@@ -588,17 +579,8 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   const isDesktopLocalOnly =
     Boolean(desktopRuntime?.isDesktop) &&
     desktopRuntime?.desktopRuntimeMode === "local-only";
-  const {
-    data,
-    loading,
-    error,
-    retry,
-    ready,
-    complete,
-    savedPreview,
-    scope,
-    resolveLaunch,
-  } = useReviewWorkspaceData(initialData, !isDesktopLocalOnly);
+  const { data, loading, error, retry, ready, complete, scope, resolveLaunch } =
+    useReviewWorkspaceData(initialData, !isDesktopLocalOnly);
   const [recentMode, setRecentMode] = useState<ReviewModeId | null>(null);
 
   const urlMode = useMemo(
@@ -676,7 +658,6 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
             />
 
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {savedPreview ? <ReviewCachedPreviewNotice /> : null}
               {loading ? <ReviewWorkspaceLoading /> : null}
               {error ? (
                 <ReviewWorkspaceError message={error} onRetry={retry} />

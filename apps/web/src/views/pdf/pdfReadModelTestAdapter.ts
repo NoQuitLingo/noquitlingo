@@ -11,12 +11,22 @@ import {
 import { getPdfBundle, getPdfProgress } from "../../api/pdf";
 
 let cache: ClientReadCache;
+let storage: ReturnType<typeof createMemoryCacheStorage>;
 let queries: ReturnType<typeof createClientReadQueryClient>;
 export const getPdfReadModelTestCache = () => cache;
-beforeEach(() => {
-  cache = new ClientReadCache(createMemoryCacheStorage());
+function createRuntime() {
+  cache = new ClientReadCache(storage);
   cache.setScope("pdf-ui-fixture");
   queries = createClientReadQueryClient(cache);
+}
+export function restartPdfReadModelTestRuntime() {
+  queries.dispose();
+  cache.dispose();
+  createRuntime();
+}
+beforeEach(() => {
+  storage = createMemoryCacheStorage();
+  createRuntime();
 });
 afterEach(() => {
   cleanup();

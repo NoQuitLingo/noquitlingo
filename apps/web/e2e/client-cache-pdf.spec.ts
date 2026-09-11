@@ -183,6 +183,16 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
   await page.goto("/pdf/cached-pdf");
   await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
   await expect.poll(() => reads.length).toBe(2);
+  phase = "warm";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
+  await expect
+    .poll(() => reads.filter((read) => read.phase === "warm").length)
+    .toBe(1);
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toHaveCount(0);
   await page.clock.fastForward(3_600_001);
   phase = "held";
   try {
@@ -203,6 +213,9 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
         (read) => read.phase === "held" && read.path.endsWith("bundle"),
       )?.validator,
     ).toBe('"pdf-manifest-v1"');
+    await expect(
+      page.getByRole("button", { name: "Try again", exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
     expect(writes).toHaveLength(0);

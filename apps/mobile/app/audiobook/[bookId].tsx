@@ -1105,7 +1105,7 @@ export default function AudiobookPlayerScreen() {
             accessibilityLiveRegion="polite"
             className="flex-1 text-text-muted"
           >
-            {t("player:errors.openContentMessage")}
+            {t("player:errors.refreshContentMessage")}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"

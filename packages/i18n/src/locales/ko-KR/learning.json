@@ -90,7 +90,9 @@
       "tryAgain": "다시 시도",
       "dismiss": "닫기"
     },
-    "success": { "markedKnown": "‘{{word}}’을(를) 아는 단어로 표시했습니다" },
+    "success": {
+      "markedKnown": "‘{{word}}’을(를) 아는 단어로 표시했습니다"
+    },
     "errors": {
       "articlesUnavailableTitle": "글을 사용할 수 없음",
       "articlesUnavailableMessage": "이 책의 글을 불러오지 못했습니다. 다시 시도하세요.",
@@ -119,7 +121,8 @@
       "responseNotSavedTitle": "응답이 저장되지 않음",
       "responseNotSavedMessage": "응답을 저장하지 못했습니다. 이 화면에서 다시 시도하세요.",
       "invalidHelpResponse": "문장 도움말에서 잘못된 응답을 반환했습니다. 다시 시도하세요.",
-      "helpUnavailable": "문장 도움말을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
+      "helpUnavailable": "문장 도움말을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+      "refreshFailed": "학습 정보를 업데이트하지 못했습니다. 계속 학습할 수 있습니다. 다시 시도해 주세요."
     }
   },
   "sentenceReview": {
@@ -174,7 +177,11 @@
   "performance": {
     "title": "학습 인사이트",
     "activityTitle": "학습 인사이트",
-    "granularity": { "day": "일", "week": "주", "month": "월" },
+    "granularity": {
+      "day": "일",
+      "week": "주",
+      "month": "월"
+    },
     "actions": {
       "refresh": "학습 인사이트 새로 고침",
       "retry": "다시 시도",
@@ -296,7 +303,10 @@
       "context": "문맥",
       "preferences": "환경 설정"
     },
-    "actions": { "retry": "다시 시도", "dismiss": "닫기" },
+    "actions": {
+      "retry": "다시 시도",
+      "dismiss": "닫기"
+    },
     "loading": "연습 불러오는 중…",
     "restoring": "연습 세션 복원 중…",
     "settingsUnavailable": "연습 설정을 일시적으로 사용할 수 없습니다.",
@@ -410,7 +420,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "저장된 미리보기를 표시하고 있습니다. 시작할 때 복습 가능한 내용을 확인합니다.",
     "activityTitle": "복습",
     "reviewModes": "복습 모드",
     "loading": "복습 대기열 불러오는 중…",
@@ -508,7 +517,11 @@
       "recentShort": "최근",
       "count": "자주 본 순"
     },
-    "stats": { "words": "단어", "phrases": "구문", "inQueue": "대기열" },
+    "stats": {
+      "words": "단어",
+      "phrases": "구문",
+      "inQueue": "대기열"
+    },
     "loading": "불러오는 중…",
     "building": "취약점 지도 만드는 중…",
     "loadedSummary": "익숙하지 않은 항목 총 {{total}}개 중 {{loaded}}개 불러옴",

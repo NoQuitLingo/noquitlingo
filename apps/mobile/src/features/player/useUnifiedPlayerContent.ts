@@ -15,6 +15,7 @@ import {
   playerCoreResource,
 } from "@lumoralingo/shared/client-cache";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { message } from "@lumoralingo/i18n";
 import { useDownloadStore } from "@lumoralingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
@@ -276,12 +277,18 @@ export function useUnifiedPlayerContent({
       : coreQuery.data
         ? null
         : coreQuery.error,
-    refreshError: coreQuery.data
-      ? (coreQuery.error ??
-        playbackQuery.error ??
-        subtitleUpdates.data.error ??
+    refreshError:
+      coreQuery.data &&
+      (coreQuery.error ||
+        playbackQuery.error ||
+        subtitleUpdates.data.error ||
         podcastUpdates.data.error)
-      : null,
+        ? message(
+            playbackQuery.error && !downloadedPodcastAudioPath
+              ? "player:errors.audioUnavailableMessage"
+              : "player:errors.refreshContentMessage",
+          )
+        : null,
     retry: () =>
       Promise.all([
         coreQuery.refetch(),
@@ -291,7 +298,9 @@ export function useUnifiedPlayerContent({
         ...(normalizedSourceType === "podcast"
           ? [podcastUpdates.actions.retry()]
           : []),
-        ...(normalizedSourceType === "podcast" && !downloadedPodcastAudioPath
+        ...(normalizedSourceType === "podcast" &&
+        !downloadedPodcastAudioPath &&
+        playbackQuery.error
           ? [playbackQuery.refetch()]
           : []),
       ]),

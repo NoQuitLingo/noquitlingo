@@ -6,7 +6,7 @@ import {
   installStrictApiMock,
 } from "./helpers/apiMock";
 
-test("review hub restores display-only previews before four held reads, retains transient failures, withdraws denied data and launches from a fresh queue", async ({
+test("review hub silently restores previews before held reads, retains transient failures, withdraws denied data and launches from a fresh queue", async ({
   page,
 }) => {
   await page.clock.install();
@@ -93,6 +93,24 @@ test("review hub restores display-only previews before four held reads, retains 
     page.getByRole("heading", { name: "Saved review chapter", exact: true }),
   ).toBeVisible();
   await expect.poll(() => calls.length).toBe(4);
+  // Fresh disk hits stay silent, even after the independent live read settles.
+  phase = "warm";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("heading", { name: "Updated review chapter", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Saved review chapter", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => calls.filter((call) => call.phase === "warm").length)
+    .toBe(1);
+  await expect(
+    page.getByText(/saved preview|reviewHub.cachedPreview/i),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toHaveCount(0);
   await page.clock.fastForward(6_000);
   phase = "held";
   try {
@@ -107,10 +125,11 @@ test("review hub restores display-only previews before four held reads, retains 
       page.getByRole("heading", { name: "Saved review chapter", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        "Showing a saved preview. Available reviews are checked when you start.",
-      ),
-    ).toBeVisible();
+      page.getByText(/saved preview|reviewHub.cachedPreview/i),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Try again", exact: true }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Continue article review" }),
     ).toBeVisible();

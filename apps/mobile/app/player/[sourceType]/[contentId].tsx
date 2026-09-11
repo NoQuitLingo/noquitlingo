@@ -323,7 +323,7 @@ function InteractiveSegmentText({
 }
 
 export default function UnifiedPlayerRoute() {
-  const { formatter, t } = useI18n();
+  const { formatMessage, formatter, t } = useI18n();
   const { surfaces, nativeWindFallbacks, colors } = useMobileTheme();
   const themedPlayerRouteStyles = useThemedStyles(playerRouteStyles);
   const router = useRouter();
@@ -2576,7 +2576,7 @@ export default function UnifiedPlayerRoute() {
             accessibilityLiveRegion="polite"
             className="flex-1 text-text-muted text-xs"
           >
-            {t("player:errors.loadPlayer")}
+            {formatMessage(refreshError)}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"

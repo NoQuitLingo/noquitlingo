@@ -65,6 +65,43 @@ const baseProps = {
 };
 
 describe("ComicReaderView OCR behavior", () => {
+  it("offers a retry only for actionable reader notices", async () => {
+    const onRetryLoad = vi.fn();
+    const view = render(
+      <ComicReaderShell
+        {...baseProps}
+        onRetryLoad={onRetryLoad}
+        readerNotice={{
+          message: describeMessage("content:comic.resumePendingPreview"),
+          retryable: false,
+        }}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Page progress is not saved/,
+    );
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    view.rerender(
+      <ComicReaderShell
+        {...baseProps}
+        onRetryLoad={onRetryLoad}
+        readerNotice={{
+          message: describeMessage("content:comic.refreshFailed"),
+          retryable: true,
+        }}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(/You can keep reading/);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetryLoad).toHaveBeenCalledOnce();
+    view.rerender(
+      <ComicReaderShell {...baseProps} onRetryLoad={onRetryLoad} />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
   it("uses the icon-only header action for normal back navigation", async () => {
     const user = userEvent.setup();
     const onBack = vi.fn();

@@ -85,7 +85,6 @@ export function useReviewWorkspaceData(
     scope: preview.scope,
     loading: !initialData && preview.loading,
     complete: Boolean(initialData) || preview.complete,
-    savedPreview: !initialData && preview.savedPreview,
     ready: {
       sentence: Boolean(initialData || preview.sentence),
       reading: Boolean(initialData || preview.reading),

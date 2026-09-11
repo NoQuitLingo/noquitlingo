@@ -99,7 +99,9 @@ export default function PodcastLibraryView() {
         {
           titleDescriptor: describeMessage("podcast:library.unavailableTitle"),
           messageDescriptor: describeMessage(
-            "podcast:errors.subscriptionsLoad",
+            subscriptions.data.value
+              ? "sources:library.errors.refreshMessage"
+              : "podcast:errors.subscriptionsLoad",
           ),
         },
         { operation: "podcast.subscriptions.load" },
@@ -591,7 +593,11 @@ export default function PodcastLibraryView() {
               className="rounded-lg border border-status-error-fg/30 bg-status-error-fg/10 p-4"
             >
               <h2 className="font-semibold text-status-error-fg">
-                {t("podcast:library.unavailableTitle")}
+                {t(
+                  subscriptions.data.value
+                    ? "sources:library.errors.refreshTitle"
+                    : "podcast:library.unavailableTitle",
+                )}
               </h2>
               <p className="mt-1 text-sm text-text-secondary">
                 {formatMessage(error)}

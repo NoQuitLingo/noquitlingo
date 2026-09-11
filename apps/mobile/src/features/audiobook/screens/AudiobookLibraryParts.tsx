@@ -97,7 +97,7 @@ export function AudiobookLibraryContent({
             refreshFailed ? (
               <View accessibilityLiveRegion="polite" className="mb-4">
                 <Text className="text-text-muted">
-                  {t("content:audiobook.checkConnection")}
+                  {t("sources:library.errors.refreshMessage")}
                 </Text>
                 <TouchableOpacity
                   accessibilityRole="button"

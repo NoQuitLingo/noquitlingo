@@ -302,7 +302,9 @@ export default function PodcastFeedDetailView() {
     feedModel.data.failure ??
     feedModel.data.stateFailure ??
     liveJobs.data.failure;
-  const error = readFailure ? t("podcast:errors.feedLoad") : null;
+  const error = readFailure
+    ? t(feed ? "podcast:feed.refreshFailedMessage" : "podcast:errors.feedLoad")
+    : null;
   const retryReads = async () => {
     await Promise.all([
       feedModel.actions.retry(),

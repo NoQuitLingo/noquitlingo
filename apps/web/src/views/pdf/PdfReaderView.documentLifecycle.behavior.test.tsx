@@ -1,4 +1,8 @@
 import { screen, waitFor } from "@testing-library/react";
+import {
+  getPdfReadModelTestCache,
+  restartPdfReadModelTestRuntime,
+} from "./pdfReadModelTestAdapter";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -289,6 +293,78 @@ describe("PdfReaderView document lifecycle and progress", () => {
     expect(screen.getByText("Loading PDF document…")).toBeVisible();
   });
 
+  it.each([0, 3_600_001])(
+    "keeps a %i ms old cached PDF silent when resume is ready",
+    async (age) => {
+      const first = renderReader();
+      await screen.findByLabelText("PDF page 1 canvas");
+      await waitFor(async () =>
+        expect((await getPdfReadModelTestCache().usage()).entries).toBe(1),
+      );
+      first.unmount();
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + age);
+      restartPdfReadModelTestRuntime();
+      let release!: (value: unknown) => void;
+      pdfApiMocks.getPdfBundle.mockClear().mockReturnValue(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      );
+      pdfApiMocks.getPdfProgress.mockClear();
+      try {
+        renderReader();
+        await screen.findByLabelText("PDF page 1 canvas");
+        await waitFor(() =>
+          expect(pdfApiMocks.getPdfProgress).toHaveBeenCalledOnce(),
+        );
+        await waitFor(() =>
+          expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
+        );
+        expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledTimes(
+          age === 0 ? 0 : 1,
+        );
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        await userEvent.click(
+          screen.getByRole("button", { name: "Next page" }),
+        );
+        await waitFor(() =>
+          expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+            "pdf:sample-pdf:0",
+            1,
+            PDF_DOCUMENT_REVISION,
+          ),
+        );
+      } finally {
+        release(createPdfBundleMock());
+      }
+    },
+  );
+
+  it("retains readable pages and offers retry when only the manifest refresh fails", async () => {
+    const first = renderReader();
+    await screen.findByLabelText("PDF page 1 canvas");
+    await waitFor(async () =>
+      expect((await getPdfReadModelTestCache().usage()).entries).toBe(1),
+    );
+    first.unmount();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
+    restartPdfReadModelTestRuntime();
+    pdfApiMocks.getPdfBundle.mockRejectedValueOnce(
+      new Error("private refresh detail"),
+    );
+    renderReader();
+    await screen.findByText(
+      "We couldn't refresh this PDF. You can keep reading. Try again.",
+    );
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(screen.queryByText("private refresh detail")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+  });
+
   it("moves between pages and persists PDF page progress", async () => {
     const user = userEvent.setup();
     renderReader();
@@ -328,6 +404,10 @@ describe("PdfReaderView document lifecycle and progress", () => {
     );
     renderReader();
     expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Page progress is not saved/,
+    );
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
     expect(pdfApiMocks.putPdfProgress).not.toHaveBeenCalled();

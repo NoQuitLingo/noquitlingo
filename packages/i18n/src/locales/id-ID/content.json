@@ -30,7 +30,7 @@
     "playFailed": "Kami tidak dapat memutar audio ini. Coba lagi."
   },
   "pdf": {
-    "cachedPreview": "Menampilkan pratinjau dokumen yang tersimpan.",
+    "refreshFailed": "PDF ini tidak dapat diperbarui. Anda tetap dapat membaca. Coba lagi.",
     "resumePendingPreview": "Kamu dapat menjelajahi PDF ini. Kemajuan halaman tidak disimpan sampai posisi bacamu dikonfirmasi.",
     "title": "PDF",
     "readerTitle": "Pembaca PDF",
@@ -163,7 +163,7 @@
     }
   },
   "comic": {
-    "cachedPreview": "Menampilkan pratinjau dokumen yang tersimpan.",
+    "refreshFailed": "Komik ini tidak dapat diperbarui. Anda tetap dapat membaca. Coba lagi.",
     "resumePendingPreview": "Anda dapat menjelajahi komik ini. Progres halaman tidak disimpan sampai posisi membaca Anda dikonfirmasi.",
     "documentChanged": "Komik ini telah berubah. Muat ulang sebelum menyimpan progres.",
     "title": "Komik",

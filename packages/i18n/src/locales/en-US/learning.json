@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "Response not saved",
       "responseNotSavedMessage": "Your response wasn't saved. Stay here and try again.",
       "invalidHelpResponse": "Sentence help returned an invalid response. Try again.",
-      "helpUnavailable": "Sentence help could not be loaded. Check your connection and try again."
+      "helpUnavailable": "Sentence help could not be loaded. Check your connection and try again.",
+      "refreshFailed": "We couldn't update your study details. You can keep studying. Try again."
     }
   },
   "sentenceReview": {
@@ -419,7 +420,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "Showing a saved preview. Available reviews are checked when you start.",
     "activityTitle": "Review",
     "reviewModes": "Review modes",
     "loading": "Loading review queues…",

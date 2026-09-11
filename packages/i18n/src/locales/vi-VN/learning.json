@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "Chưa lưu câu trả lời",
       "responseNotSavedMessage": "Câu trả lời của bạn chưa được lưu. Hãy ở lại đây và thử lại.",
       "invalidHelpResponse": "Trợ giúp câu đã trả về phản hồi không hợp lệ. Hãy thử lại.",
-      "helpUnavailable": "Không thể tải trợ giúp câu. Hãy kiểm tra kết nối rồi thử lại."
+      "helpUnavailable": "Không thể tải trợ giúp câu. Hãy kiểm tra kết nối rồi thử lại.",
+      "refreshFailed": "Không thể cập nhật thông tin học. Bạn vẫn có thể tiếp tục học. Vui lòng thử lại."
     }
   },
   "sentenceReview": {
@@ -416,7 +417,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "Đang hiển thị bản xem trước đã lưu. Nội dung ôn tập có sẵn sẽ được kiểm tra khi bắt đầu.",
     "activityTitle": "Ôn tập",
     "reviewModes": "Chế độ ôn tập",
     "loading": "Đang tải hàng đợi ôn tập…",

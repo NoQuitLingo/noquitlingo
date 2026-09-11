@@ -30,7 +30,6 @@ import type {
   PracticeTurnResponse,
 } from "../../views/practice/types";
 import ReviewHub, {
-  ReviewCachedPreviewNotice,
   ReviewWorkspaceError,
   ReviewWorkspaceLoading,
 } from "../../views/ReviewHub";
@@ -764,7 +763,6 @@ export const PerformanceWidgets: Story = {
 export const ReviewHubLoadingAndRecovery: Story = {
   render: () => (
     <div className="min-h-screen space-y-5 bg-surface-canvas p-6">
-      <ReviewCachedPreviewNotice />
       <ReviewWorkspaceLoading />
       <ReviewWorkspaceError
         message={describeMessage("learning:reviewHub.unavailableMessage")}

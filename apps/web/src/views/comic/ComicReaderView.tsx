@@ -20,8 +20,10 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  getVisualReaderNotice,
   notifyContentProgressChanged,
   type LookupOrigin,
+  type VisualReaderNotice,
 } from "@lumoralingo/shared";
 import {
   comicActivity,
@@ -209,7 +211,7 @@ export interface ComicReaderShellProps {
   fitMode: FitMode;
   loading: boolean;
   error?: MessageDescriptor | null;
-  cacheStatusMessage?: MessageDescriptor | null;
+  readerNotice?: VisualReaderNotice | null;
   imageError: boolean;
   imageRetryKey?: number;
   scrollLoadedPageIndexes?: Set<number>;
@@ -886,9 +888,11 @@ function ComicReaderContent({
           response.result.target.index !== currentPage)
       ) {
         setCurrentOcrResult(null);
-        setOcrStatus("unavailable");
+        setOcrStatus(source === "scan" ? "unavailable" : "idle");
         setOcrStatusMessage(
-          describeMessage("content:comic.ocrNotAvailablePage"),
+          source === "scan"
+            ? describeMessage("content:comic.ocrNotAvailablePage")
+            : null,
         );
         return;
       }
@@ -902,14 +906,18 @@ function ComicReaderContent({
         }
 
         setCurrentOcrResult(null);
-        setOcrStatus("no_text");
-        setOcrStatusMessage(describeMessage("content:comic.ocrNoGeometry"));
+        setOcrStatus(source === "scan" ? "no_text" : "idle");
+        setOcrStatusMessage(
+          source === "scan"
+            ? describeMessage("content:comic.ocrNoGeometry")
+            : null,
+        );
         return;
       }
 
       setCurrentOcrResult(null);
       if (response.status === "no_text") {
-        setOcrStatus("no_text");
+        setOcrStatus(source === "scan" ? "no_text" : "idle");
         setOcrStatusMessage(
           source === "scan"
             ? describeMessage("content:comic.ocrNoTextPage")
@@ -931,9 +939,17 @@ function ComicReaderContent({
       }
 
       setOcrStatus(
-        response.status === "unavailable" ? "unavailable" : "failed",
+        source === "status"
+          ? "idle"
+          : response.status === "unavailable"
+            ? "unavailable"
+            : "failed",
       );
-      setOcrStatusMessage(describeMessage("content:comic.ocrNotAvailablePage"));
+      setOcrStatusMessage(
+        source === "scan"
+          ? describeMessage("content:comic.ocrNotAvailablePage")
+          : null,
+      );
     },
     [currentPage, documentRevision, sourceId],
   );
@@ -995,10 +1011,10 @@ function ComicReaderContent({
         await handleDocumentFailure(error);
         if (ocrRequestSeqRef.current !== requestSeq) return;
         setCurrentOcrResult(null);
-        setOcrStatus("unavailable");
-        setOcrStatusMessage(
-          describeMessage("content:comic.ocrNotAvailablePage"),
-        );
+        // An optional background check is not a failed user scan. Document
+        // permission/revision failures above still retain their own recovery.
+        setOcrStatus("idle");
+        setOcrStatusMessage(null);
       }
     })();
 
@@ -1782,20 +1798,15 @@ function ComicReaderContent({
         }
         onBackToLibrary={() => navigate("/comic")}
         onRetryLoad={() => void model.actions.retry()}
-        cacheStatusMessage={
-          bundle &&
-          (documentChanged ||
-            model.data.revisionChanged ||
-            model.data.savedPreview ||
-            !model.data.resume ||
-            model.data.error)
-            ? describeMessage(
-                documentChanged || model.data.revisionChanged
-                  ? "content:comic.documentChanged"
-                  : !model.data.resume
-                    ? "content:comic.resumePendingPreview"
-                    : "content:comic.cachedPreview",
-              )
+        readerNotice={
+          bundle
+            ? getVisualReaderNotice({
+                sourceType: "comic",
+                resumeReady: Boolean(model.data.resume),
+                revisionChanged: documentChanged || model.data.revisionChanged,
+                refreshFailed: Boolean(model.data.error),
+                progressFailed: Boolean(model.data.progressError),
+              })
             : null
         }
         onChangeReaderMode={changeReaderMode}
@@ -1860,7 +1871,7 @@ export function ComicReaderShell({
   fitMode,
   loading,
   error,
-  cacheStatusMessage,
+  readerNotice,
   imageError,
   imageRetryKey = 0,
   scrollLoadedPageIndexes = new Set<number>(),
@@ -2152,15 +2163,15 @@ export function ComicReaderShell({
         </div>
       </header>
 
-      {cacheStatusMessage ? (
+      {readerNotice ? (
         <div
-          role="status"
+          role={readerNotice.retryable ? "alert" : "status"}
           className="flex shrink-0 items-center gap-3 border-b border-border-default bg-surface-card px-4 py-2 text-sm text-text-secondary"
         >
           <span className="min-w-0 flex-1">
-            {formatMessage(cacheStatusMessage)}
+            {formatMessage(readerNotice.message)}
           </span>
-          {onRetryLoad ? (
+          {readerNotice.retryable && onRetryLoad ? (
             <button
               type="button"
               className="font-semibold underline"

@@ -1,4 +1,5 @@
 import React from "react";
+import { FlatList } from "react-native";
 import {
   act,
   cleanupAsync,
@@ -171,6 +172,44 @@ describe.each([
     await flush();
     expect(screen.queryByText(title)).toBeNull();
   });
+  it("keeps background refresh quiet and shows the spinner only for a gesture", async () => {
+    vi.useFakeTimers();
+    mocks.cache = new ClientReadCache(createMemoryCacheStorage());
+    mocks.cache.setScope("alice");
+    const reply = (path: string) =>
+      Response.json(path.includes("catalog/comic") ? comics : books);
+    mocks.request.mockImplementation(async (path: string) => reply(path));
+    await mount(Screen);
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(
+        CLIENT_CACHE_LIMITS.domains.navigation.freshMs + 1,
+      );
+    });
+    const pending: (() => void)[] = [];
+    mocks.request.mockImplementation(
+      (path: string) =>
+        new Promise<Response>((resolve) => {
+          pending.push(() => resolve(reply(path)));
+        }),
+    );
+    const list = () => screen.UNSAFE_getByType(FlatList);
+    await act(async () => {
+      void clients.at(-1)!.refetchQueries();
+    });
+    await flush();
+    expect(pending.length).toBeGreaterThan(0);
+    expect(list().props.refreshing).toBe(false);
+    await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+    await flush();
+    act(() => list().props.onRefresh());
+    await flush();
+    expect(list().props.refreshing).toBe(true);
+    await act(async () => pending.splice(0).forEach((resolve) => resolve()));
+    await flush();
+    expect(list().props.refreshing).toBe(false);
+  });
+
   it("withdraws eligible content immediately on confirmed denial and does not loop", async () => {
     vi.useFakeTimers();
     mocks.cache = new ClientReadCache(createMemoryCacheStorage());

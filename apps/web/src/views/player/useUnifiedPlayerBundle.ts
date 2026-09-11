@@ -158,10 +158,16 @@ export function useUnifiedPlayerBundle({
         : null,
     [core.bundle, identity, position],
   );
-  const failure =
-    core.error ??
-    liveAudio?.error ??
-    (progressError?.identity === identity ? progressError.error : null);
+  const currentProgressError =
+    progressError?.identity === identity ? progressError.error : null;
+  const failure = liveAudio?.error ?? currentProgressError ?? core.error;
+  const failureMessage = !bundle
+    ? "player:errors.openContentMessage"
+    : liveAudio?.error
+      ? "player:errors.audioUnavailableMessage"
+      : currentProgressError
+        ? "player:errors.progressLoadMessage"
+        : "player:errors.refreshContentMessage";
   const feedback = useMemo(
     () =>
       failure
@@ -171,19 +177,19 @@ export function useUnifiedPlayerBundle({
               titleDescriptor: describeMessage(
                 "player:errors.openContentTitle",
               ),
-              messageDescriptor: describeMessage(
-                "player:errors.openContentMessage",
-              ),
+              messageDescriptor: describeMessage(failureMessage),
             },
             { operation: "unified_player.bundle.load" },
           ).message
         : null,
-    [failure],
+    [failure, failureMessage],
   );
   const retry = useCallback(() => {
-    setReloadVersion((value) => value + 1);
+    // Subtitle/content retries must not rebuild healthy playback or its resume.
+    if (!bundle || liveAudio.error || currentProgressError)
+      setReloadVersion((value) => value + 1);
     void refresh();
-  }, [refresh]);
+  }, [bundle, liveAudio.error, currentProgressError, refresh]);
 
   return {
     bundle,

@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "回答を保存できませんでした",
       "responseNotSavedMessage": "回答を保存できませんでした。この画面で、もう一度お試しください。",
       "invalidHelpResponse": "文のヘルプから無効な応答が返されました。もう一度お試しください。",
-      "helpUnavailable": "文のヘルプを読み込めませんでした。接続を確認して、もう一度お試しください。"
+      "helpUnavailable": "文のヘルプを読み込めませんでした。接続を確認して、もう一度お試しください。",
+      "refreshFailed": "学習情報を更新できませんでした。引き続き学習できます。もう一度お試しください。"
     }
   },
   "sentenceReview": {
@@ -419,7 +420,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "保存済みのプレビューを表示しています。開始時に復習できる内容を確認します。",
     "activityTitle": "復習",
     "reviewModes": "復習モード",
     "loading": "復習キューを読み込み中…",

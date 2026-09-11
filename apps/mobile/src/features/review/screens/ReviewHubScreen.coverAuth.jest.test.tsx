@@ -141,7 +141,9 @@ const initialMetrics = {
 describe("ReviewHubScreen protected covers", () => {
   beforeEach(() => {
     mockReviewStorage = createMemoryCacheStorage();
-    mockReviewCache = new ClientReadCache(mockReviewStorage);
+    mockReviewCache = new ClientReadCache(mockReviewStorage, {
+      now: () => Date.now(),
+    });
     mockReviewCache.setScope("test-account");
     mockReviewQueries = createClientReadQueryClient(mockReviewCache);
     mockReviewHub.imageAuthToken = null;
@@ -223,85 +225,91 @@ describe("ReviewHubScreen protected covers", () => {
     expect(source).toEqual(initialSource);
   });
 
-  it("restores the actual RN preview before held HTTP and upload work, retains it on failure, and rechecks the launch queue", async () => {
-    const startedAt = Date.now();
-    const clock = jest.spyOn(Date, "now").mockReturnValue(startedAt);
-    const renderScreen = () => (
-      <SafeAreaProvider initialMetrics={initialMetrics}>
-        <QueryClientProvider client={mockReviewQueries.client}>
-          <ReviewHubScreen />
-        </QueryClientProvider>
-      </SafeAreaProvider>
-    );
-    let view: ReturnType<typeof render> | undefined;
-    try {
-      view = render(renderScreen());
-      expect(await screen.findByText("Continue article review")).toBeTruthy();
-      await waitFor(async () =>
-        expect((await mockReviewStorage.usage("test-account")).entries).toBe(3),
+  it.each([0, 6_000])(
+    "silently restores a %i ms old preview, retains it on failure, and rechecks the launch queue",
+    async (age) => {
+      const startedAt = Date.now();
+      const clock = jest.spyOn(Date, "now").mockReturnValue(startedAt);
+      const renderScreen = () => (
+        <SafeAreaProvider initialMetrics={initialMetrics}>
+          <QueryClientProvider client={mockReviewQueries.client}>
+            <ReviewHubScreen />
+          </QueryClientProvider>
+        </SafeAreaProvider>
       );
-      await view.unmount();
-      view = undefined;
-      mockReviewQueries.dispose();
-      mockReviewCache.dispose();
-      mockReviewCache = new ClientReadCache(mockReviewStorage);
-      mockReviewCache.setScope("test-account");
-      mockReviewQueries = createClientReadQueryClient(mockReviewCache);
-      clock.mockReturnValue(startedAt + 6_000);
-      mockReviewHub.scopeKey = "test-account";
-      mockReviewHub.flushClips.mockImplementation(() => new Promise(() => {}));
-      const fail: Array<() => void> = [];
-      for (const mock of [
-        mockReviewHub.getSentenceQueue,
-        mockReviewHub.getReadingQueue,
-        mockReviewHub.getPodcastInventory,
-      ])
-        mock.mockImplementation(
-          () =>
-            new Promise((_, reject) =>
-              fail.push(() => reject(new Error("private server error"))),
-            ),
+      let view: ReturnType<typeof render> | undefined;
+      try {
+        view = render(renderScreen());
+        expect(await screen.findByText("Continue article review")).toBeTruthy();
+        await waitFor(async () =>
+          expect((await mockReviewStorage.usage("test-account")).entries).toBe(
+            3,
+          ),
         );
-      view = render(renderScreen());
-      expect(await screen.findByText("Continue article review")).toBeTruthy();
-      expect(
-        screen.getByText(
-          "Showing a saved preview. Available reviews are checked when you start.",
-        ),
-      ).toBeTruthy();
-      await waitFor(() => expect(fail).toHaveLength(4));
-      expect(mockReviewHub.flushClips).toHaveBeenCalled();
-      expect(screen.getAllByText("Chapter 1").length).toBeGreaterThan(0);
-      await act(async () => fail.forEach((reject) => reject()));
-      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-      expect(screen.queryByText("private server error")).toBeNull();
-      expect(screen.getByText("Continue article review")).toBeTruthy();
-      mockReviewHub.getReadingQueue.mockResolvedValue({
-        due_count: 1,
-        total_count: 1,
-        items: [
-          {
-            id: 99,
-            unit_source_id: "epub:new-book:0",
-            title: "Current item",
-            metadata: {},
-          },
-        ],
-      });
-      fireEvent.press(screen.getByText("Continue article review"));
-      await waitFor(() =>
-        expect(mockReviewHub.push).toHaveBeenCalledWith(
-          "/reading/epub%3Anew-book%3A0?review_item_id=99&review_mode=content_review",
-        ),
-      );
-      expect(mockReviewHub.push).not.toHaveBeenCalledWith(
-        expect.stringContaining("review_item_id=12"),
-      );
-    } finally {
-      await view?.unmount();
-      clock.mockRestore();
-    }
-  });
+        await view.unmount();
+        view = undefined;
+        mockReviewQueries.dispose();
+        mockReviewCache.dispose();
+        mockReviewCache = new ClientReadCache(mockReviewStorage);
+        mockReviewCache.setScope("test-account");
+        mockReviewQueries = createClientReadQueryClient(mockReviewCache);
+        clock.mockReturnValue(startedAt + age);
+        mockReviewHub.scopeKey = "test-account";
+        mockReviewHub.flushClips.mockImplementation(
+          () => new Promise(() => {}),
+        );
+        const fail: Array<() => void> = [];
+        for (const mock of [
+          mockReviewHub.getSentenceQueue,
+          mockReviewHub.getReadingQueue,
+          mockReviewHub.getPodcastInventory,
+        ])
+          mock.mockImplementation(
+            () =>
+              new Promise((_, reject) =>
+                fail.push(() => reject(new Error("private server error"))),
+              ),
+          );
+        view = render(renderScreen());
+        expect(await screen.findByText("Continue article review")).toBeTruthy();
+        await waitFor(() => expect(fail).toHaveLength(age === 0 ? 1 : 4));
+        expect(
+          screen.queryByText(/saved preview|reviewHub.cachedPreview/i),
+        ).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(mockReviewHub.flushClips).toHaveBeenCalled();
+        expect(screen.getAllByText("Chapter 1").length).toBeGreaterThan(0);
+        await act(async () => fail.forEach((reject) => reject()));
+        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+        expect(screen.queryByText("private server error")).toBeNull();
+        expect(screen.getByText("Continue article review")).toBeTruthy();
+        mockReviewHub.getReadingQueue.mockResolvedValue({
+          due_count: 1,
+          total_count: 1,
+          items: [
+            {
+              id: 99,
+              unit_source_id: "epub:new-book:0",
+              title: "Current item",
+              metadata: {},
+            },
+          ],
+        });
+        fireEvent.press(screen.getByText("Continue article review"));
+        await waitFor(() =>
+          expect(mockReviewHub.push).toHaveBeenCalledWith(
+            "/reading/epub%3Anew-book%3A0?review_item_id=99&review_mode=content_review",
+          ),
+        );
+        expect(mockReviewHub.push).not.toHaveBeenCalledWith(
+          expect.stringContaining("review_item_id=12"),
+        );
+      } finally {
+        await view?.unmount();
+        clock.mockRestore();
+      }
+    },
+  );
 });
 // The scoped image model owns authorization and has dedicated isolation tests.
 jest.mock("../../../components/CachedCoverImage", () => ({

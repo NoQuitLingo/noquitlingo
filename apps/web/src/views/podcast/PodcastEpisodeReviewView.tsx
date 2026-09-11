@@ -447,11 +447,18 @@ function PodcastEpisodeReviewContent({
     episodeId != null &&
     (core.data.error ||
       core.data.cacheResult?.refreshFailed ||
-      playback.error ||
       updates.data.error)
-      ? describeMessage("podcast:review.audio.loadMessage")
+      ? describeMessage(
+          bundle
+            ? "player:errors.refreshContentMessage"
+            : "player:errors.transcriptLoadMessage",
+        )
       : null;
-  const visibleAudioFailure = audioFailure ?? contentFailure;
+  const visibleAudioFailure =
+    audioFailure ??
+    (playback.error
+      ? describeMessage("podcast:review.audio.loadMessage")
+      : null);
   const { refresh: refreshCore } = core.actions;
   const reviewResource = useMemo<ActivityResourceRef | null>(() => {
     if (!effectiveItem) return null;
@@ -1078,9 +1085,11 @@ function PodcastEpisodeReviewContent({
       setAudioFailure(null);
       setAudioRetryKey((value) => value + 1);
     }
+  }, [audioFailure, playback.error]);
+  const handleRetryContent = useCallback(() => {
     void refreshCore();
     void retryStatus();
-  }, [audioFailure, playback.error, refreshCore, retryStatus]);
+  }, [refreshCore, retryStatus]);
 
   const handleBackToPodcastReview = useCallback(() => {
     const currentSessionId = sessionId == null ? null : String(sessionId);
@@ -1285,6 +1294,22 @@ function PodcastEpisodeReviewContent({
             className="mt-2 rounded-lg border border-status-error-fg/40 px-3 py-2 font-semibold hover:bg-status-error-fg/10"
           >
             {t("podcast:actions.tryAgain")}
+          </button>
+        </section>
+      ) : null}
+
+      {contentFailure ? (
+        <section
+          role="status"
+          className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-4xl rounded-2xl border border-border-default bg-surface-card px-4 py-3 text-sm text-text-secondary"
+        >
+          <p>{formatMessage(contentFailure)}</p>
+          <button
+            type="button"
+            onClick={handleRetryContent}
+            className="mt-2 font-semibold underline"
+          >
+            {t("common:actions.retry")}
           </button>
         </section>
       ) : null}

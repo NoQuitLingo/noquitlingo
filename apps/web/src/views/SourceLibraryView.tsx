@@ -937,7 +937,9 @@ export default function SourceLibraryView() {
             "sources:library.errors.sourcesTitle",
           ),
           messageDescriptor: describeMessage(
-            "sources:library.errors.sourcesMessage",
+            shelf.data.hasDirectory
+              ? "sources:library.errors.refreshMessage"
+              : "sources:library.errors.sourcesMessage",
           ),
         }).messageDescriptor,
       )

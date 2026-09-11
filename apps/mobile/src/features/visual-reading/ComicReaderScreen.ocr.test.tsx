@@ -1094,6 +1094,7 @@ describe("ComicReaderScreen OCR", () => {
       await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
       expect(screen.getByTestId("visual-page-image")).toBeTruthy();
       expect(screen.getByText(/Page progress is not saved/)).toBeTruthy();
+      expect(screen.queryByTestId("visual-reader-retry")).toBeNull();
       fireEvent.press(screen.getByLabelText("Show comic controls"));
       fireEvent.press(screen.getByTestId("comic-reader-next-page"));
       expect(
@@ -1124,6 +1125,9 @@ describe("ComicReaderScreen OCR", () => {
         screen.getByLabelText("Jump to comic page. Page 2/3"),
       ).toBeTruthy();
       expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+      // Background manifest validation is still held, but reading now works normally.
+      expect(screen.queryByTestId("visual-reader-cache-status")).toBeNull();
+      expect(screen.queryByTestId("visual-reader-retry")).toBeNull();
     } finally {
       releaseBundle(threePageComic());
       releaseProgress({
@@ -1133,6 +1137,107 @@ describe("ComicReaderScreen OCR", () => {
       });
     }
   });
+
+  it.each(["comic", "pdf"] as const)(
+    "silently restores fresh %s content while keeping progress writable",
+    async (kind) => {
+      const { default: ComicReader, PdfReaderScreen } =
+        await import("./ComicReaderScreen");
+      const Reader = kind === "comic" ? ComicReader : PdfReaderScreen;
+      const bundleMock =
+        kind === "comic"
+          ? comicReaderMocks.getComicBundle
+          : comicReaderMocks.getPdfBundle;
+      const progressMock =
+        kind === "comic"
+          ? comicReaderMocks.getComicProgress
+          : comicReaderMocks.getPdfProgress;
+      const itemId = kind === "comic" ? "book-one" : "pdf-one";
+      bundleMock.mockResolvedValue({
+        ...threePageComic(),
+        source_type: kind,
+        metadata: {
+          document_revision:
+            kind === "comic" ? COMIC_DOCUMENT_REVISION : PDF_DOCUMENT_REVISION,
+        },
+      });
+      await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
+      await waitFor(async () =>
+        expect((await storage.usage("reader-account")).entries).toBe(1),
+      );
+      await cleanupAsync();
+      queries.dispose();
+      cache.dispose();
+      cache = new ClientReadCache(storage);
+      cache.setScope("reader-account");
+      queries = createClientReadQueryClient(cache);
+      bundleMock.mockClear();
+      progressMock.mockClear();
+      await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
+      await waitFor(() => expect(progressMock).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
+      );
+      expect(screen.getByTestId("visual-page-image")).toBeTruthy();
+      expect(bundleMock).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("visual-reader-cache-status")).toBeNull();
+      expect(screen.queryByTestId("visual-reader-retry")).toBeNull();
+      fireEvent.press(
+        screen.getByLabelText(
+          `Show ${kind === "comic" ? "comic" : "PDF"} controls`,
+        ),
+      );
+      fireEvent.press(screen.getByTestId("comic-reader-next-page"));
+      await waitFor(
+        () =>
+          expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
+            expect.objectContaining({
+              source_type: kind,
+              anchor: { kind: "page", index: 1 },
+            }),
+          ),
+        { timeout: 2_000 },
+      );
+    },
+  );
+
+  it.each(["comic", "pdf"] as const)(
+    "offers recovery for a retained %s whose refresh failed after resume succeeded",
+    async (kind) => {
+      const { default: ComicReader, PdfReaderScreen } =
+        await import("./ComicReaderScreen");
+      const Reader = kind === "comic" ? ComicReader : PdfReaderScreen;
+      const bundleMock =
+        kind === "comic"
+          ? comicReaderMocks.getComicBundle
+          : comicReaderMocks.getPdfBundle;
+      const itemId = kind === "comic" ? "book-one" : "pdf-one";
+      await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
+      await waitFor(async () =>
+        expect((await storage.usage("reader-account")).entries).toBe(1),
+      );
+      await cleanupAsync();
+      queries.dispose();
+      cache.dispose();
+      vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
+      cache = new ClientReadCache(storage);
+      cache.setScope("reader-account");
+      queries = createClientReadQueryClient(cache);
+      bundleMock.mockRejectedValueOnce(new Error("private refresh detail"));
+      await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
+      await waitFor(() =>
+        expect(screen.getByText(/You can keep reading/)).toBeTruthy(),
+      );
+      expect(screen.getByRole("alert")).toBeTruthy();
+      expect(screen.getByTestId("visual-page-image")).toBeTruthy();
+      expect(screen.queryByText("private refresh detail")).toBeNull();
+      fireEvent.press(screen.getByTestId("visual-reader-retry"));
+      await waitFor(() =>
+        expect(screen.queryByTestId("visual-reader-cache-status")).toBeNull(),
+      );
+      expect(screen.getByTestId("visual-page-image")).toBeTruthy();
+    },
+  );
 
   it.each(["comic", "pdf"] as const)(
     "keeps a %s preview on resume failure and permits saving only after explicit confirmation",

@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "Jawaban tidak disimpan",
       "responseNotSavedMessage": "Jawaban Anda tidak disimpan. Tetap di sini dan coba lagi.",
       "invalidHelpResponse": "Bantuan kalimat mengembalikan jawaban yang tidak valid. Coba lagi.",
-      "helpUnavailable": "Bantuan kalimat tidak dapat dimuat. Periksa koneksi Anda lalu coba lagi."
+      "helpUnavailable": "Bantuan kalimat tidak dapat dimuat. Periksa koneksi Anda lalu coba lagi.",
+      "refreshFailed": "Informasi belajar tidak dapat diperbarui. Anda dapat terus belajar. Coba lagi."
     }
   },
   "sentenceReview": {
@@ -416,7 +417,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "Menampilkan pratinjau tersimpan. Materi ulasan yang tersedia akan diperiksa saat dimulai.",
     "activityTitle": "Ulasan",
     "reviewModes": "Mode ulasan",
     "loading": "Memuat antrean ulasan…",

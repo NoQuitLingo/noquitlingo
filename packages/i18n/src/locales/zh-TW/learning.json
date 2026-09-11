@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "未能儲存回答",
       "responseNotSavedMessage": "你的回答尚未儲存，請留在此頁重試。",
       "invalidHelpResponse": "句子輔助返回了無效內容，請重試。",
-      "helpUnavailable": "無法載入句子輔助，請檢查網路連線後重試。"
+      "helpUnavailable": "無法載入句子輔助，請檢查網路連線後重試。",
+      "refreshFailed": "無法更新學習資訊。你仍可繼續學習，請重試。"
     }
   },
   "sentenceReview": {
@@ -419,7 +420,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "目前顯示已儲存的預覽。開始時會確認目前可複習的內容。",
     "activityTitle": "複習",
     "reviewModes": "複習模式",
     "loading": "正在載入複習佇列…",

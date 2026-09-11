@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentType,
 } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,7 +20,7 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { authService, readingApi, sourcesApi } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import {
@@ -1146,9 +1147,16 @@ export default function NavScreen() {
     [activeSource, openPath],
   );
 
+  const isOnline = useSyncExternalStore(
+    (listener) => onlineManager.subscribe(listener),
+    () => onlineManager.isOnline(),
+    () => true,
+  );
   const continueLoading = continueQuery.isLoading && !continueQuery.data;
   const continueError = !continueQuery.data ? continueQuery.error : null;
-  const loading = !accountCacheScopeKey || (continueLoading && !sourceSummary);
+  const loading =
+    !accountCacheScopeKey ||
+    (continueLoading && !sourceSummary && !sourceSummaryQuery.error);
   const error = !sourceSummary ? continueError : null;
   const homeSourcesLoading =
     Boolean(accountCacheScopeKey) &&
@@ -1247,6 +1255,21 @@ export default function NavScreen() {
     !collectionSourcesError &&
     activeCollectionSources.length > 0,
   );
+  const downloadsRecoveryAction =
+    view === "home" ? (
+      <TouchableOpacity
+        accessibilityRole="button"
+        testID="mobile-home-downloads-recovery"
+        className="self-start flex-row items-center gap-2 px-3 py-3 mt-3 rounded-lg border border-border-default"
+        style={nativeWindFallbacks.borderDefault}
+        onPress={() => router.push(mobileRoutes.podcastDownloadsTab() as never)}
+      >
+        <Download size={18} color={colors.text.secondary} />
+        <Text className="text-text-secondary font-semibold">
+          {t("podcast:tabs.downloads")}
+        </Text>
+      </TouchableOpacity>
+    ) : null;
   const collectionHeader = activeCollection ? (
     <View
       className="mb-5 mt-3 flex-row items-center"
@@ -1335,23 +1358,6 @@ export default function NavScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={themedNavScreenStyles.scrollContent}
         >
-          {view === "home" &&
-          (loading || error || homeSourcesLoading || homeSourcesError) ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              testID="mobile-home-downloads-recovery"
-              className="self-start flex-row items-center gap-2 px-3 py-3 mb-3 rounded-lg border border-border-default"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => {
-                router.push(mobileRoutes.podcastDownloadsTab() as never);
-              }}
-            >
-              <Download size={18} color={colors.text.secondary} />
-              <Text className="text-text-secondary font-semibold">
-                {t("podcast:tabs.downloads")}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
           {loading ? (
             <NavHomeLoadingSkeleton contentWidth={contentWidth} />
           ) : error ? (
@@ -1386,6 +1392,24 @@ export default function NavScreen() {
                   {t("common:actions.retry")}
                 </Text>
               </TouchableOpacity>
+              {downloadsRecoveryAction}
+            </View>
+          ) : null}
+
+          {view === "home" &&
+          !sourceSummary &&
+          !isOnline &&
+          !error &&
+          !homeSourcesError ? (
+            <View
+              className="bg-surface-card border border-border-default rounded-2xl p-4 mt-2"
+              style={nativeWindFallbacks.borderDefault}
+              testID="mobile-home-offline-recovery"
+            >
+              <Text className="text-text-muted text-sm">
+                {t("errors:connection.message")}
+              </Text>
+              {downloadsRecoveryAction}
             </View>
           ) : null}
 
@@ -1503,6 +1527,7 @@ export default function NavScreen() {
                         {t("navigation:dashboard.actions.retrySources")}
                       </Text>
                     </TouchableOpacity>
+                    {downloadsRecoveryAction}
                   </View>
                 ) : (
                   <View className="mt-4" testID="mobile-home-collections">

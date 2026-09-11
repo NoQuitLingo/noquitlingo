@@ -315,6 +315,14 @@ describe("unified player cached core and live owners", () => {
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBeNull();
     expect(result.current.bundle?.title).toBe("Ready transcript");
+    const audioReads = mocks.resolvePodcastAudioSource.mock.calls.length;
+    const positionReads = mocks.getLatestPosition.mock.calls.length;
+    mocks.request.mockImplementation(async () => Response.json(podcast));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.refreshFailed).toBe(false));
+    expect(result.current.audioUrl).toContain("local-audio/owned");
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(audioReads);
+    expect(mocks.getLatestPosition).toHaveBeenCalledTimes(positionReads);
   });
   it("starts local audiobook content before remote progress resolves", async () => {
     const pending = deferred<{

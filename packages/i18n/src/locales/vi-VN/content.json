@@ -30,7 +30,7 @@
     "playFailed": "Chúng tôi không thể phát âm thanh này. Hãy thử lại."
   },
   "pdf": {
-    "cachedPreview": "Đang hiển thị bản xem trước tài liệu đã lưu.",
+    "refreshFailed": "Không thể làm mới PDF này. Bạn vẫn có thể đọc tiếp. Hãy thử lại.",
     "resumePendingPreview": "Bạn có thể duyệt PDF này. Tiến độ trang chưa được lưu cho đến khi vị trí đọc của bạn được xác nhận.",
     "title": "PDF",
     "readerTitle": "Trình đọc PDF",
@@ -163,7 +163,7 @@
     }
   },
   "comic": {
-    "cachedPreview": "Đang hiển thị bản xem trước tài liệu đã lưu.",
+    "refreshFailed": "Không thể làm mới truyện tranh này. Bạn vẫn có thể đọc tiếp. Hãy thử lại.",
     "resumePendingPreview": "Bạn có thể xem truyện tranh này. Tiến độ trang sẽ không được lưu cho đến khi vị trí đọc được xác nhận.",
     "documentChanged": "Truyện tranh này đã thay đổi. Hãy tải lại trước khi lưu tiến độ.",
     "title": "Truyện tranh",

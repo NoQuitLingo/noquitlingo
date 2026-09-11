@@ -289,6 +289,7 @@
     "preparing": "這本書仍在準備中，請稍後重試。",
     "notInLibrary": "目前資料庫中沒有這本書。",
     "unavailableTitle": "暫時無法開啟書籍",
-    "loadFailed": "無法載入這本書，請重試。"
+    "loadFailed": "無法載入這本書，請重試。",
+    "refreshFailed": "無法更新閱讀資訊。你仍可繼續閱讀，請重試。"
   }
 }

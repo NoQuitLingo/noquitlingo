@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "未能保存回答",
       "responseNotSavedMessage": "你的回答尚未保存，请留在此页重试。",
       "invalidHelpResponse": "句子辅助返回了无效内容，请重试。",
-      "helpUnavailable": "无法加载句子辅助，请检查网络连接后重试。"
+      "helpUnavailable": "无法加载句子辅助，请检查网络连接后重试。",
+      "refreshFailed": "无法更新学习信息。你仍可继续学习，请重试。"
     }
   },
   "sentenceReview": {
@@ -419,7 +420,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "正在显示已保存的预览。开始时会确认当前可复习的内容。",
     "activityTitle": "复习",
     "reviewModes": "复习模式",
     "loading": "正在加载复习队列…",

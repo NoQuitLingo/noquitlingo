@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "Réponse non enregistrée",
       "responseNotSavedMessage": "Votre réponse n’a pas été enregistrée. Restez ici et réessayez.",
       "invalidHelpResponse": "L’aide sur la phrase a renvoyé une réponse non valide. Réessayez.",
-      "helpUnavailable": "Impossible de charger l’aide sur la phrase. Vérifiez votre connexion et réessayez."
+      "helpUnavailable": "Impossible de charger l’aide sur la phrase. Vérifiez votre connexion et réessayez.",
+      "refreshFailed": "Impossible de mettre à jour vos informations d’étude. Vous pouvez continuer à étudier. Réessayez."
     }
   },
   "sentenceReview": {
@@ -422,7 +423,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "Aperçu enregistré affiché. Les révisions disponibles seront vérifiées au démarrage.",
     "activityTitle": "Révision",
     "reviewModes": "Modes de révision",
     "loading": "Chargement des files de révision…",

@@ -77,7 +77,10 @@
     "pauseAudio": "無法暫停音訊，音訊可能仍在播放，請重試。",
     "playAudio": "無法播放音訊，音訊仍處于暫停狀態，請重試。",
     "seekAudio": "無法調整播放位置，已恢復到之前的位置，請重試。",
-    "playbackRate": "未更改播放速度，請重試。"
+    "playbackRate": "未更改播放速度，請重試。",
+    "refreshContentMessage": "無法更新字幕或內容資訊。目前內容仍可使用，請重試。",
+    "transcriptLoadMessage": "無法載入字幕。你仍可繼續收聽，請重試。",
+    "progressLoadMessage": "無法恢復收聽位置。你仍可繼續收聽，請重試。"
   },
   "notices": {
     "selectionAdded": "已將所選內容加入複習佇列。",

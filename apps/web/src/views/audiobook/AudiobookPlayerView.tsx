@@ -829,7 +829,7 @@ export function AudiobookPlayerShell({
           role="status"
           className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface-raised px-4 py-2 text-sm text-text-secondary"
         >
-          <span>{t("player:errors.openContentMessage")}</span>
+          <span>{t("player:errors.refreshContentMessage")}</span>
           <button
             type="button"
             onClick={onRetry}

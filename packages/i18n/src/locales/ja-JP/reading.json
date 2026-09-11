@@ -33,7 +33,10 @@
       "new": "新着",
       "done": "完了"
     },
-    "sections": { "toRead": "{{order}}. 未読", "completed": "{{order}}. 完了" },
+    "sections": {
+      "toRead": "{{order}}. 未読",
+      "completed": "{{order}}. 完了"
+    },
     "labels": {
       "unit": "ユニット",
       "chapter": "章",
@@ -205,7 +208,10 @@
     "empty": "このセッションには復習対象がありません。検索は引き続き自動保存されます。",
     "jumpToSentence": "{{target}}、文 {{sentence}} へ移動",
     "targetMeta": "{{type}} · 文 {{sentence}}",
-    "queryTypes": { "word": "単語", "phrase": "フレーズ" },
+    "queryTypes": {
+      "word": "単語",
+      "phrase": "フレーズ"
+    },
     "lookedUpAgain": "再検索済み",
     "toReview": "要復習",
     "noSentenceContext": "文脈なし",
@@ -283,6 +289,7 @@
     "preparing": "この本はまだ準備中です。しばらくしてからもう一度お試しください。",
     "notInLibrary": "この本は現在のライブラリでは利用できません。",
     "unavailableTitle": "本を利用できません",
-    "loadFailed": "この本を読み込めませんでした。もう一度お試しください。"
+    "loadFailed": "この本を読み込めませんでした。もう一度お試しください。",
+    "refreshFailed": "読書情報を更新できませんでした。引き続き読めます。もう一度お試しください。"
   }
 }

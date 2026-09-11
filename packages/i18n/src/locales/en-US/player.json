@@ -77,7 +77,10 @@
     "pauseAudio": "We couldn't pause the audio. It may still be playing. Try again.",
     "playAudio": "We couldn't play the audio. It remains paused. Try again.",
     "seekAudio": "We couldn't move playback. The previous position was restored. Try again.",
-    "playbackRate": "Playback speed wasn't changed. Try again."
+    "playbackRate": "Playback speed wasn't changed. Try again.",
+    "refreshContentMessage": "We couldn't update the transcript or content details. Your current content is still available. Try again.",
+    "transcriptLoadMessage": "We couldn't load the transcript. You can still listen. Try again.",
+    "progressLoadMessage": "We couldn't restore your listening position. You can still listen. Try again."
   },
   "notices": {
     "selectionAdded": "Added selection to review queue.",

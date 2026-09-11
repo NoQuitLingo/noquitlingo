@@ -4,7 +4,6 @@ import { message as describeMessage } from "@lumoralingo/i18n";
 
 import {
   ReviewModeCard,
-  ReviewCachedPreviewNotice,
   ReviewHubFeedbackNotice,
   ReviewHubLoadingState,
   ReviewWorkspaceEmpty,
@@ -130,7 +129,6 @@ export const EmptyReviewStates = {
 export const LoadingAndCachedRecoveryStates = {
   render: () => (
     <View className="gap-4">
-      <ReviewCachedPreviewNotice />
       <ReviewHubLoadingState />
       <ReviewHubFeedbackNotice
         message={describeMessage("learning:reviewHub.unavailableMessage")}

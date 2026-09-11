@@ -77,7 +77,10 @@
     "pauseAudio": "Das Audio konnte nicht pausiert werden und wird möglicherweise weiter abgespielt. Versuchen Sie es erneut.",
     "playAudio": "Das Audio konnte nicht abgespielt werden und bleibt pausiert. Versuchen Sie es erneut.",
     "seekAudio": "Die Wiedergabeposition konnte nicht geändert werden. Die vorherige Position wurde wiederhergestellt. Versuchen Sie es erneut.",
-    "playbackRate": "Die Wiedergabegeschwindigkeit wurde nicht geändert. Versuchen Sie es erneut."
+    "playbackRate": "Die Wiedergabegeschwindigkeit wurde nicht geändert. Versuchen Sie es erneut.",
+    "refreshContentMessage": "Das Transkript oder die Inhaltsinformationen konnten nicht aktualisiert werden. Der aktuelle Inhalt bleibt verfügbar. Versuche es erneut.",
+    "transcriptLoadMessage": "Das Transkript konnte nicht geladen werden. Du kannst weiterhören. Versuche es erneut.",
+    "progressLoadMessage": "Deine Wiedergabeposition konnte nicht wiederhergestellt werden. Du kannst weiterhören. Versuche es erneut."
   },
   "notices": {
     "selectionAdded": "Auswahl zur Wiederholungswarteschlange hinzugefügt.",

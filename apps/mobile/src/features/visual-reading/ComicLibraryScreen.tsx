@@ -28,6 +28,7 @@ import {
   reportMobileActionFailure,
 } from "../../utils/mobileActionFailure";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { useManualRefresh } from "../../hooks/useManualRefresh";
 import { getComicSourceId } from "./comicReaderState";
 import {
   refreshVisualReadingIndex,
@@ -60,6 +61,10 @@ export default function ComicLibraryScreen() {
     locale,
   });
   const { refresh } = library.actions;
+  const manualRefresh = useManualRefresh(
+    refresh,
+    getMobileClientCache().getScope(),
+  );
   const hasFocused = useRef(false);
 
   const items = useMemo(
@@ -229,7 +234,7 @@ export default function ComicLibraryScreen() {
         {library.data.failure && library.data.hasContent ? (
           <View className="mb-3">
             <Text className="text-text-muted">
-              {t("content:comic.mobileLibraryFailed")}
+              {t("sources:library.errors.refreshMessage")}
             </Text>
             <TouchableOpacity
               accessibilityRole="button"
@@ -298,8 +303,8 @@ export default function ComicLibraryScreen() {
         ) : (
           <FlatList
             data={items}
-            refreshing={library.data.isRefreshing}
-            onRefresh={retryCatalogLoad}
+            refreshing={manualRefresh.refreshing}
+            onRefresh={() => void manualRefresh.refresh()}
             keyExtractor={(item, index) =>
               getComicItemId(item) || `comic-${index}`
             }

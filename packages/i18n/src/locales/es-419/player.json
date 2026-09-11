@@ -44,7 +44,10 @@
     "playAudio": "Reproducir audio",
     "pauseAudio": "Pausar audio"
   },
-  "state": { "on": "Activado", "off": "Desactivado" },
+  "state": {
+    "on": "Activado",
+    "off": "Desactivado"
+  },
   "errors": {
     "incompleteLink": "Este enlace de contenido está incompleto. Vuelve y elige el elemento otra vez.",
     "loadPlayer": "No pudimos cargar este reproductor. Inténtalo de nuevo.",
@@ -75,7 +78,10 @@
     "pauseAudio": "No pudimos pausar el audio. Puede seguir reproduciéndose. Inténtalo de nuevo.",
     "playAudio": "No pudimos reproducir el audio. Sigue en pausa. Inténtalo de nuevo.",
     "seekAudio": "No pudimos mover la reproducción. Se restauró la posición anterior. Inténtalo de nuevo.",
-    "playbackRate": "No se cambió la velocidad de reproducción. Inténtalo de nuevo."
+    "playbackRate": "No se cambió la velocidad de reproducción. Inténtalo de nuevo.",
+    "refreshContentMessage": "No pudimos actualizar la transcripción o los datos del contenido. El contenido actual sigue disponible. Inténtalo de nuevo.",
+    "transcriptLoadMessage": "No pudimos cargar la transcripción. Puedes seguir escuchando. Inténtalo de nuevo.",
+    "progressLoadMessage": "No pudimos recuperar tu posición de reproducción. Puedes seguir escuchando. Inténtalo de nuevo."
   },
   "notices": {
     "selectionAdded": "Se agregó la selección a la cola de repaso.",

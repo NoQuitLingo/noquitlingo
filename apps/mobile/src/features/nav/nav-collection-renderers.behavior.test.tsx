@@ -1,5 +1,6 @@
 import React from "react";
 import { FlatList } from "react-native";
+import { onlineManager } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -193,7 +194,8 @@ vi.mock("@lumoralingo/store", () => ({
   useCurrentUser: () => navScreenMocks.currentUser,
 }));
 
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useQueryClient: () => ({
     refetchQueries: navScreenMocks.refetchQueries,
   }),
@@ -351,6 +353,7 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.sourceSummaryOverride = undefined;
     navScreenMocks.sourceSummaryUnavailable = false;
     navScreenMocks.sourceSummaryLoading = false;
+    onlineManager.setOnline(true);
     navScreenMocks.continueUnavailable = false;
     navScreenMocks.continueLoading = false;
     navScreenMocks.ocrListeners.clear();
@@ -633,12 +636,20 @@ describe("mobile nav collection renderers", () => {
     expect(navScreenMocks.refetch).toHaveBeenCalled();
   });
 
-  it.each(["loading", "unavailable", "sources-unavailable"])(
-    "opens local downloads without waiting for %s Home requests after cache clearing",
+  it.each([
+    "offline-loading",
+    "unavailable",
+    "sources-unavailable",
+    "sources-failed-continue-pending",
+  ])(
+    "opens downloads from contextual recovery for %s after cache clearing",
     async (state) => {
-      navScreenMocks.sourceSummaryLoading = state === "loading";
-      navScreenMocks.continueLoading = state === "loading";
-      navScreenMocks.sourceSummaryUnavailable = state !== "loading";
+      onlineManager.setOnline(state !== "offline-loading");
+      navScreenMocks.sourceSummaryLoading = state === "offline-loading";
+      navScreenMocks.continueLoading =
+        state === "offline-loading" ||
+        state === "sources-failed-continue-pending";
+      navScreenMocks.sourceSummaryUnavailable = state !== "offline-loading";
       navScreenMocks.continueUnavailable = state === "unavailable";
       await renderNavScreen();
 
@@ -650,6 +661,19 @@ describe("mobile nav collection renderers", () => {
       expect(navScreenMocks.refetch).not.toHaveBeenCalled();
     },
   );
+
+  it("does not insert a Downloads action during ordinary Home loading", async () => {
+    navScreenMocks.sourceSummaryLoading = true;
+    navScreenMocks.continueLoading = true;
+    await renderNavScreen();
+    expect(screen.queryByTestId("mobile-home-downloads-recovery")).toBeNull();
+    expect(screen.queryByTestId("mobile-home-offline-recovery")).toBeNull();
+    await act(async () => onlineManager.setOnline(false));
+    expect(screen.getByTestId("mobile-home-offline-recovery")).toBeTruthy();
+    expect(screen.getByTestId("mobile-home-downloads-recovery")).toBeTruthy();
+    await act(async () => onlineManager.setOnline(true));
+    expect(screen.queryByTestId("mobile-home-downloads-recovery")).toBeNull();
+  });
 
   it("uses the ordinary Podcast entry when Home collections are available", async () => {
     await renderNavScreen();

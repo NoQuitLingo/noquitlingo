@@ -90,7 +90,9 @@
       "tryAgain": "Intentar de nuevo",
       "dismiss": "Descartar"
     },
-    "success": { "markedKnown": "Se marcó “{{word}}” como conocida" },
+    "success": {
+      "markedKnown": "Se marcó “{{word}}” como conocida"
+    },
     "errors": {
       "articlesUnavailableTitle": "Artículos no disponibles",
       "articlesUnavailableMessage": "No pudimos cargar los artículos de este libro. Inténtalo de nuevo.",
@@ -119,7 +121,8 @@
       "responseNotSavedTitle": "La respuesta no se guardó",
       "responseNotSavedMessage": "Tu respuesta no se guardó. Quédate aquí e inténtalo de nuevo.",
       "invalidHelpResponse": "La ayuda de la oración devolvió una respuesta no válida. Inténtalo de nuevo.",
-      "helpUnavailable": "No se pudo cargar la ayuda de la oración. Revisa tu conexión e inténtalo de nuevo."
+      "helpUnavailable": "No se pudo cargar la ayuda de la oración. Revisa tu conexión e inténtalo de nuevo.",
+      "refreshFailed": "No pudimos actualizar tus datos de estudio. Puedes seguir estudiando. Inténtalo de nuevo."
     }
   },
   "sentenceReview": {
@@ -174,7 +177,11 @@
   "performance": {
     "title": "Estadísticas de aprendizaje",
     "activityTitle": "Estadísticas de aprendizaje",
-    "granularity": { "day": "Día", "week": "Semana", "month": "Mes" },
+    "granularity": {
+      "day": "Día",
+      "week": "Semana",
+      "month": "Mes"
+    },
     "actions": {
       "refresh": "Actualizar estadísticas",
       "retry": "Intentar de nuevo",
@@ -298,7 +305,10 @@
       "context": "Contexto",
       "preferences": "Preferencias"
     },
-    "actions": { "retry": "Intentar de nuevo", "dismiss": "Descartar" },
+    "actions": {
+      "retry": "Intentar de nuevo",
+      "dismiss": "Descartar"
+    },
     "loading": "Cargando práctica…",
     "restoring": "Restaurando sesión de práctica…",
     "settingsUnavailable": "La configuración de práctica no está disponible temporalmente.",
@@ -413,7 +423,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "Se muestra una vista previa guardada. Los repasos disponibles se comprobarán al comenzar.",
     "activityTitle": "Repaso",
     "reviewModes": "Modos de repaso",
     "loading": "Cargando colas de repaso…",
@@ -516,7 +525,11 @@
       "recentShort": "Recientes",
       "count": "Más vistos"
     },
-    "stats": { "words": "Palabras", "phrases": "Frases", "inQueue": "En cola" },
+    "stats": {
+      "words": "Palabras",
+      "phrases": "Frases",
+      "inQueue": "En cola"
+    },
     "loading": "Cargando…",
     "building": "Creando tu mapa de puntos débiles…",
     "loadedSummary": "{{loaded}} cargados / {{total}} elementos desconocidos",

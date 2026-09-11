@@ -96,7 +96,7 @@ function AudiobookLibraryContent({
       <main className="max-w-4xl mx-auto w-full flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6">
         {error && data.hasContent ? (
           <div role="status" className="mb-4 text-sm text-text-muted">
-            <p>{t("content:audiobook.loadFailed")}</p>
+            <p>{t("sources:library.errors.refreshMessage")}</p>
             <button
               type="button"
               onClick={() => void actions.refresh()}

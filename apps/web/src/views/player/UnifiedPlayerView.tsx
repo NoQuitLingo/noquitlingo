@@ -2856,7 +2856,9 @@ export default function UnifiedPlayerView() {
           role="status"
           className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default px-4 py-2 text-sm text-text-muted"
         >
-          <span>{refreshError || t("player:errors.openContentMessage")}</span>
+          <span>
+            {refreshError || t("player:errors.refreshContentMessage")}
+          </span>
           <button
             type="button"
             onClick={retryBundleLoad}

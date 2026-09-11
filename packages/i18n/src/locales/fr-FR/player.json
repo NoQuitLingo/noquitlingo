@@ -78,7 +78,10 @@
     "pauseAudio": "Impossible de mettre l’audio en pause. Il est peut-être toujours en cours de lecture. Réessayez.",
     "playAudio": "Impossible de lire l’audio. Il reste en pause. Réessayez.",
     "seekAudio": "Impossible de déplacer la lecture. La position précédente a été restaurée. Réessayez.",
-    "playbackRate": "La vitesse de lecture n’a pas été modifiée. Réessayez."
+    "playbackRate": "La vitesse de lecture n’a pas été modifiée. Réessayez.",
+    "refreshContentMessage": "Impossible de mettre à jour la transcription ou les informations du contenu. Le contenu actuel reste disponible. Réessayez.",
+    "transcriptLoadMessage": "Impossible de charger la transcription. Vous pouvez continuer à écouter. Réessayez.",
+    "progressLoadMessage": "Impossible de restaurer votre position d’écoute. Vous pouvez continuer à écouter. Réessayez."
   },
   "notices": {
     "selectionAdded": "Sélection ajoutée à la file de révision.",

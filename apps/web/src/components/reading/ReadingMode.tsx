@@ -1641,9 +1641,16 @@ const ScopedReadingMode = () => {
             setCachedReadingPreview(null);
             void shutdownTracker();
           }
+          const failureMessage =
+            options.background &&
+            activeReadingDocumentRef.current &&
+            selectedArticleRef.current &&
+            !(e instanceof ReadingProgressConflict)
+              ? describeMessage("reading:errors.refreshFailed")
+              : getArticleReaderErrorDescriptor(e);
           setArticleLoadFailure({
             targetId: sourceId,
-            message: getArticleReaderErrorDescriptor(e),
+            message: failureMessage,
             code: getArticleReaderErrorCode(e),
           });
           setProgressConflict(e instanceof ReadingProgressConflict ? e : null);
@@ -1652,17 +1659,12 @@ const ScopedReadingMode = () => {
             selectedArticleRef.current &&
             !(e instanceof CacheReadError && e.code === "obsolete")
           ) {
-            addToast(
-              formatMessage(getArticleReaderErrorDescriptor(e)),
-              "warning",
-              undefined,
-              {
-                label: t("reading:actions.tryAgain"),
-                onClick: () => {
-                  void loadArticle(sourceId, { background: true });
-                },
+            addToast(formatMessage(failureMessage), "warning", undefined, {
+              label: t("reading:actions.tryAgain"),
+              onClick: () => {
+                void loadArticle(sourceId, { background: true });
               },
-            );
+            });
           }
         }
       } finally {

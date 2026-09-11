@@ -30,7 +30,7 @@
     "playFailed": "无法播放此音频，请重试。"
   },
   "pdf": {
-    "cachedPreview": "正在显示已保存的文档预览。",
+    "refreshFailed": "无法刷新此 PDF。你仍可继续阅读，请重试。",
     "resumePendingPreview": "可以浏览此 PDF。确认阅读位置之前，不会保存翻页进度。",
     "title": "PDF",
     "readerTitle": "PDF 阅读器",
@@ -163,7 +163,7 @@
     }
   },
   "comic": {
-    "cachedPreview": "正在显示已保存的文档预览。",
+    "refreshFailed": "无法刷新此漫画。你仍可继续阅读，请重试。",
     "resumePendingPreview": "可以先浏览这本漫画。阅读位置确认前，不会保存页码进度。",
     "documentChanged": "漫画内容已更新，请重新加载后再保存进度。",
     "title": "漫画",

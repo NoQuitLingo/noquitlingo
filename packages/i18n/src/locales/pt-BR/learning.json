@@ -121,7 +121,8 @@
       "responseNotSavedTitle": "Resposta não salva",
       "responseNotSavedMessage": "Sua resposta não foi salva. Permaneça aqui e tente novamente.",
       "invalidHelpResponse": "A ajuda da frase retornou uma resposta inválida. Tente novamente.",
-      "helpUnavailable": "Não foi possível carregar a ajuda da frase. Verifique sua conexão e tente novamente."
+      "helpUnavailable": "Não foi possível carregar a ajuda da frase. Verifique sua conexão e tente novamente.",
+      "refreshFailed": "Não foi possível atualizar seus dados de estudo. Você pode continuar estudando. Tente novamente."
     }
   },
   "sentenceReview": {
@@ -422,7 +423,6 @@
     }
   },
   "reviewHub": {
-    "cachedPreview": "Exibindo uma prévia salva. As revisões disponíveis serão verificadas ao começar.",
     "activityTitle": "Revisão",
     "reviewModes": "Modos de revisão",
     "loading": "Carregando filas de revisão…",

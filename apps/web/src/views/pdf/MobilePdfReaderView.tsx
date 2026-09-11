@@ -21,7 +21,10 @@ import {
   getNativePdfSession,
   isNativePdfSessionActive,
 } from "../../lib/nativePdfSession";
-import { unwrapPdfReaderMessage } from "@lumoralingo/shared";
+import {
+  getVisualReaderNotice,
+  unwrapPdfReaderMessage,
+} from "@lumoralingo/shared";
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
@@ -182,6 +185,17 @@ function MobilePdfReaderLifetime({
   const readerMode = isReadOnlyMode ? "read-only" : "learning";
 
   const activeBundle = bundle?.id === sourceId ? bundle : null;
+  const loadNotice = activeBundle
+    ? error
+      ? { message: error, retryable: true }
+      : getVisualReaderNotice({
+          sourceType: "pdf",
+          resumeReady: Boolean(reader.data.resume),
+          revisionChanged: reader.data.revisionChanged,
+          refreshFailed: Boolean(reader.data.error),
+          progressFailed: Boolean(reader.data.progressError),
+        })
+    : null;
   const activeDocumentRevision =
     activeBundle?.metadata?.document_revision ?? null;
   const verifiedFlatPageCount =
@@ -1196,22 +1210,13 @@ function MobilePdfReaderLifetime({
         </p>
       </header>
 
-      {activeBundle &&
-      (reader.data.savedPreview || !reader.data.resume || error) ? (
+      {loadNotice ? (
         <div
-          role={error || reader.data.progressError ? "alert" : "status"}
+          role={loadNotice.retryable ? "alert" : "status"}
           className="shrink-0 border-b border-border-default px-3 py-2 text-sm text-text-secondary"
         >
-          <span>
-            {error
-              ? formatMessage(error)
-              : t(
-                  !reader.data.resume
-                    ? "content:pdf.resumePendingPreview"
-                    : "content:pdf.cachedPreview",
-                )}
-          </span>
-          {error || reader.data.error || reader.data.progressError ? (
+          <span>{formatMessage(loadNotice.message)}</span>
+          {loadNotice.retryable ? (
             <button
               type="button"
               className="ms-3 underline"

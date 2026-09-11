@@ -157,18 +157,6 @@ export function ReviewHubFeedbackNotice({
   );
 }
 
-export function ReviewCachedPreviewNotice() {
-  const { t } = useI18n();
-  return (
-    <Text
-      accessibilityLiveRegion="polite"
-      className="mt-3 text-sm text-text-muted"
-    >
-      {t("learning:reviewHub.cachedPreview")}
-    </Text>
-  );
-}
-
 export function ReviewHubLoadingState() {
   const { t } = useI18n();
   const { colors } = useMobileTheme();
@@ -840,7 +828,6 @@ export default function ReviewHubScreen() {
           />
         ) : null}
 
-        {preview.savedPreview ? <ReviewCachedPreviewNotice /> : null}
         {loading ? (
           <ReviewHubLoadingState />
         ) : !error && totalVisibleReviewState === 0 && preview.complete ? (

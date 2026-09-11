@@ -30,7 +30,7 @@
     "playFailed": "Dieses Audio konnte nicht wiedergegeben werden. Versuchen Sie es erneut."
   },
   "pdf": {
-    "cachedPreview": "Eine gespeicherte Dokumentvorschau wird angezeigt.",
+    "refreshFailed": "Dieses PDF konnte nicht aktualisiert werden. Du kannst weiterlesen. Versuche es erneut.",
     "resumePendingPreview": "Du kannst dieses PDF durchblättern. Der Seitenfortschritt wird erst gespeichert, wenn deine Leseposition bestätigt ist.",
     "title": "PDF",
     "readerTitle": "PDF-Reader",
@@ -163,7 +163,7 @@
     }
   },
   "comic": {
-    "cachedPreview": "Eine gespeicherte Dokumentvorschau wird angezeigt.",
+    "refreshFailed": "Dieser Comic konnte nicht aktualisiert werden. Du kannst weiterlesen. Versuche es erneut.",
     "resumePendingPreview": "Du kannst diesen Comic durchblättern. Der Seitenfortschritt wird erst gespeichert, wenn deine Leseposition bestätigt ist.",
     "documentChanged": "Dieser Comic wurde geändert. Lade ihn neu, bevor du den Fortschritt speicherst.",
     "title": "Comics",

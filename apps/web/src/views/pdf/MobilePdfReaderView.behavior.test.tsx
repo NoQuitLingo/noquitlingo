@@ -155,6 +155,10 @@ vi.mock("./PdfJsPage", () => ({
 }));
 
 import MobilePdfReaderView from "./MobilePdfReaderView";
+import {
+  getPdfReadModelTestCache,
+  restartPdfReadModelTestRuntime,
+} from "./pdfReadModelTestAdapter";
 
 function NavigateToBookTwoButton() {
   const navigate = useNavigate();
@@ -292,6 +296,88 @@ describe("MobilePdfReaderView", () => {
     });
     runtimeMocks.isMobilePdfDiagnosticsEnabled.mockReturnValue(false);
   });
+
+  it.each(["fresh", "refresh-pending", "refresh-failed"])(
+    "keeps embedded cached content quiet unless recovery is needed (%s)",
+    async (phase) => {
+      // Supply the independently loaded text page so this scenario isolates
+      // manifest/resume feedback rather than a text-window recovery notice.
+      const bundle = await pdfApiMocks.getPdfBundle();
+      pdfApiMocks.getPdfBundle.mockResolvedValue({
+        ...bundle,
+        metadata: {
+          ...bundle.metadata,
+          text_layer: { pages: [{ page_index: 0, spans: [] }] },
+        },
+      });
+      const renderReader = () =>
+        render(
+          <MemoryRouter initialEntries={["/mobile-pdf/book-one"]}>
+            <Routes>
+              <Route
+                path="/mobile-pdf/:itemId"
+                element={<MobilePdfReaderView />}
+              />
+            </Routes>
+          </MemoryRouter>,
+        );
+      const first = renderReader();
+      await screen.findByRole("button", { name: "mock page" });
+      await waitFor(async () =>
+        expect((await getPdfReadModelTestCache().usage()).entries).toBe(1),
+      );
+      first.unmount();
+      if (phase !== "fresh")
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_001);
+      restartPdfReadModelTestRuntime();
+      const original = pdfApiMocks.getPdfBundle.getMockImplementation()!;
+      let release: (() => void) | undefined;
+      pdfApiMocks.getPdfBundle.mockClear();
+      pdfApiMocks.getPdfProgress.mockClear();
+      if (phase === "refresh-pending")
+        pdfApiMocks.getPdfBundle.mockReturnValue(
+          new Promise((resolve) => {
+            release = () => resolve(original());
+          }),
+        );
+      if (phase === "refresh-failed")
+        pdfApiMocks.getPdfBundle.mockRejectedValueOnce(
+          new Error("private refresh detail"),
+        );
+      try {
+        renderReader();
+        await screen.findByRole("button", { name: "mock page" });
+        await waitFor(() =>
+          expect(pdfApiMocks.getPdfProgress).toHaveBeenCalledOnce(),
+        );
+        await waitFor(() =>
+          expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
+        );
+        expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledTimes(
+          phase === "fresh" ? 0 : 1,
+        );
+        if (phase === "refresh-failed") {
+          await screen.findByText(
+            "We couldn't refresh this PDF. You can keep reading. Try again.",
+          );
+          expect(screen.queryByText("private refresh detail")).toBeNull();
+          fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+          await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+          expect(
+            screen.getByRole("button", { name: "mock page" }),
+          ).toBeVisible();
+        } else {
+          expect(screen.queryByRole("status")).toBeNull();
+          expect(screen.queryByRole("alert")).toBeNull();
+          expect(
+            screen.queryByRole("button", { name: "Try again" }),
+          ).toBeNull();
+        }
+      } finally {
+        release?.();
+      }
+    },
+  );
 
   it("passes the verified page-tree policy to the mobile PDF loader", async () => {
     render(

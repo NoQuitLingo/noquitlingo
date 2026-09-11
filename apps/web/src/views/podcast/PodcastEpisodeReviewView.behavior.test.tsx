@@ -182,7 +182,8 @@ describe("PodcastEpisodeReviewView recovery", () => {
     apiMocks.getContentPlayerBundle.mockRejectedValue(new Error("temporary"));
     await user.click(screen.getByRole("button", { name: "Try audio again" }));
     expect(screen.getByText("Saved context.")).toBeVisible();
-    await waitFor(() => expect(apiMocks.request).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiMocks.getEpisode).toHaveBeenCalledTimes(2));
+    expect(apiMocks.request).toHaveBeenCalledTimes(1);
     expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/secret transport/)).toBeNull();
     const stored = await apiMocks.cache.usage();
@@ -233,6 +234,97 @@ describe("PodcastEpisodeReviewView recovery", () => {
     expect(revoke).toHaveBeenCalledWith("blob:owned-review-audio");
     vi.unstubAllGlobals();
   });
+
+  it.each(["transcript", "status"])(
+    "keeps owned audio healthy when the %s read fails, including on retry",
+    async (failure) => {
+      const user = userEvent.setup();
+      apiMocks.apiGet.mockImplementation(async (url: string) =>
+        url.endsWith("/signals")
+          ? [
+              {
+                id: 7,
+                sentence_text: "Target sentence.",
+                sentence_index: 0,
+                review_fail_count: 0,
+              },
+            ]
+          : { id: 42, title: "Downloaded review", metadata: { episode_id: 8 } },
+      );
+      apiMocks.apiPost.mockResolvedValue({ review_session_id: 12 });
+      apiMocks.getContentPlayerBundle.mockResolvedValue({
+        id: "podcast:8",
+        source_type: "podcast",
+        title: "Downloaded review",
+        blocks: [
+          {
+            type: "audio_segment",
+            text: "Target sentence.",
+            sentences: ["Target sentence."],
+            start_time: 0,
+            end_time: 6,
+          },
+        ],
+      });
+      vi.stubGlobal(
+        "URL",
+        class extends URL {
+          static revokeObjectURL = vi.fn();
+        },
+      );
+      const failedRequest =
+        failure === "transcript" ? apiMocks.request : apiMocks.statusRequest;
+      failedRequest.mockImplementation(
+        async () => new Response(null, { status: 503 }),
+      );
+      apiMocks.resolvePodcastAudioSource.mockResolvedValue({
+        audioUrl: "blob:owned-review-audio",
+        source: "cache",
+      });
+      const view = renderReview();
+      const text =
+        failure === "transcript"
+          ? "We couldn't load the transcript. You can still listen. Try again."
+          : "We couldn't update the transcript or content details. Your current content is still available. Try again.";
+      await waitFor(() => expect(screen.getByText(text)).toBeVisible());
+      await waitFor(() =>
+        expect(view.container.querySelector("audio")?.getAttribute("src")).toBe(
+          "blob:owned-review-audio",
+        ),
+      );
+      expect(
+        screen.queryByRole("button", { name: "Try audio again" }),
+      ).toBeNull();
+      const pauses = vi.mocked(HTMLMediaElement.prototype.pause).mock.calls
+        .length;
+      const audioReads = apiMocks.resolvePodcastAudioSource.mock.calls.length;
+      const contentReads = apiMocks.request.mock.calls.length;
+      apiMocks.request.mockImplementation(async () =>
+        Response.json({
+          ...(await apiMocks.getContentPlayerBundle()),
+          metadata: { transcript_revision: "legacy" },
+        }),
+      );
+      apiMocks.statusRequest.mockImplementation(async () =>
+        Response.json({
+          jobs: {},
+          transcripts: { 8: { revision: "legacy", available: true } },
+        }),
+      );
+      await user.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.queryByText(text)).toBeNull());
+      expect(apiMocks.request.mock.calls.length).toBeGreaterThan(contentReads);
+      expect(view.container.querySelector("audio")?.getAttribute("src")).toBe(
+        "blob:owned-review-audio",
+      );
+      expect(apiMocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(
+        audioReads,
+      );
+      expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(pauses);
+      expect(apiMocks.getEpisode).not.toHaveBeenCalled();
+      expect(apiMocks.apiPost).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("shows a safe retryable state when the review item cannot load", async () => {
     const user = userEvent.setup();

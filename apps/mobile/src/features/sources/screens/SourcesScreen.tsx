@@ -1216,7 +1216,9 @@ export function SourcesScreen({
     ? getMobileActionFailureFeedback(cacheFailure, {
         titleDescriptor: describeMessage("sources:library.errors.sourcesTitle"),
         messageDescriptor: describeMessage(
-          "sources:library.errors.sourcesMessage",
+          library.data.hasDirectory
+            ? "sources:library.errors.refreshMessage"
+            : "sources:library.errors.sourcesMessage",
         ),
       }).messageDescriptor
     : null;

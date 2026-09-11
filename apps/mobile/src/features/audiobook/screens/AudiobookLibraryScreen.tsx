@@ -4,6 +4,7 @@ import { authFetch } from "@lumoralingo/api";
 import { useAudiobookLibraryReadModel } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
+import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { mobileRoutes } from "../../../navigation/routes";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import {
@@ -21,6 +22,10 @@ export default function AudiobookTabScreen() {
     locale,
   });
   const error = data.failure;
+  const manualRefresh = useManualRefresh(
+    actions.refresh,
+    getMobileClientCache().getScope(),
+  );
 
   useEffect(() => {
     if (!error) return;
@@ -48,8 +53,8 @@ export default function AudiobookTabScreen() {
       books={data.books}
       onOpenBook={openBook}
       refreshFailed={Boolean(error)}
-      refreshing={data.isRefreshing}
-      onRefresh={() => void actions.refresh()}
+      refreshing={manualRefresh.refreshing}
+      onRefresh={() => void manualRefresh.refresh()}
     />
   );
 }

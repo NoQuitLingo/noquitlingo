@@ -31,6 +31,8 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
     anchor: { index: number };
   }> = [];
   const assetReads: Array<{ phase: string; revision: string | null }> = [];
+  let ocrChecks = 0;
+  let ocrScans = 0;
   let probeStarted = false;
   let releaseProbe!: () => void;
   const probeBarrier = new Promise<void>((resolve) => {
@@ -142,8 +144,18 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
       return true;
     }
     if (url.pathname === "/api/content/ocr") {
+      ocrChecks += 1;
       await route.fulfill({
-        json: { status: "missing", source_id: sourceId, result: null },
+        status: 503,
+        json: { detail: "private optional OCR failure" },
+      });
+      return true;
+    }
+    if (url.pathname === "/api/content/ocr/scan") {
+      ocrScans += 1;
+      await route.fulfill({
+        status: 503,
+        json: { detail: "private scan failure" },
       });
       return true;
     }
@@ -156,9 +168,47 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
   });
   const currentPage = (position: string) =>
     page.getByRole("banner").getByText(position, { exact: true });
+  // Ordinary restoration and an unrequested optional OCR check stay quiet.
+  const restorationStatus = page
+    .getByRole("status")
+    .filter({ hasText: /saved.*preview|Page progress is not saved/i });
   await page.goto("/comic/cached-comic");
   await expect(currentPage("Page 1/3")).toBeVisible();
   await expect.poll(() => reads.length).toBe(2);
+  await expect.poll(() => ocrChecks).toBeGreaterThan(0);
+  const scan = page.getByRole("button", { name: "OCR Scan", exact: true });
+  await expect(scan).toBeEnabled();
+  await expect(
+    page.getByText("Content OCR is not available for this page."),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "OCR Retry", exact: true }),
+  ).toHaveCount(0);
+  await scan.click();
+  await expect.poll(() => ocrScans).toBe(1);
+  await expect(
+    page.getByRole("status").filter({
+      hasText: "The service couldn't complete this action. Try again later.",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "OCR Retry", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("img", { name: "Page 1/3", exact: true }),
+  ).toBeVisible();
+  phase = "warm";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("img", { name: "Page 1/3", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => reads.filter((read) => read.phase === "warm").length)
+    .toBe(1);
+  await expect(restorationStatus).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toHaveCount(0);
   await page.clock.fastForward(3_600_001);
   phase = "held";
   try {
@@ -177,6 +227,10 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
         (read) => read.phase === "held" && read.path.endsWith("bundle"),
       )?.validator,
     ).toBe(`"comic-${revisionA}"`);
+    await expect(page.getByText(/Page progress is not saved/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Try again", exact: true }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(currentPage("Page 2/3")).toBeVisible();
     await page.clock.fastForward(2_000);
@@ -185,6 +239,10 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
     release();
   }
   await expect(page.getByText(/Page progress is not saved/)).toHaveCount(0);
+  await expect(restorationStatus).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toHaveCount(0);
   await expect(currentPage("Page 2/3")).toBeVisible();
   await page.clock.fastForward(2_000);
   await expect.poll(() => writes.length).toBe(1);

@@ -222,7 +222,10 @@
     "empty": "No hay objetivos de repaso disponibles para esta sesión. Las consultas se siguen guardando automáticamente.",
     "jumpToSentence": "Ir a {{target}}, oración {{sentence}}",
     "targetMeta": "{{type}} · oración {{sentence}}",
-    "queryTypes": { "word": "palabra", "phrase": "frase" },
+    "queryTypes": {
+      "word": "palabra",
+      "phrase": "frase"
+    },
     "lookedUpAgain": "Consultado de nuevo",
     "toReview": "Por repasar",
     "noSentenceContext": "Sin contexto de oración",
@@ -304,6 +307,7 @@
     "preparing": "Este libro aún se está preparando. Inténtalo de nuevo en un momento.",
     "notInLibrary": "Este libro no está disponible en la biblioteca actual.",
     "unavailableTitle": "Libro no disponible",
-    "loadFailed": "No pudimos cargar este libro. Inténtalo de nuevo."
+    "loadFailed": "No pudimos cargar este libro. Inténtalo de nuevo.",
+    "refreshFailed": "No pudimos actualizar tus datos de lectura. Puedes seguir leyendo. Inténtalo de nuevo."
   }
 }

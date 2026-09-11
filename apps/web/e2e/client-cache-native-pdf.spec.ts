@@ -265,6 +265,18 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     "unrelated-browser-token",
   );
 
+  phase = "warm";
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("heading", { name: "Native cached PDF" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
+  await expect
+    .poll(() => reads.filter((read) => read.phase === "warm").length)
+    .toBe(1);
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+
   await page.clock.fastForward(3_600_001);
   phase = "held";
   try {
@@ -280,6 +292,9 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     await expect
       .poll(() => reads.filter((read) => read.phase === "held").length)
       .toBe(2);
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
+      0,
+    );
     await send({ type: "GO_TO_PAGE", pageIndex: 1 });
     await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
     await page.waitForTimeout(650);

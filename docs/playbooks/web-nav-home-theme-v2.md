@@ -19,6 +19,10 @@ description: Use when changing /nav information architecture, no-history onboard
   A cached publication must end initial skeletons while the refresh is pending;
   an expired/denied publication must be removed, including when a refresh hangs.
   Never persist resolved token-bearing media URLs or raw index error details.
+  Mobile Continue entry treats an in-flight foreground refresh with no eligible
+  data as loading, even when `isLoading` is false and the prior cache-expiry/error
+  state still exists. Show failure recovery only after the replacement request
+  settles; keep other Home source rails mounted during this refresh.
 
 ## No-History State Rules
 
@@ -32,10 +36,12 @@ description: Use when changing /nav information architecture, no-history onboard
 - Entering podcast collection/source-detail should auto-route directly to `/podcast`.
 - Podcast workspace navigation should rely on the global `AppTopNav`; do not add a local return-to-source action or preserve nav-origin query parameters across podcast tabs.
 - `/nav` podcast counts should use `/api/podcast/feeds` (real subscribed channels), not `/api/subscriptions` source entries.
-- Mobile Home must keep a direct Downloads action while uncached dashboard or
-  collection requests are loading or failed. Explicit audio downloads outlive a
-  temporary-cache clear, so access to `/podcast?tab=downloads` must not depend on
-  the disposable Home snapshot or a successful server request.
+- Mobile Home keeps Downloads inside its unavailable-sources recovery state,
+  including known device disconnection before pending requests finish. Ordinary
+  loading must not inject a Downloads shortcut above Home. Explicit downloads
+  outlive temporary-cache clearing; recovery access to `/podcast?tab=downloads`
+  must not depend on a successful Home request. Use the existing connectivity
+  owner (device connectivity, not public Internet reachability).
 
 ## Resume and Progress Contracts
 

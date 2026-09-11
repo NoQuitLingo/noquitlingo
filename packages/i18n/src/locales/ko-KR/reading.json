@@ -215,7 +215,10 @@
     "empty": "이 세션에 사용할 수 있는 복습 대상이 없습니다. 검색한 항목은 계속 자동 저장됩니다.",
     "jumpToSentence": "{{target}}, {{sentence}}번 문장으로 이동",
     "targetMeta": "{{type}} · {{sentence}}번 문장",
-    "queryTypes": { "word": "단어", "phrase": "구문" },
+    "queryTypes": {
+      "word": "단어",
+      "phrase": "구문"
+    },
     "lookedUpAgain": "다시 검색함",
     "toReview": "복습할 항목",
     "noSentenceContext": "문장 문맥 없음",
@@ -295,6 +298,7 @@
     "preparing": "이 책을 아직 준비하고 있습니다. 잠시 후 다시 시도하세요.",
     "notInLibrary": "이 책은 현재 라이브러리에서 사용할 수 없습니다.",
     "unavailableTitle": "책을 사용할 수 없음",
-    "loadFailed": "이 책을 불러오지 못했습니다. 다시 시도하세요."
+    "loadFailed": "이 책을 불러오지 못했습니다. 다시 시도하세요.",
+    "refreshFailed": "읽기 정보를 업데이트하지 못했습니다. 계속 읽을 수 있습니다. 다시 시도해 주세요."
   }
 }

@@ -289,6 +289,7 @@
     "preparing": "这本书仍在准备中，请稍后重试。",
     "notInLibrary": "当前资料库中没有这本书。",
     "unavailableTitle": "暂时无法打开书籍",
-    "loadFailed": "无法加载这本书，请重试。"
+    "loadFailed": "无法加载这本书，请重试。",
+    "refreshFailed": "无法更新阅读信息。你仍可继续阅读，请重试。"
   }
 }

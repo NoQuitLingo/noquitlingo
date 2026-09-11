@@ -281,7 +281,7 @@ export default function ComicLibraryView() {
 
           {error && library.data.hasContent ? (
             <div role="status" className="mb-4 text-sm text-text-muted">
-              <p>{formatMessage(error)}</p>
+              <p>{t("sources:library.errors.refreshMessage")}</p>
               <button
                 type="button"
                 onClick={() => void loadComics("retry")}

@@ -76,7 +76,10 @@
     "pauseAudio": "Chúng tôi không thể tạm dừng âm thanh. Âm thanh có thể vẫn đang phát. Hãy thử lại.",
     "playAudio": "Chúng tôi không thể phát âm thanh. Âm thanh vẫn đang tạm dừng. Hãy thử lại.",
     "seekAudio": "Chúng tôi không thể di chuyển vị trí phát. Vị trí trước đã được khôi phục. Hãy thử lại.",
-    "playbackRate": "Tốc độ phát chưa được thay đổi. Hãy thử lại."
+    "playbackRate": "Tốc độ phát chưa được thay đổi. Hãy thử lại.",
+    "refreshContentMessage": "Không thể cập nhật bản chép lời hoặc thông tin nội dung. Nội dung hiện tại vẫn khả dụng. Vui lòng thử lại.",
+    "transcriptLoadMessage": "Không thể tải bản chép lời. Bạn vẫn có thể tiếp tục nghe. Vui lòng thử lại.",
+    "progressLoadMessage": "Không thể khôi phục vị trí phát. Bạn vẫn có thể tiếp tục nghe. Vui lòng thử lại."
   },
   "notices": {
     "selectionAdded": "Đã thêm phần đã chọn vào hàng đợi ôn tập.",
