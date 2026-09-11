@@ -19,14 +19,23 @@ const fixture = vi.hoisted(() => ({
   read: vi.fn<MediaReadCache["read"]>(),
   intersect: undefined as undefined | ((visible: boolean) => void),
   disconnect: vi.fn(),
+  warm: undefined as MediaReadCache["warm"] | undefined,
 }));
-vi.mock("../lib/webClientCache", () => {
+vi.mock("../lib/webClientCache", async () => {
+  const { MediaReadCache } = await import("@lumoralingo/shared/client-cache");
+  fixture.warm = new MediaReadCache({} as never).warm;
   const cache = {
+    warm: fixture.warm,
     getScope: () => fixture.scope,
     read: fixture.read,
     subscribe: (listener: (event: MediaCacheChange) => void) => {
-      fixture.listeners.add(listener);
-      return () => fixture.listeners.delete(listener);
+      const receive = (event: MediaCacheChange) => {
+        if (event.kind === "scope" || event.scope === fixture.scope)
+          fixture.warm!.clear(event.kind === "scope" ? undefined : event.key);
+        listener(event);
+      };
+      fixture.listeners.add(receive);
+      return () => fixture.listeners.delete(receive);
     },
   };
   return { getWebMediaCache: () => cache };
@@ -52,6 +61,7 @@ function loadCover() {
   fireEvent.load(image);
 }
 beforeEach(() => {
+  fixture.warm?.clear();
   fixture.scope = "alice";
   fixture.listeners.clear();
   fixture.intersect = undefined;
@@ -72,9 +82,13 @@ beforeEach(() => {
     },
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  fixture.warm?.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
-it("admits lazy covers only near the viewport and releases cached URI leases on unmount", async () => {
+it("admits cold lazy covers only near the viewport and retains a bounded warm lease after unmount", async () => {
   const view = render(<CachedImage src={uri} alt="Cover" />);
   expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
   expect(screen.getByAltText("Cover")).not.toBeVisible();
@@ -97,6 +111,8 @@ it("admits lazy covers only near the viewport and releases cached URI leases on 
     "local",
   );
   view.unmount();
+  expect(release).not.toHaveBeenCalled();
+  fixture.warm!.clear();
   expect(release).toHaveBeenCalledOnce();
   expect(fixture.disconnect).toHaveBeenCalled();
 });
@@ -164,7 +180,7 @@ it("does not resurrect old account data after the scope is disabled during a ref
   expect(release).toHaveBeenCalledTimes(2);
 });
 
-it("never paints a source-less cover on a warm route remount, and preserves caller styles after load", async () => {
+it("reuses the loaded cover immediately on a warm route remount without waiting for storage", async () => {
   const props = {
     src: uri,
     alt: "Cover",
@@ -186,21 +202,24 @@ it("never paints a source-less cover on a warm route remount, and preserves call
   });
   first.unmount();
 
-  let restore!: (result: MediaReadResult) => void;
-  fixture.read.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        restore = resolve;
-      }),
+  fixture.read.mockImplementation(() => new Promise(() => undefined));
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(
+    120,
   );
-  render(<CachedImage {...props} />);
-  expect(screen.getByAltText("Cover")).not.toHaveAttribute("src");
-  expect(screen.getByAltText("Cover")).not.toBeVisible();
-  expect(screen.getByAltText("Cover")).toHaveStyle({ width: "120px" });
-  await waitFor(() => expect(fixture.read).toHaveBeenCalledTimes(2));
-  await act(async () => restore(cached()));
-  expect(screen.getByAltText("Cover")).not.toBeVisible();
-  loadCover();
+  render(<CachedImage {...props} loading="lazy" />);
+  expect(screen.getByAltText("Cover")).toHaveAttribute(
+    "src",
+    "blob:local-cover",
+  );
+  expect(screen.getByAltText("Cover")).toHaveStyle({
+    opacity: "0.6",
+    width: "120px",
+  });
+  expect(fixture.read).toHaveBeenCalledOnce();
+  expect(screen.getByAltText("Cover")).toHaveAttribute("loading", "eager");
+  await act(async () => fixture.intersect?.(true));
+  expect(fixture.read).toHaveBeenCalledOnce();
   expect(screen.getByAltText("Cover")).toHaveStyle({ opacity: "0.6" });
 });
 

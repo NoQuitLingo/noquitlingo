@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ImgHTMLAttributes } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ImgHTMLAttributes,
+} from "react";
 import { useWebCachedImage } from "../hooks/useWebCachedImage";
 
 type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> & {
@@ -41,9 +47,10 @@ export default function CachedImage({
   }, [loading]);
   const model = useWebCachedImage(src, visible, version);
   const imageUri = model.data.uri;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const image = element.current;
-    // A memory-cached image may already be complete when this effect attaches.
+    // Reveal an already-decoded warm URI before paint, not one passive effect
+    // later. New/failed images still stay hidden until a successful load.
     setLoadedUri(
       imageUri && image?.complete && image.naturalWidth > 0 ? imageUri : null,
     );
@@ -61,7 +68,9 @@ export default function CachedImage({
       {...props}
       ref={element}
       src={imageUri ?? undefined}
-      loading={loading}
+      // Visibility admission already bounded cold work. Do not defer decoding a
+      // local warm hit behind a second browser lazy-loading check.
+      loading={imageUri ? "eager" : loading}
       // Keep the image's layout/observer/alt semantics, but never paint the
       // browser's broken-image fallback while the local URI or image is loading.
       style={{

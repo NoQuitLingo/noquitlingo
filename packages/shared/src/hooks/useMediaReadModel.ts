@@ -19,31 +19,39 @@ type State = {
   status: "idle" | "loading" | "ready" | "denied" | "unavailable";
 };
 
-/** Pure visible-image state, not another image cache. The view owns URI leases
- * and the platform owns URL resolution, visibility/focus events and hashing. */
+/** Pure visible-image state. Views own their leases; the cache may retain a
+ * bounded warm cover lease across navigation. Platforms own hashing and paint. */
 export function useMediaReadModel(options: {
   cache: MediaReadCache;
   identity: string;
   resource: () => Promise<MediaResource | null>;
   fallbackUri: string | null;
   enabled?: boolean;
+  /** Credential-free cover descriptor; omitted for full-size page images. */
+  warmKey?: string | null;
 }) {
-  const { cache, fallbackUri, enabled = true } = options;
+  const { cache, fallbackUri, enabled = true, warmKey } = options;
   const displayMs = cache.limits?.displayMs ?? MEDIA_CACHE_LIMITS.displayMs;
   const scope = useSyncExternalStore(
     useCallback((listener) => cache.subscribe(listener), [cache]),
     () => cache.getScope(),
     () => null,
   );
-  const identity = JSON.stringify([scope, options.identity, enabled]);
+  const identity = JSON.stringify([
+    scope,
+    options.identity,
+    enabled,
+    warmKey ?? null,
+  ]);
   const currentIdentity = useRef(identity);
   currentIdentity.current = identity;
   const factory = useRef(options.resource);
   factory.current = options.resource;
+  const warm = scope && warmKey ? cache.warm?.peek(warmKey) : undefined;
   const [state, setState] = useState<State>({
     identity,
-    uri: null,
-    status: "idle",
+    uri: warm?.result.file?.uri ?? null,
+    status: warm ? "ready" : "idle",
   });
   const controller = useRef<AbortController | null>(null);
   const held = useRef<MediaReadResult | null>(null);
@@ -63,12 +71,7 @@ export function useMediaReadModel(options: {
   }, []);
   const run = useCallback(
     async (force = false) => {
-      if (
-        !enabled ||
-        !scope ||
-        !mounted.current ||
-        (!force && denied.current === identity)
-      )
+      if (!scope || !mounted.current || (!force && denied.current === identity))
         return;
       if (force) denied.current = null;
       controller.current?.abort();
@@ -85,6 +88,8 @@ export function useMediaReadModel(options: {
           result.file?.release();
           return;
         }
+        if (warmKey && resourceKey.current && cache.warm)
+          result = cache.warm.remember(warmKey, resourceKey.current, result);
         release();
         held.current = result;
         setState({
@@ -109,8 +114,20 @@ export function useMediaReadModel(options: {
             Math.max(0, result.updatedAt + displayMs - Date.now()),
           );
       };
+      const snapshot = warmKey ? cache.warm?.peek(warmKey) : undefined;
+      const restored =
+        snapshot && warmKey ? cache.warm.acquire(warmKey) : undefined;
+      if (restored) {
+        resourceKey.current = snapshot!.key;
+        accept(restored);
+        const freshMs = cache.limits?.freshMs ?? MEDIA_CACHE_LIMITS.freshMs;
+        if (!force && Date.now() < restored.updatedAt + freshMs) return;
+      }
+      if (!enabled) return;
       setState((previous) =>
-        previous.identity === identity && previous.uri
+        previous.identity === identity &&
+        previous.uri &&
+        (!warmKey || held.current)
           ? previous
           : { identity, uri: null, status: "loading" },
       );
@@ -121,6 +138,7 @@ export function useMediaReadModel(options: {
           resourceKey.current = resource?.key ?? null;
           if (!resource) {
             release();
+            if (warmKey) cache.warm?.remove(warmKey);
             setState({
               identity,
               uri: fallbackUri,
@@ -177,7 +195,7 @@ export function useMediaReadModel(options: {
         }
       }
     },
-    [cache, displayMs, enabled, fallbackUri, identity, release, scope],
+    [cache, displayMs, enabled, fallbackUri, identity, release, scope, warmKey],
   );
   runRef.current = run;
   useEffect(() => {
@@ -238,6 +256,7 @@ export function useMediaReadModel(options: {
   const failed = useCallback(() => {
     if (currentIdentity.current !== identity) return false;
     const local = !!held.current?.file;
+    if (warmKey) cache.warm?.remove(warmKey);
     release();
     if (local && decodeRetries.current++ === 0) {
       void runRef.current(true);
@@ -249,10 +268,10 @@ export function useMediaReadModel(options: {
     }
     setState({ identity, uri: null, status: "unavailable" });
     return false;
-  }, [fallbackUri, identity, release]);
+  }, [cache, fallbackUri, identity, release, warmKey]);
   return {
     data:
-      state.identity === identity && scope && enabled
+      state.identity === identity && scope && (enabled || warm)
         ? { uri: state.uri, status: state.status }
         : { uri: null, status: "idle" as const },
     actions: { retry: () => run(true), revalidate: () => run(false), failed },

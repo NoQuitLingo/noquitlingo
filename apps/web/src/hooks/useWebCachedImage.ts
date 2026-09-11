@@ -15,13 +15,14 @@ export function useWebCachedImage(
   version?: string | number,
 ) {
   const backend = resolveBackendOrigin();
+  const descriptor = createMediaDescriptor(uri, backend, version);
   const model = useMediaReadModel({
     cache: getWebMediaCache(),
     identity: JSON.stringify([uri, backend, version ?? null]),
     fallbackUri: uri,
+    warmKey: descriptor,
     enabled,
     resource: async (): Promise<MediaResource | null> => {
-      const descriptor = createMediaDescriptor(uri, backend, version);
       if (!descriptor || !globalThis.crypto?.subtle) return null;
       const digest = await crypto.subtle.digest(
         "SHA-256",

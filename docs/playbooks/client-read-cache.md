@@ -139,6 +139,16 @@ orphaned files, and abandoned temporary files without crossing the owned root.
 If an indexed file is missing or reclaimed by the OS, refetch it; a `304` without
 bytes must be retried unconditionally.
 
+Cover view models may reuse a bounded in-process warm lease set (64 images,
+16 MiB, at most five minutes and never beyond the original display deadline).
+Use credential-free descriptors for synchronous lookup before asynchronous hashing
+or storage restoration. Each mounted view retains its own file lease; eviction
+must not revoke another visible consumer. Scope transitions, hard invalidation,
+denial, revision replacement, and decode failure retire matching warm leases.
+Fresh warm hits skip storage; stale hits remain visible during ordinary validation.
+Web reveals already-decoded images before paint, while lazy admission still bounds
+cold requests. Do not prefetch the whole library or extend authentication leases.
+
 Explicit audio downloads, full documents, playback caches, and local source files
 are separate stores. Cache settings and cleanup must preserve them.
 

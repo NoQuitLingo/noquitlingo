@@ -91,6 +91,82 @@ test("home cover decodes from local storage across restart before slow validatio
       }
       return true;
     }
+    if (url.pathname === "/api/dictionary/sources") {
+      await route.fulfill({ json: { items: [] } });
+      return true;
+    }
+    if (url.pathname === "/api/dictionary/local-imports/capabilities") {
+      await route.fulfill({
+        json: {
+          available: false,
+          reason: "disabled",
+          source_roots: [],
+          work_dir: null,
+          work_dir_writable: false,
+          max_concurrent_jobs: 0,
+        },
+      });
+      return true;
+    }
+    if (url.pathname === "/api/settings/wordbooks") {
+      await route.fulfill({ json: { items: [] } });
+      return true;
+    }
+    if (url.pathname === "/api/content/local-source-library") {
+      const limit = Number(url.searchParams.get("items_limit") ?? 0);
+      await route.fulfill({
+        json: {
+          schema_version: "1.0",
+          sources: [
+            {
+              source_db_id: 1,
+              source_id: "builtin:reading:local",
+              source_type: "reading",
+              title: "Reading Fixture",
+              item_count: 1,
+              items_limit: limit,
+              items_offset: 0,
+              has_more_items: false,
+              library_collections: [],
+              classification_status: {
+                status: "completed",
+                pending_item_count: 0,
+              },
+              items: limit
+                ? [
+                    {
+                      item_db_id: 1,
+                      item_id: "cached-book",
+                      title: "Cached Cover Book",
+                      item_type: "epub",
+                      index_status: "indexed",
+                      mode_capabilities: { reading: "native" },
+                      cover: {
+                        thumbnail_url:
+                          summary.collections.reading.previews[0].thumbnail_url,
+                      },
+                    },
+                  ]
+                : [],
+            },
+          ],
+        },
+      });
+      return true;
+    }
+    if (url.pathname === "/api/content/index/status") {
+      await route.fulfill({
+        json: {
+          schema_version: "1.0",
+          scope: "reading",
+          status: "idle",
+          rerun_requested: false,
+          generation: 1,
+          stats: {},
+        },
+      });
+      return true;
+    }
     if (url.pathname === "/api/content/source-summary") {
       await route.fulfill({ json: summary });
       return true;
@@ -117,6 +193,65 @@ test("home cover decodes from local storage across restart before slow validatio
     )
     .toBe(true);
   expect(requests).toBe(1);
+  const warmUri = await local.getAttribute("src");
+  await page.evaluate(() => {
+    const state = { blankFrames: 0, paintedFrames: 0, frame: 0 };
+    (
+      window as typeof window & { coverPaintProbe: typeof state }
+    ).coverPaintProbe = state;
+    const sample = () => {
+      if (["/nav", "/sources"].includes(location.pathname)) {
+        for (const image of document.querySelectorAll<HTMLImageElement>(
+          "img.object-cover",
+        )) {
+          const bounds = image.getBoundingClientRect();
+          if (
+            !bounds.width ||
+            !bounds.height ||
+            bounds.bottom <= 0 ||
+            bounds.top >= innerHeight
+          )
+            continue;
+          state.paintedFrames++;
+          if (
+            !image.complete ||
+            !image.naturalWidth ||
+            getComputedStyle(image).opacity === "0"
+          )
+            state.blankFrames++;
+        }
+      }
+      state.frame = requestAnimationFrame(sample);
+    };
+    state.frame = requestAnimationFrame(sample);
+  });
+  for (const destination of ["Home", "Sources", "Home"] as const) {
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(local).toHaveCount(0);
+    await page.getByRole("button", { name: destination, exact: true }).click();
+    await expect(page).toHaveURL(
+      destination === "Home" ? /\/nav/ : /\/sources/,
+    );
+    await expect(local).toHaveAttribute("src", warmUri!);
+    await expect(local).toBeVisible();
+    expect(requests).toBe(1);
+  }
+  const paint = await page.evaluate(() => {
+    const state = (
+      window as typeof window & {
+        coverPaintProbe: {
+          blankFrames: number;
+          paintedFrames: number;
+          frame: number;
+        };
+      }
+    ).coverPaintProbe;
+    cancelAnimationFrame(state.frame);
+    return state;
+  });
+  expect(paint.paintedFrames).toBeGreaterThan(0);
+  expect(paint.blankFrames).toBe(0);
   const peer = await context.newPage();
   await installAuthenticatedSession(peer);
   await installStrictApiMock(peer, "peer home cover cache", handler);

@@ -15,6 +15,7 @@ import {
   type MediaCacheLimits,
 } from "./types";
 import { isMediaKey } from "./validation";
+import { WarmMediaLeases } from "./warmMediaLeases";
 
 export interface MediaResource {
   key: string;
@@ -81,6 +82,7 @@ const deliver = (value: HeldResult): MediaReadResult => ({
 /** Scoped raster read coordinator. No audio/document downloads, business writes,
  * signed URLs, or UI state live here. Platforms own only index/files and transport. */
 export class MediaReadCache {
+  readonly warm: WarmMediaLeases;
   private scope: string | null = null;
   private epoch = 0;
   private flights = new Map<string, Flight>();
@@ -99,6 +101,7 @@ export class MediaReadCache {
     private now: () => number = Date.now,
     readonly limits: MediaCacheLimits = MEDIA_CACHE_LIMITS,
   ) {
+    this.warm = new WarmMediaLeases(limits.displayMs, now);
     this.unsubscribe = storage.subscribe?.((change) =>
       this.acceptInvalidation(change.scope, change.reason, change.key),
     );
@@ -658,6 +661,8 @@ export class MediaReadCache {
     this.flights.clear();
   }
   private emit(event: MediaCacheChange) {
+    if (event.kind === "scope") this.warm.clear();
+    else if (event.scope === this.scope) this.warm.clear(event.key);
     for (const listener of this.changes)
       try {
         listener(event);

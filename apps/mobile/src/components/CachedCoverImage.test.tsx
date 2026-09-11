@@ -22,9 +22,13 @@ const fixture = vi.hoisted(() => ({
   authFetch: vi.fn(),
   fetch: vi.fn(),
   hash: vi.fn(async () => "a".repeat(64)),
+  warm: undefined as MediaReadCache["warm"] | undefined,
 }));
-vi.mock("../lib/mobileClientCache", () => {
+vi.mock("../lib/mobileClientCache", async () => {
+  const { MediaReadCache } = await import("@lumoralingo/shared/client-cache");
+  fixture.warm = new MediaReadCache({} as never).warm;
   const cache = {
+    warm: fixture.warm,
     getScope: () => fixture.scope,
     subscribe: (listener: (event: MediaCacheChange) => void) => {
       fixture.listeners.add(listener);
@@ -60,9 +64,13 @@ const cached = (): MediaReadResult => ({
   source: "disk",
   refreshFailed: false,
 });
-const emit = (change: MediaCacheChange) =>
+const emit = (change: MediaCacheChange) => {
+  if (change.kind === "scope" || change.scope === fixture.scope)
+    fixture.warm!.clear(change.kind === "scope" ? undefined : change.key);
   fixture.listeners.forEach((listener) => listener(change));
+};
 beforeEach(() => {
+  fixture.warm?.clear();
   fixture.scope = "alice";
   fixture.listeners.clear();
   fixture.read.mockReset();
@@ -71,7 +79,10 @@ beforeEach(() => {
   fixture.hash.mockClear();
   release.mockClear();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  fixture.warm?.clear();
+  vi.restoreAllMocks();
+});
 
 it("displays a scoped local file before refresh and never forwards credentials to local files", async () => {
   let finish!: (result: MediaReadResult) => void;
@@ -106,6 +117,22 @@ it("displays a scoped local file before refresh and never forwards credentials t
   });
   expect(release).toHaveBeenCalledOnce();
   view.unmount();
+});
+
+it("restores a warm cover immediately after navigation without hashing or storage", async () => {
+  fixture.read.mockResolvedValue(cached());
+  const view = render(<CachedCoverImage testID="cover" source={uri} />);
+  await waitFor(() =>
+    expect(screen.getByTestId("cover").props.source?.uri).toMatch(/^file:/),
+  );
+  const source = screen.getByTestId("cover").props.source;
+  view.unmount();
+  fixture.read.mockImplementation(() => new Promise(() => undefined));
+  render(<CachedCoverImage testID="cover" source={uri} />);
+  expect(screen.getByTestId("cover").props.source).toEqual(source);
+  expect(fixture.read).toHaveBeenCalledOnce();
+  expect(fixture.hash).toHaveBeenCalledOnce();
+  expect(release).not.toHaveBeenCalled();
 });
 
 it("clears images synchronously on scope change and ignores late old-account files", async () => {

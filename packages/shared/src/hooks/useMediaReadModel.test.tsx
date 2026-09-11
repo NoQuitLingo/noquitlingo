@@ -2,6 +2,7 @@ import * as React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useMediaReadModel } from "./useMediaReadModel";
+import { WarmMediaLeases } from "../clientCache/media/warmMediaLeases";
 import {
   MEDIA_CACHE_LIMITS,
   type MediaCacheChange,
@@ -28,6 +29,8 @@ const resource: MediaResource = {
 const factory = vi.fn(async () => resource as MediaResource | null);
 const never = () => new Promise<MediaReadResult>(() => undefined);
 const emit = (event: MediaCacheChange) => {
+  if (event.kind === "scope" || event.scope === scope)
+    cache.warm.clear(event.kind === "scope" ? undefined : event.key);
   for (const listener of listeners) listener(event);
 };
 const image = (
@@ -44,13 +47,20 @@ const flush = async () => {
     await vi.advanceTimersByTimeAsync(1);
   });
 };
-function View({ enabled = true }: { enabled?: boolean }) {
+function View({
+  enabled = true,
+  warmKey,
+}: {
+  enabled?: boolean;
+  warmKey?: string;
+}) {
   model = useMediaReadModel({
     cache,
     identity: "cover-a",
     resource: factory,
     fallbackUri: "https://backend.test/cover",
     enabled,
+    warmKey,
   });
   return <img src={model.data.uri ?? undefined} />;
 }
@@ -73,6 +83,7 @@ beforeEach(() => {
   read.mockReset().mockImplementation(never);
   factory.mockReset().mockResolvedValue(resource);
   cache = {
+    warm: new WarmMediaLeases(MEDIA_CACHE_LIMITS.displayMs),
     read,
     getScope: () => scope,
     subscribe: (listener: (event: MediaCacheChange) => void) => {
@@ -86,6 +97,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => renderer?.unmount());
   renderer = undefined;
+  cache.warm.clear();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -248,6 +260,45 @@ it("uses a live source for intentionally non-persistent images and stops on deco
     handled = model.actions.failed();
   });
   expect(handled).toBe(false);
+  expect(model.data.uri).toBeNull();
+});
+
+it("keeps a stale warm cover while storage and validation wait, then withdraws it on denial", async () => {
+  const cached = image(
+    "blob:warm",
+    Date.now() - MEDIA_CACHE_LIMITS.freshMs - 1,
+  );
+  cache.warm.remember("cover", resource.key, cached).file!.release();
+  await act(async () => {
+    renderer = create(<View warmKey="cover" />);
+  });
+  expect(model.data.uri).toBe("blob:warm");
+  expect(read).toHaveBeenCalledOnce();
+  await act(async () => {
+    emit({ kind: "denied", scope, key: resource.key, reason: "forbidden" });
+  });
+  expect(model.data.uri).toBeNull();
+  expect(cache.warm.peek("cover")).toBeUndefined();
+  expect(cached.file!.release).toHaveBeenCalledOnce();
+});
+
+it("does not reuse a warm image for a new descriptor or retain a failed local decode", async () => {
+  const cached = image("blob:warm");
+  cache.warm.remember("cover-v1", resource.key, cached).file!.release();
+  await act(async () => {
+    renderer = create(<View warmKey="cover-v1" />);
+  });
+  expect(model.data.uri).toBe("blob:warm");
+  expect(read).not.toHaveBeenCalled();
+  await act(async () => {
+    model.actions.failed();
+  });
+  expect(cache.warm.peek("cover-v1")).toBeUndefined();
+  expect(cached.file!.release).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledOnce();
+  await act(async () => {
+    renderer!.update(<View warmKey="cover-v2" />);
+  });
   expect(model.data.uri).toBeNull();
 });
 

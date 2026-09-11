@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import { authService } from "@lumoralingo/api";
 import { useMediaReadModel } from "@lumoralingo/shared";
+import { createMediaDescriptor } from "@lumoralingo/shared/client-cache";
 import {
   getMobileMediaCache,
   getMobilePageImageCache,
@@ -21,6 +22,8 @@ export function useMobileCachedImage(
     cache,
     identity: JSON.stringify([kind, uri, backend, version ?? null]),
     fallbackUri: allowOnlineFallback ? uri : null,
+    warmKey:
+      kind === "covers" ? createMediaDescriptor(uri, backend, version) : null,
     resource: () => createMobileImageResource(uri, backend, kind, version),
   });
   const actions = useRef(model.actions);
