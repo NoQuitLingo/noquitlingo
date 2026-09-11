@@ -43,6 +43,44 @@ describe("analyticsApi", () => {
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/analytics/events/batch",
       payload,
+      { mutationNotification: "none" },
+    );
+  });
+
+  it("notifies read models only for batches containing review study time", async () => {
+    apiPostMock.mockResolvedValue({
+      accepted: 2,
+      deduped: 0,
+      rejected: 0,
+      errors: [],
+    });
+    const payload = {
+      events: [
+        {
+          event_name: "mobile_screen_view",
+          module: "navigation",
+          action: "screen_view",
+          source: "mobile",
+          dedupe_key: "screen-1",
+          occurred_at: "2026-03-09T00:00:00.000Z",
+        },
+        {
+          event_name: "review_active_delta",
+          module: "review",
+          action: "active_delta",
+          source: "mobile",
+          dedupe_key: "review-1",
+          occurred_at: "2026-03-09T00:00:01.000Z",
+        },
+      ],
+    };
+
+    await analyticsApi.batchEvents(payload);
+
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/analytics/events/batch",
+      payload,
+      { mutationNotification: "auto" },
     );
   });
 

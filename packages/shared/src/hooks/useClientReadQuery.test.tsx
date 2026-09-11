@@ -43,6 +43,7 @@ let cache: ClientReadCache;
 let fetcher: ReturnType<typeof vi.fn<CacheResource<Data>["fetch"]>>;
 let resource: CacheResource<Data>;
 let hook: ReturnType<typeof useClientReadQuery<Data>>;
+let retainDataOnInvalidate: boolean;
 
 async function flush() {
   await act(async () => {
@@ -51,7 +52,12 @@ async function flush() {
 }
 async function mount() {
   function Harness() {
-    hook = useClientReadQuery({ cache, resource, queryKey: ["test-read"] });
+    hook = useClientReadQuery({
+      cache,
+      resource,
+      queryKey: ["test-read"],
+      retainDataOnInvalidate,
+    });
     return React.createElement("title", null, hook.data?.title ?? "empty");
   }
   await act(async () => {
@@ -78,6 +84,7 @@ beforeEach(() => {
   cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope("account-a");
   fetcher = vi.fn(async () => changed("cached"));
+  retainDataOnInvalidate = false;
   resource = {
     domain: "user-state-preview",
     representation: "test-v1",
@@ -239,6 +246,7 @@ describe("cache-backed live queries", () => {
   it.each(["forbidden", "revision-changed"] as const)(
     "removes %s data immediately and does not auto-retry the follow-on invalidation",
     async (reason) => {
+      retainDataOnInvalidate = true;
       await cache.read(resource);
       await vi.advanceTimersByTimeAsync(6_000);
       const pending = deferred<CacheFetchResult<Data>>();
@@ -262,6 +270,28 @@ describe("cache-backed live queries", () => {
       expect(hook.data?.title).toBe("restored");
     },
   );
+
+  it("retains opted-in mounted data while a mutation refresh is pending", async () => {
+    retainDataOnInvalidate = true;
+    await cache.read(resource);
+    await mount();
+    const pending = deferred<CacheFetchResult<Data>>();
+    fetcher.mockReturnValueOnce(pending.promise);
+
+    await act(async () => {
+      await cache.invalidate([resource.domain]);
+    });
+    await flush();
+
+    expect(hook.data?.title).toBe("cached");
+    expect(hook.isLoading).toBe(false);
+    expect(hook.isFetching).toBe(true);
+
+    pending.resolve(changed("after mutation"));
+    await flush();
+    expect(hook.data?.title).toBe("after mutation");
+    expect(hook.isFetching).toBe(false);
+  });
 
   it("invalidates mounted data after a mutation without accepting the prior generation", async () => {
     await cache.read(resource);

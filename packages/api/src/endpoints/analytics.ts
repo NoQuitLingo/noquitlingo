@@ -53,7 +53,12 @@ export const analyticsApi = {
   async batchEvents(
     payload: AnalyticsBatchRequest,
   ): Promise<AnalyticsBatchResponse> {
-    return apiPost("/api/analytics/events/batch", payload);
+    const changesPerformance = payload.events.some(
+      (event) => event.event_name === "review_active_delta",
+    );
+    return apiPost("/api/analytics/events/batch", payload, {
+      mutationNotification: changesPerformance ? "auto" : "none",
+    });
   },
 
   async getEvents(params?: {

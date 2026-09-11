@@ -171,6 +171,11 @@ export type FetchImplementation = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+export interface ApiRequestInit extends RequestInit {
+  /** Endpoint-owned read-model notification policy; never forwarded to fetch. */
+  mutationNotification?: "auto" | "none";
+}
+
 export class AuthService {
   private storage: TokenStorage;
   private baseUrl: string = "";
@@ -778,19 +783,22 @@ export class AuthService {
    */
   async authFetch(
     url: string,
-    options: RequestInit = {},
+    options: ApiRequestInit = {},
     fetchImplementation: FetchImplementation = globalThis.fetch,
   ) {
+    const { mutationNotification = "auto", ...requestOptions } = options;
     const generation = this.runtimeGeneration;
     const hostOwnsToken = this.tokenRefreshOwner === "host";
     const mutationScope = this.sessionScope;
     const notifyMutation = (response: Response) => {
-      if (!/^(POST|PUT|PATCH|DELETE)$/i.test(options.method ?? "GET")) return;
+      if (mutationNotification === "none") return;
+      if (!/^(POST|PUT|PATCH|DELETE)$/i.test(requestOptions.method ?? "GET"))
+        return;
       if (
         response.ok &&
         !response.headers.get("content-type")?.includes("text/event-stream")
       )
-        publishApiMutation(mutationScope, options.method ?? "GET", url);
+        publishApiMutation(mutationScope, requestOptions.method ?? "GET", url);
     };
     let token = await this.getAccessToken();
     this.assertRuntime(generation);
@@ -806,7 +814,7 @@ export class AuthService {
     this.assertRuntime(generation);
 
     const headers = await this.applyRequestHeadersProvider(
-      toRequestHeaders(options.headers),
+      toRequestHeaders(requestOptions.headers),
     );
     this.assertRuntime(generation);
     if (token) {
@@ -818,7 +826,7 @@ export class AuthService {
       fetchImplementation,
       fullUrl,
       {
-        ...options,
+        ...requestOptions,
         headers,
         ...(hostOwnsToken ? { credentials: "omit" as const } : {}),
       },
@@ -843,7 +851,7 @@ export class AuthService {
       const retried = await this.observedFetch(
         fetchImplementation,
         fullUrl,
-        { ...options, headers },
+        { ...requestOptions, headers },
         1,
       );
       notifyMutation(retried);
@@ -895,7 +903,7 @@ export class AuthService {
   async post<T = any>(
     url: string,
     data?: any,
-    options?: RequestInit,
+    options?: ApiRequestInit,
   ): Promise<T> {
     const headers = toRequestHeaders(options?.headers);
     if (!headers.has("Content-Type")) {

@@ -166,7 +166,11 @@ terminal invalidation.
 
 Capture the initiating scope before network work so a completion cannot invalidate
 the newly active account. Use the shared mapping instead of ad-hoc cache version
-bumps. See [Client Read Cache](client-read-cache.md).
+bumps. A batch endpoint whose payload does not always change a cached read model
+must classify the payload before sending: use `mutationNotification: "none"` for
+the no-impact case. Analytics batches affect performance statistics only when they
+contain `review_active_delta`; ordinary screen/action events must not refresh Stats.
+See [Client Read Cache](client-read-cache.md).
 
 ## Generated OpenAPI Types
 

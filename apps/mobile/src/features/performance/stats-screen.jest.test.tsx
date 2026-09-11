@@ -7,9 +7,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { apiGet } from "@lumoralingo/api";
+import { apiGet, publishApiMutation } from "@lumoralingo/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  bindClientCacheMutations,
   ClientReadCache,
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
@@ -388,6 +389,71 @@ describe("StatsScreen", () => {
     expect(screen.getByLabelText(label).props.accessibilityState.selected).toBe(
       true,
     );
+  });
+
+  it("keeps newly loaded Month widgets visible when a statistics refresh follows", async () => {
+    mockUsePerformanceStats.mockImplementation(
+      jest.requireActual("@lumoralingo/shared").usePerformanceStats,
+    );
+    const totalsFor = (minutes: number) => ({
+      study_time: { total_minutes: minutes },
+      reading_stats: { total_words: minutes * 10, articles_count: 2 },
+    });
+    const detailFor = (label: string) => ({
+      daily: [
+        {
+          date: "2026-05-20",
+          label,
+          total: 900,
+          reading: 300,
+          sentence_study: 180,
+          voice: 60,
+        },
+      ],
+      podcast_channels: [],
+    });
+    jest.mocked(apiGet).mockImplementation(async (path) => {
+      const url = String(path);
+      if (url === "/api/sentence-study/profile") return loadedStats.profile;
+      if (url.startsWith("/api/performance?")) {
+        return totalsFor(url.includes("granularity=month") ? 120 : 30) as never;
+      }
+      if (url.includes("days=365&granularity=day")) {
+        return detailFor("Annual period") as never;
+      }
+      return detailFor(
+        url.includes("granularity=month") ? "Month period" : "Day period",
+      ) as never;
+    });
+    const stopMutations = bindClientCacheMutations(mockStatsCache);
+    try {
+      render(<StatsScreen />);
+      await screen.findByText("Day period");
+
+      fireEvent.press(screen.getByText("Month"));
+      await screen.findByText("Month period");
+      await screen.findByText("2h");
+
+      const heldRefreshes: Array<(value: unknown) => void> = [];
+      jest.mocked(apiGet).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            heldRefreshes.push(resolve);
+          }) as never,
+      );
+      await act(async () => {
+        publishApiMutation("account-a", "POST", "/api/analytics/events/batch");
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(heldRefreshes).toHaveLength(4));
+
+      expect(screen.getByText("Month period")).toBeTruthy();
+      expect(screen.getByText("2h")).toBeTruthy();
+      expect(screen.queryByTestId("stats-kpi-loading")).toBeNull();
+      expect(screen.queryByTestId("stats-learning-trends-loading")).toBeNull();
+    } finally {
+      stopMutations();
+    }
   });
 
   it("keeps the shell usable after a totals failure without showing false zeroes or raw errors", () => {

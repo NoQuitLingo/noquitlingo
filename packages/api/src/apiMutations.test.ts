@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthService } from "./auth";
+import { AuthService, type FetchImplementation } from "./auth";
 import { publishApiMutation, subscribeApiMutations } from "./apiMutations";
 
 const subscriptions: (() => void)[] = [];
@@ -37,6 +37,25 @@ describe("committed mutation notifications", () => {
     expect(Object.isFrozen(listener.mock.calls[0][0])).toBe(true);
     await service.get("/api/content/continue");
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets endpoint owners suppress notifications for writes that do not change read models", async () => {
+    const { service, listener } = setup();
+    const fetcher = vi.fn<FetchImplementation>(async () =>
+      Response.json({ accepted: 1 }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+
+    await service.post(
+      "/api/analytics/events/batch",
+      { events: [{ event_name: "mobile_screen_view" }] },
+      { mutationNotification: "none" },
+    );
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(fetcher.mock.calls[0]?.[1]).not.toHaveProperty(
+      "mutationNotification",
+    );
   });
 
   it("does not notify a failed response or a stream before its owner's completion event", async () => {
