@@ -30,15 +30,12 @@ export function useClientReadQuery<T>({
   resource,
   queryKey,
   enabled = true,
-  retainDataOnInvalidate = false,
   queryClient,
 }: {
   cache: ClientReadCache;
   resource: CacheResource<T>;
   queryKey: QueryKey;
   enabled?: boolean;
-  /** Keep usable data for this exact identity visible during mutation refresh. */
-  retainDataOnInvalidate?: boolean;
   queryClient?: QueryClient;
 }) {
   const client = useQueryClient(queryClient);
@@ -124,17 +121,20 @@ export function useClientReadQuery<T>({
           });
         } else if (denialRef.current !== identity) {
           // A follow-on invalidation from a denial must not create a retry loop.
-          // Most read models withdraw stale projections after a mutation. Screens
-          // that explicitly retain same-identity data can refresh in place instead;
-          // identity changes and denials still remove their visible data.
-          if (retainDataOnInvalidate) {
-            void client.invalidateQueries({ queryKey: key, exact: true });
+          // Retain only for explicit non-destructive refreshes, never cache clears.
+          const filters = { queryKey: key, exact: true };
+          if (change.mode === "refresh") {
+            // Also cancel a cold in-flight read: invalidateQueries alone joins
+            // pending queries whose data is still undefined, even after the cache
+            // owner has fenced their flight.
+            void client.cancelQueries(filters, { revert: false });
+            void client.invalidateQueries(filters);
           } else {
-            void client.resetQueries({ queryKey: key, exact: true });
+            void client.resetQueries(filters);
           }
         }
       }),
-    [cache, client, identity, key, retainDataOnInvalidate, scope],
+    [cache, client, identity, key, scope],
   );
 
   const result = query.data?.result;

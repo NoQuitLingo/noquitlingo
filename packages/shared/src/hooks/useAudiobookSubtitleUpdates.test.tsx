@@ -84,7 +84,7 @@ describe("audiobook live subtitle revisions", () => {
     };
     await cache.read(catalog);
     request.mockResolvedValueOnce(Response.json(body("running", before)));
-    const invalidate = vi.spyOn(cache, "invalidateScope");
+    const invalidate = vi.spyOn(cache, "refreshScope");
     await mount();
     expect(refresh).not.toHaveBeenCalled();
     await flush(5_010);
@@ -125,9 +125,9 @@ describe("audiobook live subtitle revisions", () => {
     expect(request).toHaveBeenCalledTimes(2);
     expect(refresh).not.toHaveBeenCalled();
   });
-  it("invalidates the catalog after observed completion even when the player already has the new revision", async () => {
+  it("refreshes the catalog after observed completion even when the player already has the new revision", async () => {
     request.mockResolvedValueOnce(Response.json(body("running", before)));
-    const invalidate = vi.spyOn(cache, "invalidateScope");
+    const invalidate = vi.spyOn(cache, "refreshScope");
     await mount();
     refreshing = true;
     revision = after;

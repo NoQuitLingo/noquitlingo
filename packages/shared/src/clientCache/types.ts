@@ -92,6 +92,8 @@ export interface CacheInvalidation {
   scope: string;
   domains?: readonly CacheDomain[];
   reason?: CacheDenialReason;
+  /** JSON is retired durably, but eligible mounted display and media may remain. */
+  mode?: "refresh";
 }
 
 /**
@@ -111,6 +113,7 @@ export interface ClientCacheStorage {
     scope: string,
     domains?: readonly CacheDomain[],
     reason?: CacheDenialReason,
+    mode?: CacheInvalidation["mode"],
   ): Promise<void>;
   usage(scope?: string, domains?: readonly CacheDomain[]): Promise<CacheUsage>;
   /** Notify other cache owners, not the initiating instance. */

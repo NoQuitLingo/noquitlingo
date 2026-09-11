@@ -7,6 +7,7 @@ const learning: readonly CacheDomain[] = [
   "statistics",
   "review-preview",
 ];
+const progress: readonly CacheDomain[] = ["user-state-preview", "statistics"];
 const library: readonly CacheDomain[] = [
   "navigation",
   "reading-core",
@@ -27,7 +28,13 @@ export function cacheDomainsForMutation({
   path,
 }: Pick<ApiMutation, "method" | "path">): readonly CacheDomain[] {
   if (
-    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/replay|POST \/api\/content\/activity|PUT \/api\/vocabulary\/mastery|POST \/api\/vocabulary\/log)$/.test(
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/replay|POST \/api\/content\/activity)$/.test(
+      `${method} ${path}`,
+    )
+  )
+    return progress;
+  if (
+    /^(?:PUT \/api\/vocabulary\/mastery|POST \/api\/vocabulary\/log)$/.test(
       `${method} ${path}`,
     ) ||
     (method === "POST" &&
@@ -50,7 +57,7 @@ export function cacheDomainsForMutation({
     (method === "PUT" &&
       /^\/api\/content\/audiobook\/[^/]+\/progress$/.test(path))
   )
-    return learning;
+    return progress;
   if (
     (method === "POST" &&
       /^\/api\/podcast\/(?:subscribe|opml\/import(?:\/stream)?|feed\/\d+\/refresh)$/.test(
@@ -93,6 +100,20 @@ export function cacheDomainsForMutation({
 export function bindClientCacheMutations(cache: ClientReadCache): () => void {
   return subscribeApiMutations((event) => {
     const domains = cacheDomainsForMutation(event);
-    if (domains.length) void cache.invalidateScope(event.scope, domains);
+    if (!domains.length) return;
+    // Source replacement/removal and dictionary configuration still withdraw
+    // content. Favorites and playlist membership do not delete source content.
+    const removesContent =
+      event.method === "DELETE" &&
+      !/^\/api\/podcast\/(?:playlists(?:\/|$)|episode\/\d+\/favorite$)/.test(
+        event.path,
+      );
+    if (
+      removesContent ||
+      domains.includes("reading-core") ||
+      domains.includes("dictionary")
+    )
+      void cache.invalidateScope(event.scope, domains);
+    else void cache.refreshScope(event.scope, domains);
   });
 }

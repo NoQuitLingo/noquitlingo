@@ -99,8 +99,8 @@ describe("live podcast feed jobs", () => {
       expect(request).toHaveBeenCalledTimes(1);
     },
   );
-  it("polls running jobs, publishes terminal invalidation once and never persists job payloads", async () => {
-    const invalidate = vi.spyOn(cache, "invalidateScope");
+  it("polls running jobs, refreshes the catalog once and never persists job payloads", async () => {
+    const invalidate = vi.spyOn(cache, "refreshScope");
     await mount();
     expect(model.data.statuses).toEqual({ 1: "processing" });
     expect(invalidate).not.toHaveBeenCalled();

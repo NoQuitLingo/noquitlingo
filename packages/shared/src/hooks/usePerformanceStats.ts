@@ -37,13 +37,11 @@ export function usePerformanceStats(
       dateKey: runtime.calendar.utcDateKey,
     }),
     queryKey: ["performance", "totals"],
-    retainDataOnInvalidate: true,
   });
   const profileQuery = useClientReadQuery({
     ...runtime,
     resource: performanceProfileResource(runtime.request),
     queryKey: ["performance", "profile"],
-    retainDataOnInvalidate: true,
   });
   const refetchStats = query.refetch;
   const refetchProfile = profileQuery.refetch;
@@ -85,7 +83,6 @@ export function useStudyTimeDetail(
       locale: runtime.locale,
     }),
     queryKey: ["performance", "study-time"],
-    retainDataOnInvalidate: true,
   });
 }
 

@@ -85,11 +85,7 @@ export function getWebClientCache(): ClientReadCache {
   // Mutations may happen while Home/Statistics are unmounted. Invalidate their
   // read models at the runtime owner, not only from a page's event listener.
   const unsubscribe = subscribeContentProgressChanged(() => {
-    void cache.invalidate([
-      "user-state-preview",
-      "statistics",
-      "review-preview",
-    ]);
+    void cache.refresh(["user-state-preview", "statistics"]);
   });
   import.meta.hot?.dispose(() => {
     unsubscribe();

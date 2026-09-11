@@ -166,11 +166,31 @@ the original lifetime. Do not weaken future-timestamp validation in the indexes.
 ## Mutation And Invalidation
 
 Call the shared mutation invalidation map only after the authoritative mutation
-succeeds. Invalidate the narrowest domains that can have changed. Learning
-progress normally affects statistics and user-state previews, not immutable
-content or images. Import, delete, replacement, subscription, OCR publication,
-and transcription publication invalidate their declared catalog/core/media
-owners.
+succeeds. Invalidate the narrowest domains that can have changed. Ordinary playback
+progress affects statistics and user-state previews, not Review queues, immutable
+content, or images.
+
+Use `cache.refresh` / `refreshScope` for non-destructive read-model changes. These
+advance the same durable JSON generations and retire detached snapshots, but mark
+notifications with `mode: "refresh"`. Mounted owners keep eligible same-identity
+data while revalidating; neither display deadlines nor authentication leases move.
+Infinite reads refresh the already loaded depth sequentially. A changed page
+membership retires the obsolete tail; a domain may declare a pagination identity
+so a progress-only update does not masquerade as a reordered episode list. Old
+in-flight work remains fenced, and old tail revisions are never used for new
+persistent writes.
+
+Use `invalidate` / `invalidateScope` for explicit cache clearing, content removal,
+possible source replacement, and terminal withdrawal. These still remove visible
+content immediately. Failed-clear recovery always escalates to a hard whole-scope
+clear, even when the initiating operation was a refresh. Refresh intent crosses
+Web BroadcastChannel, Desktop IPC, and Mobile owner notifications; missing or
+invalid intent must never weaken a clear or denial.
+
+Ordinary catalog metadata, favorite/playlist changes, subscriptions, and subtitle
+publication refresh JSON without clearing raster stores. New versioned descriptors
+and the media validation lifetime refresh images independently. Destructive
+content/revision invalidation and explicit settings cleanup retain media cleanup.
 
 Whole-scope removal is required for logout, account removal, confirmed
 unauthorized access, or recovery after a failed clear. Removing an inactive saved

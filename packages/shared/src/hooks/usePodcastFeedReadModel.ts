@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { PodcastEpisodeProgressFilter } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
@@ -57,6 +57,11 @@ export function usePodcastFeedReadModel({
     enabled: enabled && valid,
     queryKey: [...prefix, "core"],
     initialPageParam: 0,
+    getPageIdentity: (page) => [
+      page.offset,
+      page.total_episodes,
+      page.episodes.map((episode) => episode.id),
+    ],
     resource: ({ pageParam, index, revision }) =>
       podcastFeedPageResource(request, {
         ...options,
@@ -76,6 +81,11 @@ export function usePodcastFeedReadModel({
     enabled: enabled && valid,
     queryKey: [...prefix, "state"],
     initialPageParam: 0,
+    getPageIdentity: (page) => [
+      page.offset,
+      page.total_episodes,
+      page.episodes.map((episode) => episode.id),
+    ],
     resource: ({ pageParam, index, revision }) =>
       podcastFeedStatePageResource(request, {
         ...options,
@@ -89,6 +99,32 @@ export function usePodcastFeedReadModel({
         ? last.offset + last.episodes.length
         : undefined,
   });
+  const coreDepth = core.data?.pages.length ?? 0;
+  const stateDepth = state.data?.pages.length ?? 0;
+  const fetchStatePage = state.fetchNextPage;
+  useEffect(() => {
+    // Metadata may advance while progress is refreshing. Catch its preview up
+    // even if the core list has already reached the end and cannot load more.
+    if (
+      enabled &&
+      valid &&
+      stateDepth > 0 &&
+      stateDepth < coreDepth &&
+      !state.isFetching &&
+      !state.error &&
+      state.hasNextPage
+    )
+      void fetchStatePage();
+  }, [
+    enabled,
+    valid,
+    coreDepth,
+    stateDepth,
+    state.isFetching,
+    state.error,
+    state.hasNextPage,
+    fetchStatePage,
+  ]);
   const feed = core.data?.pages[0]?.feed;
   const episodes = useMemo(() => {
     const states = new Map(

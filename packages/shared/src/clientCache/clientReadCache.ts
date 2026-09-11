@@ -15,6 +15,7 @@ import type {
   CacheDenialReason,
   CacheDomain,
   CacheEntry,
+  CacheInvalidation,
   CacheLimits,
   CacheReadOptions,
   CacheReadResult,
@@ -41,6 +42,7 @@ export interface CacheChange {
   scope: string | null;
   domains?: readonly CacheDomain[];
   reason?: CacheDenialReason;
+  mode?: CacheInvalidation["mode"];
 }
 
 function validators(entry?: CacheValidators | null): CacheValidators {
@@ -94,13 +96,18 @@ export class ClientReadCache {
     this.now = options.now ?? Date.now;
     this.limits = options.limits ?? CLIENT_CACHE_LIMITS;
     this.unsubscribeStorage = storage.subscribe?.(
-      ({ scope, domains, reason }) => {
+      ({ scope, domains, reason, mode }) => {
         if (scope !== this.scope) return;
         // Denial is not a mutation-triggered refresh. Notify before cancellation,
         // and never persist/rebroadcast a peer event back to its sender.
         if (reason) this.emit({ kind: "denied", scope, domains, reason });
         this.cancelFlights(domains);
-        this.emit({ kind: "invalidate", scope, domains });
+        this.emit({
+          kind: "invalidate",
+          scope,
+          domains,
+          ...(!reason && domains && mode === "refresh" ? { mode } : {}),
+        });
       },
     );
   }
@@ -143,22 +150,42 @@ export class ClientReadCache {
     return this.scope ? this.invalidateScope(this.scope, domains) : true;
   }
 
+  /** Non-destructive mutations retire JSON, not eligible mounted display/media. */
+  async refresh(domains: readonly CacheDomain[]): Promise<boolean> {
+    return this.scope ? this.refreshScope(this.scope, domains) : true;
+  }
+
+  async refreshScope(
+    scope: string,
+    domains: readonly CacheDomain[],
+  ): Promise<boolean> {
+    return this.invalidateScope(scope, domains, undefined, "refresh");
+  }
+
   /** Also used when removing a saved (currently inactive) account. */
   async invalidateScope(
     scope: string,
     domains?: readonly CacheDomain[],
     reason?: CacheDenialReason,
+    mode?: CacheInvalidation["mode"],
   ): Promise<boolean> {
     const previous = this.invalidations.get(scope);
     const recoveringFailedClear =
       this.blockedStorageScopes.has(scope) && !previous;
     let effectiveDomains = recoveringFailedClear ? undefined : domains;
+    let effectiveMode =
+      !reason && effectiveDomains && mode === "refresh" ? mode : undefined;
     if (scope === this.scope) {
       // A separate live owner can deny access before cached content revalidates.
       // Fence display even when the adapter has no peer notifications.
       if (reason) this.emit({ kind: "denied", scope, domains, reason });
       this.cancelFlights(effectiveDomains);
-      this.emit({ kind: "invalidate", scope, domains: effectiveDomains });
+      this.emit({
+        kind: "invalidate",
+        scope,
+        domains: effectiveDomains,
+        ...(effectiveMode ? { mode: effectiveMode } : {}),
+      });
     }
     this.blockedStorageScopes.add(scope);
     const operation = (async () => {
@@ -170,6 +197,7 @@ export class ClientReadCache {
           // must retire and restart before that fence advances, including reads
           // outside the originally requested domains that were left running.
           effectiveDomains = undefined;
+          effectiveMode = undefined;
           if (scope === this.scope) {
             this.cancelFlights();
             this.emit({ kind: "invalidate", scope });
@@ -185,6 +213,13 @@ export class ClientReadCache {
             // second write after the shared operation's deadline has expired.
             if (!mayContinueCleanup) return;
             await this.storage.invalidate(scope, undefined, undefined);
+          } else if (effectiveMode) {
+            await this.storage.invalidate(
+              scope,
+              effectiveDomains,
+              reason,
+              effectiveMode,
+            );
           } else {
             await this.storage.invalidate(scope, effectiveDomains, reason);
           }

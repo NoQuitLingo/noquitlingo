@@ -120,7 +120,8 @@ export function useClientReadModel<T>(
           refreshing: false,
         });
       } else if (denied.current !== identity) {
-        setState({ identity, error: null, refreshing: true });
+        if (change.mode !== "refresh")
+          setState({ identity, error: null, refreshing: true });
         void read(false);
       }
     });

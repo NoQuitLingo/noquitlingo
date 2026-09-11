@@ -134,7 +134,10 @@ export function useReviewHubReadModel({
         setDeniedScope(scope);
         void client.cancelQueries(filters, { revert: false });
       } else if (deniedRef.current !== scope && enabled && podcastEnabled) {
-        void client.resetQueries(filters);
+        if (change.mode === "refresh") {
+          void client.cancelQueries(filters, { revert: false });
+          void client.invalidateQueries(filters);
+        } else void client.resetQueries(filters);
       }
     });
   }, [cache, client, scope, enabled, podcastEnabled]);

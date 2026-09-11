@@ -44,6 +44,7 @@ export function useClientReadInfiniteQuery<T, P>({
   queryKey,
   initialPageParam,
   getNextPageParam,
+  getPageIdentity,
   enabled = true,
   queryClient,
 }: {
@@ -56,6 +57,8 @@ export function useClientReadInfiniteQuery<T, P>({
   queryKey: QueryKey;
   initialPageParam: P;
   getNextPageParam: (last: T, pages: T[]) => P | undefined;
+  /** Ordered membership/offset identity when non-membership fields change often. */
+  getPageIdentity?: (page: T) => unknown;
   enabled?: boolean;
   queryClient?: QueryClient;
 }) {
@@ -81,11 +84,12 @@ export function useClientReadInfiniteQuery<T, P>({
     () => JSON.parse(identity) as QueryKey,
     [identity],
   );
-  const current = useRef({ resource, getNextPageParam });
+  const current = useRef({ resource, getNextPageParam, getPageIdentity });
   useEffect(() => {
-    current.current = { resource, getNextPageParam };
+    current.current = { resource, getNextPageParam, getPageIdentity };
   });
   const lifecycle = useRef(0);
+  const refreshingSnapshot = useRef(false);
   const denied = useRef<string | null>(null);
   const [failure, setFailure] = useState<{
     identity: string;
@@ -94,6 +98,7 @@ export function useClientReadInfiniteQuery<T, P>({
   const force = useRef<{ identity: string } | null>(null);
   useEffect(() => {
     denied.current = null;
+    refreshingSnapshot.current = false;
     setFailure(null);
   }, [identity]);
   const displayMs = CLIENT_CACHE_LIMITS.domains[domain].displayMs;
@@ -128,12 +133,25 @@ export function useClientReadInfiniteQuery<T, P>({
           : {
               value,
               index: pages.length,
-              revision: last.result.pageRevision,
+              // During a refresh, the visible tail can still be an old snapshot.
+              // Never lend it the new head's durable revision for a later write.
+              revision:
+                last.result.pageRevision === pages[0].result.pageRevision
+                  ? last.result.pageRevision
+                  : undefined,
               lineage: pages[0].lineage,
             };
       },
       queryFn: async ({ pageParam: param, signal }) => {
         const epoch = lifecycle.current;
+        const retainSnapshot = refreshingSnapshot.current;
+        const samePage = (left: T, right: T) => {
+          const identify = current.current.getPageIdentity;
+          return samePayload(
+            identify ? identify(left) : left,
+            identify ? identify(right) : right,
+          );
+        };
         const canPublish = () =>
           !signal.aborted &&
           epoch === lifecycle.current &&
@@ -145,8 +163,10 @@ export function useClientReadInfiniteQuery<T, P>({
           const lineage =
             param.index === 0
               ? previous &&
-                previous.result.pageRevision === result.pageRevision &&
-                samePayload(previous.result.data, result.data)
+                (previous.result.pageRevision === result.pageRevision ||
+                  retainSnapshot ||
+                  current.current.getPageIdentity) &&
+                samePage(previous.result.data, result.data)
                 ? previous.lineage
                 : ++nextLineage
               : param.lineage!;
@@ -168,7 +188,7 @@ export function useClientReadInfiniteQuery<T, P>({
             )
               return latest;
             const old = latest.pages[param.index];
-            const keepTail = old && samePayload(old.result.data, result.data);
+            const keepTail = old && samePage(old.result.data, result.data);
             return {
               pages: [
                 ...latest.pages.slice(0, param.index),
@@ -197,7 +217,9 @@ export function useClientReadInfiniteQuery<T, P>({
             onCached: publish,
           },
         );
-        return publish(result);
+        const published = publish(result);
+        if (param.index === 0) refreshingSnapshot.current = false;
+        return published;
       },
     },
     client,
@@ -214,6 +236,7 @@ export function useClientReadInfiniteQuery<T, P>({
         )
           return;
         lifecycle.current++;
+        refreshingSnapshot.current = change.mode === "refresh";
         if (change.kind === "denied") {
           denied.current = identity;
           setFailure({
@@ -227,7 +250,13 @@ export function useClientReadInfiniteQuery<T, P>({
           client.setQueryData<Pages>(key, { pages: [], pageParams: [] });
         } else if (denied.current !== identity) {
           setFailure(null);
-          void client.resetQueries({ queryKey: key, exact: true });
+          const filters = { queryKey: key, exact: true };
+          if (change.mode === "refresh") {
+            // Cancel old-generation work, but leave the snapshot/page count in
+            // Query so its sequential refresh visits every already loaded page.
+            void client.cancelQueries(filters, { revert: false });
+            void client.invalidateQueries(filters);
+          } else void client.resetQueries(filters);
         }
       }),
     [cache, client, domain, identity, key, scope],

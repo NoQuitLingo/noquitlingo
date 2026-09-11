@@ -70,12 +70,13 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       ipcRenderer.invoke(IPC_CHANNELS.clientCacheRead, scope, key),
     commit: (entry, generation) =>
       ipcRenderer.invoke(IPC_CHANNELS.clientCacheCommit, entry, generation),
-    invalidate: (scope, domains, reason) =>
+    invalidate: (scope, domains, reason, mode) =>
       ipcRenderer.invoke(
         IPC_CHANNELS.clientCacheInvalidate,
         scope,
         domains,
         reason,
+        ...(mode ? [mode] : []),
       ),
     usage: (scope, domains) =>
       ipcRenderer.invoke(IPC_CHANNELS.clientCacheUsage, scope, domains),

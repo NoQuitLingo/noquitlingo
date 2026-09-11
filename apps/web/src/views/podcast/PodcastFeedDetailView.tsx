@@ -471,7 +471,7 @@ export default function PodcastFeedDetailView() {
         if (!isCurrent()) return;
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "completed" }));
         if (cacheScope)
-          void cache.invalidateScope(cacheScope, [
+          void cache.refreshScope(cacheScope, [
             "podcast-catalog",
             "player-core",
           ]);
@@ -1077,7 +1077,7 @@ export default function PodcastFeedDetailView() {
           feed,
         );
         if (cacheScope)
-          void cache.invalidateScope(cacheScope, [
+          void cache.refreshScope(cacheScope, [
             "podcast-catalog",
             "player-core",
           ]);
@@ -1157,7 +1157,7 @@ export default function PodcastFeedDetailView() {
 
           if (status === "completed") {
             if (cacheScope)
-              void cache.invalidateScope(cacheScope, [
+              void cache.refreshScope(cacheScope, [
                 "podcast-catalog",
                 "player-core",
               ]);

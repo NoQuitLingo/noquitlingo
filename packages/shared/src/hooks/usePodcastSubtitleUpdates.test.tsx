@@ -140,7 +140,7 @@ describe("podcast published subtitle revisions", () => {
           data: { transcript_available: false },
         }),
       });
-    const invalidate = vi.spyOn(cache, "invalidateScope");
+    const invalidate = vi.spyOn(cache, "refreshScope");
     await mount();
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(invalidate).toHaveBeenCalledExactlyOnceWith("backend-a/account-a", [

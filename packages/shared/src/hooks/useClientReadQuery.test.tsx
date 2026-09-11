@@ -43,7 +43,6 @@ let cache: ClientReadCache;
 let fetcher: ReturnType<typeof vi.fn<CacheResource<Data>["fetch"]>>;
 let resource: CacheResource<Data>;
 let hook: ReturnType<typeof useClientReadQuery<Data>>;
-let retainDataOnInvalidate: boolean;
 
 async function flush() {
   await act(async () => {
@@ -56,7 +55,6 @@ async function mount() {
       cache,
       resource,
       queryKey: ["test-read"],
-      retainDataOnInvalidate,
     });
     return React.createElement("title", null, hook.data?.title ?? "empty");
   }
@@ -84,7 +82,6 @@ beforeEach(() => {
   cache = new ClientReadCache(createMemoryCacheStorage());
   cache.setScope("account-a");
   fetcher = vi.fn(async () => changed("cached"));
-  retainDataOnInvalidate = false;
   resource = {
     domain: "user-state-preview",
     representation: "test-v1",
@@ -246,7 +243,6 @@ describe("cache-backed live queries", () => {
   it.each(["forbidden", "revision-changed"] as const)(
     "removes %s data immediately and does not auto-retry the follow-on invalidation",
     async (reason) => {
-      retainDataOnInvalidate = true;
       await cache.read(resource);
       await vi.advanceTimersByTimeAsync(6_000);
       const pending = deferred<CacheFetchResult<Data>>();
@@ -271,15 +267,14 @@ describe("cache-backed live queries", () => {
     },
   );
 
-  it("retains opted-in mounted data while a mutation refresh is pending", async () => {
-    retainDataOnInvalidate = true;
+  it("retains mounted data while a mutation refresh is pending", async () => {
     await cache.read(resource);
     await mount();
     const pending = deferred<CacheFetchResult<Data>>();
     fetcher.mockReturnValueOnce(pending.promise);
 
     await act(async () => {
-      await cache.invalidate([resource.domain]);
+      await cache.refresh([resource.domain]);
     });
     await flush();
 

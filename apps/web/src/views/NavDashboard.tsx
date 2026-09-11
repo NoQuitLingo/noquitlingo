@@ -537,16 +537,20 @@ export default function NavDashboard() {
         return;
       dashboardRequestVersionRef.current++;
       dashboardAbortRef.current?.abort();
-      for (const timer of Object.values(displayTimersRef.current))
-        clearTimeout(timer);
-      if (!domains || domains.includes("navigation")) {
-        setSourceSummary(null);
-        setSourceSummaryLoaded(false);
-        setSourceSummaryLoading(false);
-      }
-      if (!domains || domains.includes("user-state-preview")) {
-        setContinueRecords([]);
-        setLoading(false);
+      // A background update must not empty the dashboard or renew its display
+      // lifetime. Keep the previous expiry timers armed until fresh data arrives.
+      if (change.mode !== "refresh") {
+        for (const timer of Object.values(displayTimersRef.current))
+          clearTimeout(timer);
+        if (!domains || domains.includes("navigation")) {
+          setSourceSummary(null);
+          setSourceSummaryLoaded(false);
+          setSourceSummaryLoading(false);
+        }
+        if (!domains || domains.includes("user-state-preview")) {
+          setContinueRecords([]);
+          setLoading(false);
+        }
       }
       if (change.kind === "denied") {
         cacheDeniedRef.current = true;

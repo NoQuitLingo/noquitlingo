@@ -261,7 +261,7 @@ function useSubtitleRevisionUpdates({
     catalogPublication.current = key;
     publishingCatalog.current = identity;
     void cache
-      .invalidateScope(
+      .refreshScope(
         scope,
         sourceType === "podcast"
           ? ["navigation", "podcast-catalog"]

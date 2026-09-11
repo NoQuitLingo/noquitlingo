@@ -27,11 +27,11 @@ export function openMobileCacheStorage(): Promise<ClientCacheStorage> {
   )
     .then((storage) => ({
       ...storage,
-      async invalidate(scope, domains, reason) {
-        await storage.invalidate(scope, domains, reason);
+      async invalidate(scope, domains, reason, mode) {
+        await storage.invalidate(scope, domains, reason, mode);
         for (const listener of storageListeners) {
           try {
-            listener({ scope, domains, reason });
+            listener({ scope, domains, reason, ...(mode ? { mode } : {}) });
           } catch {
             /* Other owners still receive invalidation. */
           }
@@ -73,11 +73,7 @@ export function getMobileClientCache(): ClientReadCache {
   const cache = runtime.cache;
   bindClientCacheMutations(cache);
   subscribeContentProgressChanged(() => {
-    void cache.invalidate([
-      "user-state-preview",
-      "statistics",
-      "review-preview",
-    ]);
+    void cache.refresh(["user-state-preview", "statistics"]);
   });
   return cache;
 }

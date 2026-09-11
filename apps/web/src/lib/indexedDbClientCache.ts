@@ -111,6 +111,7 @@ export async function createIndexedDbClientCache(
             "not-found",
             "revision-changed",
           ].includes(data.reason)) ||
+        (data.mode !== undefined && data.mode !== "refresh") ||
         (data.domains !== undefined &&
           (!Array.isArray(data.domains) ||
             data.domains.length >
@@ -124,6 +125,7 @@ export async function createIndexedDbClientCache(
         scope: data.scope,
         ...(data.domains ? { domains: data.domains } : {}),
         ...(data.reason ? { reason: data.reason } : {}),
+        ...(data.mode ? { mode: data.mode } : {}),
       };
       for (const listener of listeners) listener(change);
     };
@@ -282,7 +284,7 @@ export async function createIndexedDbClientCache(
             : {}),
         };
       }),
-    async invalidate(scope, domains, reason) {
+    async invalidate(scope, domains, reason, mode) {
       await transaction(async (tx) => {
         for (const target of cacheInvalidationScopes(scope, domains)) {
           const version = await generation(tx, target);
@@ -302,7 +304,12 @@ export async function createIndexedDbClientCache(
           if (!domains || domains.includes(row.domain)) remove(tx, row);
         }
       });
-      channel?.postMessage({ scope, domains, reason });
+      channel?.postMessage({
+        scope,
+        domains,
+        reason,
+        ...(mode ? { mode } : {}),
+      });
     },
     usage: (scope, domains) =>
       transaction(async (tx) => {

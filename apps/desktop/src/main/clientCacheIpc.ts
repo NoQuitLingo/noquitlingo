@@ -152,7 +152,7 @@ export function registerClientCacheIpcHandlers(options: {
   );
   register(
     MAIN_IPC_CHANNELS.clientCacheInvalidate,
-    async (event, scopeInput, domainInput, reasonInput) => {
+    async (event, scopeInput, domainInput, reasonInput, modeInput) => {
       const cacheScope = scope(scopeInput);
       const selected = domains(domainInput);
       if (
@@ -166,12 +166,17 @@ export function registerClientCacheIpcHandlers(options: {
           ].includes(reasonInput))
       )
         throw new Error("Invalid client cache reason");
+      if (modeInput !== undefined && modeInput !== "refresh")
+        throw new Error("Invalid client cache mode");
       const reason = reasonInput as CacheDenialReason | undefined;
+      const mode =
+        !reason && selected && modeInput === "refresh" ? modeInput : undefined;
       await (await options.getStore()).invalidate(cacheScope, selected);
       options.notifyPeers(event, {
         scope: cacheScope,
         domains: selected,
         reason,
+        ...(mode ? { mode } : {}),
       });
     },
   );

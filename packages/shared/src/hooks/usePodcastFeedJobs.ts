@@ -153,7 +153,7 @@ export function usePodcastFeedJobs({
       }
     }
     if (changed)
-      void cache.invalidateScope(scope, ["podcast-catalog", "navigation"]);
+      void cache.refreshScope(scope, ["podcast-catalog", "navigation"]);
   }, [cache, scope, query.data, query.isFetchedAfterMount, query.error]);
   const statuses = useMemo(
     () =>

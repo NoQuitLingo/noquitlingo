@@ -330,6 +330,7 @@ export type LumoraDesktopApi = {
       scope: string,
       domains?: readonly CacheDomain[],
       reason?: CacheDenialReason,
+      mode?: CacheInvalidation["mode"],
     ) => Promise<void>;
     usage: (
       scope?: string,
