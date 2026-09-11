@@ -14,6 +14,13 @@ function getRouteElementBlock(path: string) {
 }
 
 describe("App route guardrails", () => {
+  it("loads the lightweight Stats boundary before its lazy chart implementation", () => {
+    expect(appSource).toContain(
+      'import PerformanceReport from "./views/PerformanceReport"',
+    );
+    expect(getRouteElementBlock("/performance")).toContain("<ProtectedRoute>");
+  });
+
   it("does not expose the retired calibration lab route", () => {
     expect(appSource).not.toContain('path="/lab/calibration"');
   });

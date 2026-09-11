@@ -114,8 +114,26 @@ export function registerActivityIpcHandlers({
         );
         return;
       }
-      if (mode !== "interactive" && mode !== "passthrough") return;
+      if (
+        mode !== "interactive" &&
+        mode !== "passthrough" &&
+        mode !== "dragging"
+      )
+        return;
       inspector.setPointerMode(mode);
+    },
+  );
+
+  ipcMain.on(
+    IPC_CHANNELS.contextInspectorSetSurfaceRegions,
+    (event, regions: unknown) => {
+      if (!isCurrentInspectorSender(event)) {
+        logDesktop(
+          "Blocked Context Inspector surface request from unknown sender",
+        );
+        return;
+      }
+      inspector.setSurfaceRegions(regions);
     },
   );
 

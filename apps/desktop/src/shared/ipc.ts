@@ -32,7 +32,15 @@ export type CurrentActivityInspectorStateV1 = CurrentActivityHubStateV1 & {
   uiLocale: SupportedUiLocale;
 };
 
-export type ContextInspectorPointerMode = "interactive" | "passthrough";
+export type ContextInspectorPointerMode =
+  "interactive" | "passthrough" | "dragging";
+
+export type ContextInspectorSurfaceRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 export type ContextInspectorCursorPoint = { x: number; y: number };
 
@@ -42,6 +50,7 @@ export type LumoraContextInspectorApi = {
     listener: (state: CurrentActivityInspectorStateV1) => void,
   ) => () => void;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
+  setSurfaceRegions: (regions: ContextInspectorSurfaceRect[]) => void;
   getCursorScreenPoint: () => Promise<ContextInspectorCursorPoint>;
   ready: () => void;
   close: () => void;

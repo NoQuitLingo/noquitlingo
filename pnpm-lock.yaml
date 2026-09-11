@@ -283,6 +283,9 @@ importers:
       "@dnd-kit/utilities":
         specifier: ^3.2.2
         version: 3.2.2(react@19.2.3)
+      "@floating-ui/react-dom":
+        specifier: ^2.1.9
+        version: 2.1.9(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       "@lumoralingo/i18n":
         specifier: workspace:*
         version: link:../../packages/i18n

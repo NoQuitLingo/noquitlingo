@@ -26,7 +26,9 @@ const RegisterPage = lazy(() =>
 );
 
 // Main Pages
-const PerformanceReport = lazy(() => import("./views/PerformanceReport"));
+// This lightweight route owns its own loading boundary, so loading chart
+// modules cannot replace the entire app (including its titlebar) with a spinner.
+import PerformanceReport from "./views/PerformanceReport";
 const VoiceLab = lazy(() => import("./views/VoiceLab"));
 const AUIStreamingDemo = lazy(() => import("./views/AUIStreamingDemo"));
 // Deprecated legacy route retained temporarily for direct-link compatibility.

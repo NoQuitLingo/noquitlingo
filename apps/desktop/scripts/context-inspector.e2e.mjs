@@ -437,6 +437,7 @@ async function run() {
       "getState",
       "ready",
       "setPointerMode",
+      "setSurfaceRegions",
       "subscribe",
     ]);
     assert.equal(
@@ -481,6 +482,19 @@ async function run() {
       );
       if (!inspectorWindow) throw new Error("Inspector window is unavailable");
       inspectorWindow.__contextInspectorBoundsEvents = 0;
+      inspectorWindow.__contextInspectorShapes = [];
+      inspectorWindow.__contextInspectorInputModes = [];
+      const setShape = inspectorWindow.setShape.bind(inspectorWindow);
+      inspectorWindow.setShape = (shape) => {
+        inspectorWindow.__contextInspectorShapes.push(shape);
+        setShape(shape);
+      };
+      const setIgnore =
+        inspectorWindow.setIgnoreMouseEvents.bind(inspectorWindow);
+      inspectorWindow.setIgnoreMouseEvents = (...args) => {
+        inspectorWindow.__contextInspectorInputModes.push(args);
+        setIgnore(...args);
+      };
       const recordBoundsEvent = () => {
         inspectorWindow.__contextInspectorBoundsEvents += 1;
       };
@@ -687,6 +701,35 @@ async function run() {
       0,
       "dragging and layout changes must produce zero native bounds events",
     );
+
+    if (process.platform === "win32") {
+      const input = await electronApp.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes("context-inspector"),
+        );
+        return {
+          shapes: win.__contextInspectorShapes,
+          modes: win.__contextInspectorInputModes,
+        };
+      });
+      assert.deepEqual(
+        input.shapes,
+        [],
+        "Inspector input policy must never clip the transparent renderer",
+      );
+      assert(
+        input.modes.some((args) => args[0] === false),
+        "a held Inspector drag must retain native mouse input",
+      );
+      assert(
+        input.modes.some((args) => args[0] === true),
+        "dropping outside visible Inspector surfaces must restore passthrough",
+      );
+      assert(
+        input.modes.every((args) => args[1]?.forward !== true),
+        "Windows Inspector must not forward invisible hover to its renderer",
+      );
+    }
 
     const publish = (payload) =>
       main.evaluate((nextFrame) => {

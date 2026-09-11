@@ -73,4 +73,16 @@ assert.match(
   "the preload should expose native theme updates without raw IPC access",
 );
 
+const activityIpcSource = readSource("src/main/activityIpcHandlers.ts");
+assert.match(
+  activityIpcSource,
+  /contextInspectorSetSurfaceRegions[\s\S]*?if \(!isCurrentInspectorSender\(event\)\)[\s\S]*?return;[\s\S]*?inspector\.setSurfaceRegions\(regions\)/,
+  "Inspector native surface changes must enforce the dedicated main-frame sender boundary",
+);
+assert.doesNotMatch(
+  preloadSource,
+  /setSurfaceRegions/,
+  "the main app renderer must not control Inspector native regions",
+);
+
 process.stdout.write("Desktop IPC security guardrails passed.\n");

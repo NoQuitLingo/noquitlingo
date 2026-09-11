@@ -14,6 +14,14 @@ const windowFrameSource = readSource("src/main/windowFrame.ts");
 const contextInspectorWindowSource = readSource(
   "src/main/contextInspectorWindow.ts",
 );
+const contextInspectorPointerSource = readSource(
+  "src/main/contextInspectorPointer.ts",
+);
+assert.doesNotMatch(
+  contextInspectorPointerSource,
+  /\.setShape\(/,
+  "Inspector cursor input policy must not clip sprite rendering",
+);
 const activityIpcHandlersSource = readSource("src/main/activityIpcHandlers.ts");
 const contextInspectorMarkup = readSource(
   "src/renderer/context-inspector/index.html",
