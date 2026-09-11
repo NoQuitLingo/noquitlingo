@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 
@@ -31,6 +31,36 @@ describe("PodcastArtworkImage", () => {
 
     fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
     expect(getRenderedImageUri()).toContain("variant=thumb");
+  });
+
+  it("keeps a loaded fallback when resume metadata adds another artwork candidate", () => {
+    const large = "https://api.test/episode/42/artwork?variant=large";
+    const thumbnail = "https://api.test/episode/42/artwork?variant=thumb";
+    const view = render(<PodcastArtworkImage uris={[large, thumbnail]} />);
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "load");
+    expect(getRenderedImageUri()).toBe(thumbnail);
+
+    view.rerender(
+      <PodcastArtworkImage
+        uris={[large, thumbnail, "https://provider.test/feed.jpg"]}
+      />,
+    );
+    expect(getRenderedImageUri()).toBe(thumbnail);
+  });
+
+  it("ignores a late image failure from the previous episode", () => {
+    const view = render(
+      <PodcastArtworkImage uris={["old-large", "old-thumb"]} />,
+    );
+    const oldOnError = screen.getByTestId("podcast-artwork-image").props
+      .onError;
+    view.rerender(<PodcastArtworkImage uris={["new-large", "new-thumb"]} />);
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
+    expect(getRenderedImageUri()).toBe("new-thumb");
+
+    act(() => oldOnError());
+    expect(getRenderedImageUri()).toBe("new-thumb");
   });
 
   it("retries artwork URIs when the candidate list changes", () => {

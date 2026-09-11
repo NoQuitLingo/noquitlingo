@@ -353,6 +353,8 @@
     "failedMessage": "Không thể xuất các đăng ký của bạn. Hãy thử lại khi bạn sẵn sàng."
   },
   "player": {
+    "episodeUnavailableTitle": "Tập không khả dụng",
+    "episodeUnavailableMessage": "Không thể tải tập này. Vị trí phát đã lưu của bạn không thay đổi. Hãy kiểm tra kết nối rồi thử lại.",
     "episode": "Tập podcast",
     "episodeTitleA11y": "Tiêu đề tập podcast",
     "activityTitle": "Trình phát podcast",

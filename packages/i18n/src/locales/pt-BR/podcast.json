@@ -371,6 +371,8 @@
     "failedMessage": "Não foi possível exportar suas inscrições. Tente novamente quando estiver pronto."
   },
   "player": {
+    "episodeUnavailableTitle": "Episódio indisponível",
+    "episodeUnavailableMessage": "Não foi possível carregar este episódio. Sua posição salva não mudou. Verifique sua conexão e tente novamente.",
     "episode": "Episódio de podcast",
     "episodeTitleA11y": "Título do episódio de podcast",
     "activityTitle": "Player de podcasts",

@@ -362,6 +362,8 @@
     "failedMessage": "Ihre Abonnements konnten nicht exportiert werden. Versuchen Sie es erneut, wenn Sie bereit sind."
   },
   "player": {
+    "episodeUnavailableTitle": "Folge nicht verfügbar",
+    "episodeUnavailableMessage": "Diese Folge konnte nicht geladen werden. Deine gespeicherte Wiedergabeposition ist unverändert. Prüfe deine Verbindung und versuche es erneut.",
     "episode": "Podcast-Folge",
     "episodeTitleA11y": "Titel der Podcast-Folge",
     "activityTitle": "Podcast-Player",

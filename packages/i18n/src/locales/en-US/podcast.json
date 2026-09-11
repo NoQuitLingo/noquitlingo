@@ -362,6 +362,8 @@
     "failedMessage": "We couldn't export your subscriptions. Try again when you're ready."
   },
   "player": {
+    "episodeUnavailableTitle": "Episode unavailable",
+    "episodeUnavailableMessage": "We couldn't load this episode. Your saved place hasn't changed. Check your connection and try again.",
     "episode": "Podcast Episode",
     "episodeTitleA11y": "Podcast episode title",
     "activityTitle": "Podcast player",

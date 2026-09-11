@@ -2673,6 +2673,8 @@ export const MESSAGE_KEYS = [
   "podcast:player.download.unavailableTitle",
   "podcast:player.episode",
   "podcast:player.episodeTitleA11y",
+  "podcast:player.episodeUnavailableMessage",
+  "podcast:player.episodeUnavailableTitle",
   "podcast:player.favorite",
   "podcast:player.favoriteA11y",
   "podcast:player.goBack",

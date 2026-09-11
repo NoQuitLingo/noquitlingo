@@ -371,6 +371,8 @@
     "failedMessage": "No pudimos exportar tus suscripciones. Inténtalo de nuevo cuando estés listo."
   },
   "player": {
+    "episodeUnavailableTitle": "Episodio no disponible",
+    "episodeUnavailableMessage": "No pudimos cargar este episodio. Tu posición guardada no cambió. Revisa tu conexión e inténtalo de nuevo.",
     "episode": "Episodio de podcast",
     "episodeTitleA11y": "Título del episodio de podcast",
     "activityTitle": "Reproductor de podcasts",

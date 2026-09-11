@@ -1318,18 +1318,57 @@ export default function PodcastPlayerScreen() {
     );
   }
 
-  if (isLoading && !displayEpisode) {
+  if (!displayEpisode) {
+    // Resume can wait for fresh progress even when cached data makes
+    // isLoading false. A paused/offline request is not actively loading.
     return (
-      <View
-        className="flex-1 bg-surface-canvas justify-center items-center"
-        style={surfaces.page}
-      >
-        <ActivityIndicator color={colors.text.primary} size="large" />
-      </View>
+      <SafeAreaView style={[surfaces.page, themedStyles.entryState]}>
+        {isEpisodeFetching ? (
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={t("podcast:player.status.loading")}
+            style={themedStyles.entryStateContent}
+          >
+            <ActivityIndicator color={colors.text.primary} size="large" />
+            <Text style={themedStyles.entryStateMessage}>
+              {t("podcast:player.status.loading")}
+            </Text>
+          </View>
+        ) : (
+          <View style={themedStyles.entryStateContent}>
+            <Text
+              accessibilityRole="header"
+              style={themedStyles.entryStateTitle}
+            >
+              {t("podcast:player.episodeUnavailableTitle")}
+            </Text>
+            <Text style={themedStyles.entryStateMessage}>
+              {t("podcast:player.episodeUnavailableMessage")}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void refetchEpisode()}
+              style={themedStyles.entryRetryButton}
+            >
+              <Text style={themedStyles.entryRetryText}>
+                {t("podcast:actions.tryAgain")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={handleCollapse}
+          style={themedStyles.entryBackButton}
+        >
+          <Text style={themedStyles.entryStateMessage}>
+            {t("podcast:player.goBack")}
+          </Text>
+        </TouchableOpacity>
+      </SafeAreaView>
     );
   }
-
-  if (!displayEpisode) return null;
 
   const transcriptAction = getPodcastTranscriptAction(
     transcriptStatusOverride || displayEpisode.transcript_status,
@@ -1760,6 +1799,43 @@ export default function PodcastPlayerScreen() {
 }
 
 const styles = createThemedStyles(({ colors }) => ({
+  entryState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 16,
+  },
+  entryStateContent: {
+    alignItems: "center",
+    gap: 16,
+  },
+  entryStateTitle: {
+    color: colors.text.primary,
+    fontSize: 20,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  entryStateMessage: {
+    color: colors.text.secondary,
+    textAlign: "center",
+  },
+  entryRetryButton: {
+    backgroundColor: colors.action.primaryBg,
+    borderRadius: 12,
+    minHeight: 44,
+    paddingHorizontal: 24,
+    justifyContent: "center",
+  },
+  entryRetryText: {
+    color: colors.action.primaryFg,
+    fontWeight: "600",
+  },
+  entryBackButton: {
+    minHeight: 44,
+    paddingHorizontal: 24,
+    justifyContent: "center",
+  },
   actionScroller: {
     overflow: "hidden",
     width: "100%",

@@ -362,6 +362,8 @@
     "failedMessage": "登録をエクスポートできませんでした。準備ができたら、もう一度お試しください。"
   },
   "player": {
+    "episodeUnavailableTitle": "エピソードを読み込めません",
+    "episodeUnavailableMessage": "このエピソードを読み込めませんでした。保存済みの再生位置は変更されていません。接続を確認して、もう一度お試しください。",
     "episode": "ポッドキャストエピソード",
     "episodeTitleA11y": "ポッドキャストエピソードのタイトル",
     "activityTitle": "ポッドキャストプレーヤー",

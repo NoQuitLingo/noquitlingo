@@ -63,11 +63,14 @@ export function PodcastArtworkImage({
         ),
     [uri, uris],
   );
-  const imageUrisKey = imageUris.join("\n");
-  const lastImageUrisKeyRef = useRef<string | null>(null);
+  // Episode metadata can add/remove secondary candidates during resume.
+  // Keep known failures for the same primary artwork so a working thumbnail
+  // does not jump back to a failed large image and clear the native image.
+  const primaryImageUri = imageUris[0] ?? "";
+  const lastPrimaryImageUriRef = useRef<string | null>(null);
   const imageUrisGenerationRef = useRef(0);
-  if (lastImageUrisKeyRef.current !== imageUrisKey) {
-    lastImageUrisKeyRef.current = imageUrisKey;
+  if (lastPrimaryImageUriRef.current !== primaryImageUri) {
+    lastPrimaryImageUriRef.current = primaryImageUri;
     imageUrisGenerationRef.current += 1;
   }
   const imageUrisGeneration = imageUrisGenerationRef.current;
@@ -109,7 +112,10 @@ export function PodcastArtworkImage({
       <CachedCoverImage
         contentFit={contentFit}
         onError={() => {
-          if (imageUri) {
+          if (
+            imageUri &&
+            imageUrisGenerationRef.current === imageUrisGeneration
+          ) {
             setFailedUriState((current) => {
               const currentUris =
                 current.generation === imageUrisGeneration ? current.uris : [];

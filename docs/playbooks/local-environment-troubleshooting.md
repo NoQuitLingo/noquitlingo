@@ -24,6 +24,24 @@ Keep new entries concise and structured:
 - Verification: the normal-user run passes without a dialog or residual
   `electron.exe`. If it also fails, investigate it as a separate host issue.
 
+## Android development reload leaves client-cache SQLite locked
+
+- Symptom: covers repeatedly disappear/reload at the same URL, cache diagnostics
+  accumulate `storage-failure`/`obsolete`, and `openMobileCacheStorage()` rejects
+  with `NativeDatabase.execAsync ... database is locked`.
+- Scope: diagnose after JS/dev-client reloads. Native SQLite connections can
+  outlive the replaced JS owner; do not assume the same cause for a cold-start
+  production failure. Failed cache-clear recovery can retire images repeatedly
+  while the database remains locked.
+- Fix: fully stop and reopen the native app, not only Metro or Fast Refresh:
+  `adb shell am force-stop com.lumoralingo.practice`, then open the development
+  client after Metro is reachable. Do not clear app data, downloads, progress,
+  or SQLite journal files.
+- Verification: `openMobileCacheStorage()` resolves in the new native process;
+  resume artwork remains visible through playback and foreground refreshes.
+  If the lock survives a cold native restart, investigate transaction ownership
+  instead of weakening cache denial/clear fences or changing image URLs.
+
 ## Linux Argent Android emulator exits before ADB registration
 
 ### Symptom

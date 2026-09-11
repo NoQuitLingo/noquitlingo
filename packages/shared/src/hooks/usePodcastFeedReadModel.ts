@@ -6,6 +6,8 @@ import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {
   podcastFeedPageResource,
   podcastFeedStatePageResource,
+  type CachedPodcastFeedPage,
+  type CachedPodcastFeedStatePage,
 } from "../clientCache/resources/podcastFeed";
 import { useClientReadInfiniteQuery } from "./useClientReadInfiniteQuery";
 import { podcastQueryKeys } from "./usePodcast";
@@ -51,7 +53,7 @@ export function usePodcastFeedReadModel({
     progressFilter,
     scopeKey,
   );
-  const core = useClientReadInfiniteQuery({
+  const core = useClientReadInfiniteQuery<CachedPodcastFeedPage, number>({
     cache,
     queryClient,
     enabled: enabled && valid,
@@ -75,7 +77,7 @@ export function usePodcastFeedReadModel({
         ? last.offset + last.episodes.length
         : undefined,
   });
-  const state = useClientReadInfiniteQuery({
+  const state = useClientReadInfiniteQuery<CachedPodcastFeedStatePage, number>({
     cache,
     queryClient,
     enabled: enabled && valid,

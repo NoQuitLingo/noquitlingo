@@ -353,6 +353,8 @@
     "failedMessage": "Kami tidak dapat mengekspor langganan Anda. Coba lagi saat Anda siap."
   },
   "player": {
+    "episodeUnavailableTitle": "Episode tidak tersedia",
+    "episodeUnavailableMessage": "Episode ini tidak dapat dimuat. Posisi pemutaran yang tersimpan tidak berubah. Periksa koneksi Anda dan coba lagi.",
     "episode": "Episode Podcast",
     "episodeTitleA11y": "Judul episode podcast",
     "activityTitle": "Pemutar podcast",

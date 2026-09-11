@@ -353,6 +353,8 @@
     "failedMessage": "无法导出你的订阅，请稍后重试。"
   },
   "player": {
+    "episodeUnavailableTitle": "无法加载单集",
+    "episodeUnavailableMessage": "无法加载此单集。已保存的播放位置未更改。请检查网络连接后重试。",
     "episode": "播客单集",
     "episodeTitleA11y": "播客单集标题",
     "activityTitle": "播客播放器",

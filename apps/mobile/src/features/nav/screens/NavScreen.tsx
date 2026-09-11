@@ -1152,8 +1152,11 @@ export default function NavScreen() {
     () => onlineManager.isOnline(),
     () => true,
   );
-  const continueLoading = continueQuery.isLoading && !continueQuery.data;
-  const continueError = !continueQuery.data ? continueQuery.error : null;
+  const continueLoading =
+    !continueQuery.data &&
+    (continueQuery.isLoading || continueQuery.isFetching);
+  const continueError =
+    !continueQuery.data && !continueLoading ? continueQuery.error : null;
   const loading =
     !accountCacheScopeKey ||
     (continueLoading && !sourceSummary && !sourceSummaryQuery.error);
@@ -1438,7 +1441,10 @@ export default function NavScreen() {
                     </TouchableOpacity>
                   </View>
                 ) : continueLoading ? (
-                  <ActivityIndicator color={colors.text.primary} />
+                  <ActivityIndicator
+                    accessibilityLabel={t("common:status.loading")}
+                    color={colors.text.primary}
+                  />
                 ) : continueItems.length === 0 ? (
                   <NoHistoryTaskHero
                     title={noHistoryHeroProps.title}

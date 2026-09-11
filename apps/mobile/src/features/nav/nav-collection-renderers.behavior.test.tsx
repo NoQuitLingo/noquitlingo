@@ -1,5 +1,6 @@
 import React from "react";
 import { FlatList } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { onlineManager } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,6 +40,7 @@ const navScreenMocks = vi.hoisted(() => ({
   sourceSummaryLoading: false,
   continueUnavailable: false,
   continueLoading: false,
+  continueFetching: false,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
 }));
@@ -235,6 +237,7 @@ vi.mock("./queries", () => ({
         : [],
     error: navScreenMocks.continueUnavailable ? new Error("Unavailable") : null,
     isLoading: navScreenMocks.continueLoading,
+    isFetching: navScreenMocks.continueFetching,
     refetch: navScreenMocks.refetch,
   }),
   useMobileNavSourceSummaryQuery: () => ({
@@ -356,6 +359,7 @@ describe("mobile nav collection renderers", () => {
     onlineManager.setOnline(true);
     navScreenMocks.continueUnavailable = false;
     navScreenMocks.continueLoading = false;
+    navScreenMocks.continueFetching = false;
     navScreenMocks.ocrListeners.clear();
     navScreenMocks.getComicOcrItemJob.mockReset();
     navScreenMocks.getComicOcrItemJob.mockResolvedValue({ job: null });
@@ -385,11 +389,45 @@ describe("mobile nav collection renderers", () => {
   };
 
   const renderNavScreen = async () => {
-    renderWithProviders(<NavScreen />);
+    const view = renderWithProviders(<NavScreen />);
     await act(async () => {
       await flushNavScreenMount();
     });
+    return view;
   };
+
+  it("does not flash a Continue failure while foreground refresh replaces expired data", async () => {
+    // The cache's display deadline withdrew the old preview. The refresh has
+    // started, but the previous unavailable error remains until it resolves.
+    navScreenMocks.continueUnavailable = true;
+    navScreenMocks.continueFetching = true;
+    const view = await renderNavScreen();
+
+    expect(screen.getByText("Pick up where you left off.")).toBeTruthy();
+    expect(screen.queryByTestId("mobile-home-continue-error")).toBeNull();
+    expect(screen.getByLabelText("Loading…")).toBeTruthy();
+    expect(screen.getByText("Reading Sources")).toBeTruthy();
+
+    // A real settled failure still needs visible recovery, not an endless spinner.
+    navScreenMocks.continueFetching = false;
+    await view.rerenderAsync(
+      <SafeAreaProvider>
+        <NavScreen />
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByTestId("mobile-home-continue-error")).toBeTruthy();
+    fireEvent.press(screen.getByText("Try again"));
+    expect(navScreenMocks.refetch).toHaveBeenCalled();
+
+    navScreenMocks.continueUnavailable = false;
+    await view.rerenderAsync(
+      <SafeAreaProvider>
+        <NavScreen />
+      </SafeAreaProvider>,
+    );
+    expect(screen.queryByTestId("mobile-home-continue-error")).toBeNull();
+    expect(screen.queryByLabelText("Loading…")).toBeNull();
+  });
 
   const getHomeCollectionPanGesture = (collectionId: string) => {
     const rail = screen.getByTestId(
