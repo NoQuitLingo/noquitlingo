@@ -5,6 +5,7 @@ import React, {
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1670,14 +1671,21 @@ const NativeReadingRendererBase = forwardRef<
     },
   ).current;
 
+  // This callback is a React component type, not just an event handler. Changing
+  // its identity remounts every cell and clears sentence-local WordWise layout.
+  const handleCellLayoutRef = useRef(handleCellLayout);
+  useLayoutEffect(() => {
+    handleCellLayoutRef.current = handleCellLayout;
+  }, [handleCellLayout]);
   const CellRendererComponent = useCallback(
     ({ children, index, onLayout, style, ...rest }: any) => (
       <View
         {...rest}
+        testID={`native-reading-cell-${index}`}
         style={style}
         onLayout={(event) => {
           onLayout?.(event);
-          handleCellLayout(
+          handleCellLayoutRef.current(
             index,
             event.nativeEvent.layout.y,
             event.nativeEvent.layout.height,
@@ -1687,7 +1695,7 @@ const NativeReadingRendererBase = forwardRef<
         {children}
       </View>
     ),
-    [handleCellLayout],
+    [],
   );
 
   const renderItem = useCallback(

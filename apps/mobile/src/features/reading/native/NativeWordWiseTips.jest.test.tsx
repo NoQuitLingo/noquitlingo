@@ -193,6 +193,73 @@ it("anchors a marked meaning below its token without replacing token hosts or op
   act(() => controller.configure({ autoEnabled: false, active: false }));
 });
 
+it("keeps existing tips visible while marking another word and receiving its gloss", async () => {
+  let complete: (() => void) | undefined;
+  const client = jest.fn(
+    (items: WordWiseTarget[]) =>
+      new Promise<ReturnType<typeof response>>((resolve) => {
+        complete = () => resolve(response(items));
+      }),
+  );
+  const controller = createReadingWordWise(client);
+  controller.configure({ autoEnabled: true, active: true });
+  controller.setVisibleRange({ start: 0, end: 0 });
+  renderSentence(controller, {
+    studyWordSet: new Set(["fragile"]),
+    studyPhraseSet: new Set(["takes off"]),
+    onWordPress: (word, text) => {
+      controller.reveal(word, text);
+    },
+  });
+  await settle();
+  await act(async () => complete?.());
+  await settle();
+  const first = screen.getByRole("button", { name: "fragile: easily broken" });
+  const last = screen.getByRole("button", { name: "takes off: easily broken" });
+  const firstProbe = screen.getByTestId("wordwise-measure-0-fragile", {
+    includeHiddenElements: true,
+  });
+  fireEvent.press(last, { stopPropagation: jest.fn() });
+
+  fireEvent.press(screen.getByTestId("token-0-box"));
+  expect(screen.getByRole("button", { name: "fragile: easily broken" })).toBe(
+    first,
+  );
+  expect(screen.getByRole("button", { name: "takes off: easily broken" })).toBe(
+    last,
+  );
+  expect(
+    screen.getByTestId("wordwise-measure-0-fragile", {
+      includeHiddenElements: true,
+    }),
+  ).toBe(firstProbe);
+  expect(last.props.accessibilityState.expanded).toBe(true);
+  await settle();
+  const staleLoadingMeasurement = screen.getByTestId("wordwise-measure-0-box", {
+    includeHiddenElements: true,
+  }).props.onLayout;
+  await act(async () => complete?.());
+  // Check before the next native measurement, not only the settled final frame.
+  expect(screen.getByRole("button", { name: "fragile: easily broken" })).toBe(
+    first,
+  );
+  expect(screen.getByRole("button", { name: "takes off: easily broken" })).toBe(
+    last,
+  );
+  await settle();
+  const boxTip = screen.getByRole("button", { name: "box: easily broken" });
+  const boxWidth = StyleSheet.flatten(boxTip.props.style).width;
+  expect(boxWidth).toBeGreaterThan(5);
+  act(() =>
+    staleLoadingMeasurement({
+      nativeEvent: { layout: { x: 0, y: 0, width: 1, height: 16 } },
+    }),
+  );
+  expect(StyleSheet.flatten(boxTip.props.style).width).toBe(boxWidth);
+  expect(last.props.accessibilityState.expanded).toBe(true);
+  act(() => controller.configure({ autoEnabled: false, active: false }));
+});
+
 it("auto-loads highlighted collocations, excludes mastered terms and hides annotations independently", async () => {
   const client = jest.fn(async (items: WordWiseTarget[]) => response(items));
   const controller = createReadingWordWise(client);
@@ -278,6 +345,9 @@ it("excludes unmarked detected collocations unless opted in, without changing to
     screen.getByRole("button", { name: "takes off: easily broken" }),
   ).toBeTruthy();
   expect(screen.getByTestId("token-0-fragile")).toBe(token);
+  const retainedTip = screen.getByRole("button", {
+    name: "fragile: easily broken",
+  });
 
   act(() =>
     controller.configure({
@@ -289,6 +359,9 @@ it("excludes unmarked detected collocations unless opted in, without changing to
   expect(
     screen.queryByRole("button", { name: "takes off: easily broken" }),
   ).toBeNull();
+  expect(screen.getByRole("button", { name: "fragile: easily broken" })).toBe(
+    retainedTip,
+  );
   act(() => controller.reveal("takes off", sentence));
   await settle();
   expect(

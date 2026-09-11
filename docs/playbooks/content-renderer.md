@@ -177,13 +177,17 @@ page/image readers.
   line fragment; repeated occurrences have distinct anchors.
 - Measure rendered label width including padding before slot allocation. Hidden
   measurement probes are accessibility-inert and independent of clipping or
-  expansion. Invalidate them when text or font metrics change.
+  expansion. Invalidate them when text or font metrics change. Native probe keys
+  and width validity are per hint: adding/removing a target or receiving another
+  gloss must not clear unchanged labels while awaiting native layout.
 - Allocate nearest-center slots, clamp them to row edges, and ellipsize crowding.
   Web hover may widen horizontally without changing lane height. Focus/click or
   Mobile tap reveals the full label; Web Escape/blur collapses it.
 - Reject stale asynchronous measurements after width, font scale, or span
   changes. Update annotation subtrees, not every token. Keep English content LTR
-  inside RTL interfaces.
+  inside RTL interfaces. Native list cell component identity must remain stable
+  when layout/report callbacks change; remounting cells erases all sentence-local
+  annotation measurements and expansion state together.
 - Do not create loading lanes throughout overscan. Present them once visible and
   scrolling settles, then retain presented lanes during scrolling.
 

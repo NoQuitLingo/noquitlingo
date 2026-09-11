@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -96,10 +97,9 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     anchors: WordWiseAnchor[];
     width: number;
   }>({ anchors: [], width: 0 });
-  const [measurements, setMeasurements] = useState<{
-    key: string;
-    widths: Record<string, number>;
-  }>({ key: "", widths: {} });
+  const [measurements, setMeasurements] = useState<
+    Record<string, { key: string; width: number }>
+  >({});
   const [activeId, setActiveId] = useState<string | null>(null);
   const [expandedHeight, setExpandedHeight] = useState(0);
   const lineHeight = Math.ceil(16 * fontScale);
@@ -207,29 +207,44 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
     };
   }, [geometry, requestedTerms, spans, fontScale, windowWidth]);
 
-  const textFor = (term: string) => {
-    const hint = hints.find((value) => value.term === term)!;
-    return hint.status === "ready"
-      ? hint.gloss!
-      : hint.status === "error"
-        ? t("common:actions.retry")
-        : hint.status === "unavailable"
-          ? "—"
-          : "…";
-  };
-  const measurementKey = JSON.stringify([
-    fontScale,
-    windowWidth,
-    width,
-    hints.map((hint) => [hint.key, textFor(hint.term)]),
-  ]);
-  const currentMeasurementKey = useRef(measurementKey);
+  const textFor = useCallback(
+    (term: string) => {
+      const hint = hints.find((value) => value.term === term)!;
+      return hint.status === "ready"
+        ? hint.gloss!
+        : hint.status === "error"
+          ? t("common:actions.retry")
+          : hint.status === "unavailable"
+            ? "—"
+            : "…";
+    },
+    [hints, t],
+  );
+  // A hint's arrival/change must not invalidate every other label in the row.
+  // Keep probe identity and width validity local to its own text and metrics.
+  const measurementKeys = useMemo(
+    () =>
+      new Map(
+        hints.map((hint) => [
+          hint.term,
+          JSON.stringify([
+            fontScale,
+            windowWidth,
+            width,
+            hint.key,
+            textFor(hint.term),
+          ]),
+        ]),
+      ),
+    [fontScale, windowWidth, width, hints, textFor],
+  );
+  const currentMeasurementKeys = useRef(measurementKeys);
   useLayoutEffect(() => {
-    currentMeasurementKey.current = measurementKey;
+    currentMeasurementKeys.current = measurementKeys;
     return () => {
-      currentMeasurementKey.current = "";
+      currentMeasurementKeys.current = new Map();
     };
-  }, [measurementKey]);
+  }, [measurementKeys]);
 
   if (!hasHints) return null;
   const layouts = layoutWordWiseHints(
@@ -237,12 +252,11 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
       .filter(
         (anchor) =>
           hints.some((hint) => hint.term === anchor.term) &&
-          measurements.key === measurementKey &&
-          measurements.widths[anchor.term] !== undefined,
+          measurements[anchor.term]?.key === measurementKeys.get(anchor.term),
       )
       .map((anchor) => ({
         ...anchor,
-        preferredWidth: measurements.widths[anchor.term] + 4,
+        preferredWidth: measurements[anchor.term].width + 4,
       })),
     width,
     expanded ? activeId : null,
@@ -257,7 +271,6 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
       {/* Measure outside clipped slots, without adding accessible/pressable text. */}
       <View
         {...nativeOnly}
-        key={measurementKey}
         pointerEvents="none"
         accessible={false}
         accessibilityElementsHidden
@@ -267,25 +280,29 @@ export const NativeWordWiseTips = memo(function NativeWordWiseTips({
         {hints.map((hint) => (
           <Text
             {...nativeOnly}
-            key={hint.key}
+            key={measurementKeys.get(hint.term)}
             testID={`wordwise-measure-${sentenceIndex}-${hint.term}`}
             style={[themed.text, themed.measureText]}
             numberOfLines={1}
             onLayout={(event) => {
               const measuredWidth = Math.ceil(event.nativeEvent.layout.width);
               if (
-                currentMeasurementKey.current !== measurementKey ||
+                currentMeasurementKeys.current.get(hint.term) !==
+                  measurementKeys.get(hint.term) ||
                 !Number.isFinite(measuredWidth) ||
                 measuredWidth <= 0
               )
                 return;
               setMeasurements((previous) => {
-                const widths =
-                  previous.key === measurementKey ? previous.widths : {};
-                if (widths[hint.term] === measuredWidth) return previous;
+                const key = measurementKeys.get(hint.term)!;
+                if (
+                  previous[hint.term]?.key === key &&
+                  previous[hint.term]?.width === measuredWidth
+                )
+                  return previous;
                 return {
-                  key: measurementKey,
-                  widths: { ...widths, [hint.term]: measuredWidth },
+                  ...previous,
+                  [hint.term]: { key, width: measuredWidth },
                 };
               });
             }}
