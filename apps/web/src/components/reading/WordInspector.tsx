@@ -241,7 +241,7 @@ const WordInspector = ({
   contextualLookupSessionKey = null,
   conversation,
 }: WordInspectorProps) => {
-  const { t, formatter, locale } = useI18n();
+  const { t, formatter } = useI18n();
   const cardRef = useModalFocus<HTMLDivElement>({
     open: Boolean(selectedWord),
     onClose,
@@ -261,6 +261,7 @@ const WordInspector = ({
     latestUserMessageId: latestConversationUserMessageId,
   });
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
+  const hasInspectorData = typedInspectorData !== null;
   const dictionaryUnavailable = Boolean(
     typedInspectorData?.dictionaryState &&
     typedInspectorData.dictionaryState !== "unavailable" &&
@@ -287,7 +288,7 @@ const WordInspector = ({
     }
 
     return [];
-  }, [formatter, locale, t, typedInspectorData]);
+  }, [formatter, t, typedInspectorData]);
   // Derive default tab from inspectorData (memoized to avoid recalculation)
   const defaultTab = useMemo(() => {
     return dictionaryTabs[0]?.key || "source:dictionary";
@@ -475,7 +476,7 @@ const WordInspector = ({
     if (
       !shouldStartWordInspectorBackgroundFetch({
         selectedWord,
-        hasInspectorData: typedInspectorData !== null,
+        hasInspectorData,
         isInspecting,
         hasStarted: backgroundFetchKeyRef.current === fetchKey,
       })
@@ -518,7 +519,13 @@ const WordInspector = ({
       if (backgroundFetchKeyRef.current === fetchKey)
         backgroundFetchKeyRef.current = null;
     };
-  }, [selectedWord, currentSentenceContext, lookupSourceKey, isInspecting]);
+  }, [
+    selectedWord,
+    currentSentenceContext,
+    lookupSourceKey,
+    isInspecting,
+    hasInspectorData,
+  ]);
 
   useEffect(() => {
     if (effectiveTab !== "USAGES" || !selectedWord) {

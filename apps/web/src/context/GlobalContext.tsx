@@ -2,6 +2,7 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useState,
   useMemo,
   useEffect,
@@ -529,39 +530,37 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [settings.uiLocalePreference]);
 
-  const updateSetting = <K extends keyof GlobalSettings>(
-    key: K,
-    value: GlobalSettings[K],
-  ) => {
-    const normalizedValue = (
-      key === "learningLanguage"
-        ? "en"
-        : key === "theme"
-          ? normalizeThemePreference(value)
-          : key === "uiLocalePreference"
-            ? normalizeUiLocalePreference(value)
-            : key === "explanationLocale"
-              ? normalizeExplanationLocale(value, settings.explanationLocale)
-              : value
-    ) as GlobalSettings[K];
-    setSettings((prev) => ({
-      ...prev,
-      [key]: normalizedValue,
-    }));
-    if (syncedPreferenceKeySet.has(String(key))) {
-      void syncedPreferences.actions.updatePreference(
-        key as never,
-        normalizedValue,
-      );
-    }
-  };
+  const { updatePreference } = syncedPreferences.actions;
+  const updateSetting = useCallback(
+    <K extends keyof GlobalSettings>(key: K, value: GlobalSettings[K]) => {
+      const normalizedValue = (
+        key === "learningLanguage"
+          ? "en"
+          : key === "theme"
+            ? normalizeThemePreference(value)
+            : key === "uiLocalePreference"
+              ? normalizeUiLocalePreference(value)
+              : key === "explanationLocale"
+                ? normalizeExplanationLocale(value, settings.explanationLocale)
+                : value
+      ) as GlobalSettings[K];
+      setSettings((prev) => ({
+        ...prev,
+        [key]: normalizedValue,
+      }));
+      if (syncedPreferenceKeySet.has(String(key))) {
+        void updatePreference(key as never, normalizedValue);
+      }
+    },
+    [settings.explanationLocale, updatePreference],
+  );
 
   const value = useMemo(
     () => ({
       state: { settings },
       actions: { updateSetting },
     }),
-    [settings],
+    [settings, updateSetting],
   );
 
   return (

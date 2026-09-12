@@ -85,6 +85,11 @@ describe("GlobalContext synced preferences", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    contextMocks.syncedActions = {
+      updatePreference: vi.fn(),
+      updatePreferences: vi.fn(),
+      refreshPreferences: vi.fn(),
+    };
     contextMocks.syncedData.preferences = {
       theme: "dark",
       uiLocalePreference: "en-US",
@@ -158,6 +163,65 @@ describe("GlobalContext synced preferences", () => {
       "autoPronounce",
       true,
     );
+  });
+
+  it.each([false, true])(
+    "uses the current preference dispatcher before settings change (switch account: %s)",
+    async (switchAccount) => {
+      const { result, rerender } = renderHook(() => useGlobalState(), {
+        wrapper,
+      });
+      await waitFor(() => {
+        expect(result.current.state.settings.autoPronounce).toBe(false);
+      });
+      const previousDispatcher = contextMocks.syncedActions.updatePreference;
+      previousDispatcher.mockClear();
+      contextMocks.syncedActions = {
+        updatePreference: vi.fn(),
+        updatePreferences: vi.fn(),
+        refreshPreferences: vi.fn(),
+      };
+      if (switchAccount) {
+        contextMocks.activeAccount = {
+          id: "account-2",
+          email: "grace@example.com",
+          backendBaseUrl: "https://api.example.com",
+        };
+      }
+
+      rerender();
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {
+        result.current.actions.updateSetting("autoPronounce", true);
+      });
+
+      expect(previousDispatcher).not.toHaveBeenCalled();
+      expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+        "autoPronounce",
+        true,
+      );
+      expect(result.current.state.settings.autoPronounce).toBe(true);
+    },
+  );
+
+  it("normalizes invalid explanation locales against the latest setting", async () => {
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+    await act(async () => {
+      result.current.actions.updateSetting("explanationLocale", "ja-JP");
+    });
+    await act(async () => {
+      // A persisted/native value can be invalid even though the TS contract is narrow.
+      result.current.actions.updateSetting(
+        "explanationLocale",
+        "invalid" as "ja-JP",
+      );
+    });
+    expect(result.current.state.settings.explanationLocale).toBe("ja-JP");
+    expect(
+      contextMocks.syncedActions.updatePreference,
+    ).toHaveBeenLastCalledWith("explanationLocale", "ja-JP");
   });
 
   it("routes contextual lookup limit updates to synced preferences", async () => {

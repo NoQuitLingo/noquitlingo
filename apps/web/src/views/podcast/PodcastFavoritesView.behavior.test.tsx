@@ -1,12 +1,26 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
   getPodcastFavorites: vi.fn(),
   playEpisode: vi.fn(),
+  cancelDownload: vi.fn(),
+  removeDownload: vi.fn(),
+  startDownload: vi.fn(),
+  downloadState: {},
+  finishedEpisodes: new Set<number>(),
+  offlineEpisodes: new Set<number>(),
 }));
 
 vi.mock("react-virtuoso", () => ({
@@ -78,15 +92,15 @@ vi.mock("../../context/DesktopRuntimeContext", () => ({
 
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: () => ({
-    cancelDownload: vi.fn(),
+    cancelDownload: mocks.cancelDownload,
     currentEpisode: null,
-    downloadState: {},
-    finishedEpisodes: new Set<number>(),
+    downloadState: mocks.downloadState,
+    finishedEpisodes: mocks.finishedEpisodes,
     isPlaying: false,
-    offlineEpisodes: new Set<number>(),
+    offlineEpisodes: mocks.offlineEpisodes,
     playEpisode: mocks.playEpisode,
-    removeDownload: vi.fn(),
-    startDownload: vi.fn(),
+    removeDownload: mocks.removeDownload,
+    startDownload: mocks.startDownload,
   }),
 }));
 
@@ -222,6 +236,51 @@ describe("PodcastFavoritesView", () => {
       screen.getByRole("button", { name: "By favorite time" }),
     ).toHaveClass("border-transparent");
     expect(screen.queryByText("NOW")).not.toBeInTheDocument();
+  });
+
+  it("reformats existing cards on a locale change without reloading favorites", async () => {
+    const runtime = await createI18nRuntime({ locale: "en-US" });
+    render(
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter>
+          <PodcastFavoritesView />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    const formattedFavorite = () =>
+      runtime.t("podcast:favorites.favoritedOn", {
+        date: runtime.formatter.formatInstant(favoriteItems[0].favorited_at, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        }),
+      });
+    const englishMetadata = formattedFavorite();
+    expect(await screen.findByText(englishMetadata)).toBeVisible();
+    // Settle the initial transcription-status read before changing only locale.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await runtime.changeLocale("de-DE");
+    });
+    expect(formattedFavorite()).not.toBe(englishMetadata);
+    expect(screen.getByText(formattedFavorite())).toBeVisible();
+    expect(screen.queryByText(englishMetadata)).not.toBeInTheDocument();
+    expect(mocks.getPodcastFavorites).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Play cover" })[0]);
+    expect(mocks.playEpisode).toHaveBeenCalledTimes(1);
+    expect(mocks.playEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 42 }),
+      expect.objectContaining({ id: 7 }),
+      null,
+      null,
+      expect.objectContaining({
+        sourceName: runtime.t("podcast:tabs.favorites"),
+        entryPoint: "favorites",
+      }),
+    );
   });
 
   it("identifies Favorites as the playback entry point", async () => {

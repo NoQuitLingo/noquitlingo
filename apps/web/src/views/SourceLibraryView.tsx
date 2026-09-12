@@ -1162,13 +1162,15 @@ export default function SourceLibraryView() {
     [activeSourceId, updateLibrarySearchParams],
   );
 
+  const { loadMore: loadMoreShelf } = shelf.actions;
+  const { loadMore: loadMoreSearchResults } = shelfSearch.actions;
   const handleLoadMoreShelfItems = useCallback(() => {
     if (shelfSearch.data.isActive) {
-      void shelfSearch.actions.loadMore();
+      void loadMoreSearchResults();
       return;
     }
-    void shelf.actions.loadMore();
-  }, [shelf.actions.loadMore, shelfSearch.actions, shelfSearch.data.isActive]);
+    void loadMoreShelf();
+  }, [loadMoreShelf, loadMoreSearchResults, shelfSearch.data.isActive]);
 
   useEffect(() => {
     const sentinel = loadMoreSentinelRef.current;

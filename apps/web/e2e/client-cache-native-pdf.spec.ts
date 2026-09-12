@@ -10,6 +10,15 @@ import {
   type PdfReaderSession,
 } from "../../../packages/shared/src/utils/pdfReaderSession";
 
+type NativePdfFixtureWindow = Window & {
+  __nativeFixtureSession: PdfReaderSession;
+  __nativePackets: Array<{ message?: { type?: string; operation?: string } }>;
+  __nativePdfCacheRequest: (
+    packet: string,
+    session: PdfReaderSession,
+  ) => Promise<void>;
+};
+
 test("native-hosted PDF restores its scoped directory without browser auth, fences live progress, and retires the bridge", async ({
   page,
 }) => {
@@ -85,9 +94,12 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         ReactNativeWebView: {
           postMessage: (value: string) => {
             const packet = JSON.parse(value);
-            (window as any).__nativePackets.push(packet);
+            (window as NativePdfFixtureWindow).__nativePackets.push(packet);
             if (packet.message?.type === "PDF_CACHE_REQUEST")
-              void (window as any).__nativePdfCacheRequest(value, session);
+              void (window as NativePdfFixtureWindow).__nativePdfCacheRequest(
+                value,
+                session,
+              );
           },
         },
       });
@@ -220,7 +232,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   });
   const send = async (message: unknown) =>
     page.evaluate((payload) => {
-      const session = (window as any).__nativeFixtureSession;
+      const session = (window as NativePdfFixtureWindow).__nativeFixtureSession;
       window.dispatchEvent(
         new MessageEvent("message", {
           data: JSON.stringify({
@@ -244,8 +256,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   expect(writes).toEqual([]);
   expect(
     await page.evaluate(() =>
-      (window as any).__nativePackets.filter(
-        (packet: any) => packet.message?.type === "PDF_CONTENT_CHANGED",
+      (window as NativePdfFixtureWindow).__nativePackets.filter(
+        (packet) => packet.message?.type === "PDF_CONTENT_CHANGED",
       ),
     ),
   ).toEqual([]);
@@ -317,8 +329,8 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     .poll(() =>
       page.evaluate(
         () =>
-          (window as any).__nativePackets.filter(
-            (packet: any) =>
+          (window as NativePdfFixtureWindow).__nativePackets.filter(
+            (packet) =>
               packet.message?.type === "PDF_CONTENT_CHANGED" &&
               packet.message.operation === "progress",
           ).length,

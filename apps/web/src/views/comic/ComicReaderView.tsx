@@ -958,7 +958,8 @@ function ComicReaderContent({
   );
 
   useEffect(() => {
-    return () => ttsSessionRef.current?.stop();
+    const session = ttsSessionRef.current;
+    return () => session.stop();
   }, []);
 
   useEffect(() => {

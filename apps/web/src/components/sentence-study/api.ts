@@ -227,9 +227,7 @@ export const sentenceStudyApi = {
     try {
       const response = await dictionaryApi.lookupSources(word);
       const results = Array.isArray(response?.results) ? response.results : [];
-      return (
-        results.find((result: any) => result?.found && result?.entry) || null
-      );
+      return results.find((result) => result?.found && result?.entry) || null;
     } catch {
       return null;
     }

@@ -139,7 +139,10 @@ describe("localProgress", () => {
         deviceId: "desktop-device",
         deviceType: "desktop",
         playbackRate: 1,
-      } as any,
+        // Exercise a pre-migration persisted record at the storage boundary.
+      } as unknown as Parameters<
+        typeof resolveLatestPositionFromSources
+      >[0]["local"],
       server: null,
     });
 

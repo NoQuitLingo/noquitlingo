@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
@@ -71,6 +77,97 @@ const getRenderedParagraph = (text: string) =>
   );
 
 describe("WordInspector behavior", () => {
+  it("loads history when dictionary data arrives without a loading-flag change", async () => {
+    const { rerender } = render(
+      <WordInspector {...baseProps} inspectorData={null} />,
+    );
+    expect(getWordContexts).not.toHaveBeenCalled();
+
+    rerender(<WordInspector {...baseProps} />);
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    expect(getWordContexts).toHaveBeenCalledWith("tenacious", { limit: 30 });
+  });
+
+  it("does not restart pending history as partial dictionary data changes", async () => {
+    let resolveHistory!: (
+      value: Awaited<ReturnType<typeof getWordContexts>>,
+    ) => void;
+    vi.mocked(getWordContexts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHistory = resolve;
+        }),
+    );
+    const { rerender } = render(<WordInspector {...baseProps} />);
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    rerender(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{ found: true, sources: makeDictionarySources() }}
+      />,
+    );
+    await act(async () => {
+      resolveHistory([
+        {
+          word: "tenacious",
+          source_type: "epub",
+          source_id: "epub:book-a@u2:3",
+          source_title: "Preserved history",
+          created_at: "2026-07-14T12:00:00Z",
+          context_sentence: baseProps.currentSentenceContext,
+        },
+      ]);
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+    expect(screen.getByText("Preserved history")).toBeVisible();
+    expect(getWordContexts).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores history from a retired lookup source", async () => {
+    let resolveHistory!: (
+      value: Awaited<ReturnType<typeof getWordContexts>>,
+    ) => void;
+    vi.mocked(getWordContexts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHistory = resolve;
+        }),
+    );
+    const inspectorData = { found: true, sources: makeDictionarySources() };
+    const { rerender } = render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        lookupSourceMeta={{ sourceType: "epub", sourceId: "book-a" }}
+      />,
+    );
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(1));
+    rerender(
+      <WordInspector
+        {...baseProps}
+        inspectorData={inspectorData}
+        lookupSourceMeta={{ sourceType: "epub", sourceId: "book-b" }}
+      />,
+    );
+    await waitFor(() => expect(getWordContexts).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      resolveHistory([
+        {
+          word: "tenacious",
+          source_type: "epub",
+          source_id: "book-a",
+          source_title: "Retired history",
+          created_at: "2026-07-14T12:00:00Z",
+          context_sentence: baseProps.currentSentenceContext,
+        },
+      ]);
+    });
+    await userEvent.click(screen.getByRole("button", { name: /history/i }));
+    expect(screen.queryByText("Retired history")).not.toBeInTheDocument();
+  });
+
   it("renders saved definitions while lookup logging delays history, then loads the new history", async () => {
     const inspectorData = {
       found: true,

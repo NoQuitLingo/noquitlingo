@@ -1,4 +1,6 @@
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
+import { createI18nRuntime } from "@lumoralingo/i18n";
+import { I18nProvider } from "@lumoralingo/i18n/react";
 import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +13,18 @@ function findRecentItem(type: string) {
 }
 
 const mocks = vi.hoisted(() => ({
+  addToast: vi.fn(),
+  autoPronounce: false,
+  reviewSessionId: "review-session-1",
+  reviewItem: {
+    id: 42,
+    sentence_text: "The answer is opaque.",
+    source_id: "epub:book:4",
+    source_type: "epub",
+  },
+  play: vi.fn(async () => undefined),
+  stop: vi.fn(),
+  useActivitySource: vi.fn(),
   wordInspector: vi.fn((_props: Record<string, unknown>) => null),
   reviewQueueOptions: [] as Array<{
     onObservation?: (event: Record<string, unknown>) => void;
@@ -39,25 +53,13 @@ vi.mock("@lumoralingo/shared", async (importOriginal) => ({
   }) => {
     mocks.reviewQueueOptions.push(options);
     return {
-      queue: [
-        {
-          id: 42,
-          sentence_text: "The answer is opaque.",
-          source_id: "epub:book:4",
-          source_type: "epub",
-        },
-      ],
+      queue: [mocks.reviewItem],
       loading: false,
-      currentItem: {
-        id: 42,
-        sentence_text: "The answer is opaque.",
-        source_id: "epub:book:4",
-        source_type: "epub",
-      },
+      currentItem: mocks.reviewItem,
       currentIndex: 0,
       isSubmitting: false,
       isRandomMode: false,
-      reviewSessionId: "review-session-1",
+      reviewSessionId: mocks.reviewSessionId,
       selectedAction: null,
       submissionError: null,
       refreshQueue: vi.fn(),
@@ -115,7 +117,7 @@ vi.mock("../components/reading/WordInspector", () => ({
 }));
 
 vi.mock("../components/ui", () => ({
-  useToast: () => ({ addToast: vi.fn() }),
+  useToast: () => ({ addToast: mocks.addToast }),
 }));
 
 vi.mock("../components/layout/AppTopNav", () => ({ default: () => null }));
@@ -124,7 +126,10 @@ vi.mock("./ReviewQueueSurface", () => ({ ReviewQueueSurface: mocks.surface }));
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {
-      settings: { autoPronounce: false, collocationDisplayLevel: "core" },
+      settings: {
+        autoPronounce: mocks.autoPronounce,
+        collocationDisplayLevel: "core",
+      },
     },
   }),
 }));
@@ -135,13 +140,13 @@ vi.mock("../context/PodcastContext", () => ({
 
 vi.mock("../utils/ttsAudio", () => ({
   TtsPlaybackSession: class MockTtsPlaybackSession {
-    play = vi.fn(async () => undefined);
-    stop = vi.fn();
+    play = mocks.play;
+    stop = mocks.stop;
   },
 }));
 
 vi.mock("../utils/currentActivity", () => ({
-  useActivitySource: vi.fn(),
+  useActivitySource: mocks.useActivitySource,
 }));
 
 vi.mock("../utils/analyticsTracker", () => ({
@@ -151,9 +156,84 @@ vi.mock("../utils/analyticsTracker", () => ({
 describe("ReviewQueue dictionary lookup", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.autoPronounce = false;
+    mocks.reviewSessionId = "review-session-1";
+    mocks.reviewItem = {
+      id: 42,
+      sentence_text: "The answer is opaque.",
+      source_id: "epub:book:4",
+      source_type: "epub",
+    };
     activityProbe.clear();
     mocks.reviewQueueOptions.length = 0;
     mocks.activityOptions.length = 0;
+  });
+
+  it("updates the activity title without replaying the sentence when UI locale changes", async () => {
+    mocks.autoPronounce = true;
+    const runtime = await createI18nRuntime({ locale: "en-US" });
+    const { unmount } = render(
+      <I18nProvider runtime={runtime}>
+        <ReviewQueue />
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(mocks.play).toHaveBeenCalledTimes(1));
+    expect(mocks.play).toHaveBeenCalledWith("The answer is opaque.");
+
+    await act(async () => {
+      await runtime.changeLocale("de-DE");
+    });
+    expect(mocks.play).toHaveBeenCalledTimes(1);
+    expect(mocks.recordAudioPlayed).toHaveBeenCalledTimes(1);
+    const source = mocks.useActivitySource.mock.calls.at(-1)?.[1];
+    expect(source?.contribution.title).toBe(
+      runtime.t("learning:sentenceReview.title"),
+    );
+
+    unmount();
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("still auto-plays new items and honors the auto-pronunciation preference", async () => {
+    const { rerender } = render(<ReviewQueue />);
+    expect(mocks.play).not.toHaveBeenCalled();
+    mocks.autoPronounce = true;
+    rerender(<ReviewQueue />);
+    await waitFor(() => expect(mocks.play).toHaveBeenCalledTimes(1));
+
+    mocks.reviewItem = {
+      ...mocks.reviewItem,
+      id: 43,
+      sentence_text: "A new sentence.",
+    };
+    rerender(<ReviewQueue />);
+    await waitFor(() => expect(mocks.play).toHaveBeenCalledTimes(2));
+    expect(mocks.play).toHaveBeenLastCalledWith("A new sentence.");
+    rerender(<ReviewQueue />);
+    expect(mocks.play).toHaveBeenCalledTimes(2);
+
+    mocks.autoPronounce = false;
+    mocks.reviewItem = {
+      ...mocks.reviewItem,
+      id: 44,
+      sentence_text: "A silent sentence.",
+    };
+    rerender(<ReviewQueue />);
+    expect(mocks.play).toHaveBeenCalledTimes(2);
+    mocks.autoPronounce = true;
+    rerender(<ReviewQueue />);
+    await waitFor(() => expect(mocks.play).toHaveBeenCalledTimes(3));
+    expect(mocks.play).toHaveBeenLastCalledWith("A silent sentence.");
+  });
+
+  it("auto-plays the same sentence when a new review session starts", async () => {
+    mocks.autoPronounce = true;
+    const { rerender } = render(<ReviewQueue />);
+    await waitFor(() => expect(mocks.play).toHaveBeenCalledTimes(1));
+    mocks.reviewSessionId = "review-session-2";
+    rerender(<ReviewQueue />);
+    await waitFor(() => expect(mocks.play).toHaveBeenCalledTimes(2));
+    expect(mocks.play).toHaveBeenLastCalledWith("The answer is opaque.");
   });
 
   it("binds successful ratings to the shared save-and-advance command", () => {

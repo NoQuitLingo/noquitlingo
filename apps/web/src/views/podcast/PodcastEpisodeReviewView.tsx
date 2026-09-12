@@ -1019,6 +1019,8 @@ function PodcastEpisodeReviewContent({
     }
   }, [
     addToast,
+    formatMessage,
+    t,
     effectiveSignals,
     highDifficultyCount,
     itemId,
@@ -1069,6 +1071,8 @@ function PodcastEpisodeReviewContent({
     }
   }, [
     addToast,
+    formatMessage,
+    t,
     completedSignalKeys.length,
     effectiveSignals.length,
     highDifficultyCount,

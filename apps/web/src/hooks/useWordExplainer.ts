@@ -119,16 +119,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onContextualLookupTelemetry,
   });
 
+  const { recordLookupInteraction } = explainer;
   const addToReview = useCallback(
     async (word: string) => {
       const term = word.trim();
       if (!term) return;
       await setLexicalMastery({ text: term, mastered: false });
-      explainer.recordLookupInteraction({
+      recordLookupInteraction({
         type: "vocabulary_review_enrolled",
       });
     },
-    [explainer.recordLookupInteraction],
+    [recordLookupInteraction],
   );
 
   const lookupContribution = useMemo<ActivityContributionV1 | null>(() => {

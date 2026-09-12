@@ -280,7 +280,7 @@ export default function PodcastPlaylistDetailView() {
     } finally {
       setPlaylistLoaded(true);
     }
-  }, [addToast, playlistId]);
+  }, [playlistId]);
 
   useEffect(() => {
     void loadPlaylist();

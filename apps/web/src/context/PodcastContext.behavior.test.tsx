@@ -7,6 +7,7 @@ import {
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import { useEffect } from "react";
+import type { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const activityProbe = createCurrentActivityTestProbe();
@@ -21,7 +22,12 @@ const mocks = vi.hoisted(() => ({
   getLatestPosition: vi.fn(),
   syncPosition: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
-  useOptionalDesktopRuntime: vi.fn<() => any>(() => null),
+  useOptionalDesktopRuntime: vi.fn<
+    () => Pick<
+      NonNullable<ReturnType<typeof useOptionalDesktopRuntime>>,
+      "desktopRuntimeMode"
+    > | null
+  >(() => null),
   usePodcastDownloadManager: vi.fn(),
   canUseRealtimeCaptionsForPodcastAudio: vi.fn(() => false),
   getContentPlayerBundle: vi.fn(),

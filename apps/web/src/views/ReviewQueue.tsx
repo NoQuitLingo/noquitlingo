@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -38,7 +38,7 @@ import {
 
 const ReviewQueue = () => {
   const navigate = useNavigate();
-  const { formatMessage, locale, t } = useI18n();
+  const { formatMessage, t } = useI18n();
   const { addToast } = useToast();
   const {
     state: { settings },
@@ -231,23 +231,33 @@ const ReviewQueue = () => {
           addToast(formatMessage(feedback.messageDescriptor), "error");
         });
     },
-    [addToast, formatMessage, locale, recordAudioPlayed, t],
+    [addToast, formatMessage, recordAudioPlayed, t],
   );
 
+  // Only a review session, sentence, or preference change should start playback;
+  // translated feedback and observation callbacks must still use the latest render.
+  const autoPlaySentence = useEffectEvent((text: string) => {
+    playAudio(text, "sentence", "auto");
+  });
   useEffect(() => {
-    if (settings.autoPronounce && currentItem?.sentence_text) {
-      playAudio(currentItem.sentence_text, "sentence", "auto");
+    if (
+      reviewSessionId &&
+      settings.autoPronounce &&
+      currentItem?.sentence_text
+    ) {
+      autoPlaySentence(currentItem.sentence_text);
     }
   }, [
+    reviewSessionId,
     currentItem?.id,
     currentItem?.sentence_text,
-    playAudio,
     settings.autoPronounce,
   ]);
 
   useEffect(() => {
+    const session = ttsSessionRef.current;
     return () => {
-      ttsSessionRef.current?.stop();
+      session.stop();
     };
   }, []);
 
@@ -317,6 +327,7 @@ const ReviewQueue = () => {
     ],
   );
 
+  const reviewActivityTitle = t("learning:sentenceReview.title");
   const reviewActivityContribution = useMemo(
     () =>
       currentItem?.sentence_text
@@ -324,7 +335,7 @@ const ReviewQueue = () => {
             id: "web:sentence-review",
             platform: getActivityPlatform(),
             kind: "review",
-            title: t("learning:sentenceReview.title"),
+            title: reviewActivityTitle,
             priority: 50,
             resource: {
               type: "review_set",
@@ -370,13 +381,12 @@ const ReviewQueue = () => {
       inspectedWord,
       isLoadingHelp,
       isRandomMode,
-      locale,
+      reviewActivityTitle,
       queue.length,
       reviewSessionId,
       selectedAction,
       showContext,
       showHelpPanel,
-      t,
     ],
   );
 

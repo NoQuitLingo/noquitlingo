@@ -94,7 +94,7 @@ export default function PodcastPlaylistsView() {
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, []);
 
   useEffect(() => {
     void loadPlaylists();

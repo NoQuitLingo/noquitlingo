@@ -63,10 +63,7 @@ import {
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
-import {
-  cacheDesktopLocalPodcastEpisode,
-  getLocalPodcastEpisodesBatch,
-} from "../../utils/podcastLocalAdapter";
+import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
 import {
   assertPodcastLocalTranscriptionCanPersist,
   resumePendingPodcastLocalTranscriptionJobs,
@@ -442,31 +439,34 @@ export default function PodcastFavoritesView() {
     });
   }, []);
 
-  function buildMetaText(item: FavoriteItem) {
-    const formatDate = (value?: string | null) =>
-      value
-        ? formatter.formatInstant(value, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-          })
+  const buildMetaText = useCallback(
+    (item: FavoriteItem) => {
+      const formatDate = (value?: string | null) =>
+        value
+          ? formatter.formatInstant(value, {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            })
+          : "";
+      const favoritedAt = formatDate(item.favorited_at);
+      const publishedAt = formatDate(item.episode.published_at);
+      const favorited = favoritedAt
+        ? t("podcast:favorites.favoritedOn", { date: favoritedAt })
         : "";
-    const favoritedAt = formatDate(item.favorited_at);
-    const publishedAt = formatDate(item.episode.published_at);
-    const favorited = favoritedAt
-      ? t("podcast:favorites.favoritedOn", { date: favoritedAt })
-      : "";
-    const published = publishedAt
-      ? t("podcast:favorites.publishedOn", { date: publishedAt })
-      : "";
-    if (favorited && published) {
-      return t("podcast:favorites.favoritedAndPublished", {
-        favorited,
-        published,
-      });
-    }
-    return favorited || published;
-  }
+      const published = publishedAt
+        ? t("podcast:favorites.publishedOn", { date: publishedAt })
+        : "";
+      if (favorited && published) {
+        return t("podcast:favorites.favoritedAndPublished", {
+          favorited,
+          published,
+        });
+      }
+      return favorited || published;
+    },
+    [formatter, t],
+  );
 
   const loadFavorites = useCallback(async () => {
     setLoadError(null);
@@ -584,7 +584,7 @@ export default function PodcastFavoritesView() {
         setRemoving((prev) => ({ ...prev, [episodeId]: false }));
       }
     },
-    [addToast, items],
+    [addToast, items, t],
   );
 
   const handleDownloadClick = useCallback(
@@ -626,52 +626,8 @@ export default function PodcastFavoritesView() {
       cancelDownload,
       startDownload,
       addToast,
+      t,
     ],
-  );
-
-  const pollTranscriptStatus = useCallback(
-    async (episodeId: number) => {
-      const poll = async () => {
-        try {
-          const batch = localOnlyMode
-            ? await getLocalPodcastEpisodesBatch([episodeId])
-            : ((await podcastApi.getEpisodesBatch([episodeId])) as
-                | Array<{ episode?: { transcript_status?: string } }>
-                | undefined);
-          const rawStatus = batch?.[0]?.episode?.transcript_status || "none";
-          const status = localOnlyMode
-            ? resolveLocalOnlyTranscriptStatus(episodeId, rawStatus)
-            : rawStatus;
-          setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
-          if (status !== "pending" && status !== "processing") {
-            clearRetranscribingEpisode(episodeId);
-          }
-
-          setItems((prev) =>
-            prev.map((entry) =>
-              entry.episode.id === episodeId
-                ? {
-                    ...entry,
-                    episode: { ...entry.episode, transcript_status: status },
-                  }
-                : entry,
-            ),
-          );
-
-          if (status === "completed") {
-            addToast(t("podcast:feed.transcript.readyPollingHint"), "success");
-          } else if (status === "failed") {
-            addToast(t("podcast:feed.transcript.failedMessage"), "error");
-          } else if (status === "pending" || status === "processing") {
-            setTimeout(poll, 5000);
-          }
-        } catch {
-          // Ignore polling errors; user can retry from action button.
-        }
-      };
-      poll();
-    },
-    [addToast, clearRetranscribingEpisode, localOnlyMode],
   );
 
   const handleIntensiveListening = useCallback(
@@ -835,7 +791,7 @@ export default function PodcastFavoritesView() {
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,
       startDownload,
-      pollTranscriptStatus,
+      t,
     ],
   );
 
@@ -897,7 +853,7 @@ export default function PodcastFavoritesView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction],
+    [addToast, handleIntensiveListening, openTranscriptConfirmAction, t],
   );
 
   const renderIntensiveListeningButton = useCallback(
@@ -934,7 +890,12 @@ export default function PodcastFavoritesView() {
         </button>
       );
     },
-    [createTranscriptPressHandlers, resolveEpisodeTranscriptStatus],
+    [
+      createTranscriptPressHandlers,
+      resolveEpisodeTranscriptStatus,
+      formatMessage,
+      t,
+    ],
   );
 
   const renderDownloadButton = useCallback(
@@ -999,7 +960,7 @@ export default function PodcastFavoritesView() {
         </button>
       );
     },
-    [cancelDownload, downloadState, handleDownloadClick, offlineEpisodes],
+    [cancelDownload, downloadState, handleDownloadClick, offlineEpisodes, t],
   );
 
   const handleExpandedChange = useCallback(
@@ -1237,6 +1198,10 @@ export default function PodcastFavoritesView() {
       );
     },
     [
+      buildMetaText,
+      formatter,
+      formatMessage,
+      t,
       createTranscriptPressHandlers,
       currentEpisode?.id,
       downloadState,

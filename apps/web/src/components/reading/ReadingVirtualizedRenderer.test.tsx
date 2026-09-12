@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
+import type { ReactNode } from "react";
 
 vi.mock("react-virtuoso", () => ({
-  Virtuoso: ({ className, components, itemContent }: any) => (
+  Virtuoso: ({
+    className,
+    components,
+    itemContent,
+  }: {
+    className?: string;
+    components: { Header?: () => ReactNode; Footer?: () => ReactNode };
+    itemContent: (index: number) => ReactNode;
+  }) => (
     <div data-testid="virtuoso-scroller" className={className}>
       {components.Header?.()}
       {itemContent(0)}

@@ -3,14 +3,7 @@
  * Includes storage management and episode list with playback controls.
  */
 
-import {
-  useState,
-  useEffect,
-  useLayoutEffect,
-  useCallback,
-  useRef,
-  useMemo,
-} from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -106,7 +99,6 @@ import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
-import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 
 interface PodcastFeed {
   id: number;
@@ -207,7 +199,6 @@ export default function PodcastDownloadsView() {
   );
   const syncedDesktopTaskSignaturesRef = useRef<Map<string, string>>(new Map());
   const desktopTaskSyncReadyRef = useRef(false);
-  const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
   const desktopRuntime = isDesktopRuntime();
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
@@ -898,7 +889,7 @@ export default function PodcastDownloadsView() {
       settings.transcriptionRemoteUrl,
       startDownload,
       desktopRuntime,
-      pollTranscriptStatusRef,
+      t,
     ],
   );
 
@@ -960,74 +951,8 @@ export default function PodcastDownloadsView() {
         },
       };
     },
-    [addToast, handleIntensiveListening, openTranscriptConfirmAction],
+    [addToast, handleIntensiveListening, openTranscriptConfirmAction, t],
   );
-
-  // Poll transcript status
-  const pollTranscriptStatus = useCallback(
-    async (episodeId: number) => {
-      const poll = async () => {
-        try {
-          const items = localOnlyMode
-            ? await getLocalPodcastEpisodesBatch([episodeId])
-            : ((await podcastApi.getEpisodesBatch([
-                episodeId,
-              ])) as EpisodeBatchItem[]);
-          const item = items?.[0];
-          if (!item) return;
-
-          const rawStatus =
-            item.episode?.transcript_status || item.transcript_status || "none";
-          const status = localOnlyMode
-            ? resolveLocalOnlyTranscriptStatus(episodeId, rawStatus)
-            : rawStatus;
-          setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
-          if (status !== "pending" && status !== "processing") {
-            clearRetranscribingEpisode(episodeId);
-          }
-
-          // Update episode in list
-          setEpisodes((prev) =>
-            prev.map((e) =>
-              e.episode.id === episodeId
-                ? { ...e, episode: { ...e.episode, transcript_status: status } }
-                : e,
-            ),
-          );
-
-          if (status === "completed") {
-            addToast(t("podcast:feed.transcript.readyPollingHint"), "success");
-          } else if (status === "failed") {
-            addToast(t("podcast:feed.transcript.failedMessage"), "error");
-          } else if (status === "pending" || status === "processing") {
-            // Continue polling
-            setTimeout(poll, 5000);
-          }
-        } catch (error: unknown) {
-          reportWebActionFailure(error, {
-            operation: "podcast.transcript.status_poll",
-            severity: "warning",
-          });
-          addToast(
-            t("podcast:feed.transcript.statusCheckFailed"),
-            "warning",
-            undefined,
-            {
-              label: t("common:actions.retry"),
-              onClick: () => void poll(),
-            },
-          );
-        }
-      };
-
-      poll();
-    },
-    [addToast, clearRetranscribingEpisode, localOnlyMode],
-  );
-
-  useLayoutEffect(() => {
-    pollTranscriptStatusRef.current = pollTranscriptStatus;
-  }, [pollTranscriptStatus]);
 
   // Render intensive listening button
   const renderIntensiveListeningButton = (

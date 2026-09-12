@@ -21,7 +21,19 @@ Reproduce the inventory from the repository root:
 node node_modules/eslint/bin/eslint.js apps/web --no-cache --format json --output-file .local/eslint-warning-triage/lint.json
 ```
 
-## Important findings
+## Follow-up correction
+
+The implementation investigation corrected the callback-identity assumption in
+finding 1 below: installed `react-i18next` 17.0.13 returns a language-scoped i18n
+wrapper. Therefore our adapter's `t` and `formatMessage` **do change** on a locale
+switch. The original H6/H7/H8 rationale below is historical, not the current
+runtime contract. Real-provider tests found Favorites formatting already updates,
+while ReviewQueue automatically replays audio on a language switch even after
+removing the explicit `locale` dependency. See
+[`eslint-warning-fixes`](2026-09-12-eslint-warning-fixes.md) for the corrected
+findings, fixes, regression evidence and remaining work.
+
+## Important findings (original triage)
 
 ### 1. Do not blindly delete locale dependencies
 

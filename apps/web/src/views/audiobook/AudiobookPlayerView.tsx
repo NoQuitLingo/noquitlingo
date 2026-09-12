@@ -513,8 +513,9 @@ export default function AudiobookPlayerView() {
   );
 
   useEffect(() => {
+    const session = inspectorAudioSessionRef.current;
     return () => {
-      inspectorAudioSessionRef.current?.stop();
+      session.stop();
     };
   }, []);
 

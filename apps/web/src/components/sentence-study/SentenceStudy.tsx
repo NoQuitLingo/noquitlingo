@@ -1644,8 +1644,6 @@ const ScopedSentenceStudy = () => {
     startTime,
     flatSentences,
     publishSentenceStudyObservation,
-    settings.learningLanguage,
-    settings.explanationLocale,
   ]);
 
   const handleDifficultyChoice = useCallback(

@@ -88,6 +88,23 @@ pnpm --filter @lumoralingo/i18n test
 
 The catalog lint checks namespace and semantic-key parity, placeholders, locale-specific plural categories, empty values, HTML, reviewed source-equal values, generated output, and product-copy guardrails.
 
+## React Locale Changes and Effects
+
+- Do not infer translation callback identity solely from `useCallback([i18n])`
+  in our adapter. Installed `react-i18next` 17 returns a language-scoped i18n
+  wrapper; `t`, `formatMessage`, and `formatter` can all change on a locale switch.
+  Use the real provider in locale-switch tests, not a permanently stable mock.
+- Include translation/formatting dependencies in callbacks that read them.
+  For memoized labels, prefer a translated string as an explicit input rather
+  than relying on incidental callback or locale invalidation.
+- Keep automatic media playback and data-load triggers separate from localized
+  feedback. A changed UI translator must not restart playback, replay mutations,
+  or turn draft filters into automatic requests. In Web React 19.2, an Effect
+  Event can read current feedback callbacks while the owning effect retains its
+  explicit item/preference triggers; it is not a way to hide reactive inputs.
+- Verify both sides: locale changes update visible/activity copy, while request
+  and playback counts stay unchanged unless the user changes their actual inputs.
+
 ## Locale Negotiation
 
 Canonical product values use BCP 47 hyphenated tags. External underscores are normalized before matching; Chrome `_locales` directory names are adapter-specific exceptions.
