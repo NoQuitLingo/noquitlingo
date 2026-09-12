@@ -238,6 +238,11 @@ const targetBase =
 
 export default defineConfig({
   plugins: plugins,
+  optimizeDeps: {
+    // Discover the lazy PDF runtime and its worker together. Late discovery
+    // otherwise reloads cold readers while their scoped session is initializing.
+    include: ["pdfjs-dist", "pdfjs-dist/build/pdf.worker.mjs"],
+  },
   server: {
     host: true, // Listen on all addresses (0.0.0.0)
     https: useHttps, // Enable/Disable HTTPS server

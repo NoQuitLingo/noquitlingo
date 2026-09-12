@@ -22,8 +22,17 @@ Keep new entries concise and structured:
   The existing Playwright config owns and stops this isolated-port server.
   Do not clear account storage/downloads or replace Canvas assertions with
   fallback-image assertions to hide the worker failure.
+- A freshly invalidated optimizer cache is a separate failure mode: first PDF
+  entry discovers `pdfjs-dist` and then its worker, changing dependency hashes and
+  triggering repeated full-page reloads during reader/session bootstrap. A new
+  port alone does not prevent this. Keep both `pdfjs-dist` and
+  `pdfjs-dist/build/pdf.worker.mjs` in Web's `optimizeDeps.include`; production
+  still uses the bundled compatibility worker, not a CDN or bare worker URL.
 - Verification: worker requests succeed without optimizer 504s, and both browser
-  and native-hosted PDF tests reach their real rendered Canvas assertions.
+  and native-hosted PDF tests reach their real rendered Canvas assertions. For
+  cold verification, start a test-owned Vite with `--force` and run both PDF cache
+  E2E tests with retries disabled; do not extend deadlines or accept fallback
+  images to hide initialization failures.
 
 ## pnpm reports up to date after a lockfile-only restore
 
