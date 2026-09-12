@@ -59,7 +59,21 @@ export function createFileMediaStorage(
         // A failed orphan cleanup stops new writes rather than silently growing an
         // unaccounted cache. The caller still owns a successful online image.
         await repair(now);
-        const fileId = await files.publish(bytes, entry.mime);
+        const current = files.matches
+          ? await index.read(entry.scope, entry.key, now)
+          : undefined;
+        if (current && current.generation !== generation) return "obsolete";
+        const existing = current?.entry;
+        // A 200 may revalidate identical bytes without ETag support. Preserve
+        // this entity's opaque URI instead of making a visible cover load twice.
+        const unchanged =
+          existing &&
+          existing.mime === entry.mime &&
+          existing.bytes === bytes.byteLength &&
+          (await files.matches!(existing.fileId, bytes));
+        const fileId = unchanged
+          ? existing.fileId
+          : await files.publish(bytes, entry.mime);
         if (!isMediaFileId(fileId)) throw new Error("Invalid media cache file");
         try {
           return await index.commit({ ...entry, fileId }, generation, now);

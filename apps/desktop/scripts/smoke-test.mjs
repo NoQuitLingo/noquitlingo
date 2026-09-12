@@ -133,7 +133,29 @@ async function runDesktopSmoke() {
         img.src = uri;
         document.body.append(img);
       });
-      return { written, uri, decoded, bytes: restored.file.bytes };
+      // Revalidate the same bytes through actual IPC/SQLite while the cover is
+      // painted. A new opaque filename here causes a second load and UI flash.
+      const validatedAt = Date.now();
+      const refreshed = await cache.commit(
+        {
+          ...restored.entry,
+          validatedAt,
+          accessedAt: validatedAt,
+          retainUntil: validatedAt + 86_400_000,
+        },
+        image,
+        restored.generation,
+      );
+      const validated = await cache.read(scope, key);
+      return {
+        written,
+        uri,
+        decoded,
+        bytes: restored.file.bytes,
+        refreshed,
+        stableUri: validated.file?.uri === uri,
+        renewed: validated.entry?.validatedAt >= restored.entry.validatedAt,
+      };
     }, cacheScope);
     assert.equal(coverResult.written, "stored");
     assert.equal(
@@ -146,6 +168,13 @@ async function runDesktopSmoke() {
       /^lumoralingo-cover:\/\/image\/[a-f0-9]+\.image$/,
     );
     assert(coverResult.bytes > 0);
+    assert.equal(coverResult.refreshed, "stored");
+    assert.equal(
+      coverResult.stableUri,
+      true,
+      "unchanged validation must not replace a painted cover URI",
+    );
+    assert.equal(coverResult.renewed, true);
     await window.reload();
     const reopenedCover = await window.evaluate(async (scope) => {
       const cache = window.lumoraDesktop.mediaCache;

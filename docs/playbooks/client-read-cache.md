@@ -147,7 +147,18 @@ must not revoke another visible consumer. Scope transitions, hard invalidation,
 denial, revision replacement, and decode failure retire matching warm leases.
 Fresh warm hits skip storage; stale hits remain visible during ordinary validation.
 Web reveals already-decoded images before paint, while lazy admission still bounds
-cold requests. Do not prefetch the whole library or extend authentication leases.
+cold requests. Viewport admission is not media identity: enabling a lazy warm
+cover must not release its mounted lease, clear its URI, or restart decoding.
+Warm-tier eviction must not hide a mounted cover during a later shelf-page render.
+Desktop media publication compares validated response bytes with the existing
+file for that exact scope/key. An unchanged `200` renews metadata but retains the
+opaque file ID/URI; a changed image, missing/corrupt file, different account/key,
+or obsolete generation must not reuse it. Platforms may provide a bounded file
+content matcher; do not derive public file IDs from content hashes or relax
+cache lifetime, generation, and protocol authorization rules to hide flicker.
+Regression tests must observe intermediate `src`/opacity mutations and cover
+`onCached -> validated file`, not only warm hits or the final visible image.
+Do not prefetch the whole library or extend authentication leases.
 
 Explicit audio downloads, full documents, playback caches, and local source files
 are separate stores. Cache settings and cleanup must preserve them.

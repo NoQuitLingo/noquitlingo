@@ -218,9 +218,63 @@ it("reuses the loaded cover immediately on a warm route remount without waiting 
   });
   expect(fixture.read).toHaveBeenCalledOnce();
   expect(screen.getByAltText("Cover")).toHaveAttribute("loading", "eager");
-  await act(async () => fixture.intersect?.(true));
+  const image = screen.getByAltText("Cover");
+  const mutations: MutationRecord[] = [];
+  const observer = new MutationObserver((records) =>
+    mutations.push(...records),
+  );
+  observer.observe(image, { attributes: true, attributeFilter: ["src"] });
+  try {
+    await act(async () => fixture.intersect?.(true));
+    expect(mutations).toHaveLength(0);
+  } finally {
+    observer.disconnect();
+  }
   expect(fixture.read).toHaveBeenCalledOnce();
   expect(screen.getByAltText("Cover")).toHaveStyle({ opacity: "0.6" });
+});
+
+it("keeps a mounted lazy warm cover through cache eviction and a later page render", async () => {
+  const first = render(<CachedImage src={uri} alt="Cover" loading="eager" />);
+  await waitFor(() =>
+    expect(screen.getByAltText("Cover")).toHaveAttribute(
+      "src",
+      "blob:local-cover",
+    ),
+  );
+  loadCover();
+  first.unmount();
+  vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(
+    120,
+  );
+  const view = render(<CachedImage src={uri} alt="Cover" />);
+  const image = screen.getByAltText("Cover");
+  expect(image).toBeVisible();
+
+  // Later shelf covers exhaust the hot tier; the mounted image owns a
+  // separate lease and must not depend on its entry remaining in that tier.
+  for (let index = 0; index < 64; index++) {
+    fixture
+      .warm!.remember(`cover-${index}`, "a".repeat(64), {
+        ...cached(),
+        file: { uri: `blob:cover-${index}`, bytes: 12, release: vi.fn() },
+      })
+      .file!.release();
+  }
+  expect(release).not.toHaveBeenCalled();
+  view.rerender(
+    <CachedImage src={uri} alt="Cover" className="next-page-loaded" />,
+  );
+  expect(image).toHaveAttribute("src", "blob:local-cover");
+  expect(image).toBeVisible();
+  await act(async () => fixture.intersect?.(true));
+  expect(image).toHaveAttribute("src", "blob:local-cover");
+  expect(image).toBeVisible();
+  expect(fixture.read).toHaveBeenCalledOnce();
+  expect(release).not.toHaveBeenCalled();
+  view.unmount();
+  expect(release).toHaveBeenCalledOnce();
 });
 
 it("keeps an undecoded remote fallback hidden and reports its terminal failure", async () => {
@@ -243,6 +297,90 @@ it("keeps an undecoded remote fallback hidden and reports its terminal failure",
   expect(screen.getByAltText("Cover")).not.toBeVisible();
 });
 
+it("keeps decoded pixels when unchanged disk bytes validate under the same local URI", async () => {
+  let finish!: (result: MediaReadResult) => void;
+  fixture.read.mockImplementation((_resource, options) => {
+    options?.onCached?.({
+      ...cached(),
+      updatedAt: Date.now() - 2 * 86_400_000,
+    });
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  render(<CachedImage src={uri} alt="Cover" loading="eager" />);
+  const image = screen.getByAltText("Cover");
+  await waitFor(() => expect(image).toHaveAttribute("src", "blob:local-cover"));
+  loadCover();
+  expect(image).toBeVisible();
+  const changes: MutationRecord[] = [];
+  const observer = new MutationObserver((records) => changes.push(...records));
+  observer.observe(image, {
+    attributes: true,
+    attributeFilter: ["src", "style"],
+  });
+  try {
+    await act(async () =>
+      finish({
+        ...cached(),
+        source: "network",
+        file: { uri: "blob:local-cover", bytes: 12, release: vi.fn() },
+      }),
+    );
+    expect(image).toHaveAttribute("src", "blob:local-cover");
+    expect(image).toBeVisible();
+    expect(changes).toHaveLength(0);
+  } finally {
+    observer.disconnect();
+  }
+});
+
+it.each(["scope", "invalidate", "denied"] as const)(
+  "withdraws decoded pixels on %s after same-file validation",
+  async (kind) => {
+    let finish!: (result: MediaReadResult) => void;
+    fixture.read.mockImplementation((_resource, options) => {
+      options?.onCached?.({
+        ...cached(),
+        updatedAt: Date.now() - 2 * 86_400_000,
+      });
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    render(<CachedImage src={uri} alt="Cover" loading="eager" />);
+    const image = screen.getByAltText("Cover");
+    await waitFor(() =>
+      expect(image).toHaveAttribute("src", "blob:local-cover"),
+    );
+    loadCover();
+    await act(async () =>
+      finish({
+        ...cached(),
+        source: "network",
+        file: { uri: "blob:local-cover", bytes: 12, release: vi.fn() },
+      }),
+    );
+    expect(image).toBeVisible();
+    fixture.read.mockImplementation(() => new Promise(() => undefined));
+    await act(async () => {
+      if (kind === "scope") fixture.scope = "bob";
+      fixture.listeners.forEach((listener) =>
+        listener({
+          kind,
+          scope: fixture.scope,
+          ...(kind === "scope" ? {} : { key: "0".repeat(64) }),
+        }),
+      );
+    });
+    expect(image).not.toHaveAttribute("src");
+    expect(image).not.toBeVisible();
+    // Even a queued load from the withdrawn request cannot reveal it again.
+    loadCover();
+    expect(image).not.toBeVisible();
+  },
+);
+
 it("hides the replaced image until the new URI has loaded in the same element", async () => {
   const view = render(<CachedImage src={uri} alt="Cover" loading="eager" />);
   await waitFor(() =>
@@ -255,7 +393,8 @@ it("hides the replaced image until the new URI has loaded in the same element", 
   const image = screen.getByAltText("Cover");
   Object.defineProperties(image, {
     complete: { configurable: true, value: false },
-    naturalWidth: { configurable: true, value: 0 },
+    // A different logical image must not inherit the old decoded bitmap.
+    naturalWidth: { configurable: true, value: 120 },
   });
   fixture.read.mockResolvedValue({
     ...cached(),

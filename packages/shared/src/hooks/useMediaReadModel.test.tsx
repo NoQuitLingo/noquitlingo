@@ -282,6 +282,41 @@ it("keeps a stale warm cover while storage and validation wait, then withdraws i
   expect(cached.file!.release).toHaveBeenCalledOnce();
 });
 
+it.each(["expiry", "denial", "scope"] as const)(
+  "still withdraws an evicted lazy warm cover on %s",
+  async (withdrawal) => {
+    const cached = image(
+      "blob:warm",
+      Date.now() - MEDIA_CACHE_LIMITS.displayMs + 20,
+    );
+    cache.warm.remember("cover", resource.key, cached).file!.release();
+    await act(async () => {
+      renderer = create(<View enabled={false} warmKey="cover" />);
+    });
+    cache.warm.clear(); // The mounted view still owns its lease.
+    await act(async () => {
+      renderer!.update(<View enabled={false} warmKey="cover" />);
+    });
+    expect(model.data.uri).toBe("blob:warm");
+    expect(cached.file!.release).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+
+    await act(async () => {
+      if (withdrawal === "expiry") {
+        await vi.advanceTimersByTimeAsync(25);
+      } else if (withdrawal === "denial") {
+        emit({ kind: "denied", scope, key: resource.key, reason: "forbidden" });
+      } else {
+        scope = "bob";
+        emit({ kind: "scope", scope });
+      }
+    });
+    expect(model.data.uri).toBeNull();
+    expect(cached.file!.release).toHaveBeenCalledOnce();
+    expect(read).not.toHaveBeenCalled();
+  },
+);
+
 it("does not reuse a warm image for a new descriptor or retain a failed local decode", async () => {
   const cached = image("blob:warm");
   cache.warm.remember("cover-v1", resource.key, cached).file!.release();

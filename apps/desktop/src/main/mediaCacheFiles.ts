@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   readdir,
+  readFile,
   rename,
   unlink,
   writeFile,
@@ -43,6 +44,17 @@ export async function createDesktopMediaFiles(
         return id;
       } catch (error) {
         await unlink(temporary).catch(() => undefined);
+        throw error;
+      }
+    },
+    async matches(id, bytes) {
+      const file = path(id);
+      try {
+        const info = await lstat(file);
+        if (!info.isFile() || info.size !== bytes.byteLength) return false;
+        return (await readFile(file)).equals(bytes);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
         throw error;
       }
     },

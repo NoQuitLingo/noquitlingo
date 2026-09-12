@@ -21,6 +21,7 @@ const scope = JSON.stringify(["https://fixture.test/lumora", "account-a"]);
 const handlers = new Map();
 const notifications = [];
 let store;
+let mediaStore;
 let opens = 0;
 let checks = 0;
 const event = { trusted: true };
@@ -108,6 +109,10 @@ try {
     /Media cache unavailable/,
   );
   await assert.rejects(
+    mediaFiles.matches("../user-audio.mp3", image),
+    /Media cache unavailable/,
+  );
+  await assert.rejects(
     mediaFiles.publish(
       new TextEncoder().encode('{"error":"private"}'),
       "image/png",
@@ -123,7 +128,7 @@ try {
     "retain",
   );
   const mediaStoreRoot = join(directory, "cache", "indexed-media");
-  let mediaStore = await createDesktopMediaCacheStore(
+  mediaStore = await createDesktopMediaCacheStore(
     mediaStoreRoot,
     (id) => `lumoralingo-media://test-cover/${id}`,
   );
@@ -139,6 +144,7 @@ try {
   };
   assert.equal(await mediaStore.commit(mediaEntry, image, 0, now), "stored");
   await mediaStore.close();
+  mediaStore = undefined;
   mediaStore = await createDesktopMediaCacheStore(
     mediaStoreRoot,
     (id) => `lumoralingo-media://test-cover/${id}`,
@@ -147,6 +153,35 @@ try {
   assert.equal(restoredMedia.entry.etag, '"cover-1"');
   assert.equal(restoredMedia.file.bytes, image.length);
   restoredMedia.file.release();
+  // A stale cover's 200 validation can contain identical bytes. Keep the
+  // original opaque URI rather than making the painted image decode twice.
+  const refreshedAt = now + 1;
+  assert.equal(
+    await mediaStore.commit(
+      {
+        ...mediaEntry,
+        validatedAt: refreshedAt,
+        retainUntil: refreshedAt + 60_000,
+      },
+      image,
+      0,
+      refreshedAt,
+    ),
+    "stored",
+  );
+  const refreshedMedia = await mediaStore.read(
+    scope,
+    mediaEntry.key,
+    refreshedAt,
+  );
+  assert.equal(refreshedMedia.entry.validatedAt, refreshedAt);
+  assert.equal(
+    refreshedMedia.entry.fileId,
+    restoredMedia.entry.fileId,
+    "unchanged cover bytes must keep the same opaque file identity",
+  );
+  assert.equal(refreshedMedia.file.uri, restoredMedia.file.uri);
+  refreshedMedia.file.release();
   let mediaOpens = 0;
   const mediaNotifications = [];
   registerMediaCacheIpcHandlers({
@@ -230,7 +265,74 @@ try {
   );
   assert.equal(await mediaStore.commit(mediaEntry, image, 0, now), "obsolete");
   assert.equal((await mediaStore.read(scope, mediaEntry.key, now)).file, null);
+  // Content equality is scoped by indexed entity, not a global file hash.
+  const nextGeneration = (await mediaStore.read(scope, mediaEntry.key, now))
+    .generation;
+  assert.equal(
+    await mediaStore.commit(mediaEntry, image, nextGeneration, now),
+    "stored",
+  );
+  const original = await mediaStore.read(scope, mediaEntry.key, now);
+  const replacement = image.slice();
+  replacement[replacement.length - 1] = 1;
+  assert.equal(
+    await mediaStore.commit(mediaEntry, replacement, nextGeneration, now),
+    "stored",
+  );
+  const changed = await mediaStore.read(scope, mediaEntry.key, now);
+  assert.notEqual(
+    changed.entry.fileId,
+    original.entry.fileId,
+    "same size is not content equality",
+  );
+  assert.deepEqual(
+    new Uint8Array(await readFile(join(filesRoot, changed.entry.fileId))),
+    replacement,
+  );
+  const otherAccount = JSON.stringify([
+    "https://fixture.test/lumora",
+    "account-b",
+  ]);
+  for (const [otherScope, otherKey] of [
+    [otherAccount, mediaEntry.key],
+    [scope, "b".repeat(64)],
+  ]) {
+    const snapshot = await mediaStore.read(otherScope, otherKey, now);
+    assert.equal(
+      await mediaStore.commit(
+        { ...mediaEntry, scope: otherScope, key: otherKey },
+        replacement,
+        snapshot.generation,
+        now,
+      ),
+      "stored",
+    );
+    assert.notEqual(
+      (await mediaStore.read(otherScope, otherKey, now)).entry.fileId,
+      changed.entry.fileId,
+    );
+  }
+  // A missing or same-size corrupted cached file must be repaired, not reused.
+  await writeFile(join(filesRoot, changed.entry.fileId), image);
+  assert.equal(
+    await mediaStore.commit(mediaEntry, replacement, nextGeneration, now),
+    "stored",
+  );
+  const repaired = await mediaStore.read(scope, mediaEntry.key, now);
+  assert.notEqual(repaired.entry.fileId, changed.entry.fileId);
+  rmSync(join(filesRoot, repaired.entry.fileId));
+  assert.equal(
+    await mediaStore.commit(mediaEntry, replacement, nextGeneration, now),
+    "stored",
+  );
+  const recreated = await mediaStore.read(scope, mediaEntry.key, now);
+  assert.notEqual(recreated.entry.fileId, repaired.entry.fileId);
+  assert.deepEqual(
+    new Uint8Array(await readFile(join(filesRoot, recreated.entry.fileId))),
+    replacement,
+  );
   await mediaStore.close();
+  mediaStore = undefined;
   // No Python process or backend is part of this owner / IPC test.
   store = await createDesktopClientCacheStore(databasePath);
   assert.equal((await invoke("commit", entry, 0)).status, "stored");
@@ -359,6 +461,7 @@ try {
     db.close();
   }
 } finally {
+  await mediaStore?.close();
   await store?.close();
   rmSync(directory, { recursive: true, force: true });
 }

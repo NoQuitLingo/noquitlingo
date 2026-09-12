@@ -26,6 +26,7 @@ export function useMediaReadModel(options: {
   identity: string;
   resource: () => Promise<MediaResource | null>;
   fallbackUri: string | null;
+  /** Admits cold reads; does not replace an already-held warm cover. */
   enabled?: boolean;
   /** Credential-free cover descriptor; omitted for full-size page images. */
   warmKey?: string | null;
@@ -37,12 +38,9 @@ export function useMediaReadModel(options: {
     () => cache.getScope(),
     () => null,
   );
-  const identity = JSON.stringify([
-    scope,
-    options.identity,
-    enabled,
-    warmKey ?? null,
-  ]);
+  const identity = JSON.stringify([scope, options.identity, warmKey ?? null]);
+  const admission = useRef(enabled);
+  admission.current = enabled;
   const currentIdentity = useRef(identity);
   currentIdentity.current = identity;
   const factory = useRef(options.resource);
@@ -114,16 +112,24 @@ export function useMediaReadModel(options: {
             Math.max(0, result.updatedAt + displayMs - Date.now()),
           );
       };
+      const freshMs = cache.limits?.freshMs ?? MEDIA_CACHE_LIMITS.freshMs;
+      // Viewport admission and hot-tier eviction do not revoke the mounted
+      // view's lease. Reuse it even when the warm tier no longer has an entry.
+      if (
+        !force &&
+        held.current?.file &&
+        Date.now() < held.current.updatedAt + freshMs
+      )
+        return;
       const snapshot = warmKey ? cache.warm?.peek(warmKey) : undefined;
       const restored =
         snapshot && warmKey ? cache.warm.acquire(warmKey) : undefined;
       if (restored) {
         resourceKey.current = snapshot!.key;
         accept(restored);
-        const freshMs = cache.limits?.freshMs ?? MEDIA_CACHE_LIMITS.freshMs;
         if (!force && Date.now() < restored.updatedAt + freshMs) return;
       }
-      if (!enabled) return;
+      if (!admission.current) return;
       setState((previous) =>
         previous.identity === identity &&
         previous.uri &&
@@ -195,7 +201,7 @@ export function useMediaReadModel(options: {
         }
       }
     },
-    [cache, displayMs, enabled, fallbackUri, identity, release, scope, warmKey],
+    [cache, displayMs, fallbackUri, identity, release, scope, warmKey],
   );
   runRef.current = run;
   useEffect(() => {
@@ -203,7 +209,6 @@ export function useMediaReadModel(options: {
     denied.current = null;
     resourceKey.current = null;
     decodeRetries.current = 0;
-    void run();
     let scopeRefreshQueued = false;
     const unsubscribe = cache.subscribe((change) => {
       if (change.kind === "scope") {
@@ -253,6 +258,11 @@ export function useMediaReadModel(options: {
       release();
     };
   }, [cache, identity, release, run, scope]);
+  // Admission can change after a warm cover is already painted. Keep the
+  // subscription, expiry timer and view lease owned by media identity alone.
+  useEffect(() => {
+    void run();
+  }, [enabled, run]);
   const failed = useCallback(() => {
     if (currentIdentity.current !== identity) return false;
     const local = !!held.current?.file;
@@ -271,7 +281,9 @@ export function useMediaReadModel(options: {
   }, [cache, fallbackUri, identity, release, warmKey]);
   return {
     data:
-      state.identity === identity && scope && (enabled || warm)
+      state.identity === identity &&
+      scope &&
+      (enabled || warm || (warmKey && held.current?.file))
         ? { uri: state.uri, status: state.status }
         : { uri: null, status: "idle" as const },
     actions: { retry: () => run(true), revalidate: () => run(false), failed },

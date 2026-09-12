@@ -72,6 +72,8 @@ export interface MediaFile {
 export interface MediaFiles {
   publish(bytes: Uint8Array, mime: CachedImageMime): Promise<string>;
   open(fileId: string): Promise<MediaFile | null>;
+  /** Optional bounded byte comparison; callers supply only an indexed file ID. */
+  matches?(fileId: string, bytes: Uint8Array): Promise<boolean>;
   remove(fileId: string): Promise<void>;
   list(): Promise<readonly string[]>;
 }
