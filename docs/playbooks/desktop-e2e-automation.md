@@ -63,7 +63,9 @@ Set `LUMORALINGO_DESKTOP_WEB_URL` to the local fixture URL or a wait page on the
 ## Mock Server Rules
 
 - Mock `/api/**` explicitly and throw on unexpected API routes.
-- Keep fixture payloads small but realistic: stable IDs, session IDs, timestamps, route-specific metadata, and deterministic content.
+- Keep fixture payloads small but realistic: stable IDs, session IDs, timestamps, route-specific metadata, and deterministic content. Auth fixtures must include nullable profile fields such as `avatar_url`; missing fields can fail session admission even when `/auth/me` returns 200. Seed a token whose subject matches the fixture user and mirror desktop settings into `user_settings` before Web bootstrap.
+- Full-page Podcast fixtures must cover preferences, active wordbook entries, highlight state, episode metadata, transcript revisions, and Clip evidence. Record unhandled routes and fail the run, not only the individual HTTP response.
+- Before comparing real subtitle geometry, await `document.fonts.ready` and finite entry animations. Otherwise a late font or route animation can change the baseline independently of the interaction under test.
 - For media-dependent flows, install a deterministic `Audio` stub before the real route loads.
 - For analytics flows, assert the request body received by the local server, including event name, source, content/session IDs, position, input method, and feature-specific attributes.
 

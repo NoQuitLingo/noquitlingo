@@ -25,6 +25,19 @@ Keep new entries concise and structured:
 - Verification: worker requests succeed without optimizer 504s, and both browser
   and native-hosted PDF tests reach their real rendered Canvas assertions.
 
+## pnpm reports up to date after a lockfile-only restore
+
+- Symptom: pnpm 11 prints `Already up to date` although the restored lockfile's
+  importer specifiers differ from the current package manifests. `--force` or
+  `--lockfile-only` alone may still take the optimistic repeat-install path.
+- Scope: deliberate lockfile restoration/regeneration during dependency work;
+  do not discard someone else's lockfile changes to reproduce this.
+- Fix: resolve with `pnpm install --lockfile-only --no-optimistic-repeat-install`,
+  then synchronize and verify with
+  `pnpm install --frozen-lockfile --no-optimistic-repeat-install`.
+- Verification: compare importer versions with manifests and inspect the package
+  delta. `Already up to date` alone is not frozen-lockfile verification.
+
 ## Windows Electron GUI/E2E crashes inside the Codex outer sandbox
 
 - Symptom: an agent-launched Electron fails before UI load with GPU

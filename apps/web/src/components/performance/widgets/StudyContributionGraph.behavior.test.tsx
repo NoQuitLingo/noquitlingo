@@ -81,11 +81,13 @@ describe("StudyContributionGraph", () => {
     });
     vi.stubGlobal(
       "ResizeObserver",
-      vi.fn().mockImplementation(() => ({
-        disconnect: vi.fn(),
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-      })),
+      vi.fn().mockImplementation(function () {
+        return {
+          disconnect: vi.fn(),
+          observe: vi.fn(),
+          unobserve: vi.fn(),
+        };
+      }),
     );
     Object.defineProperty(SVGElement.prototype, "getBBox", {
       configurable: true,

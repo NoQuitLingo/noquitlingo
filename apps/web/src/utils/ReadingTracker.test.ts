@@ -50,10 +50,7 @@ class MemoryStorage implements Pick<
   }
 }
 
-function createTracker(api: {
-  post: ReturnType<typeof vi.fn>;
-  put: ReturnType<typeof vi.fn>;
-}) {
+function createTracker(api: ConstructorParameters<typeof ReadingTracker>[1]) {
   return new ReadingTracker(
     {
       id: "epub:book id:0",

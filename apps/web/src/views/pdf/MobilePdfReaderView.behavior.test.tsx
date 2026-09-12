@@ -187,6 +187,8 @@ function createDeferred<T>() {
 describe("MobilePdfReaderView", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // Vitest 4 restores spies separately from module mock implementations/queues.
+    vi.resetAllMocks();
     pdfApiMocks.getPdfOcrStatus.mockReset();
     pdfApiMocks.scanPdfOcrPage.mockReset();
     pdfApiMocks.getPdfBundle.mockResolvedValue({

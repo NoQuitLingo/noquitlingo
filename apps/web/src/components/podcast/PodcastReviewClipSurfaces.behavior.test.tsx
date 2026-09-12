@@ -1,4 +1,4 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useState, type ComponentProps } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePodcastClipPlan } from "@lumoralingo/shared";
@@ -72,7 +72,11 @@ function SharedControllerSurfaces() {
   );
 }
 
-function ControlledPlan({ onSave }: { onSave: ReturnType<typeof vi.fn> }) {
+function ControlledPlan({
+  onSave,
+}: {
+  onSave: ComponentProps<typeof PodcastClipPlan>["onSave"];
+}) {
   const [coverage, setCoverage] = useState<PodcastClipCoverage>(1);
   return (
     <PodcastClipPlan

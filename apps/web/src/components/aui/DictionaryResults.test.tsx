@@ -783,10 +783,9 @@ describe("DictionaryResults", () => {
     );
 
     const play = vi.fn().mockResolvedValue(undefined);
-    const audioConstructor = vi.fn().mockImplementation((src: string) => ({
-      src,
-      play,
-    }));
+    const audioConstructor = vi.fn().mockImplementation(function (src: string) {
+      return { src, play };
+    });
     vi.stubGlobal("Audio", audioConstructor);
 
     render(

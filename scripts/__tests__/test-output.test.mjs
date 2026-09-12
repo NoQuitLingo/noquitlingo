@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   buildPlaywrightArgs,
@@ -42,6 +44,18 @@ test("uses concise Vitest output without hiding failed-test logs", () => {
     "--reporter=verbose",
     "--silent=false",
   ]);
+});
+
+test("starts the installed Vitest CLI from a workspace package", () => {
+  const output = execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL("../run-vitest.mjs", import.meta.url)), "--version"],
+    {
+      cwd: fileURLToPath(new URL("../../packages/i18n/", import.meta.url)),
+      encoding: "utf8",
+    },
+  );
+  assert.match(output, /vitest\/\d+\.\d+\.\d+/);
 });
 
 test("preserves explicit native reporter controls", () => {

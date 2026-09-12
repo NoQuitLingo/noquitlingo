@@ -9,7 +9,15 @@ import {
   waitFor,
 } from "@testing-library/react-native/pure";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest";
 import { authService } from "@lumoralingo/api";
 import {
   createClientReadQueryClient,
@@ -126,8 +134,11 @@ const storage = {
   }),
 };
 let queries: ReturnType<typeof createClientReadQueryClient>;
-let coreRequest: ReturnType<typeof vi.fn>;
-let liveRequest: ReturnType<typeof vi.fn>;
+type RequestMock = Mock<
+  (path: string, init?: RequestInit) => Promise<Response>
+>;
+let coreRequest: RequestMock;
+let liveRequest: RequestMock;
 let progressIndex: number;
 let readyReader: CachedMobileReader | undefined;
 function InteractiveReader({ reader }: { reader: CachedMobileReader }) {

@@ -46,6 +46,28 @@ resource contention causes import timeouts or misleading RNTL unmounted-root
 errors, preserve the first failure, rerun the exact files alone, then rerun the
 complete gate. Do not respond by increasing timeouts or weakening assertions.
 
+### Vitest 4 Upgrade Contracts
+
+The shared runner resolves Vitest from the repo root. Keep Web and i18n's Vitest
+major aligned and verify Mobile/Shared use the same resolved runner. Vitest 4
+works with the retained Vite 7 toolchain; upgrading the runner must not silently
+upgrade Desktop's Vite peer or Expo's native stack.
+
+Vitest 4 constructor mocks must use a `function` or `class`, not an arrow
+function, when production invokes them with `new`. Preserve call assertions and
+return behavior when migrating these mocks. `vi.restoreAllMocks()` restores
+manual spies but no longer clears their call history; explicitly clear mocks
+where test isolation needs it, and reset module mocks when implementations or
+one-shot queues must be retired. Vitest 4 also narrows its default exclusions,
+so Web explicitly retains the build-output exclusion in addition to its UI/E2E
+suite boundaries. Do not exclude failing source tests to complete an upgrade.
+
+Keep `lucide-react-native` in Mobile Vitest's inline dependencies so its ESM
+imports resolve `react-native-svg` through the SVG host alias. Externalizing it
+bypasses that alias and loads the native runtime. Do not mock the whole icon
+library to hide this boundary. The shim supplies SVG primitives only; native
+rendering still needs Jest/device verification.
+
 ### Common Commands
 
 ```powershell

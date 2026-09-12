@@ -348,7 +348,7 @@ vi.mock("../../utils/ReadingTracker", async (importOriginal) => {
   return {
     default: vi
       .fn()
-      .mockImplementation((article, api, binding, onPermissionDenied) => {
+      .mockImplementation(function (article, api, binding, onPermissionDenied) {
         readingTrackerMocks.construct(article, api);
         if (cacheFixture.useRealReading) {
           const tracker = new actual.default(

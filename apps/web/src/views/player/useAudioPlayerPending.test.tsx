@@ -18,7 +18,12 @@ describe("useAudioPlayer pending source", () => {
       pause: { configurable: true, value: pause },
       play: { configurable: true, value: play },
     });
-    vi.stubGlobal("Audio", vi.fn(() => audio));
+    vi.stubGlobal(
+      "Audio",
+      vi.fn(function () {
+        return audio;
+      }),
+    );
 
     const { result, rerender } = renderHook(
       ({ audioUrl, sourcePending }) =>
@@ -66,7 +71,12 @@ describe("useAudioPlayer pending source", () => {
         }),
       },
     });
-    vi.stubGlobal("Audio", vi.fn(() => audio));
+    vi.stubGlobal(
+      "Audio",
+      vi.fn(function () {
+        return audio;
+      }),
+    );
 
     const onBeforePlay = vi.fn(() => {
       events.push("handoff");

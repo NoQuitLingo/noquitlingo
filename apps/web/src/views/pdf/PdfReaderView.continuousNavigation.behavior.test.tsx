@@ -337,7 +337,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     }> = [];
     vi.stubGlobal(
       "IntersectionObserver",
-      vi.fn((callback: IntersectionObserverCallback) => {
+      vi.fn(function (callback: IntersectionObserverCallback) {
         const instance = {
           observe: vi.fn(),
           unobserve: vi.fn(),
@@ -392,11 +392,13 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "IntersectionObserver",
-      vi.fn(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
+      vi.fn(function () {
+        return {
+          observe: vi.fn(),
+          unobserve: vi.fn(),
+          disconnect: vi.fn(),
+        };
+      }),
     );
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
       createPdfDocumentMock(20),
@@ -538,7 +540,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     }> = [];
     vi.stubGlobal(
       "IntersectionObserver",
-      vi.fn((callback: IntersectionObserverCallback) => {
+      vi.fn(function (callback: IntersectionObserverCallback) {
         const instance = {
           observe: vi.fn(),
           unobserve: vi.fn(),
@@ -603,7 +605,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     }> = [];
     vi.stubGlobal(
       "IntersectionObserver",
-      vi.fn((callback: IntersectionObserverCallback) => {
+      vi.fn(function (callback: IntersectionObserverCallback) {
         const instance = {
           observe: vi.fn(),
           unobserve: vi.fn(),
@@ -750,7 +752,7 @@ describe("PdfReaderView continuous navigation and thumbnails", () => {
     }> = [];
     vi.stubGlobal(
       "IntersectionObserver",
-      vi.fn((callback: IntersectionObserverCallback) => {
+      vi.fn(function (callback: IntersectionObserverCallback) {
         const instance = {
           observe: vi.fn(),
           unobserve: vi.fn(),

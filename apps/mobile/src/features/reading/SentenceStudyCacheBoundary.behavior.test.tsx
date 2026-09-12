@@ -9,7 +9,15 @@ import {
   waitFor,
 } from "@testing-library/react-native/pure";
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest";
 import { authService, publishApiMutation } from "@lumoralingo/api";
 import {
   createClientReadQueryClient,
@@ -149,9 +157,12 @@ const storage = {
   }),
 };
 let queries: ReturnType<typeof createClientReadQueryClient>;
-let coreRequest: ReturnType<typeof vi.fn>,
-  liveRequest: ReturnType<typeof vi.fn>,
-  countersRequest: ReturnType<typeof vi.fn>;
+type RequestMock = Mock<
+  (path: string, init?: RequestInit) => Promise<Response>
+>;
+let coreRequest: RequestMock,
+  liveRequest: RequestMock,
+  countersRequest: RequestMock;
 let study: ReturnType<typeof useSentenceStudy>;
 function InteractiveStudy({
   content,

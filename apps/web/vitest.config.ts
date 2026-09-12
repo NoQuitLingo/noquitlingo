@@ -6,6 +6,8 @@ export default defineConfig({
     setupFiles: ["./src/test/setupNode.ts"],
     exclude: [
       ...configDefaults.exclude,
+      // Vitest 4 no longer excludes build output by default.
+      "**/dist/**",
       "src/**/*.behavior.test.{ts,tsx}",
       "e2e/**",
       // Production service-worker contracts run via playwright.pwa.config.ts.

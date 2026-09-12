@@ -156,7 +156,7 @@ vi.mock("../utils/pageIcon", () => ({
 }));
 
 vi.mock("./podcast/PodcastSessionTracker", () => ({
-  PodcastSessionTracker: vi.fn().mockImplementation(({ episodeId }) => {
+  PodcastSessionTracker: vi.fn().mockImplementation(function ({ episodeId }) {
     const instance = {
       episodeId,
       start: vi.fn(async () => ({
@@ -415,7 +415,9 @@ describe("PodcastProvider playlist completion", () => {
     audio = new MockAudio();
     vi.stubGlobal(
       "Audio",
-      vi.fn(() => audio),
+      vi.fn(function () {
+        return audio;
+      }),
     );
     latestPodcast = null;
     podcastStateRenderCount = 0;

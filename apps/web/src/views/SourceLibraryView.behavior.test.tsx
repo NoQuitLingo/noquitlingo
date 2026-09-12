@@ -736,7 +736,7 @@ describe("SourceLibraryView", () => {
     const disconnect = vi.fn();
     vi.stubGlobal(
       "IntersectionObserver",
-      vi.fn((callback: IntersectionObserverCallback) => {
+      vi.fn(function (callback: IntersectionObserverCallback) {
         triggerIntersection = () => {
           callback(
             [{ isIntersecting: true } as IntersectionObserverEntry],

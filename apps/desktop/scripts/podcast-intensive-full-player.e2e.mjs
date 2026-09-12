@@ -146,6 +146,7 @@ async function handleApiRoute(req, res, url, state) {
       id: "desktop-e2e-user",
       email: "desktop-e2e@example.com",
       username: "desktop-e2e",
+      avatar_url: null,
       role: "user",
       is_active: true,
       created_at: "2026-07-07T00:00:00.000Z",
@@ -153,7 +154,17 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/settings/wordbooks/active-words") {
+  if (url.pathname === "/api/settings/preferences") {
+    sendJson(res, {
+      revision: 0,
+      preferences: {},
+      field_updated_at: {},
+      updated_at: null,
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/settings/wordbooks/active-entries") {
     sendJson(res, { words: [] });
     return true;
   }
@@ -228,6 +239,65 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
+  if (url.pathname === "/api/learning/highlight-state") {
+    sendJson(res, {
+      schema_version: 2,
+      revision: "v2:desktop-empty",
+      generated_at: "2026-09-12T00:00:00.000Z",
+      wordbook: { words: [], phrases: [] },
+      unfamiliar: { words: [], phrases: [] },
+      mastered: { words: [], phrases: [] },
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/podcast/episodes/batch") {
+    sendJson(res, [
+      {
+        episode: {
+          id: Number(podcastEpisodeId),
+          guid: "desktop-analytics-fixture",
+          title: podcastTitle,
+          audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+          duration_seconds: 14,
+          transcript_status: "completed",
+        },
+        feed: { id: 17, title: "Desktop Analytics Feed" },
+      },
+    ]);
+    return true;
+  }
+
+  if (url.pathname === "/api/podcast/transcription-jobs/batch") {
+    sendJson(res, {
+      jobs: {},
+      transcripts: {
+        [podcastEpisodeId]: { revision: "legacy", available: true },
+      },
+    });
+    return true;
+  }
+
+  if (
+    url.pathname === `/api/podcast-review/episodes/${podcastEpisodeId}/evidence`
+  ) {
+    sendJson(res, []);
+    return true;
+  }
+
+  if (url.pathname === `/api/podcast/episode/${podcastEpisodeId}/artwork`) {
+    res.writeHead(200, { "Content-Type": "image/svg+xml" });
+    res.end(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#888"/></svg>',
+    );
+    return true;
+  }
+
+  if (url.pathname === "/api/voice/captions/capability") {
+    sendJson(res, { enabled: false, mode: "streaming", max_seconds: 120 });
+    return true;
+  }
+
   if (url.pathname === "/api/podcast/feeds") {
     sendJson(res, []);
     return true;
@@ -235,13 +305,14 @@ async function handleApiRoute(req, res, url, state) {
 
   if (url.pathname === `/api/content/player/podcast/${podcastEpisodeId}`) {
     sendJson(res, {
-      id: podcastEpisodeId,
+      id: `podcast:${podcastEpisodeId}`,
       source_type: "podcast",
       title: podcastTitle,
       audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
       blocks: podcastSegments,
       metadata: {
         episode_id: Number(podcastEpisodeId),
+        transcript_revision: "legacy",
         feed_id: 17,
         feed_title: "Desktop Analytics Feed",
         duration_seconds: 14,
@@ -399,6 +470,7 @@ function startWebMockServer() {
   const state = {
     analyticsBatches: [],
     sessionStartCount: 0,
+    unhandledRoutes: [],
   };
 
   const waitHtml = `<!doctype html>
@@ -418,8 +490,10 @@ function startWebMockServer() {
       const url = new URL(req.url || "/", `http://${HOST}`);
       if (url.pathname.startsWith("/api/")) {
         if (await handleApiRoute(req, res, url, state)) return;
+        const unhandled = `${req.method} ${url.pathname}`;
+        state.unhandledRoutes.push(unhandled);
         throw new Error(
-          `Unhandled desktop full-player API route: ${req.method} ${url.pathname}${url.search}`,
+          `Unhandled desktop full-player API route: ${unhandled}`,
         );
       }
 
@@ -530,6 +604,7 @@ async function run() {
         LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
         LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
         LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
         LUMORALINGO_DESKTOP_TRAY: "false",
         LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
         LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
@@ -560,14 +635,28 @@ async function run() {
     const configured = await window.evaluate(async () => {
       const shell = window.lumoraDesktop;
       if (!shell?.saveSettingsSnapshot) return false;
-      const saved = await shell.saveSettingsSnapshot({
+      const settings = {
         desktopRuntimeMode: "cloud",
         backendBaseUrl: "",
         backendOverrideEnabled: false,
         cloudSyncEnabled: true,
         localMergeRequired: false,
-      });
-      window.localStorage.setItem("access_token", "desktop-e2e-token");
+      };
+      const saved = await shell.saveSettingsSnapshot(settings);
+      window.localStorage.setItem("user_settings", JSON.stringify(settings));
+      // Structurally valid fixture JWT; the local mock server owns admission.
+      const payload = btoa(
+        JSON.stringify({
+          sub: "desktop-e2e-user",
+          email: "desktop-e2e@example.com",
+          username: "desktop-e2e",
+          exp: 4142444800,
+        }),
+      );
+      window.localStorage.setItem(
+        "access_token",
+        `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.e2e`,
+      );
       window.localStorage.setItem(
         "token_expiry",
         String(Date.now() + 60 * 60 * 1000),
@@ -654,7 +743,7 @@ async function run() {
     );
 
     await window.bringToFront();
-    await window.getByRole("button", { name: "Intensive" }).click();
+    await window.getByRole("button", { name: "Show transcript" }).click();
     await window.keyboard.press("ArrowLeft");
     await window.keyboard.press("ArrowLeft");
     await window.keyboard.press("ArrowUp");
@@ -709,6 +798,17 @@ async function run() {
           paddingRight: style.paddingRight,
         };
       });
+    await window.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) =>
+            Number.isFinite(animation.effect?.getComputedTiming().endTime),
+          )
+          .map((animation) => animation.finished.catch(() => undefined)),
+      );
+    });
     const subtitleMetricsBeforeQuickJump = await readActiveSubtitleMetrics();
 
     await window.keyboard.press("Control+Enter");
@@ -764,7 +864,7 @@ async function run() {
     await window.keyboard.press("Escape");
     await wordInspector.waitFor({ state: "hidden", timeout: 5000 });
     await waitForEpisodeAudioPaused(false);
-    await window.getByRole("button", { name: "Focus" }).click();
+    await window.getByRole("button", { name: "Mask transcript" }).click();
     await window.keyboard.press("m");
 
     await waitForCondition(
@@ -807,7 +907,11 @@ async function run() {
     assert.equal(seekEvent.attributes.repeat_count, 2);
     assert.equal(quickJumpEvent.attributes.input_method, "keyboard");
     assert.equal(quickJumpEvent.attributes.key, "Enter");
-    assert.equal(quickJumpEvent.attributes.term, "analytics");
+    assert.equal(
+      Object.hasOwn(quickJumpEvent.attributes, "term"),
+      false,
+      "persistent analytics must not contain the looked-up learning content",
+    );
 
     await window.goto(`${baseUrl}/review/sentences`, {
       waitUntil: "domcontentloaded",
@@ -842,6 +946,11 @@ async function run() {
     assert(reviewActiveEvent.duration_ms > 0);
     assert(reviewActiveEvent.duration_ms <= 60_000);
 
+    assert.deepEqual(
+      state.unhandledRoutes,
+      [],
+      "all fixture API routes must be declared",
+    );
     process.stdout.write(
       "Desktop podcast full-player and Review activity E2E passed.\n",
     );

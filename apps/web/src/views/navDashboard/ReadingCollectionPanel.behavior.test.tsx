@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SourceShelfItem } from "@lumoralingo/api";
@@ -73,7 +74,7 @@ const renderPanel = ({
   onOpenSource = vi.fn(),
   sourceId = null,
 }: {
-  onOpenSource?: ReturnType<typeof vi.fn>;
+  onOpenSource?: ComponentProps<typeof ReadingCollectionPanel>["onOpenSource"];
   sourceId?: string | null;
 } = {}) =>
   render(

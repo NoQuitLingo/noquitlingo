@@ -80,7 +80,8 @@ export default defineConfig({
     setupFiles: ["./src/test/setupRntl.ts"],
     server: {
       deps: {
-        inline: ["@testing-library/react-native"],
+        // Transform Lucide's ESM imports so SVG resolves through the native host alias.
+        inline: ["@testing-library/react-native", "lucide-react-native"],
       },
     },
   },
