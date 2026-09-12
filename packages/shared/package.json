@@ -35,7 +35,7 @@
     "@lumoralingo/i18n": "workspace:*",
     "@tanstack/react-query": "^5.102.4",
     "axios": "^1.19.0",
-    "zustand": "^4.5.7"
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
     "react": "19.2.3",
