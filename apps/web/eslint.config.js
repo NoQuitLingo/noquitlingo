@@ -46,7 +46,8 @@ export default defineConfig([
     },
     rules: {
       "no-restricted-imports": prohibitedDecorativeIconImports,
-      "no-unused-vars": ["error", { varsIgnorePattern: "^[A-Z_]" }],
+      // ESLint 10 tracks JSX references; uppercase names no longer need an exemption.
+      "no-unused-vars": ["error", { varsIgnorePattern: "^_" }],
       // Enforce semantic color tokens - prevent hardcoded Tailwind colors
       "no-restricted-syntax": [
         "warn",

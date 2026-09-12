@@ -68,6 +68,22 @@ bypasses that alias and loads the native runtime. Do not mock the whole icon
 library to hide this boundary. The shim supplies SVG primitives only; native
 rendering still needs Jest/device verification.
 
+### ESLint 10 Contracts
+
+Web uses ESLint 10 and `@eslint/js` 10 with flat config. Keep compatible plugin
+peers and the workspace Node range (`^22.13.0 || >=24`) aligned; Node 22.12 and
+Node 23 are not supported. Check editor extension-host runtimes as well as CLI/CI.
+The TypeScript parser's `tsconfigRootDir` must be the Web config directory because
+ESLint 10 discovers config from each linted file, independently of the caller's
+working directory. `eslint apps/web` from the repo root must use the same rules.
+
+Core JSX reference tracking replaces the old uppercase `no-unused-vars`
+exemption. Keep missing JSX imports and genuinely unused uppercase names visible.
+The new core recommended rules apply to the existing JS/JSX scope; do not expand
+TypeScript's ruleset or disable existing Hooks checks merely to finish an upgrade.
+`src/test/eslintConfig.test.ts` exercises config discovery and representative rule
+behavior; uncached whole-Web lint remains the integration gate for the parser.
+
 ### Common Commands
 
 ```powershell
