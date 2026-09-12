@@ -19,7 +19,9 @@ test("authenticated app bootstrap API contract stays covered", async ({
 
   await page.goto("/nav");
 
-  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
 });
 
 test("a leased session admits cached startup before /me and closes it on confirmed denial", async ({
@@ -55,7 +57,9 @@ test("a leased session admits cached startup before /me and closes it on confirm
     },
   );
   await page.goto("/nav");
-  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -71,12 +75,16 @@ test("a leased session admits cached startup before /me and closes it on confirm
   try {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect.poll(() => verificationStarted).toBe(true);
-    await expect(page.getByText("Pick up where you left off.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Home", exact: true }),
+    ).toBeVisible();
   } finally {
     release();
   }
   await expect(page).toHaveURL(/\/login(?:\?|$)/);
-  await expect(page.getByText("Pick up where you left off.")).not.toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).not.toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() =>

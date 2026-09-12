@@ -19,6 +19,25 @@
     "learnerFallback": "學習者"
   },
   "dashboard": {
+    "setup": {
+      "title": "設定指南",
+      "progress": "已完成 2 個步驟中的 {{completed}} 個",
+      "addContent": "加入你的第一個內容",
+      "choose": "加入一本想讀的書，或追蹤一個想聽的 Podcast。任選一種即可。",
+      "addBook": "加入書籍",
+      "findPodcast": "尋找 Podcast",
+      "openContent": "從內容庫開啟",
+      "ready": "內容已就緒。選擇一個內容，開始閱讀或收聽即可完成設定。",
+      "locked": "加入內容後即可進行。",
+      "openLibrary": "開啟內容庫",
+      "later": "稍後再說",
+      "show": "顯示設定指南",
+      "collapse": "收合設定指南",
+      "expand": "展開設定指南",
+      "dismiss": "關閉設定指南",
+      "bookHelp": "將 EPUB 或 PDF 放入伺服器內容目錄中的書籍資料夾。索引完成後，重新整理首頁。",
+      "hostHelp": "正在使用託管伺服器？請聯絡管理員加入書籍。也可以先追蹤一個 Podcast。"
+    },
     "collections": {
       "reading": {
         "title": "閱讀資源",

@@ -19,6 +19,25 @@
     "learnerFallback": "学习者"
   },
   "dashboard": {
+    "setup": {
+      "title": "设置指南",
+      "progress": "已完成 2 个步骤中的 {{completed}} 个",
+      "addContent": "添加你的第一个内容",
+      "choose": "添加一本想读的书，或关注一个想听的播客。任选一种即可。",
+      "addBook": "添加书籍",
+      "findPodcast": "查找播客",
+      "openContent": "从内容库打开",
+      "ready": "内容已就绪。选择一个内容，开始阅读或收听即可完成设置。",
+      "locked": "添加内容后即可进行。",
+      "openLibrary": "打开内容库",
+      "later": "以后再说",
+      "show": "显示设置指南",
+      "collapse": "收起设置指南",
+      "expand": "展开设置指南",
+      "dismiss": "关闭设置指南",
+      "bookHelp": "将 EPUB 或 PDF 放入服务器内容目录中的书籍文件夹。索引完成后，刷新首页。",
+      "hostHelp": "正在使用托管服务器？请联系管理员添加书籍。也可以先关注一个播客。"
+    },
     "collections": {
       "reading": {
         "title": "阅读资源",

@@ -146,7 +146,9 @@ test("protected route redirects to login and login enters the nav shell", async 
   await page.getByRole("button", { name: /sign in/i }).click();
 
   await expect(page).toHaveURL(/\/nav/);
-  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
   expect(loginRequests).toHaveLength(1);
   expect(loginRequests[0]).toMatchObject({
     email: "reader@example.com",
@@ -195,7 +197,9 @@ test("registration creates an account and enters the authenticated nav shell", a
   await page.getByRole("button", { name: "Create Account" }).click();
 
   await expect(page).toHaveURL(/\/nav/);
-  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
   expect(registerRequests).toEqual([
     {
       email: "new-reader@example.com",

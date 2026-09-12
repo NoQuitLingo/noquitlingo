@@ -19,6 +19,25 @@
     "learnerFallback": "Estudante"
   },
   "dashboard": {
+    "setup": {
+      "title": "Guia de configuração",
+      "progress": "{{completed}} de 2 etapas concluídas",
+      "addContent": "Adicione seu primeiro conteúdo",
+      "choose": "Adicione um livro que queira ler ou siga um podcast que queira ouvir. Basta escolher uma opção.",
+      "addBook": "Adicionar um livro",
+      "findPodcast": "Encontrar um podcast",
+      "openContent": "Abra pela sua biblioteca",
+      "ready": "Seu conteúdo está disponível. Escolha um item e comece a ler ou ouvir para concluir a configuração.",
+      "locked": "Disponível após adicionar conteúdo.",
+      "openLibrary": "Abrir sua biblioteca",
+      "later": "Vou fazer isso depois",
+      "show": "Mostrar guia de configuração",
+      "collapse": "Recolher guia de configuração",
+      "expand": "Expandir guia de configuração",
+      "dismiss": "Fechar guia de configuração",
+      "bookHelp": "Coloque um EPUB ou PDF na pasta de livros dentro do diretório de conteúdo do servidor. Após a indexação, atualize o Início.",
+      "hostHelp": "Usa um servidor hospedado? Peça ao administrador para adicionar o livro. Você também pode começar seguindo um podcast."
+    },
     "collections": {
       "reading": {
         "title": "Fontes de leitura",

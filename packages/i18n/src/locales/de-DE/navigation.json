@@ -19,6 +19,25 @@
     "learnerFallback": "Lernende Person"
   },
   "dashboard": {
+    "setup": {
+      "title": "Einrichtungsanleitung",
+      "progress": "{{completed}} von 2 Schritten abgeschlossen",
+      "addContent": "Füge deinen ersten Inhalt hinzu",
+      "choose": "Füge ein Buch hinzu, das du lesen möchtest, oder folge einem Podcast. Eine der beiden Optionen genügt.",
+      "addBook": "Buch hinzufügen",
+      "findPodcast": "Podcast finden",
+      "openContent": "Öffne ihn in deiner Bibliothek",
+      "ready": "Dein Inhalt ist verfügbar. Wähle einen Eintrag und beginne zu lesen oder zu hören, um die Einrichtung abzuschließen.",
+      "locked": "Nach dem Hinzufügen von Inhalten verfügbar.",
+      "openLibrary": "Bibliothek öffnen",
+      "later": "Das mache ich später",
+      "show": "Einrichtungsanleitung anzeigen",
+      "collapse": "Einrichtungsanleitung einklappen",
+      "expand": "Einrichtungsanleitung ausklappen",
+      "dismiss": "Einrichtungsanleitung schließen",
+      "bookHelp": "Lege eine EPUB- oder PDF-Datei im Bücherordner des Inhaltsverzeichnisses deines Servers ab. Aktualisiere die Startseite, sobald die Indexierung abgeschlossen ist.",
+      "hostHelp": "Nutzt du einen gehosteten Server? Bitte den Administrator, das Buch hinzuzufügen. Du kannst auch mit einem Podcast beginnen."
+    },
     "collections": {
       "reading": {
         "title": "Lesequellen",

@@ -19,6 +19,25 @@
     "learnerFallback": "Learner"
   },
   "dashboard": {
+    "setup": {
+      "title": "Setup guide",
+      "progress": "{{completed}} of 2 steps complete",
+      "addContent": "Add your first content",
+      "choose": "Add a book you want to read, or follow a podcast you want to hear. Either one is enough.",
+      "addBook": "Add a book",
+      "findPodcast": "Find a podcast",
+      "openContent": "Open it from your library",
+      "ready": "Your content is available. Choose an item and start reading or listening to finish setup.",
+      "locked": "Available after adding content.",
+      "openLibrary": "Open your library",
+      "later": "I’ll do this later",
+      "show": "Show setup guide",
+      "collapse": "Collapse setup guide",
+      "expand": "Expand setup guide",
+      "dismiss": "Dismiss setup guide",
+      "bookHelp": "Place an EPUB or PDF in the books folder inside your server’s content directory. Once indexing finishes, refresh Home.",
+      "hostHelp": "Using a hosted server? Ask its administrator to add the book. Following a podcast is another way to get started."
+    },
     "collections": {
       "reading": {
         "title": "Reading Sources",

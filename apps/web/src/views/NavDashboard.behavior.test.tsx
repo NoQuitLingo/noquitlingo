@@ -942,37 +942,34 @@ describe("NavDashboard behavior", () => {
     expect(screen.queryByText("Explore Collections")).not.toBeInTheDocument();
   });
 
-  it("shows setup-oriented home guidance when no history or sources exist", async () => {
+  it("shows only the inline guide for an empty home and opens podcast discovery", async () => {
+    const user = userEvent.setup();
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
-
     render(
       <MemoryRouter>
         <NavDashboard />
       </MemoryRouter>,
     );
-
     expect(
-      await screen.findByText("Add a source to start learning"),
+      await screen.findByRole("heading", { name: "Setup guide" }),
     ).toBeVisible();
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "0",
+    );
     expect(
-      screen.getByText(
-        /Choose a reading source, podcast, audiobook, or comic/i,
-      ),
-    ).toBeVisible();
+      screen.queryByText("Pick up where you left off."),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: /Find Podcasts/i })[0],
-    ).toBeVisible();
-    expect(
-      screen.getAllByRole("button", { name: /Open Sources/i })[0],
-    ).toBeVisible();
-    expect(
-      screen.getAllByRole("button", { name: /Open Visual Reading/i })[0],
-    ).toBeVisible();
-    expect(screen.queryByText("Start Reading")).not.toBeInTheDocument();
+      screen.queryByRole("button", { name: /Open Reading Sources/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add an audiobook/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Find a podcast" }));
+    expect(navMocks.navigate).toHaveBeenCalledWith("/podcast/search");
   });
 
-  it("keeps unified no-history setup actions visible in desktop Local-Only mode", async () => {
+  it("provides real book-folder instructions and refresh in Local-Only mode", async () => {
     const user = userEvent.setup();
     desktopRuntimeMocks.runtime = {
       isDesktop: true,
@@ -980,54 +977,81 @@ describe("NavDashboard behavior", () => {
     };
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
-
     render(
       <MemoryRouter>
         <NavDashboard />
       </MemoryRouter>,
     );
-
-    expect(
-      await screen.findByText("Add a source to start learning"),
-    ).toBeVisible();
-    expect(
-      screen.getByText(
-        /Choose a reading source, podcast, audiobook, or comic/i,
+    await user.click(await screen.findByRole("button", { name: "Add a book" }));
+    expect(screen.getByText("library/books")).toBeVisible();
+    const reads = navMocks.getSourceSummary.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() =>
+      expect(navMocks.getSourceSummary.mock.calls.length).toBeGreaterThan(
+        reads,
       ),
-    ).toBeVisible();
-    expect(
-      screen.getAllByRole("button", { name: /Find Podcasts/i })[0],
-    ).toBeVisible();
-    expect(
-      screen.getAllByRole("button", { name: /Open Sources/i })[0],
-    ).toBeVisible();
-    expect(
-      screen.getAllByRole("button", { name: /Open Visual Reading/i })[0],
-    ).toBeVisible();
-    expect(screen.getByText(/Add an audiobook/i)).toBeVisible();
-
-    await user.click(
-      screen.getAllByRole("button", { name: /Find Podcasts/i })[0],
     );
-    expect(navMocks.navigate).toHaveBeenCalledWith("/podcast/search");
+    expect(navMocks.navigate).not.toHaveBeenCalledWith("/sources");
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "0",
+    );
   });
 
-  it("shows setup cards for empty home collections", async () => {
+  it("shows only populated collections and uses actual inventory for step one", async () => {
+    const user = userEvent.setup();
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
-
+    navMocks.getSourceSummary.mockResolvedValue(
+      sourceSummaryWithReadingPreviews(),
+    );
     render(
       <MemoryRouter>
         <NavDashboard />
       </MemoryRouter>,
     );
-
+    expect(await screen.findByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "1",
+    );
+    expect(screen.getByRole("button", { name: "Book One" })).toBeVisible();
     expect(
-      await screen.findByText(/Add an EPUB for reading and sentence study/i),
+      screen.queryByRole("button", { name: /Open Podcast Sources/i }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open your library" }));
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
     ).toBeVisible();
-    expect(screen.getByText(/Find a podcast channel/i)).toBeVisible();
-    expect(screen.getByText(/Add an audiobook/i)).toBeVisible();
-    expect(screen.getByText(/Add comics or image-page EPUBs/i)).toBeVisible();
+  });
+
+  it("never shows new-user setup while source inventory is unresolved or failed", async () => {
+    const pending = createDeferred<ReturnType<typeof emptySourceSummary>>();
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockReturnValue(pending.promise);
+    const view = render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(navMocks.getSourceSummary).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("heading", { name: "Setup guide" }),
+    ).not.toBeInTheDocument();
+    view.unmount();
+    navMocks.getSourceSummary.mockRejectedValue(
+      new Error("private server details"),
+    );
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Sources unavailable")).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Setup guide" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("private server details"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows browse cards when counts exist but previews are unavailable", async () => {
@@ -1062,7 +1086,6 @@ describe("NavDashboard behavior", () => {
   });
 
   it("shows icon-only hub hints for Podcast Sources on the home strips", async () => {
-    navMocks.getContinueItems.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockResolvedValue(
       sourceSummaryWithReadingPreviews(),
     );

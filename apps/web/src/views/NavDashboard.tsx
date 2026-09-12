@@ -42,9 +42,8 @@ import {
   BackChevronIcon,
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
-import NavNoHistoryTaskHero, {
-  type NavNoHistoryTaskHeroAction,
-} from "../components/nav/NavNoHistoryTaskHero";
+import NavSetupGuide from "../components/nav/NavSetupGuide";
+import { getActiveAccountProfile } from "../auth/accountProfiles";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
   getLogicalForwardDragDistance,
@@ -159,6 +158,10 @@ function PodcastHubHints({ testId }: { testId: string }) {
 export default function NavDashboard() {
   const { t, formatMessage, formatter, locale, direction } = useI18n();
   const navigate = useNavigate();
+  const account = getActiveAccountProfile();
+  const setupStorageKey = account
+    ? `home-setup-v1:${encodeURIComponent(account.backendBaseUrl)}:${encodeURIComponent(account.id)}`
+    : null;
   const collectionMeta = useMemo<
     Record<
       CollectionId,
@@ -635,10 +638,12 @@ export default function NavDashboard() {
       })),
     [collectionCounts, collectionMeta],
   );
-  const visibleCollections = collections;
-  const visibleCollectionIds = useMemo<CollectionId[]>(
-    () => visibleCollections.map((collection) => collection.id),
-    [visibleCollections],
+  const visibleCollections = useMemo(
+    () =>
+      continueRecords.length > 0
+        ? collections
+        : collections.filter((collection) => collection.count > 0),
+    [collections, continueRecords.length],
   );
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
@@ -934,64 +939,10 @@ export default function NavDashboard() {
     navigate(collectionEmptyMeta[collectionId].setupPath);
   };
 
-  const noHistoryHeroProps: {
-    title?: string;
-    description?: string;
-    actions: NavNoHistoryTaskHeroAction[];
-  } = (() => {
-    if (isNoHistoryAndAllSourcesEmpty) {
-      return {
-        title: t("navigation:dashboard.home.allEmptyTitle"),
-        description: t("navigation:dashboard.home.allEmptyDescription"),
-        actions: [
-          {
-            id: "podcast-search",
-            label: t("navigation:dashboard.actions.findPodcasts"),
-            onClick: () => openSetupDestination("podcast"),
-            variant: "primary",
-          },
-          {
-            id: "sources",
-            label: t("navigation:dashboard.actions.openSources"),
-            onClick: () => navigate("/sources"),
-          },
-          {
-            id: "visual-reading",
-            label: t("navigation:dashboard.actions.openVisualReading"),
-            onClick: () => openSetupDestination("visual-reading"),
-          },
-        ],
-      };
-    }
-
-    const actions: NavNoHistoryTaskHeroAction[] = [];
-    for (const collectionId of visibleCollectionIds) {
-      if ((collectionCounts[collectionId] || 0) <= 0) continue;
-      actions.push({
-        id: collectionId,
-        label: collectionEmptyMeta[collectionId].heroLabel,
-        onClick: () => openCollection(collectionId),
-        variant: actions.length === 0 ? "primary" : "secondary",
-      });
-      if (actions.length >= 3) break;
-    }
-
-    return {
-      title: t("navigation:dashboard.home.firstSessionTitle"),
-      description: t("navigation:dashboard.home.firstSessionDescription"),
-      actions:
-        actions.length > 0
-          ? actions
-          : [
-              {
-                id: "podcast-search",
-                label: t("navigation:dashboard.actions.findPodcasts"),
-                onClick: () => openSetupDestination("podcast"),
-                variant: "primary",
-              },
-            ],
-    };
-  })();
+  const openSetupLibrary = () => {
+    const collectionId = COLLECTION_IDS.find((id) => collectionCounts[id] > 0);
+    if (collectionId) openCollection(collectionId);
+  };
 
   const openSource = (source: SourceCard) => {
     if (source.isProblem) {
@@ -1196,8 +1147,16 @@ export default function NavDashboard() {
                 <section className="mb-7 sm:mb-10" aria-busy={loading}>
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
-                        {t("navigation:dashboard.home.continueTitle")}
+                      <h1
+                        className={
+                          continueItems.length > 0
+                            ? "text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl"
+                            : "font-sans text-2xl font-semibold tracking-tight text-text-primary"
+                        }
+                      >
+                        {continueItems.length > 0
+                          ? t("navigation:dashboard.home.continueTitle")
+                          : t("navigation:tabs.home")}
                       </h1>
                     </div>
                   </div>
@@ -1251,19 +1210,26 @@ export default function NavDashboard() {
                         );
                       })}
                     </div>
-                  ) : !loading && !error ? (
-                    <NavNoHistoryTaskHero
-                      title={noHistoryHeroProps.title}
-                      description={noHistoryHeroProps.description}
-                      actions={noHistoryHeroProps.actions}
-                    />
                   ) : null}
                 </section>
 
+                {!loading && !error && hasSourceData && !sourcesError && (
+                  <NavSetupGuide
+                    key={setupStorageKey}
+                    storageKey={setupStorageKey}
+                    hasContent={!isNoHistoryAndAllSourcesEmpty}
+                    hasHistory={continueItems.length > 0}
+                    refreshing={sourceSummaryLoading}
+                    onFindPodcast={() => openSetupDestination("podcast")}
+                    onOpenLibrary={openSetupLibrary}
+                    onRefresh={() => void loadDashboard({ silent: true })}
+                  />
+                )}
                 <section>
                   {homeSourcesInitialLoading ? (
                     <NavCollectionsLoadingSkeleton />
-                  ) : sourcesError && !hasSourceData ? (
+                  ) : sourcesError &&
+                    !collections.some((collection) => collection.count > 0) ? (
                     <div className="rounded-2xl border border-border-default bg-surface-card/95 p-5 shadow-card backdrop-blur-xl">
                       <p className="text-sm font-semibold text-text-primary">
                         {t("navigation:dashboard.errors.sourcesTitle")}

@@ -285,10 +285,10 @@ test("authenticated nav shell loads", async ({ page }) => {
 
   await page.goto("/nav");
 
-  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /open reading sources/i }),
+    page.getByRole("heading", { name: "Home", exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a book" })).toBeVisible();
 });
 
 test("authenticated reading entry loads a mocked chapter", async ({ page }) => {

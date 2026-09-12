@@ -19,6 +19,25 @@
     "learnerFallback": "Người học"
   },
   "dashboard": {
+    "setup": {
+      "title": "Hướng dẫn thiết lập",
+      "progress": "Đã hoàn thành {{completed}} trong 2 bước",
+      "addContent": "Thêm nội dung đầu tiên",
+      "choose": "Thêm một cuốn sách bạn muốn đọc hoặc theo dõi một podcast bạn muốn nghe. Chỉ cần chọn một trong hai.",
+      "addBook": "Thêm sách",
+      "findPodcast": "Tìm podcast",
+      "openContent": "Mở từ thư viện của bạn",
+      "ready": "Nội dung đã sẵn sàng. Chọn một mục và bắt đầu đọc hoặc nghe để hoàn tất thiết lập.",
+      "locked": "Khả dụng sau khi thêm nội dung.",
+      "openLibrary": "Mở thư viện của bạn",
+      "later": "Tôi sẽ làm sau",
+      "show": "Hiện hướng dẫn thiết lập",
+      "collapse": "Thu gọn hướng dẫn thiết lập",
+      "expand": "Mở rộng hướng dẫn thiết lập",
+      "dismiss": "Đóng hướng dẫn thiết lập",
+      "bookHelp": "Đặt tệp EPUB hoặc PDF vào thư mục sách trong thư mục nội dung của máy chủ. Sau khi lập chỉ mục xong, hãy làm mới Trang chủ.",
+      "hostHelp": "Bạn đang dùng máy chủ được lưu trữ? Hãy nhờ quản trị viên thêm sách. Bạn cũng có thể bắt đầu bằng cách theo dõi một podcast."
+    },
     "collections": {
       "reading": {
         "title": "Nguồn Đọc",

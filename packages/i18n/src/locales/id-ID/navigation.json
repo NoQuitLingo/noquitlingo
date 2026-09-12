@@ -19,6 +19,25 @@
     "learnerFallback": "Pelajar"
   },
   "dashboard": {
+    "setup": {
+      "title": "Panduan penyiapan",
+      "progress": "{{completed}} dari 2 langkah selesai",
+      "addContent": "Tambahkan konten pertama Anda",
+      "choose": "Tambahkan buku yang ingin dibaca atau ikuti podcast yang ingin didengar. Salah satunya sudah cukup.",
+      "addBook": "Tambahkan buku",
+      "findPodcast": "Cari podcast",
+      "openContent": "Buka dari perpustakaan Anda",
+      "ready": "Konten Anda tersedia. Pilih item dan mulai membaca atau mendengarkan untuk menyelesaikan penyiapan.",
+      "locked": "Tersedia setelah menambahkan konten.",
+      "openLibrary": "Buka perpustakaan Anda",
+      "later": "Nanti saja",
+      "show": "Tampilkan panduan penyiapan",
+      "collapse": "Ciutkan panduan penyiapan",
+      "expand": "Perluas panduan penyiapan",
+      "dismiss": "Tutup panduan penyiapan",
+      "bookHelp": "Letakkan EPUB atau PDF di folder buku dalam direktori konten server Anda. Setelah pengindeksan selesai, muat ulang Beranda.",
+      "hostHelp": "Menggunakan server yang dihosting? Minta administratornya menambahkan buku. Anda juga bisa mulai dengan mengikuti podcast."
+    },
     "collections": {
       "reading": {
         "title": "Sumber Bacaan",

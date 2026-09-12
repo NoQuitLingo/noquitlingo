@@ -19,6 +19,25 @@
     "learnerFallback": "Apprenant"
   },
   "dashboard": {
+    "setup": {
+      "title": "Guide de configuration",
+      "progress": "{{completed}} étapes sur 2 terminées",
+      "addContent": "Ajoutez votre premier contenu",
+      "choose": "Ajoutez un livre à lire ou suivez un podcast à écouter. Une seule option suffit.",
+      "addBook": "Ajouter un livre",
+      "findPodcast": "Trouver un podcast",
+      "openContent": "Ouvrez-le depuis votre bibliothèque",
+      "ready": "Votre contenu est disponible. Choisissez un élément et commencez à lire ou à écouter pour terminer la configuration.",
+      "locked": "Disponible après l’ajout de contenu.",
+      "openLibrary": "Ouvrir votre bibliothèque",
+      "later": "Je le ferai plus tard",
+      "show": "Afficher le guide de configuration",
+      "collapse": "Réduire le guide de configuration",
+      "expand": "Développer le guide de configuration",
+      "dismiss": "Fermer le guide de configuration",
+      "bookHelp": "Placez un EPUB ou un PDF dans le dossier des livres du répertoire de contenu de votre serveur. Une fois l’indexation terminée, actualisez l’accueil.",
+      "hostHelp": "Vous utilisez un serveur hébergé ? Demandez à son administrateur d’ajouter le livre. Vous pouvez aussi commencer en suivant un podcast."
+    },
     "collections": {
       "reading": {
         "title": "Sources de lecture",

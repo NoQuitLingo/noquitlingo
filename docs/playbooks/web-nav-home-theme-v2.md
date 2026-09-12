@@ -26,7 +26,9 @@ description: Use when changing /nav information architecture, no-history onboard
 
 ## No-History State Rules
 
-- When `/nav` has no continue items but is not fully empty, render task-first hero via `apps/web/src/components/nav/NavNoHistoryTaskHero.tsx`.
+- Resolved no-history Home uses `NavSetupGuide`: optional inline checklist, actual inventory completes the first step, actual Continue activity retires the guide. Never infer setup from failed/unavailable data. Dismissal is a local preference scoped by backend and account; removing content must not reset it.
+- Hide empty collection rails for no-history users. A fully empty Home shows only the guide (or compact add-content actions after dismissal), with no empty library placeholder.
+- Book setup explains the existing managed `library/books` workflow and offers refresh; podcast setup opens `/podcast/search`. Do not send setup actions to the legacy `/sources` redirect or simulate imports.
 - Mobile hero should avoid nested card stacks and extra chips; keep direct start actions primary.
 - `/nav` no-history desktop formulas that use `100dvh` (for example `min-h` guards) must subtract `var(--lumoralingo-titlebar-height, 0px)` to avoid frameless desktop ghost scrolling.
 
