@@ -13,6 +13,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
   useMemo,
@@ -315,7 +316,10 @@ const ScopedSentenceStudy = () => {
 
   // Refs
   const ttsSessionRef = useRef(new TtsPlaybackSession());
-  const studySessionIdRef = useRef(createSentenceStudySessionId());
+  const [studySessionId, setStudySessionId] = useState(
+    createSentenceStudySessionId,
+  );
+  const studySessionIdRef = useRef(studySessionId);
   const studyObservationSequenceRef = useRef(0);
   const startedStudySessionRef = useRef<string | null>(null);
   const completedStudySessionRef = useRef<string | null>(null);
@@ -538,7 +542,7 @@ const ScopedSentenceStudy = () => {
             currentSentenceIndex: currentIndex,
             contextVisible: isStudyContextVisible,
             session: {
-              id: studySessionIdRef.current,
+              id: studySessionId,
               current: currentIndex + 1,
               total: flatSentences.length,
               completed: progress.studied_count,
@@ -572,6 +576,7 @@ const ScopedSentenceStudy = () => {
       selectedWord,
       simplifiedText,
       simplifyStage,
+      studySessionId,
       simplifyingType,
       view,
     ],
@@ -580,6 +585,7 @@ const ScopedSentenceStudy = () => {
     () =>
       [
         currentArticle?.id || "",
+        studySessionId,
         currentIndex,
         selectedWord || "",
         flatSentences.length,
@@ -599,6 +605,7 @@ const ScopedSentenceStudy = () => {
       progress.studied_count,
       selectedWord,
       simplifyStage,
+      studySessionId,
       simplifyingType,
       view,
     ],
@@ -662,7 +669,9 @@ const ScopedSentenceStudy = () => {
     [activeWordbookSet, collectArticleSentences],
   );
   const buildCurrentHighlightsRef = useRef(buildHighlightSetForArticle);
-  buildCurrentHighlightsRef.current = buildHighlightSetForArticle;
+  useLayoutEffect(() => {
+    buildCurrentHighlightsRef.current = buildHighlightSetForArticle;
+  }, [buildHighlightSetForArticle]);
 
   // === Helper: Sort articles by recent activity (status already in API response) ===
   const sortArticlesByActivity = useCallback((articlesList: ArticleItem[]) => {
@@ -1235,7 +1244,9 @@ const ScopedSentenceStudy = () => {
         // have started before a newer answer/completion; it is not a new seed.
         return;
       }
-      studySessionIdRef.current = createSentenceStudySessionId();
+      const nextStudySessionId = createSentenceStudySessionId();
+      studySessionIdRef.current = nextStudySessionId;
+      setStudySessionId(nextStudySessionId);
       studyObservationSequenceRef.current = 0;
       startedStudySessionRef.current = null;
       completedStudySessionRef.current = null;
@@ -1381,7 +1392,9 @@ const ScopedSentenceStudy = () => {
     }
   }
 
-  startStudyingRef.current = startStudying;
+  useLayoutEffect(() => {
+    startStudyingRef.current = startStudying;
+  });
 
   useEffect(() => {
     const scope = cache.getScope();
@@ -1939,7 +1952,9 @@ const ScopedSentenceStudy = () => {
     }
   }
 
-  advanceToNextRef.current = advanceToNext;
+  useLayoutEffect(() => {
+    advanceToNextRef.current = advanceToNext;
+  });
 
   const handleBack = useCallback(async () => {
     readAbortRef.current?.abort();

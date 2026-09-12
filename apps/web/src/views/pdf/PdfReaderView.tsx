@@ -96,7 +96,7 @@ export default function PdfReaderView() {
   const [appliedResumeIdentity, setAppliedResumeIdentity] = useState<
     string | null
   >(null);
-  const navigationIntentRef = useRef<string | null>(null);
+  const [navigationIntent, setNavigationIntent] = useState<string | null>(null);
   const { pdfDocument, pdfLoadError, reportPdfRenderError } =
     usePdfDocumentResource({
       sourceId,
@@ -176,7 +176,9 @@ export default function PdfReaderView() {
     sourceId && activeDocumentRevision && currentPageIndex !== null
       ? `${sourceId}:${activeDocumentRevision}:${currentPageIndex}`
       : null;
-  ocrTargetKeyRef.current = ocrTargetKey;
+  useLayoutEffect(() => {
+    ocrTargetKeyRef.current = ocrTargetKey;
+  }, [ocrTargetKey]);
   const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
     getWebClientCache(),
     ocrTargetKey,
@@ -238,7 +240,7 @@ export default function PdfReaderView() {
   );
   const handleNavigationPageChange = useCallback(
     (nextPageIndex: number) => {
-      navigationIntentRef.current = reader.data.identity;
+      setNavigationIntent(reader.data.identity);
       setPageIndex(nextPageIndex);
       setShowPageJump(false);
     },
@@ -274,7 +276,7 @@ export default function PdfReaderView() {
       Boolean(
         (reader.data.resume &&
           appliedResumeIdentity === reader.data.identity) ||
-        navigationIntentRef.current === reader.data.identity,
+        navigationIntent === reader.data.identity,
       ) &&
       !loading &&
       !error &&
@@ -387,10 +389,16 @@ export default function PdfReaderView() {
     }
     if (reader.data.resume && appliedResumeIdentity !== reader.data.identity) {
       setAppliedResumeIdentity(reader.data.identity);
-      if (navigationIntentRef.current !== reader.data.identity)
+      if (navigationIntent !== reader.data.identity)
         setPageIndex(reader.data.resume.pageIndex);
     }
-  }, [bundle, reader.data.identity, reader.data.resume, appliedResumeIdentity]);
+  }, [
+    bundle,
+    reader.data.identity,
+    reader.data.resume,
+    appliedResumeIdentity,
+    navigationIntent,
+  ]);
   useEffect(() => {
     setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
   }, [pageCount, pageIndex]);

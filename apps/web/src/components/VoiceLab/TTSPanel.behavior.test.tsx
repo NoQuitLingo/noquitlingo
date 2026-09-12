@@ -63,6 +63,7 @@ describe("TTSPanel behavior", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    requestAudioMock.mockReset();
     vi.useRealTimers();
     Object.defineProperty(globalThis.URL, "createObjectURL", {
       configurable: true,
@@ -110,6 +111,36 @@ describe("TTSPanel behavior", () => {
     expect(secondSignal.aborted).toBe(false);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:first");
+  });
+
+  it("keeps a generated download name stable across edits and replaces it for new audio", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    requestAudioMock.mockResolvedValue(
+      new Blob(["audio"], { type: "audio/wav" }),
+    );
+    const { getByRole } = render(<TTSPanel />);
+    fireEvent.click(getByRole("button", { name: "Generate speech" }));
+    await waitFor(() =>
+      expect(getByRole("link", { name: /download/i })).toHaveAttribute(
+        "download",
+        "speech-1000",
+      ),
+    );
+    clock.mockReturnValue(2000);
+    fireEvent.change(getByRole("textbox"), {
+      target: { value: "Changed text" },
+    });
+    expect(getByRole("link", { name: /download/i })).toHaveAttribute(
+      "download",
+      "speech-1000",
+    );
+    fireEvent.click(getByRole("button", { name: "Generate speech" }));
+    await waitFor(() =>
+      expect(getByRole("link", { name: /download/i })).toHaveAttribute(
+        "download",
+        "speech-2000",
+      ),
+    );
   });
 
   it("aborts an in-flight request when unmounted", async () => {

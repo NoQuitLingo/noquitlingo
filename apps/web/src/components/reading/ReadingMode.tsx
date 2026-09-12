@@ -1,6 +1,7 @@
 import React, {
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback,
   useMemo,
@@ -405,7 +406,9 @@ const ScopedReadingMode = () => {
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
   const selectedArticleRef = useRef(selectedArticle);
-  selectedArticleRef.current = selectedArticle;
+  useLayoutEffect(() => {
+    selectedArticleRef.current = selectedArticle;
+  }, [selectedArticle]);
   const [isDirectArticleBootstrapPending, setIsDirectArticleBootstrapPending] =
     useState(() => Boolean(bootstrapTarget.sourceId));
   const [isDirectArticlePositionPending, setIsDirectArticlePositionPending] =
@@ -564,10 +567,12 @@ const ScopedReadingMode = () => {
     build: buildCustomHighlightSetForArticle,
     phrases: customWordbookPhraseSet,
   });
-  articleHighlightsRef.current = {
-    build: buildCustomHighlightSetForArticle,
-    phrases: customWordbookPhraseSet,
-  };
+  useLayoutEffect(() => {
+    articleHighlightsRef.current = {
+      build: buildCustomHighlightSetForArticle,
+      phrases: customWordbookPhraseSet,
+    };
+  }, [buildCustomHighlightSetForArticle, customWordbookPhraseSet]);
 
   const [lookupItems, setLookupItems] = useState<ReadingLookupItem[]>([]);
   const [lookupSidebarOpen, setLookupSidebarOpen] = useState(false);
@@ -726,7 +731,10 @@ const ScopedReadingMode = () => {
     end: number;
   } | null>(null);
   const activityVisibleSentenceIndexRef = useRef<number | null>(null);
-  activityVisibleSentenceIndexRef.current = activityVisibleRange?.start ?? null;
+  useLayoutEffect(() => {
+    activityVisibleSentenceIndexRef.current =
+      activityVisibleRange?.start ?? null;
+  }, [activityVisibleRange?.start]);
   const [activitySelectedLookup, setActivitySelectedLookup] = useState<
     LookupSelectionActivityState | undefined
   >(undefined);
@@ -1697,17 +1705,22 @@ const ScopedReadingMode = () => {
     ],
   );
 
-  refreshReadingRef.current = () => {
-    const document = activeReadingDocumentRef.current;
-    if (!document || isUnmountedRef.current) return;
-    if (readingRequestBusyRef.current) {
-      refreshReadingQueuedRef.current = true;
-      return;
-    }
-    void loadArticle(trackerRef.current?.getCurrentSourceId() ?? document.id, {
-      background: true,
-    });
-  };
+  useLayoutEffect(() => {
+    refreshReadingRef.current = () => {
+      const document = activeReadingDocumentRef.current;
+      if (!document || isUnmountedRef.current) return;
+      if (readingRequestBusyRef.current) {
+        refreshReadingQueuedRef.current = true;
+        return;
+      }
+      void loadArticle(
+        trackerRef.current?.getCurrentSourceId() ?? document.id,
+        {
+          background: true,
+        },
+      );
+    };
+  }, [loadArticle]);
   useEffect(() => {
     const scope = cache.getScope();
     let lastForeground = 0;
@@ -3079,7 +3092,9 @@ const ScopedReadingMode = () => {
   }, [selectedArticle?.metadata, selectedBookFilename]);
 
   const tocProgressSourceItemIdRef = useRef(tocProgressSourceItemId);
-  tocProgressSourceItemIdRef.current = tocProgressSourceItemId;
+  useLayoutEffect(() => {
+    tocProgressSourceItemIdRef.current = tocProgressSourceItemId;
+  }, [tocProgressSourceItemId]);
   const readerTocProgressRequestsRef = useRef(new Map<string, Promise<void>>());
 
   useEffect(() => {

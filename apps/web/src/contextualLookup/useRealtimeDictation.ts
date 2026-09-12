@@ -202,12 +202,11 @@ export function useRealtimeDictation({
       new RealtimeCaptionClient(callbacks),
     [],
   );
-  const loadCapability = useCallback(getRealtimeCaptionCapability, []);
   const viewModel = useRealtimeDictationViewModel({
     capture,
     createClient,
     disabled,
-    loadCapability,
+    loadCapability: getRealtimeCaptionCapability,
     maxChars,
     onChange,
     sessionKey,

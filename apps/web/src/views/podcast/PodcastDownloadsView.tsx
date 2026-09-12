@@ -3,7 +3,14 @@
  * Includes storage management and episode list with playback controls.
  */
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useRef,
+  useMemo,
+} from "react";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
@@ -1018,7 +1025,9 @@ export default function PodcastDownloadsView() {
     [addToast, clearRetranscribingEpisode, localOnlyMode],
   );
 
-  pollTranscriptStatusRef.current = pollTranscriptStatus;
+  useLayoutEffect(() => {
+    pollTranscriptStatusRef.current = pollTranscriptStatus;
+  }, [pollTranscriptStatus]);
 
   // Render intensive listening button
   const renderIntensiveListeningButton = (

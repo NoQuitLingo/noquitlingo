@@ -92,6 +92,7 @@ describe("usePodcastLiveCaptions", () => {
     liveCaptionMocks.queries.dispose();
     liveCaptionMocks.cache.dispose();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   const bundle = (text: string) => ({
@@ -268,6 +269,82 @@ describe("usePodcastLiveCaptions", () => {
     await waitFor(() =>
       expect(result.current.data.liveCaptions.source).toBeNull(),
     );
+    expect(liveCaptionMocks.controllerConstructed).not.toHaveBeenCalled();
+  });
+
+  it("reacts to refresh completion without waiting for a media-clock update", async () => {
+    // A paused media clock must not be the mechanism that refreshes hook inputs.
+    const setInterval = window.setInterval.bind(window);
+    vi.spyOn(window, "setInterval").mockImplementation(
+      (handler, timeout, ...args) =>
+        // jsdom returns browser IDs; Vitest's spy uses the Node overload.
+        setInterval(
+          timeout === 200 ? () => {} : handler,
+          timeout,
+          ...args,
+        ) as unknown as ReturnType<typeof window.setInterval>,
+    );
+    const publishedRevision = "a".repeat(64);
+    liveCaptionMocks.statusRequest.mockResolvedValue(
+      Response.json({
+        jobs: {},
+        transcripts: { 1: { revision: publishedRevision, available: true } },
+      }),
+    );
+    liveCaptionMocks.getContentPlayerBundle.mockResolvedValue(
+      bundle("Saved caption"),
+    );
+    await liveCaptionMocks.cache.read(
+      playerCoreResource(liveCaptionMocks.request, {
+        sourceType: "podcast",
+        contentId: "1",
+        locale: "en-US",
+      }),
+    );
+    let resolveValidation!: (value: unknown) => void;
+    liveCaptionMocks.getContentPlayerBundle
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveValidation = resolve;
+          }),
+      )
+      .mockResolvedValue({
+        ...bundle("Published caption"),
+        metadata: { transcript_revision: publishedRevision },
+      });
+    const refreshCatalog = vi.spyOn(liveCaptionMocks.cache, "refreshScope");
+    const audioRef = {
+      current: { currentTime: 1, paused: true } as HTMLAudioElement,
+    };
+    const { result } = renderHook(() =>
+      usePodcastLiveCaptions({ audioRef, addToast: vi.fn() }),
+    );
+    await act(async () => {
+      await result.current.actions.prepareForEpisode(1);
+      result.current.actions.setAudioSource(
+        "desktop-file",
+        "lumoralingo-media://local-audio/episode-1.mp3",
+      );
+    });
+    let starting!: Promise<void>;
+    await act(async () => {
+      starting = result.current.actions.start();
+    });
+    await waitFor(() => expect(refreshCatalog).toHaveBeenCalled());
+    expect(result.current.data.liveCaptions.partialText).toBe("Saved caption");
+    expect(liveCaptionMocks.request).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolveValidation(bundle("Saved caption"));
+      await starting;
+    });
+    await waitFor(() =>
+      expect(result.current.data.liveCaptions.partialText).toBe(
+        "Published caption",
+      ),
+    );
+    expect(liveCaptionMocks.request).toHaveBeenCalledTimes(3);
     expect(liveCaptionMocks.controllerConstructed).not.toHaveBeenCalled();
   });
 

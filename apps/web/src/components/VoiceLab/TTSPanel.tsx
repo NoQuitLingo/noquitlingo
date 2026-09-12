@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { message as describeMessage } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 
@@ -13,6 +13,7 @@ const TTSPanel = () => {
   );
   const [loading, setLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [downloadName, setDownloadName] = useState("speech");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const requestRef = useRef<AbortController | null>(null);
@@ -22,7 +23,7 @@ const TTSPanel = () => {
   const { formatMessage, t } = useI18n();
   const textId = useId();
 
-  const releaseAudio = () => {
+  const releaseAudio = useCallback(() => {
     if (autoplayTimerRef.current) {
       clearTimeout(autoplayTimerRef.current);
       autoplayTimerRef.current = null;
@@ -36,7 +37,7 @@ const TTSPanel = () => {
       URL.revokeObjectURL(audioUrlRef.current);
       audioUrlRef.current = null;
     }
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -44,9 +45,9 @@ const TTSPanel = () => {
       requestRef.current?.abort();
       releaseAudio();
     };
-  }, []);
+  }, [releaseAudio]);
 
-  const handleGenerate = async () => {
+  const handleGenerate = useCallback(async () => {
     if (!text.trim()) return;
 
     const generation = generationRef.current + 1;
@@ -70,6 +71,7 @@ const TTSPanel = () => {
       const url = URL.createObjectURL(blob);
       audioUrlRef.current = url;
       setAudioUrl(url);
+      setDownloadName(`speech-${Date.now()}`);
 
       autoplayTimerRef.current = setTimeout(() => {
         if (generationRef.current === generation && audioRef.current) {
@@ -103,7 +105,7 @@ const TTSPanel = () => {
       if (requestRef.current === controller) requestRef.current = null;
       if (generationRef.current === generation) setLoading(false);
     }
-  };
+  }, [addToast, formatMessage, releaseAudio, t, text]);
 
   const surfaceState: TTSPanelSurfaceState = loading
     ? { phase: "generating" }
@@ -132,7 +134,7 @@ const TTSPanel = () => {
         },
       }}
       audioRef={audioRef}
-      downloadName={`speech-${Date.now()}`}
+      downloadName={downloadName}
       state={surfaceState}
       text={text}
       textId={textId}

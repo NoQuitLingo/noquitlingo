@@ -1003,43 +1003,46 @@ export default function NavDashboard() {
     navigate(path);
   };
 
-  const activeCollectionPanel =
+  let activeCollectionPanel = null;
+  if (
     activeCollectionId &&
     activeCollection &&
     (view === "collection" || view === "source")
-      ? (() => {
-          const panelSourceId = view === "source" ? activeSourceId : null;
-          const commonProps = {
-            collectionDescription: activeCollection.description,
-            collectionTitle: activeCollection.title,
-            onBack: goBack,
-            onNavigateMode: (path: string) => navigate(path),
-            onOpenSource: openSource,
-            sourceId: panelSourceId,
-          };
+  ) {
+    const commonProps = {
+      collectionDescription: activeCollection.description,
+      collectionTitle: activeCollection.title,
+      onBack: goBack,
+      onNavigateMode: (path: string) => navigate(path),
+      onOpenSource: openSource,
+      sourceId: view === "source" ? activeSourceId : null,
+    };
 
-          switch (activeCollectionId) {
-            case "reading":
-              return <ReadingCollectionPanel {...commonProps} />;
-            case "audiobook":
-              return <AudiobookCollectionPanel {...commonProps} />;
-            case "visual-reading":
-              return <VisualReadingCollectionPanel {...commonProps} />;
-            case "podcast":
-              return (
-                <PodcastCollectionPanel
-                  collectionDescription={activeCollection.description}
-                  collectionTitle={activeCollection.title}
-                  onBack={goBack}
-                  onOpenPodcastHub={openPodcastHub}
-                  onOpenSource={openSource}
-                />
-              );
-            default:
-              return null;
-          }
-        })()
-      : null;
+    switch (activeCollectionId) {
+      case "reading":
+        activeCollectionPanel = <ReadingCollectionPanel {...commonProps} />;
+        break;
+      case "audiobook":
+        activeCollectionPanel = <AudiobookCollectionPanel {...commonProps} />;
+        break;
+      case "visual-reading":
+        activeCollectionPanel = (
+          <VisualReadingCollectionPanel {...commonProps} />
+        );
+        break;
+      case "podcast":
+        activeCollectionPanel = (
+          <PodcastCollectionPanel
+            collectionDescription={activeCollection.description}
+            collectionTitle={activeCollection.title}
+            onBack={goBack}
+            onOpenPodcastHub={openPodcastHub}
+            onOpenSource={openSource}
+          />
+        );
+        break;
+    }
+  }
   const hasAnyHomeData = continueRecords.length > 0 || hasSourceData;
   const showHomeLoadingSkeleton = loading && !hasAnyHomeData && view === "home";
   const showHomeError = Boolean(error) && !hasAnyHomeData && view === "home";

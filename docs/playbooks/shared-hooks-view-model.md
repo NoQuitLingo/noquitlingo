@@ -35,6 +35,21 @@ Use this playbook when extracting reusable Web/Mobile business logic.
 - A `setState` replacement (`replace: true`) must include the complete state,
   including actions. Ordinary partial updates keep the default merge behavior.
 
+## Committed React State
+
+- Do not publish latest props or callbacks by assigning refs during render.
+  Web event/timer subscriptions may use a layout effect to update their callback
+  refs before paint without restarting the subscription. A suspended render must
+  not leak its values to the still-visible committed UI.
+- Values consumed during render or passed to another hook (session identity,
+  navigation intent, request-refresh status) belong in state. Imperative refs may
+  remain for synchronous cancellation/ownership checks, but are not reactive
+  subscription inputs.
+- Create timestamps in the event that owns them, not during render. A generated
+  asset's download name should remain stable until the next asset is generated.
+- Imported functions are already stable; do not wrap them in `useCallback(fn, [])`.
+  Use an inline callback only when binding arguments or reactive dependencies.
+
 ## Guardrails
 
 - Do not move app-only UI side effects into shared hooks just to reduce duplication.

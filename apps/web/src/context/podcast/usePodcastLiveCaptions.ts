@@ -67,6 +67,12 @@ export function usePodcastLiveCaptions({
     createInitialLiveCaptionState,
   );
   const [preparedExpiresAt, setPreparedExpiresAt] = useState(0);
+  // Reactive subscription inputs; refs below retain synchronous request guards.
+  const [subtitleUpdates, setSubtitleUpdates] = useState<{
+    episodeId: number | null;
+    revision?: string;
+    isCoreRefreshing: boolean;
+  }>({ episodeId: null, isCoreRefreshing: false });
   const realtimeCaptionControllerRef =
     useRef<PodcastRealtimeCaptionController | null>(null);
   const preparedCaptionSessionRef = useRef<PreparedCaptionSession | null>(null);
@@ -80,10 +86,10 @@ export function usePodcastLiveCaptions({
   usePodcastSubtitleUpdates({
     cache,
     request: authFetch,
-    episodeId: activeEpisodeIdRef.current,
-    currentRevision: preparedCaptionSessionRef.current?.revision,
+    episodeId: subtitleUpdates.episodeId,
+    currentRevision: subtitleUpdates.revision,
     refreshCore: () => refreshPreparedRef.current?.(),
-    isCoreRefreshing: Boolean(preparedCaptionLoadAbortRef.current),
+    isCoreRefreshing: subtitleUpdates.isCoreRefreshing,
     enabled: liveCaptions.source === "prepared",
     queryClient: getWebClientReadQueryClient(),
   });
@@ -133,6 +139,7 @@ export function usePodcastLiveCaptions({
 
   const prepareForEpisode = useCallback(async (episodeId: number) => {
     setPreparedExpiresAt(0);
+    setSubtitleUpdates({ episodeId, isCoreRefreshing: false });
     activeEpisodeIdRef.current = episodeId;
     liveCaptionStartRequestIdRef.current += 1;
     liveCaptionStartingRef.current = false;
@@ -150,6 +157,7 @@ export function usePodcastLiveCaptions({
 
   const reset = useCallback(async () => {
     setPreparedExpiresAt(0);
+    setSubtitleUpdates({ episodeId: null, isCoreRefreshing: false });
     activeEpisodeIdRef.current = null;
     liveCaptionStartRequestIdRef.current += 1;
     liveCaptionStartingRef.current = false;
@@ -279,6 +287,10 @@ export function usePodcastLiveCaptions({
 
   const stop = useCallback(async () => {
     setPreparedExpiresAt(0);
+    setSubtitleUpdates((state) => ({
+      episodeId: state.episodeId,
+      isCoreRefreshing: false,
+    }));
     liveCaptionStartRequestIdRef.current += 1;
     liveCaptionStartingRef.current = false;
     preparedCaptionLoadAbortRef.current?.abort();
@@ -377,6 +389,7 @@ export function usePodcastLiveCaptions({
           preparedCaptionLoadAbortRef.current?.abort();
           const abortController = new AbortController();
           preparedCaptionLoadAbortRef.current = abortController;
+          setSubtitleUpdates((state) => ({ ...state, isCoreRefreshing: true }));
           const adopt = (bundle: PlayerCore, updatedAt: number) => {
             if (abortController.signal.aborted || !isCurrentRequest()) return;
             const segments = extractPreparedCaptionSegments(bundle);
@@ -392,6 +405,11 @@ export function usePodcastLiveCaptions({
                     ),
                   }
                 : null;
+            setSubtitleUpdates({
+              episodeId,
+              revision: preparedCaptionSessionRef.current?.revision,
+              isCoreRefreshing: true,
+            });
             if (preparedCaptionSessionRef.current) {
               setPreparedExpiresAt(
                 updatedAt +
@@ -424,6 +442,10 @@ export function usePodcastLiveCaptions({
           } finally {
             if (preparedCaptionLoadAbortRef.current === abortController) {
               preparedCaptionLoadAbortRef.current = null;
+              setSubtitleUpdates((state) => ({
+                ...state,
+                isCoreRefreshing: false,
+              }));
             }
           }
           return true;

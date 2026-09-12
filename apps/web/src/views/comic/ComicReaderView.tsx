@@ -3,6 +3,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -735,7 +736,9 @@ function ComicReaderContent({
   const imageProbe = useRef<AbortController | null>(null);
   const canWrite = model.actions.canWrite;
   const documentActions = useRef(model.actions);
-  documentActions.current = model.actions;
+  useLayoutEffect(() => {
+    documentActions.current = model.actions;
+  }, [model.actions]);
   const handleDocumentFailure = useCallback(async (failure: unknown) => {
     if (!(failure instanceof ApiError)) return;
     if ([401, 403, 404, 410].includes(failure.status)) {
@@ -1424,7 +1427,9 @@ function ComicReaderContent({
   );
 
   const finalWrites = useRef({ flushProgress, flushActivity });
-  finalWrites.current = { flushProgress, flushActivity };
+  useLayoutEffect(() => {
+    finalWrites.current = { flushProgress, flushActivity };
+  }, [flushProgress, flushActivity]);
   useEffect(() => {
     readerActiveRef.current = true;
     const unsubscribeScope = getWebClientCache().subscribe((change) => {

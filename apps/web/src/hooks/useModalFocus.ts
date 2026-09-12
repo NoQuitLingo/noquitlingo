@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -69,9 +69,12 @@ export function useModalFocus<T extends HTMLElement>({
   const closeDisabledRef = useRef(closeDisabled);
   const initialFocusRefRef = useRef(initialFocusRef);
 
-  onCloseRef.current = onClose;
-  closeDisabledRef.current = closeDisabled;
-  initialFocusRefRef.current = initialFocusRef;
+  // Keyboard events must see the latest committed props, never a suspended render.
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+    closeDisabledRef.current = closeDisabled;
+    initialFocusRefRef.current = initialFocusRef;
+  }, [onClose, closeDisabled, initialFocusRef]);
 
   useEffect(() => {
     if (!open) return;

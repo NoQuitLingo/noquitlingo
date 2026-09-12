@@ -76,6 +76,8 @@ export default defineConfig([
         sourceType: "module",
         ecmaFeatures: { jsx: true },
         project: "./tsconfig.eslint.json",
+        // ESLint 10 discovers configs from each file, even from the repo root.
+        tsconfigRootDir: import.meta.dirname,
       },
       globals: globals.browser,
     },
