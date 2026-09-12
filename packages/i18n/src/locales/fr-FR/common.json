@@ -4,6 +4,11 @@
     "title": "LumoraLingo",
     "description": "Apprenez l’anglais par la lecture, l’écoute, l’expression orale et le vocabulaire"
   },
+  "refreshFailures": {
+    "library": "Impossible d’actualiser la bibliothèque.",
+    "podcast": "Impossible de rechercher de nouveaux épisodes.",
+    "statistics": "Impossible de mettre à jour vos statistiques."
+  },
   "actions": {
     "back": "Retour",
     "cancel": "Annuler",

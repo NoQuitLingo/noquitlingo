@@ -37,14 +37,5 @@ export function getVisualReaderNotice({
       ),
       retryable: refreshFailed || progressFailed,
     };
-  if (refreshFailed)
-    return {
-      message: message(
-        sourceType === "pdf"
-          ? "content:pdf.refreshFailed"
-          : "content:comic.refreshFailed",
-      ),
-      retryable: true,
-    };
   return null;
 }

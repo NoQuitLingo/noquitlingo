@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
+  AccessibilityInfo,
   AppState,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -10,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isMessageDescriptor } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { X } from "lucide-react-native";
 
 import { radiusTokens } from "../../styles/tokens";
 import {
@@ -28,13 +31,16 @@ export function NativeNoticeCard({
   notice: NativeNoticeRequest;
   onPress?: () => void;
 }) {
-  const { formatMessage } = useI18n();
+  const { formatMessage, t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   const themedIndicatorStyles = useThemedStyles(indicatorStyles);
   return (
     <Pressable
       accessibilityLiveRegion="polite"
-      accessibilityRole="alert"
+      accessibilityRole={onPress ? "button" : "text"}
+      accessibilityHint={
+        onPress ? t("common:a11y.dismissNotification") : undefined
+      }
       onPress={onPress}
       style={themedStyles.notice}
       testID="native-notice"
@@ -57,11 +63,22 @@ export function NativeNoticeCard({
             : notice.message}
         </Text>
       </View>
+      {onPress ? (
+        <X
+          size={16}
+          color={themedStyles.message.color}
+          accessibilityElementsHidden
+        />
+      ) : null}
     </Pressable>
   );
 }
 
-export function NativeNoticeHost() {
+export function NativeNoticeHost({
+  bottomOffset = 16,
+}: {
+  bottomOffset?: number;
+}) {
   const themedStyles = useThemedStyles(styles);
   const insets = useSafeAreaInsets();
   const notice = useSyncExternalStore(
@@ -79,21 +96,57 @@ export function NativeNoticeHost() {
     return () => subscription.remove();
   }, []);
 
+  const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   useEffect(() => {
-    if (!notice || appState !== "active") return;
-    const timeout = setTimeout(
-      () => dismissNativeNotice(notice.id),
-      notice.durationMs,
+    let active = true;
+    void AccessibilityInfo.isScreenReaderEnabled()
+      .then((enabled) => {
+        if (active) setScreenReaderEnabled(enabled);
+      })
+      .catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener(
+      "screenReaderChanged",
+      setScreenReaderEnabled,
     );
-    return () => clearTimeout(timeout);
-  }, [appState, notice]);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!notice || appState !== "active" || screenReaderEnabled) return;
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const schedule = (duration: number) => {
+      if (!cancelled)
+        timeout = setTimeout(
+          () => dismissNativeNotice(notice.id),
+          Math.max(notice.durationMs, duration),
+        );
+    };
+    if (Platform.OS === "android") {
+      void AccessibilityInfo.getRecommendedTimeoutMillis(
+        notice.durationMs,
+      ).then(schedule, () => schedule(notice.durationMs));
+    } else schedule(notice.durationMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [appState, notice, screenReaderEnabled]);
 
   if (!notice || appState !== "active") return null;
 
   return (
     <View
       pointerEvents="box-none"
-      style={[themedStyles.root, { top: Math.max(insets.top + 12, 20) }]}
+      style={[
+        themedStyles.root,
+        notice.placement === "bottom"
+          ? { bottom: Math.max(insets.bottom + 16, bottomOffset) }
+          : { top: Math.max(insets.top + 12, 20) },
+      ]}
       testID="native-notice-root"
     >
       <NativeNoticeCard

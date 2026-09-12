@@ -4,6 +4,11 @@
     "title": "LumoraLingo",
     "description": "Belajar bahasa Inggris dengan latihan membaca, menyimak, berbicara, dan kosakata"
   },
+  "refreshFailures": {
+    "library": "Pustaka tidak dapat disegarkan.",
+    "podcast": "Tidak dapat memeriksa episode baru.",
+    "statistics": "Statistik Anda tidak dapat diperbarui."
+  },
   "actions": {
     "back": "Kembali",
     "cancel": "Batal",

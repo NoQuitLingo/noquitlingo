@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
+import { useToast } from "../ui/Toast";
 import {
   Clock,
   BookOpen,
@@ -6,8 +8,10 @@ import {
   AlertTriangle,
   Target,
   Download,
+  RefreshCw,
 } from "lucide-react";
 import {
+  assertReadRefreshSucceeded,
   getPerformanceWindowDays,
   usePerformanceStats,
   useStudyTimeDetail,
@@ -92,7 +96,6 @@ const PerformanceReport = () => {
     isLoading,
     error,
     profileError,
-    showingSavedData,
     refetch,
   } = usePerformanceStats(days, granularity, runtime);
   const detailQuery = useStudyTimeDetail(days, granularity, runtime);
@@ -110,6 +113,33 @@ const PerformanceReport = () => {
       detailQuery.refetch({ cancelRefetch: false }),
       yearQuery.refetch({ cancelRefetch: false }),
     ]);
+  const { addToast } = useToast();
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshFlight = useRef<object | null>(null);
+  useEffect(() => {
+    setRefreshing(false);
+    return () => {
+      refreshFlight.current = null;
+    };
+  }, [granularity]);
+  const manualRefresh = async () => {
+    if (refreshFlight.current) return;
+    const flight = {};
+    refreshFlight.current = flight;
+    const isCurrent = authService.captureRuntimeGuard();
+    setRefreshing(true);
+    try {
+      assertReadRefreshSucceeded(await refresh());
+    } catch {
+      if (refreshFlight.current === flight && isCurrent())
+        addToast(t("common:refreshFailures.statistics"), "info", 4500);
+    } finally {
+      if (refreshFlight.current === flight) {
+        refreshFlight.current = null;
+        setRefreshing(false);
+      }
+    }
+  };
   useEffect(() => {
     if (loadError)
       reportWebActionFailure(loadError, {
@@ -173,7 +203,16 @@ const PerformanceReport = () => {
           {/* Header */}
           <header className="mb-3 flex flex-col justify-between gap-4 sm:mb-4 sm:gap-6">
             {/* Date Range Selector */}
-            <div className="flex flex-col items-end gap-4">
+            <div className="flex items-center justify-end gap-4">
+              <button
+                type="button"
+                aria-label={t("learning:performance.actions.refresh")}
+                disabled={refreshing}
+                onClick={() => void manualRefresh()}
+                className="rounded-lg p-3 text-text-muted hover:text-text-primary disabled:opacity-50"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              </button>
               <div className="flex rounded-xl border border-border-default bg-surface-raised p-1 backdrop-blur-sm">
                 {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                   <button
@@ -193,13 +232,13 @@ const PerformanceReport = () => {
               </div>
             </div>
           </header>
-          {loadError && hasData ? (
+          {hasData &&
+          ((error && !data) ||
+            (profileError && !profile) ||
+            (detailQuery.error && !detailQuery.data) ||
+            (yearQuery.error && !yearQuery.data)) ? (
             <PerformanceRefreshNotice
-              showingSavedData={Boolean(
-                showingSavedData ||
-                (detailQuery.data && detailQuery.error) ||
-                (yearQuery.data && yearQuery.error),
-              )}
+              showingSavedData={false}
               onRetry={() => {
                 void refresh();
               }}

@@ -57,7 +57,9 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   preview from the already-batched catalog response, never a reader resume/save
   authority; expired previews hide New/progress claims. Covers use
   `CachedCoverImage`. Eligible cards survive transient refresh failures with an
-  explicit retry, while scope changes, denials and display expiry withdraw them.
+  ordinary refresh control and no background-failure banner; explicit refresh
+  failures use a brief notice. Scope changes, denials and display expiry withdraw
+  the affected content.
 
 ## Collocation Contract (Mobile)
 

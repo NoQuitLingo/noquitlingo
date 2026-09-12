@@ -80,6 +80,11 @@ vi.mock("expo-router", async () => {
 
 import AudiobookLibraryScreen from "../audiobook/screens/AudiobookLibraryScreen";
 import ComicLibraryScreen from "../visual-reading/ComicLibraryScreen";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../components/ui/nativeNotice";
+import { message } from "@lumoralingo/i18n";
 
 const books = [
   {
@@ -130,6 +135,7 @@ afterEach(async () => {
   mocks.cache = null;
   vi.useRealTimers();
   vi.clearAllMocks();
+  resetNativeNoticesForTests();
 });
 
 describe.each([
@@ -158,11 +164,18 @@ describe.each([
     await mount(Screen);
     await flush();
     expect(screen.getByText(title)).toBeTruthy();
-    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+    expect(getActiveNativeNotice()).toBeNull();
+    fireEvent(screen.UNSAFE_getByType(FlatList), "refresh");
+    await flush();
+    expect(getActiveNativeNotice()?.message).toEqual(
+      message("common:refreshFailures.library"),
+    );
+    expect(getActiveNativeNotice()?.placement).toBe("bottom");
     mocks.request.mockImplementation(async (path: string) =>
       Response.json(path.includes("catalog/comic") ? comics : books),
     );
-    fireEvent.press(screen.getByText("Try again"));
+    fireEvent(screen.UNSAFE_getByType(FlatList), "refresh");
     await flush();
     expect(screen.queryByText("Try again")).toBeNull();
     expect(screen.getByText(title)).toBeTruthy();

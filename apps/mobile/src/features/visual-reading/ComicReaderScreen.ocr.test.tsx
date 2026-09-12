@@ -1203,7 +1203,7 @@ describe("ComicReaderScreen OCR", () => {
   );
 
   it.each(["comic", "pdf"] as const)(
-    "offers recovery for a retained %s whose refresh failed after resume succeeded",
+    "keeps a retained %s quiet when refresh fails after resume succeeded",
     async (kind) => {
       const { default: ComicReader, PdfReaderScreen } =
         await import("./ComicReaderScreen");
@@ -1226,17 +1226,12 @@ describe("ComicReaderScreen OCR", () => {
       queries = createClientReadQueryClient(cache);
       bundleMock.mockRejectedValueOnce(new Error("private refresh detail"));
       await renderReaderAndFlushEffects(<Reader itemId={itemId} />);
-      await waitFor(() =>
-        expect(screen.getByText(/You can keep reading/)).toBeTruthy(),
-      );
-      expect(screen.getByRole("alert")).toBeTruthy();
+      await waitFor(() => expect(queries.client.isFetching()).toBe(0));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByTestId("visual-reader-cache-status")).toBeNull();
+      expect(screen.queryByTestId("visual-reader-retry")).toBeNull();
       expect(screen.getByTestId("visual-page-image")).toBeTruthy();
       expect(screen.queryByText("private refresh detail")).toBeNull();
-      fireEvent.press(screen.getByTestId("visual-reader-retry"));
-      await waitFor(() =>
-        expect(screen.queryByTestId("visual-reader-cache-status")).toBeNull(),
-      );
-      expect(screen.getByTestId("visual-page-image")).toBeTruthy();
     },
   );
 

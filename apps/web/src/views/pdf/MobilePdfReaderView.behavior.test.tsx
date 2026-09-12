@@ -356,23 +356,11 @@ describe("MobilePdfReaderView", () => {
         expect(pdfApiMocks.getPdfBundle).toHaveBeenCalledTimes(
           phase === "fresh" ? 0 : 1,
         );
-        if (phase === "refresh-failed") {
-          await screen.findByText(
-            "We couldn't refresh this PDF. You can keep reading. Try again.",
-          );
-          expect(screen.queryByText("private refresh detail")).toBeNull();
-          fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-          await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-          expect(
-            screen.getByRole("button", { name: "mock page" }),
-          ).toBeVisible();
-        } else {
-          expect(screen.queryByRole("status")).toBeNull();
-          expect(screen.queryByRole("alert")).toBeNull();
-          expect(
-            screen.queryByRole("button", { name: "Try again" }),
-          ).toBeNull();
-        }
+        expect(screen.queryByText("private refresh detail")).toBeNull();
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+        expect(screen.getByRole("button", { name: "mock page" })).toBeVisible();
       } finally {
         release?.();
       }

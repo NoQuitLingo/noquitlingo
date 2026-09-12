@@ -81,6 +81,7 @@ type SourceShelfGridProps = {
   loadingMessage?: string;
   initialScrollOffset?: number;
   ListHeaderComponent?: ReactElement | null;
+  ListFooterComponent?: ReactElement | null;
   onEndReached?: () => void;
   onHorizontalSourceSwipe?: (releaseX: number) => void;
   onScrollOffsetChange?: (offsetY: number) => void;
@@ -97,6 +98,7 @@ export function SourceShelfGrid({
   loadingMessage,
   initialScrollOffset = 0,
   ListHeaderComponent,
+  ListFooterComponent,
   onEndReached,
   onHorizontalSourceSwipe,
   onScrollOffsetChange,
@@ -215,6 +217,7 @@ export function SourceShelfGrid({
       renderItem={renderItem}
       ListEmptyComponent={renderEmpty}
       ListHeaderComponent={ListHeaderComponent}
+      ListFooterComponent={ListFooterComponent}
       contentContainerStyle={[
         themedStyles.libraryListContent,
         contentContainerStyle,

@@ -147,7 +147,7 @@ export function usePodcastFeedReadModel({
     }));
   }, [core.data, state.data]);
   const refresh = useCallback(async () => {
-    await Promise.all([core.refetch(), state.refetch()]);
+    return Promise.all([core.refetch(), state.refetch()]);
   }, [core.refetch, state.refetch]);
   const loadMore = useCallback(async () => {
     if (core.isFetching || !core.hasNextPage || core.error) return;
@@ -200,6 +200,7 @@ export function usePodcastFeedReadModel({
           : 0,
       isLoading: valid && core.isLoading,
       isLoadingMore: core.isFetchingNextPage,
+      isLoadMoreError: core.isFetchNextPageError,
       isRefreshing: core.isFetching || state.isFetching,
       hasNextPage: enabled && valid && core.hasNextPage,
       failure: core.error,

@@ -159,15 +159,29 @@ test("statistics survives restart, renders all four saved representations before
     await page.clock.fastForward(61_000);
     phase = "error";
     await page.reload();
+    await expect
+      .poll(() => requests.filter((item) => item.phase === "error").length)
+      .toBe(4);
     await expect(
       page.getByText("Your previous insights are still shown.", {
         exact: true,
       }),
-    ).toBeVisible();
+    ).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Refresh learning insights", exact: true })
+      .click();
+    await expect(page.getByRole("status")).toHaveText(
+      "Couldn't update your stats.",
+    );
+    await page.clock.fastForward(5_000);
+    await expect(page.getByRole("status")).toHaveCount(0);
     await expect(page.getByText("2h", { exact: true })).toBeVisible();
     await expect(page.getByText("private backend diagnostic")).toHaveCount(0);
     phase = "recovered";
-    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Refresh learning insights", exact: true })
+      .click();
     await expect(page.getByText("3h", { exact: true })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
   } finally {

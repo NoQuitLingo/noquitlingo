@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -10,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { authFetch, authService } from "@lumoralingo/api";
 import {
+  assertReadRefreshSucceeded,
   deriveVisualReadingCardState,
   sortVisualReadingItems,
   useComicLibraryReadModel,
@@ -20,7 +21,7 @@ import { useI18n } from "@lumoralingo/i18n/react";
 
 import { MobileNavBackdrop } from "../../components/nav/MobileNavBackdrop";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
-import { showNativeAlert } from "../../components/ui/nativeDialog";
+import { showRefreshNotice } from "../../components/ui/nativeNotice";
 import { mobileRoutes } from "../../navigation/routes";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
 import {
@@ -64,8 +65,16 @@ export default function ComicLibraryScreen() {
   const manualRefresh = useManualRefresh(
     refresh,
     getMobileClientCache().getScope(),
+    () => showRefreshNotice(describeMessage("common:refreshFailures.library")),
   );
   const hasFocused = useRef(false);
+  const indexRefreshPending = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      indexRefreshPending.current = null;
+    },
+    [],
+  );
 
   const items = useMemo(
     () => sortVisualReadingItems(library.data.items, formatter.compare),
@@ -153,6 +162,9 @@ export default function ComicLibraryScreen() {
   ).length;
 
   const refreshCatalogIndex = useCallback(() => {
+    if (indexRefreshPending.current) return;
+    const flight = {};
+    indexRefreshPending.current = flight;
     trackEvent({
       event_name: "visual_reading_retry_catalog_load",
       module: "visual_reading",
@@ -161,21 +173,22 @@ export default function ComicLibraryScreen() {
       content_id: "visual-reading",
     });
     void (async () => {
-      const isCurrent = authService.captureRuntimeGuard();
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const isCurrent = () =>
+        indexRefreshPending.current === flight && runtimeCurrent();
       try {
         await refreshVisualReadingIndex();
+        if (isCurrent()) assertReadRefreshSucceeded(await refresh());
       } catch (error) {
         if (isCurrent())
           reportMobileActionFailure(error, {
             operation: "comic.library.refresh-index",
           });
         if (isCurrent())
-          void showNativeAlert({
-            title: describeMessage("content:comic.catalogUnavailable"),
-            message: describeMessage("content:comic.mobileLibraryFailed"),
-          });
+          showRefreshNotice(describeMessage("common:refreshFailures.library"));
       } finally {
-        if (isCurrent()) await refresh();
+        if (indexRefreshPending.current === flight)
+          indexRefreshPending.current = null;
       }
     })();
   }, [refresh]);
@@ -231,22 +244,6 @@ export default function ComicLibraryScreen() {
           </Text>
         </View>
 
-        {library.data.failure && library.data.hasContent ? (
-          <View className="mb-3">
-            <Text className="text-text-muted">
-              {t("sources:library.errors.refreshMessage")}
-            </Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={retryCatalogLoad}
-              className="py-3"
-            >
-              <Text className="text-text-primary font-semibold">
-                {t("common:actions.retry")}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
         {library.data.isLoading && !library.data.hasContent ? (
           <View
             className="rounded-2xl border border-border-default bg-surface-card p-5"

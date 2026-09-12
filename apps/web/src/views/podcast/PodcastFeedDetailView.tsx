@@ -17,6 +17,7 @@ import {
   runWithRequestDeadline,
 } from "@lumoralingo/api";
 import {
+  assertReadRefreshSucceeded,
   usePodcastFeedReadModel,
   usePodcastFeedJobs,
 } from "@lumoralingo/shared";
@@ -633,7 +634,7 @@ export default function PodcastFeedDetailView() {
   }, [episodes, localOnlyMode, capturePageGuard]);
 
   async function loadFeed() {
-    await feedModel.actions.refresh();
+    return feedModel.actions.refresh();
   }
 
   async function loadFavoriteIds() {
@@ -647,7 +648,8 @@ export default function PodcastFeedDetailView() {
   }
 
   async function loadMoreEpisodes() {
-    await feedModel.actions.loadMore();
+    if (feedModel.data.failure) await feedModel.actions.retry();
+    else await feedModel.actions.loadMore();
   }
 
   useEffect(() => {
@@ -659,13 +661,16 @@ export default function PodcastFeedDetailView() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  const manualRefreshFlight = useRef(false);
   async function handleRefresh() {
+    if (manualRefreshFlight.current) return;
     if (localOnlyMode) {
       addToast(t("podcast:feed.localRefreshMessage"), "info");
       return;
     }
 
     const isCurrent = capturePageGuard();
+    manualRefreshFlight.current = true;
     try {
       setRefreshing(true);
       const result = await runWithRequestDeadline(
@@ -673,9 +678,7 @@ export default function PodcastFeedDetailView() {
         15_000,
       );
       if (!isCurrent()) return;
-      if (result.new_episodes > 0) {
-        await loadFeed();
-      }
+      assertReadRefreshSucceeded(await loadFeed());
       if (!isCurrent()) return;
       addToast(
         t("podcast:feed.newEpisodesFound", {
@@ -686,15 +689,14 @@ export default function PodcastFeedDetailView() {
       );
     } catch (e: unknown) {
       if (!isCurrent()) return;
-      addToast(
-        getErrorMessage(
-          e,
-          describeMessage("podcast:errors.feedRefresh"),
-          "podcast.feed.refresh",
-        ),
-        "error",
+      getErrorMessage(
+        e,
+        describeMessage("common:refreshFailures.podcast"),
+        "podcast.feed.refresh",
       );
+      addToast(t("common:refreshFailures.podcast"), "info", 4500);
     } finally {
+      manualRefreshFlight.current = false;
       if (isCurrent()) setRefreshing(false);
     }
   }
@@ -1563,22 +1565,6 @@ export default function PodcastFeedDetailView() {
     <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas pb-32 font-sans text-text-primary">
       <PodcastBackgroundAmbience />
 
-      {error && (
-        <div
-          role="alert"
-          className="relative z-40 flex items-center justify-between gap-3 border-b border-border-default bg-surface-card px-6 py-3 text-sm"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => void retryReads()}
-            className="font-semibold underline"
-          >
-            {t("common:actions.retry")}
-          </button>
-        </div>
-      )}
-
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-border-default bg-surface-canvas/90 backdrop-blur-xl">
         <div className="max-w-5xl mx-auto px-6 py-4">
@@ -2029,7 +2015,7 @@ export default function PodcastFeedDetailView() {
             <div className="flex justify-center pt-8">
               <button
                 onClick={loadMoreEpisodes}
-                disabled={loadingMore || Boolean(feedModel.data.failure)}
+                disabled={loadingMore}
                 className="px-8 py-3 bg-surface-card hover:bg-surface-raised border border-border rounded-xl text-text-primary font-mono text-xs uppercase tracking-widest transition-colors flex items-center gap-3"
               >
                 {loadingMore ? (
@@ -2039,7 +2025,13 @@ export default function PodcastFeedDetailView() {
                   </>
                 ) : (
                   <>
-                    <span>{t("podcast:feed.loadMore")}</span>
+                    <span>
+                      {t(
+                        feedModel.data.isLoadMoreError
+                          ? "common:actions.retry"
+                          : "podcast:feed.loadMore",
+                      )}
+                    </span>
                     <span className="text-text-muted">
                       ({formatter.formatNumber(Math.min(offset, totalEpisodes))}{" "}
                       / {formatter.formatNumber(totalEpisodes)})

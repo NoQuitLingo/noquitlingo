@@ -156,6 +156,7 @@ export const NoRendererShell: Story = {
   ),
 };
 
+// A background metadata refresh failure does not interrupt the player.
 export const CachedContentRefreshFailed: Story = {
   render: () => (
     <AudiobookPlayerShell
@@ -166,7 +167,6 @@ export const CachedContentRefreshFailed: Story = {
       showTrackList={false}
       isLoading={false}
       error={null}
-      refreshFailed
       content={<MockAudiobookRenderer />}
       onBack={noop}
       onRetry={noop}

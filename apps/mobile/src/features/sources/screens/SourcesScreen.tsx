@@ -22,6 +22,7 @@ import {
   type SourceType,
   sourcesApi,
   authFetch,
+  authService,
 } from "@lumoralingo/api";
 import {
   message as describeMessage,
@@ -29,6 +30,7 @@ import {
 } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
+  assertReadRefreshSucceeded,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
 } from "@lumoralingo/shared";
@@ -57,6 +59,7 @@ import { refreshMobileLibraryIndex } from "../../../currentActivity/mobileLibrar
 import { rgbaToken } from "../../../styles/tokens";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
+import { showRefreshNotice } from "../../../components/ui/nativeNotice";
 import {
   GeneratedCover,
   type GeneratedCoverKind,
@@ -656,6 +659,13 @@ export function SourcesScreen({
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const shelfRefreshFlight = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      shelfRefreshFlight.current = null;
+    },
+    [],
+  );
   const library = useSourceLibraryReadModel({
     cache,
     request: authFetch,
@@ -706,7 +716,7 @@ export function SourcesScreen({
   const loadData = useCallback(
     async (mode: "initial" | "refresh" | "silent" = "initial") => {
       if (mode !== "silent") setMessage(null);
-      await refreshLibrary();
+      return refreshLibrary();
     },
     [refreshLibrary],
   );
@@ -1052,34 +1062,42 @@ export function SourcesScreen({
   });
 
   const handleRefreshShelf = useCallback(async () => {
-    const refreshScope = cache.getScope();
+    if (shelfRefreshFlight.current) return;
+    const flight = {};
+    shelfRefreshFlight.current = flight;
+    const admission = cache.getAdmission();
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      shelfRefreshFlight.current === flight &&
+      cache.getAdmission() === admission &&
+      runtimeCurrent();
     setRefreshing(true);
     setMessage(null);
     try {
       await refreshMobileLibraryIndex({ scope: "reading", wait: false });
-      if (cache.getScope() !== refreshScope) return;
+      if (!isCurrent()) return;
       setIndexRefreshPollUntil(
         Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS,
       );
-      await loadData("refresh");
+      assertReadRefreshSucceeded(await loadData("refresh"));
     } catch (error) {
-      if (cache.getScope() !== refreshScope) return;
-      setMessage(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage(
-              "sources:library.errors.refreshTitle",
-            ),
-            messageDescriptor: describeMessage(
-              "sources:library.errors.refreshMessage",
-            ),
-          },
-          { operation: "source_library.refresh" },
-        ).messageDescriptor,
+      if (!isCurrent()) return;
+      getMobileActionFailureFeedback(
+        error,
+        {
+          titleDescriptor: describeMessage(
+            "sources:library.errors.refreshTitle",
+          ),
+          messageDescriptor: describeMessage("common:refreshFailures.library"),
+        },
+        { operation: "source_library.refresh" },
       );
+      showRefreshNotice(describeMessage("common:refreshFailures.library"));
     } finally {
-      if (cache.getScope() === refreshScope) setRefreshing(false);
+      if (shelfRefreshFlight.current === flight) {
+        shelfRefreshFlight.current = null;
+        setRefreshing(false);
+      }
     }
   }, [cache, loadData]);
 
@@ -1211,17 +1229,20 @@ export function SourcesScreen({
     paddingBottom: 140,
   };
 
-  const cacheFailure = library.data.failure ?? library.data.stateFailure;
-  const cacheMessage = cacheFailure
-    ? getMobileActionFailureFeedback(cacheFailure, {
-        titleDescriptor: describeMessage("sources:library.errors.sourcesTitle"),
-        messageDescriptor: describeMessage(
-          library.data.hasDirectory
-            ? "sources:library.errors.refreshMessage"
-            : "sources:library.errors.sourcesMessage",
-        ),
-      }).messageDescriptor
-    : null;
+  const cacheFailure = library.data.failure;
+  const cacheMessage =
+    cacheFailure && (!library.data.hasDirectory || !library.data.hasPage)
+      ? getMobileActionFailureFeedback(cacheFailure, {
+          titleDescriptor: describeMessage(
+            "sources:library.errors.sourcesTitle",
+          ),
+          messageDescriptor: describeMessage(
+            library.data.hasDirectory
+              ? "sources:library.errors.itemsMessage"
+              : "sources:library.errors.sourcesMessage",
+          ),
+        }).messageDescriptor
+      : null;
   const retryCachedRead = () => {
     setMessage(null);
     void library.actions.retry();
@@ -1333,6 +1354,16 @@ export function SourcesScreen({
                 }
                 items={filteredItems}
                 ListHeaderComponent={header}
+                ListFooterComponent={
+                  library.data.isLoadMoreError ? (
+                    <SourcesMessageBanner
+                      message={describeMessage(
+                        "sources:library.errors.itemsMessage",
+                      )}
+                      onRetry={() => void library.actions.retryPages()}
+                    />
+                  ) : null
+                }
                 loadingMessage={
                   shelfSearch.data.isActive
                     ? t("sources:library.search.loading")

@@ -342,7 +342,7 @@ describe("PdfReaderView document lifecycle and progress", () => {
     },
   );
 
-  it("retains readable pages and offers retry when only the manifest refresh fails", async () => {
+  it("retains readable pages silently when only the manifest refresh fails", async () => {
     const first = renderReader();
     await screen.findByLabelText("PDF page 1 canvas");
     await waitFor(async () =>
@@ -355,14 +355,27 @@ describe("PdfReaderView document lifecycle and progress", () => {
       new Error("private refresh detail"),
     );
     renderReader();
-    await screen.findByText(
-      "We couldn't refresh this PDF. You can keep reading. Try again.",
+    await screen.findByLabelText("PDF page 1 canvas");
+    await waitFor(() =>
+      expect(screen.queryByText(/Page progress is not saved/)).toBeNull(),
     );
-    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(
+      screen.queryByText(
+        "We couldn't refresh this PDF. You can keep reading. Try again.",
+      ),
+    ).toBeNull();
     expect(screen.queryByText("private refresh detail")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-    expect(screen.getByLabelText("PDF page 1 canvas")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await waitFor(() =>
+      expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+        "pdf:sample-pdf:0",
+        1,
+        PDF_DOCUMENT_REVISION,
+      ),
+    );
+    expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();
   });
 
   it("moves between pages and persists PDF page progress", async () => {

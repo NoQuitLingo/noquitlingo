@@ -98,11 +98,11 @@ export const RetainedLibraryRefreshing = {
   ),
 };
 
+// A background refresh failure leaves the usable library unchanged.
 export const RetainedLibraryRefreshFailed = {
   render: () => (
     <AudiobookLibraryContent
       books={[subtitleBook, multiTrackBook, noSubtitleBook]}
-      refreshFailed
       onRefresh={noop}
       onOpenBook={noop}
     />

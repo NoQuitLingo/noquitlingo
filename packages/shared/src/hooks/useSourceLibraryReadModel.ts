@@ -108,7 +108,7 @@ export function useSourceLibraryReadModel({
   }, [directory.data, pages.data, selectedId, state.data]);
   const refresh = useCallback(async () => {
     // A directory refresh must not hide existing eligible pages behind a spinner.
-    await Promise.all([
+    return Promise.all([
       directory.refetch(),
       state.refetch(),
       ...(selectedId ? [pages.refetch()] : []),
@@ -143,6 +143,8 @@ export function useSourceLibraryReadModel({
       sources,
       sourceId: selectedId,
       hasDirectory: Boolean(directory.data),
+      hasPage: Boolean(pages.data) || !selectedId,
+      isLoadMoreError: pages.isFetchNextPageError,
       isLoading: directory.isLoading && !directory.data,
       isLoadingMore:
         Boolean(selectedId) && (pages.isLoading || pages.isFetchingNextPage),

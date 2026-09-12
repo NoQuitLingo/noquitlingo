@@ -2,6 +2,7 @@ import "react-native-gesture-handler";
 import {
   Stack,
   useGlobalSearchParams,
+  usePathname,
   useRouter,
   useSegments,
 } from "expo-router";
@@ -36,6 +37,10 @@ import {
   initializePlatformAdapters,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
+import {
+  isTabNavigatorPath,
+  shouldHideGlobalPlayerBar,
+} from "../src/navigation/routes";
 import { NativeDialogHost, NativeNoticeHost } from "../src/components/ui";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
@@ -112,6 +117,14 @@ function RootContent() {
   );
   useSemanticBackgroundActivitySources("mobile", "mobile");
   const { locale } = useI18n();
+  const noticePathname = usePathname();
+  const noticeSegments = useSegments();
+  const hasPlayerEpisode = usePodcastStore((state) =>
+    Boolean(state.currentEpisode),
+  );
+  const noticeBottomOffset =
+    (isTabNavigatorPath(noticePathname, noticeSegments) ? 84 : 24) +
+    (hasPlayerEpisode && !shouldHideGlobalPlayerBar(noticePathname) ? 76 : 0);
   const { colors, surfaces } = useMobileTheme();
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
@@ -311,7 +324,7 @@ function RootContent() {
       <MobilePodcastActivityBridge />
       <PodcastPlaybackErrorAlert />
       <NativeDialogHost />
-      <NativeNoticeHost />
+      <NativeNoticeHost bottomOffset={noticeBottomOffset} />
       <PlayerBar />
     </View>
   );

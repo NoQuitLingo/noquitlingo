@@ -54,6 +54,10 @@ vi.mock("./navDashboard/coverCard", () => ({
 }));
 import AudiobookLibraryView from "./audiobook/AudiobookLibraryView";
 import ComicLibraryView from "./comic/ComicLibraryView";
+import { ToastProvider } from "../components/ui/Toast";
+vi.mock("../api/comic", () => ({
+  refreshVisualReadingIndex: vi.fn(async () => undefined),
+}));
 
 const books = [
   {
@@ -87,7 +91,9 @@ function runtime(storage: ClientCacheStorage = createMemoryCacheStorage()) {
 const mount = (Screen: React.ComponentType) =>
   render(
     <MemoryRouter>
-      <Screen />
+      <ToastProvider>
+        <Screen />
+      </ToastProvider>
     </MemoryRouter>,
   );
 function deferred<T>() {
@@ -148,17 +154,25 @@ describe.each([
       remote.resolve(new Response(null, { status: 503 }));
       local.resolve(null);
     });
-    expect(
-      await screen.findByRole("button", { name: "Try again" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByText(title)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Couldn't refresh the library.",
+    );
+    expect(screen.getByText(title)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss notification" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
     mocks.request.mockImplementation(async (path: string) =>
       Response.json(path.includes("catalog/comic") ? comics : books),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull(),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
   it("withdraws old cards on exact backend/account scope change and confirmed denial", async () => {
     mount(Screen);

@@ -4,6 +4,11 @@
     "title": "LumoraLingo",
     "description": "集閱讀、聽力、口語與詞匯練習于一體的英語學習平臺"
   },
+  "refreshFailures": {
+    "library": "無法重新整理內容庫。",
+    "podcast": "無法檢查是否有新單集。",
+    "statistics": "無法更新學習統計。"
+  },
   "actions": {
     "back": "返回",
     "cancel": "取消",

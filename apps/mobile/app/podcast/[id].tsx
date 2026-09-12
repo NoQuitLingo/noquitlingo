@@ -2,6 +2,7 @@ import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import {
+  assertReadRefreshSucceeded,
   usePodcastFeedReadModel,
   usePodcastFeedJobs,
   usePodcastMutations,
@@ -49,6 +50,7 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showRefreshNotice } from "../../src/components/ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -279,32 +281,25 @@ export default function PodcastDetailScreen() {
     } catch (error) {
       if (!stillActive()) return;
       refreshFailureShown = true;
-      void showNativeAlert(
-        getMobileActionFailureFeedback(
-          error,
-          {
-            titleDescriptor: describeMessage("podcast:feed.refreshFailedTitle"),
-            messageDescriptor: describeMessage(
-              "podcast:feed.refreshFailedMessage",
-            ),
-          },
-          { operation: "podcast.feed.refresh" },
-        ),
-      );
+      reportMobileActionFailure(error, {
+        operation: "podcast.feed.refresh",
+        severity: "warning",
+      });
+      showRefreshNotice(describeMessage("common:refreshFailures.podcast"));
     } finally {
       if (!stillActive()) return;
       try {
-        await refetch();
+        assertReadRefreshSucceeded(await refetch());
       } catch (error) {
         reportMobileActionFailure(error, {
           operation: "podcast.feed.reload_after_refresh",
           severity: "warning",
         });
         if (!refreshFailureShown) {
-          void showNativeAlert({
-            title: describeMessage("podcast:feed.reloadFailedTitle"),
-            message: describeMessage("podcast:feed.reloadFailedMessage"),
-          });
+          if (stillActive())
+            showRefreshNotice(
+              describeMessage("common:refreshFailures.podcast"),
+            );
         }
       } finally {
         if (stillActive()) {
@@ -317,8 +312,15 @@ export default function PodcastDetailScreen() {
 
   const loadMore = useCallback(async () => {
     if (!hasNextPage || isFetchingNextPage) return;
-    await fetchNextPage();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+    if (feedModel.data.failure) await retryFeed();
+    else await fetchNextPage();
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    feedModel.data.failure,
+    retryFeed,
+  ]);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -694,21 +696,6 @@ export default function PodcastDetailScreen() {
         </Text>
       </View>
 
-      {failure ? (
-        <View className="px-4 py-2">
-          <Text className="text-text-secondary">
-            {t("podcast:feed.refreshFailedMessage")}
-          </Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() => void retry()}
-          >
-            <Text className="text-action-primary-bg">
-              {t("podcast:actions.tryAgain")}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
       <PodcastDetailView
         data={data}
         isRefreshing={refreshBusy}
@@ -727,6 +714,7 @@ export default function PodcastDetailScreen() {
         totalEpisodes={totalEpisodes}
         hasMore={Boolean(hasNextPage)}
         loadingMore={isFetchingNextPage}
+        loadMoreFailed={feedModel.data.isLoadMoreError}
         onLoadMore={() => {
           void loadMore();
         }}

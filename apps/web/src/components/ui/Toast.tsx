@@ -64,10 +64,14 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       action?: ToastAction,
     ) => {
       const id = nextToastId++;
-      setToasts((previous) => [
-        ...previous,
-        { id, message, type, duration, action },
-      ]);
+      setToasts((previous) =>
+        type === "info" &&
+        previous.some(
+          (toast) => toast.type === type && toast.message === message,
+        )
+          ? previous
+          : [...previous, { id, message, type, duration, action }],
+      );
     },
     [],
   );
@@ -84,7 +88,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       <div
         role="region"
         aria-label={t("common:a11y.notifications")}
-        className="pointer-events-none fixed bottom-4 end-4 z-50 flex flex-col gap-2"
+        className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px)+var(--app-mobile-bottom-nav-height,0px)+var(--app-player-notice-clearance,0px))] end-4 start-4 z-50 flex flex-col items-end gap-2 sm:start-auto lg:bottom-[calc(1rem+var(--app-player-notice-clearance,0px))]"
       >
         {toasts.map((toast) => (
           <ToastItem key={toast.id} {...toast} onDismiss={removeToast} />
@@ -115,6 +119,7 @@ const ToastItem = ({
   const { t } = useI18n();
   const [isVisible, setIsVisible] = useState(false);
   const dismissedRef = useRef(false);
+  const [paused, setPaused] = useState(false);
 
   const dismiss = useCallback(() => {
     if (dismissedRef.current) return;
@@ -125,12 +130,13 @@ const ToastItem = ({
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsVisible(true));
-    const timer = window.setTimeout(dismiss, duration);
+    const timer =
+      !paused && !action ? window.setTimeout(dismiss, duration) : undefined;
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [dismiss, duration]);
+  }, [action, dismiss, duration, paused]);
 
   const variants = {
     success: {
@@ -166,8 +172,15 @@ const ToastItem = ({
   return (
     <div
       role={role}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget))
+          setPaused(false);
+      }}
       className={`
-        pointer-events-auto flex min-w-[300px] max-w-sm items-start gap-3
+        pointer-events-auto flex w-full max-w-sm items-start gap-3 sm:min-w-[300px]
         border p-4 shadow-hard ${style.border} ${style.bg}
         transition-all duration-300 ease-out
         ${

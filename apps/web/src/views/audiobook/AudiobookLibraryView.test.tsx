@@ -43,7 +43,13 @@ vi.mock("../../api/audiobook", async (importOriginal) => {
   };
 });
 
-import AudiobookLibraryView from "./AudiobookLibraryView";
+import AudiobookLibraryPage from "./AudiobookLibraryView";
+import { ToastProvider } from "../../components/ui/Toast";
+const AudiobookLibraryView = () => (
+  <ToastProvider>
+    <AudiobookLibraryPage />
+  </ToastProvider>
+);
 
 function LocationProbe() {
   const location = useLocation();

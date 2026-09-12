@@ -1133,6 +1133,19 @@ export function PlayerBarSurface({
     togglePlayPause,
   ]);
 
+  useEffect(() => {
+    if (!shouldShowPlayerBar) return;
+    document.documentElement.style.setProperty(
+      "--app-player-notice-clearance",
+      "5rem",
+    );
+    return () => {
+      document.documentElement.style.removeProperty(
+        "--app-player-notice-clearance",
+      );
+    };
+  }, [shouldShowPlayerBar]);
+
   if (!shouldShowPlayerBar) {
     return null;
   }

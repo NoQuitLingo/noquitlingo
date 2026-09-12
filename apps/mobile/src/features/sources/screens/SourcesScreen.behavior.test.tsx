@@ -21,6 +21,11 @@ import { renderWithProviders as renderNativeProviders } from "../../../test/rend
 import { colorTokensByTheme } from "../../../styles/tokens";
 import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../../components/ui/nativeNotice";
+import { message } from "@lumoralingo/i18n";
+import {
   resetSourcesScreenShelfSession,
   setSourcesScreenShelfSessionForTest,
   SourcesScreen,
@@ -205,6 +210,7 @@ vi.mock("@lumoralingo/api", async (importOriginal) => ({
     setItem: vi.fn(async () => undefined),
   },
   authService: {
+    captureRuntimeGuard: () => () => true,
     getAccessToken: sourcesScreenMocks.getAccessToken,
     isTokenExpired: sourcesScreenMocks.isTokenExpired,
     refreshAccessToken: sourcesScreenMocks.refreshAccessToken,
@@ -501,6 +507,7 @@ const getNearestAncestorBackgroundColor = (node: TestTreeNode) => {
 
 describe("SourcesScreen local library", () => {
   beforeEach(() => {
+    resetNativeNoticesForTests();
     notifyManager.setScheduler(queueMicrotask);
     cacheFixture.nowOffset = 0;
     cacheFixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
@@ -1916,12 +1923,24 @@ describe("SourcesScreen local library", () => {
     await renderSourcesScreen();
     expect(screen.getByText("Book One")).toBeTruthy();
     expect(screen.queryByText(/private-host/)).toBeNull();
-    expect(screen.getByLabelText("Try again")).toBeTruthy();
+    expect(screen.queryByLabelText("Try again")).toBeNull();
+    expect(screen.queryByText(/couldn't refresh your shelf/)).toBeNull();
+    expect(getActiveNativeNotice()).toBeNull();
     await act(async () => {
       fireEvent(screen.getByTestId("source-shelf-grid"), "onEndReached");
       await new Promise((done) => setTimeout(done, 500));
     });
     expect(cacheFixture.request).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Refresh Shelf"));
+    });
+    expect(getActiveNativeNotice()?.message).toEqual(
+      message("common:refreshFailures.library"),
+    );
+    expect(getActiveNativeNotice()?.placement).toBe("bottom");
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(screen.queryByLabelText("Try again")).toBeNull();
+    resetNativeNoticesForTests();
   });
 
   it("does not restore another backend's books or navigation preferences for the same user ID", async () => {

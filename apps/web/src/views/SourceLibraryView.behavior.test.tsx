@@ -18,7 +18,13 @@ import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 
 const activityProbe = createCurrentActivityTestProbe();
 
-import SourceLibraryView from "./SourceLibraryView";
+import SourceLibraryPage from "./SourceLibraryView";
+import { ToastProvider } from "../components/ui/Toast";
+const SourceLibraryView = () => (
+  <ToastProvider>
+    <SourceLibraryPage />
+  </ToastProvider>
+);
 vi.mock(
   "../components/CachedImage",
   () => import("../test/uncachedImageViewMock"),

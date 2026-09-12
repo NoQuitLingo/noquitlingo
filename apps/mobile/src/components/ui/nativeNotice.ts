@@ -9,6 +9,7 @@ export interface NativeNoticeOptions {
   tone?: NativeNoticeTone;
   durationMs?: number;
   dedupeKey?: string;
+  placement?: "top" | "bottom";
 }
 
 export interface NativeNoticeRequest extends NativeNoticeOptions {
@@ -42,6 +43,17 @@ export function showNativeNotice(options: NativeNoticeOptions) {
   });
   nextNoticeId += 1;
   if (shouldNotify) emitChange();
+}
+
+/** Explicit refresh only; never call from a background-error effect. */
+export function showRefreshNotice(message: NativeNoticeText) {
+  showNativeNotice({
+    message,
+    tone: "info",
+    placement: "bottom",
+    durationMs: 4500,
+    dedupeKey: "read-refresh-failed",
+  });
 }
 
 export function getActiveNativeNotice(): NativeNoticeRequest | null {

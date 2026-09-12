@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
+import {
+  assertReadRefreshSucceeded,
+  type ReadRefreshOutcome,
+} from "@lumoralingo/shared";
 
 /** RefreshControl reflects a gesture, never an unrelated background read. */
 export function useManualRefresh(
-  action: () => Promise<unknown>,
+  action: () => Promise<ReadRefreshOutcome>,
   scope: string | null,
+  onFailure: (error: unknown) => void,
 ) {
   const [refreshing, setRefreshing] = useState(false);
   const pending = useRef<object | null>(null);
@@ -19,14 +25,17 @@ export function useManualRefresh(
     const request = {};
     pending.current = request;
     setRefreshing(true);
+    const isCurrent = authService.captureRuntimeGuard();
     try {
-      await action();
+      assertReadRefreshSucceeded(await action());
+    } catch (error) {
+      if (pending.current === request && isCurrent()) onFailure(error);
     } finally {
       if (pending.current === request) {
         pending.current = null;
         setRefreshing(false);
       }
     }
-  }, [action]);
+  }, [action, onFailure]);
   return { refreshing, refresh };
 }

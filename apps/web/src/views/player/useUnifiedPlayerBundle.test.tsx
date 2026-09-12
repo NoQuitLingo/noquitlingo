@@ -312,6 +312,7 @@ describe("unified player cached core and live owners", () => {
     expect(mocks.getEpisode).not.toHaveBeenCalled();
     await act(async () => pending.resolve(new Response(null, { status: 503 })));
     await waitFor(() => expect(result.current.refreshFailed).toBe(true));
+    expect(result.current.restrictionError).toBeNull();
     expect(result.current.loading).toBe(false);
     expect(result.current.error).toBeNull();
     expect(result.current.bundle?.title).toBe("Ready transcript");

@@ -1,7 +1,10 @@
 /**
  * AudiobookLibraryView - List all available audiobooks
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { authService } from "@lumoralingo/api";
+import { assertReadRefreshSucceeded } from "@lumoralingo/shared";
+import { useToast } from "../../components/ui/Toast";
 import { useNavigate } from "react-router-dom";
 import {
   Book,
@@ -12,6 +15,7 @@ import {
   Heart,
   Cloud,
   HardDrive,
+  RefreshCw,
 } from "lucide-react";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
@@ -39,6 +43,33 @@ function AudiobookLibraryContent({
   const navigate = useNavigate();
   const { data, actions } = model;
   const { books: audiobooks, isLoading, failure: error } = data;
+  const { addToast } = useToast();
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshFlight = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      refreshFlight.current = null;
+    },
+    [],
+  );
+  const refresh = async () => {
+    if (refreshFlight.current) return;
+    const flight = {};
+    refreshFlight.current = flight;
+    const isCurrent = authService.captureRuntimeGuard();
+    setRefreshing(true);
+    try {
+      assertReadRefreshSucceeded(await actions.refresh());
+    } catch {
+      if (refreshFlight.current === flight && isCurrent())
+        addToast(t("common:refreshFailures.library"), "info", 4500);
+    } finally {
+      if (refreshFlight.current === flight) {
+        refreshFlight.current = null;
+        setRefreshing(false);
+      }
+    }
+  };
 
   // Swipe state
   const [swipedBookId, setSwipedBookId] = useState<number | string | null>(
@@ -90,22 +121,19 @@ function AudiobookLibraryContent({
         <h1 className="ms-3 sm:ms-6 text-base sm:text-lg font-bold tracking-tight">
           {t("content:audiobook.title")}
         </h1>
+        <button
+          type="button"
+          aria-label={t("common:actions.refresh")}
+          disabled={refreshing}
+          onClick={() => void refresh()}
+          className="ms-auto rounded-lg p-3 text-text-muted hover:text-text-primary disabled:opacity-50"
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        </button>
       </header>
 
       {/* Content */}
       <main className="max-w-4xl mx-auto w-full flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-4 sm:p-6">
-        {error && data.hasContent ? (
-          <div role="status" className="mb-4 text-sm text-text-muted">
-            <p>{t("sources:library.errors.refreshMessage")}</p>
-            <button
-              type="button"
-              onClick={() => void actions.refresh()}
-              className="py-2 font-semibold text-text-primary"
-            >
-              {t("common:actions.retry")}
-            </button>
-          </div>
-        ) : null}
         {isLoading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />

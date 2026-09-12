@@ -149,7 +149,6 @@ export interface AudiobookPlayerShellProps {
   showTrackList: boolean;
   isLoading: boolean;
   error?: MessageDescriptor | null;
-  refreshFailed?: boolean;
   transcriptionFailed?: boolean;
   transcriptionPending?: boolean;
   onRetryTranscription?: () => void;
@@ -750,7 +749,6 @@ export default function AudiobookPlayerView() {
       transcriptionFailed={core.transcriptionStatus === "failed"}
       transcriptionPending={isTranscribing}
       onRetryTranscription={() => void handleTranscribe()}
-      refreshFailed={Boolean(bundle && (core.refreshFailed || core.error))}
       content={renderedContent}
       inspector={inspectorContent}
       onBack={() => navigateToAudiobookLibrary(navigate)}
@@ -770,7 +768,6 @@ export function AudiobookPlayerShell({
   showTrackList,
   isLoading,
   error,
-  refreshFailed,
   transcriptionFailed,
   transcriptionPending,
   onRetryTranscription,
@@ -823,22 +820,6 @@ export function AudiobookPlayerShell({
           </button>
         )}
       </header>
-
-      {refreshFailed && content ? (
-        <div
-          role="status"
-          className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface-raised px-4 py-2 text-sm text-text-secondary"
-        >
-          <span>{t("player:errors.refreshContentMessage")}</span>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="font-semibold text-action-primary-bg"
-          >
-            {t("common:actions.retry")}
-          </button>
-        </div>
-      ) : null}
 
       {/* Content */}
       {transcriptionFailed && content ? (

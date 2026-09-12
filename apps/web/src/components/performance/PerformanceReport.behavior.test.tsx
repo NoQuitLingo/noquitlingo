@@ -8,7 +8,13 @@ import {
 } from "@lumoralingo/shared/client-cache";
 import { createClientReadQueryClient } from "@lumoralingo/shared";
 
-import PerformanceReport from "./PerformanceReport";
+import PerformanceReportPage from "./PerformanceReport";
+import { ToastProvider } from "../ui/Toast";
+const PerformanceReport = () => (
+  <ToastProvider>
+    <PerformanceReportPage />
+  </ToastProvider>
+);
 
 function createDeferred<T>() {
   let resolve: (value: T) => void = () => undefined;

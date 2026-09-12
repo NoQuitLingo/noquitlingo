@@ -196,6 +196,10 @@ export function useUnifiedPlayerBundle({
     loading: core.loading,
     error: bundle ? null : feedback,
     refreshError: bundle ? feedback : null,
+    restrictionError:
+      bundle && ((liveAudio.error && !liveAudio.result) || currentProgressError)
+        ? feedback
+        : null,
     refreshFailed: core.refreshFailed,
     audioUrl: !bundle
       ? ""

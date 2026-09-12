@@ -25,11 +25,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  authService,
   type LocalSourceLibraryCollection,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
 } from "@lumoralingo/api";
 import {
+  assertReadRefreshSucceeded,
   getActionFailureFeedback,
   useSourceLibraryReadModel,
   useSourceShelfSearch,
@@ -42,6 +44,7 @@ import {
 
 import AppTopNav from "../components/layout/AppTopNav";
 import { BackIconButton } from "../components/ui";
+import { useToast } from "../components/ui/Toast";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
 import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
 import { CoverCard } from "./navDashboard/coverCard";
@@ -898,6 +901,14 @@ export default function SourceLibraryView() {
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [refreshingShelf, setRefreshingShelf] = useState(false);
+  const { addToast } = useToast();
+  const shelfRefreshFlight = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      shelfRefreshFlight.current = null;
+    },
+    [],
+  );
   const [shelfIndexingActive, setShelfIndexingActive] = useState(false);
   const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<
     string | null
@@ -930,20 +941,21 @@ export default function SourceLibraryView() {
     isLoadingMore: loadingMoreShelf,
   } = shelf.data;
   const refreshLibrary = shelf.actions.refresh;
-  const cacheFailureMessage = shelf.data.failure
-    ? formatMessage(
-        getActionFailureFeedback(shelf.data.failure, {
-          titleDescriptor: describeMessage(
-            "sources:library.errors.sourcesTitle",
-          ),
-          messageDescriptor: describeMessage(
-            shelf.data.hasDirectory
-              ? "sources:library.errors.refreshMessage"
-              : "sources:library.errors.sourcesMessage",
-          ),
-        }).messageDescriptor,
-      )
-    : null;
+  const cacheFailureMessage =
+    shelf.data.failure && (!shelf.data.hasDirectory || !shelf.data.hasPage)
+      ? formatMessage(
+          getActionFailureFeedback(shelf.data.failure, {
+            titleDescriptor: describeMessage(
+              "sources:library.errors.sourcesTitle",
+            ),
+            messageDescriptor: describeMessage(
+              shelf.data.hasDirectory
+                ? "sources:library.errors.itemsMessage"
+                : "sources:library.errors.sourcesMessage",
+            ),
+          }).messageDescriptor,
+        )
+      : null;
   useEffect(() => {
     if (shelf.data.hasDirectory && activeSourceId !== shelf.data.sourceId)
       setActiveSourceId(shelf.data.sourceId);
@@ -976,7 +988,7 @@ export default function SourceLibraryView() {
     async (options?: { showLoading?: boolean }) => {
       void options;
       setMessage(null);
-      await refreshLibrary();
+      return refreshLibrary();
     },
     [refreshLibrary],
   );
@@ -1309,6 +1321,12 @@ export default function SourceLibraryView() {
   ]);
 
   const handleRefreshShelf = useCallback(async () => {
+    if (shelfRefreshFlight.current) return;
+    const flight = {};
+    shelfRefreshFlight.current = flight;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      shelfRefreshFlight.current === flight && runtimeCurrent();
     setMessage(null);
     setCollectionConfirmation(null);
     setShelfIndexingActiveValue(true);
@@ -1319,27 +1337,30 @@ export default function SourceLibraryView() {
         scope: "reading",
         wait: false,
       });
-      await loadData({ showLoading: false });
+      if (!isCurrent()) return;
+      assertReadRefreshSucceeded(await loadData({ showLoading: false }));
     } catch (error) {
+      if (!isCurrent()) return;
       setShelfIndexingActiveValue(false);
       setReadingIndexProgressLabel(null);
-      const feedback = resolveWebActionFailure(
+      resolveWebActionFailure(
         error,
         {
           titleDescriptor: describeMessage(
             "sources:library.errors.refreshTitle",
           ),
-          messageDescriptor: describeMessage(
-            "sources:library.errors.refreshMessage",
-          ),
+          messageDescriptor: describeMessage("common:refreshFailures.library"),
         },
         { operation: "source_library.refresh" },
       );
-      setMessage(formatMessage(feedback.messageDescriptor));
+      addToast(t("common:refreshFailures.library"), "info", 4500);
     } finally {
-      setRefreshingShelf(false);
+      if (shelfRefreshFlight.current === flight) {
+        shelfRefreshFlight.current = null;
+        setRefreshingShelf(false);
+      }
     }
-  }, [formatMessage, loadData, setShelfIndexingActiveValue, t]);
+  }, [addToast, loadData, setShelfIndexingActiveValue, t]);
 
   const handleLibraryCollectionsApplied = useCallback(
     async (successMessage: string) => {
@@ -1664,6 +1685,13 @@ export default function SourceLibraryView() {
                           {t("sources:library.search.loading")}
                         </span>
                       </div>
+                    ) : null}
+                    {shelf.data.isLoadMoreError ? (
+                      <SourceLibraryMessageBanner
+                        message={t("sources:library.errors.itemsMessage")}
+                        tone="alert"
+                        onRetry={() => void shelf.actions.retryPages()}
+                      />
                     ) : null}
                     <div
                       ref={loadMoreSentinelRef}

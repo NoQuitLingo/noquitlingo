@@ -498,7 +498,7 @@ export default function UnifiedPlayerRoute() {
     normalizedSourceType,
     loading,
     error,
-    refreshError,
+    restrictionError,
     retry: retryContentLoad,
     title,
     adjustedSegments,
@@ -2570,13 +2570,13 @@ export default function UnifiedPlayerRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaces.page}>
-      {refreshError && (
+      {restrictionError ? (
         <View className="flex-row items-center gap-3 px-3 py-2">
           <Text
             accessibilityLiveRegion="polite"
             className="flex-1 text-text-muted text-xs"
           >
-            {formatMessage(refreshError)}
+            {formatMessage(restrictionError)}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
@@ -2587,7 +2587,7 @@ export default function UnifiedPlayerRoute() {
             </Text>
           </TouchableOpacity>
         </View>
-      )}
+      ) : null}
       <View
         className="border-b border-border-default bg-surface-canvas"
         style={nativeWindFallbacks.borderBottomDefault}

@@ -36,7 +36,11 @@ import {
 } from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { showNativeNotice } from "../../src/components/ui/nativeNotice";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../src/components/ui/nativeNotice";
+import { useManualRefresh } from "../../src/hooks/useManualRefresh";
 import { mobileRoutes } from "../../src/navigation/routes";
 import {
   getMobileActionFailureFeedback,
@@ -195,7 +199,18 @@ export default function StatsScreen() {
       ]),
     [refetchDetail, refetchYear],
   );
-  const studyDetailsFailed = detailQuery.isError || yearQuery.isError;
+  const missingSummary = Boolean(
+    (statsError && !stats) || (profileError && !profile),
+  );
+  const missingDetails = Boolean(
+    (detailQuery.error && !detailQuery.data) ||
+    (yearQuery.error && !yearQuery.data),
+  );
+  const manualRefresh = useManualRefresh(
+    () => Promise.all([refetch(), fetchStudyDetails()]),
+    `${getMobileClientCache().getScope()}:${granularity}`,
+    () => showRefreshNotice(message("common:refreshFailures.statistics")),
+  );
 
   useEffect(() => {
     const error = detailQuery.error || yearQuery.error;
@@ -342,8 +357,9 @@ export default function StatsScreen() {
               className="w-9 h-9 rounded-lg bg-surface-card border border-border-default items-center justify-center"
               style={nativeWindFallbacks.borderDefault}
               accessibilityLabel={t("learning:performance.actions.refresh")}
+              disabled={manualRefresh.refreshing}
               onPress={() => {
-                void Promise.all([refetch(), fetchStudyDetails()]);
+                void manualRefresh.refresh();
               }}
             >
               <RefreshCw size={15} color={colors.text.muted} />
@@ -384,9 +400,9 @@ export default function StatsScreen() {
           ) : null}
         </View>
 
-        {studyDetailsFailed || error ? (
+        {missingDetails || missingSummary ? (
           <PerformanceRefreshNotice
-            kind={error ? "summary" : "details"}
+            kind={missingSummary ? "summary" : "details"}
             showingSavedData={Boolean(
               showingSavedData ||
               (detailQuery.data && detailQuery.error) ||

@@ -1,5 +1,5 @@
 import React from "react";
-import { AppState, StyleSheet } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -7,7 +7,11 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 import { NativeNoticeHost } from "./NativeNoticeHost";
-import { resetNativeNoticesForTests, showNativeNotice } from "./nativeNotice";
+import {
+  resetNativeNoticesForTests,
+  showNativeNotice,
+  showRefreshNotice,
+} from "./nativeNotice";
 import { floatingGlassSurfaceStylesByTheme } from "../../styles/surfaces";
 import { colorTokensByTheme, radiusTokens } from "../../styles/tokens";
 
@@ -20,6 +24,9 @@ describe("NativeNoticeHost", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     resetNativeNoticesForTests();
+    jest
+      .spyOn(AccessibilityInfo, "isScreenReaderEnabled")
+      .mockImplementation(() => new Promise(() => {}));
     Object.defineProperty(AppState, "currentState", {
       configurable: true,
       value: "active",
@@ -77,6 +84,37 @@ describe("NativeNoticeHost", () => {
 
     fireEvent.press(screen.getByTestId("native-notice"));
     expect(screen.queryByText("Transcription queued")).toBeNull();
+  });
+
+  it("places one dismissible refresh notice above bottom chrome without moving the page", () => {
+    render(<NativeNoticeHost bottomOffset={160} />);
+    act(() => {
+      showRefreshNotice("Couldn't refresh the library.");
+      showRefreshNotice("Couldn't refresh the library.");
+    });
+    expect(screen.getAllByTestId("native-notice")).toHaveLength(1);
+    expect(
+      StyleSheet.flatten(screen.getByTestId("native-notice-root").props.style),
+    ).toMatchObject({ position: "absolute", bottom: 160 });
+    expect(
+      StyleSheet.flatten(screen.getByTestId("native-notice-root").props.style)
+        .top,
+    ).toBeUndefined();
+    fireEvent.press(screen.getByRole("button"));
+    expect(screen.queryByTestId("native-notice")).toBeNull();
+  });
+
+  it("keeps screen-reader feedback available until dismissal", async () => {
+    jest
+      .mocked(AccessibilityInfo.isScreenReaderEnabled)
+      .mockResolvedValue(true);
+    render(<NativeNoticeHost />);
+    await act(async () => {});
+    act(() => showRefreshNotice("Couldn't refresh the library."));
+    act(() => jest.advanceTimersByTime(30_000));
+    expect(screen.getByText("Couldn't refresh the library.")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button"));
+    expect(screen.queryByTestId("native-notice")).toBeNull();
   });
 
   it("uses the podcast player's glass surface with a neutral warning indicator", () => {

@@ -4,6 +4,11 @@
     "title": "LumoraLingo",
     "description": "Aprenda inglês com leitura, compreensão auditiva, conversação e prática de vocabulário"
   },
+  "refreshFailures": {
+    "library": "Não foi possível atualizar a biblioteca.",
+    "podcast": "Não foi possível verificar novos episódios.",
+    "statistics": "Não foi possível atualizar suas estatísticas."
+  },
   "actions": {
     "back": "Voltar",
     "cancel": "Cancelar",

@@ -53,13 +53,29 @@ Client code uses `getActionFailureDiagnostics` through its platform reporter. Ba
 Do not use a blocking alert merely to acknowledge an ordinary failure. Do not tell users to retry without presenting a retry control when the app can safely perform it.
 
 Healthy cache restoration and background revalidation are silent, including stale
-content that remains usable while a refresh is pending. Cache provenance alone
-must not produce a banner or retry action. Review still checks the current queue
+content that remains usable while a refresh is pending. A failed automatic refresh
+also stays silent when the affected content remains usable: do not insert a banner,
+shift the layout, or emit a toast from an error-observing effect. Cache provenance
+alone must not produce a banner or retry action.
+
+Explicit refresh failures use one brief, dismissible informational snackbar/notice;
+the normal refresh control remains available after dismissal. Inspect the completed
+read outcome, including retained-cache failures (which may resolve rather than
+reject), instead of reading stale React error state. Coalesce concurrent manual
+refreshes and discard feedback after the initiating account/resource is retired.
+Place refresh notices above bottom navigation, safe areas, and the mini-player,
+without moving page content. Do not replay notices on navigation or every failed
+background request. A cached list is not a downloaded document/audio guarantee,
+and a failed request alone is not proof that the device is offline.
+
+Keep persistent recovery for missing required content, failed pagination at the
+list footer, and real save/sync or document-revision restrictions. Optional status
+or transcript refreshes must not claim that healthy playback failed. Review still checks the current queue
 when starting; that internal check needs no landing-page announcement. PDF/Comic
 readers explain when unconfirmed reading positions prevent progress saving, but
 offer retry only after a failure or document change. Retained-content refresh
-failures must say that reading remains available, not that the document failed to
-open. Web and Mobile share this notice policy through `getVisualReaderNotice`.
+failures alone do not produce a reader banner. Web and Mobile share the persistent
+restriction policy through `getVisualReaderNotice`.
 
 Keep failure domains separate: transcript/content-detail refresh failures do not
 mean audio failed, and a retained reading/study session did not fail to open.

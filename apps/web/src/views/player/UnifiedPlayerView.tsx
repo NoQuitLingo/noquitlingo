@@ -488,8 +488,7 @@ export default function UnifiedPlayerView() {
     bundle,
     loading,
     error,
-    refreshError,
-    refreshFailed,
+    restrictionError,
     audioUrl,
     audioSourcePending,
     podcastAudioSource,
@@ -2851,14 +2850,12 @@ export default function UnifiedPlayerView() {
 
   return (
     <div className="relative h-safe-viewport-titlebar flex flex-col overflow-hidden overscroll-none bg-surface-canvas">
-      {(refreshError || refreshFailed) && (
+      {restrictionError ? (
         <div
           role="status"
           className="flex shrink-0 items-center justify-between gap-3 border-b border-border-default px-4 py-2 text-sm text-text-muted"
         >
-          <span>
-            {refreshError || t("player:errors.refreshContentMessage")}
-          </span>
+          <span>{restrictionError}</span>
           <button
             type="button"
             onClick={retryBundleLoad}
@@ -2867,7 +2864,7 @@ export default function UnifiedPlayerView() {
             {t("player:actions.tryAgain")}
           </button>
         </div>
-      )}
+      ) : null}
       {sourceType === "podcast" ? (
         <PodcastIntensiveHeader
           title={bundle?.title || t("player:status.audioPlayer")}

@@ -587,7 +587,7 @@ export default function PodcastLibraryView() {
             </div>
           </div>
 
-          {error && (
+          {error && !subscriptions.data.value && (
             <div
               role="alert"
               className="rounded-lg border border-status-error-fg/30 bg-status-error-fg/10 p-4"

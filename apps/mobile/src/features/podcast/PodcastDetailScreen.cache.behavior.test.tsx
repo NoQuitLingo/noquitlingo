@@ -17,6 +17,11 @@ import {
   createMemoryCacheStorage,
 } from "@lumoralingo/shared/client-cache";
 import PodcastDetailScreen from "../../../app/podcast/[id]";
+import { message } from "@lumoralingo/i18n";
+import {
+  getActiveNativeNotice,
+  resetNativeNoticesForTests,
+} from "../../components/ui/nativeNotice";
 
 const fixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -109,6 +114,13 @@ vi.mock("../../components/podcast/PodcastDetailView", async () => {
   return {
     PodcastDetailView: (props: any) => (
       <View>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Refresh podcast"
+          onPress={props.onRefresh}
+        >
+          <Text>Refresh</Text>
+        </TouchableOpacity>
         {props.data.episodes.map((episode: any) => (
           <View key={episode.id}>
             <Text>{episode.title}</Text>
@@ -185,6 +197,8 @@ function mount() {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  resetNativeNoticesForTests();
+  fixture.refreshFeed.mockReset().mockResolvedValue({ new_episodes: 0 });
   fixture.nowOffset = 0;
   notifyManager.setScheduler(queueMicrotask);
   fixture.cache = new ClientReadCache(createMemoryCacheStorage(), {
@@ -241,7 +255,10 @@ describe("mobile podcast feed read-cache integration", () => {
     fixture.request.mockRejectedValue(new TypeError("offline"));
     fixture.resolve.mockRejectedValue(new TypeError("offline"));
     mount();
-    await waitFor(() => expect(screen.getByText("Try Again")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByLabelText("Intensive 1")).toBeTruthy(),
+    );
+    expect(screen.queryByText("Try Again")).toBeNull();
     fireEvent.press(screen.getByLabelText("Intensive 1"));
     await waitFor(() =>
       expect(fixture.push).toHaveBeenCalledWith("/player/podcast/1"),
@@ -340,12 +357,23 @@ describe("mobile podcast feed read-cache integration", () => {
     fixture.request.mockRejectedValue(new TypeError("offline"));
     mount();
     await waitFor(() => expect(screen.getByText("Episode one")).toBeTruthy());
-    await waitFor(() => expect(screen.getByText("Try Again")).toBeTruthy());
+    await waitFor(() =>
+      expect(fixture.request.mock.calls.length).toBeGreaterThan(2),
+    );
+    expect(screen.queryByText("Try Again")).toBeNull();
+    expect(getActiveNativeNotice()).toBeNull();
     expect(
-      screen.getByText(
+      screen.queryByText(
         "We couldn't refresh this podcast. The current episode list is still available. Try again.",
       ),
-    ).toBeTruthy();
+    ).toBeNull();
+    fireEvent.press(screen.getByLabelText("Refresh podcast"));
+    await waitFor(() =>
+      expect(getActiveNativeNotice()?.message).toEqual(
+        message("common:refreshFailures.podcast"),
+      ),
+    );
+    expect(fixture.alert).not.toHaveBeenCalled();
     expect(
       screen.queryByText(
         "We couldn't load this podcast. Check your connection and try again.",
@@ -354,7 +382,7 @@ describe("mobile podcast feed read-cache integration", () => {
     fixture.request.mockImplementation(
       async () => new Response(null, { status: 403 }),
     );
-    fireEvent.press(screen.getByText("Try Again"));
+    fireEvent.press(screen.getByLabelText("Refresh podcast"));
     await waitFor(() => expect(screen.queryByText("Episode one")).toBeNull());
     expect(screen.queryByLabelText("Intensive 1")).toBeNull();
     expect(

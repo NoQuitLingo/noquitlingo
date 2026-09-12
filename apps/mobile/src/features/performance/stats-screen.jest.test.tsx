@@ -31,6 +31,7 @@ const mockShareAsync = jest.fn(
     Promise.resolve(),
 );
 const mockShowNativeNotice = jest.fn();
+const mockShowRefreshNotice = jest.fn();
 
 jest.spyOn(Dimensions, "get").mockReturnValue({
   width: 390,
@@ -97,6 +98,7 @@ jest.mock("expo-sharing", () => ({
 
 jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: (...args: unknown[]) => mockShowNativeNotice(...args),
+  showRefreshNotice: (...args: unknown[]) => mockShowRefreshNotice(...args),
 }));
 
 jest.mock("@lumoralingo/shared", () => ({
@@ -289,7 +291,14 @@ describe("StatsScreen", () => {
         .mocked(apiGet)
         .mockRejectedValue(new Error("private backend diagnostic"));
       fireEvent.press(screen.getByLabelText("Refresh learning insights"));
-      await screen.findByText("Your previous insights are still shown.");
+      await waitFor(() =>
+        expect(mockShowRefreshNotice).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "common:refreshFailures.statistics" }),
+        ),
+      );
+      expect(
+        screen.queryByText("Your previous insights are still shown."),
+      ).toBeNull();
       expect(screen.getByText("2h")).toBeTruthy();
       expect(screen.getByText("Saved period")).toBeTruthy();
       expect(screen.queryByText("private backend diagnostic")).toBeNull();

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Images, Loader2, RefreshCw } from "lucide-react";
 import {
@@ -10,6 +10,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import {
+  assertReadRefreshSucceeded,
   deriveVisualReadingCardState,
   getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
@@ -35,6 +36,7 @@ import { libraryActivity } from "@lumoralingo/shared/current-activity";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
 import { authFetch } from "../../api/auth";
 import { authService } from "@lumoralingo/api";
+import { useToast } from "../../components/ui/Toast";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
@@ -85,6 +87,7 @@ const SECTION_MESSAGE_KEYS: Record<VisualReadingCardState, MessageKey> = {
 export default function ComicLibraryView() {
   const { formatMessage, formatter, t, locale } = useI18n();
   const navigate = useNavigate();
+  const { addToast } = useToast();
   const library = useComicLibraryReadModel({
     cache: getWebClientCache(),
     request: authFetch,
@@ -102,9 +105,19 @@ export default function ComicLibraryView() {
       ? describeMessage("content:comic.libraryFailed")
       : null;
   const { refresh } = library.actions;
+  const refreshFlight = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      refreshFlight.current = null;
+    },
+    [],
+  );
 
   const loadComics = useCallback(
     async (reason: "refresh" | "retry") => {
+      if (refreshFlight.current) return;
+      const flight = {};
+      refreshFlight.current = flight;
       if (reason === "refresh") {
         trackEvent({
           event_name: "visual_reading_retry_catalog_load",
@@ -115,12 +128,14 @@ export default function ComicLibraryView() {
         });
       }
       setIndexError(null);
-      const isCurrent = authService.captureRuntimeGuard();
+      const runtimeCurrent = authService.captureRuntimeGuard();
+      const isCurrent = () =>
+        refreshFlight.current === flight && runtimeCurrent();
       try {
         if (reason === "refresh") {
           await refreshVisualReadingIndex();
         }
-        if (isCurrent()) await refresh();
+        if (isCurrent()) assertReadRefreshSucceeded(await refresh());
       } catch (err) {
         const feedback = resolveWebActionFailure(
           err,
@@ -132,11 +147,20 @@ export default function ComicLibraryView() {
           },
           { operation: "comic.library.load" },
         );
-        if (isCurrent())
-          setIndexError({ message: feedback.messageDescriptor, isCurrent });
+        if (isCurrent()) {
+          if (library.data.hasContent)
+            addToast(t("common:refreshFailures.library"), "info", 4500);
+          else
+            setIndexError({
+              message: feedback.messageDescriptor,
+              isCurrent: runtimeCurrent,
+            });
+        }
+      } finally {
+        if (refreshFlight.current === flight) refreshFlight.current = null;
       }
     },
-    [refresh],
+    [addToast, library.data.hasContent, refresh, t],
   );
 
   useEffect(() => {
@@ -279,18 +303,6 @@ export default function ComicLibraryView() {
             </p>
           </div>
 
-          {error && library.data.hasContent ? (
-            <div role="status" className="mb-4 text-sm text-text-muted">
-              <p>{t("sources:library.errors.refreshMessage")}</p>
-              <button
-                type="button"
-                onClick={() => void loadComics("retry")}
-                className="py-2 font-semibold text-text-primary"
-              >
-                {t("common:actions.retry")}
-              </button>
-            </div>
-          ) : null}
           {library.data.isLoading && !library.data.hasContent ? (
             <div className="flex items-center gap-3 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft backdrop-blur-xl">
               <Loader2 className="h-4 w-4 animate-spin text-action-primary-bg" />

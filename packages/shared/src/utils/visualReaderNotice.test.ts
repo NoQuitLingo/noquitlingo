@@ -30,17 +30,14 @@ describe.each(["pdf", "comic"] as const)("%s reader notices", (sourceType) => {
     },
   );
 
-  it("distinguishes a retained-document refresh failure from inability to read", () => {
+  it("keeps retained-document background refresh failures silent", () => {
     expect(
       getVisualReaderNotice({
         sourceType,
         resumeReady: true,
         refreshFailed: true,
       }),
-    ).toEqual({
-      message: message(`content:${sourceType}.refreshFailed`),
-      retryable: true,
-    });
+    ).toBeNull();
   });
 
   it.each([false, true])(

@@ -3,6 +3,8 @@ import { useRouter } from "expo-router";
 import { authFetch } from "@lumoralingo/api";
 import { useAudiobookLibraryReadModel } from "@lumoralingo/shared";
 import { useI18n } from "@lumoralingo/i18n/react";
+import { message } from "@lumoralingo/i18n";
+import { showRefreshNotice } from "../../../components/ui/nativeNotice";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { mobileRoutes } from "../../../navigation/routes";
@@ -25,6 +27,7 @@ export default function AudiobookTabScreen() {
   const manualRefresh = useManualRefresh(
     actions.refresh,
     getMobileClientCache().getScope(),
+    () => showRefreshNotice(message("common:refreshFailures.library")),
   );
 
   useEffect(() => {
@@ -52,7 +55,6 @@ export default function AudiobookTabScreen() {
     <AudiobookLibraryContent
       books={data.books}
       onOpenBook={openBook}
-      refreshFailed={Boolean(error)}
       refreshing={manualRefresh.refreshing}
       onRefresh={() => void manualRefresh.refresh()}
     />

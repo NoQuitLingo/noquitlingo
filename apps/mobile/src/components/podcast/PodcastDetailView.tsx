@@ -92,6 +92,7 @@ interface Props {
   totalEpisodes?: number;
   hasMore?: boolean;
   loadingMore?: boolean;
+  loadMoreFailed?: boolean;
   onLoadMore?: () => void;
   transcriptStatus?: Record<number, string>;
   currentEpisodeId?: number | null;
@@ -844,6 +845,7 @@ export const PodcastDetailView = ({
   totalEpisodes,
   hasMore,
   loadingMore,
+  loadMoreFailed,
   onLoadMore,
   transcriptStatus,
   currentEpisodeId,
@@ -1236,7 +1238,9 @@ export const PodcastDetailView = ({
                 {t(
                   loadingMore
                     ? "podcast:feed.loadingMore"
-                    : "podcast:feed.loadMore",
+                    : loadMoreFailed
+                      ? "podcast:actions.tryAgain"
+                      : "podcast:feed.loadMore",
                 )}
               </Text>
             </TouchableOpacity>
