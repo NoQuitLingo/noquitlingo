@@ -67,6 +67,13 @@ function harness() {
     }),
   };
   const files: MediaFiles = {
+    matches: async (fileId, bytes) => {
+      const stored = blobs.get(fileId);
+      return (
+        stored?.length === bytes.length &&
+        stored.every((byte, i) => byte === bytes[i])
+      );
+    },
     publish: async (value) => {
       const fileId = `${(++sequence).toString(16).padStart(32, "0")}.image`;
       blobs.set(fileId, value);

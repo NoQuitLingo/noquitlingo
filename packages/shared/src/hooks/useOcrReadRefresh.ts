@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 
@@ -9,10 +10,11 @@ export function useOcrReadRefresh(
   identity: string | null,
   enabled = true,
 ): { version: number; refresh: () => void } {
+  const admission = useCacheAdmission(cache);
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
   useEffect(() => {
-    const scope = cache.getScope();
+    const { scope } = admission;
     if (!enabled || !identity || !scope) return;
     let retired = false;
     let queued = false;
@@ -27,7 +29,7 @@ export function useOcrReadRefresh(
       queued = true;
       queueMicrotask(() => {
         queued = false;
-        if (!retired && cache.getScope() === scope)
+        if (!retired && cache.getAdmission() === admission)
           setVersion((value) => value + 1);
       });
     };
@@ -59,6 +61,6 @@ export function useOcrReadRefresh(
       unfocus();
       unonline();
     };
-  }, [cache, identity, enabled]);
+  }, [admission, cache, identity, enabled]);
   return { version, refresh };
 }

@@ -134,6 +134,44 @@ afterEach(async () => {
 });
 
 describe("Reading content read model", () => {
+  it("restarts both cached text and live resume after a batched admission round trip", async () => {
+    let finishCore!: (value: Response) => void;
+    let finishState!: (value: Response) => void;
+    coreRequest.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishCore = resolve;
+      }),
+    );
+    stateRequest.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishState = resolve;
+      }),
+    );
+    await mount();
+    expect(model.data.stateReady).toBe(false);
+    coreRequest.mockResolvedValue(
+      Response.json(body(revision, "Reopened chapter")),
+    );
+    stateRequest.mockResolvedValue(Response.json(state(revision, 1)));
+    await act(async () => {
+      cache.setScope(null);
+      cache.setScope("backend-a/account-a");
+    });
+    await flush();
+    expect(model.data.article?.title).toBe("Reopened chapter");
+    expect(model.data.stateReady).toBe(true);
+    expect(coreRequest).toHaveBeenCalledTimes(2);
+    expect(stateRequest).toHaveBeenCalledTimes(2);
+    finishCore(Response.json(body(revision, "Old chapter")));
+    finishState(Response.json(state(revision, 0)));
+    await flush();
+    expect(model.data.article?.title).toBe("Reopened chapter");
+    expect(model.data.article?.metadata.resume_anchor).toEqual({
+      kind: "sentence",
+      index: 1,
+    });
+    expect(model.data.stateReady).toBe(true);
+  });
   it("shows cached text but waits for separate progress preparation before pending/live reads", async () => {
     await seed();
     let release!: (value: boolean) => void;

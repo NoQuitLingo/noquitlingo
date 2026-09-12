@@ -59,6 +59,46 @@ export async function createMobileMediaFiles(
         throw error;
       }
     },
+    async matches(id, bytes) {
+      const uri = path(id);
+      if (bytes.byteLength > limits.maxEntryBytes) return false;
+      const info = await FileSystem.getInfoAsync(uri);
+      if (
+        !info.exists ||
+        info.isDirectory ||
+        !("size" in info) ||
+        info.size !== bytes.byteLength
+      )
+        return false;
+      try {
+        const handle = new File(uri).open(FileMode.ReadOnly);
+        try {
+          if (handle.size !== bytes.byteLength) return false;
+          for (
+            let offset = 0;
+            offset < bytes.byteLength;
+            offset += 256 * 1024
+          ) {
+            const length = Math.min(256 * 1024, bytes.byteLength - offset);
+            const stored = handle.readBytes(length);
+            if (
+              stored.length !== length ||
+              !stored.every((byte, index) => byte === bytes[offset + index])
+            )
+              return false;
+            if (offset + length < bytes.byteLength)
+              await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          }
+          return handle.size === bytes.byteLength;
+        } finally {
+          handle.close();
+        }
+      } catch {
+        // The OS may reclaim a cache file between stat and open/read. A failed
+        // comparison never authorizes reuse; publication can repair this entity.
+        return false;
+      }
+    },
     async open(id) {
       const uri = path(id);
       const info = await FileSystem.getInfoAsync(uri);

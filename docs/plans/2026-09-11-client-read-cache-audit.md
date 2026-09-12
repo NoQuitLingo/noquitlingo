@@ -1,6 +1,28 @@
 # Client Read Cache 跨端审计
 
-## 范围与结论
+## 审计后的集中修复
+
+此前 Desktop 修复与原始审计已提交为 `82da97cd`。随后已按共享机制完成 F1–F5 的修复；下方原始发现保留为该基线的历史证据，不代表当前工作树仍有这五个缺陷。
+
+- **媒体身份**：`MediaFiles.matches` 成为必需契约，共享 publication 只为真正变化的实体发布新文件。Web 在最后一个 lease 释放前复用同文件的 Blob URL；Mobile 的 cover/page 比较分块读取并让出 JS 线程。没有增加持久化层或延长 TTL。
+- **Mutation 意图**：操作同时声明域和 refresh/invalidate 意图。AI 分组只刷新 navigation/classification；内容替换、删除、权限撤销仍执行清理。
+- **运行时身份**：JSON/Media owner 暴露只读的 `scope + epoch` admission snapshot，所有共享读 hook 使用同一个订阅入口。epoch 仅属于 live owner，不进入持久化 key。Reading/Review/PDF/Comic 的 live state、字幕状态及相关绑定同步接入，避免只恢复缓存正文却留下旧的伴随请求。
+- **正式回归**：`cacheAdmission.test.tsx` 对 plain / Query / infinite 运行相同恢复、denial、旧响应与持久化复用契约；另有 Reading core+resume、Media denial、SQLite 文件身份、Mobile 分块比较、AI 分类范围回归。
+- **实际浏览器中间状态**：Home 的完整 CachedImage 链路现在覆盖 stale restore → 相同 200 / 304；以 warm lease 的验证时间确认 final 已发布，断言没有中途 src/style 变化。实际 Blob 解码、独立 lease 释放和最终 URL 撤销另由真实 Cache Storage/IndexedDB E2E 覆盖。
+
+最终验证：
+
+- 原始 10 个复现断言全部通过（`.local/cache-fix/audit-final-*.log`）。
+- Shared：125 files / 1123 tests 通过。
+- `pnpm test:ci`：16/16 tasks 成功。
+- Web 缓存 E2E：32/32 通过，`--retries 0`。
+- `pnpm test:desktop:smoke` 与 `pnpm test:desktop:e2e` 通过。
+- 过程记录：第一次 Web 全套执行有一个 Reading 视口断言失败；未修改/跳过该测试或放宽断言，原样单跑通过、重复三轮通过、最终全套通过。原因未被确定，保留初次日志，不将其描述为已定位的环境故障。
+- 验证边界：本机 `https://localhost:8000/api/verify/health` 无法连接，未验证真实后端集成；Mobile 文件/组件有自动化覆盖，未声称完成 Android/iOS 真机视觉验收。
+
+详细本地记录在 `.local/cache-fix/`。没有清空用户缓存或改变显式下载、认证 lease、资源 revision、配额和权限撤销规则。
+
+## 原始审计范围与结论
 
 审计基线：`d44aded0078e385de79be5cf3319600f843b7c4b` 的首次引入，随后相关历史，直至 `072c01ec`，以及本次尚未提交的 Desktop 封面修复。
 
@@ -173,7 +195,7 @@ fetch calls = 1   # 只有已取消的旧读取，没有新的读取
 
 待进一步验证：native warm/visible lease 与配额淘汰、文件回收之间的关系。已经观察到 Mobile 刷新时旧文件提前删除，但未对 Android/iOS 解码中途或 Desktop 配额边界做产品级复现；不单独计作第六个确定缺陷。
 
-## 验证记录
+## 原始审计验证记录
 
 ### 现有回归
 
@@ -200,9 +222,9 @@ node .local/cache-audit/run.mjs query      # F4：1 个失败断言
 node .local/cache-audit/run.mjs infinite   # F4：1 个失败断言
 ```
 
-以上命令当前均预期 exit 1；这是已发现问题的证据，不是绿色验证。日志为同目录的 `web.log`、`mobile.log`、`mutations.log`、`model.log`、`query.log`、`infinite.log`。现有 E2E 日志为 `existing-web-e2e.log`。
+以上命令在原始审计时均为 exit 1；这些是修复前证据。集中修复后十个断言均已通过，见首节。日志为同目录的 `web.log`、`mobile.log`、`mutations.log`、`model.log`、`query.log`、`infinite.log`。现有 E2E 日志为 `existing-web-e2e.log`。
 
-## 建议的修复顺序
+## 原始建议的修复顺序
 
 1. **统一媒体续期契约**：Web 304/200、Mobile covers/pages、Desktop 共用契约测试；检测完整 `onCached → final` 的 src/URI/opacity，不仅最终值。
 2. **修正 mutation 语义**：分组属于 refresh；内容替换/删除/权限撤销属于 invalidate，不再仅由是否包含 `reading-core` 推断。

@@ -1,4 +1,5 @@
 import { CacheReadError } from "../errors";
+import { INITIAL_CACHE_ADMISSION } from "../admission";
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import {
   CACHE_STORAGE_DEADLINE_MS,
@@ -83,7 +84,10 @@ const deliver = (value: HeldResult): MediaReadResult => ({
  * signed URLs, or UI state live here. Platforms own only index/files and transport. */
 export class MediaReadCache {
   readonly warm: WarmMediaLeases;
-  private scope: string | null = null;
+  private admission = INITIAL_CACHE_ADMISSION;
+  private get scope() {
+    return this.admission.scope;
+  }
   private epoch = 0;
   private flights = new Map<string, Flight>();
   private changes = new Set<(event: MediaCacheChange) => void>();
@@ -109,10 +113,13 @@ export class MediaReadCache {
   getScope() {
     return this.scope;
   }
+  getAdmission() {
+    return this.admission;
+  }
   setScope(scope: string | null) {
     if (scope === this.scope) return;
     this.cancel();
-    this.scope = scope;
+    this.admission = { scope, epoch: this.admission.epoch + 1 };
     this.emit({ kind: "scope", scope });
   }
   subscribe(listener: (event: MediaCacheChange) => void) {

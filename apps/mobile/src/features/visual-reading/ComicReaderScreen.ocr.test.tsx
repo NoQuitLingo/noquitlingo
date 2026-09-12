@@ -152,6 +152,7 @@ let queries: ReturnType<typeof createClientReadQueryClient>;
 const pageImageRead = vi.fn<MediaReadCache["read"]>();
 const pageImageReader = {
   getScope: () => cache.getScope(),
+  getAdmission: () => cache.getAdmission(),
   subscribe: (listener: (event: MediaCacheChange) => void) =>
     cache.subscribe((event) => {
       if (event.kind === "scope")

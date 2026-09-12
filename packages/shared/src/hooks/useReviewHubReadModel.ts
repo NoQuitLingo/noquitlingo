@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import {
   useQuery,
   useQueryClient,
@@ -44,11 +39,9 @@ export function useReviewHubReadModel({
   podcastEnabled?: boolean;
 }) {
   const client = useQueryClient(queryClient);
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
-  );
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
+  const ownerKey = JSON.stringify([scope, epoch]);
   const sentence = useClientReadQuery({
     cache,
     queryClient: client,
@@ -71,13 +64,13 @@ export function useReviewHubReadModel({
     queryKey: ["review-hub", "podcast"],
   });
   const deniedRef = useRef<string | null>(null);
-  const [deniedScope, setDeniedScope] = useState<string | null>(null);
+  const [deniedOwner, setDeniedOwner] = useState<string | null>(null);
   const live = useQuery<ReviewSyncStatus>(
     {
-      queryKey: ["review-hub-live-sync", scope],
+      queryKey: ["review-hub-live-sync", scope, epoch],
       meta: clientReadQueryMeta(scope, "review-preview"),
       enabled: Boolean(
-        enabled && podcastEnabled && scope && deniedScope !== scope,
+        enabled && podcastEnabled && scope && deniedOwner !== ownerKey,
       ),
       retry: false,
       staleTime: 0,
@@ -114,8 +107,9 @@ export function useReviewHubReadModel({
   );
   useEffect(() => {
     deniedRef.current = null;
-    setDeniedScope(null);
-  }, [scope]);
+    setDeniedOwner(null);
+    previousSync.current = null;
+  }, [admission]);
   useEffect(() => {
     return cache.subscribe((change) => {
       if (
@@ -126,21 +120,21 @@ export function useReviewHubReadModel({
       )
         return;
       const filters = {
-        queryKey: ["review-hub-live-sync", scope],
+        queryKey: ["review-hub-live-sync", scope, epoch],
         exact: true,
       };
       if (change.kind === "denied") {
-        deniedRef.current = scope;
-        setDeniedScope(scope);
+        deniedRef.current = ownerKey;
+        setDeniedOwner(ownerKey);
         void client.cancelQueries(filters, { revert: false });
-      } else if (deniedRef.current !== scope && enabled && podcastEnabled) {
+      } else if (deniedRef.current !== ownerKey && enabled && podcastEnabled) {
         if (change.mode === "refresh") {
           void client.cancelQueries(filters, { revert: false });
           void client.invalidateQueries(filters);
         } else void client.resetQueries(filters);
       }
     });
-  }, [cache, client, scope, enabled, podcastEnabled]);
+  }, [cache, client, scope, epoch, ownerKey, enabled, podcastEnabled]);
   const previousSync = useRef<{ scope: string | null; key: string } | null>(
     null,
   );
@@ -148,11 +142,11 @@ export function useReviewHubReadModel({
   useEffect(() => {
     if (
       !scope ||
-      cache.getScope() !== scope ||
+      cache.getAdmission() !== admission ||
       !live.data ||
       live.error ||
       !live.isFetchedAfterMount ||
-      deniedScope === scope
+      deniedOwner === ownerKey
     )
       return;
     const key = JSON.stringify(live.data);
@@ -168,7 +162,9 @@ export function useReviewHubReadModel({
     live.data,
     live.error,
     live.isFetchedAfterMount,
-    deniedScope,
+    deniedOwner,
+    ownerKey,
+    admission,
     refreshPodcast,
   ]);
   const refreshSentence = sentence.refetch,
@@ -176,7 +172,7 @@ export function useReviewHubReadModel({
     refreshLive = live.refetch;
   const retry = useCallback(() => {
     deniedRef.current = null;
-    setDeniedScope(null);
+    setDeniedOwner(null);
     return Promise.all([
       refreshSentence({ cancelRefetch: false }),
       refreshReading({ cancelRefetch: false }),
@@ -202,7 +198,7 @@ export function useReviewHubReadModel({
   const sync =
     podcastEnabled &&
     scope &&
-    deniedScope !== scope &&
+    deniedOwner !== ownerKey &&
     live.isFetchedAfterMount &&
     !live.error
       ? live.data

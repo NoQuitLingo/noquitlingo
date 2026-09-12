@@ -307,3 +307,90 @@ it("does not claim that all read cache was cleared when file deletion failed", a
   expect(await runtime.cache.invalidate()).toBe(false);
   runtime.dispose();
 });
+
+it.each(["apply", "pending/apply"])(
+  "refreshes AI collection %s metadata without withdrawing books or raster stores",
+  async (operation) => {
+    const covers = mediaStore(),
+      pages = mediaStore();
+    const json = createMemoryCacheStorage();
+    const runtime = createClientCacheRuntime(json, covers, pages);
+    const stop = bindClientCacheMutations(runtime.cache);
+    const changes = vi.fn();
+    runtime.cache.subscribe(changes);
+    try {
+      runtime.cache.setScope("alice");
+      for (const domain of [
+        "navigation",
+        "user-state-preview",
+        "reading-core",
+        "player-core",
+        "visual-content",
+        "ocr-result",
+      ] as const)
+        await runtime.cache.read({
+          domain,
+          id: "book-a",
+          representation: "collection-v1",
+          validate: (value): value is string => typeof value === "string",
+          fetch: async () => ({ status: "modified", data: "saved" }),
+        });
+      publishApiMutation(
+        "alice",
+        "POST",
+        `/api/content/library-collections/ai/${operation}`,
+      );
+      await vi.waitFor(async () =>
+        expect(
+          (await json.usage("alice", ["navigation", "user-state-preview"]))
+            .entries,
+        ).toBe(0),
+      );
+      expect(covers.invalidate).not.toHaveBeenCalled();
+      expect(pages.invalidate).not.toHaveBeenCalled();
+      expect((await json.usage("alice")).entries).toBe(4);
+      expect(changes).toHaveBeenCalledWith({
+        kind: "invalidate",
+        scope: "alice",
+        domains: ["navigation", "user-state-preview"],
+        mode: "refresh",
+      });
+    } finally {
+      stop();
+      runtime.dispose();
+    }
+  },
+);
+
+it("changes JSON/media admission only on scope transitions, not ordinary refresh or hard clear", async () => {
+  const runtime = createClientCacheRuntime(
+    createMemoryCacheStorage(),
+    mediaStore(),
+    mediaStore(),
+  );
+  try {
+    for (const owner of [runtime.cache, runtime.media, runtime.pageImages!]) {
+      expect(owner.getAdmission()).toEqual({ scope: null, epoch: 0 });
+    }
+    runtime.cache.setScope("alice");
+    const json = runtime.cache.getAdmission(),
+      media = runtime.media.getAdmission();
+    runtime.cache.setScope("alice");
+    await runtime.cache.refresh(["navigation"]);
+    await runtime.cache.invalidate(["navigation"]);
+    expect(runtime.cache.getAdmission()).toBe(json);
+    expect(runtime.media.getAdmission()).toBe(media);
+    runtime.cache.setScope(null);
+    runtime.cache.setScope("alice");
+    expect(runtime.cache.getAdmission()).toEqual({
+      scope: "alice",
+      epoch: json.epoch + 2,
+    });
+    expect(runtime.media.getAdmission()).toEqual(runtime.cache.getAdmission());
+    expect(runtime.pageImages!.getAdmission()).toEqual(
+      runtime.cache.getAdmission(),
+    );
+  } finally {
+    runtime.dispose();
+  }
+});

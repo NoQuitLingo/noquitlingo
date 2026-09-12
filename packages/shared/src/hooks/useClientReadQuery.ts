@@ -1,11 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import {
   useQuery,
   useQueryClient,
@@ -39,30 +33,21 @@ export function useClientReadQuery<T>({
   queryClient?: QueryClient;
 }) {
   const client = useQueryClient(queryClient);
-  const subscribeScope = useCallback(
-    (listener: () => void) => cache.subscribe(listener),
-    [cache],
-  );
-  const scope = useSyncExternalStore(
-    subscribeScope,
-    () => cache.getScope(),
-    () => null,
-  );
-  const identity = JSON.stringify([scope, createCacheKey(resource), queryKey]);
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
+  const identity = JSON.stringify([
+    ...queryKey,
+    scope,
+    epoch,
+    createCacheKey(resource),
+  ]);
   // Keep resource closures current without subscribing again on every render.
   const resourceRef = useRef(resource);
   resourceRef.current = resource;
-  const keyRef = useRef<{ identity: string; key: QueryKey }>({
-    identity,
-    key: [...queryKey, scope, createCacheKey(resource)],
-  });
-  if (keyRef.current.identity !== identity) {
-    keyRef.current = {
-      identity,
-      key: [...queryKey, scope, createCacheKey(resource)],
-    };
-  }
-  const key = keyRef.current.key;
+  const key = useMemo<QueryKey>(
+    () => JSON.parse(identity) as QueryKey,
+    [identity],
+  );
   const denialRef = useRef<string | null>(null);
   const [deniedIdentity, setDeniedIdentity] = useState<string | null>(null);
   const forceRef = useRef(false);
@@ -87,7 +72,7 @@ export function useClientReadQuery<T>({
           signal,
           force,
           onCached: (cached) => {
-            if (!signal.aborted && cache.getScope() === scope) {
+            if (!signal.aborted && cache.getAdmission() === admission) {
               client.setQueryData<Snapshot<T>>(key, { result: cached });
             }
           },

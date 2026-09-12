@@ -1,4 +1,5 @@
 import { CacheReadError } from "./errors";
+import { INITIAL_CACHE_ADMISSION } from "./admission";
 import { createCacheKey, utf8ByteLength } from "./identity";
 import {
   CACHE_STORAGE_DEADLINE_MS,
@@ -72,7 +73,10 @@ function copyResult<T>(result: CacheReadResult<T>): CacheReadResult<T> {
  * never by hydrating an entire library. UI and network clients remain adapters.
  */
 export class ClientReadCache {
-  private scope: string | null = null;
+  private admission = INITIAL_CACHE_ADMISSION;
+  private get scope() {
+    return this.admission.scope;
+  }
   private epoch = 0;
   private readonly flights = new Map<string, Flight>();
   private readonly changes = new Set<(change: CacheChange) => void>();
@@ -116,12 +120,16 @@ export class ClientReadCache {
   setScope(scope: string | null): void {
     if (this.scope === scope) return;
     this.cancelFlights();
-    this.scope = scope;
+    this.admission = { scope, epoch: this.admission.epoch + 1 };
     this.emit({ kind: "scope", scope });
   }
 
   getScope(): string | null {
     return this.scope;
+  }
+
+  getAdmission() {
+    return this.admission;
   }
 
   /** Secondary renderers sharing this owner's storage must not bypass a pending

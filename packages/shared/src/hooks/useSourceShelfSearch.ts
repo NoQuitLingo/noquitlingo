@@ -2,14 +2,8 @@ import type {
   LocalSourceLibrarySource,
   SourceShelfItem,
 } from "@lumoralingo/api";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 
 export type SourceShelfSearchRequest = {
@@ -61,18 +55,20 @@ export function useSourceShelfSearch({
   search,
   sourceId,
 }: UseSourceShelfSearchOptions) {
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
-  );
+  const { scope, epoch } = useCacheAdmission(cache);
   const normalizedQuery = query.trim();
   const searchKey = useMemo(
     () =>
       scope && sourceId && normalizedQuery
-        ? JSON.stringify([scope, sourceId, collectionKey, normalizedQuery])
+        ? JSON.stringify([
+            scope,
+            epoch,
+            sourceId,
+            collectionKey,
+            normalizedQuery,
+          ])
         : null,
-    [scope, collectionKey, normalizedQuery, sourceId],
+    [scope, epoch, collectionKey, normalizedQuery, sourceId],
   );
   const [result, setResult] = useState<SourceShelfSearchResult | null>(null);
   const [failure, setFailure] = useState<{ key: string; error: Error } | null>(

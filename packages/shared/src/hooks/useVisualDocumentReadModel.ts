@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import {
   useQuery,
   useQueryClient,
@@ -44,10 +45,17 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
     queryKey: [`${sourceType}-manifest`],
     enabled: enabled && Boolean(sourceId),
   });
-  const scope = cache.getScope();
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
   const revision = manifest.data?.metadata.document_revision;
   const pageCount = manifest.data?.metadata.page_count;
-  const progressKey = [`${sourceType}-live-resume`, scope, sourceId, revision];
+  const progressKey = [
+    `${sourceType}-live-resume`,
+    scope,
+    epoch,
+    sourceId,
+    revision,
+  ];
   const confirmationEpoch = useRef(0);
   const progress = useQuery<{
     pageIndex: number;
@@ -144,7 +152,7 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
   );
   const owner = useMemo(
     () => ({ revoked: false }),
-    [scope, sourceId, revision, progress.data],
+    [admission, sourceId, revision, progress.data],
   );
   const currentOwner = useRef(owner);
   currentOwner.current = owner;
@@ -159,21 +167,27 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
         !owner.revoked &&
         owner === currentOwner.current &&
         scope &&
-        cache.getScope() === scope,
+        cache.getAdmission() === admission,
       ),
-    [cache, owner, resume, scope, progress.data],
+    [admission, cache, owner, resume, scope, progress.data],
   );
   const markRevisionChanged = useCallback(() => {
     owner.revoked = true;
     confirmationEpoch.current += 1;
     void client.cancelQueries(
       {
-        queryKey: [`${sourceType}-live-resume`, scope, sourceId, revision],
+        queryKey: [
+          `${sourceType}-live-resume`,
+          scope,
+          epoch,
+          sourceId,
+          revision,
+        ],
         exact: true,
       },
       { revert: false },
     );
-  }, [client, owner, revision, scope, sourceId, sourceType]);
+  }, [client, owner, revision, scope, epoch, sourceId, sourceType]);
   const keyRef = useRef(progressKey);
   keyRef.current = progressKey;
   useEffect(
@@ -236,7 +250,7 @@ export function useVisualDocumentReadModel<T extends VisualDocumentDirectory>({
       savedPreview:
         manifest.cacheResult?.source === "disk" ||
         Boolean(manifest.cacheResult?.refreshFailed),
-      identity: JSON.stringify([scope, sourceId, revision]),
+      identity: JSON.stringify([scope, epoch, sourceId, revision]),
     },
     actions: { retry, denyAccess, canWrite, markRevisionChanged },
   };

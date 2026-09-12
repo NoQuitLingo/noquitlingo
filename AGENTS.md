@@ -218,6 +218,7 @@ Load these on demand before touching the matching area:
 | Area                                     | Playbook                                                     |
 | ---------------------------------------- | ------------------------------------------------------------ |
 | API client                               | `docs/playbooks/api-client.md`                               |
+| Client read caches                       | `docs/playbooks/client-read-cache.md`                        |
 | Application performance benchmarking     | `docs/playbooks/application-performance-benchmarking.md`     |
 | Async database session boundaries        | `docs/playbooks/async-database-session-boundaries.md`        |
 | AUI streaming protocol                   | `docs/playbooks/aui-streaming-protocol.md`                   |

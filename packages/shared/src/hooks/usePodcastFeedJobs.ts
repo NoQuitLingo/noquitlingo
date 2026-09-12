@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { runWithRequestDeadline } from "@lumoralingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
@@ -28,10 +23,8 @@ export function usePodcastFeedJobs({
   episodeIds: readonly number[];
   queryClient?: QueryClient;
 }) {
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    useCallback(() => cache.getScope(), [cache]),
-  );
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
   const idsKey = JSON.stringify([...new Set(episodeIds)].sort((a, b) => a - b));
   const ids = useMemo(() => JSON.parse(idsKey) as number[], [idsKey]);
   const completed = useRef(new Set<string>());
@@ -41,7 +34,7 @@ export function usePodcastFeedJobs({
     availability: Record<number, boolean>;
   }>(
     {
-      queryKey: ["podcast-live-feed-jobs", scope, idsKey],
+      queryKey: ["podcast-live-feed-jobs", scope, epoch, idsKey],
       meta: clientReadQueryMeta(scope, "podcast-catalog"),
       enabled: Boolean(scope && ids.length),
       retry: false,
@@ -130,11 +123,11 @@ export function usePodcastFeedJobs({
   useEffect(() => {
     completed.current.clear();
     observedActive.current.clear();
-  }, [scope]);
+  }, [admission]);
   useEffect(() => {
     if (
       !scope ||
-      cache.getScope() !== scope ||
+      cache.getAdmission() !== admission ||
       !query.data ||
       !query.isFetchedAfterMount ||
       query.error
@@ -154,7 +147,14 @@ export function usePodcastFeedJobs({
     }
     if (changed)
       void cache.refreshScope(scope, ["podcast-catalog", "navigation"]);
-  }, [cache, scope, query.data, query.isFetchedAfterMount, query.error]);
+  }, [
+    admission,
+    cache,
+    scope,
+    query.data,
+    query.isFetchedAfterMount,
+    query.error,
+  ]);
   const statuses = useMemo(
     () =>
       scope && ids.length && query.isFetchedAfterMount && !query.error

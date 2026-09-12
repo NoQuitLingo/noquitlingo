@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createMobileMediaFiles } from "./mobileMediaFiles";
-import { MEDIA_CACHE_LIMITS } from "@lumoralingo/shared/client-cache";
+import {
+  MEDIA_CACHE_LIMITS,
+  PAGE_IMAGE_CACHE_LIMITS,
+  createFileMediaStorage,
+  MediaReadCache,
+  type MediaEntry,
+  type MediaIndex,
+  type MediaReadResult,
+} from "@lumoralingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   files: new Map<string, Uint8Array>(),
   close: vi.fn(),
   write: vi.fn(),
+  read: vi.fn(),
   move: vi.fn(),
   remove: vi.fn(),
   sequence: 1,
@@ -15,7 +24,7 @@ vi.mock("expo-crypto", () => ({
   randomUUID: () => (fixture.sequence++).toString(16).padStart(32, "0"),
 }));
 vi.mock("expo-file-system", () => ({
-  FileMode: { WriteOnly: 1 },
+  FileMode: { WriteOnly: 1, ReadOnly: 2 },
   File: class {
     constructor(private uri: string) {}
     create() {
@@ -23,8 +32,21 @@ vi.mock("expo-file-system", () => ({
       fixture.files.set(this.uri, new Uint8Array());
     }
     open() {
+      let offset = 0;
+      const uri = this.uri;
       return {
+        get size() {
+          return fixture.files.get(uri)!.length;
+        },
         close: fixture.close,
+        readBytes: (length: number) => {
+          fixture.read(length);
+          const value = fixture.files
+            .get(this.uri)!
+            .slice(offset, offset + length);
+          offset += value.length;
+          return value;
+        },
         writeBytes: (bytes: Uint8Array) => {
           fixture.write(bytes);
           const old = fixture.files.get(this.uri)!;
@@ -60,6 +82,7 @@ beforeEach(() => {
   fixture.files.clear();
   fixture.sequence = 1;
   fixture.write.mockReset();
+  fixture.read.mockReset();
   fixture.close.mockClear();
   fixture.move
     .mockReset()
@@ -100,6 +123,9 @@ it("never reaches native file APIs for unowned paths and never removes explicit 
     "download.mp3",
   ]) {
     await expect(files.open(id)).rejects.toThrow("Media cache unavailable");
+    await expect(files.matches(id, png)).rejects.toThrow(
+      "Media cache unavailable",
+    );
     await expect(files.remove(id)).rejects.toThrow("Media cache unavailable");
   }
   expect(fixture.remove).not.toHaveBeenCalled();
@@ -152,3 +178,99 @@ it("yields between bounded byte writes before publication", async () => {
   expect(fixture.write).toHaveBeenCalledTimes(3);
   expect(fixture.files.get(`${root}${id}`)).toEqual(bytes);
 });
+
+it("compares in bounded yielding chunks and closes handles on mismatch or read failure", async () => {
+  vi.useFakeTimers();
+  const files = await createMobileMediaFiles();
+  const bytes = new Uint8Array(512 * 1024 + 1);
+  bytes.set(png);
+  const publishing = files.publish(bytes, "image/png");
+  await vi.runAllTimersAsync();
+  const id = await publishing;
+  fixture.close.mockClear();
+  const matching = files.matches(id, bytes);
+  await Promise.resolve();
+  expect(fixture.read).toHaveBeenCalledOnce();
+  expect(fixture.close).not.toHaveBeenCalled();
+  await vi.runAllTimersAsync();
+  expect(await matching).toBe(true);
+  expect(fixture.read.mock.calls.map(([length]) => length)).toEqual([
+    256 * 1024,
+    256 * 1024,
+    1,
+  ]);
+  expect(fixture.close).toHaveBeenCalledOnce();
+  const different = new Uint8Array(bytes);
+  different[0] = 0;
+  expect(await files.matches(id, different)).toBe(false);
+  expect(fixture.close).toHaveBeenCalledTimes(2);
+  fixture.read.mockImplementationOnce(() => {
+    throw new Error("native file reclaimed");
+  });
+  expect(await files.matches(id, bytes)).toBe(false);
+  expect(fixture.close).toHaveBeenCalledTimes(3);
+  fixture.files.delete(`${root}${id}`);
+  expect(await files.matches(id, bytes)).toBe(false);
+});
+
+it.each(["covers", "pages"] as const)(
+  "renews unchanged %s without replacing a visible URI or deleting its held file",
+  async (kind) => {
+    let entry: MediaEntry | null = null;
+    const index: MediaIndex = {
+      read: async () => ({ generation: 0, entry }),
+      commit: async (value) => {
+        entry = value;
+        return "stored";
+      },
+      invalidate: async () => {
+        entry = null;
+      },
+      references: async () => (entry ? [entry.fileId] : []),
+      usage: async () => ({ entries: entry ? 1 : 0, bytes: entry?.bytes ?? 0 }),
+    };
+    const files = await createMobileMediaFiles(kind);
+    const limits =
+      kind === "covers" ? MEDIA_CACHE_LIMITS : PAGE_IMAGE_CACHE_LIMITS;
+    const storage = createFileMediaStorage(index, files, { limits });
+    let now = Date.now();
+    const cache = new MediaReadCache(storage, () => now, limits);
+    cache.setScope("alice");
+    const key = "a".repeat(64);
+    const modified = {
+      status: "modified" as const,
+      cacheable: true,
+      mime: "image/png" as const,
+      bytes: png,
+    };
+    const held = await cache.read({ key, fetch: async () => modified });
+    try {
+      for (const status of ["modified", "not-modified"] as const) {
+        now += limits.freshMs + 1;
+        const cached: MediaReadResult[] = [];
+        const result = await cache.read(
+          {
+            key,
+            fetch: async () =>
+              status === "modified" ? modified : { status, cacheable: true },
+          },
+          { onCached: (value) => cached.push(value) },
+        );
+        try {
+          expect(cached).toHaveLength(1);
+          expect(cached[0].file?.uri).toBe(held.file?.uri);
+          expect(result.file?.uri).toBe(held.file?.uri);
+          expect(result.updatedAt).toBe(now);
+          expect(fixture.files.has(held.file!.uri)).toBe(true);
+          expect(await files.list()).toHaveLength(1);
+        } finally {
+          for (const value of cached) value.file?.release();
+          result.file?.release();
+        }
+      }
+    } finally {
+      held.file?.release();
+      cache.dispose();
+    }
+  },
+);

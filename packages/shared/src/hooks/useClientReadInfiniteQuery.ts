@@ -1,11 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import {
   useInfiniteQuery,
   useQueryClient,
@@ -64,20 +58,14 @@ export function useClientReadInfiniteQuery<T, P>({
 }) {
   type Pages = InfiniteData<Page<T>, PageParam<P>>;
   const client = useQueryClient(queryClient);
-  const subscribe = useCallback(
-    (listener: () => void) => cache.subscribe(listener),
-    [cache],
-  );
-  const scope = useSyncExternalStore(
-    subscribe,
-    () => cache.getScope(),
-    () => null,
-  );
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch: admissionEpoch } = admission;
   const headResource = resource({ pageParam: initialPageParam, index: 0 });
   const domain = headResource.domain;
   const identity = JSON.stringify([
     ...queryKey,
     scope,
+    admissionEpoch,
     createCacheKey(headResource),
   ]);
   const key: QueryKey = useMemo(
@@ -155,7 +143,7 @@ export function useClientReadInfiniteQuery<T, P>({
         const canPublish = () =>
           !signal.aborted &&
           epoch === lifecycle.current &&
-          cache.getScope() === scope;
+          cache.getAdmission() === admission;
         const publish = (result: CacheReadResult<T>): Page<T> => {
           if (!canPublish())
             throw new CacheReadError("obsolete", "page-publish");

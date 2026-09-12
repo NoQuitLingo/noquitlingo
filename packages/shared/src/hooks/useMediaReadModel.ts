@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import {
   CacheReadError,
   MEDIA_CACHE_LIMITS,
@@ -33,12 +28,14 @@ export function useMediaReadModel(options: {
 }) {
   const { cache, fallbackUri, enabled = true, warmKey } = options;
   const displayMs = cache.limits?.displayMs ?? MEDIA_CACHE_LIMITS.displayMs;
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
-  );
-  const identity = JSON.stringify([scope, options.identity, warmKey ?? null]);
+  const admissionSnapshot = useCacheAdmission(cache);
+  const { scope, epoch } = admissionSnapshot;
+  const identity = JSON.stringify([
+    scope,
+    epoch,
+    options.identity,
+    warmKey ?? null,
+  ]);
   const admission = useRef(enabled);
   admission.current = enabled;
   const currentIdentity = useRef(identity);
@@ -80,7 +77,7 @@ export function useMediaReadModel(options: {
         controller.current === active &&
         !active.signal.aborted &&
         currentIdentity.current === identity &&
-        cache.getScope() === scope;
+        cache.getAdmission() === admissionSnapshot;
       const accept = (result: MediaReadResult) => {
         if (!current()) {
           result.file?.release();
@@ -101,7 +98,7 @@ export function useMediaReadModel(options: {
               if (
                 !mounted.current ||
                 currentIdentity.current !== identity ||
-                cache.getScope() !== scope ||
+                cache.getAdmission() !== admissionSnapshot ||
                 held.current !== result
               )
                 return;
@@ -201,7 +198,16 @@ export function useMediaReadModel(options: {
         }
       }
     },
-    [cache, displayMs, fallbackUri, identity, release, scope, warmKey],
+    [
+      admissionSnapshot,
+      cache,
+      displayMs,
+      fallbackUri,
+      identity,
+      release,
+      scope,
+      warmKey,
+    ],
   );
   runRef.current = run;
   useEffect(() => {
@@ -209,26 +215,13 @@ export function useMediaReadModel(options: {
     denied.current = null;
     resourceKey.current = null;
     decodeRetries.current = 0;
-    let scopeRefreshQueued = false;
     const unsubscribe = cache.subscribe((change) => {
       if (change.kind === "scope") {
-        // React can batch A -> B -> A into one render. Retire the old request
-        // synchronously even when the final scope string is unchanged.
+        // Withdraw synchronously; the shared admission snapshot starts a new
+        // owner even when React batches A -> null/B -> A into one render.
         controller.current?.abort();
         release();
         setState({ identity, uri: null, status: "idle" });
-        if (!scopeRefreshQueued) {
-          scopeRefreshQueued = true;
-          void Promise.resolve().then(() => {
-            scopeRefreshQueued = false;
-            if (
-              mounted.current &&
-              currentIdentity.current === identity &&
-              cache.getScope() === scope
-            )
-              void runRef.current();
-          });
-        }
         return;
       }
       if (

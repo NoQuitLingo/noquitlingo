@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import {
   runWithRequestDeadline,
@@ -112,11 +113,8 @@ function useSubtitleRevisionUpdates({
   sourceType?: "audiobook" | "podcast";
   isCoreRefreshing?: boolean;
 }) {
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
-  );
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
   const active = Boolean(
     enabled &&
     scope &&
@@ -126,10 +124,16 @@ function useSubtitleRevisionUpdates({
     (sourceType !== "podcast" ||
       (/^[1-9]\d*$/.test(bookId) && Number.isSafeInteger(Number(bookId)))),
   );
-  const identity = JSON.stringify([scope, sourceType, bookId, track]);
+  const identity = JSON.stringify([scope, epoch, sourceType, bookId, track]);
   const query = useQuery<LiveStatus, CacheReadError>(
     {
-      queryKey: [`${sourceType}-live-subtitle-status`, scope, bookId, track],
+      queryKey: [
+        `${sourceType}-live-subtitle-status`,
+        scope,
+        epoch,
+        bookId,
+        track,
+      ],
       meta: clientReadQueryMeta(scope, "player-core"),
       enabled: active,
       gcTime: 0,
@@ -201,7 +205,7 @@ function useSubtitleRevisionUpdates({
     if (!active) return;
     return subscribeApiMutations((event) => {
       if (
-        cache.getScope() === scope &&
+        cache.getAdmission() === admission &&
         event.scope === scope &&
         event.method === "POST" &&
         (sourceType === "audiobook"
@@ -216,12 +220,12 @@ function useSubtitleRevisionUpdates({
       )
         void refetch();
     });
-  }, [active, bookId, cache, refetch, scope, sourceType]);
+  }, [admission, active, bookId, cache, refetch, scope, sourceType]);
   useEffect(() => {
     if (
       !active ||
       !scope ||
-      cache.getScope() !== scope ||
+      cache.getAdmission() !== admission ||
       query.error ||
       !query.isFetchedAfterMount ||
       denied.current === identity
@@ -273,6 +277,7 @@ function useSubtitleRevisionUpdates({
       });
   }, [
     active,
+    admission,
     cache,
     currentRevision,
     identity,
@@ -284,7 +289,7 @@ function useSubtitleRevisionUpdates({
     sourceType,
   ]);
   useEffect(() => {
-    if (!active || cache.getScope() !== scope || !scope) return;
+    if (!active || cache.getAdmission() !== admission || !scope) return;
     const code =
       query.error instanceof CacheReadError ? query.error.code : null;
     if (
@@ -317,6 +322,7 @@ function useSubtitleRevisionUpdates({
     else void refreshRef.current();
   }, [
     active,
+    admission,
     cache,
     scope,
     identity,

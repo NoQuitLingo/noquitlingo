@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import { authService } from "@lumoralingo/api";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
@@ -40,11 +41,8 @@ export function useCachedArticleReader(
   },
 ) {
   const { cache, request, locale, queryClient } = options;
-  const scope = useSyncExternalStore(
-    useCallback((listener) => cache.subscribe(listener), [cache]),
-    () => cache.getScope(),
-    () => null,
-  );
+  const admission = useCacheAdmission(cache);
+  const { scope } = admission;
   const owner = useRef<{
     scope: string | null;
     binding?: ReadingProgressBinding;
@@ -66,7 +64,7 @@ export function useCachedArticleReader(
               scope,
               () =>
                 guard() &&
-                cache.getScope() === scope &&
+                cache.getAdmission() === admission &&
                 authService.getSessionScope() === scope,
             )
           : undefined,

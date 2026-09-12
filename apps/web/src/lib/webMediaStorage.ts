@@ -28,6 +28,12 @@ export async function createWebMediaStorage() {
     if (!isOwnedMediaFileId(id)) throw new Error("Media cache unavailable");
     return new URL(`${PREFIX}${id}`, location.origin).href;
   };
+  // Only live leases retain a Blob, not another hot tier or durable cache.
+  // A file ID is immutable. Revalidation may reopen it while views still use it.
+  const leases = new Map<
+    string,
+    { uri: string; bytes: number; references: number }
+  >();
   const files: MediaFiles = {
     async publish(bytes, mime) {
       if (sniffCachedImage(bytes) !== mime)
@@ -44,13 +50,45 @@ export async function createWebMediaStorage() {
       );
       return id;
     },
+    async matches(id, bytes) {
+      const response = await cache.match(url(id));
+      if (!response) return false;
+      const blob = await response.blob();
+      if (blob.size !== bytes.byteLength) return false;
+      const stored = new Uint8Array(await blob.arrayBuffer());
+      return stored.every((byte, index) => byte === bytes[index]);
+    },
     async open(id) {
       if (!isMediaFileId(id)) throw new Error("Media cache unavailable");
+      // Still check physical presence: a warm lease cannot conceal reclaimed
+      // storage or turn a 304 without a file into a successful disk read.
       const response = await cache.match(url(id));
       if (!response) return null;
       const blob = await response.blob();
-      const uri = URL.createObjectURL(blob);
-      return { uri, bytes: blob.size, release: () => URL.revokeObjectURL(uri) };
+      let held = leases.get(id);
+      if (!held || held.bytes !== blob.size) {
+        held = {
+          uri: URL.createObjectURL(blob),
+          bytes: blob.size,
+          references: 0,
+        };
+        leases.set(id, held);
+      }
+      const owner = held;
+      owner.references++;
+      let released = false;
+      return {
+        uri: owner.uri,
+        bytes: owner.bytes,
+        release() {
+          if (released) return;
+          released = true;
+          if (--owner.references === 0) {
+            if (leases.get(id) === owner) leases.delete(id);
+            URL.revokeObjectURL(owner.uri);
+          }
+        },
+      };
     },
     async remove(id) {
       await cache.delete(url(id));

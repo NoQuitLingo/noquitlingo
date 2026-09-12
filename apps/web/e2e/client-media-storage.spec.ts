@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { resolve } from "node:path";
 import type { MediaStorage } from "@lumoralingo/shared/client-cache";
 
 type MediaWindow = typeof window & {
@@ -163,4 +164,107 @@ test("two tabs serialize publication and repair through the actual Web Lock", as
     readable: 24,
     usage: { entries: 24, bytes: 288 },
   });
+});
+
+test("unchanged 200 and 304 preserve the same Blob URI through real storage and all live leases", async ({
+  page,
+}) => {
+  await initialize(page);
+  const observed = await page.evaluate(
+    async (modulePath) => {
+      const { MediaReadCache } = (await import(
+        /* @vite-ignore */ modulePath
+      )) as typeof import("../../../packages/shared/src/clientCache/media/mediaReadCache");
+      const storage = (window as MediaWindow).mediaStorage;
+      let now = Date.now();
+      const cache = new MediaReadCache(storage, () => now);
+      cache.setScope("alice");
+      const key = "a".repeat(64);
+      const bytes = Uint8Array.from(
+        atob(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6pGQAAAAASUVORK5CYII=",
+        ),
+        (value) => value.charCodeAt(0),
+      );
+      const modified = {
+        status: "modified" as const,
+        mime: "image/png" as const,
+        cacheable: true,
+        bytes,
+        etag: '"same-cover"',
+      };
+      const first = await cache.read({ key, fetch: async () => modified });
+      const image = document.createElement("img");
+      image.src = first.file!.uri;
+      document.body.append(image);
+      await image.decode();
+      const results: {
+        source: string;
+        cached: string;
+        final: string;
+        updated: boolean;
+        decodable: boolean;
+      }[] = [];
+      try {
+        for (const status of ["modified", "not-modified"] as const) {
+          now += cache.limits.freshMs + 1;
+          const cached: Awaited<ReturnType<typeof cache.read>>[] = [];
+          const result = await cache.read(
+            {
+              key,
+              fetch: async () =>
+                status === "modified" ? modified : { status, cacheable: true },
+            },
+            { onCached: (value) => cached.push(value) },
+          );
+          results.push({
+            source: result.source,
+            cached: cached[0].file!.uri,
+            final: result.file!.uri,
+            updated: result.updatedAt === now,
+            decodable: image.complete && image.naturalWidth === 1,
+          });
+          for (const value of cached) value.file?.release();
+          result.file?.release();
+        }
+        const live = await (await fetch(first.file!.uri)).arrayBuffer();
+        const original = first.file!.uri;
+        first.file!.release();
+        first.file!.release();
+        const revoked = await fetch(original).then(
+          () => false,
+          () => true,
+        );
+        return {
+          results,
+          original,
+          liveBytes: live.byteLength,
+          expectedBytes: bytes.byteLength,
+          revoked,
+          files: (
+            await (
+              await caches.open("lumoralingo-client-media-files-v1")
+            ).keys()
+          ).length,
+        };
+      } finally {
+        first.file?.release();
+        cache.dispose();
+        storage.close();
+      }
+    },
+    `/@fs/${resolve("../../packages/shared/src/clientCache/media/mediaReadCache.ts").replace(/\\/g, "/")}`,
+  );
+  expect(observed.results).toEqual(
+    ["network", "validated"].map((source) => ({
+      source,
+      cached: observed.original,
+      final: observed.original,
+      updated: true,
+      decodable: true,
+    })),
+  );
+  expect(observed.liveBytes).toBe(observed.expectedBytes);
+  expect(observed.files).toBe(1);
+  expect(observed.revoked).toBe(true);
 });

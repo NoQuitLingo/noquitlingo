@@ -121,6 +121,13 @@ function filesHarness() {
   let seq = 100;
   const release = vi.fn();
   const files: MediaFiles = {
+    matches: async (id, bytes) => {
+      const stored = data.get(id);
+      return (
+        stored?.length === bytes.length &&
+        stored.every((byte, i) => byte === bytes[i])
+      );
+    },
     publish: vi.fn(async (bytes) => {
       const id = fileId(seq++);
       data.set(id, bytes);
@@ -264,6 +271,60 @@ it("treats missing or truncated files as misses, and never accepts missing-file 
   expect((await storage.read("account-a", key(1), 100)).file).toBeNull();
   expect(await storage.revalidate(snapshot.entry!, 0, 100)).toBe("rejected");
 });
+
+it.each([
+  "same",
+  "changed",
+  "missing",
+  "corrupt",
+  "other-key",
+  "other-scope",
+  "expired",
+  "obsolete",
+])(
+  "preserves file identity only for unchanged eligible bytes of the exact entity: %s",
+  async (scenario) => {
+    const index = await createSqliteMediaIndex(open().driver);
+    const { files, data } = filesHarness();
+    const storage = createFileMediaStorage(index, files);
+    await storage.commit(entry(), png, 0, 100);
+    const before = await storage.read("account-a", key(1), 100);
+    const oldId = before.entry!.fileId;
+    before.file?.release();
+    const bytes = new Uint8Array(png);
+    if (scenario === "changed") bytes[bytes.length - 1] = 1;
+    if (scenario === "missing") data.delete(oldId);
+    if (scenario === "corrupt") data.set(oldId, new Uint8Array(png.length));
+    if (scenario === "obsolete") await storage.invalidate("account-a");
+    const now = scenario === "expired" ? 10_001 : 200;
+    const next = entry({
+      scope: scenario === "other-scope" ? "account-b" : "account-a",
+      key: scenario === "other-key" ? key(2) : key(1),
+      validatedAt: now,
+      accessedAt: now,
+      retainUntil: now + 10_000,
+    });
+    expect(await storage.commit(next, bytes, 0, now)).toBe(
+      scenario === "obsolete" ? "obsolete" : "stored",
+    );
+    const after = await storage.read(next.scope, next.key, now);
+    try {
+      if (scenario === "obsolete") {
+        expect(after.entry).toBeNull();
+        return;
+      }
+      expect(after.entry?.validatedAt).toBe(now);
+      if (scenario === "same") {
+        expect(after.entry?.fileId).toBe(oldId);
+        expect(after.file?.uri).toBe(before.file?.uri);
+        expect(files.publish).toHaveBeenCalledOnce();
+      } else expect(after.entry?.fileId).not.toBe(oldId);
+      expect(data.get(after.entry!.fileId)).toEqual(bytes);
+    } finally {
+      after.file?.release();
+    }
+  },
+);
 
 it("stops new writes when orphan removal fails instead of exceeding the file budget", async () => {
   const index = await createSqliteMediaIndex(open().driver);

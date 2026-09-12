@@ -5,8 +5,8 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import {
   useQuery,
   useQueryClient,
@@ -81,22 +81,16 @@ export function useReadingContentReadModel({
       alive.current = false;
     };
   }, []);
-  const subscribe = useCallback(
-    (listener: () => void) => cache.subscribe(listener),
-    [cache],
-  );
-  const scope = useSyncExternalStore(
-    subscribe,
-    () => cache.getScope(),
-    () => null,
-  );
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch: admissionEpoch } = admission;
   const ownerId = useId();
   const activation = useRef({ enabled, sequence: 0 });
   if (activation.current.enabled !== enabled)
     activation.current = { enabled, sequence: activation.current.sequence + 1 };
-  const owner = `${ownerId}:${ownerEpoch}:${activation.current.sequence}`;
+  const owner = `${ownerId}:${admissionEpoch}:${ownerEpoch}:${activation.current.sequence}`;
   const identity = JSON.stringify([
     scope,
+    admissionEpoch,
     ownerEpoch,
     activation.current.sequence,
     sourceId,
@@ -349,12 +343,13 @@ export function useReadingContentReadModel({
       if (
         alive.current &&
         currentIdentity.current === identity &&
-        cache.getScope() === scope
+        cache.getAdmission() === admission
       )
         await latest.current.live.refetch({ cancelRefetch: false });
     })();
   }, [
     active,
+    admission,
     cache,
     core.data,
     core.isFetching,

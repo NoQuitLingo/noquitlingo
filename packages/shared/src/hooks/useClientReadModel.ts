@@ -1,10 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useCacheAdmission } from "./useCacheAdmission";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
 import { createCacheKey } from "../clientCache/identity";
@@ -26,16 +21,9 @@ export function useClientReadModel<T>(
   resource: CacheResource<T>,
   enabled = true,
 ) {
-  const subscribe = useCallback(
-    (listener: () => void) => cache.subscribe(listener),
-    [cache],
-  );
-  const scope = useSyncExternalStore(
-    subscribe,
-    () => cache.getScope(),
-    () => null,
-  );
-  const identity = JSON.stringify([scope, createCacheKey(resource)]);
+  const admission = useCacheAdmission(cache);
+  const { scope, epoch } = admission;
+  const identity = JSON.stringify([scope, epoch, createCacheKey(resource)]);
   const resourceRef = useRef(resource);
   resourceRef.current = resource;
   const identityRef = useRef(identity);
@@ -62,7 +50,7 @@ export function useClientReadModel<T>(
         !controller.signal.aborted &&
         number === flight.current.number &&
         identityRef.current === identity &&
-        cache.getScope() === scope;
+        cache.getAdmission() === admission;
       setState((previous) => ({
         identity,
         result: previous.identity === identity ? previous.result : undefined,
@@ -99,8 +87,12 @@ export function useClientReadModel<T>(
         }));
       }
     },
-    [cache, enabled, identity, scope],
+    [admission, cache, enabled, identity, scope],
   );
+
+  useEffect(() => {
+    denied.current = null;
+  }, [cache, identity]);
 
   useEffect(() => {
     const remove = cache.subscribe((change) => {

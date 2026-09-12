@@ -24,9 +24,15 @@ const fixture = vi.hoisted(() => ({
 vi.mock("../lib/webClientCache", async () => {
   const { MediaReadCache } = await import("@lumoralingo/shared/client-cache");
   fixture.warm = new MediaReadCache({} as never).warm;
+  let admission = { scope: fixture.scope, epoch: 0 };
   const cache = {
     warm: fixture.warm,
     getScope: () => fixture.scope,
+    getAdmission: () => {
+      if (admission.scope !== fixture.scope)
+        admission = { scope: fixture.scope, epoch: admission.epoch + 1 };
+      return admission;
+    },
     read: fixture.read,
     subscribe: (listener: (event: MediaCacheChange) => void) => {
       const receive = (event: MediaCacheChange) => {

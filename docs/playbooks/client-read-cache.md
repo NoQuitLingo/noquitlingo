@@ -56,7 +56,11 @@ a temporary transport failure does not become logout.
 
 Capture the initiating runtime before asynchronous work. Account A to B to A is a
 new runtime even when the final scope string matches. Late login, refresh, fetch,
-file, and commit results from the old runtime must be rejected.
+file, and commit results from the old runtime must be rejected. Shared cache
+owners expose an immutable admission snapshot (`scope` plus a monotonic epoch).
+Read hooks subscribe to that snapshot, not only the scope string; the epoch belongs
+to live ownership and must never enter persistent resource keys. Denial state is
+owned by that admission/resource identity, not inherited by a new runtime.
 
 ## Read Lifecycle
 
@@ -150,12 +154,16 @@ Web reveals already-decoded images before paint, while lazy admission still boun
 cold requests. Viewport admission is not media identity: enabling a lazy warm
 cover must not release its mounted lease, clear its URI, or restart decoding.
 Warm-tier eviction must not hide a mounted cover during a later shelf-page render.
-Desktop media publication compares validated response bytes with the existing
-file for that exact scope/key. An unchanged `200` renews metadata but retains the
-opaque file ID/URI; a changed image, missing/corrupt file, different account/key,
-or obsolete generation must not reuse it. Platforms may provide a bounded file
-content matcher; do not derive public file IDs from content hashes or relax
-cache lifetime, generation, and protocol authorization rules to hide flicker.
+Shared file media publication compares validated response bytes with the existing
+file for that exact scope/key. Every file adapter must provide a bounded content
+matcher. An unchanged `200` renews metadata but retains the opaque file ID; a
+changed image, missing/corrupt file, different account/key, or obsolete generation
+must not reuse it. Web also retains one Blob URI per file while any lease is held:
+opening that file during `304`/unchanged `200` validation cannot restart decoding,
+and releasing one consumer cannot revoke another. Mobile comparisons read/yield
+in bounded chunks for both cover and page-image roots. Do not derive public file
+IDs from content hashes or relax cache lifetime, generation, and protocol
+authorization rules to hide flicker.
 Regression tests must observe intermediate `src`/opacity mutations and cover
 `onCached -> validated file`, not only warm hits or the final visible image.
 Do not prefetch the whole library or extend authentication leases.
@@ -210,7 +218,10 @@ invalid intent must never weaken a clear or denial.
 
 Ordinary catalog metadata, favorite/playlist changes, subscriptions, and subtitle
 publication refresh JSON without clearing raster stores. New versioned descriptors
-and the media validation lifetime refresh images independently. Destructive
+and the media validation lifetime refresh images independently. Applying AI
+collection grouping changes navigation/classification metadata only; it does not
+replace books or clear raster/reading-core stores. Mutation intent is explicit,
+not inferred merely from a domain list containing `reading-core`. Destructive
 content/revision invalidation and explicit settings cleanup retain media cleanup.
 
 Whole-scope removal is required for logout, account removal, confirmed

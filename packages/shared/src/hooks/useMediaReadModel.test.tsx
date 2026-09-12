@@ -82,10 +82,16 @@ beforeEach(() => {
   scope = "alice";
   read.mockReset().mockImplementation(never);
   factory.mockReset().mockResolvedValue(resource);
+  let admission: { scope: string | null; epoch: number } = { scope, epoch: 0 };
   cache = {
     warm: new WarmMediaLeases(MEDIA_CACHE_LIMITS.displayMs),
     read,
     getScope: () => scope,
+    getAdmission: () => {
+      if (admission.scope !== scope)
+        admission = { scope, epoch: admission.epoch + 1 };
+      return admission;
+    },
     subscribe: (listener: (event: MediaCacheChange) => void) => {
       listeners.add(listener);
       return () => {
@@ -133,6 +139,37 @@ it("retires a held image and late response across a batched A -> B -> A switch",
   expect(late.file!.release).toHaveBeenCalledOnce();
   expect(model.data.uri).toBe("blob:reopened");
 });
+
+it.each([true, false])(
+  "does not inherit a denied image in a new admission (batched=%s)",
+  async (batched) => {
+    read.mockResolvedValue(image());
+    await mount();
+    await act(async () => {
+      emit({ kind: "denied", scope, key: resource.key, reason: "forbidden" });
+      emit({ kind: "invalidate", scope, key: resource.key });
+    });
+    expect(model.data.status).toBe("denied");
+    read.mockResolvedValue(image("blob:allowed-again"));
+    await act(async () => {
+      scope = "bob";
+      emit({ kind: "scope", scope });
+      if (batched) {
+        scope = "alice";
+        emit({ kind: "scope", scope });
+      }
+    });
+    if (!batched) {
+      await flush();
+      await act(async () => {
+        scope = "alice";
+        emit({ kind: "scope", scope });
+      });
+    }
+    await flush();
+    expect(model.data).toEqual({ uri: "blob:allowed-again", status: "ready" });
+  },
+);
 
 it("withdraws a previously displayed page on revision conflict without an automatic retry loop", async () => {
   const old = image();
