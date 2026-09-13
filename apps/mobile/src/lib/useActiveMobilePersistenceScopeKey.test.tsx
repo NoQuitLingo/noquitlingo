@@ -8,6 +8,8 @@ import { useActiveMobilePersistenceScopeKey } from "./useActiveMobilePersistence
 const fixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
   resolve: vi.fn(),
+  segments: ["podcast", "7"],
+  user: { id: 1, email: "same@example.test" },
 }));
 vi.mock("./mobileClientCache", () => ({
   getMobileClientCache: () => fixture.cache,
@@ -15,14 +17,16 @@ vi.mock("./mobileClientCache", () => ({
 vi.mock("./persistenceScope", () => ({
   getActiveMobilePersistenceScope: fixture.resolve,
 }));
-vi.mock("expo-router", () => ({ useSegments: () => ["podcast", "7"] }));
+vi.mock("expo-router", () => ({ useSegments: () => fixture.segments }));
 vi.mock("@lumoralingo/store", () => ({
-  useCurrentUser: () => ({ id: 1, email: "same@example.test" }),
+  useCurrentUser: () => fixture.user,
 }));
 const a = JSON.stringify(["https://a.test", "a"]);
 const b = JSON.stringify(["https://b.test", "b"]);
 beforeEach(() => {
   vi.clearAllMocks();
+  fixture.segments = ["podcast", "7"];
+  fixture.user = { id: 1, email: "same@example.test" };
   fixture.cache = new ClientReadCache(createMemoryCacheStorage());
   fixture.cache.setScope(a);
 });
@@ -64,6 +68,23 @@ describe("active mobile persistence scope", () => {
     });
     expect(hook.result.current).toBeNull();
   });
+  it("keeps a validated scope through route changes instead of disabling mounted queries", async () => {
+    fixture.resolve.mockResolvedValueOnce({
+      scopeId: "download-a",
+      accountId: "a",
+      backendBaseUrl: "https://a.test",
+    });
+    const hook = renderHook(() => useActiveMobilePersistenceScopeKey());
+    await waitFor(() => expect(hook.result.current).toBe("download-a"));
+
+    fixture.resolve.mockImplementation(() => new Promise(() => undefined));
+    fixture.segments = ["podcast", "8"];
+    await act(async () => hook.rerender(undefined));
+
+    expect(hook.result.current).toBe("download-a");
+    expect(fixture.resolve).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects an old resolver result after a backend switch", async () => {
     let finishA!: (value: {
       scopeId: string;

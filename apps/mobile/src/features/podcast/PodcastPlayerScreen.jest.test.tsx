@@ -226,6 +226,33 @@ describe("PodcastPlayerScreen Home resume", () => {
     );
   });
 
+  it("keeps the loaded resume player visible during later background revalidation", async () => {
+    const { client } = renderPlayer();
+    await screen.findByText("Resume episode");
+
+    let resolveRefresh!: (value: PodcastEpisode) => void;
+    jest.mocked(podcastApi.getEpisode).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+    act(() => {
+      void client.refetchQueries({
+        queryKey: ["podcast", "episode", 42],
+        exact: true,
+      });
+    });
+    await waitFor(() => expect(client.isFetching()).toBe(1));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText("Resume episode")).toBeTruthy();
+    expect(screen.queryByRole("progressbar", { name: "Loading" })).toBeNull();
+
+    await act(async () => resolveRefresh(episode));
+  });
+
   it("shows a safe exit when the initial request is paused offline", () => {
     onlineManager.setOnline(false);
     renderPlayer();

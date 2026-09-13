@@ -22,7 +22,6 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { authService, readingApi, sourcesApi } from "@lumoralingo/api";
-import { useCurrentUser } from "@lumoralingo/store";
 import {
   hasSentenceStudyCapableUnits,
   selectReadingResumeSourceId,
@@ -30,7 +29,7 @@ import {
   pickRandomPreviewSources,
   subscribeContentProgressChanged,
 } from "@lumoralingo/shared";
-import { getActiveMobilePersistenceScope } from "../../../lib/persistenceScope";
+import { useActiveMobilePersistenceScopeKey } from "../../../lib/useActiveMobilePersistenceScopeKey";
 import { markReadingPreviewNavigationStart } from "../../reading/previewNavigationTiming";
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
@@ -156,6 +155,10 @@ const navScreenStyles = createThemedStyles(({ colors, themeId }) => ({
   },
   continueCardSlot: {
     marginEnd: 12,
+  },
+  continueLoadingFrame: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   continueRailContent: {
     paddingEnd: 8,
@@ -353,11 +356,12 @@ export default function NavScreen() {
   const routeParams = useLocalSearchParams<{
     collection?: string | string[];
   }>();
-  const currentUser = useCurrentUser();
+  const accountCacheScopeKey = useActiveMobilePersistenceScopeKey();
   const { width: viewportWidth } = useWindowDimensions();
 
   const contentWidth = Math.max(280, viewportWidth - 32);
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
+  const continueLoadingMinHeight = continueCardWidth * 1.5 + 48;
   const sourceCardWidth = Math.max(
     120,
     (contentWidth - NAV_SOURCE_GRID_COLUMN_GAP) / 2,
@@ -373,9 +377,6 @@ export default function NavScreen() {
   );
   const epubDetailRequestsRef = useRef<Set<string>>(new Set());
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
-  const [accountCacheScopeKey, setAccountCacheScopeKey] = useState<
-    string | null
-  >(null);
   const [sourcePreviewRefreshKey, setSourcePreviewRefreshKey] = useState(0);
   const collectionScrollOffsetsRef = useRef<
     Partial<Record<CollectionId, number>>
@@ -404,22 +405,6 @@ export default function NavScreen() {
   const refreshSourcePreviews = useCallback(() => {
     setSourcePreviewRefreshKey((value) => value + 1);
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setAccountCacheScopeKey(null);
-
-    void (async () => {
-      const scope = await getActiveMobilePersistenceScope();
-      if (!cancelled) {
-        setAccountCacheScopeKey(scope.scopeId);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser]);
 
   useEffect(() => {
     setView(routeCollectionId ? "collection" : "home");
@@ -1441,10 +1426,18 @@ export default function NavScreen() {
                     </TouchableOpacity>
                   </View>
                 ) : continueLoading ? (
-                  <ActivityIndicator
-                    accessibilityLabel={t("common:status.loading")}
-                    color={colors.text.primary}
-                  />
+                  <View
+                    testID="mobile-home-continue-loading"
+                    style={[
+                      themedNavScreenStyles.continueLoadingFrame,
+                      { minHeight: continueLoadingMinHeight },
+                    ]}
+                  >
+                    <ActivityIndicator
+                      accessibilityLabel={t("common:status.loading")}
+                      color={colors.text.primary}
+                    />
+                  </View>
                 ) : continueItems.length === 0 ? (
                   <NoHistoryTaskHero
                     title={noHistoryHeroProps.title}

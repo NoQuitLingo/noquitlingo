@@ -492,17 +492,21 @@ export default function PodcastPlayerScreen() {
   const displayEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
     const isResumeRoute = resume === "1" || resume === "true";
+    const hasInitializedCurrentRoute =
+      routeSyncRef.current.routeEpisodeId === id &&
+      routeSyncRef.current.hasInitializedRoute;
+    const isInitialEpisodeRefresh =
+      !hasInitializedCurrentRoute &&
+      (isLoading || isEpisodeFetching) &&
+      !isEpisodeError;
     return resolvePodcastPlayerDisplayEpisode({
       currentEpisode,
       episode,
       downloadedEpisode,
       episodeId: id,
       freshEpisodeRequestInFlight:
-        Boolean(downloadedEpisode) &&
-        (isLoading || isEpisodeFetching) &&
-        !isEpisodeError,
-      waitForFreshEpisode:
-        isResumeRoute && (isLoading || isEpisodeFetching) && !isEpisodeError,
+        Boolean(downloadedEpisode) && isInitialEpisodeRefresh,
+      waitForFreshEpisode: isResumeRoute && isInitialEpisodeRefresh,
     });
   }, [
     currentEpisode,

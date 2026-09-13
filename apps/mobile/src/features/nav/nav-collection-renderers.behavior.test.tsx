@@ -20,6 +20,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const navScreenMocks = vi.hoisted(() => ({
   currentUser: { id: "user-1" },
+  accountScopeKey: "mobile-scope" as string | null,
   push: vi.fn(),
   replace: vi.fn(),
   refetchQueries: vi.fn(),
@@ -41,6 +42,14 @@ const navScreenMocks = vi.hoisted(() => ({
   continueUnavailable: false,
   continueLoading: false,
   continueFetching: false,
+  continueData: [] as Array<{
+    id: string;
+    source_type: "podcast";
+    content_id: string;
+    mode: "podcast_normal";
+    title: string;
+    path: string;
+  }>,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
 }));
@@ -106,11 +115,15 @@ vi.mock("react-native", async () => {
   const { createReactNativeMock } =
     await import("../../test/reactNativeTestingMocks");
   const base = createReactNativeMock(React);
+  class AnimatedValue extends base.Animated.Value {
+    stopAnimation() {}
+  }
 
   return {
     ...base,
     Animated: {
       ...base.Animated,
+      Value: AnimatedValue,
       loop: () => ({ start: vi.fn(), stop: vi.fn() }),
       sequence: () => ({}),
     },
@@ -205,20 +218,32 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 
 vi.mock("@lumoralingo/shared", async () => ({
   ...(await import("../../../../../packages/shared/src/utils/actionFailureFeedback")),
+  applyEpubNextChapterHandoff: <T,>(_record: unknown, item: T) => item,
   canOpenSentenceStudySourceMode: () => false,
   hasSentenceStudyCapableUnits: () => false,
   groupEpubContinueItems: <T extends object>(_records: unknown[], items: T[]) =>
     items,
+  getContinueDisplayText: (
+    record: { title?: unknown; subtitle?: unknown },
+    fallbacks: { continueLearning: string; untitled: string },
+  ) => ({
+    title:
+      typeof record.title === "string" && record.title.trim()
+        ? record.title.trim()
+        : fallbacks.untitled,
+    subtitle:
+      typeof record.subtitle === "string" && record.subtitle.trim()
+        ? record.subtitle.trim()
+        : fallbacks.continueLearning,
+  }),
   pickRandomPreviewSources: <T,>(items: T[], count: number) =>
     items.slice(0, count),
   selectSentenceStudyResumeSourceId: () => null,
   subscribeContentProgressChanged: () => () => undefined,
 }));
 
-vi.mock("../../lib/persistenceScope", () => ({
-  getActiveMobilePersistenceScope: vi
-    .fn()
-    .mockResolvedValue({ scopeId: "mobile-scope" }),
+vi.mock("../../lib/useActiveMobilePersistenceScopeKey", () => ({
+  useActiveMobilePersistenceScopeKey: () => navScreenMocks.accountScopeKey,
 }));
 
 vi.mock("../../utils/analyticsTracker", () => ({
@@ -230,11 +255,13 @@ vi.mock("./queries", () => ({
   mobileNavQueryKeys: {
     base: (scopeKey: string) => ["mobile-nav", scopeKey],
   },
-  useMobileNavContinueQuery: () => ({
+  useMobileNavContinueQuery: (scopeKey: string | null) => ({
     data:
-      navScreenMocks.continueUnavailable || navScreenMocks.continueLoading
+      !scopeKey ||
+      navScreenMocks.continueUnavailable ||
+      navScreenMocks.continueLoading
         ? undefined
-        : [],
+        : navScreenMocks.continueData,
     error: navScreenMocks.continueUnavailable ? new Error("Unavailable") : null,
     isLoading: navScreenMocks.continueLoading,
     isFetching: navScreenMocks.continueFetching,
@@ -340,6 +367,8 @@ vi.mock("lucide-react-native", () => {
 
 describe("mobile nav collection renderers", () => {
   beforeEach(() => {
+    navScreenMocks.currentUser = { id: "user-1" };
+    navScreenMocks.accountScopeKey = "mobile-scope";
     navScreenMocks.push.mockReset();
     navScreenMocks.replace.mockReset();
     navScreenMocks.refetchQueries.mockReset();
@@ -360,6 +389,7 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.continueUnavailable = false;
     navScreenMocks.continueLoading = false;
     navScreenMocks.continueFetching = false;
+    navScreenMocks.continueData = [];
     navScreenMocks.ocrListeners.clear();
     navScreenMocks.getComicOcrItemJob.mockReset();
     navScreenMocks.getComicOcrItemJob.mockResolvedValue({ job: null });
@@ -396,6 +426,32 @@ describe("mobile nav collection renderers", () => {
     return view;
   };
 
+  it("keeps loaded Home content mounted when foreground auth republishes the same account", async () => {
+    navScreenMocks.continueData = [
+      {
+        id: "podcast:42",
+        source_type: "podcast",
+        content_id: "42",
+        mode: "podcast_normal",
+        title: "Current episode",
+        path: "/podcast/player?id=42",
+      },
+    ];
+    const view = await renderNavScreen();
+    expect(screen.getAllByText("Current episode").length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("nav-home-loading-skeleton")).toBeNull();
+
+    navScreenMocks.currentUser = { id: "user-1" };
+    await view.rerenderAsync(
+      <SafeAreaProvider>
+        <NavScreen />
+      </SafeAreaProvider>,
+    );
+
+    expect(screen.getAllByText("Current episode").length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("nav-home-loading-skeleton")).toBeNull();
+  });
+
   it("does not flash a Continue failure while foreground refresh replaces expired data", async () => {
     // The cache's display deadline withdrew the old preview. The refresh has
     // started, but the previous unavailable error remains until it resolves.
@@ -406,6 +462,13 @@ describe("mobile nav collection renderers", () => {
     expect(screen.getByText("Pick up where you left off.")).toBeTruthy();
     expect(screen.queryByTestId("mobile-home-continue-error")).toBeNull();
     expect(screen.getByLabelText("Loading…")).toBeTruthy();
+    const loadingFrame = screen.getByTestId("mobile-home-continue-loading");
+    expect(loadingFrame.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ minHeight: expect.any(Number) }),
+      ]),
+    );
+    expect(loadingFrame.props.style.at(-1).minHeight).toBeGreaterThan(250);
     expect(screen.getByText("Reading Sources")).toBeTruthy();
 
     // A real settled failure still needs visible recovery, not an endless spinner.
