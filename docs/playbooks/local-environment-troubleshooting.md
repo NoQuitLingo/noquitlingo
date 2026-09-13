@@ -95,6 +95,56 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
   If the lock survives a cold native restart, investigate transaction ownership
   instead of weakening cache denial/clear fences or changing image URLs.
 
+## Argent returns no Android devices after wireless ADB reconnects
+
+- Symptom: `argent run list-devices --json` reports `devices: []` after a
+  wireless transport disconnect, while a fresh `adb devices` lists the serial in
+  state `device`.
+- Scope: use this diagnosis only when ADB itself reports a ready Android target.
+  An `offline` or `unauthorized` row, a missing serial, or an `adb devices` hang
+  is an ADB transport/daemon problem and must be repaired first.
+- Root cause: Argent 0.25.x bounds its Android listing with one `adb devices`
+  subprocess and degrades a timeout/error to an empty Android branch. A wireless
+  transport can recover immediately after that one query, leaving the empty
+  result inconsistent with the next direct ADB query.
+- Fix: repository-owned Mobile Storybook and EPUB runtime probes cross-check an
+  empty Argent result with a bounded `adb devices` call, retry Argent once, and
+  use the proven ready ADB serial if the retry is still empty. Do not restart a
+  healthy shared ADB daemon just to refresh discovery. When ADB itself is wedged,
+  use `adb kill-server && adb start-server`, reconnect the wireless target, and
+  restore required `adb reverse` mappings; restarting the daemon removes them.
+- Verification: run `pnpm storybook:mobile:preflight`. Device discovery should
+  either report that Argent recovered on retry or emit an `ADB fallback` warning
+  naming the ready serial, then continue to the normal ADB, Metro, and runtime
+  checks. A later Argent command failure is not masked; reconnect the transport
+  and rerun preflight.
+
+## Windows Metro crashes with EMFILE in metro-cache
+
+- Symptom: Metro logs repeated `metro:cache_read_error` or
+  `metro:bundling:failed` entries containing `EMFILE: too many open files`, often
+  under `%LOCALAPPDATA%\\Temp\\metro-cache`.
+- Scope: this entry applies to Windows when Metro uses its Node fallback watcher
+  and the monorepo has a large hoisted root `node_modules`. An EMFILE from pnpm,
+  Electron packaging, or another process has a different owner.
+- Root cause: Expo includes the workspace root `node_modules` in
+  `watchFolders`. The Windows fallback watcher opens one watcher per directory;
+  this repository's hoisted dependency tree is large enough to exhaust libuv
+  handles before or during bundling. Lowering Metro workers or clearing its
+  cache does not remove those watchers.
+- Fix: `apps/mobile/metro.config.cjs` removes only the hoisted root
+  `node_modules` from `watchFolders`, while retaining it in
+  `resolver.nodeModulesPaths` for dependency resolution. Workspace source
+  packages remain watched for Fast Refresh. Stop and restart the user-owned
+  Metro process so it loads the new watch graph; dependency installs also
+  require a restart.
+- Verification: `pnpm --filter @lumoralingo/mobile test
+scripts/metro-config.test.mjs` proves the root dependency tree is resolvable
+  but not watched. Start Metro on an isolated port and request a bundle; the
+  process should no longer accumulate one handle per root dependency directory,
+  and no new `metro:cache_read_error` or `metro:bundling:failed` EMFILE record
+  should appear.
+
 ## Linux Argent Android emulator exits before ADB registration
 
 ### Symptom

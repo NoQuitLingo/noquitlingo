@@ -33,14 +33,19 @@ function isBlocked(blockList, filePath) {
 }
 
 describe("mobile Metro config", () => {
-  it("watches mobile and its workspace dependencies without watching sibling apps", () => {
+  it("watches source workspaces without watching hoisted node_modules or sibling apps", () => {
     const config = loadMetroConfig();
     const watchFolders = new Set(config.watchFolders.map(normalizePath));
+    const resolverNodeModulesPaths = new Set(
+      config.resolver.nodeModulesPaths.map(normalizePath),
+    );
+    const workspaceNodeModules = normalizePath(
+      path.join(repoRoot, "node_modules"),
+    );
 
     expect(watchFolders).toContain(normalizePath(mobileRoot));
-    expect(watchFolders).toContain(
-      normalizePath(path.join(repoRoot, "node_modules")),
-    );
+    expect(watchFolders).not.toContain(workspaceNodeModules);
+    expect(resolverNodeModulesPaths).toContain(workspaceNodeModules);
 
     const declaredDependencies = {
       ...mobilePackage.dependencies,

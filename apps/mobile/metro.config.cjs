@@ -9,14 +9,21 @@ const {
 const config = getDefaultConfig(__dirname);
 const mobileRoot = path.resolve(__dirname);
 const workspaceAppsRoot = path.resolve(__dirname, "..");
+const workspaceNodeModules = path.resolve(__dirname, "../..", "node_modules");
 
-// Expo discovers every workspace app by default. Mobile Fast Refresh only needs
-// this app, workspace packages, and node_modules; watching sibling apps also
-// exposes Metro's Windows fallback watcher to volatile Web/Playwright output.
+// Expo discovers every workspace app and the hoisted dependency tree by
+// default. Mobile Fast Refresh only needs this app and workspace package
+// sources. Keep root node_modules in resolver.nodeModulesPaths, but do not hand
+// its tens of thousands of directories to Metro's per-directory Windows
+// fallback watcher: that exhausts libuv handles and crashes cache/bundling with
+// EMFILE. Dependency installs already require a Metro restart.
 config.watchFolders = config.watchFolders.filter((folder) => {
   const resolvedFolder = path.resolve(folder);
   const isWorkspaceApp = path.dirname(resolvedFolder) === workspaceAppsRoot;
-  return !isWorkspaceApp || resolvedFolder === mobileRoot;
+  return (
+    resolvedFolder !== workspaceNodeModules &&
+    (!isWorkspaceApp || resolvedFolder === mobileRoot)
+  );
 });
 
 const defaultBlockList = Array.isArray(config.resolver.blockList)

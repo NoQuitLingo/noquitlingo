@@ -264,7 +264,10 @@ The preflight checks, in order:
 1. `argent` is on `PATH`; its reported version is optional and recorded only for
    diagnostics.
 2. Argent discovers a ready non-TV Android/iOS target, or reports the exact
-   `boot-device --avdName` command for an available stopped AVD.
+   `boot-device --avdName` command for an available stopped AVD. If Argent's
+   Android branch is unexpectedly empty after a wireless disconnect, preflight
+   cross-checks ADB, retries Argent once, and reports an `ADB fallback` warning
+   before using a serial that ADB proved ready.
 3. Android targets are authorized in ADB, awake, and unlocked; a missing Metro
    reverse is reported with the exact `adb -s ... reverse` command but remains
    a warning until the runtime connectivity check runs. If the device does not
@@ -335,9 +338,12 @@ Before collecting evidence:
 1. Start Storybook Metro with `pnpm storybook:mobile`.
 2. Open the Storybook-enabled dev client and navigate to
    `Settings -> Design System` at least once.
-3. Confirm that the current Argent CLI and `adb` are on `PATH`, then verify
-   discovery with `argent run list-devices --json`. `argent --version` is
-   optional diagnostic information, not a compatibility requirement.
+3. Confirm that the current Argent CLI and `adb` are on `PATH`, then run
+   `pnpm storybook:mobile:preflight`. A direct `argent run list-devices --json`
+   is useful diagnostic output, but preflight is authoritative for this workflow
+   because it detects the transient empty-list failure against ADB. `argent
+--version` is optional diagnostic information, not a compatibility
+   requirement.
 4. Keep fixtures deterministic. Do not point this workflow at authenticated
    routes, live APIs, native media services, or screens containing private user
    data.
