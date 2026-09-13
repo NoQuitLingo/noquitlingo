@@ -456,7 +456,7 @@ function commandFailure(result) {
 
 export function isInfrastructureFailure(value) {
   const message = value instanceof Error ? value.message : String(value ?? "");
-  return /CDP connection closed|no CDP targets|WebSocket.*(?:closed|not open)|Metro at port .*not running|JsRuntimeDebugger|runtime is not connected|device.*(?:offline|unauthorized|not reachable|disconnected)|adb.*(?:daemon|cannot connect|unauthorized|offline|transport)|transport.*(?:closed|error|offline)|(?:ECONNREFUSED|ECONNRESET|EPIPE|connection refused)/i.test(
+  return /\b(?:TIMEOUT|EMFILE)\b|too many open files|CDP connection closed|no CDP targets|WebSocket.*(?:closed|not open)|Metro at port .*not running|JsRuntimeDebugger|runtime is not connected|device.*(?:offline|unauthorized|not reachable|disconnected)|adb.*(?:daemon|cannot connect|unauthorized|offline|transport)|transport.*(?:closed|error|offline)|(?:ECONNREFUSED|ECONNRESET|EPIPE|connection refused)/i.test(
     message,
   );
 }
@@ -632,7 +632,9 @@ export async function preflightMobileStorybook(
   );
 
   if (String(device.platform).toLowerCase() === "android") {
-    const adbVersion = await dependencies.runCommand("adb", ["version"]);
+    const adbVersion = await dependencies.runCommand("adb", ["version"], {
+      timeoutMs: 10_000,
+    });
     if (!adbVersion.ok) {
       addCheck(
         checks,
@@ -644,7 +646,9 @@ export async function preflightMobileStorybook(
       return result;
     }
 
-    const adbDevices = await dependencies.runCommand("adb", ["devices"]);
+    const adbDevices = await dependencies.runCommand("adb", ["devices"], {
+      timeoutMs: 10_000,
+    });
     const selectedAdbDevice = parseAdbDevices(adbDevices.stdout).find(
       (entry) => entry.serial === deviceId,
     );
@@ -673,14 +677,11 @@ export async function preflightMobileStorybook(
     }
     addCheck(checks, "adb", "pass", `ADB can access ${deviceId}`);
 
-    const windowPolicy = await dependencies.runCommand("adb", [
-      "-s",
-      deviceId,
-      "shell",
-      "dumpsys",
-      "window",
-      "policy",
-    ]);
+    const windowPolicy = await dependencies.runCommand(
+      "adb",
+      ["-s", deviceId, "shell", "dumpsys", "window", "policy"],
+      { timeoutMs: 10_000 },
+    );
     if (!windowPolicy.ok) {
       addCheck(
         checks,
@@ -722,12 +723,11 @@ export async function preflightMobileStorybook(
       }
     }
 
-    const reverse = await dependencies.runCommand("adb", [
-      "-s",
-      deviceId,
-      "reverse",
-      "--list",
-    ]);
+    const reverse = await dependencies.runCommand(
+      "adb",
+      ["-s", deviceId, "reverse", "--list"],
+      { timeoutMs: 10_000 },
+    );
     if (!reverse.ok || !hasAdbReverse(reverse.stdout, options.port)) {
       addCheck(
         checks,

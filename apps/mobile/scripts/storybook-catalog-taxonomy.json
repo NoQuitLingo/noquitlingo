@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "folder": "00-foundations",
+      "label": "Foundations",
+      "groups": [
+        "Foundations/Themes",
+        "Foundations/Tokens",
+        "Foundations/Typography"
+      ]
+    },
+    {
+      "folder": "01-shared-components",
+      "label": "Shared Components",
+      "groups": [
+        "Components/Mobile/Controls",
+        "Components/Mobile/Native Dialog",
+        "Components/Mobile/Native Notice",
+        "Components/Mobile/Surfaces"
+      ]
+    },
+    {
+      "folder": "02-auth-and-accounts",
+      "label": "Auth and Accounts",
+      "groups": ["Patterns/Mobile/Login"]
+    },
+    {
+      "folder": "03-home-and-navigation",
+      "label": "Home and Navigation",
+      "groups": ["Patterns/Mobile/Nav Home Skeletons"]
+    },
+    {
+      "folder": "04-library-and-sources",
+      "label": "Library and Sources",
+      "groups": [
+        "Components/Mobile/Cover Overlay Actions",
+        "Components/Mobile/Unified Article List",
+        "Patterns/Mobile/Library Collection Organizer",
+        "Patterns/Mobile/Local Library Sources"
+      ]
+    },
+    {
+      "folder": "05-reading",
+      "label": "Reading",
+      "groups": [
+        "Patterns/Mobile/Native Reading Chrome",
+        "Patterns/Mobile/Native Reading Renderer",
+        "Patterns/Mobile/Native Reading Sentence",
+        "Patterns/Mobile/Reading Recovery States",
+        "Patterns/Mobile/Reading Review Sheet",
+        "Patterns/Mobile/Reading Sheets"
+      ]
+    },
+    {
+      "folder": "06-dictionary",
+      "label": "Dictionary",
+      "groups": ["Components/Mobile/Dictionary Inspector Modal"]
+    },
+    {
+      "folder": "07-learning-and-review",
+      "label": "Learning and Review",
+      "groups": [
+        "Patterns/Mobile/Learning",
+        "Patterns/Mobile/Review Hub",
+        "Patterns/Mobile/Sentence Review",
+        "Patterns/Mobile/Sentence Study Completion",
+        "Patterns/Mobile/Weak Points"
+      ]
+    },
+    {
+      "folder": "08-player",
+      "label": "Player",
+      "groups": [
+        "Components/Mobile/Global Player Bar",
+        "Components/Mobile/Player Panels"
+      ]
+    },
+    {
+      "folder": "09-podcast",
+      "label": "Podcast",
+      "groups": [
+        "Components/Mobile/Podcast Cards",
+        "Components/Mobile/Podcast Current List Modal",
+        "Components/Mobile/Podcast Detail Supplement",
+        "Components/Mobile/Podcast More Actions Modal",
+        "Components/Mobile/Podcast Player Controls",
+        "Patterns/Mobile/Podcast Download States",
+        "Patterns/Mobile/Podcast Home Surfaces",
+        "Patterns/Mobile/Podcast Playlists",
+        "Patterns/Mobile/Podcast Review",
+        "Patterns/Mobile/Podcast Subscription Import"
+      ]
+    },
+    {
+      "folder": "10-audiobook",
+      "label": "Audiobook",
+      "groups": ["Patterns/Mobile/Audiobook Library"]
+    },
+    {
+      "folder": "11-visual-reading",
+      "label": "Visual Reading",
+      "groups": ["Patterns/Mobile/Visual Reading Library"]
+    },
+    {
+      "folder": "12-voice-practice",
+      "label": "Voice Practice",
+      "groups": ["Patterns/Mobile/VoicePractice"]
+    },
+    {
+      "folder": "13-settings-and-cache",
+      "label": "Settings and Cache",
+      "groups": [
+        "Patterns/Mobile/Client Cache Settings",
+        "Patterns/Mobile/Settings"
+      ]
+    },
+    {
+      "folder": "14-learning-analytics",
+      "label": "Learning Analytics",
+      "groups": ["Patterns/Performance/Widgets"]
+    }
+  ]
+}

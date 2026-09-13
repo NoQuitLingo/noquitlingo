@@ -110,40 +110,47 @@ com.lumoralingo.practice` followed by relaunch can recover stale process state
 - Fix: repository-owned Mobile Storybook and EPUB runtime probes cross-check an
   empty Argent result with a bounded `adb devices` call, retry Argent once, and
   use the proven ready ADB serial if the retry is still empty. Do not restart a
-  healthy shared ADB daemon just to refresh discovery. When ADB itself is wedged,
-  use `adb kill-server && adb start-server`, reconnect the wireless target, and
+  healthy shared ADB daemon just to refresh discovery. For a full Storybook
+  catalog, `pnpm storybook:mobile:capture:catalog` applies the same fallback. If
+  ADB itself is proven unresponsive by a bounded command, the catalog runner can
+  restart it, reconnect a known wireless serial, restore required reverse state,
+  and resume pending Story IDs. A standalone workflow can instead use
+  `adb kill-server && adb start-server`, reconnect the wireless target, and
   restore required `adb reverse` mappings; restarting the daemon removes them.
 - Verification: run `pnpm storybook:mobile:preflight`. Device discovery should
   either report that Argent recovered on retry or emit an `ADB fallback` warning
   naming the ready serial, then continue to the normal ADB, Metro, and runtime
-  checks. A later Argent command failure is not masked; reconnect the transport
-  and rerun preflight.
+  checks. A catalog run also records every fallback, daemon restart, reconnect,
+  and cleanup result under `diagnostics/diagnostics.json`. A later Argent command
+  failure is not masked; reconnect the transport and resume the catalog.
 
-## Windows Metro crashes with EMFILE in metro-cache
+## Windows Metro crashes with EMFILE during a long Mobile Storybook run
 
-- Symptom: Metro logs repeated `metro:cache_read_error` or
-  `metro:bundling:failed` entries containing `EMFILE: too many open files`, often
-  under `%LOCALAPPDATA%\\Temp\\metro-cache`.
-- Scope: this entry applies to Windows when Metro uses its Node fallback watcher
-  and the monorepo has a large hoisted root `node_modules`. An EMFILE from pnpm,
-  Electron packaging, or another process has a different owner.
-- Root cause: Expo includes the workspace root `node_modules` in
-  `watchFolders`. The Windows fallback watcher opens one watcher per directory;
-  this repository's hoisted dependency tree is large enough to exhaust libuv
-  handles before or during bundling. Lowering Metro workers or clearing its
-  cache does not remove those watchers.
-- Fix: `apps/mobile/metro.config.cjs` removes only the hoisted root
-  `node_modules` from `watchFolders`, while retaining it in
-  `resolver.nodeModulesPaths` for dependency resolution. Workspace source
-  packages remain watched for Fast Refresh. Stop and restart the user-owned
-  Metro process so it loads the new watch graph; dependency installs also
-  require a restart.
-- Verification: `pnpm --filter @lumoralingo/mobile test
-scripts/metro-config.test.mjs` proves the root dependency tree is resolvable
-  but not watched. Start Metro on an isolated port and request a bundle; the
-  process should no longer accumulate one handle per root dependency directory,
-  and no new `metro:cache_read_error` or `metro:bundling:failed` EMFILE record
-  should appear.
+- Symptom: Metro exits during repeated Storybook selection/HMR with
+  `EMFILE: too many open files`. The failing open may point at `metro-cache` or a
+  Metro implementation file such as `@expo/metro/metro/lib/formatBundlingError.js`.
+- Scope: this entry applies to long-running Mobile Storybook capture on Windows
+  when Metro uses its Node fallback watcher. An EMFILE from pnpm, Electron
+  packaging, or another process has a different owner.
+- Known cause and limit: watching the hoisted root `node_modules` tree opens one
+  Node fallback watcher per directory. Filtering it reduces handle pressure, but
+  does not eliminate all long-running Storybook/HMR EMFILE failures. The remaining
+  descriptor owner is unresolved; cache deletion or worker-count changes are not
+  established fixes.
+- Fix: keep `apps/mobile/metro.config.cjs` filtering the hoisted root
+  `node_modules` from `watchFolders` while retaining it in
+  `resolver.nodeModulesPaths`. Restart user-owned Metro after dependency or
+  watch-graph changes. For a complete visual catalog, use
+  `pnpm storybook:mobile:capture:catalog`: it owns Metro when the port was free,
+  preserves completed screenshots, detects the runtime/log failure, performs a
+  bounded Metro restart, reopens Storybook, and resumes only pending IDs. It
+  never restarts or stops a Metro process that it did not start.
+- Verification: `pnpm --filter @lumoralingo/mobile test scripts/metro-config.test.mjs`
+  proves the root dependency tree is resolvable but not watched. A catalog run must finish with all expected IDs in
+  `verification.json`; inspect `diagnostics/diagnostics.json` and the recorded
+  `diagnostics/metro-*.log` files to confirm any EMFILE restart and resume. This
+  recovery makes the review command bounded and resumable; it is not proof that
+  the remaining Windows handle leak has been eliminated.
 
 ## Linux Argent Android emulator exits before ADB registration
 

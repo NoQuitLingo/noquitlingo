@@ -72,6 +72,7 @@ pnpm storybook:web:capture:running
 pnpm storybook:mobile
 pnpm storybook:mobile:preflight
 pnpm storybook:mobile:capture
+pnpm storybook:mobile:capture:catalog
 pnpm test:storybook
 ```
 
@@ -101,6 +102,13 @@ device, ADB state and reverse mapping when applicable, Metro, the connected JS
 runtime, and the live Storybook index without taking screenshots. `pnpm
 storybook:mobile:capture` runs the same preflight and only starts capture when
 all required checks pass.
+
+`pnpm storybook:mobile:capture:catalog` is the one-command, full-catalog
+workflow. It starts an owned Storybook Metro when necessary, opens the installed
+dev client and Design System route, captures the live index, resumes after
+bounded ADB/Metro failures, and writes screenshots into stable business-area and
+scenario folders. Use the lighter commands when local runtime state must remain
+strictly non-mutating.
 
 `pnpm test:storybook` runs the explicit Storybook automation guardrail: Web `build-storybook` plus Mobile generated requires freshness checking. It is intentionally separate from `pnpm test:ci`.
 
@@ -245,9 +253,70 @@ unmounted and the selected story is rendered through the same path as a sidebar
 selection. Before saving each PNG, the runner verifies that Storybook reports the
 requested story as the active selection.
 
-### Automated Preflight And Capture
+### One-command Full Catalog
 
-Run the non-mutating preflight before a large batch or when setup is uncertain:
+For the normal complete review, run:
+
+```powershell
+pnpm storybook:mobile:capture:catalog
+```
+
+The command uses the live Storybook index as the expected set and fails closed
+when `apps/mobile/scripts/storybook-catalog-taxonomy.json` does not classify a
+story title. Checked-in category folders and generated paths are ASCII-only. By
+default, artifacts are written to a timestamped
+`LumoraLingo-Mobile-Storybook-*` folder on the Desktop, with an OS-temp fallback
+when no Desktop directory exists.
+
+The catalog runner:
+
+1. Reuses a healthy Metro on the requested port, or starts and later stops its
+   own Storybook-enabled Metro.
+2. Discovers a phone/tablet through Argent, cross-checks an empty Android result
+   against bounded ADB discovery, and only restarts the shared ADB daemon after a
+   bounded probe proves that the daemon itself is unresponsive.
+3. Saves the selected Android device's screen timeout, stay-awake value, and
+   relevant reverse state; wakes the device, configures Metro reverse, and opens
+   the dev-client and Design System links.
+4. Captures only pending Story IDs into immutable `_attempts` directories and
+   promotes valid PNGs into `<business-area>/<scenario>/screenshots`.
+5. On a lost transport/runtime or an owned Metro `EMFILE` failure, restarts the
+   affected owned state, reopens Storybook, and resumes pending IDs within the
+   configured recovery budget.
+6. Restores command-owned Android settings/reverse changes, closes a dev client
+   that would otherwise be stranded on command-owned Metro, and stops only Metro
+   processes that it started.
+
+A completed catalog includes `index.html`, `artifact-index.json`,
+`verification.json`, `catalog-manifest.json`, per-category/per-scenario
+summaries, raw attempt summaries, diagnostics/Metro logs, and deterministic SVG
+contact sheets. PNG signatures, dimensions, hashes, expected IDs, and optional
+trees are machine-checked. Semantic content and visual acceptance remain manual:
+open `index.html`, inspect every contact sheet, and open full-resolution PNGs for
+ambiguous tiles.
+
+Useful bounded or resumable variants are:
+
+```powershell
+pnpm storybook:mobile:capture:catalog -- --limit 3
+pnpm storybook:mobile:capture:catalog -- --device emulator-5554
+pnpm storybook:mobile:capture:catalog -- --group "Patterns/Mobile/Reading"
+pnpm storybook:mobile:capture:catalog -- --trees --screen-idle
+pnpm storybook:mobile:capture:catalog -- --output C:\Temp\mobile-catalog
+pnpm storybook:mobile:capture:catalog -- --output C:\Temp\mobile-catalog --resume
+pnpm storybook:mobile:capture:catalog -- --max-recoveries 7
+```
+
+Resume requires the same absolute output path and the same live Storybook
+ID/title taxonomy. It preserves the original scale/tree artifact contract,
+revalidates canonical files, and returns missing or corrupt artifacts to the
+pending queue. If the index or taxonomy changed, start a new output directory
+rather than mixing evidence sets. A reused external Metro is never restarted or
+stopped; if it fails, restart it explicitly and resume the catalog.
+
+### Lightweight Automated Preflight And Capture
+
+Run the non-mutating preflight before a bounded batch or when setup is uncertain:
 
 ```powershell
 pnpm storybook:mobile:preflight
@@ -305,11 +374,13 @@ pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading"
 pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading" --group Foundations
 ```
 
-The automated runner does not boot a device, install/rebuild the dev client,
-start Metro, unlock a device, change ADB reverse mappings, or navigate to the
-Design System route.
-Those actions change local state or may take several minutes, so failed checks
-print the next command or visible action and stop before screenshot capture. The
+The lightweight `storybook:mobile:capture` runner does not boot a device,
+install/rebuild the dev client, start Metro, unlock a device, change ADB reverse
+mappings, or navigate to the Design System route. The catalog command automates
+the safe subset of those actions but still cannot install a missing dev client
+or unlock a secure keyguard. Those actions change local state or may take
+several minutes, so lightweight runner failures print the next command or
+visible action and stop before screenshot capture. The
 runner uses argument-safe process spawning on Windows and requires an explicit
 output directory to be empty. After emitting the normal Storybook selection
 event, it polls the active story and requires two consecutive reads of the
@@ -331,9 +402,9 @@ counts. If a runtime exposes IDs but no title metadata, preflight keeps
 ID/prefix capture available and prints a warning that group listing/filtering is
 not reliable.
 
-### Preconditions
+### Lightweight Runner Preconditions
 
-Before collecting evidence:
+Before collecting evidence with `storybook:mobile:capture`:
 
 1. Start Storybook Metro with `pnpm storybook:mobile`.
 2. Open the Storybook-enabled dev client and navigate to

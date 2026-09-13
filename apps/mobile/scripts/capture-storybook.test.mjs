@@ -155,6 +155,58 @@ describe("capture-storybook mobile runner", () => {
     ).toEqual({ detected: true, locked: false, interactive: true });
   });
 
+  it("bounds every Android preflight probe", async () => {
+    const adbCalls = [];
+    const report = await preflightMobileStorybook(
+      parseArgs(["--preflight-only"]),
+      {
+        runCommand: async (command, args, commandOptions) => {
+          if (command === "argent" && args[0] === "--version") {
+            return commandResult("0.25.0");
+          }
+          if (command === "argent" && args[1] === "list-devices") {
+            return commandResult(
+              JSON.stringify({
+                devices: [
+                  {
+                    platform: "android",
+                    serial: "emulator-5554",
+                    state: "device",
+                  },
+                ],
+              }),
+            );
+          }
+          if (command === "adb") {
+            adbCalls.push({ args, commandOptions });
+            if (args[0] === "version") return commandResult("adb 1.0.41");
+            if (args[0] === "devices") {
+              return commandResult(
+                "List of devices attached\nemulator-5554\tdevice\n",
+              );
+            }
+            if (args.includes("dumpsys")) {
+              return commandResult(
+                "showing=false\nscreenState=SCREEN_STATE_ON\ninteractiveState=INTERACTIVE_STATE_AWAKE\n",
+              );
+            }
+            if (args.includes("--list")) {
+              return commandResult("emulator-5554 tcp:8081 tcp:8081\n");
+            }
+          }
+          throw new Error(`Unexpected command: ${command} ${args.join(" ")}`);
+        },
+        probeMetro: async () => ({ ok: false, error: "not running" }),
+      },
+    );
+
+    expect(report.ok).toBe(false);
+    expect(adbCalls).toHaveLength(4);
+    expect(
+      adbCalls.every((call) => call.commandOptions?.timeoutMs === 10000),
+    ).toBe(true);
+  });
+
   it("extracts the JSON-serializable result returned by Argent", () => {
     expect(extractEvaluationResult({ result: { hasChannel: true } })).toEqual({
       hasChannel: true,
@@ -183,6 +235,8 @@ describe("capture-storybook mobile runner", () => {
     ).toBe(true);
     expect(isInfrastructureFailure("adb: device unauthorized")).toBe(true);
     expect(isInfrastructureFailure("WebSocket is not open")).toBe(true);
+    expect(isInfrastructureFailure("TIMEOUT")).toBe(true);
+    expect(isInfrastructureFailure("EMFILE: too many open files")).toBe(true);
     expect(isInfrastructureFailure("story fixture threw an Error")).toBe(false);
   });
 

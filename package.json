@@ -22,6 +22,7 @@
     "storybook:mobile": "pnpm --filter @lumoralingo/mobile storybook",
     "storybook:mobile:preflight": "pnpm --filter @lumoralingo/mobile storybook:preflight",
     "storybook:mobile:capture": "pnpm --filter @lumoralingo/mobile storybook:capture",
+    "storybook:mobile:capture:catalog": "pnpm --filter @lumoralingo/mobile storybook:capture:catalog",
     "test:storybook": "pnpm --filter @lumoralingo/web build-storybook && pnpm --filter @lumoralingo/mobile storybook:check-generated",
     "test:ci": "node scripts/run-test-ci.mjs",
     "test:desktop:smoke": "pnpm --filter @lumoralingo/desktop test:smoke",

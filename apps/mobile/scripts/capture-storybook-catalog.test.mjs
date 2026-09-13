@@ -1,0 +1,518 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  analyzeCaptureFailure,
+  buildDesignSystemUrl,
+  buildDevClientUrl,
+  buildMetroStartArgs,
+  defaultCatalogOutputPath,
+  isWirelessSerial,
+  latestMetroLogSequence,
+  needsAdbDaemonRestart,
+  parseArgs,
+  parseReverseMappings,
+} from "./capture-storybook-catalog.mjs";
+import {
+  assertResumeCompatible,
+  buildContactSheetSvg,
+  classifyStoryEntries,
+  createCatalogManifest,
+  getPendingStoryIds,
+  markInvalidArtifactsPending,
+  mergeCaptureAttempt,
+  nextAttemptNumber,
+  verifyCatalogArtifacts,
+  writeCatalogReports,
+} from "./storybook-catalog.mjs";
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const storyRoot = path.resolve(scriptDir, "../src/storybook");
+const taxonomyPath = path.join(scriptDir, "storybook-catalog-taxonomy.json");
+
+const miniTaxonomy = {
+  version: 1,
+  categories: [
+    {
+      folder: "00-reading",
+      label: "Reading",
+      groups: ["Patterns/Mobile/Reading"],
+    },
+  ],
+};
+
+function pngBuffer(width, height) {
+  const buffer = Buffer.alloc(24);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(buffer, 0);
+  buffer.writeUInt32BE(width, 16);
+  buffer.writeUInt32BE(height, 20);
+  return buffer;
+}
+
+async function listStoryFiles(directory) {
+  const files = [];
+  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...(await listStoryFiles(entryPath)));
+    if (entry.isFile() && entry.name.endsWith(".stories.tsx")) {
+      files.push(entryPath);
+    }
+  }
+  return files;
+}
+
+function createManifest(outputRoot, entries = null) {
+  return createCatalogManifest({
+    outputRoot,
+    entries: entries ?? [
+      {
+        id: "patterns-mobile-reading--ready",
+        title: "Patterns/Mobile/Reading",
+        name: "Ready",
+        type: "story",
+      },
+    ],
+    taxonomy: miniTaxonomy,
+    options: { trees: false },
+    runtime: { deviceId: "test-device" },
+  });
+}
+
+describe("Mobile Storybook catalog options and recovery", () => {
+  it("parses orchestration, filtering, and capture options", () => {
+    expect(
+      parseArgs([
+        "--",
+        "--device",
+        "emulator-5554",
+        "--port",
+        "9090",
+        "--output",
+        "C:/Temp/catalog",
+        "--resume",
+        "--group",
+        "Patterns/Mobile/Reading",
+        "--story-id",
+        "patterns-mobile-reading--ready",
+        "--limit",
+        "2",
+        "--max-recoveries",
+        "3",
+        "--runtime-timeout-ms",
+        "90000",
+        "--trees",
+      ]),
+    ).toMatchObject({
+      device: "emulator-5554",
+      port: 9090,
+      output: "C:/Temp/catalog",
+      resume: true,
+      groups: ["Patterns/Mobile/Reading"],
+      storyIds: ["patterns-mobile-reading--ready"],
+      limit: 2,
+      maxRecoveries: 3,
+      runtimeTimeoutMs: 90000,
+      trees: true,
+    });
+  });
+
+  it("builds a timestamped Desktop path with a temp fallback", () => {
+    const now = new Date("2026-09-13T03:26:49.000Z");
+    expect(
+      defaultCatalogOutputPath({
+        now,
+        homeDirectory: "/home/test",
+        temporaryDirectory: "/tmp",
+        desktopExists: true,
+      }),
+    ).toBe(
+      path.join(
+        "/home/test",
+        "Desktop",
+        "LumoraLingo-Mobile-Storybook-20260913T032649Z",
+      ),
+    );
+    expect(
+      defaultCatalogOutputPath({
+        now,
+        homeDirectory: "/home/test",
+        temporaryDirectory: "/tmp",
+        desktopExists: false,
+      }),
+    ).toBe(
+      path.join(
+        "/tmp",
+        "lumoralingo-storybook",
+        "LumoraLingo-Mobile-Storybook-20260913T032649Z",
+      ),
+    );
+  });
+
+  it("builds a Metro command reachable through Android reverse", () => {
+    expect(
+      latestMetroLogSequence(["metro-001.log", "metro-012.log", "notes.txt"]),
+    ).toBe(12);
+    expect(buildMetroStartArgs(8093)).toEqual([
+      "exec",
+      "expo",
+      "start",
+      "--dev-client",
+      "--lan",
+      "--port",
+      "8093",
+    ]);
+    expect(buildMetroStartArgs(8093)).not.toContain("--localhost");
+  });
+
+  it("builds deterministic dev-client and Design System links", () => {
+    expect(buildDevClientUrl("lumoralingo-mobile", 8081)).toBe(
+      "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081",
+    );
+    expect(buildDesignSystemUrl("lumoralingo")).toBe(
+      "lumoralingo://debug/design-system",
+    );
+  });
+
+  it("parses reverse mappings without depending on the transport column", () => {
+    expect(
+      parseReverseMappings(
+        "device-1 tcp:8081 tcp:8081\nlocalabstract:foo localabstract:bar\n",
+      ),
+    ).toEqual([
+      { local: "tcp:8081", remote: "tcp:8081" },
+      { local: "localabstract:foo", remote: "localabstract:bar" },
+    ]);
+  });
+
+  it("recognizes bounded ADB and Metro recovery signals", () => {
+    expect(needsAdbDaemonRestart({ ok: false, errorCode: "TIMEOUT" })).toBe(
+      true,
+    );
+    expect(needsAdbDaemonRestart({ ok: true })).toBe(false);
+    expect(isWirelessSerial("192.0.2.10:37123")).toBe(true);
+    expect(isWirelessSerial("adb-device._adb-tls-connect._tcp")).toBe(true);
+    expect(isWirelessSerial("emulator-5554")).toBe(false);
+
+    expect(
+      analyzeCaptureFailure({
+        preflight: {
+          checks: [
+            {
+              name: "adb",
+              status: "fail",
+              detail: "adb devices failed: TIMEOUT",
+            },
+          ],
+        },
+      }),
+    ).toMatchObject({ adb: true });
+    expect(
+      analyzeCaptureFailure(
+        { infrastructureFailure: { detail: "CDP connection closed" } },
+        "Error: EMFILE: too many open files",
+      ),
+    ).toMatchObject({ metro: true, runtime: true, emfile: true });
+  });
+});
+
+describe("Mobile Storybook catalog taxonomy and manifest", () => {
+  it("covers every checked-in Mobile story group with ASCII metadata", async () => {
+    const taxonomySource = await fs.readFile(taxonomyPath, "utf8");
+    expect(taxonomySource).not.toMatch(/[^\x00-\x7f]/);
+    const taxonomy = JSON.parse(taxonomySource);
+    const files = await listStoryFiles(storyRoot);
+    const entries = [];
+    for (const filePath of files) {
+      const source = await fs.readFile(filePath, "utf8");
+      const match = /\btitle:\s*["']([^"']+)["']/.exec(source);
+      expect(
+        match,
+        `Missing static Storybook title in ${filePath}`,
+      ).not.toBeNull();
+      entries.push({
+        id: path.basename(filePath),
+        title: match[1],
+        type: "story",
+      });
+    }
+
+    const classified = classifyStoryEntries(entries, taxonomy);
+    expect(classified).toHaveLength(files.length);
+    expect(new Set(classified.map((entry) => entry.categoryFolder)).size).toBe(
+      15,
+    );
+  });
+
+  it("fails closed when a live group is not classified", () => {
+    expect(() =>
+      classifyStoryEntries(
+        [
+          {
+            id: "patterns-mobile-new--ready",
+            title: "Patterns/Mobile/New Area",
+            type: "story",
+          },
+        ],
+        miniTaxonomy,
+      ),
+    ).toThrow(/does not cover the live index/);
+  });
+
+  it("creates canonical scenario paths and tracks pending IDs", () => {
+    const manifest = createManifest("/tmp/catalog");
+    expect(manifest.stories[0]).toMatchObject({
+      categoryFolder: "00-reading",
+      scenarioFolder: "Reading",
+      status: "pending",
+    });
+    expect(manifest.stories[0].screenshotRelativePath).toContain(
+      "00-reading/Reading/screenshots/",
+    );
+    expect(getPendingStoryIds(manifest)).toEqual([
+      "patterns-mobile-reading--ready",
+    ]);
+  });
+
+  it("rejects a changed live index during resume", () => {
+    const manifest = createManifest("/tmp/catalog");
+    expect(() =>
+      assertResumeCompatible(
+        manifest,
+        [
+          {
+            id: "patterns-mobile-reading--changed",
+            title: "Patterns/Mobile/Reading",
+            name: "Changed",
+            type: "story",
+          },
+        ],
+        miniTaxonomy,
+      ),
+    ).toThrow(/changed since this output was created/);
+  });
+
+  it("selects the next unused attempt number from manifest and disk", () => {
+    const manifest = createManifest("/tmp/catalog");
+    manifest.attempts.push({ number: 2 });
+    expect(nextAttemptNumber(manifest, ["001", "004", "notes"])).toBe(5);
+  });
+});
+
+describe("Mobile Storybook catalog artifacts", () => {
+  it("merges successful attempts into canonical scenario folders", async () => {
+    const outputRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "mobile-storybook-catalog-merge-"),
+    );
+    try {
+      const manifest = createManifest(outputRoot);
+      const attemptRoot = path.join(outputRoot, "_attempts", "001");
+      const screenshotPath = path.join(attemptRoot, "screenshots", "001.png");
+      await fs.mkdir(path.dirname(screenshotPath), { recursive: true });
+      await fs.writeFile(screenshotPath, pngBuffer(390, 844));
+
+      const merged = await mergeCaptureAttempt({
+        manifest,
+        attemptNumber: 1,
+        outputRoot,
+        summary: {
+          status: "passed",
+          expected: 1,
+          captured: 1,
+          failed: 0,
+          skipped: 0,
+          summaryPath: path.join(attemptRoot, "summary.json"),
+          artifacts: [
+            {
+              id: "patterns-mobile-reading--ready",
+              status: "captured",
+              outputPath: screenshotPath,
+              warnings: [],
+            },
+          ],
+        },
+      });
+
+      expect(merged).toEqual({ imported: true, captured: 1 });
+      expect(manifest).toMatchObject({ captured: 1, missing: 0 });
+      expect(getPendingStoryIds(manifest)).toEqual([]);
+      await expect(
+        fs.access(
+          path.join(
+            outputRoot,
+            ...manifest.stories[0].screenshotRelativePath.split("/"),
+          ),
+        ),
+      ).resolves.toBeUndefined();
+    } finally {
+      await fs.rm(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("writes verification, summaries, contact sheets, and the gallery", async () => {
+    const outputRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "mobile-storybook-catalog-report-"),
+    );
+    try {
+      const manifest = createManifest(outputRoot);
+      const attemptRoot = path.join(outputRoot, "_attempts", "001");
+      const screenshotPath = path.join(attemptRoot, "screenshots", "001.png");
+      await fs.mkdir(path.dirname(screenshotPath), { recursive: true });
+      await fs.writeFile(screenshotPath, pngBuffer(390, 844));
+      await mergeCaptureAttempt({
+        manifest,
+        attemptNumber: 1,
+        outputRoot,
+        summary: {
+          status: "passed",
+          expected: 1,
+          captured: 1,
+          failed: 0,
+          skipped: 0,
+          summaryPath: path.join(attemptRoot, "summary.json"),
+          artifacts: [
+            {
+              id: "patterns-mobile-reading--ready",
+              status: "captured",
+              outputPath: screenshotPath,
+              warnings: [],
+            },
+          ],
+        },
+      });
+
+      const reports = await writeCatalogReports({
+        manifest,
+        outputRoot,
+        taxonomy: miniTaxonomy,
+      });
+      expect(reports.verification).toMatchObject({
+        status: "passed",
+        expected: 1,
+        valid: 1,
+        dimensionSets: [{ size: "390x844", count: 1 }],
+      });
+      expect(reports.contactSheets).toHaveLength(1);
+      for (const relativePath of [
+        "index.html",
+        "README.md",
+        "artifact-index.json",
+        "verification.json",
+        "00-reading/summary.json",
+        "00-reading/Reading/summary.json",
+        "contact-sheets/00-reading-01.svg",
+      ]) {
+        await expect(
+          fs.access(path.join(outputRoot, ...relativePath.split("/"))),
+        ).resolves.toBeUndefined();
+      }
+      expect(
+        await fs.readFile(path.join(outputRoot, "index.html"), "utf8"),
+      ).toContain("Machine checks do not constitute visual approval");
+    } finally {
+      await fs.rm(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps stories pending when requested accessibility trees are absent", async () => {
+    const outputRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "mobile-storybook-catalog-tree-"),
+    );
+    try {
+      const manifest = createCatalogManifest({
+        outputRoot,
+        entries: [
+          {
+            id: "patterns-mobile-reading--ready",
+            title: "Patterns/Mobile/Reading",
+            name: "Ready",
+            type: "story",
+          },
+        ],
+        taxonomy: miniTaxonomy,
+        options: { trees: true },
+        runtime: { deviceId: "test-device" },
+      });
+      const attemptRoot = path.join(outputRoot, "_attempts", "001");
+      const screenshotPath = path.join(attemptRoot, "screenshots", "001.png");
+      await fs.mkdir(path.dirname(screenshotPath), { recursive: true });
+      await fs.writeFile(screenshotPath, pngBuffer(390, 844));
+      await mergeCaptureAttempt({
+        manifest,
+        attemptNumber: 1,
+        outputRoot,
+        summary: {
+          status: "passed",
+          expected: 1,
+          captured: 1,
+          failed: 0,
+          skipped: 0,
+          summaryPath: path.join(attemptRoot, "summary.json"),
+          artifacts: [
+            {
+              id: "patterns-mobile-reading--ready",
+              status: "captured",
+              outputPath: screenshotPath,
+              treePath: null,
+              warnings: [],
+            },
+          ],
+        },
+      });
+      expect(manifest).toMatchObject({ captured: 0, missing: 1 });
+      expect(getPendingStoryIds(manifest)).toEqual([
+        "patterns-mobile-reading--ready",
+      ]);
+    } finally {
+      await fs.rm(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("fails verification when expected screenshots are missing", async () => {
+    const outputRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "mobile-storybook-catalog-missing-"),
+    );
+    try {
+      const verification = await verifyCatalogArtifacts(
+        createManifest(outputRoot),
+        outputRoot,
+      );
+      expect(verification).toMatchObject({
+        status: "failed",
+        missingStoryIds: ["patterns-mobile-reading--ready"],
+      });
+      const manifest = createManifest(outputRoot);
+      manifest.stories[0].status = "captured";
+      manifest.captured = 1;
+      manifest.missing = 0;
+      expect(markInvalidArtifactsPending(manifest, verification)).toEqual([
+        "patterns-mobile-reading--ready",
+      ]);
+      expect(manifest).toMatchObject({ captured: 0, missing: 1 });
+    } finally {
+      await fs.rm(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("builds a deterministic contact sheet with relative image links", () => {
+    const outputRoot = path.resolve("C:/Temp/catalog");
+    const manifest = createManifest(outputRoot);
+    const sheetPath = path.join(
+      outputRoot,
+      "contact-sheets",
+      "00-reading-01.svg",
+    );
+    const svg = buildContactSheetSvg({
+      title: "Reading (1/1)",
+      stories: manifest.stories,
+      outputRoot,
+      contactSheetPath: sheetPath,
+    });
+    expect(svg).toContain("Reading (1/1)");
+    expect(svg).toContain("../00-reading/Reading/screenshots/");
+    expect(svg).toContain("Machine-generated review index");
+  });
+});

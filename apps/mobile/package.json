@@ -58,6 +58,7 @@
     "storybook:check-generated": "node ./scripts/check-storybook-requires.mjs",
     "storybook:preflight": "node ./scripts/capture-storybook.mjs --preflight-only",
     "storybook:capture": "node ./scripts/capture-storybook.mjs",
+    "storybook:capture:catalog": "node ./scripts/capture-storybook-catalog.mjs",
     "benchmark:reading:logcat": "node ./scripts/reading-benchmark-logcat.mjs",
     "debug:mobile:cdp": "node ./scripts/mobile-cdp-collect.mjs"
   },
