@@ -28,8 +28,9 @@ import {
 import { CacheReadError } from "@lumoralingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
+import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import { usePdfTextWindows } from "./usePdfTextWindows";
-import { putPdfProgress, type PdfBundle } from "../../api/pdf";
+import { type PdfBundle } from "../../api/pdf";
 import {
   createContentAnnotation,
   deleteContentAnnotation,
@@ -135,7 +136,7 @@ function MobilePdfReaderLifetime({
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
-  const progressSaveRef = useRef<number | null>(null);
+  const lastSavedNavigationRef = useRef<number | null>(null);
   const initialRestoreIndexRef = useRef<number | null>(null);
   const initialRestoreScrolledRef = useRef(false);
   const programmaticTargetRef = useRef<number | null>(null);
@@ -190,6 +191,7 @@ function MobilePdfReaderLifetime({
       ? { message: error, retryable: true }
       : getVisualReaderNotice({
           sourceType: "pdf",
+          localSaveFailed: reader.data.localSaveFailed,
           resumeReady: Boolean(reader.data.resume),
           revisionChanged: reader.data.revisionChanged,
           refreshFailed: Boolean(reader.data.error),
@@ -682,29 +684,22 @@ function MobilePdfReaderLifetime({
     postPdfReaderMessage({ type: "PAGE_CHANGED", sourceId, pageIndex });
     if (!activeDocumentRevision || !navigationIntentRef.current || !canWrite())
       return;
-    if (progressSaveRef.current !== null)
-      window.clearTimeout(progressSaveRef.current);
-    progressSaveRef.current = window.setTimeout(() => {
-      if (!aliveRef.current || !canWrite()) return;
-      void putPdfProgress(sourceId, pageIndex, activeDocumentRevision).catch(
-        (progressError) => {
-          reportPdfReaderError(progressError, {
-            operation: "progress",
-            fallbackMessageDescriptor: describeMessage(
-              "content:pdf.positionSaveFailed",
-            ),
-            fatal: false,
-          });
-        },
-      );
-    }, 500);
-    return () => {
-      if (progressSaveRef.current !== null)
-        window.clearTimeout(progressSaveRef.current);
-    };
+    if (lastSavedNavigationRef.current === pageIndex) return;
+    lastSavedNavigationRef.current = pageIndex;
+    void reader.actions.saveProgress(pageIndex).catch((progressError) => {
+      reportPdfReaderError(progressError, {
+        operation: "progress",
+        fallbackMessageDescriptor: describeMessage(
+          "content:pageProgress.localSaveFailed",
+        ),
+        fatal: false,
+      });
+    });
   }, [
     activeDocumentRevision,
     canWrite,
+    reader.actions,
+    reader.data.localReady,
     appliedResumeIndex,
     pageCount,
     pageIndex,
@@ -1194,6 +1189,13 @@ function MobilePdfReaderLifetime({
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-surface-canvas text-text-primary">
+      <PageProgressChoice
+        conflict={reader.data.progressConflict}
+        onChoose={async (choice) => {
+          const page = await reader.actions.chooseProgress(choice);
+          if (page !== undefined) scrollToPage(page);
+        }}
+      />
       <header className="shrink-0 border-b border-border-default bg-surface-card px-3 py-2">
         <h1 className="truncate text-sm font-bold">
           {activeBundle?.title || t("content:pdf.readerTitle")}

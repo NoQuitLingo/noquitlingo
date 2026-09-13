@@ -41,7 +41,8 @@ export function initializeNativePdfRuntime(): "browser" | "native" | "invalid" {
   const unsubscribeMutations = subscribeApiMutations((event) => {
     if (event.scope !== session.scope || !isNativePdfSessionActive()) return;
     const operation =
-      event.method === "PUT" && event.path === "/api/content/progress"
+      (event.method === "PUT" && event.path === "/api/content/progress") ||
+      (event.method === "POST" && event.path === "/api/content/progress/sync")
         ? "progress"
         : event.method === "POST" &&
             /^\/api\/content\/ocr\/(?:scan|jobs)$/.test(event.path)

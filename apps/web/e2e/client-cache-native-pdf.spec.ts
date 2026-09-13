@@ -4,6 +4,8 @@ import { e2eAccessToken, installStrictApiMock } from "./helpers/apiMock";
 import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
 import { createPdfReaderCacheHost } from "../../../packages/shared/src/clientCache/pdfReaderCacheBridge";
 import { createMemoryCacheStorage } from "../../../packages/shared/src/clientCache/memoryStorage";
+import { createPdfPageProgressHost } from "../../../packages/shared/src/utils/pdfPageProgressBridge";
+import { createPageProgressStore } from "../../../packages/shared/src/utils/pageProgressStore";
 import {
   unwrapPdfReaderMessage,
   wrapPdfReaderMessage,
@@ -26,11 +28,29 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   // Native transport is simulated, but the production host validator/handler is
   // real. This storage survives WebView reloads outside the browser context.
   const nativeDisk = createMemoryCacheStorage();
+  const bookmarks = new Map<string, string>();
+  const progressStore = createPageProgressStore({
+    getItem: (key) => bookmarks.get(key) ?? null,
+    setItem: (key, raw) => {
+      bookmarks.set(key, raw);
+    },
+    keys: () => [...bookmarks.keys()],
+  });
+  const progressHosts = new Map<
+    string,
+    ReturnType<typeof createPdfPageProgressHost>
+  >();
   const nativeHosts = new Map<
     string,
     ReturnType<typeof createPdfReaderCacheHost>
   >();
   const bridgeFailures: string[] = [];
+  const recordBridgeFailure = (error: unknown) => {
+    // Reload kills the receiving JS realm, just as a retired WebView drops an
+    // already-injected reply. Live-session transport errors remain failures.
+    if (!String(error).includes("Execution context was destroyed"))
+      bridgeFailures.push(String(error));
+  };
   let nativeClock = Date.now();
   let activeNativeSession = "";
   await page.exposeFunction(
@@ -41,6 +61,26 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
         expiresAt: number;
       };
       nativeClock = payload.expiresAt - 1_500; // Match Playwright's controlled device clock.
+      let progressHost = progressHosts.get(session.id);
+      if (!progressHost) {
+        progressHost = createPdfPageProgressHost({
+          session,
+          store: progressStore,
+          now: () => nativeClock,
+          isCurrent: () => activeNativeSession === session.id,
+          postMessage: (message) => {
+            void page
+              .evaluate(
+                (data) =>
+                  window.dispatchEvent(new MessageEvent("message", { data })),
+                wrapPdfReaderMessage(session, message),
+              )
+              .catch(recordBridgeFailure);
+          },
+        });
+        progressHosts.set(session.id, progressHost);
+      }
+      if (progressHost.handle(payload)) return;
       let host = nativeHosts.get(session.id);
       if (!host) {
         host = createPdfReaderCacheHost({
@@ -60,7 +100,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
                   window.dispatchEvent(new MessageEvent("message", { data })),
                 wrapPdfReaderMessage(session, message),
               )
-              .catch((error: unknown) => bridgeFailures.push(String(error)));
+              .catch(recordBridgeFailure);
           },
         });
         nativeHosts.set(session.id, host);
@@ -95,7 +135,11 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
           postMessage: (value: string) => {
             const packet = JSON.parse(value);
             (window as NativePdfFixtureWindow).__nativePackets.push(packet);
-            if (packet.message?.type === "PDF_CACHE_REQUEST")
+            if (
+              ["PDF_CACHE_REQUEST", "PDF_PROGRESS_REQUEST"].includes(
+                packet.message?.type,
+              )
+            )
               void (window as NativePdfFixtureWindow).__nativePdfCacheRequest(
                 value,
                 session,
@@ -139,12 +183,19 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
     ).toBe(`Bearer ${e2eAccessToken}`);
     if (
       url.pathname === "/api/content/bundle" ||
-      url.pathname === "/api/content/progress"
+      url.pathname === "/api/content/progress" ||
+      url.pathname === "/api/content/progress/sync"
     ) {
       if (route.request().method() !== "GET") {
         const body = route.request().postDataJSON();
         writes.push(body);
-        await route.fulfill({ json: { ...body, updated_at: null } });
+        await route.fulfill({
+          json: {
+            ...body,
+            progress_version: String(writes.length + 1).padStart(64, "0"),
+            updated_at: null,
+          },
+        });
         return true;
       }
       const requestedPhase = phase;
@@ -204,7 +255,14 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
             source_id: sourceId,
             source_type: "pdf",
             document_revision: revision,
-            anchor: { kind: "page", index: requestedPhase === "cold" ? 1 : 0 },
+            anchor: {
+              kind: "page",
+              index:
+                writes.at(-1)?.anchor.index ??
+                (requestedPhase === "cold" ? 1 : 0),
+            },
+            progress_version: String(writes.length + 1).padStart(64, "0"),
+            is_completed: writes.length > 0,
             updated_at: null,
           },
         });
@@ -291,7 +349,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
   await expect(
     page.getByRole("heading", { name: "Native cached PDF" }),
   ).toBeVisible();
-  await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
+  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
   await expect
     .poll(() => reads.filter((read) => read.phase === "warm").length)
     .toBe(1);
@@ -309,7 +367,7 @@ test("native-hosted PDF restores its scoped directory without browser auth, fenc
       page.getByText(
         "You can browse this PDF. Page progress is not saved until your reading position is confirmed.",
       ),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect
       .poll(() => reads.filter((read) => read.phase === "held").length)
       .toBe(2);

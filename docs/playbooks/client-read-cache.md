@@ -31,6 +31,16 @@ renderers access it only through the trusted preload contract. Remote Desktop
 opens the Electron cache without starting Python. Mobile uses Expo SQLite and
 private files; Web uses IndexedDB and Cache Storage.
 
+Comic/PDF page bookmarks and pending conditional sync are business records owned
+by `packages/shared/src/utils/pageProgress.ts`, outside this cache. Web/Desktop
+use the separate `lumoralingo-page-progress` IndexedDB business database with
+transactional CAS (also on HTTP origins without Web Locks); Mobile uses business
+MMKV, including embedded PDF through a separate session-scoped bridge. Cache
+clearing never deletes these records. Restoring eligible content may enable local
+progress saves without HTTP confirmation; remote writes still require the exact
+revision and an observed progress version. See
+[Local-first page progress](../plans/2026-09-13-local-first-page-progress.md).
+
 ## Scope, Identity, And Authentication
 
 Create scopes with `createCacheScope`. A protected scope contains the normalized

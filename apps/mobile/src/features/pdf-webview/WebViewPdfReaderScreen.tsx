@@ -38,6 +38,7 @@ import {
   notifyContentProgressChanged,
   unwrapPdfReaderMessage,
   type PdfReaderSession,
+  createPdfPageProgressHost,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import {
@@ -60,6 +61,7 @@ import {
   PDF_CACHE_BRIDGE_MAX_MESSAGE_CHARS,
 } from "@lumoralingo/shared/client-cache";
 import { TtsPlaybackSession } from "../../utils/ttsAudio";
+import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
@@ -161,6 +163,9 @@ function NativePdfReaderLifetime({
     );
   });
   const aliveRef = useRef(true);
+  const progressHostRef = useRef<ReturnType<
+    typeof createPdfPageProgressHost
+  > | null>(null);
   const cacheHostRef = useRef<ReturnType<
     typeof createPdfReaderCacheHost
   > | null>(null);
@@ -416,6 +421,13 @@ function NativePdfReaderLifetime({
       postMessage: sendToReader,
     });
     cacheHostRef.current = host;
+    const progressHost = createPdfPageProgressHost({
+      session,
+      isCurrent,
+      store: mobilePageProgressStore,
+      postMessage: sendToReader,
+    });
+    progressHostRef.current = progressHost;
     const unsubscribe = subscribeMobileCacheStorage((change) => {
       if (
         change.scope === session.scope &&
@@ -443,6 +455,9 @@ function NativePdfReaderLifetime({
     });
     return () => {
       host.dispose();
+      progressHost.dispose();
+      if (progressHostRef.current === progressHost)
+        progressHostRef.current = null;
       if (cacheHostRef.current === host) cacheHostRef.current = null;
       unsubscribe();
       unsubscribeDenial();
@@ -652,7 +667,11 @@ function NativePdfReaderLifetime({
       )
         return;
       const payload = unwrapPdfReaderMessage(event.nativeEvent.data, session);
-      if (cacheHostRef.current?.handle(payload)) return;
+      if (
+        cacheHostRef.current?.handle(payload) ||
+        progressHostRef.current?.handle(payload)
+      )
+        return;
       const message = parsePdfReaderBridgeMessage(
         JSON.stringify(payload) ?? "null",
         sourceId,

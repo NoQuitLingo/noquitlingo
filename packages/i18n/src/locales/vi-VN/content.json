@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "Không thể lưu vị trí đọc trên thiết bị này. Hãy giữ trình đọc mở và thử lại.",
+    "chooseTitle": "Bạn muốn đọc tiếp từ đâu?",
+    "localChoice": "Trang {{page}} trên thiết bị này",
+    "remoteChoice": "Trang {{page}} từ phiên đọc khác của bạn",
+    "choiceFailed": "Không thể cập nhật vị trí đọc. Hãy thử lại."
+  },
   "generic": {
     "noReadableText": "Không tìm thấy văn bản có thể đọc",
     "noReadableTextMessage": "Chương này không có văn bản có thể đọc. Hãy chọn chương khác để tiếp tục.",

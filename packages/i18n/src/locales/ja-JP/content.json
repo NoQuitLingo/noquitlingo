@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "この端末に読書位置を保存できませんでした。リーダーを開いたまま、もう一度お試しください。",
+    "chooseTitle": "どこから読み続けますか？",
+    "localChoice": "この端末の {{page}} ページ",
+    "remoteChoice": "別の読書セッションの {{page}} ページ",
+    "choiceFailed": "読書位置を更新できませんでした。もう一度お試しください。"
+  },
   "generic": {
     "noReadableText": "読み取れるテキストがありません",
     "noReadableTextMessage": "この章には読み取れるテキストがありません。別の章を選択して続けてください。",

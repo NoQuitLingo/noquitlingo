@@ -12,6 +12,7 @@ import {
   type FitMode,
 } from "../../views/comic/ComicReaderView";
 import type { ComicReaderMode } from "../../views/comic/comicReaderState";
+import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 
 const meta = {
   title: "Patterns/Web/Comic Reader",
@@ -156,6 +157,30 @@ export const RefreshFailed: Story = {
         refreshFailed: true,
       })}
     />
+  ),
+};
+
+export const LocalSaveFailed: Story = {
+  render: () => (
+    <ControlledComicShell
+      notice={getVisualReaderNotice({
+        sourceType: "comic",
+        resumeReady: true,
+        localSaveFailed: true,
+      })}
+    />
+  ),
+};
+
+export const DifferentDevicePositions: Story = {
+  render: () => (
+    <>
+      <ControlledComicShell />
+      <PageProgressChoice
+        conflict={{ localPage: 1, remotePage: 2 }}
+        onChoose={async () => undefined}
+      />
+    </>
   ),
 };
 

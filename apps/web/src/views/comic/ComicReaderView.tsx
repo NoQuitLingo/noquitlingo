@@ -22,7 +22,6 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getVisualReaderNotice,
-  notifyContentProgressChanged,
   type LookupOrigin,
   type VisualReaderNotice,
 } from "@lumoralingo/shared";
@@ -33,6 +32,7 @@ import {
 
 import { ApiError, authFetch } from "../../api/auth";
 import { useWebComicReadModel } from "./useWebComicReadModel";
+import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useOcrReadRefresh } from "@lumoralingo/shared";
 import { BackIconButton } from "../../components/ui";
@@ -41,7 +41,6 @@ import {
   getComicOcrStatus,
   postComicActivity,
   scanComicOcrPage,
-  putComicProgress,
   type ContentOcrResponse,
   type ContentOcrResult,
 } from "../../api/comic";
@@ -69,7 +68,6 @@ import {
   getComicPageIndexFromProgressRatio,
   getComicPageIndexFromScrollPosition,
   getComicPageIndexesToLoad,
-  getComicProgressSaveDelay,
   getComicOcrOverlayRect,
   getComicReaderModeStorageKey,
   getComicSourceId,
@@ -78,7 +76,6 @@ import {
   isComicOcrGeometryInteractive,
   normalizeComicPages,
   shouldRefreshComicScrollLoadWindow,
-  shouldFlushComicProgress,
   type ComicOcrBBox,
   type ComicScrollPageMetric,
   type ComicPageMeasuredShape,
@@ -765,8 +762,6 @@ function ComicReaderContent({
   const scrollRafRef = useRef<number | null>(null);
   const progressHydratedRef = useRef(false);
   const dirtyProgressRef = useRef(false);
-  const progressSaveInFlightRef = useRef(false);
-  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
   const pageCountRef = useRef(0);
@@ -1077,35 +1072,10 @@ function ComicReaderContent({
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current, _force = false) => {
       if (!canWrite() || documentChanged) return;
-      if (
-        !shouldFlushComicProgress({
-          isHydrated: progressHydratedRef.current,
-          hasDirtyProgress: dirtyProgressRef.current,
-        })
-      ) {
-        return;
-      }
-      if (progressSaveInFlightRef.current) {
-        if (!progressTimerRef.current) {
-          progressTimerRef.current = setTimeout(() => {
-            progressTimerRef.current = null;
-            void flushProgress(currentPageRef.current);
-          }, getComicProgressSaveDelay(readerModeRef.current));
-        }
-        return;
-      }
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
+      if (!dirtyProgressRef.current) return;
       dirtyProgressRef.current = false;
-      progressSaveInFlightRef.current = true;
       try {
-        const response = await putComicProgress(
-          sourceId,
-          pageIndex,
-          documentRevision,
-        );
+        const response = await model.actions.saveProgress(pageIndex);
         if (!canWrite()) return;
         if (
           !completedTrackedRef.current &&
@@ -1122,13 +1092,6 @@ function ComicReaderContent({
             attributes: { page_count: pageCountRef.current },
           });
         }
-        notifyContentProgressChanged({
-          sourceType: "comic",
-          contentId: itemId,
-          sourceId,
-          status: "progress",
-          origin: "web",
-        });
       } catch (err) {
         if (!canWrite()) return;
         await handleDocumentFailure(err);
@@ -1142,8 +1105,6 @@ function ComicReaderContent({
           operation: "comic.progress.save",
           severity: "warning",
         });
-      } finally {
-        progressSaveInFlightRef.current = false;
       }
     },
     [
@@ -1174,15 +1135,9 @@ function ComicReaderContent({
   );
 
   const scheduleProgressSave = useCallback(
-    (_pageIndex: number) => {
+    (pageIndex: number) => {
       dirtyProgressRef.current = true;
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-      }
-      progressTimerRef.current = setTimeout(() => {
-        progressTimerRef.current = null;
-        void flushProgress(currentPageRef.current);
-      }, getComicProgressSaveDelay(readerModeRef.current));
+      void flushProgress(pageIndex);
     },
     [flushProgress],
   );
@@ -1449,7 +1404,6 @@ function ComicReaderContent({
       clearInterval(timer);
       ocrRequestSeqRef.current += 1;
       imageProbe.current?.abort();
-      if (progressTimerRef.current) clearTimeout(progressTimerRef.current);
       if (scrollRafRef.current !== null)
         window.cancelAnimationFrame(scrollRafRef.current);
       void finalWrites.current.flushProgress(currentPageRef.current, true);
@@ -1472,15 +1426,16 @@ function ComicReaderContent({
   }, [bundle, getScrollLoadedPageWindow, itemId]);
 
   useEffect(() => {
-    if (!model.data.resume || !model.actions.canWrite()) {
+    if (!model.actions.canWrite()) {
       progressHydratedRef.current = false;
       return;
     }
     progressHydratedRef.current = true;
     setDocumentChanged(false);
-    if (resumeApplied) return;
+    if (resumeApplied || (!model.data.resume && !dirtyProgressRef.current))
+      return;
     completedTrackedRef.current = model.data.completed === true;
-    if (!dirtyProgressRef.current) {
+    if (!dirtyProgressRef.current && model.data.resume) {
       const index = getBoundedComicPageIndex(
         model.data.resume.pageIndex,
         pages.length,
@@ -1494,6 +1449,7 @@ function ComicReaderContent({
     setResumeApplied(true);
   }, [
     model.data.resume,
+    model.data.localReady,
     model.data.completed,
     model.actions,
     resumeApplied,
@@ -1779,6 +1735,13 @@ function ComicReaderContent({
 
   return (
     <>
+      <PageProgressChoice
+        conflict={model.data.progressConflict}
+        onChoose={async (choice) => {
+          const page = await model.actions.chooseProgress(choice);
+          if (page !== undefined) goToPage(page);
+        }}
+      />
       <ComicReaderShell
         title={bundle?.title}
         pages={pages}
@@ -1808,6 +1771,7 @@ function ComicReaderContent({
           bundle
             ? getVisualReaderNotice({
                 sourceType: "comic",
+                localSaveFailed: model.data.localSaveFailed,
                 resumeReady: Boolean(model.data.resume),
                 revisionChanged: documentChanged || model.data.revisionChanged,
                 refreshFailed: Boolean(model.data.error),

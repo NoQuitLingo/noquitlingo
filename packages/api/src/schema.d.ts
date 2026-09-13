@@ -715,6 +715,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/progress/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Content Page Progress */
+        post: operations["sync_content_page_progress_api_content_progress_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/activity": {
         parameters: {
             query?: never;
@@ -5947,6 +5964,8 @@ export interface components {
             is_completed: boolean;
             /** Completed At */
             completed_at?: string | null;
+            /** Progress Version */
+            progress_version?: string | null;
         };
         /** ContentReviewItemResponse */
         ContentReviewItemResponse: {
@@ -7962,6 +7981,29 @@ export interface components {
             query?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * PageProgressSyncRequest
+         * @description A device bookmark and the server version observed before it was edited.
+         */
+        PageProgressSyncRequest: {
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "comic" | "pdf";
+            /** Source Id */
+            source_id: string;
+            /** Document Revision */
+            document_revision: string;
+            anchor: components["schemas"]["ContentAnchor"];
+            /** Progress Version */
+            progress_version: string;
+            /**
+             * Is Completed
+             * @default false
+             */
+            is_completed: boolean;
         };
         /**
          * PasswordChange
@@ -12445,6 +12487,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ContentProgressRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_content_page_progress_api_content_progress_sync_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageProgressSyncRequest"];
             };
         };
         responses: {

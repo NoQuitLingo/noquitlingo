@@ -7,13 +7,12 @@ import {
   type PointerEvent,
 } from "react";
 
-import { putPdfProgress } from "../../api/pdf";
-
 export type PdfReaderMode = "page" | "scroll";
 
 type UsePdfContinuousNavigationOptions = {
   sourceId: string | null;
   progressReady?: boolean;
+  saveProgress: (pageIndex: number) => Promise<unknown>;
   documentRevision: string | null;
   pageCount: number;
   pageIndex: number;
@@ -46,6 +45,7 @@ const clampPageIndex = (value: number, pageCount: number) => {
 export const usePdfContinuousNavigation = ({
   sourceId,
   progressReady = true,
+  saveProgress,
   documentRevision,
   pageCount,
   pageIndex,
@@ -67,6 +67,7 @@ export const usePdfContinuousNavigation = ({
   const initialScrollAlignmentKeyRef = useRef<string | null>(null);
   const scrollSyncFrameRef = useRef<number | null>(null);
   const pageIndexRef = useRef(pageIndex);
+  const pendingPageRef = useRef<number | null>(null);
   const [savingProgress, setSavingProgress] = useState(false);
   const [readerMode, setReaderMode] = useState<PdfReaderMode>(() =>
     readStoredPdfReaderMode(),
@@ -90,18 +91,37 @@ export const usePdfContinuousNavigation = ({
       if (boundedIndex === pageIndexRef.current) return;
       pageIndexRef.current = boundedIndex;
       onPageIndexChange(boundedIndex);
-      if (!progressReady) return;
+      if (!progressReady) {
+        pendingPageRef.current = boundedIndex;
+        return;
+      }
       setSavingProgress(true);
       try {
-        await putPdfProgress(sourceId, boundedIndex, documentRevision);
+        await saveProgress(boundedIndex);
       } catch {
         // Reading can continue if the progress write fails; the next page turn retries.
       } finally {
         setSavingProgress(false);
       }
     },
-    [documentRevision, onPageIndexChange, pageCount, sourceId, progressReady],
+    [
+      documentRevision,
+      onPageIndexChange,
+      pageCount,
+      sourceId,
+      progressReady,
+      saveProgress,
+    ],
   );
+
+  useEffect(() => {
+    if (!progressReady || pendingPageRef.current === null) return;
+    const pendingPage = pendingPageRef.current;
+    pendingPageRef.current = null;
+    void saveProgress(pendingPage).catch(() => {
+      /* Reader exposes local-save recovery. */
+    });
+  }, [progressReady, saveProgress]);
 
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),

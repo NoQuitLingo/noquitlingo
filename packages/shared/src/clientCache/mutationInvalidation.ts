@@ -39,7 +39,7 @@ const invalidate = (domains: readonly CacheDomain[]): Change => ({
  * of its domain list. Metadata can change without withdrawing source content. */
 function changeForMutation({ method, path }: Mutation): Change | null {
   if (
-    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/replay|POST \/api\/content\/activity)$/.test(
+    /^(?:PUT \/api\/content\/progress|POST \/api\/content\/progress\/(?:replay|sync)|POST \/api\/content\/activity)$/.test(
       `${method} ${path}`,
     )
   )

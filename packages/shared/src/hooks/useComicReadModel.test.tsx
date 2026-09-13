@@ -8,6 +8,15 @@ import { projectComicManifest } from "../clientCache/resources/comicManifest";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import { useComicReadModel } from "./useComicReadModel";
+import { createPageProgressStore } from "../utils/pageProgressStore";
+let bookmarks = new Map<string, string>();
+const progressStore = createPageProgressStore({
+  getItem: (key) => bookmarks.get(key) ?? null,
+  setItem: (key, raw) => {
+    bookmarks.set(key, raw);
+  },
+  keys: () => [...bookmarks.keys()],
+});
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -55,12 +64,14 @@ const response = (path: string) =>
           document_revision: revision,
           anchor: { kind: "page", index: 1 },
           is_completed: true,
+          progress_version: "1".repeat(64),
         },
   );
 function Harness() {
   model = useComicReadModel({
     cache,
     request,
+    progressStore,
     sourceId,
     locale: "en-US",
     queryClient: queries.client,
@@ -93,6 +104,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));
   revision = revisionA;
+  bookmarks = new Map();
   storage = createMemoryCacheStorage();
   runtime();
   request = vi.fn(async (path) => response(path));
@@ -133,7 +145,7 @@ describe("Comic directory and independently confirmed resume", () => {
       expect(() => projectComicManifest(value, sourceId)).toThrow();
     },
   );
-  it("restores after runtime restart before held manifest and progress, without allowing writes", async () => {
+  it("restores the durable bookmark before held network reads and permits local saves", async () => {
     await mount();
     expect(model.actions.canWrite()).toBe(true);
     expect(model.data.completed).toBe(true);
@@ -153,8 +165,8 @@ describe("Comic directory and independently confirmed resume", () => {
     });
     await mount();
     expect(model.data.manifest?.title).toBe("Saved comic");
-    expect(model.data.resume).toBeUndefined();
-    expect(model.actions.canWrite()).toBe(false);
+    expect(model.data.resume).toEqual({ pageIndex: 1 });
+    expect(model.actions.canWrite()).toBe(true);
     const requestPaths = request.mock.calls.slice(-2).map(([path]) => path);
     expect(
       requestPaths.some(
@@ -208,7 +220,7 @@ describe("Comic directory and independently confirmed resume", () => {
     await mount();
     expect(model.data.manifest?.title).toBe("Saved comic");
     expect(model.data.resume).toBeUndefined();
-    expect(model.actions.canWrite()).toBe(false);
+    expect(model.actions.canWrite()).toBe(true);
     request.mockImplementation(async (path) => response(path));
     await act(async () => {
       await model.actions.retry();
@@ -254,7 +266,7 @@ describe("Comic directory and independently confirmed resume", () => {
     });
     await mount();
     expect(model.data.manifest?.title).toBe("Saved comic");
-    expect(model.actions.canWrite()).toBe(false);
+    expect(model.actions.canWrite()).toBe(true);
     const oldWrite = model.actions.canWrite;
     await act(async () => {
       model.actions.markRevisionChanged();

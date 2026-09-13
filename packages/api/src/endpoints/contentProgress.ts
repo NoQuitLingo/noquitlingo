@@ -1,6 +1,9 @@
 import { apiGet, apiPost, apiPut } from "../auth";
 import type { components } from "../schema";
 
+export type PageProgressSyncRequest =
+  components["schemas"]["PageProgressSyncRequest"];
+
 export type ReadingProgressResolution =
   components["schemas"]["ReadingProgressResolutionResponse"];
 export type ReadingProgressReplayRequest =
@@ -22,6 +25,7 @@ export interface ContentProgressResponse {
   updated_at: string | null;
   is_completed?: boolean;
   completed_at?: string | null;
+  progress_version?: string | null;
 }
 
 export interface ContentProgressRequest {
@@ -41,6 +45,16 @@ export interface ContentActivityRequest {
 }
 
 export const contentProgressApi = {
+  syncPageProgress(
+    request: PageProgressSyncRequest,
+    options?: Pick<RequestInit, "signal">,
+  ): Promise<ContentProgressResponse> {
+    return apiPost("/api/content/progress/sync", request, {
+      ...options,
+      cache: "no-store",
+    });
+  },
+
   replayReadingProgress(
     request: ReadingProgressReplayRequest,
     options?: Pick<RequestInit, "signal">,

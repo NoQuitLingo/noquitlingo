@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "We couldn’t save your place on this device. Keep this reader open and try again.",
+    "chooseTitle": "Where would you like to continue?",
+    "localChoice": "Page {{page}} on this device",
+    "remoteChoice": "Page {{page}} from your other reading session",
+    "choiceFailed": "We couldn’t update your place. Try again."
+  },
   "generic": {
     "noReadableText": "No readable text found",
     "noReadableTextMessage": "This chapter doesn't contain readable text. Choose another chapter to continue.",

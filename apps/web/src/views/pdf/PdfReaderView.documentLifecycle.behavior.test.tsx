@@ -417,9 +417,7 @@ describe("PdfReaderView document lifecycle and progress", () => {
     );
     renderReader();
     expect(await screen.findByLabelText("PDF page 1 canvas")).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /Page progress is not saved/,
-    );
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByLabelText("PDF page 2 canvas")).toBeVisible();

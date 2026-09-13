@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "Impossible d’enregistrer votre position sur cet appareil. Gardez le lecteur ouvert et réessayez.",
+    "chooseTitle": "Où souhaitez-vous reprendre la lecture ?",
+    "localChoice": "Page {{page}} sur cet appareil",
+    "remoteChoice": "Page {{page}} de votre autre session de lecture",
+    "choiceFailed": "Impossible de mettre à jour votre position. Réessayez."
+  },
   "generic": {
     "noReadableText": "Aucun texte lisible trouvé",
     "noReadableTextMessage": "Ce chapitre ne contient aucun texte lisible. Choisissez un autre chapitre pour continuer.",

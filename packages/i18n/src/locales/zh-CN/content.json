@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "无法在此设备上保存阅读位置。请保持阅读器打开并重试。",
+    "chooseTitle": "你想从哪里继续阅读？",
+    "localChoice": "此设备上的第 {{page}} 页",
+    "remoteChoice": "另一次阅读中的第 {{page}} 页",
+    "choiceFailed": "无法更新阅读位置，请重试。"
+  },
   "generic": {
     "noReadableText": "未找到可读文本",
     "noReadableTextMessage": "此章节没有可读文本，请选择其他章节继续。",

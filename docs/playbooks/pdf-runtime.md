@@ -70,15 +70,15 @@ page or bypass the session/scope/source envelope.
 
 The native bootstrap uses `NativePdfReaderApp`, not the ordinary browser
 AuthProvider/background-job tree. An ordinary browser at `/mobile-pdf` still uses
-normal authenticated routing. The reader uses the shared manifest/live-resume
-model: directory first, no zero-page save on failed resume, and no late resume
-jump after user navigation. Same-version validation must not reload PDF.js merely
+normal authenticated routing. The reader uses the shared manifest/local-bookmark
+model: directory first, durable same-revision resume without HTTP, no zero-page
+save on failed remote reads, and no late resume jump after user navigation. Same-version validation must not reload PDF.js merely
 because a load-policy object was deserialized again. Programmatic scrolling keeps
 its target until the matching viewport observation; intermediate page-zero
 observations cannot become new progress. Annotation reads remain independent.
 
-Embedded PDF persistence must use the existing native Expo SQLite owner, not a
-second WebView IndexedDB database. Its session-bound bridge exposes only this
+Embedded PDF manifest caching must use the existing native Expo SQLite owner, not a
+second WebView IndexedDB database. Its session-bound cache bridge exposes only this
 document's projected PDF manifest: no SQL, paths, other resources/accounts, or
 caller-selected quotas. Native validates keys/payloads and owns timestamps and
 limits. Bridge requests are bounded, expire, and fail back to online reads when
@@ -86,6 +86,11 @@ storage is unavailable; retirement rejects pending replies. Native cache clears
 notify the embedded cache after durable invalidation, while denial retires its
 display immediately. Final native artifact verification remains on the delivery
 checklist; browser mocks do not prove Expo SQLite or ADB behavior.
+
+Durable page bookmarks use a separate, bounded `PDF_PROGRESS_REQUEST` bridge to
+native business MMKV. It permits only read/CAS/list for this account and PDF;
+there is no delete/clear operation, browser fallback, or arbitrary native storage
+access. Cache clearing must not erase local bookmarks or pending synchronization.
 
 Backend native-text fallback is a separate, volatile window owner, not another
 manifest snapshot. A window covers at most three pages of one exact PDF revision.
@@ -141,19 +146,23 @@ metadata, annotations, progress and provider/job state are excluded. An unknown
 flat-tree policy never enables the patched fast path.
 
 The manifest can appear before both its background validation and the independent
-live `/content/progress` read finish. Resume must attest the same source and exact
-revision. A failed resume is unknown, never a fabricated page-zero cursor. Until
-resume has been applied, page navigation is read-only. Applying a late resume
-must not override explicit user navigation, and initial continuous-scroll
-alignment waits for resume application (not merely receipt of its response).
+live `/content/progress` read finish. The separate durable bookmark attests the
+same backend/account/source/exact revision and enables immediate local resume and
+navigation saves. A failed remote read is unknown, never a fabricated page-zero
+cursor. `POST /api/content/progress/sync` conditionally applies pending changes
+using an opaque progress version, not the file revision as a concurrency token.
+Applying a late resume must not override explicit user navigation; initial scroll
+alignment must not emit a new page write. Normal sync is quiet; local save failure
+and an entry-time choice between independently changed positions are actionable.
+See [Local-first page progress](../plans/2026-09-13-local-first-page-progress.md).
 
 PDF.js document objects are also fenced by account scope/source/revision; old
 objects are immediately hidden when that identity changes and asynchronously
 destroyed by their loader. Permission denial on manifest, progress or PDF bytes withdraws the
-manifest; transient failures retain an eligible preview with a direct retry.
-This cache does not make the PDF bytes an explicit offline download. The separate
-native storage bridge and Comic/OCR integration are tracked in the implementation
-plan; native-device verification must not be inferred from browser coverage.
+manifest; transient metadata/progress failures retain eligible content quietly.
+Unavailable required PDF bytes retain their own direct retry.
+This cache does not make the PDF bytes an explicit offline download.
+Native-device verification must not be inferred from browser coverage.
 
 ## PDF.js Worker Contract
 

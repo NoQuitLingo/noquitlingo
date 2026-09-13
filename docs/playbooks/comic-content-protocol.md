@@ -228,6 +228,7 @@ Endpoints:
 ```http
 GET /api/content/progress?source_type=comic&source_id=comic:{item_id}:0&document_revision=sha256:{digest}
 PUT /api/content/progress
+POST /api/content/progress/sync
 POST /api/content/activity
 ```
 
@@ -260,6 +261,14 @@ Response shape:
 }
 ```
 
+New local-first clients use `POST /api/content/progress/sync`, not unconditional
+PUT. Its request adds the previously observed `progress_version` (opaque 64-character
+hex token returned by GET/PUT/sync) and optional sticky `is_completed` to the PUT
+shape above. Comparison and persistence share the exact-document write lock.
+A competing position returns 409 `content.page.progress.conflict`; a replay whose
+effect is already present is acknowledged without changing activity timestamps.
+GET and sync responses are `Cache-Control: no-store`.
+
 Rules:
 
 - `anchor.index` is 0-based.
@@ -285,9 +294,13 @@ Rules:
   update before rereading. An unindexed replacement cannot publish progress.
 - Web and Mobile readers submit best-effort active reading time through `/api/content/activity` with `source_type: "comic"`, the canonical Comic `source_id`, `mode: "reading"`, the client's local date, and a positive `active_seconds_delta`.
 - Activity is supplemental learning-statistics data. It must not replace, advance, or otherwise become the authority for page resume or completion.
-- Backend `ContentProgress` is the source of truth for resume. The persistent
-  directory cache never includes progress; unavailable live resume stays unknown
-  and must not authorize a default page-zero write.
+- Backend `ContentProgress` owns synchronized progress; durable account-scoped
+  device bookmarks own local resume and unsynced navigation. These bookmarks are
+  not disposable manifest/cache entries. Unavailable live progress is unknown,
+  never permission for an unconditional server write or a default page-zero save.
+  Local-first progress and conditional synchronization follow
+  `docs/plans/2026-09-13-local-first-page-progress.md`. Cache clearing must retain
+  bookmarks; exact document revision changes must not transplant them.
 
 ## Client Rules
 

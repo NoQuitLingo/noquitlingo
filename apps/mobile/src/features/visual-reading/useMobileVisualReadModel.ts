@@ -2,12 +2,14 @@ import { authFetch } from "@lumoralingo/api";
 import { useI18n } from "@lumoralingo/i18n/react";
 import { useComicReadModel, usePdfReadModel } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
 
 function useVisualReadOptions(sourceId: string) {
   const { locale } = useI18n();
   return {
     cache: getMobileClientCache(),
     request: authFetch,
+    progressStore: mobilePageProgressStore,
     sourceId,
     locale,
   };

@@ -76,9 +76,15 @@ describe("native PDF runtime", () => {
       sourceId: "pdf:book:0",
       operation: "ocr",
     });
+    await authService.authFetch("/api/content/progress/sync", {
+      method: "POST",
+    });
+    expect(JSON.parse(post.mock.calls[3][0]).message.operation).toBe(
+      "progress",
+    );
     window.dispatchEvent(new Event("pagehide"));
     publishApiMutation(session().scope, "PUT", "/api/content/progress");
-    expect(post).toHaveBeenCalledTimes(3);
+    expect(post).toHaveBeenCalledTimes(4);
   });
   it("admits the native scope without HTTP and never overwrites browser accounts or credentials", async () => {
     localStorage.setItem(

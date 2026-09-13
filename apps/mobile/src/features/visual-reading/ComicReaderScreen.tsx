@@ -11,6 +11,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -52,7 +53,6 @@ import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   getVisualReaderNotice,
-  notifyContentProgressChanged,
   useOcrReadRefresh,
   type LookupOrigin,
 } from "@lumoralingo/shared";
@@ -97,8 +97,6 @@ import {
   type ContentOcrResponse,
 } from "./comicApi";
 import {
-  buildComicProgressRequest,
-  buildPdfProgressRequest,
   buildVisualReadingActivityRequest,
   getAdjacentComicPageIndexes,
   getComicPagePosition,
@@ -107,7 +105,6 @@ import {
   getComicPageIndexFromProgressRatio,
   getComicOcrOverlayRect,
   getComicPageIndexesToLoad,
-  getComicProgressSaveDelay,
   getComicReaderModeStorageKey,
   getComicSourceId,
   getPdfReaderModeStorageKey,
@@ -117,7 +114,6 @@ import {
   mapContentOcrResultToComicOverlay,
   normalizeComicOcrDisplayText,
   normalizeComicPages,
-  shouldFlushComicProgress,
   type ComicFitMode,
   type ComicOcrOverlayRegion,
   type ComicOcrOverlayResult,
@@ -126,6 +122,7 @@ import {
 } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { useComicZoomGesture } from "./useComicZoomGesture";
+import { PageProgressChoice } from "./PageProgressChoice";
 import { useFocusedActivitySource } from "../../currentActivity/useFocusedActivitySource";
 import {
   useMobileTheme,
@@ -170,11 +167,6 @@ type VisualPageReaderConfig = {
   ocrControlsEnabled: boolean;
   getOcrStatus: typeof getComicOcrStatus;
   scanOcrPage: typeof scanComicOcrPage;
-  buildProgressRequest: (
-    sourceId: string,
-    pageIndex: number,
-    documentRevision?: string,
-  ) => ReturnType<typeof buildComicProgressRequest>;
 };
 
 type ComicPage = {
@@ -806,11 +798,11 @@ function VisualPageReaderScreen({
   const [currentPageImageReady, setCurrentPageImageReady] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
   const [assetRetryKey, setAssetRetryKey] = useState(0);
-  const [saveWarningCount, setSaveWarningCount] = useState(0);
   const [progressRevisionChanged, setProgressRevisionChanged] = useState(false);
   const readerNotice = bundle
     ? getVisualReaderNotice({
         sourceType: config.sourceType,
+        localSaveFailed: model.data.localSaveFailed,
         resumeReady: Boolean(model.data.resume),
         revisionChanged: progressRevisionChanged || model.data.revisionChanged,
         refreshFailed: Boolean(model.data.error),
@@ -859,7 +851,9 @@ function VisualPageReaderScreen({
   const aliveRef = useRef(true);
   const imageProbeRef = useRef<AbortController | null>(null);
   const documentActions = useRef(model.actions);
-  documentActions.current = model.actions;
+  useLayoutEffect(() => {
+    documentActions.current = model.actions;
+  }, [model.actions]);
   const isLiveReader = useCallback(
     () =>
       aliveRef.current &&
@@ -867,11 +861,7 @@ function VisualPageReaderScreen({
       getMobileClientCache().getScope() === model.data.scope,
     [model.data.scope],
   );
-  const progressHydratedRef = useRef(false);
   const dirtyProgressRef = useRef(false);
-  const progressSaveInFlightRef = useRef(false);
-  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const progressRetryCountRef = useRef(0);
   const activityTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastInteractionAtRef = useRef<number | null>(null);
   const pendingActivityMsRef = useRef(0);
@@ -1149,7 +1139,6 @@ function VisualPageReaderScreen({
       }
       if (status === 409 || status === 422) {
         documentActions.current.markRevisionChanged();
-        progressHydratedRef.current = false;
         setProgressRevisionChanged(true);
         return true;
       }
@@ -1188,39 +1177,12 @@ function VisualPageReaderScreen({
   const flushProgress = useCallback(
     async (pageIndex = currentPageRef.current) => {
       const canWrite = documentActions.current.canWrite;
-      if (
-        !isLiveReader() ||
-        !canWrite() ||
-        !shouldFlushComicProgress({
-          isHydrated: progressHydratedRef.current,
-          hasDirtyProgress: dirtyProgressRef.current,
-        })
-      ) {
+      if (!isLiveReader() || !canWrite() || !dirtyProgressRef.current) {
         return;
-      }
-      if (progressSaveInFlightRef.current) {
-        if (!progressTimerRef.current) {
-          progressTimerRef.current = setTimeout(() => {
-            progressTimerRef.current = null;
-            void flushProgress(currentPageRef.current);
-          }, getComicProgressSaveDelay(readerModeRef.current));
-        }
-        return;
-      }
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
       }
       dirtyProgressRef.current = false;
-      progressSaveInFlightRef.current = true;
       try {
-        const response = await contentProgressApi.putProgress(
-          config.buildProgressRequest(
-            sourceId,
-            pageIndex,
-            bundle?.metadata?.document_revision,
-          ),
-        );
+        const response = await documentActions.current.saveProgress(pageIndex);
         if (!isLiveReader() || !canWrite()) return;
         if (
           !completedTrackedRef.current &&
@@ -1237,16 +1199,7 @@ function VisualPageReaderScreen({
             attributes: { page_count: pageCountRef.current },
           });
         }
-        progressRetryCountRef.current = 0;
-        setSaveWarningCount(0);
         setProgressRevisionChanged(false);
-        notifyContentProgressChanged({
-          sourceType: config.sourceType,
-          contentId: config.contentId,
-          sourceId,
-          status: "progress",
-          origin: "mobile",
-        });
       } catch (error) {
         if (!isLiveReader() || !canWrite()) return;
         dirtyProgressRef.current = true;
@@ -1255,19 +1208,7 @@ function VisualPageReaderScreen({
           (await handleDocumentStatus(error.status))
         )
           return;
-        setSaveWarningCount((value) => value + 1);
-        if (progressRetryCountRef.current < 1 && !progressTimerRef.current) {
-          progressRetryCountRef.current += 1;
-          progressTimerRef.current = setTimeout(
-            () => {
-              progressTimerRef.current = null;
-              void flushProgress(currentPageRef.current);
-            },
-            Math.max(1000, getComicProgressSaveDelay(readerModeRef.current)),
-          );
-        }
-      } finally {
-        progressSaveInFlightRef.current = false;
+        // The local bookmark owner exposes one actionable save notice.
       }
     },
     [
@@ -1282,14 +1223,7 @@ function VisualPageReaderScreen({
   const scheduleProgressSave = useCallback(
     (pageIndex: number) => {
       dirtyProgressRef.current = true;
-      progressRetryCountRef.current = 0;
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-      }
-      progressTimerRef.current = setTimeout(() => {
-        progressTimerRef.current = null;
-        void flushProgress(pageIndex);
-      }, getComicProgressSaveDelay(readerModeRef.current));
+      void flushProgress(pageIndex);
     },
     [flushProgress],
   );
@@ -2016,15 +1950,12 @@ function VisualPageReaderScreen({
   ]);
 
   useEffect(() => {
-    if (!model.data.resume || !model.actions.canWrite()) {
-      progressHydratedRef.current = false;
-      return;
-    }
-    progressHydratedRef.current = true;
+    if (!model.actions.canWrite()) return;
     setProgressRevisionChanged(false);
-    if (resumeApplied) return;
+    if (resumeApplied || (!model.data.resume && !dirtyProgressRef.current))
+      return;
     completedTrackedRef.current = model.data.completed === true;
-    if (!dirtyProgressRef.current) {
+    if (!dirtyProgressRef.current && model.data.resume) {
       const index = getBoundedComicPageIndex(
         model.data.resume.pageIndex,
         pages.length,
@@ -2044,6 +1975,7 @@ function VisualPageReaderScreen({
     getScrollLoadedPageWindow,
     model.actions,
     model.data.completed,
+    model.data.localReady,
     model.data.resume,
     pages.length,
     resumeApplied,
@@ -2101,10 +2033,6 @@ function VisualPageReaderScreen({
     });
 
     return () => {
-      if (progressTimerRef.current) {
-        clearTimeout(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
       if (activityTimerRef.current) {
         clearInterval(activityTimerRef.current);
         activityTimerRef.current = null;
@@ -2469,6 +2397,13 @@ function VisualPageReaderScreen({
         </View>
       ) : null}
 
+      <PageProgressChoice
+        conflict={model.data.progressConflict}
+        onChoose={async (choice) => {
+          const page = await model.actions.chooseProgress(choice);
+          if (page !== undefined) goToPage(page);
+        }}
+      />
       {readerNotice ? (
         <View
           style={themedStyles.cacheBanner}
@@ -2746,15 +2681,6 @@ function VisualPageReaderScreen({
                 percent={progressPercent}
                 onSeekRatio={jumpToProgressRatio}
               />
-              {progressRevisionChanged || saveWarningCount >= 2 ? (
-                <Text className="text-text-muted mt-1 text-[10px]">
-                  {t(
-                    progressRevisionChanged
-                      ? "content:pdf.progressRevisionChanged"
-                      : "content:pdf.progressSaveFailed",
-                  )}
-                </Text>
-              ) : null}
             </View>
 
             <TouchableOpacity
@@ -2841,7 +2767,6 @@ const getVisualPageReaderConfig = (
       ocrControlsEnabled: false,
       getOcrStatus: getPdfOcrStatus,
       scanOcrPage: scanPdfOcrPage,
-      buildProgressRequest: buildPdfProgressRequest,
     };
   }
 
@@ -2868,7 +2793,6 @@ const getVisualPageReaderConfig = (
     ocrControlsEnabled: true,
     getOcrStatus: getComicOcrStatus,
     scanOcrPage: scanComicOcrPage,
-    buildProgressRequest: buildComicProgressRequest,
   };
 };
 

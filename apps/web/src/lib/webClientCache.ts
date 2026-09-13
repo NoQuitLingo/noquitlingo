@@ -15,7 +15,10 @@ import { createIndexedDbClientCache } from "./indexedDbClientCache";
 import {
   createClientReadQueryClient,
   subscribeContentProgressChanged,
+  bindPageProgressSync,
 } from "@lumoralingo/shared";
+import { authFetch } from "../api/auth";
+import { getWebPageProgressStore } from "./webPageProgress";
 import { createWebMediaStorage } from "./webMediaStorage";
 import { getNativePdfSession } from "./nativePdfSession";
 import { createNativePdfCacheStorage } from "./nativePdfCacheStorage";
@@ -82,6 +85,11 @@ export function getWebClientCache(): ClientReadCache {
   const activeRuntime = runtime;
   const cache = runtime.cache;
   const unsubscribeMutations = bindClientCacheMutations(cache);
+  const unsubscribePageProgress = bindPageProgressSync(
+    cache,
+    getWebPageProgressStore(),
+    (path, init) => authFetch(path, init),
+  );
   // Mutations may happen while Home/Statistics are unmounted. Invalidate their
   // read models at the runtime owner, not only from a page's event listener.
   const unsubscribe = subscribeContentProgressChanged(() => {
@@ -90,6 +98,7 @@ export function getWebClientCache(): ClientReadCache {
   import.meta.hot?.dispose(() => {
     unsubscribe();
     unsubscribeMutations();
+    unsubscribePageProgress();
     liveQueries?.dispose();
     activeRuntime.dispose();
   });

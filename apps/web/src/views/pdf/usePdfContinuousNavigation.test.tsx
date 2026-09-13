@@ -3,14 +3,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const pdfApiMocks = vi.hoisted(() => ({
-  putPdfProgress: vi.fn(),
-}));
-
-vi.mock("../../api/pdf", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../api/pdf")>()),
-  putPdfProgress: pdfApiMocks.putPdfProgress,
-}));
+const saveProgress = vi.fn();
 
 import { usePdfContinuousNavigation } from "./usePdfContinuousNavigation";
 
@@ -19,6 +12,7 @@ const DOCUMENT_REVISION = `sha256:${"a".repeat(64)}`;
 const defaultOptions = {
   sourceId: "pdf:book:0",
   documentRevision: DOCUMENT_REVISION,
+  saveProgress,
   pageCount: 100,
   pageIndex: 50,
   onPageIndexChange: vi.fn(),
@@ -44,8 +38,8 @@ const rect = (top: number, bottom: number): DOMRect =>
 
 describe("usePdfContinuousNavigation", () => {
   beforeEach(() => {
-    pdfApiMocks.putPdfProgress.mockReset();
-    pdfApiMocks.putPdfProgress.mockResolvedValue(undefined);
+    saveProgress.mockReset();
+    saveProgress.mockResolvedValue(undefined);
     window.localStorage.clear();
   });
 
@@ -73,12 +67,8 @@ describe("usePdfContinuousNavigation", () => {
 
     expect(onPageIndexChange).toHaveBeenCalledTimes(1);
     expect(onPageIndexChange).toHaveBeenCalledWith(9);
-    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledTimes(1);
-    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
-      "pdf:book:0",
-      9,
-      DOCUMENT_REVISION,
-    );
+    expect(saveProgress).toHaveBeenCalledTimes(1);
+    expect(saveProgress).toHaveBeenCalledWith(9);
     expect(result.current.data.savingProgress).toBe(false);
   });
 
@@ -158,10 +148,6 @@ describe("usePdfContinuousNavigation", () => {
     act(() => frameCallback?.(0));
 
     await waitFor(() => expect(onPageIndexChange).toHaveBeenCalledWith(1));
-    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
-      "pdf:book:0",
-      1,
-      DOCUMENT_REVISION,
-    );
+    expect(saveProgress).toHaveBeenCalledWith(1);
   });
 });

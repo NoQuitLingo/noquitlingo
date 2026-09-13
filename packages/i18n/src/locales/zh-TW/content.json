@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "無法在此裝置上儲存閱讀位置。請保持閱讀器開啟並重試。",
+    "chooseTitle": "你想從哪裡繼續閱讀？",
+    "localChoice": "此裝置上的第 {{page}} 頁",
+    "remoteChoice": "另一次閱讀中的第 {{page}} 頁",
+    "choiceFailed": "無法更新閱讀位置，請重試。"
+  },
   "generic": {
     "noReadableText": "未找到可讀文字",
     "noReadableTextMessage": "此章節沒有可讀文字，請選擇其他章節繼續。",

@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "Deine Leseposition konnte auf diesem Gerät nicht gespeichert werden. Lass den Reader geöffnet und versuche es erneut.",
+    "chooseTitle": "Wo möchtest du weiterlesen?",
+    "localChoice": "Seite {{page}} auf diesem Gerät",
+    "remoteChoice": "Seite {{page}} aus deiner anderen Lesesitzung",
+    "choiceFailed": "Deine Leseposition konnte nicht aktualisiert werden. Versuche es erneut."
+  },
   "generic": {
     "noReadableText": "Kein lesbarer Text gefunden",
     "noReadableTextMessage": "Dieses Kapitel enthält keinen lesbaren Text. Wählen Sie ein anderes Kapitel aus, um fortzufahren.",

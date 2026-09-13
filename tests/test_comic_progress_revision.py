@@ -280,3 +280,70 @@ async def test_comic_progress_write_requires_revision_and_deleted_source_cannot_
         await write(db_session, revision, 1)
     assert deleted.value.status_code == 404
     assert await db_session.scalar(select(ContentProgress)) is None
+
+
+@pytest.mark.asyncio
+async def test_two_http_clients_conditionally_sync_real_indexed_comic(
+    comic_progress, db_session
+):
+    """Real HTTP/schema/file/index/transaction boundary, with isolated sessions."""
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from app.app_factory import register_exception_handlers
+
+    _, revision, _ = comic_progress
+    sessions = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    app = FastAPI()
+    app.include_router(router.router)
+    register_exception_handlers(app)
+
+    async def request_db():
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[router.get_db] = request_db
+    app.dependency_overrides[router.get_current_user_id] = lambda: "u1"
+    app.dependency_overrides[router.get_async_session_factory] = lambda: sessions
+    identity = {
+        "source_type": "comic",
+        "source_id": SOURCE_ID,
+        "document_revision": revision,
+    }
+    async with (
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as web,
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as mobile,
+    ):
+        initial = await web.get("/api/content/progress", params=identity)
+        assert initial.status_code == 200
+        base = initial.json()["progress_version"]
+        changes = [
+            {
+                **identity,
+                "progress_version": base,
+                "anchor": {"kind": "page", "index": index},
+            }
+            for index in (1, 2)
+        ]
+        responses = await asyncio.gather(
+            web.post("/api/content/progress/sync", json=changes[0]),
+            mobile.post("/api/content/progress/sync", json=changes[1]),
+        )
+        assert sorted(response.status_code for response in responses) == [200, 409]
+        winner = next(response for response in responses if response.status_code == 200)
+        assert winner.headers["cache-control"] == "no-store"
+        confirmed = await mobile.get("/api/content/progress", params=identity)
+        assert confirmed.json() == winner.json()
+        # A lost acknowledgement is safe to replay through the actual endpoint.
+        accepted_change = changes[responses.index(winner)]
+        replay = await mobile.post("/api/content/progress/sync", json=accepted_change)
+        assert replay.status_code == 200
+        assert replay.json() == winner.json()
+        # Existing clients still read/write the same persisted cursor.
+        backward = await web.put(
+            "/api/content/progress",
+            json={**identity, "anchor": {"kind": "page", "index": 0}},
+        )
+        assert backward.status_code == 200
+        assert (await mobile.get("/api/content/progress", params=identity)).json()[
+            "anchor"
+        ]["index"] == 0

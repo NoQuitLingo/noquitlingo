@@ -45,7 +45,7 @@ async function expectNoticeClearsThumbnailRail(page: Page, notice: Locator) {
   }
 }
 
-test("PDF restores its exact manifest before held HTTP, remains read-only until resume is confirmed, and withdraws forbidden previews", async ({
+test("PDF restores local progress during held HTTP, reports only local save failures, and withdraws forbidden content", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -79,7 +79,8 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
     }
     if (
       url.pathname === "/api/content/bundle" ||
-      url.pathname === "/api/content/progress"
+      url.pathname === "/api/content/progress" ||
+      url.pathname === "/api/content/progress/sync"
     ) {
       if (route.request().method() !== "GET") {
         writes.push(route.request().postDataJSON());
@@ -89,6 +90,8 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
             source_type: "pdf",
             document_revision: revision,
             anchor: { kind: "page", index: 1 },
+            progress_version: "2".padStart(64, "0"),
+            is_completed: true,
             updated_at: null,
           },
         });
@@ -135,6 +138,7 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
             source_type: "pdf",
             document_revision: revision,
             anchor: { kind: "page", index: 0 },
+            progress_version: "1".padStart(64, "0"),
             updated_at: null,
           },
         });
@@ -201,10 +205,7 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
       page.getByRole("heading", { name: "Cached PDF document" }),
     ).toBeVisible();
     await expect(page.getByLabel("PDF page 1 canvas")).toBeVisible();
-    await expectNoticeClearsThumbnailRail(
-      page,
-      page.getByRole("status").filter({ hasText: "You can browse this PDF." }),
-    );
+    await expect(page.getByRole("status")).toHaveCount(0);
     await expect
       .poll(() => reads.filter((read) => read.phase === "held").length)
       .toBe(2);
@@ -224,15 +225,31 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
   }
   await expect(
     page.getByRole("button", { name: "Try again", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(page.getByLabel("PDF page 2 canvas")).toBeVisible();
+  await expect(page.getByText("private PDF failure")).toHaveCount(0);
+  await page.evaluate(() => {
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.transaction.db.name === "lumoralingo-page-progress")
+        throw new DOMException("quota", "QuotaExceededError");
+      return original.apply(this, args);
+    };
+  });
+  await page
+    .getByRole("button", { name: "Previous page", exact: true })
+    .click();
   await expectNoticeClearsThumbnailRail(
     page,
-    page.getByRole("alert").filter({ hasText: "You can browse this PDF." }),
+    page
+      .getByRole("alert")
+      .filter({ hasText: "We couldn’t save your place on this device." }),
   );
-  await expect(page.getByText("private PDF failure")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Try again", exact: true }),
+  ).toBeVisible();
   phase = "denied";
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await expect(
     page.getByRole("heading", { name: "Cached PDF document" }),
   ).toHaveCount(0);
@@ -243,12 +260,22 @@ test("PDF restores its exact manifest before held HTTP, remains read-only until 
   expect(writes).toHaveLength(0);
   phase = "asset-denied";
   await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect.poll(() => deniedAssetReads).toBe(1);
+  await expect.poll(() => deniedAssetReads).toBeGreaterThanOrEqual(1);
   await expect(
     page.getByRole("heading", { name: "Cached PDF document" }),
   ).toHaveCount(0);
   await expect(page.getByText("private asset failure")).toHaveCount(0);
+  // A saved bookmark can sync while progress access is allowed, before an
+  // asset-only denial arrives. Once withdrawn, neither owner may retry itself.
+  const readsAfterDenial = deniedAssetReads;
+  const writesAfterDenial = writes.length;
   await page.clock.fastForward(10_000);
-  expect(deniedAssetReads).toBe(1);
-  expect(writes).toHaveLength(0);
+  expect(deniedAssetReads).toBe(readsAfterDenial);
+  expect(writes).toHaveLength(writesAfterDenial);
+  for (const write of writes)
+    expect(write).toMatchObject({
+      source_id: sourceId,
+      document_revision: revision,
+      anchor: { kind: "page", index: 1 },
+    });
 });

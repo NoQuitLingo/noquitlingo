@@ -199,15 +199,20 @@ async function mockPdfApis(page: Page) {
         await fulfillJson(route, buildPdfBundle());
         return true;
       case "/api/content/progress":
-        if (route.request().method() === "PUT") {
+      case "/api/content/progress/sync":
+        if (route.request().method() === "POST") {
           progressWrites.push(await readJsonBody(route));
           await fulfillJson(route, {
             source_type: "pdf",
             source_id: pdfSourceId,
             document_revision: pdfDocumentRevision,
-            anchor: { kind: "page", index: 2 },
+            anchor: progressWrites.at(-1)!.anchor,
+            progress_version: String(progressWrites.length + 1).padStart(
+              64,
+              "0",
+            ),
             updated_at: "2026-06-29T00:00:00.000Z",
-            is_completed: false,
+            is_completed: progressWrites.at(-1)!.is_completed,
           });
           return true;
         }
@@ -218,9 +223,10 @@ async function mockPdfApis(page: Page) {
           source_type: "pdf",
           source_id: pdfSourceId,
           document_revision: pdfDocumentRevision,
-          anchor: { kind: "page", index: 1 },
+          anchor: progressWrites.at(-1)?.anchor ?? { kind: "page", index: 1 },
+          progress_version: String(progressWrites.length + 1).padStart(64, "0"),
           updated_at: "2026-06-28T00:00:00.000Z",
-          is_completed: false,
+          is_completed: progressWrites.at(-1)?.is_completed ?? false,
         });
         return true;
       case "/api/content/ocr": {
@@ -420,16 +426,18 @@ async function mockComicApis(page: Page) {
         });
         return true;
       case "/api/content/progress":
-        if (route.request().method() === "PUT") {
+      case "/api/content/progress/sync":
+        if (route.request().method() === "POST") {
           progressWrites.push(await readJsonBody(route));
         }
         await fulfillJson(route, {
           source_type: "comic",
           source_id: comicSourceId,
           document_revision: comicDocumentRevision,
-          anchor: { kind: "page", index: 1 },
+          anchor: progressWrites.at(-1)?.anchor ?? { kind: "page", index: 1 },
+          progress_version: String(progressWrites.length + 1).padStart(64, "0"),
           updated_at: "2026-06-28T00:00:00.000Z",
-          is_completed: false,
+          is_completed: progressWrites.at(-1)?.is_completed ?? false,
         });
         return true;
       case "/api/content/ocr":

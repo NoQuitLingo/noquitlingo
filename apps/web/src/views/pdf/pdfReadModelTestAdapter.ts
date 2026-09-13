@@ -7,9 +7,20 @@ import {
 import {
   createClientReadQueryClient,
   usePdfReadModel,
+  createPageProgressStore,
 } from "@lumoralingo/shared";
-import { getPdfBundle, getPdfProgress } from "../../api/pdf";
+import { getPdfBundle, getPdfProgress, putPdfProgress } from "../../api/pdf";
 
+let bookmarks = new Map<string, string>();
+let remote = new Map<string, Record<string, unknown>>();
+let version = 1;
+const progressStore = createPageProgressStore({
+  getItem: (key) => bookmarks.get(key) ?? null,
+  setItem: (key, raw) => {
+    bookmarks.set(key, raw);
+  },
+  keys: () => [...bookmarks.keys()],
+});
 let cache: ClientReadCache;
 let storage: ReturnType<typeof createMemoryCacheStorage>;
 let queries: ReturnType<typeof createClientReadQueryClient>;
@@ -25,6 +36,9 @@ export function restartPdfReadModelTestRuntime() {
   createRuntime();
 }
 beforeEach(() => {
+  bookmarks = new Map();
+  remote = new Map();
+  version = 1;
   storage = createMemoryCacheStorage();
   createRuntime();
 });
@@ -36,7 +50,28 @@ afterEach(() => {
 
 // Existing renderer fixtures predate canonical bundle IDs/revisioned progress.
 // Supply their API envelope here; do not fake the cache or read-model lifecycle.
-const readResponse = async (path: string) => {
+const readResponse = async (path: string, init?: RequestInit) => {
+  if (path === "/api/content/progress/sync") {
+    const value = JSON.parse(init!.body as string);
+    const result = await putPdfProgress(
+      value.source_id,
+      value.anchor.index,
+      value.document_revision,
+    );
+    const response = {
+      ...result,
+      source_type: "pdf",
+      source_id: value.source_id,
+      document_revision: value.document_revision,
+      anchor: value.anchor,
+      is_completed: Boolean(
+        value.is_completed || remote.get(value.source_id)?.is_completed,
+      ),
+      progress_version: String(++version).padStart(64, "0"),
+    };
+    remote.set(value.source_id, response);
+    return Response.json(response);
+  }
   const url = new URL(path, "https://fixture.test");
   const sourceId = url.searchParams.get("source_id")!;
   const revision = url.searchParams.get("document_revision")!;
@@ -64,6 +99,8 @@ const readResponse = async (path: string) => {
     const progress = await getPdfProgress(sourceId, revision);
     return Response.json({
       ...progress,
+      progress_version: String(version).padStart(64, "0"),
+      ...remote.get(sourceId),
       source_id: sourceId,
       source_type: "pdf",
       document_revision: revision,
@@ -71,9 +108,9 @@ const readResponse = async (path: string) => {
   }
   throw new Error("Unexpected PDF read");
 };
-const request = async (path: string) => {
+const request = async (path: string, init?: RequestInit) => {
   try {
-    return await readResponse(path);
+    return await readResponse(path, init);
   } catch (error) {
     const status = (error as { status?: number } | null)?.status;
     if (typeof status === "number" && status >= 400 && status <= 599)
@@ -85,6 +122,7 @@ export const useWebPdfReadModel = (sourceId: string) =>
   usePdfReadModel({
     cache,
     request,
+    progressStore,
     queryClient: queries.client,
     sourceId,
     locale: "en-US",

@@ -6,6 +6,7 @@ import {
 import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
+  type PdfProgressHostMessage,
 } from "@lumoralingo/shared";
 import type { PdfCacheHostMessage } from "@lumoralingo/shared/client-cache";
 
@@ -93,6 +94,7 @@ export type PdfReaderErrorAction =
 export type PdfReaderShellFailureAction = "fallback_visual" | "show_error";
 
 export type NativePdfReaderMessage =
+  | PdfProgressHostMessage
   | PdfCacheHostMessage
   | {
       type: "SET_AUTH";

@@ -69,13 +69,16 @@ background request. A cached list is not a downloaded document/audio guarantee,
 and a failed request alone is not proof that the device is offline.
 
 Keep persistent recovery for missing required content, failed pagination at the
-list footer, and real save/sync or document-revision restrictions. Optional status
+list footer, and local persistence failures or document-revision restrictions. Optional status
 or transcript refreshes must not claim that healthy playback failed. Review still checks the current queue
 when starting; that internal check needs no landing-page announcement. PDF/Comic
-readers explain when unconfirmed reading positions prevent progress saving, but
-offer retry only after a failure or document change. Retained-content refresh
-failures alone do not produce a reader banner. Web and Mobile share the persistent
-restriction policy through `getVisualReaderNotice`.
+readers save genuine navigation to durable device bookmarks without waiting for
+remote confirmation. Normal offline saves, pending sync, and transient sync
+failures need no banner. Show retry for local save failure or document change;
+show a non-blocking position choice only on entry when two independently changed
+positions need reconciliation. Never interrupt active reading with a late jump
+or conflict prompt. Web and Mobile share save/document notices through
+`getVisualReaderNotice`.
 
 Keep failure domains separate: transcript/content-detail refresh failures do not
 mean audio failed, and a retained reading/study session did not fail to open.

@@ -26,6 +26,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { getVisualReaderNotice, type LookupOrigin } from "@lumoralingo/shared";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
+import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import {
   createVisualTextRegionActivityContribution,
   pdfActivity,
@@ -86,6 +87,7 @@ export default function PdfReaderView() {
   const loadNotice = bundle
     ? getVisualReaderNotice({
         sourceType: "pdf",
+        localSaveFailed: reader.data.localSaveFailed,
         resumeReady: Boolean(reader.data.resume),
         revisionChanged: reader.data.revisionChanged,
         refreshFailed: Boolean(reader.data.error),
@@ -247,7 +249,7 @@ export default function PdfReaderView() {
     [reader.data.identity],
   );
   const {
-    data: { readerMode, savingProgress, scrollPageIndexes, canUsePageGutters },
+    data: { readerMode, scrollPageIndexes, canUsePageGutters },
     refs: { readerViewportRef },
     actions: {
       goToPage,
@@ -265,9 +267,8 @@ export default function PdfReaderView() {
     },
   } = usePdfContinuousNavigation({
     sourceId,
-    progressReady: Boolean(
-      reader.data.resume && appliedResumeIdentity === reader.data.identity,
-    ),
+    progressReady: reader.actions.canWrite(),
+    saveProgress: reader.actions.saveProgress,
     documentRevision: bundle?.metadata?.document_revision ?? null,
     pageCount,
     pageIndex,
@@ -820,6 +821,13 @@ export default function PdfReaderView() {
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-[var(--lumoralingo-titlebar-height,0px)] flex flex-col overflow-hidden overscroll-none bg-surface-canvas text-text-primary">
+      <PageProgressChoice
+        conflict={reader.data.progressConflict}
+        onChoose={async (choice) => {
+          const page = await reader.actions.chooseProgress(choice);
+          if (page !== undefined) await goToPage(page);
+        }}
+      />
       <AppTopNav activeTab="sources" />
       <main className="relative flex min-h-0 flex-1 flex-col">
         <header
@@ -843,17 +851,12 @@ export default function PdfReaderView() {
             </h1>
             {pageCount > 0 ? (
               <p className="text-xs font-semibold text-text-muted">
-                {t(
-                  savingProgress
-                    ? "content:pdf.pageOfSaving"
-                    : "content:pdf.pageOf",
-                  {
-                    page: formatter.formatNumber(
-                      clampPageIndex(pageIndex, pageCount) + 1,
-                    ),
-                    total: formatter.formatNumber(pageCount),
-                  },
-                )}
+                {t("content:pdf.pageOf", {
+                  page: formatter.formatNumber(
+                    clampPageIndex(pageIndex, pageCount) + 1,
+                  ),
+                  total: formatter.formatNumber(pageCount),
+                })}
               </p>
             ) : null}
           </div>

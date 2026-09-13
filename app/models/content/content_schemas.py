@@ -34,6 +34,25 @@ class ContentProgressResponse(BaseModel):
     updated_at: Optional[datetime] = None
     is_completed: bool = False
     completed_at: Optional[datetime] = None
+    progress_version: str | None = None
+
+
+class PageProgressSyncRequest(BaseModel):
+    """A device bookmark and the server version observed before it was edited."""
+
+    model_config = ConfigDict(extra="forbid")
+    source_type: Literal["comic", "pdf"]
+    source_id: str = Field(min_length=1, max_length=2048)
+    document_revision: str = Field(pattern=r"^sha256:[a-f0-9]{64}$")
+    anchor: ContentAnchor
+    progress_version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    is_completed: bool = False
+
+    @model_validator(mode="after")
+    def require_page(self):
+        if self.anchor.kind != "page":
+            raise ValueError("Page progress requires a page anchor")
+        return self
 
 
 class ReadingProgressResolutionResponse(BaseModel):

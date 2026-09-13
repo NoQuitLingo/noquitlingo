@@ -62,6 +62,8 @@ vi.mock("../auth/accountProfiles", () => ({
 }));
 
 vi.mock("../utils/desktopBridge", () => mocks.desktopBridge);
+// This unit exercises header injection, not the application cache runtime.
+vi.mock("../lib/webClientCache", () => ({ getWebClientCache: vi.fn() }));
 
 import { apiGet, apiPost, authFetch } from "./auth";
 

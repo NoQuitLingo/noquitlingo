@@ -10,10 +10,12 @@ from app.models.content.content_schemas import (
     ContentAnchor,
     ContentProgressRequest,
     ContentProgressResponse,
+    PageProgressSyncRequest,
     ReadingProgressReplayRequest,
     ReadingProgressResolutionResponse,
 )
 from app.services.content.core import content_progress_service
+from app.services.content.core.page_progress_sync import sync_page_progress
 from app.services.content.comic.comic_revision_service import (
     resolve_comic_progress_revision,
 )
@@ -120,7 +122,15 @@ async def replay_reading_progress(
     return await replay_pending_reading_position(db, user_id=user_id, request=req)
 
 
-@router.get("/api/content/progress", response_model=ContentProgressResponse)
+def _no_store_progress(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store"
+
+
+@router.get(
+    "/api/content/progress",
+    response_model=ContentProgressResponse,
+    dependencies=[Depends(_no_store_progress)],
+)
 async def get_content_progress(
     source_type: str,
     source_id: str,
@@ -219,6 +229,26 @@ async def put_content_progress(
         payload=response.model_dump(mode="json"),
     )
     return response
+
+
+@router.post("/api/content/progress/sync", response_model=ContentProgressResponse)
+async def sync_content_page_progress(
+    req: PageProgressSyncRequest,
+    response: Response,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ContentProgressResponse:
+    response.headers["Cache-Control"] = "no-store"
+    await _resolve_visual_progress_revision(
+        db,
+        user_id=user_id,
+        source_type=req.source_type,
+        source_id=req.source_id,
+        requested_revision=req.document_revision,
+        require_revision=True,
+        lock_for_write=True,
+    )
+    return await sync_page_progress(db, user_id=user_id, request=req)
 
 
 @router.post("/api/content/activity")

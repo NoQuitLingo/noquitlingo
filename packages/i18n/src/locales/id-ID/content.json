@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "Posisi membaca tidak dapat disimpan di perangkat ini. Biarkan pembaca tetap terbuka dan coba lagi.",
+    "chooseTitle": "Dari mana Anda ingin melanjutkan membaca?",
+    "localChoice": "Halaman {{page}} di perangkat ini",
+    "remoteChoice": "Halaman {{page}} dari sesi membaca Anda yang lain",
+    "choiceFailed": "Posisi membaca tidak dapat diperbarui. Coba lagi."
+  },
   "generic": {
     "noReadableText": "Tidak ada teks yang dapat dibaca",
     "noReadableTextMessage": "Bab ini tidak berisi teks yang dapat dibaca. Pilih bab lain untuk melanjutkan.",

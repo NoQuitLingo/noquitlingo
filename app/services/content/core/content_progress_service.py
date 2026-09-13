@@ -906,6 +906,8 @@ async def save_content_progress(
     anchor: ContentAnchor,
     document_revision: str | None = None,
     prepared_epub: PreparedEpubProgressMetadata | None = None,
+    page_completed: bool = False,
+    commit: bool = True,
 ) -> ContentProgress:
     _validate_source_type(source_type)
     metadata = await resolve_content_unit_progress_metadata(
@@ -932,7 +934,9 @@ async def save_content_progress(
         SourceType.COMIC.value,
         SourceType.PDF.value,
     }
-    is_completed = is_page_completion_source and anchor.index + 1 >= metadata.total
+    is_completed = is_page_completion_source and (
+        page_completed or anchor.index + 1 >= metadata.total
+    )
     stmt = insert_for_session(db, ContentProgress).values(
         user_id=user_id,
         source_type=source_type,
@@ -1017,10 +1021,11 @@ async def save_content_progress(
             index_elements=["user_id", "source_type", "source_id"],
             set_=update_values,
         ).returning(ContentProgress)
-    result = await db.execute(stmt)
+    result = await db.execute(stmt.execution_options(populate_existing=True))
     progress = result.scalar_one_or_none()
     if progress is None:
-        await db.commit()
+        if commit:
+            await db.commit()
         existing = await get_content_progress(
             db,
             user_id=user_id,
@@ -1030,11 +1035,14 @@ async def save_content_progress(
         )
         if existing is None:
             raise HTTPException(status_code=500, detail="Content progress write failed")
-        if await _sync_sentence_progress_cursor(
-            db,
-            user_id=user_id,
-            progress=existing,
-            metadata=metadata,
+        if (
+            await _sync_sentence_progress_cursor(
+                db,
+                user_id=user_id,
+                progress=existing,
+                metadata=metadata,
+            )
+            and commit
         ):
             await db.commit()
             await cache_service.bump_version("content", user_id)
@@ -1045,8 +1053,9 @@ async def save_content_progress(
         progress=progress,
         metadata=metadata,
     )
-    await db.commit()
-    await cache_service.bump_version("content", user_id)
+    if commit:
+        await db.commit()
+        await cache_service.bump_version("content", user_id)
     return progress
 
 

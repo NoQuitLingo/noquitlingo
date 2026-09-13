@@ -28,6 +28,19 @@ import {
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 const activityProbe = createCurrentActivityTestProbe();
+const bookmarks = vi.hoisted(() => new Map<string, string>());
+vi.mock("../../lib/mobilePageProgress", async () => {
+  const { createPageProgressStore } = await import("@lumoralingo/shared");
+  return {
+    mobilePageProgressStore: createPageProgressStore({
+      getItem: (key: string) => bookmarks.get(key) ?? null,
+      setItem: (key: string, raw: string) => {
+        bookmarks.set(key, raw);
+      },
+      keys: () => [...bookmarks.keys()],
+    }),
+  };
+});
 const mobileStorageAsync = vi.hoisted(() => ({
   getItem: vi.fn().mockResolvedValue(null),
   setItem: vi.fn().mockResolvedValue(undefined),
@@ -369,6 +382,9 @@ describe("ComicReaderScreen OCR", () => {
   });
 
   beforeEach(() => {
+    bookmarks.clear();
+    const remote = new Map<string, Record<string, unknown>>();
+    let version = 1;
     pageImageRead.mockReset().mockImplementation(async () => ({
       file: null,
       updatedAt: Date.now(),
@@ -430,28 +446,48 @@ describe("ComicReaderScreen OCR", () => {
     comicReaderMocks.apiGet.mockImplementation(
       () => new Promise(() => undefined),
     );
-    comicReaderMocks.authFetch.mockImplementation(async (path: string) => {
-      const url = new URL(path, "https://test");
-      const sourceId = url.searchParams.get("source_id")!;
-      if (url.pathname === "/api/content/bundle") {
-        const payload = await (
-          sourceId.startsWith("pdf:")
-            ? comicReaderMocks.getPdfBundle
-            : comicReaderMocks.getComicBundle
-        )(sourceId);
-        return Response.json(manifestFixture(payload, sourceId));
-      }
-      if (url.pathname === "/api/content/progress") {
-        const revision = url.searchParams.get("document_revision");
-        const payload = await (
-          sourceId.startsWith("pdf:")
-            ? comicReaderMocks.getPdfProgress
-            : comicReaderMocks.getComicProgress
-        )(sourceId, revision);
-        return Response.json({ ...payload, document_revision: revision });
-      }
-      return new Response(null, { status: 503 });
-    });
+    comicReaderMocks.authFetch.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path === "/api/content/progress/sync") {
+          const value = JSON.parse(init!.body as string);
+          const result = await contentProgressApi.putProgress(value);
+          const response = {
+            ...result,
+            is_completed: Boolean(
+              value.is_completed || remote.get(value.source_id)?.is_completed,
+            ),
+            progress_version: String(++version).padStart(64, "0"),
+          };
+          remote.set(value.source_id, response);
+          return Response.json(response);
+        }
+        const url = new URL(path, "https://test");
+        const sourceId = url.searchParams.get("source_id")!;
+        if (url.pathname === "/api/content/bundle") {
+          const payload = await (
+            sourceId.startsWith("pdf:")
+              ? comicReaderMocks.getPdfBundle
+              : comicReaderMocks.getComicBundle
+          )(sourceId);
+          return Response.json(manifestFixture(payload, sourceId));
+        }
+        if (url.pathname === "/api/content/progress") {
+          const revision = url.searchParams.get("document_revision");
+          const payload = await (
+            sourceId.startsWith("pdf:")
+              ? comicReaderMocks.getPdfProgress
+              : comicReaderMocks.getComicProgress
+          )(sourceId, revision);
+          return Response.json({
+            ...payload,
+            progress_version: String(version).padStart(64, "0"),
+            ...remote.get(sourceId),
+            document_revision: revision,
+          });
+        }
+        return new Response(null, { status: 503 });
+      },
+    );
     vi.mocked(contentProgressApi.putProgress)
       .mockReset()
       .mockImplementation(async (request) => ({
@@ -1094,7 +1130,7 @@ describe("ComicReaderScreen OCR", () => {
     try {
       await renderReaderAndFlushEffects(<Reader itemId="book-one" />);
       expect(screen.getByTestId("visual-page-image")).toBeTruthy();
-      expect(screen.getByText(/Page progress is not saved/)).toBeTruthy();
+      expect(screen.queryByText(/Page progress is not saved/)).toBeNull();
       expect(screen.queryByTestId("visual-reader-retry")).toBeNull();
       fireEvent.press(screen.getByLabelText("Show comic controls"));
       fireEvent.press(screen.getByTestId("comic-reader-next-page"));
@@ -1236,7 +1272,7 @@ describe("ComicReaderScreen OCR", () => {
   );
 
   it.each(["comic", "pdf"] as const)(
-    "keeps a %s preview on resume failure and permits saving only after explicit confirmation",
+    "saves %s locally during remote failure and restores it after restart",
     async (kind) => {
       const { default: ComicReader, PdfReaderScreen } =
         await import("./ComicReaderScreen");
@@ -1266,7 +1302,7 @@ describe("ComicReaderScreen OCR", () => {
           <PdfReaderScreen itemId="pdf-one" />
         ),
       );
-      expect(screen.getByText(/Page progress is not saved/)).toBeTruthy();
+      expect(screen.queryByText(/Page progress is not saved/)).toBeNull();
       fireEvent.press(
         screen.getByLabelText(
           `Show ${kind === "comic" ? "comic" : "PDF"} controls`,
@@ -1275,21 +1311,50 @@ describe("ComicReaderScreen OCR", () => {
       fireEvent.press(screen.getByTestId("comic-reader-next-page"));
       await settleSaveTimer();
       expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+      expect([...bookmarks.values()].map((raw) => JSON.parse(raw))).toEqual([
+        expect.objectContaining({
+          sourceType: kind,
+          pageIndex: 1,
+          pending: true,
+        }),
+      ]);
+      await cleanupAsync();
+      await renderReaderAndFlushEffects(
+        kind === "comic" ? (
+          <ComicReader itemId="book-one" />
+        ) : (
+          <PdfReaderScreen itemId="pdf-one" />
+        ),
+      );
+      expect(
+        new URL(
+          screen.getByTestId("visual-page-image").props.source.uri,
+          "https://test",
+        ).searchParams.get("path"),
+      ).toBe("pages/1");
       unavailable = false;
-      fireEvent.press(screen.getByTestId("visual-reader-retry"));
-      await waitFor(
-        () =>
-          expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
-            expect.objectContaining({
-              source_type: kind,
-              anchor: { kind: "page", index: 1 },
-              document_revision:
-                kind === "pdf"
-                  ? PDF_DOCUMENT_REVISION
-                  : COMIC_DOCUMENT_REVISION,
-            }),
-          ),
-        { timeout: 2_000 },
+      // A previously unseen remote position is never overwritten on reconnect.
+      await cleanupAsync();
+      await renderReaderAndFlushEffects(
+        kind === "comic" ? (
+          <ComicReader itemId="book-one" />
+        ) : (
+          <PdfReaderScreen itemId="pdf-one" />
+        ),
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByText("Where would you like to continue?"),
+        ).toBeTruthy(),
+      );
+      fireEvent.press(screen.getByText("Page 2 on this device"));
+      await waitFor(() =>
+        expect(contentProgressApi.putProgress).toHaveBeenCalledWith(
+          expect.objectContaining({
+            source_type: kind,
+            anchor: { kind: "page", index: 1 },
+          }),
+        ),
       );
     },
   );
@@ -1489,7 +1554,7 @@ describe("ComicReaderScreen OCR", () => {
             screen.getByTestId("visual-page-image").props.source.uri,
             "https://test",
           ).searchParams.get("path"),
-        ).toBe("pages/0"),
+        ).toBe("pages/1"),
       );
       await act(async () => {
         releaseWrite({
@@ -1517,7 +1582,12 @@ describe("ComicReaderScreen OCR", () => {
       expect(
         screen.queryByLabelText("OCR region Retired account OCR"),
       ).toBeNull();
-      expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+      // The new admission may replay the same durable write; the retired
+      // callback must neither publish nor delete its replacement's bookmark.
+      expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(2);
+      expect([...bookmarks.values()].map((raw) => JSON.parse(raw))).toEqual([
+        expect.objectContaining({ scope: "reader-account", pageIndex: 1 }),
+      ]);
     } finally {
       releaseWrite?.({});
       releaseOcr?.(readyOcrResponse);

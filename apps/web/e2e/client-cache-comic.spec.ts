@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readPageBookmark } from "./helpers/pageBookmark";
 import {
   e2eAccessToken,
   fulfillCommonAuthenticatedRoute,
@@ -56,11 +57,12 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
     }
     if (
       url.pathname === "/api/content/bundle" ||
-      url.pathname === "/api/content/progress"
+      url.pathname === "/api/content/progress" ||
+      url.pathname === "/api/content/progress/sync"
     ) {
       const requestedPhase = phase;
       const revision = currentRevision();
-      if (route.request().method() === "PUT") {
+      if (route.request().method() === "POST") {
         const write = route.request().postDataJSON();
         writes.push(write);
         await route.fulfill({
@@ -69,7 +71,8 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
             source_type: "comic",
             document_revision: revision,
             anchor: write.anchor,
-            is_completed: false,
+            progress_version: String(writes.length + 1).padStart(64, "0"),
+            is_completed: write.is_completed,
           },
         });
         return true;
@@ -113,7 +116,12 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
             source_id: sourceId,
             source_type: "comic",
             document_revision: revision,
-            anchor: { kind: "page", index: requestedPhase === "held" ? 2 : 0 },
+            anchor: {
+              kind: "page",
+              index:
+                revision === revisionB ? 0 : (writes.at(-1)?.anchor.index ?? 0),
+            },
+            progress_version: String(writes.length + 1).padStart(64, "0"),
             is_completed: false,
           },
         });
@@ -227,13 +235,15 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
         (read) => read.phase === "held" && read.path.endsWith("bundle"),
       )?.validator,
     ).toBe(`"comic-${revisionA}"`);
-    await expect(page.getByText(/Page progress is not saved/)).toBeVisible();
+    await expect(page.getByText(/Page progress is not saved/)).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Try again", exact: true }),
     ).toHaveCount(0);
     await page.getByRole("button", { name: "Next page", exact: true }).click();
     await expect(currentPage("Page 2/3")).toBeVisible();
-    await page.clock.fastForward(2_000);
+    await expect
+      .poll(() => readPageBookmark(page, sourceId))
+      .toMatchObject({ pageIndex: 1, pending: true });
     expect(writes).toHaveLength(0);
   } finally {
     release();
@@ -244,8 +254,10 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
     page.getByRole("button", { name: "Try again", exact: true }),
   ).toHaveCount(0);
   await expect(currentPage("Page 2/3")).toBeVisible();
-  await page.clock.fastForward(2_000);
   await expect.poll(() => writes.length).toBe(1);
+  await expect
+    .poll(() => readPageBookmark(page, sourceId))
+    .toMatchObject({ pageIndex: 1, pending: false });
   expect(writes[0]).toMatchObject({
     document_revision: revisionA,
     anchor: { index: 1 },
@@ -256,10 +268,11 @@ test("Comic restores directory before held HTTP, preserves manual navigation, an
   await expect(
     page.getByRole("banner").getByText("Cached comic", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/Page progress is not saved/)).toBeVisible();
+  await expect(page.getByText(/Page progress is not saved/)).toHaveCount(0);
+  await expect(currentPage("Page 2/3")).toBeVisible();
   expect(writes).toHaveLength(1);
   phase = "denied";
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await expect(
     page.getByRole("banner").getByText("Cached comic", { exact: true }),
   ).toHaveCount(0);

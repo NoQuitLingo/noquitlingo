@@ -7,15 +7,14 @@ describe.each(["pdf", "comic"] as const)("%s reader notices", (sourceType) => {
     expect(getVisualReaderNotice({ sourceType, resumeReady: true })).toBeNull();
   });
 
-  it("explains pending progress without offering a retry before anything fails", () => {
-    expect(getVisualReaderNotice({ sourceType, resumeReady: false })).toEqual({
-      message: message(`content:${sourceType}.resumePendingPreview`),
-      retryable: false,
-    });
+  it("keeps pending remote progress silent", () => {
+    expect(
+      getVisualReaderNotice({ sourceType, resumeReady: false }),
+    ).toBeNull();
   });
 
   it.each(["progressFailed", "refreshFailed"] as const)(
-    "keeps the progress restriction actionable after %s",
+    "keeps transient remote %s silent",
     (failure) => {
       expect(
         getVisualReaderNotice({
@@ -23,12 +22,22 @@ describe.each(["pdf", "comic"] as const)("%s reader notices", (sourceType) => {
           resumeReady: false,
           [failure]: true,
         }),
-      ).toEqual({
-        message: message(`content:${sourceType}.resumePendingPreview`),
-        retryable: true,
-      });
+      ).toBeNull();
     },
   );
+
+  it("makes local persistence failure actionable", () => {
+    expect(
+      getVisualReaderNotice({
+        sourceType,
+        resumeReady: true,
+        localSaveFailed: true,
+      }),
+    ).toEqual({
+      message: message("content:pageProgress.localSaveFailed"),
+      retryable: true,
+    });
+  });
 
   it("keeps retained-document background refresh failures silent", () => {
     expect(

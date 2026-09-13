@@ -71,27 +71,24 @@ describe("ComicReaderView OCR behavior", () => {
       <ComicReaderShell
         {...baseProps}
         onRetryLoad={onRetryLoad}
-        readerNotice={{
-          message: describeMessage("content:comic.resumePendingPreview"),
-          retryable: false,
-        }}
+        readerNotice={null}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /Page progress is not saved/,
-    );
+    expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     view.rerender(
       <ComicReaderShell
         {...baseProps}
         onRetryLoad={onRetryLoad}
         readerNotice={{
-          message: describeMessage("content:comic.refreshFailed"),
+          message: describeMessage("content:pageProgress.localSaveFailed"),
           retryable: true,
         }}
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/You can keep reading/);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /save your place on this device/,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(onRetryLoad).toHaveBeenCalledOnce();
     view.rerender(

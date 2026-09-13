@@ -1,4 +1,11 @@
 {
+  "pageProgress": {
+    "localSaveFailed": "No pudimos guardar tu posición en este dispositivo. Mantén el lector abierto e inténtalo de nuevo.",
+    "chooseTitle": "¿Desde dónde quieres continuar?",
+    "localChoice": "Página {{page}} en este dispositivo",
+    "remoteChoice": "Página {{page}} de tu otra sesión de lectura",
+    "choiceFailed": "No pudimos actualizar tu posición. Inténtalo de nuevo."
+  },
   "generic": {
     "noReadableText": "No se encontró texto legible",
     "noReadableTextMessage": "Este capítulo no contiene texto legible. Elige otro capítulo para continuar.",

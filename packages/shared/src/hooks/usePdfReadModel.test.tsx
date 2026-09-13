@@ -11,6 +11,15 @@ import {
 import { createClientReadQueryClient } from "./clientReadQueryLifecycle";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { usePdfReadModel } from "./usePdfReadModel";
+import { createPageProgressStore } from "../utils/pageProgressStore";
+let bookmarks = new Map<string, string>();
+const progressStore = createPageProgressStore({
+  getItem: (key) => bookmarks.get(key) ?? null,
+  setItem: (key, raw) => {
+    bookmarks.set(key, raw);
+  },
+  keys: () => [...bookmarks.keys()],
+});
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -57,6 +66,7 @@ function Harness() {
   model = usePdfReadModel({
     cache,
     request,
+    progressStore,
     sourceId,
     locale: "en-US",
     queryClient: queries.client,
@@ -86,6 +96,7 @@ const response = (path: string) =>
           source_id: sourceId,
           source_type: "pdf",
           document_revision: revision,
+          progress_version: "1".repeat(64),
           anchor: { kind: "page", index: 1 },
         },
   );
@@ -93,6 +104,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));
   revision = revisionA;
+  bookmarks = new Map();
   storage = createMemoryCacheStorage();
   cache = new ClientReadCache(storage);
   cache.setScope("alice");
@@ -158,7 +170,7 @@ describe("PDF directory and live resume", () => {
     await mount();
     expect(model.data.manifest?.title).toBe("Saved PDF");
     expect(model.data.savedPreview).toBe(true);
-    expect(model.data.resume).toBeUndefined();
+    expect(model.data.resume).toEqual({ pageIndex: 1 });
     expect(model.data.loading).toBe(false);
     expect(release).toHaveLength(2);
     await act(async () => release.forEach((done) => done()));
@@ -174,7 +186,8 @@ describe("PDF directory and live resume", () => {
     await mount();
     expect(model.data.manifest?.title).toBe("Saved PDF");
     expect(model.data.resume).toBeUndefined();
-    expect(model.data.progressError).toMatchObject({ code: "unavailable" });
+    expect(model.data.localSaveFailed).toBe(false);
+    expect(model.actions.canWrite()).toBe(true);
     request.mockImplementation(async (path) => response(path));
     await act(async () => {
       await model.actions.retry();
@@ -212,9 +225,7 @@ describe("PDF directory and live resume", () => {
     await mount();
     expect(model.data.manifest?.metadata.document_revision).toBe(revisionA);
     expect(model.data.resume).toBeUndefined();
-    expect(model.data.progressError).toMatchObject({
-      code: "invalid-response",
-    });
+    expect(bookmarks.size).toBe(0);
   });
   it("replaces the manifest revision without reusing the old resume response", async () => {
     await mount();
