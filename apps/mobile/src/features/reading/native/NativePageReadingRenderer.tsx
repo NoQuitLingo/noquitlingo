@@ -86,6 +86,7 @@ interface NativePageReadingRendererProps {
   onNavigateToSection?: (sourceId: string) => void | Promise<void>;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisiblePageChange?: (event: VisiblePageProgressEvent) => void;
+  onUserScrollBegin?: () => void;
 }
 
 export interface NativePageReadingRendererHandle {
@@ -233,6 +234,7 @@ export const NativePageReadingRenderer = forwardRef<
     onNavigateToSection,
     onImagePress,
     onVisiblePageChange,
+    onUserScrollBegin,
   },
   ref,
 ) {
@@ -961,6 +963,7 @@ export const NativePageReadingRenderer = forwardRef<
           getItemType={getPageReadingItemType}
           scrollEventThrottle={16}
           onScroll={handleScroll}
+          onScrollBeginDrag={onUserScrollBegin}
           onTouchCancel={resetPullProgress}
           onViewableItemsChanged={handleViewableItemsChanged}
           onContentSizeChange={(_width: number, height: number) => {

@@ -19,6 +19,7 @@ from app.models.orm import (
 from app.services.content.core import content_progress_service as progress_service
 from app.services.content.core.content_progress_resolution_service import (
     resolve_reading_progress,
+    resolve_reading_progress_state,
 )
 from app.services.content.reading.epub_unit_migration import (
     build_epub_unit_alias_payload,
@@ -153,6 +154,146 @@ async def resolve(
         source_type=source_type,
         source_id=source_id,
         anchor=ContentAnchor(kind=kind, index=index),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("plain", [False, True])
+async def test_local_reading_replay_retains_completion_and_returns_current_version(
+    db_session, plain
+):
+    await seed(db_session, plain=plain)
+    source_type = "plain_text" if plain else "epub"
+    source_id = "plain_text:book:0" if plain else FIRST_ID
+    revision = "b" * 64 if plain else ARTIFACT
+    last_index = 99 if plain else 39
+    initial = await resolve(
+        db_session, source_type=source_type, source_id=source_id, index=last_index
+    )
+    assert initial.document_revision == revision
+    request = replay_request(initial, source_id=source_id, index=last_index).model_copy(
+        update={"document_revision": revision, "is_completed": True}
+    )
+    response = await replay_reading_progress(
+        db_session, user_id="owner", request=request
+    )
+    observed = await resolve(
+        db_session, source_type=source_type, source_id=source_id, index=3
+    )
+    assert response.progress_version == observed.progress_version
+    assert response.is_completed
+    backward = replay_request(observed, source_id=source_id, index=3).model_copy(
+        update={"document_revision": revision}
+    )
+    moved = await replay_reading_progress(db_session, user_id="owner", request=backward)
+    assert moved.anchor.index == 3
+    assert moved.is_completed
+    cursor = await db_session.scalar(
+        select(ContentProgressCursor).where(
+            ContentProgressCursor.content_id == source_id
+        )
+    )
+    assert cursor.position_seconds == 4
+    assert cursor.locator["sentence_index"] == 3
+    assert cursor.is_finished
+    # Lost ACK of a backward move returns the same token, not another write.
+    replayed = await replay_reading_progress(
+        db_session, user_id="owner", request=backward
+    )
+    assert replayed.progress_version == moved.progress_version
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("plain", [False, True])
+async def test_local_reading_replay_rejects_a_foreign_document_even_with_fresh_versions(
+    db_session, plain
+):
+    await seed(db_session, plain=plain)
+    source_id = "plain_text:book:0" if plain else FIRST_ID
+    observed = await resolve(
+        db_session,
+        source_type="plain_text" if plain else "epub",
+        source_id=source_id,
+        index=3,
+    )
+    request = replay_request(observed, source_id=source_id, index=3).model_copy(
+        update={"document_revision": "f" * 64}
+    )
+    with pytest.raises(ApplicationError) as error:
+        await replay_reading_progress(db_session, user_id="owner", request=request)
+    assert error.value.status_code == 409
+    assert (
+        await db_session.scalar(select(func.count()).select_from(ContentProgress)) == 0
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("plain", [False, True])
+async def test_bookmark_activity_counts_words_without_moving_resume_or_rotating_its_token(
+    db_session, plain
+):
+    _, units = await seed(db_session, plain=plain)
+    units[0].word_count = 1000
+    await db_session.flush()
+    source_type = "plain_text" if plain else "epub"
+    source_id = "plain_text:book:0" if plain else FIRST_ID
+    initial = await resolve(
+        db_session, source_type=source_type, source_id=source_id, index=3
+    )
+    request = replay_request(initial, source_id=source_id, index=3).model_copy(
+        update={"document_revision": initial.document_revision}
+    )
+    written = await replay_reading_progress(
+        db_session, user_id="owner", request=request
+    )
+    prepared = await resolve_reading_progress_state(
+        db_session,
+        user_id="owner",
+        source_type=source_type,
+        source_id=source_id,
+        anchor=ContentAnchor(kind="sentence", index=30),
+        lock_for_replay=True,
+    )
+    activity = await progress_service.record_content_activity(
+        db_session,
+        user_id="owner",
+        source_type=source_type,
+        source_id=source_id,
+        mode="reading",
+        local_date=NOW.date(),
+        active_seconds_delta=30,
+        anchor=ContentAnchor(kind="sentence", index=30),
+        update_resume=False,
+        prepared_reading_metadata=prepared.metadata,
+    )
+    assert activity.active_seconds == 30
+    assert activity.word_count_delta > 0
+    observed = await resolve(
+        db_session, source_type=source_type, source_id=source_id, index=3
+    )
+    assert observed.progress.anchor.index == 3
+    assert observed.progress_version == written.progress_version
+
+
+@pytest.mark.asyncio
+async def test_bookmark_activity_does_not_create_a_default_resume_before_sync(
+    db_session,
+):
+    await seed(db_session, plain=True)
+    activity = await progress_service.record_content_activity(
+        db_session,
+        user_id="owner",
+        source_type="plain_text",
+        source_id="plain_text:book:0",
+        mode="reading",
+        local_date=NOW.date(),
+        active_seconds_delta=30,
+        anchor=ContentAnchor(kind="sentence", index=3),
+        update_resume=False,
+    )
+    assert activity.active_seconds == 30
+    assert (
+        await db_session.scalar(select(func.count()).select_from(ContentProgress)) == 0
     )
 
 

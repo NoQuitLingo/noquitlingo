@@ -85,7 +85,7 @@ async function replayReceipt({
   const sourceType = current.request.source_type;
   if (
     (sourceType !== "epub" && sourceType !== "plain_text") ||
-    current.request.anchor.kind !== "sentence"
+    (current.request.anchor.kind !== "sentence" && !current.localCoreRevision)
   )
     throw new Error("Unsupported reading replay receipt");
   if (!current.replayBasis) {
@@ -133,6 +133,12 @@ async function replayReceipt({
           anchor: { ...current!.request.anchor },
           content_version: basis.content_version,
           progress_version: basis.progress_version,
+          ...(current!.localCoreRevision
+            ? {
+                document_revision: current!.request.document_revision,
+                is_completed: current!.isCompleted ?? false,
+              }
+            : {}),
         },
         requestSignal,
       ),

@@ -41,6 +41,15 @@ progress saves without HTTP confirmation; remote writes still require the exact
 revision and an observed progress version. See
 [Local-first page progress](../plans/2026-09-13-local-first-page-progress.md).
 
+Normal Mobile EPUB/plain-text Reading uses a separate durable bookmark and the
+existing conditional Reading outbox; Web/Desktop reader integration remains
+incomplete. Live learning-state readiness must
+remain distinct from local progress readiness; Sentence Study and Review retain
+their live gates. Reading `content_version` is anchor-bound: new navigation compares
+`progress_version` after exact-document checks, then stages its own content token.
+Frozen outbox receipts must still retain both original tokens unchanged. See
+[Local-first Reading progress](../plans/2026-09-14-local-first-reading-progress.md).
+
 ## Scope, Identity, And Authentication
 
 Create scopes with `createCacheScope`. A protected scope contains the normalized

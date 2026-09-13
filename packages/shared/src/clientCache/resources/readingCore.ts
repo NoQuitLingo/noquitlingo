@@ -159,6 +159,7 @@ function metadata(value: unknown): Record<string, unknown> {
       "source_item_id",
       "source_format",
       "artifact_key",
+      "document_revision",
       "start_fragment",
       "end_fragment",
       "split_strategy",

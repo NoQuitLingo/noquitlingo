@@ -134,6 +134,24 @@ adb devices -l
 
 Continue after `sys.boot_completed` returns `1` and the device state is `device`.
 
+### Real Backend Outage Tests
+
+Removing or replacing an `adb reverse` mapping does not necessarily terminate
+already-established HTTP connections. A successful reverse-table change is not
+proof that the app lost backend access. Keep Metro reachable separately, and use
+a test-owned loopback forwarding proxy that can destroy existing connections and
+reject new ones. Successful responses must still come from the real backend.
+Observe server progress through an independent host-side client so a still-working
+native connection cannot be mistaken for an offline local save. Reconnect plus a
+real foreground transition can exercise the native sync lifecycle without faking
+NetInfo events. Restore only the reverse mappings and processes the test owned.
+
+After native restart, wait for the requested sentence to be visible, not merely
+for any sentence node to appear: initial layout can briefly show the start of the
+chapter before restoration finishes. Verify that this layout phase does not write
+progress. Use stable persisted write identity/ACK state before stopping a scrolling
+reader, rather than racing momentum or the first intermediate save.
+
 ## 2. Start Dev Client
 
 ```powershell

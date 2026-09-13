@@ -12,9 +12,11 @@ import { createMobileCacheDatabase } from "./mobileCacheDatabase";
 import {
   subscribeContentProgressChanged,
   bindPageProgressSync,
+  bindReadingBookmarkSync,
 } from "@lumoralingo/shared";
 import { authFetch } from "@lumoralingo/api";
 import { mobilePageProgressStore } from "./mobilePageProgress";
+import { mobileStorageAsync } from "./mmkvStorage";
 
 let openedStorage: Promise<ClientCacheStorage> | undefined;
 let retryStorageAfter = 0;
@@ -78,6 +80,7 @@ export function getMobileClientCache(): ClientReadCache {
   const cache = runtime.cache;
   bindClientCacheMutations(cache);
   bindPageProgressSync(cache, mobilePageProgressStore, authFetch);
+  bindReadingBookmarkSync(cache, mobileStorageAsync);
   subscribeContentProgressChanged(() => {
     void cache.refresh(["user-state-preview", "statistics"]);
   });

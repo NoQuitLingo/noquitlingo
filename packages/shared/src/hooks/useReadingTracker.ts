@@ -16,6 +16,7 @@ import { getPlatformAdapter, type StorageAdapter } from "../platform/adapter";
 import { notifyContentProgressChanged } from "../utils/contentProgressEvents";
 import { reportSharedActionFailure } from "../utils/actionFailureFeedback";
 import type { ReadingProgressBinding } from "../utils/readingProgressBinding";
+import type { ReadingBookmarkWriter } from "../utils/readingBookmarkController";
 import {
   acknowledgeReadingProgressOutbox,
   readReadingProgressOutbox,
@@ -36,6 +37,7 @@ export interface UseReadingTrackerProps {
   enabled?: boolean;
   binding: ReadingProgressBinding | undefined;
   ownerKey?: string;
+  progress?: ReadingBookmarkWriter;
   onPermissionDenied?: (status: 401 | 403) => void;
 }
 
@@ -125,6 +127,7 @@ export function useReadingTracker({
   enabled = true,
   binding,
   ownerKey,
+  progress,
   onPermissionDenied,
 }: UseReadingTrackerProps) {
   if (enabled && !binding)
@@ -132,8 +135,12 @@ export function useReadingTracker({
   // Old callbacks and cleanup retain their own mutable state after an account
   // or route change; they cannot read the next owner's source/anchor refs.
   const owner = useMemo(
-    () => ({ ...createTrackerOwner(articleId, sourceType), binding }),
-    [articleId, sourceType, binding, ownerKey],
+    () => ({
+      ...createTrackerOwner(articleId, sourceType),
+      binding,
+      progressClaimed: { current: !progress },
+    }),
+    [articleId, sourceType, binding, ownerKey, progress],
   );
   const {
     sourceIdRef,
@@ -274,6 +281,7 @@ export function useReadingTracker({
   );
 
   const retryPendingProgress = useCallback((): Promise<void> => {
+    if (progress) return progress.sync();
     const storage = getPlatformAdapter()?.storage;
     const retrySourceType = sourceTypeRef.current;
     const retrySourceId = sourceIdRef.current;
@@ -288,7 +296,7 @@ export function useReadingTracker({
       );
       if (receipt) await sendBoundReceipt(storage, receipt);
     });
-  }, [binding, enqueueProgressWrite, owner, sendBoundReceipt]);
+  }, [binding, enqueueProgressWrite, owner, progress, sendBoundReceipt]);
 
   const flushProgress = useCallback((): Promise<void> => {
     if (!binding) return progressWriteChainRef.current;
@@ -299,7 +307,9 @@ export function useReadingTracker({
       stateRef.current.progressSuppressed ||
       !sourceIdRef.current
     ) {
-      return progressWriteChainRef.current;
+      return progress && binding.isCurrent()
+        ? progressWriteChainRef.current.then(() => progress.sync())
+        : progressWriteChainRef.current;
     }
 
     if (timerRef.current.progress) {
@@ -314,6 +324,11 @@ export function useReadingTracker({
     };
     stateRef.current.progressDirty = false;
 
+    if (progress) {
+      const saved = progress.save(request);
+      progressWriteChainRef.current = saved.catch(() => undefined);
+      return saved;
+    }
     const storage = getPlatformAdapter()?.storage;
     if (!storage) {
       stateRef.current.progressDirty = true;
@@ -339,7 +354,7 @@ export function useReadingTracker({
       }
       await sendBoundReceipt(storage, receipt);
     });
-  }, [binding, enqueueProgressWrite, owner, sendBoundReceipt]);
+  }, [binding, enqueueProgressWrite, owner, progress, sendBoundReceipt]);
 
   const scheduleProgressFlush = useCallback(() => {
     if (timerRef.current.progress) {
@@ -370,6 +385,13 @@ export function useReadingTracker({
       ...(stateRef.current.currentAnchor
         ? { anchor: stateRef.current.currentAnchor }
         : {}),
+      ...(progress
+        ? {
+            update_resume: false,
+            document_revision: progress.documentRevision,
+            ...(!progress.documentRevision ? { anchor: null } : {}),
+          }
+        : {}),
     };
 
     // Reserve the whole-second delta before awaiting. Focus cleanup and
@@ -394,7 +416,7 @@ export function useReadingTracker({
         severity: "warning",
       });
     }
-  }, [binding, owner, recordActiveTime, reportPermissionDenied]);
+  }, [binding, owner, progress, recordActiveTime, reportPermissionDenied]);
 
   const onInteraction = useCallback(() => {
     if (!trackingEnabledRef.current || !binding?.isCurrent()) {
@@ -416,20 +438,30 @@ export function useReadingTracker({
 
       onInteraction();
 
-      if (stateRef.current.progressSuppressed) {
+      if (
+        stateRef.current.progressSuppressed ||
+        !owner.progressClaimed.current
+      ) {
         return;
       }
 
       stateRef.current.currentAnchor = normalized;
       stateRef.current.progressDirty = true;
 
-      if (options.immediate) {
+      if (progress || options.immediate) {
         void flushProgress();
         return;
       }
       scheduleProgressFlush();
     },
-    [binding, flushProgress, onInteraction, owner, scheduleProgressFlush],
+    [
+      binding,
+      flushProgress,
+      onInteraction,
+      owner,
+      progress,
+      scheduleProgressFlush,
+    ],
   );
 
   const setProgressSuppressed = useCallback(
@@ -572,7 +604,13 @@ export function useReadingTracker({
     retryPendingProgress,
   ]);
 
+  const claimProgressOwnership = useCallback(() => {
+    if (trackingEnabledRef.current && binding?.isCurrent())
+      owner.progressClaimed.current = true;
+  }, [binding, owner]);
+
   return {
+    claimProgressOwnership,
     setContentSource,
     onSentenceView,
     onPageView,

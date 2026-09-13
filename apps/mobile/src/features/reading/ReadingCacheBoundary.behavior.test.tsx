@@ -22,17 +22,24 @@ import { authService } from "@lumoralingo/api";
 import {
   createClientReadQueryClient,
   setPlatformAdapter,
+  createReadingProgressBinding,
+  readingBookmarkIdentity,
+  readingBookmarkKey,
+  observeReadingBookmark,
+  type ReadingBookmarkOwner,
 } from "@lumoralingo/shared";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
   readingCoreResource,
+  type ReadingCore,
 } from "@lumoralingo/shared/client-cache";
 import {
   ReadingCacheBoundary,
   type CachedMobileReader,
 } from "./ReadingCacheBoundary";
+import { ReadingLocalSaveNotice } from "./ReadingLocalSaveNotice";
 
 const fixture = vi.hoisted(() => ({
   cache: null as unknown as ClientReadCache,
@@ -83,7 +90,7 @@ const id = "epub:book@u8:0";
 const revision = "a".repeat(64);
 const scope = createCacheScope("https://reader.test", "account-a");
 const pendingKey = `lumoralingo:content-progress-pending:v1:account-a:https%3A%2F%2Freader.test:epub:${encodeURIComponent(id)}`;
-const core = (title = "Saved chapter") => ({
+const core = (title = "Saved chapter"): ReadingCore => ({
   requested_source_id: id,
   id,
   source_type: "epub",
@@ -94,6 +101,7 @@ const core = (title = "Saved chapter") => ({
   blocks: [
     {
       type: "paragraph",
+      white_space: "normal",
       text: "One. Two. Three.",
       sentences: ["One.", "Two.", "Three."],
     },
@@ -140,6 +148,32 @@ type RequestMock = Mock<
 let coreRequest: RequestMock;
 let liveRequest: RequestMock;
 let progressIndex: number;
+let progressVersion: string;
+const bookmarkOwner = (): ReadingBookmarkOwner => ({
+  storage,
+  binding: createReadingProgressBinding(
+    scope,
+    () => authService.getSessionScope() === scope,
+  ),
+  identity: readingBookmarkIdentity(core()),
+  signal: new AbortController().signal,
+});
+const bookmarkKey = () =>
+  readingBookmarkKey(bookmarkOwner().binding, bookmarkOwner().identity);
+const bookmark = () => JSON.parse(saved.get(bookmarkKey())!);
+async function navigate(index: number, reader = readyReader!) {
+  await act(async () => {
+    reader.tracker.claimProgressOwnership();
+    reader.tracker.setProgressSuppressed(false);
+    reader.tracker.onSentenceView(index);
+  });
+  await waitFor(() => expect(bookmark().anchor.index).toBe(index));
+}
+async function syncProgress() {
+  await act(async () => {
+    await readyReader!.tracker.flushProgress();
+  });
+}
 let readyReader: CachedMobileReader | undefined;
 function InteractiveReader({ reader }: { reader: CachedMobileReader }) {
   readyReader = reader;
@@ -150,9 +184,14 @@ function InteractiveReader({ reader }: { reader: CachedMobileReader }) {
     };
   }, []);
   return (
-    <Text testID="interactive-reader">
-      Position {reader.article?.metadata.resume_anchor?.index}
-    </Text>
+    <>
+      {reader.progressLocalFailure ? (
+        <ReadingLocalSaveNotice onRetry={reader.retryProgress} />
+      ) : null}
+      <Text testID="interactive-reader">
+        Position {reader.article?.metadata.resume_anchor?.index}
+      </Text>
+    </>
   );
 }
 function mount(trackingOwner: "reading" | "review" = "reading") {
@@ -178,10 +217,11 @@ async function seed() {
     }),
   );
 }
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   saved.clear();
   progressIndex = 1;
+  progressVersion = "b".repeat(64);
   readyReader = undefined;
   fixture.cache = new ClientReadCache(createMemoryCacheStorage());
   authService.setSessionScope(scope);
@@ -204,9 +244,10 @@ beforeEach(() => {
   fixture.resolve.mockImplementation(async (value) => ({
     ...value,
     requested_source_id: value.source_id,
-    total: 100,
+    total: 3,
+    document_revision: revision,
     content_version: revision,
-    progress_version: "b".repeat(64),
+    progress_version: progressVersion,
     progress: {
       source_type: "epub",
       source_id: value.source_id,
@@ -216,11 +257,16 @@ beforeEach(() => {
   }));
   fixture.replay.mockImplementation(async (value) => {
     progressIndex = value.anchor.index;
+    progressVersion = fixture.replay.mock.calls.length
+      .toString(16)
+      .padStart(64, "0");
     return {
       source_type: value.source_type,
       source_id: value.source_id,
       anchor: value.anchor,
       updated_at: null,
+      progress_version: progressVersion,
+      is_completed: value.is_completed ?? false,
     };
   });
   fixture.activity.mockResolvedValue({ ok: true });
@@ -228,6 +274,16 @@ beforeEach(() => {
     storage,
     visibility: { onVisibilityChange: () => () => {} },
   });
+  await observeReadingBookmark(
+    bookmarkOwner(),
+    null,
+    await fixture.resolve({
+      source_type: "epub",
+      source_id: id,
+      anchor: { kind: "sentence", index: 0 },
+    }),
+  );
+  fixture.resolve.mockClear();
 });
 afterEach(async () => {
   await cleanupAsync();
@@ -238,68 +294,58 @@ afterEach(async () => {
 });
 
 describe("Mobile Reading cache boundary with real read model and tracker", () => {
-  it("displays cached text without interactive owners, then mounts once at the confirmed cursor", async () => {
+  it("restores the durable cursor before live decorations and only saves genuine navigation", async () => {
     await seed();
     const live = deferred<Response>();
     liveRequest.mockReturnValueOnce(live.promise);
     await mount();
-    expect(
-      await screen.findByTestId("mobile-reading-cached-preview"),
-    ).toBeTruthy();
-    expect(screen.getByTestId("preview-body").props.children).toContain("One.");
-    expect(screen.queryByTestId("interactive-reader")).toBeNull();
-    expect(fixture.mounted).not.toHaveBeenCalled();
+    await screen.findByTestId("interactive-reader");
+    expect(readyReader?.article?.metadata.resume_anchor.index).toBe(1);
+    expect(readyReader?.learningStateReady).toBe(false);
     expect(fixture.put).not.toHaveBeenCalled();
+    expect(fixture.replay).not.toHaveBeenCalled();
     expect(fixture.activity).not.toHaveBeenCalled();
-    expect(fixture.preview.mock.calls.at(-1)![0]).not.toHaveProperty(
-      "onVisibleSentenceChange",
-    );
     await act(async () => {
       live.resolve(Response.json(state()));
     });
     await screen.findByTestId("interactive-reader");
     expect(readyReader?.article?.metadata.resume_anchor.index).toBe(1);
-    expect(readyReader?.article?.studyWordSet?.has("two")).toBe(true);
+    await waitFor(() =>
+      expect(readyReader?.article?.studyWordSet?.has("two")).toBe(true),
+    );
     expect(fixture.mounted).toHaveBeenCalledTimes(1);
     expect(coreRequest).toHaveBeenCalledTimes(1);
     await act(async () => {
       readyReader!.tracker.onSentenceView(0, { immediate: true });
     });
     expect(fixture.put).not.toHaveBeenCalled();
-    await act(async () => {
-      readyReader!.tracker.setProgressSuppressed(false);
-      readyReader!.tracker.onSentenceView(2, { immediate: true });
-    });
-    await waitFor(() => expect(fixture.put).toHaveBeenCalledTimes(1));
-    expect(fixture.put.mock.calls[0][0].anchor.index).toBe(2);
+    await navigate(2);
+    await syncProgress();
+    expect(fixture.put).not.toHaveBeenCalled();
+    expect(fixture.replay.mock.calls[0][0].anchor.index).toBe(2);
   });
   it("refreshes live decorations without remounting or re-suppressing an active reader", async () => {
     liveRequest.mockResolvedValueOnce(Response.json(state(0)));
     await mount();
     await screen.findByTestId("interactive-reader");
-    await act(async () => {
-      readyReader!.tracker.onSentenceView(2, { immediate: true });
-    });
-    await waitFor(() => expect(fixture.put).toHaveBeenCalledTimes(1));
+    await navigate(2);
+    await syncProgress();
+    expect(fixture.replay).toHaveBeenCalledTimes(1);
     liveRequest.mockImplementation(async () => Response.json(state(2)));
     await act(async () => {
-      await readyReader!.refetch();
+      await fixture.cache.refresh(["reading-core"]);
     });
     expect(fixture.mounted).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      readyReader!.tracker.onSentenceView(0, { immediate: true });
-    });
-    await waitFor(() => expect(fixture.put).toHaveBeenCalledTimes(2));
-    expect(fixture.put.mock.calls[1][0].anchor.index).toBe(0);
+    await navigate(0);
+    await syncProgress();
+    expect(fixture.replay).toHaveBeenCalledTimes(2);
+    expect(fixture.replay.mock.calls[1][0].anchor.index).toBe(0);
   });
   it("restores the latest dirty cursor after cache invalidation, not the earlier pending-store snapshot", async () => {
-    progressIndex = 0;
     await mount();
     await screen.findByTestId("interactive-reader");
     const old = readyReader!;
-    await act(async () => {
-      old.tracker.onSentenceView(2);
-    });
+    await navigate(2, old);
     const replacement = deferred<Response>();
     coreRequest.mockReturnValueOnce(replacement.promise);
     await act(async () => {
@@ -308,17 +354,10 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     await waitFor(() =>
       expect(screen.queryByTestId("interactive-reader")).toBeNull(),
     );
-    await waitFor(() =>
-      expect(JSON.parse(saved.get(pendingKey)!).anchor.index).toBe(2),
-    );
+    expect(bookmark().anchor.index).toBe(2);
     await act(async () => {
       replacement.resolve(Response.json(core()));
     });
-    await fireEvent.press(
-      await screen.findByRole("button", {
-        name: "Use device position: sentence 3",
-      }),
-    );
     await screen.findByTestId("interactive-reader");
     expect(readyReader?.article?.metadata.resume_anchor.index).toBe(2);
     const writes = fixture.put.mock.calls.length;
@@ -333,8 +372,9 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     { choice: "Use device position: sentence 3", index: 2, replays: 1 },
     { choice: "Keep server position", index: 1, replays: 0 },
   ])(
-    "waits for the post-decision live cursor after $choice",
+    "preserves legacy conflict choices and resumes without waiting for live decorations after $choice",
     async ({ choice, index, replays }) => {
+      saved.clear();
       saved.set(
         pendingKey,
         JSON.stringify({
@@ -353,39 +393,40 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
       await fireEvent.press(
         await screen.findByRole("button", { name: choice }),
       );
-      await waitFor(() => expect(liveRequest).toHaveBeenCalledTimes(1));
+      await screen.findByTestId("interactive-reader");
       expect(fixture.replay).toHaveBeenCalledTimes(replays);
       expect(saved.has(pendingKey)).toBe(false);
-      expect(screen.queryByTestId("interactive-reader")).toBeNull();
       await act(async () => {
-        live.resolve(Response.json(state(index)));
+        live.resolve(Response.json(state(index === 1 ? 2 : 1)));
       });
-      await screen.findByTestId("interactive-reader");
       expect(readyReader?.article?.metadata.resume_anchor.index).toBe(index);
       expect(fixture.put).not.toHaveBeenCalled();
       if (replays) expect(fixture.replay.mock.calls[0][0].anchor.index).toBe(2);
     },
   );
-  it("retains read-only text on live failure and offers a working retry", async () => {
+  it("keeps available reading interactive and quiet on a transient live-state failure", async () => {
     await seed();
     liveRequest.mockResolvedValueOnce(new Response(null, { status: 503 }));
     await mount();
-    const retry = await screen.findByLabelText("Try loading book again");
-    expect(screen.getByTestId("preview-body")).toBeTruthy();
-    expect(screen.queryByTestId("interactive-reader")).toBeNull();
-    expect(fixture.put).not.toHaveBeenCalled();
-    await fireEvent.press(retry);
     await screen.findByTestId("interactive-reader");
-    expect(liveRequest).toHaveBeenCalledTimes(2);
+    expect(readyReader?.article?.metadata.resume_anchor.index).toBe(1);
+    expect(readyReader?.progressLocalFailure).toBe(false);
+    expect(screen.queryByLabelText("Try loading book again")).toBeNull();
+    expect(fixture.put).not.toHaveBeenCalled();
   });
-  it("does not turn a failed local pending-store read into permission to start at a server cursor", async () => {
+  it("shows direct local recovery without adopting an unrelated live cursor when storage fails", async () => {
     await seed();
     storage.getItem.mockRejectedValueOnce(new Error("storage unavailable"));
     await mount();
-    await screen.findByLabelText("Try loading book again");
-    expect(screen.getByTestId("preview-body")).toBeTruthy();
-    expect(screen.queryByTestId("interactive-reader")).toBeNull();
+    await screen.findByTestId("interactive-reader");
+    expect(readyReader?.progressLocalFailure).toBe(true);
+    expect(readyReader?.article?.metadata.resume_anchor).toBeUndefined();
+    expect(bookmark().anchor.index).toBe(1);
     expect(fixture.put).not.toHaveBeenCalled();
+    await fireEvent.press(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+    await waitFor(() => expect(readyReader?.progressLocalFailure).toBe(false));
   });
   it("removes cached text after denial", async () => {
     await seed();
@@ -402,16 +443,16 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     async (status) => {
       await mount();
       await screen.findByTestId("interactive-reader");
-      fixture.put.mockRejectedValueOnce({ status });
-      await act(async () => {
-        readyReader!.tracker.setProgressSuppressed(false);
-        readyReader!.tracker.onSentenceView(2, { immediate: true });
-      });
+      fixture.replay.mockRejectedValueOnce({ status });
+      await navigate(2);
+      await syncProgress();
       await screen.findByTestId("mobile-reading-load-error");
       expect(screen.queryByTestId("interactive-reader")).toBeNull();
       expect(screen.queryByTestId("preview-body")).toBeNull();
       expect(JSON.parse(saved.get(pendingKey)!).anchor.index).toBe(2);
-      expect(fixture.put).toHaveBeenCalledTimes(1);
+      expect(bookmark().anchor.index).toBe(2);
+      expect(fixture.replay).toHaveBeenCalledTimes(1);
+      expect(fixture.put).not.toHaveBeenCalled();
     },
   );
 
@@ -419,20 +460,15 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     await mount();
     await screen.findByTestId("interactive-reader");
     const reader = readyReader!;
-    await act(async () => {
-      reader.tracker.setProgressSuppressed(false);
-      reader.tracker.onSentenceView(2);
-    });
+    await navigate(2, reader);
     liveRequest.mockResolvedValueOnce(new Response(null, { status: 403 }));
     await act(async () => {
-      await reader.refetch();
+      await fixture.cache.refresh(["reading-core"]);
     });
     await screen.findByTestId("mobile-reading-load-error");
     expect(screen.queryByTestId("interactive-reader")).toBeNull();
     expect(screen.queryByTestId("preview-body")).toBeNull();
-    await waitFor(() =>
-      expect(JSON.parse(saved.get(pendingKey)!).anchor.index).toBe(2),
-    );
+    expect(bookmark().anchor.index).toBe(2);
     expect(fixture.put).not.toHaveBeenCalled();
     await act(async () => {
       reader.tracker.onSentenceView(99, { immediate: true });
@@ -445,7 +481,7 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
     const old = readyReader!;
     liveRequest.mockResolvedValueOnce(new Response(null, { status: 403 }));
     await act(async () => {
-      await old.refetch();
+      await fixture.cache.refresh(["reading-core"]);
     });
     const retry = await screen.findByLabelText("Try loading book again");
     await fireEvent.press(retry);
@@ -455,22 +491,17 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
       old.tracker.onSentenceView(99, { immediate: true });
     });
     expect(fixture.put).not.toHaveBeenCalled();
-    await act(async () => {
-      readyReader!.tracker.setProgressSuppressed(false);
-      readyReader!.tracker.onSentenceView(2, { immediate: true });
-    });
-    await waitFor(() => expect(fixture.put).toHaveBeenCalledTimes(1));
-    expect(fixture.put.mock.calls[0][0].anchor.index).toBe(2);
+    await navigate(2);
+    await syncProgress();
+    expect(fixture.replay).toHaveBeenCalledTimes(1);
+    expect(fixture.replay.mock.calls[0][0].anchor.index).toBe(2);
   });
 
   it("unmounts the entire old interactive reader on account switch and saves its last cursor under A", async () => {
     await mount();
     await screen.findByTestId("interactive-reader");
     const old = readyReader!;
-    await act(async () => {
-      old.tracker.setProgressSuppressed(false);
-      old.tracker.onSentenceView(2);
-    });
+    await navigate(2, old);
     const b = createCacheScope("https://reader.test", "account-b");
     const held = deferred<Response>();
     coreRequest.mockReturnValueOnce(held.promise);
@@ -482,9 +513,7 @@ describe("Mobile Reading cache boundary with real read model and tracker", () =>
       expect(screen.queryByTestId("interactive-reader")).toBeNull(),
     );
     expect(fixture.unmounted).toHaveBeenCalledTimes(1);
-    await waitFor(() =>
-      expect(JSON.parse(saved.get(pendingKey)!).anchor.index).toBe(2),
-    );
+    expect(bookmark().anchor.index).toBe(2);
     expect(fixture.put).not.toHaveBeenCalled();
     await act(async () => {
       old.tracker.onSentenceView(99, { immediate: true });

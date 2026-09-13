@@ -1376,6 +1376,7 @@ async def test_save_epub_content_progress_syncs_cursor_for_continue_cards(monkey
                 "total_sentences": 100,
             },
             "keep_max_position": True,
+            "preserve_finished": False,
         }
     ]
 

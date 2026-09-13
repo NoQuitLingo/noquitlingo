@@ -169,6 +169,7 @@ export function planReadingProgressReplay({
       const candidates = observed.filter(
         (receipt) =>
           receipt.request.source_type === sourceType &&
+          !receipt.localCoreRevision &&
           receipt.request.anchor.kind === "sentence",
       );
       if (candidates.length && storage.canCompareReadingProgress?.() === false)

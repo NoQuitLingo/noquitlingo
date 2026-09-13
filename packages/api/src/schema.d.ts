@@ -4946,6 +4946,10 @@ export interface components {
             /** Active Seconds Delta */
             active_seconds_delta: number;
             anchor?: components["schemas"]["ContentAnchor"] | null;
+            /** Update Resume */
+            update_resume?: boolean | null;
+            /** Document Revision */
+            document_revision?: string | null;
         };
         /** ContentAnchor */
         ContentAnchor: {
@@ -9655,6 +9659,10 @@ export interface components {
             content_version: string;
             /** Progress Version */
             progress_version: string;
+            /** Document Revision */
+            document_revision?: string | null;
+            /** Is Completed */
+            is_completed?: boolean | null;
         };
         /**
          * ReadingProgressResolutionResponse
@@ -9673,6 +9681,8 @@ export interface components {
             anchor: components["schemas"]["ContentAnchor"];
             /** Total */
             total: number;
+            /** Document Revision */
+            document_revision?: string | null;
             /** Content Version */
             content_version: string;
             /** Progress Version */

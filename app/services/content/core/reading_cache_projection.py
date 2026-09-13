@@ -25,6 +25,7 @@ _CORE_METADATA = frozenset(
         "has_stable_anchors",
         "anchor_version",
         "artifact_key",
+        "document_revision",
         "artifact_schema_version",
         "parser_schema_version",
         "document_schema_version",

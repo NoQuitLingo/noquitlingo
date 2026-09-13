@@ -42,6 +42,8 @@ export interface ContentActivityRequest {
   local_date: string;
   active_seconds_delta: number;
   anchor?: ContentAnchor | null;
+  update_resume?: boolean;
+  document_revision?: string | null;
 }
 
 export const contentProgressApi = {

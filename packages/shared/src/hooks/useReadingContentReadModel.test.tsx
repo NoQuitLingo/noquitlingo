@@ -11,6 +11,15 @@ import {
 } from "./useReadingContentReadModel";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import type { PrepareReadingProgress } from "../utils/readingProgressPreparation";
+import { createCacheScope } from "../clientCache/identity";
+import { createReadingProgressBinding } from "../utils/readingProgressBinding";
+import {
+  createReadingBookmarkController,
+  readingBookmarkIdentity,
+} from "../utils/readingBookmarkController";
+import { saveReadingBookmark } from "../utils/readingBookmarkStore";
+import type { ReadingBookmarkFactory } from "./useReadingContentReadModel";
+import type { ReadingCore } from "../clientCache/resources/readingCore";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -61,6 +70,44 @@ let request: NavigationRequest;
 let enabled: boolean;
 let bootstrap: boolean;
 let prepareProgress: PrepareReadingProgress | undefined;
+let createBookmark: ReadingBookmarkFactory | undefined;
+async function enableLocalBookmarks(index = 1) {
+  cache.setScope(createCacheScope("https://reading.test", "a"));
+  const admission = cache.getAdmission();
+  const rows = new Map<string, string>();
+  const storage = {
+    getItem: async (key: string) => rows.get(key) ?? null,
+    setItem: async (key: string, raw: string) => {
+      rows.set(key, raw);
+    },
+    removeItem: async (key: string) => {
+      rows.delete(key);
+    },
+    readReadingProgressKeys: () => [...rows.keys()],
+  };
+  const binding = createReadingProgressBinding(
+    admission.scope!,
+    () => cache.getAdmission() === admission,
+  );
+  const owner = {
+    storage,
+    binding,
+    identity: readingBookmarkIdentity(body() as ReadingCore),
+    signal: new AbortController().signal,
+  };
+  await saveReadingBookmark(owner, { kind: "sentence", index });
+  createBookmark = (core) =>
+    createReadingBookmarkController({
+      ...owner,
+      identity: readingBookmarkIdentity(core),
+      transport: {
+        resolve: () => new Promise(() => {}),
+        send: async () => {
+          throw new Error("offline");
+        },
+      },
+    });
+}
 function View() {
   model = useReadingContentReadModel({
     cache,
@@ -71,6 +118,7 @@ function View() {
     includeCollocationBootstrap: bootstrap,
     readPendingProgress: pending,
     prepareProgress,
+    createBookmark,
     queryClient: queries.client,
     enabled,
   });
@@ -121,6 +169,7 @@ beforeEach(() => {
   enabled = true;
   bootstrap = false;
   prepareProgress = undefined;
+  createBookmark = undefined;
 });
 afterEach(async () => {
   await act(async () => {
@@ -134,6 +183,89 @@ afterEach(async () => {
 });
 
 describe("Reading content read model", () => {
+  it("does not lose an access denial when cached-core arrival replaces a speculative live Query", async () => {
+    await enableLocalBookmarks();
+    prepareProgress = vi.fn(async () => false);
+    stateRequest.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await mount();
+    expect(model.data.stateReady).toBe(false);
+    expect(model.data.article).toBeUndefined();
+    expect(model.data.error?.code).toBe("forbidden");
+  });
+  it("restores a normal Reading bookmark from eligible cached text while both HTTP reads are offline", async () => {
+    await enableLocalBookmarks();
+    await seed();
+    coreRequest.mockRejectedValue(new Error("offline"));
+    stateRequest.mockRejectedValue(new Error("offline"));
+    await mount();
+    expect(model.data.stateReady).toBe(true);
+    expect(model.data.learningStateReady).toBe(false);
+    expect(model.data.error).toBeNull();
+    expect(model.data.article?.metadata.resume_anchor).toEqual({
+      kind: "sentence",
+      index: 1,
+    });
+    await act(async () => {
+      await model.data.bookmark!.save({
+        source_type: "epub",
+        source_id: sourceId,
+        anchor: { kind: "sentence", index: 0 },
+      });
+    });
+    expect(model.data.article?.metadata.resume_anchor).toEqual({
+      kind: "sentence",
+      index: 1,
+    });
+    await act(async () => {
+      tree!.unmount();
+    });
+    await mount();
+    expect(model.data.stateReady).toBe(true);
+    expect(model.data.article?.metadata.resume_anchor).toEqual({
+      kind: "sentence",
+      index: 0,
+    });
+  });
+
+  it("adds matching live learning decorations without replacing the local entry cursor", async () => {
+    await enableLocalBookmarks();
+    let finish!: (response: Response) => void;
+    stateRequest.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await mount();
+    expect(model.data.stateReady).toBe(true);
+    expect(model.data.learningStateReady).toBe(false);
+    await act(async () => {
+      finish(Response.json(state(revision, 0)));
+    });
+    await flush();
+    expect(model.data.learningStateReady).toBe(true);
+    expect(model.data.article?.metadata.resume_anchor).toEqual({
+      kind: "sentence",
+      index: 1,
+    });
+    expect(
+      (model.data.article as { study_highlights: string[] }).study_highlights,
+    ).toEqual(["two"]);
+  });
+
+  it("keeps the local bookmark owner alive through StrictMode's effect probe", async () => {
+    await enableLocalBookmarks();
+    stateRequest.mockRejectedValue(new Error("offline"));
+    await act(async () => {
+      tree = create(
+        <React.StrictMode>
+          <View />
+        </React.StrictMode>,
+      );
+    });
+    await flush();
+    expect(model.data.stateReady).toBe(true);
+    expect(model.data.bookmarkState.localFailure).toBe(false);
+  });
   it("restarts both cached text and live resume after a batched admission round trip", async () => {
     let finishCore!: (value: Response) => void;
     let finishState!: (value: Response) => void;

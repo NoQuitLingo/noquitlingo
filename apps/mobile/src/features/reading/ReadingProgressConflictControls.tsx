@@ -10,7 +10,7 @@ import {
 import { useI18n } from "@lumoralingo/i18n/react";
 import {
   useReadingProgressDecision,
-  type ReadingProgressConflict,
+  type ReadingProgressDecisionHandle,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -23,7 +23,7 @@ export function ReadingProgressConflictControls({
   conflict,
   onResolved,
 }: {
-  conflict: ReadingProgressConflict;
+  conflict: ReadingProgressDecisionHandle;
   onResolved: () => void | Promise<unknown>;
 }) {
   const { data, actions } = useReadingProgressDecision(

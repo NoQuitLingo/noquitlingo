@@ -176,6 +176,7 @@ import {
   reportReadingAnchor,
   settleReadingRestore,
 } from "../../src/features/reading/readingProgressReporting";
+import { ReadingLocalSaveNotice } from "../../src/features/reading/ReadingLocalSaveNotice";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
@@ -488,6 +489,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
   const {
     onPageView: trackPageView,
     onSentenceView: trackSentenceView,
+    claimProgressOwnership: claimTrackerProgressOwnership,
     setProgressSuppressed: setTrackerProgressSuppressed,
     onWordClick: trackWordClick,
     onInteraction: trackDictionaryInteraction,
@@ -1678,12 +1680,13 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
     return `${normalizedSourceId}:continue:${resumeNonce || "resume"}`;
   }, [articleSourceId, isContinueResumeRequest, resumeNonce]);
   const claimReaderProgressOwnership = useCallback(() => {
+    claimTrackerProgressOwnership();
     const normalizedSourceId = articleSourceId.trim();
     const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
     if (appliedRestoreKey) {
       readerProgressOwnerKeyRef.current = appliedRestoreKey;
     }
-  }, [articleSourceId, restoreRequestKey]);
+  }, [articleSourceId, restoreRequestKey, claimTrackerProgressOwnership]);
 
   useEffect(() => {
     readerProgressOwnerKeyRef.current = null;
@@ -3603,6 +3606,10 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
         onToggleWordWise={() => setWordWiseEnabled(!wordWiseEnabled)}
       />
 
+      {reader.progressLocalFailure ? (
+        <ReadingLocalSaveNotice onRetry={reader.retryProgress} />
+      ) : null}
+
       {/* Native Reading Renderer */}
       <ReadingWordWiseContext.Provider
         value={isContentReviewMode ? null : wordWise}
@@ -3641,6 +3648,7 @@ function ReadyReadingScreen({ reader }: { reader: CachedMobileReader }) {
               onNavigateToSection={handleNavigateToSourceId}
               onImagePress={handleImagePress}
               onVisiblePageChange={handleVisiblePageChange}
+              onUserScrollBegin={claimReaderProgressOwnership}
             />
           ) : shouldUsePinnedReadingRenderer ? (
             <NativePinnedReadingRenderer

@@ -41,6 +41,29 @@ def _instant(value) -> str | None:
     return normalized.isoformat() if normalized else None
 
 
+def reading_progress_version(
+    user_id: str, source_type: str, source_id: str, progress: ContentProgress | None
+) -> str:
+    return _version(
+        [
+            user_id,
+            source_type,
+            source_id,
+            None
+            if progress is None
+            else [
+                progress.id,
+                progress.anchor_kind,
+                progress.anchor_index,
+                _instant(progress.updated_at),
+                _instant(progress.last_activity_at),
+                bool(progress.is_completed),
+                _instant(progress.completed_at),
+            ],
+        ]
+    )
+
+
 def _unavailable() -> None:
     raise ApplicationError(
         code="reading.progress_resolution_changed",
@@ -191,30 +214,17 @@ async def resolve_reading_progress_state(
         requested_source_id=unit.source_id,
         progress=progress,
     )
-    progress_version = _version(
-        [
-            user_id,
-            source_type,
-            unit.source_id,
-            None
-            if progress is None
-            else [
-                progress.id,
-                progress.anchor_kind,
-                progress.anchor_index,
-                _instant(progress.updated_at),
-                _instant(progress.last_activity_at),
-                bool(progress.is_completed),
-                _instant(progress.completed_at),
-            ],
-        ]
+    progress_version = reading_progress_version(
+        user_id, source_type, unit.source_id, progress
     )
+    projected.progress_version = progress_version
     response = ReadingProgressResolutionResponse(
         requested_source_id=source_id,
         source_type=source_type,
         source_id=unit.source_id,
         anchor=mapped,
         total=metadata.total,
+        document_revision=artifact,
         content_version=content_version,
         progress_version=progress_version,
         progress=projected,

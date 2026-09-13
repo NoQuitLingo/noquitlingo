@@ -16,6 +16,7 @@ from app.services.content.core.content_progress_projection import (
 )
 from app.services.content.core.content_progress_resolution_service import (
     resolve_reading_progress_state,
+    reading_progress_version,
 )
 from app.services.core.cache_service import cache_service
 from app.services.core.observability import ApplicationError
@@ -44,12 +45,19 @@ async def replay_reading_progress(
         lock_for_replay=True,
     )
     resolved, observed = state.response, state.progress
-    if resolved.content_version != request.content_version:
+    if resolved.content_version != request.content_version or (
+        request.document_revision is not None
+        and resolved.document_revision != request.document_revision
+    ):
         _conflict()
     if resolved.progress_version != request.progress_version:
         # Lost acknowledgement: the requested current-position effect is already
         # true in the same content revision. Do not rewrite timestamps or events.
-        if observed is not None and resolved.progress.anchor == resolved.anchor:
+        if (
+            observed is not None
+            and resolved.progress.anchor == resolved.anchor
+            and (not request.is_completed or observed.is_completed)
+        ):
             await db.commit()
             return resolved.progress
         _conflict()
@@ -61,6 +69,13 @@ async def replay_reading_progress(
         last_activity_at=now,
         updated_at=now,
     )
+    if request.is_completed:
+        values.update(
+            is_completed=True,
+            completed_at=observed.completed_at
+            if observed and observed.completed_at
+            else now,
+        )
     if observed is None:
         # A concurrent ordinary writer may insert after the read. Never turn a
         # missing-row comparison into an unconditional conflict-update.
@@ -70,8 +85,7 @@ async def replay_reading_progress(
                 source_type=request.source_type,
                 source_id=resolved.source_id,
                 created_at=now,
-                is_completed=False,
-                **values,
+                **{"is_completed": False, **values},
             ),
             db,
             constraint="uq_content_progress_user_source",
@@ -110,11 +124,15 @@ async def replay_reading_progress(
         user_id=user_id,
         progress=progress,
         metadata=state.metadata,
+        keep_max_position=request.document_revision is None,
     )
     response = project_content_progress(
         requested_source_type=request.source_type,
         requested_source_id=resolved.source_id,
         progress=progress,
+    )
+    response.progress_version = reading_progress_version(
+        user_id, request.source_type, resolved.source_id, progress
     )
     # Preserve the Local-Only business outbox owner in the same transaction.
     await record_desktop_local_mutation_if_enabled(

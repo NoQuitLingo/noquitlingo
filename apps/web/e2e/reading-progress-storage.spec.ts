@@ -36,7 +36,14 @@ type Harness = {
 };
 type TestWindow = Window & { pendingTest: Harness };
 
-async function initialize(page: Page, account = "a") {
+async function initialize(page: Page, account = "a", withoutWebLocks = false) {
+  if (withoutWebLocks)
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "locks", {
+        value: undefined,
+        configurable: true,
+      }),
+    );
   await page.route("**/reading-pending-fixture", (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -448,13 +455,17 @@ test("a peer stages a newer canonical cursor during grouped cleanup and keeps it
   await peer.close();
 });
 
-test("without Web Locks, online pending persists but conditional replay and acknowledgement retain data", async ({
+test("without Web Locks or IndexedDB, pending persists but conditional replay and acknowledgement retain data", async ({
   page,
 }) => {
   await initialize(page);
   const result = await page.evaluate(async () => {
     const h = (window as TestWindow).pendingTest;
     Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(window, "indexedDB", {
       configurable: true,
       value: undefined,
     });
@@ -501,3 +512,113 @@ test("without Web Locks, online pending persists but conditional replay and ackn
   expect(result.unchanged).toBe(true);
   expect(result.keys).toHaveLength(1);
 });
+
+for (const expire of [false, true]) {
+  test(`IndexedDB lock ${expire ? "expiry fences" : "serializes"} an HTTP-origin Reading preparation`, async ({
+    page,
+    context,
+  }) => {
+    const peer = await context.newPage();
+    await initialize(page, "http-lock", true);
+    await initialize(peer, "http-lock", true);
+    await page.evaluate(async () => {
+      const h = (window as TestWindow).pendingTest;
+      h.receipt = await h.write(8);
+    });
+    if (expire) await page.clock.install();
+    await page.evaluate(() => {
+      const h = (window as TestWindow).pendingTest;
+      const get = h.storage.getItem;
+      h.storage.getItem = async (key) => {
+        const raw = await get(key);
+        h.observed = true;
+        await new Promise<void>((done) => {
+          h.release = done;
+        });
+        h.storage.getItem = get;
+        return raw;
+      };
+      void h.outbox
+        .prepareReadingProgressReplay(
+          h.storage,
+          h.binding,
+          h.receipt!,
+          {
+            requested_source_id: "epub:book:1",
+            source_type: "epub",
+            source_id: "epub:book:1",
+            anchor: { kind: "sentence", index: 8 },
+            total: 100,
+            content_version: "a".repeat(64),
+            progress_version: "b".repeat(64),
+            progress: {
+              source_type: "epub",
+              source_id: "epub:book:1",
+              anchor: null,
+              updated_at: null,
+            },
+          },
+          new AbortController().signal,
+        )
+        .then(
+          () => {
+            h.finished = true;
+          },
+          () => {
+            h.error = "retired";
+          },
+        );
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Boolean((window as TestWindow).pendingTest.observed),
+        ),
+      )
+      .toBe(true);
+    if (expire) await page.clock.fastForward(5_001);
+    await peer.evaluate(() => {
+      const h = (window as TestWindow).pendingTest;
+      void h.write(19).then(() => {
+        h.finished = true;
+      });
+    });
+    if (expire) {
+      // The peer can finish after IDB abort even though the expired JS callback
+      // has not returned. Its later setItem must not borrow renewed authority.
+      await expect
+        .poll(() =>
+          peer.evaluate(() =>
+            Boolean((window as TestWindow).pendingTest.finished),
+          ),
+        )
+        .toBe(true);
+    } else {
+      expect(
+        await peer.evaluate(() =>
+          Boolean((window as TestWindow).pendingTest.finished),
+        ),
+      ).toBe(false);
+    }
+    await page.evaluate(() => (window as TestWindow).pendingTest.release!());
+    await expect
+      .poll(() =>
+        peer.evaluate(() =>
+          Boolean((window as TestWindow).pendingTest.finished),
+        ),
+      )
+      .toBe(true);
+    if (expire)
+      await expect
+        .poll(() =>
+          page.evaluate(() => (window as TestWindow).pendingTest.error),
+        )
+        .toBe("retired");
+    const saved = await peer.evaluate(async () => {
+      const value = await (window as TestWindow).pendingTest.read();
+      return { index: value?.request.anchor.index, basis: value?.replayBasis };
+    });
+    expect(saved).toEqual({ index: 19, basis: null });
+    await peer.close();
+  });
+}

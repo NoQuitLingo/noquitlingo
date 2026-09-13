@@ -46,6 +46,14 @@ const failure = (error: unknown) => {
     : new CacheReadError("unavailable");
 };
 
+export interface ReadingProgressDecisionHandle {
+  readonly scope: string;
+  readonly candidates: ReadonlyArray<{ index: number; savedAt: string | null }>;
+  readonly remoteIndex: number | null;
+  isCurrent(): boolean;
+  choose(choice: "remote" | number, signal: AbortSignal): Promise<void>;
+}
+
 /** View-owned decision handle. A retry does not resolve a conflict, and no raw
  * key, source ID, backend error or token needs to be rendered as product copy. */
 export class ReadingProgressConflict extends CacheReadError {

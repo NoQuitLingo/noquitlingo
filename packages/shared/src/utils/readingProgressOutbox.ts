@@ -13,6 +13,8 @@ export interface ReadingProgressSnapshot {
   writeId: string | null;
   replayBasis: ReadingProgressReplayBasis | null;
   replayRejected?: boolean;
+  localCoreRevision?: string;
+  isCompleted?: boolean;
 }
 
 /** Native single-runtime storage uses the in-process scope queue. Browser
@@ -67,7 +69,7 @@ export function parseReadingProgressReplayBasis(
     typeof basis.source_id !== "string" ||
     !basis.source_id ||
     !basis.anchor ||
-    basis.anchor.kind !== "sentence" ||
+    !["sentence", "page"].includes(basis.anchor.kind) ||
     !Number.isSafeInteger(basis.anchor.index) ||
     basis.anchor.index < 0 ||
     !Number.isSafeInteger(basis.total) ||
@@ -132,6 +134,8 @@ export function parseReadingProgressSnapshot(
       write_id?: unknown;
       replay_basis?: unknown;
       replay_rejected?: unknown;
+      local_core_revision?: unknown;
+      is_completed?: unknown;
     };
     const basis =
       value.replay_basis === undefined
@@ -147,6 +151,11 @@ export function parseReadingProgressSnapshot(
         (!basis || !["epub", "plain_text"].includes(sourceType))) ||
       (value.replay_rejected !== undefined &&
         (value.replay_rejected !== true || !basis)) ||
+      (value.local_core_revision !== undefined &&
+        (typeof value.local_core_revision !== "string" ||
+          !/^[a-f0-9]{64}$/.test(value.local_core_revision))) ||
+      (value.is_completed !== undefined &&
+        typeof value.is_completed !== "boolean") ||
       (value.document_revision !== undefined &&
         value.document_revision !== null &&
         typeof value.document_revision !== "string")
@@ -171,6 +180,12 @@ export function parseReadingProgressSnapshot(
       writeId: typeof value.write_id === "string" ? value.write_id : null,
       replayBasis: basis,
       ...(value.replay_rejected === true ? { replayRejected: true } : {}),
+      ...(typeof value.local_core_revision === "string"
+        ? { localCoreRevision: value.local_core_revision }
+        : {}),
+      ...(typeof value.is_completed === "boolean"
+        ? { isCompleted: value.is_completed }
+        : {}),
     };
   } catch {
     return null;
@@ -281,6 +296,10 @@ export function writeReadingProgressOutbox(
   });
 }
 
+export function newReadingProgressWriteId(): string {
+  return `${processId}:${++sequence}`;
+}
+
 function newReadingProgressRaw(request: ContentProgressRequest) {
   return JSON.stringify({
     ...request,
@@ -288,7 +307,7 @@ function newReadingProgressRaw(request: ContentProgressRequest) {
     attempt_count: 0,
     // A -> B -> A may revisit the same index within one clock tick. A receipt
     // acknowledges this exact local write, not merely equal anchor coordinates.
-    write_id: `${processId}:${++sequence}`,
+    write_id: newReadingProgressWriteId(),
   });
 }
 

@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useCacheAdmission } from "./useCacheAdmission";
 import {
@@ -32,6 +33,22 @@ import {
 import { useClientReadQuery } from "./useClientReadQuery";
 import { clientReadQueryMeta } from "./clientReadQueryLifecycle";
 import type { PrepareReadingProgress } from "../utils/readingProgressPreparation";
+import type {
+  ReadingBookmarkController,
+  ReadingBookmarkState,
+} from "../utils/readingBookmarkController";
+import { withReadingBookmarkAnchor } from "../utils/readingBookmarkController";
+
+export type ReadingBookmarkFactory = (
+  core: ReadingCore,
+) => ReadingBookmarkController;
+const EMPTY_BOOKMARK: ReadingBookmarkState = {
+  ready: false,
+  initialAnchor: null,
+  entryConflict: null,
+  localFailure: false,
+  restriction: null,
+};
 
 type Source = { source_id: string; source_type: "epub" | "plain_text" };
 export type ReadPendingReadingProgress = (
@@ -57,6 +74,7 @@ export function useReadingContentReadModel({
   includeCollocationBootstrap = false,
   readPendingProgress,
   prepareProgress,
+  createBookmark,
   enabled = true,
   ownerEpoch = 0,
   queryClient,
@@ -69,6 +87,7 @@ export function useReadingContentReadModel({
   includeCollocationBootstrap?: boolean;
   readPendingProgress?: ReadPendingReadingProgress;
   prepareProgress?: PrepareReadingProgress;
+  createBookmark?: ReadingBookmarkFactory;
   enabled?: boolean;
   ownerEpoch?: number;
   queryClient?: QueryClient;
@@ -122,6 +141,41 @@ export function useReadingContentReadModel({
   const pendingReader = useRef(readPendingProgress);
   pendingReader.current = readPendingProgress;
   const [pendingEpoch, setPendingEpoch] = useState(0);
+  const localFirst = Boolean(createBookmark);
+  const bookmark = useMemo(
+    () =>
+      active && core.data && createBookmark
+        ? createBookmark(core.data)
+        : undefined,
+    [
+      active,
+      createBookmark,
+      core.data?.id,
+      core.data?.core_revision,
+      core.data?.metadata.document_revision,
+      pendingEpoch,
+    ],
+  );
+  const currentBookmark = useRef(bookmark);
+  currentBookmark.current = bookmark;
+  useEffect(
+    () => () => {
+      // StrictMode's probe cleanup must not retire the same mounted owner.
+      queueMicrotask(() => {
+        if (!alive.current || currentBookmark.current !== bookmark)
+          bookmark?.dispose();
+      });
+    },
+    [bookmark],
+  );
+  const bookmarkState = useSyncExternalStore(
+    useCallback(
+      (listener) => bookmark?.subscribe(listener) ?? (() => {}),
+      [bookmark],
+    ),
+    useCallback(() => bookmark?.getSnapshot() ?? EMPTY_BOOKMARK, [bookmark]),
+    () => EMPTY_BOOKMARK,
+  );
   const hadAuthority = useRef(false);
   const prepareReader = useRef(prepareProgress);
   const preparationSequence = useRef(0);
@@ -143,6 +197,7 @@ export function useReadingContentReadModel({
         active &&
         Boolean(core.data) &&
         Boolean(prepareProgress) &&
+        !localFirst &&
         !hadAuthority.current,
       networkMode: "always",
       gcTime: 0,
@@ -163,7 +218,9 @@ export function useReadingContentReadModel({
     queryClient,
   );
   const prepared =
-    !prepareProgress || (preparation.isSuccess && !preparation.isFetching);
+    localFirst ||
+    !prepareProgress ||
+    (preparation.isSuccess && !preparation.isFetching);
   const pending = useQuery(
     {
       // A new view must observe its local outbox again, not an old Query snapshot.
@@ -172,18 +229,27 @@ export function useReadingContentReadModel({
         scope,
         pendingSource.source_id,
         pendingEpoch,
-        prepareProgress ? core.data?.core_revision : null,
+        prepareProgress || localFirst ? core.data?.core_revision : null,
         prepareProgress ? (preparation.data?.sequence ?? 0) : null,
         owner,
       ],
       meta: clientReadQueryMeta(scope, "user-state-preview"),
-      enabled: active && prepared,
+      enabled: active && prepared && (!localFirst || Boolean(bookmark)),
+      refetchOnWindowFocus: !localFirst,
+      refetchOnReconnect: !localFirst,
       networkMode: "always",
       gcTime: 0,
       staleTime: 0,
       retry: false,
       queryFn: async ({ signal }) => {
         try {
+          if (bookmark) {
+            await bookmark.open();
+            if (signal.aborted || cache.getScope() !== scope)
+              throw new CacheReadError("obsolete");
+            const anchor = bookmark.getSnapshot().initialAnchor;
+            return anchor ? { ...pendingSource, anchor } : null;
+          }
           const value = pendingReader.current
             ? await runWithRequestDeadline(
                 (activeSignal) =>
@@ -228,9 +294,11 @@ export function useReadingContentReadModel({
         sourceId,
         includeCollocationBootstrap,
         includeCollocationBootstrap ? anchorHint : null,
-        prepareProgress ? (preparation.data?.sequence ?? 0) : null,
-        prepareProgress ? core.data?.core_revision : null,
-        prepareProgress ? pendingEpoch : null,
+        prepareProgress && !localFirst
+          ? (preparation.data?.sequence ?? 0)
+          : null,
+        prepareProgress && !localFirst ? core.data?.core_revision : null,
+        prepareProgress && !localFirst ? pendingEpoch : null,
         owner,
       ],
       meta: clientReadQueryMeta(scope, "user-state-preview"),
@@ -265,7 +333,8 @@ export function useReadingContentReadModel({
   const denial =
     deniedCode(core.error) ??
     deniedCode(live.error) ??
-    deniedCode(preparation.error);
+    deniedCode(preparation.error) ??
+    deniedCode(bookmarkState.restriction);
   useEffect(() => {
     if (!active || !scope || !denial) return;
     setDeniedIdentity(identity);
@@ -363,7 +432,14 @@ export function useReadingContentReadModel({
 
   const value = active && !denial ? core.data : undefined;
   const stateReady = Boolean(
-    value && matching && prepared && pending.isSuccess,
+    value &&
+    (localFirst || matching) &&
+    prepared &&
+    pending.isSuccess &&
+    (!localFirst ||
+      (bookmarkState.ready &&
+        !bookmarkState.entryConflict &&
+        !bookmarkState.restriction)),
   );
   useEffect(() => {
     // Interactive cleanup can just have persisted a newer dirty cursor. After
@@ -373,13 +449,18 @@ export function useReadingContentReadModel({
       setPendingEpoch((previous) => previous + 1);
     hadAuthority.current = stateReady;
   }, [stateReady]);
-  const article = useMemo(
-    () =>
-      stateReady && value && live.data
-        ? combineReadingCoreState(value, live.data, pending.data ?? null)
-        : value,
-    [stateReady, value, live.data, pending.data],
-  );
+  const article = useMemo(() => {
+    if (localFirst && stateReady && value)
+      return withReadingBookmarkAnchor(
+        matching && live.data
+          ? combineReadingCoreState(value, live.data, null)
+          : value,
+        pending.data?.anchor ?? null,
+      );
+    return stateReady && value && live.data
+      ? combineReadingCoreState(value, live.data, pending.data ?? null)
+      : value;
+  }, [localFirst, matching, stateReady, value, live.data, pending.data]);
   const unresolved =
     core.data &&
     live.data &&
@@ -398,15 +479,30 @@ export function useReadingContentReadModel({
       ));
   const error = !valid
     ? new CacheReadError("invalid-response")
-    : (preparation.error ??
-      live.error ??
-      pending.error ??
-      core.error ??
-      (unresolved ? new CacheReadError("unavailable") : null));
+    : localFirst
+      ? (bookmarkState.restriction ??
+        (denial ? new CacheReadError(denial) : null) ??
+        pending.error ??
+        (!value ? core.error : null))
+      : (preparation.error ??
+        live.error ??
+        pending.error ??
+        core.error ??
+        (unresolved ? new CacheReadError("unavailable") : null));
   const retry = useCallback(async () => {
     if (!alive.current || !canRetry.current) return;
     const retryIdentity = currentIdentity.current;
     repairs.current.pairs.clear();
+    if (currentBookmark.current) {
+      setPendingEpoch((previous) => previous + 1);
+      await Promise.all([
+        latest.current.core.refetch({ cancelRefetch: false }),
+        latest.current.live.refetch({ cancelRefetch: false }),
+      ]);
+      if (alive.current && currentIdentity.current === retryIdentity)
+        setDeniedIdentity(null);
+      return;
+    }
     if (
       prepareReader.current &&
       latest.current.core.data &&
@@ -445,6 +541,9 @@ export function useReadingContentReadModel({
       article,
       core: value as ReadingCore | undefined,
       stateReady,
+      learningStateReady: Boolean(value && matching),
+      bookmark,
+      bookmarkState,
       scope,
       isLoading: enabled && !article && !error,
       isRefreshing:

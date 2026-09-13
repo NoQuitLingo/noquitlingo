@@ -17,6 +17,10 @@ import {
 } from "../utils/readingProgressPreparation";
 import { parseResumeAnchor } from "../utils/contentReaderMode";
 import {
+  createReadingBookmarkController,
+  readingBookmarkIdentity,
+} from "../utils/readingBookmarkController";
+import {
   getArticleReaderErrorCode,
   getArticleReaderErrorDescriptor,
   normalizeArticleDetail,
@@ -25,6 +29,7 @@ import {
 import {
   useReadingContentReadModel,
   type ReadPendingReadingProgress,
+  type ReadingBookmarkFactory,
 } from "./useReadingContentReadModel";
 import { useReadingTracker } from "./useReadingTracker";
 
@@ -106,6 +111,19 @@ export function useCachedArticleReader(
       ? createReadingProgressPreparer({ storage, binding })
       : undefined;
   }, [binding, trackingOwner]);
+  const createBookmark = useCallback<ReadingBookmarkFactory>(
+    (core) => {
+      const storage = getPlatformAdapter()?.storage;
+      if (!binding || !storage) throw new CacheReadError("unavailable");
+      return createReadingBookmarkController({
+        storage,
+        binding,
+        identity: readingBookmarkIdentity(core),
+        signal: new AbortController().signal,
+      });
+    },
+    [binding],
+  );
   const { data, actions } = useReadingContentReadModel({
     cache,
     request: boundRequest,
@@ -116,6 +134,7 @@ export function useCachedArticleReader(
     includeCollocationBootstrap: options.includeCollocationBootstrap,
     readPendingProgress: readPending,
     prepareProgress,
+    createBookmark: trackingOwner === "reading" ? createBookmark : undefined,
     enabled: Boolean(binding?.isCurrent()),
     ownerEpoch: epoch,
   });
@@ -180,6 +199,7 @@ export function useCachedArticleReader(
     initialProgressSuppressed: restoration.suppressed,
     enabled: data.stateReady && trackingOwner === "reading" && Boolean(binding),
     binding: writerBinding,
+    progress: data.bookmark,
     onPermissionDenied,
   });
   return {
@@ -193,7 +213,11 @@ export function useCachedArticleReader(
       : null,
     errorCode: data.error ? getArticleReaderErrorCode(data.error) : null,
     progressConflict:
-      data.error instanceof ReadingProgressConflict ? data.error : null,
+      data.bookmarkState.entryConflict ??
+      (data.error instanceof ReadingProgressConflict ? data.error : null),
+    progressLocalFailure: data.bookmarkState.localFailure,
+    retryProgress: data.bookmark?.retryLocal ?? actions.retry,
+    learningStateReady: data.learningStateReady,
     refetch: actions.retry,
     tracker,
   };

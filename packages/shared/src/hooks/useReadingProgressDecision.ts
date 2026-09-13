@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError } from "../clientCache/errors";
-import type { ReadingProgressConflict } from "../utils/readingProgressPreparation";
+import type { ReadingProgressDecisionHandle } from "../utils/readingProgressPreparation";
 
 /** Shared lifecycle only. Web and native render their own accessible controls. */
 export function useReadingProgressDecision(
-  conflict: ReadingProgressConflict,
+  conflict: ReadingProgressDecisionHandle,
   cache: ClientReadCache,
   onResolved: () => void | Promise<unknown>,
 ) {

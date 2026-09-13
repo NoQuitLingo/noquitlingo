@@ -1,4 +1,5 @@
 import type { ReadingProgressStorage } from "@lumoralingo/shared";
+import { createIndexedDbReadingLock } from "./indexedDbReadingLock";
 
 const wrappers = new WeakMap<Storage, ReadingProgressStorage>();
 
@@ -67,6 +68,8 @@ export function getWebReadingProgressStorage(): ReadingProgressStorage {
   const existing = wrappers.get(native);
   if (existing) return existing;
   const lockManager = () => globalThis.navigator?.locks;
+  const indexedLock = createIndexedDbReadingLock();
+  const canLock = () => Boolean(lockManager() || globalThis.indexedDB);
   const journalKey = (key: string, id: string) =>
     `${key}:write:${encodeURIComponent(id)}`;
   const keys = () => {
@@ -102,13 +105,20 @@ export function getWebReadingProgressStorage(): ReadingProgressStorage {
     for (const candidate of snapshot.pending) native.removeItem(candidate.key);
   };
   const storage: ReadingProgressStorage = {
-    getItem: (key) => capture(key).latest?.raw ?? native.getItem(key),
+    getItem: (key) => {
+      indexedLock.assertActive();
+      return capture(key).latest?.raw ?? native.getItem(key);
+    },
     setItem: (key, value) => {
+      indexedLock.assertActive();
       native.setItem(key, value);
       const prepared = entry(key, value);
       if (prepared?.id) native.removeItem(journalKey(key, prepared.id));
     },
-    removeItem: (key) => native.removeItem(key),
+    removeItem: (key) => {
+      indexedLock.assertActive();
+      native.removeItem(key);
+    },
     stageReadingProgressWrite: (key, raw) => {
       const value = entry(key, raw);
       if (!value?.id || !Number.isFinite(value.at))
@@ -120,13 +130,15 @@ export function getWebReadingProgressStorage(): ReadingProgressStorage {
       native.setItem(journal, raw);
     },
     commitReadingProgressWrite: (key, raw) => {
-      if (!lockManager()) return; // Retain the synchronous journal on insecure origins.
+      indexedLock.assertActive();
+      if (!canLock()) return; // Retain the journal if coordination is unavailable.
       const value = entry(key, raw);
       if (!value?.id || native.getItem(journalKey(key, value.id)) !== raw)
         return;
       consolidate(key, capture(key));
     },
     removeReadingProgressIfEqual: (key, raw) => {
+      indexedLock.assertActive();
       const snapshot = capture(key);
       if (snapshot.latest?.raw !== raw) return false;
       if (snapshot.base) native.removeItem(key);
@@ -151,12 +163,13 @@ export function getWebReadingProgressStorage(): ReadingProgressStorage {
         ),
       ];
     },
-    canCompareReadingProgress: () => Boolean(lockManager()),
+    canCompareReadingProgress: canLock,
     withReadingProgressLock: async (scope, work) => {
       const locks = lockManager();
-      // Insecure/unsupported origins may still persist and send online writes.
-      // Their compare/delete/replay operations fail closed and retain receipts.
-      if (!locks) return work();
+      // IndexedDB transaction ordering provides the same short critical section
+      // on HTTP/self-hosted origins. If neither primitive exists, fail closed for
+      // compare/delete/replay and retain the synchronous pending journal.
+      if (!locks) return globalThis.indexedDB ? indexedLock.run(work) : work();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5_000);
       try {

@@ -861,6 +861,7 @@ async def _sync_sentence_progress_cursor(
     user_id: str,
     progress: ContentProgress,
     metadata: ContentUnitProgressMetadata,
+    keep_max_position: bool = True,
 ) -> bool:
     if (
         progress.source_type not in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
@@ -884,7 +885,8 @@ async def _sync_sentence_progress_cursor(
         track_index=0,
         position_seconds=float(progress_index + 1),
         duration_seconds=float(metadata.total),
-        is_finished=progress_index + 1 >= metadata.total,
+        is_finished=bool(getattr(progress, "is_completed", False))
+        or progress_index + 1 >= metadata.total,
         last_mode="reading",
         locator=build_sentence_progress_locator(
             progress.source_id,
@@ -892,7 +894,8 @@ async def _sync_sentence_progress_cursor(
             metadata.total,
             locator_context=locator_context,
         ),
-        keep_max_position=True,
+        keep_max_position=keep_max_position,
+        preserve_finished=not keep_max_position,
     )
     return True
 
@@ -1123,6 +1126,8 @@ async def record_content_activity(
     active_seconds_delta: int,
     anchor: ContentAnchor | None = None,
     prepared_epub: PreparedEpubProgressMetadata | None = None,
+    update_resume: bool = True,
+    prepared_reading_metadata: ContentUnitProgressMetadata | None = None,
 ) -> ContentActivityDaily:
     _validate_activity_source_type(source_type)
     _validate_activity_mode_for_source(source_type, mode)
@@ -1136,13 +1141,20 @@ async def record_content_activity(
     metadata: ContentUnitProgressMetadata | None = None
     canonical_anchor_index: int | None = None
     if source_type != YOUTUBE_ACTIVITY_SOURCE_TYPE:
-        metadata = await resolve_content_unit_progress_metadata(
-            db,
-            user_id=user_id,
-            source_type=source_type,
-            source_id=source_id,
-            anchor_index=anchor.index if anchor is not None else None,
-            **({"prepared_epub": prepared_epub} if prepared_epub is not None else {}),
+        metadata = (
+            prepared_reading_metadata
+            or await resolve_content_unit_progress_metadata(
+                db,
+                user_id=user_id,
+                source_type=source_type,
+                source_id=source_id,
+                anchor_index=anchor.index if anchor is not None else None,
+                **(
+                    {"prepared_epub": prepared_epub}
+                    if prepared_epub is not None
+                    else {}
+                ),
+            )
         )
         canonical_anchor_index = (
             metadata.canonical_anchor_index
@@ -1191,7 +1203,8 @@ async def record_content_activity(
             constraint="uq_content_progress_user_source",
             index_elements=["user_id", "source_type", "source_id"],
         )
-        await db.execute(progress_insert)
+        if update_resume:
+            await db.execute(progress_insert)
         progress_stmt = select(ContentProgress).where(
             ContentProgress.user_id == user_id,
             ContentProgress.source_type == source_type,
@@ -1201,7 +1214,7 @@ async def record_content_activity(
             with_for_update_if_supported(progress_stmt, db)
         )
         locked_progress = progress_result.scalar_one_or_none()
-        if locked_progress is not None:
+        if locked_progress is not None and update_resume:
             locked_progress.last_activity_at = now
         previous_counted_total = int(
             getattr(locked_progress, "word_counted_total", 0) or 0
@@ -1219,6 +1232,10 @@ async def record_content_activity(
             active_seconds_delta=active_seconds_delta,
             previous_counted_anchor_index=previous_counted_anchor_index,
         )
+        if locked_progress is None and not update_resume:
+            # Statistics must not manufacture a resume cursor before the first
+            # conditional bookmark write succeeds. Preserve elapsed time below.
+            word_count_delta = 0
         if word_count_delta > 0:
             new_counted_total = previous_counted_total + word_count_delta
             new_counted_anchor_index = int(canonical_anchor_index)
@@ -1260,13 +1277,21 @@ async def record_content_activity(
                 ContentProgress.source_id == metadata.canonical_source_id,
             )
             .values(
-                anchor_kind=anchor.kind,
-                anchor_index=case(
-                    (
-                        ContentProgress.anchor_index > int(canonical_anchor_index),
-                        ContentProgress.anchor_index,
-                    ),
-                    else_=int(canonical_anchor_index),
+                **(
+                    {
+                        "anchor_kind": anchor.kind,
+                        "anchor_index": case(
+                            (
+                                ContentProgress.anchor_index
+                                > int(canonical_anchor_index),
+                                ContentProgress.anchor_index,
+                            ),
+                            else_=int(canonical_anchor_index),
+                        ),
+                        "last_activity_at": now,
+                    }
+                    if update_resume
+                    else {}
                 ),
                 word_counted_anchor_index=case(
                     (
@@ -1283,8 +1308,8 @@ async def record_content_activity(
                     ),
                     else_=new_counted_total,
                 ),
-                last_activity_at=now,
-                updated_at=now,
+                # Do not rotate the compare token for a statistics-only update.
+                updated_at=now if update_resume else ContentProgress.updated_at,
             )
         )
     await db.commit()

@@ -27,6 +27,7 @@ from app.services.content.core.content_progress_projection import (
 )
 from app.services.content.core.content_progress_resolution_service import (
     resolve_reading_progress as resolve_pending_reading_position,
+    resolve_reading_progress_state,
 )
 from app.services.content.core.content_progress_replay_service import (
     replay_reading_progress as replay_pending_reading_position,
@@ -258,11 +259,32 @@ async def post_content_activity(
     db: AsyncSession = Depends(get_db),
     session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> dict[str, str]:
-    prepared_epub = await content_progress_service.prepare_epub_progress_metadata(
-        session_factory,
-        user_id=user_id,
-        source_type=req.source_type,
-        source_id=req.source_id,
+    prepared_reading = None
+    if req.update_resume is False and req.anchor is not None:
+        if req.source_type not in {"epub", "plain_text"} or not req.document_revision:
+            raise HTTPException(
+                status_code=400, detail="Reading activity requires a document revision"
+            )
+        state = await resolve_reading_progress_state(
+            db,
+            user_id=user_id,
+            source_type=req.source_type,
+            source_id=req.source_id,
+            anchor=req.anchor,
+            lock_for_replay=True,
+        )
+        if state.response.document_revision != req.document_revision:
+            raise HTTPException(status_code=409, detail="Reading document changed")
+        prepared_reading = state.metadata
+    prepared_epub = (
+        None
+        if prepared_reading is not None
+        else await content_progress_service.prepare_epub_progress_metadata(
+            session_factory,
+            user_id=user_id,
+            source_type=req.source_type,
+            source_id=req.source_id,
+        )
     )
     activity_kwargs = {
         "user_id": user_id,
@@ -276,6 +298,10 @@ async def post_content_activity(
         activity_kwargs["anchor"] = req.anchor
     if prepared_epub is not None:
         activity_kwargs["prepared_epub"] = prepared_epub
+    if req.update_resume is False:
+        activity_kwargs["update_resume"] = False
+    if prepared_reading is not None:
+        activity_kwargs["prepared_reading_metadata"] = prepared_reading
     activity = await content_progress_service.record_content_activity(
         db,
         **activity_kwargs,
@@ -307,6 +333,11 @@ async def post_content_activity(
             "local_date": activity_local_date_text,
             "active_seconds_delta": req.active_seconds_delta,
             "anchor": req.anchor.model_dump(mode="json") if req.anchor else None,
+            **(
+                {"update_resume": False, "document_revision": req.document_revision}
+                if req.update_resume is False
+                else {}
+            ),
         },
     )
     return {"status": "ok"}

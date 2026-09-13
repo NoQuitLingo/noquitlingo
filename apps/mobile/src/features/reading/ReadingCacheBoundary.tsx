@@ -19,7 +19,7 @@ import {
   useCachedArticleReader,
   type ArticleReaderTrackingOwner,
   type ArticleDetail,
-  type ReadingProgressConflict,
+  type ReadingProgressDecisionHandle,
 } from "@lumoralingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { getApiBaseUrl } from "../../lib/platform-init";
@@ -113,7 +113,7 @@ export function MobileReadingCachedPreview({
   failed: boolean;
   onBack: () => void;
   onRetry: () => void | Promise<unknown>;
-  conflict?: ReadingProgressConflict | null;
+  conflict?: ReadingProgressDecisionHandle | null;
 }) {
   const { t } = useI18n();
   const { colors } = useMobileTheme();

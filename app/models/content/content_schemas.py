@@ -63,6 +63,7 @@ class ReadingProgressResolutionResponse(BaseModel):
     source_id: str
     anchor: ContentAnchor
     total: int = Field(gt=0)
+    document_revision: str | None = None
     content_version: str = Field(pattern=r"^[a-f0-9]{64}$")
     progress_version: str = Field(pattern=r"^[a-f0-9]{64}$")
     progress: ContentProgressResponse
@@ -76,6 +77,8 @@ class ReadingProgressReplayRequest(BaseModel):
     anchor: ContentAnchor
     content_version: str = Field(pattern=r"^[a-f0-9]{64}$")
     progress_version: str = Field(pattern=r"^[a-f0-9]{64}$")
+    document_revision: str | None = Field(default=None, max_length=256)
+    is_completed: bool | None = None
 
 
 class ContentActivityRequest(BaseModel):
@@ -85,6 +88,9 @@ class ContentActivityRequest(BaseModel):
     local_date: date
     active_seconds_delta: int = Field(gt=0, le=300)
     anchor: Optional[ContentAnchor] = None
+    # Local-first Reading owns its cursor through conditional replay, not stats.
+    update_resume: bool | None = None
+    document_revision: str | None = Field(default=None, max_length=256)
 
 
 class ContentOcrTarget(BaseModel):
